@@ -13,10 +13,10 @@ import java.lang.invoke.MethodHandles.Lookup;
 import java.net.URLDecoder;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -53,6 +53,9 @@ import com.top_logic.basic.json.JSON;
 import com.top_logic.service.openapi.common.conf.HttpMethod;
 import com.top_logic.service.openapi.common.document.ParameterLocation;
 import com.top_logic.service.openapi.common.layout.WithMultiPartBodyTransferType;
+import com.top_logic.service.openapi.server.schema.JsonSchemaCompiler;
+import com.top_logic.service.openapi.server.schema.JsonSchemaValidator;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Interprets the request multipart body as parameter.
@@ -100,6 +103,7 @@ public class MultiPartBodyParameter extends ConcreteRequestParameter<MultiPartBo
 	 */
 	@DisplayOrder({
 		Config.NAME_ATTRIBUTE,
+		Config.VARIABLE_NAME,
 		Config.DESCRIPTION,
 		Config.PARTS,
 		Config.TRANSFER_TYPE,
@@ -119,8 +123,9 @@ public class MultiPartBodyParameter extends ConcreteRequestParameter<MultiPartBo
 		String PARTS = "parts";
 
 		/**
-		 * The name of the {@link MultiPartBodyParameter} can be used to access all parts of the
-		 * body. It is possible to access both the declared parts and the undeclared parts.
+		 * The name of the {@link MultiPartBodyParameter} is the name of the variable to access all
+		 * parts of the body, unless a separate variable name is given. It is possible to access
+		 * both the declared parts and the undeclared parts.
 		 * 
 		 * <p>
 		 * The value is a mapping from the field name in the body request to the value of the field.
@@ -141,6 +146,24 @@ public class MultiPartBodyParameter extends ConcreteRequestParameter<MultiPartBo
 		@Override
 		default boolean isBodyParameter() {
 			return true;
+		}
+
+		/**
+		 * The variable of the whole body followed by the variables of the declared
+		 * {@link #getParts() parts}.
+		 */
+		@Override
+		default List<String> scriptVariableNames() {
+			Map<String, BodyPart> parts = getParts();
+			if (parts.isEmpty()) {
+				return ConcreteRequestParameter.Config.super.scriptVariableNames();
+			}
+			List<String> result = new ArrayList<>(parts.size() + 1);
+			result.add(effectiveVariableName());
+			for (BodyPart part : parts.values()) {
+				result.add(part.effectiveVariableName());
+			}
+			return result;
 		}
 
 		/**
@@ -180,12 +203,23 @@ public class MultiPartBodyParameter extends ConcreteRequestParameter<MultiPartBo
 	public interface BodyPart extends ParameterConfiguration {
 
 		/**
-		 * The name of the body parameter.
+		 * The name of the field in the request body.
+		 * 
+		 * <p>
+		 * Unless a separate variable name is given, it is also the name of the variable to access
+		 * the field value in the service method implementation.
+		 * </p>
 		 */
 		@Override
 		String getName();
 
 	}
+
+	/**
+	 * Validators for the values of the {@link Config#getParts() parts} indexed by the part name.
+	 * Parts without validation are not contained.
+	 */
+	private Map<String, JsonSchemaValidator> _partValidators = Collections.emptyMap();
 
 	/**
 	 * Creates a {@link MultiPartBodyParameter} from configuration.
@@ -200,15 +234,26 @@ public class MultiPartBodyParameter extends ConcreteRequestParameter<MultiPartBo
 		super(context, config);
 	}
 
+	/**
+	 * Compiles the schemas of the {@link Config#getParts() parts} in addition to the own schema.
+	 */
 	@Override
-	public List<String> getScriptParameterNames() {
-		Set<String> partNames = parts().keySet();
-		if (partNames.isEmpty()) {
-			return super.getScriptParameterNames();
+	public void compileSchemas(JsonSchemaCompiler compiler) throws TopLogicException {
+		super.compileSchemas(compiler);
+
+		Map<String, JsonSchemaValidator> partValidators = new HashMap<>();
+		for (BodyPart part : getConfig().getParts().values()) {
+			JsonSchemaValidator validator;
+			try {
+				validator = compileSchema(compiler, part);
+			} catch (TopLogicException ex) {
+				throw new TopLogicException(I18NConstants.ERROR_INVALID_PART_SCHEMA__PART.fill(part.getName()), ex);
+			}
+			if (validator != null) {
+				partValidators.put(part.getName(), validator);
+			}
 		}
-		List<String> result = new ArrayList<>(super.getScriptParameterNames());
-		result.addAll(partNames);
-		return result;
+		_partValidators = partValidators;
 	}
 
 	@Override
@@ -218,7 +263,7 @@ public class MultiPartBodyParameter extends ConcreteRequestParameter<MultiPartBo
 		if (value.isEmpty()) {
 			checkNonMandatory(getConfig());
 		}
-		parameters.put(getName(), value);
+		parameters.put(getVariableName(), value);
 		for (ParameterConfiguration part : parts().values()) {
 			String partName = part.getName();
 			Object partValue = value.get(partName);
@@ -236,7 +281,7 @@ public class MultiPartBodyParameter extends ConcreteRequestParameter<MultiPartBo
 						"Received multiple values for single parameter '" + partName + "'.");
 				}
 			}
-			parameters.put(partName, partValue);
+			parameters.put(part.effectiveVariableName(), partValue);
 		}
 	}
 
@@ -337,7 +382,8 @@ public class MultiPartBodyParameter extends ConcreteRequestParameter<MultiPartBo
 			addValue(values, name, decodedValue, false);
 		} else {
 			ParameterFormat format = bodyPart.getFormat();
-			addValue(values, name, parse(decodedValue, format, name), bodyPart.isMultiple());
+			addValue(values, name, parse(decodedValue, format, name, _partValidators.get(name)),
+				bodyPart.isMultiple());
 		}
 	}
 
@@ -443,7 +489,8 @@ public class MultiPartBodyParameter extends ConcreteRequestParameter<MultiPartBo
 				}
 				/* ParameterFormat#BINARY is handled above. */
 				ParameterFormat format = bodyPartDefinition.getFormat();
-				value = parse(readString(stream, charSet), format, bodyPartDefinition.getName());
+				String partName = bodyPartDefinition.getName();
+				value = parse(readString(stream, charSet), format, partName, _partValidators.get(partName));
 			}
 			addValue(values, fieldName, value, bodyPartDefinition.isMultiple());
 		}

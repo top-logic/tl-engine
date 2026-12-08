@@ -20,35 +20,40 @@ import junit.framework.Test;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
+import com.top_logic.base.services.CurrencySystem;
 import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
+import com.top_logic.knowledge.wrap.currency.Currency;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
+import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
+import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.BoundRole;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
-import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -99,6 +104,15 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 			+ ".get(`TestTLScriptSecurity:Employee#salary`) > 1000)";
 
 	private static final String ALL_EMPLOYEES = "all(`TestTLScriptSecurity:Employee`)";
+
+	/** Table of the links between two currencies, a table without implementation class. */
+	private static final String EXCHANGE_LINK = "hasExchange";
+
+	/** Mandatory attribute of an {@link #EXCHANGE_LINK}. */
+	private static final String EXCHANGE_RATE = "exchangeRate";
+
+	/** Mandatory attribute of an {@link #EXCHANGE_LINK}. */
+	private static final String EXCHANGE_DATE = "date";
 
 	/** Name of the test model module all test types belong to. */
 	private static final String MODULE = "TestTLScriptSecurity";
@@ -265,6 +279,11 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		super.tearDown();
 	}
 
+	@Override
+	protected boolean checksSecurity() {
+		return true;
+	}
+
 	private TLObject newObject(String className) {
 		TLClass type = (TLClass) TLModelUtil.findType("TestTLScriptSecurity:" + className);
 		return DynamicModelService.getFactoryFor("TestTLScriptSecurity").createObject(type);
@@ -331,17 +350,14 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		// Sanity: restricted in person context.
 		assertEquals(set(), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
 
-		TLContext context = TLContext.getContext();
-		Person formerPerson = context.getCurrentPersonWrapper();
-		// An explicit context id can only be set without a current person.
-		context.setCurrentPerson(null);
-		context.setContextId(ThreadContextManager.systemContextId(TestTLScriptSecurity.class));
-		try {
-			assertTrue(ThreadContext.isSystemContext());
+		ThreadContext.<Void, ParseException, RuntimeException> inSystemContext(TestTLScriptSecurity.class, () -> {
+			assertTrue(ThreadContext.isSecurityBypassed());
 			assertEquals(set(_p1), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
-		} finally {
-			context.setCurrentPerson(formerPerson);
-		}
+			return null;
+		});
+
+		// The checks apply again after the system context.
+		assertEquals(set(), asSet(eval(PROJECTS_WITH_WELL_PAID_RESPONSIBLE)));
 	}
 
 	/**
@@ -361,18 +377,52 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * The result of an execution is secured by the {@link QueryExecutor}: the reference navigation
-	 * itself delivers the referenced employee unfiltered, but the employee is not readable for the
-	 * user, so the result of the execution is {@code null}.
+	 * The result of an execution is secured by the {@link QueryExecutor}, even if the script
+	 * delivers an object it did not filter itself.
+	 *
+	 * <p>
+	 * The navigation is switched to unsecured evaluation with
+	 * {@link UpdateSecurityVisitor#disableSecurity(SearchExpression)} on the script, so it delivers
+	 * the employee unfiltered (an unsecured sub-expression does not depend on which secured sources
+	 * filter, now or later), while the {@link QueryExecutor} still secures the result.
+	 * </p>
 	 */
 	public void testResultSecuredByExecutor() throws Exception {
-		QueryExecutor responsible = QueryExecutor.compile(kb(), model(), search(RESPONSIBLE_OF));
+		SearchExpression script = search(RESPONSIBLE_OF);
+		UpdateSecurityVisitor.disableSecurity(script);
+		QueryExecutor responsible = QueryExecutor.compile(kb(), model(), script);
 
 		becomeUser(_root);
 		assertEquals(_e1, responsible.execute(_p1));
 
 		becomeUser(_user);
-		assertNull("The user must not read the navigated employee.", responsible.execute(_p1));
+		assertEquals("The script itself delivers the employee.", _e1, responsible.executeIntermediate(_p1));
+		assertNull("The user must not discover the delivered employee, the executor removes it.",
+			responsible.execute(_p1));
+	}
+
+	/**
+	 * A comparison on a reference of the query root is not compiled into the database query: the
+	 * interpreted navigation delivers only discoverable targets (R4 of the Discover specification),
+	 * so a comparison of the stored reference would disagree.
+	 *
+	 * <p>
+	 * The {@code eval} helper asserts that the interpreted and the compiled evaluation agree.
+	 * </p>
+	 */
+	public void testRootReferenceComparisonNotCompiled() throws Exception {
+		// Precondition: no Project is discoverable without being readable, so only the reference
+		// exclusion decides whether the access is compiled.
+		for (TLClass type : TLModelUtil.getConcreteReflexiveTransitiveSpecializations(projectType())) {
+			assertTrue(ModelAccessRights.getInstance().getAllowedRoles(type, SimpleBoundCommandGroup.READ)
+				.containsAll(ModelAccessRights.getInstance().getAllowedRoles(type, SimpleBoundCommandGroup.DISCOVER)));
+		}
+
+		becomeUser(_user);
+		// _user reads p1 and p2 but cannot discover their responsible employees, which are therefore
+		// null.
+		assertEquals(set(_p1, _p2), asSet(eval(
+			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#responsible`) == null)")));
 	}
 
 	/**
@@ -395,13 +445,14 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	 *
 	 * <p>
 	 * No rights are configured for the meta-model, so a non-administrative user holds no role on a
-	 * {@code TLClass}. A script delivering a type (or the type of an object) must nevertheless return
-	 * it, otherwise the computation would silently lose its meta-data.
+	 * {@code TLClass}. Nevertheless every user may read a model element, and a script delivering a
+	 * type (or the type of an object) returns it, otherwise the computation would silently lose its
+	 * meta-data.
 	 * </p>
 	 */
 	public void testModelElementsNotFiltered() throws Exception {
 		becomeUser(_other);
-		assertFalse("Test premise: the user holds no read right on the meta-model.",
+		assertTrue("Every user may read a model element without a right on the meta-model.",
 			ModelAccessRights.getInstance().isReadAllowed(_other, (TLObject) projectType()));
 
 		assertEquals(projectType(), execute(search("`TestTLScriptSecurity:Project`")));
@@ -427,13 +478,23 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	public void testNestedResultNotFiltered() throws Exception {
 		becomeUser(_user);
 
+		// Since the reference navigation itself only delivers discoverable objects (R4 of the Discover
+		// specification), the responsible employee is no longer delivered by the navigation. An
+		// object handed in directly demonstrates that a nested result is not filtered.
 		QueryExecutor responsible = QueryExecutor.compile(kb(), model(), search(RESPONSIBLE_OF));
-		assertEquals("A nested result must keep the objects the calling script computes with.",
-			_e1, responsible.executeIntermediate(_p1));
+		assertNull("The reference navigation filters undiscoverable objects (R4 of the Discover specification).",
+			responsible.executeIntermediate(_p1));
 
-		QueryExecutor salary = QueryExecutor.compile(kb(), model(), search(SALARY_OF_RESPONSIBLE));
+		QueryExecutor identity = QueryExecutor.compile(kb(), model(), search("e -> $e"));
+		assertEquals("A nested result must keep the objects the calling script computes with.",
+			_e1, identity.executeIntermediate(_e1));
+
+		// The input of an intermediate execution is not filtered, so the attribute check itself is
+		// exercised here.
+		QueryExecutor salary =
+			QueryExecutor.compile(kb(), model(), search("e -> $e.get(`TestTLScriptSecurity:Employee#salary`)"));
 		assertNull("The attribute of an unreadable object stays inaccessible in a nested execution.",
-			salary.executeIntermediate(_p1));
+			salary.executeIntermediate(_e1));
 	}
 
 	/**
@@ -524,7 +585,7 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	 * <p>
 	 * This is a regression test for a {@code PersonRoleCache} staleness bug: the per-interaction role
 	 * computation cache in {@code StorageAccessManager} was reused after the current person was
-	 * switched (via {@code setCurrentPerson}), so it reported the previous user's roles for the new
+	 * switched (via {@link #becomeUser(Person)}), so it reported the previous user's roles for the new
 	 * user, wrongly allowing the second write. The cache is now rebuilt when the current person
 	 * changes (see {@code StorageAccessManager.getRoleComputation}).
 	 * </p>
@@ -549,18 +610,34 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * {@code add(...)} / {@code remove(...)} succeed for the responsible's account (ProjectResponsible
-	 * grants write). Editing {@code members} cannot revoke the actor's own grant, which comes from
+	 * {@code remove(...)} succeeds for the responsible's account (ProjectResponsible grants write),
+	 * {@code add(...)} succeeds as long as the added employee is discoverable for the actor.
+	 * Editing {@code members} cannot revoke the actor's own grant, which comes from
 	 * {@code responsible}.
+	 *
+	 * <p>
+	 * The responsible does not discover employees, therefore the new member is added by an
+	 * administrator first. Adding that employee as the responsible is denied (R5 of the Discover
+	 * specification: a new reference target must be discoverable).
+	 * </p>
 	 */
 	public void testAddRemoveAllowedForResponsible() throws Exception {
 		becomeUser(_user);
+		assertPermissionDenied(() -> {
+			try (Transaction tx = beginTx()) {
+				execute(search(ADD_MEMBER), _p1, _e1);
+				tx.commit();
+			}
+		});
+
+		becomeUser(_root);
 		try (Transaction tx = beginTx()) {
 			execute(search(ADD_MEMBER), _p1, _e1);
 			tx.commit();
 		}
 		assertTrue(members(_p1).contains(_e1));
 
+		becomeUser(_user);
 		try (Transaction tx = beginTx()) {
 			execute(search(REMOVE_MEMBER), _p1, _e1);
 			tx.commit();
@@ -829,6 +906,43 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 	}
 
 	/**
+	 * {@code canCreate(...)} with an explicit type checks the create right on that specialization of
+	 * the reference's target type: the responsible may create an {@code Employee} in {@code members},
+	 * but not an {@code ExternalEmployee}, whose create right is revoked.
+	 */
+	public void testCanCreateSpecialization() throws Exception {
+		String employee = "p -> canCreate($p, `TestTLScriptSecurity:Project#members`, `TestTLScriptSecurity:Employee`)";
+		String external =
+			"p -> canCreate($p, `TestTLScriptSecurity:Project#members`, `TestTLScriptSecurity:ExternalEmployee`)";
+
+		becomeUser(_user);
+		assertTrue((Boolean) execute(search(employee), _p1));
+		assertFalse((Boolean) execute(search(external), _p1));
+
+		ModelAccessRights accessRights = ModelAccessRights.getInstance();
+		TLStructuredTypePart members = part(PROJECT, "members");
+		TLClass externalType = (TLClass) TLModelUtil.findType("TestTLScriptSecurity:ExternalEmployee");
+		assertTrue(accessRights.isAllowedCreate(_user, _p1, members));
+		assertFalse(accessRights.isAllowedCreate(_user, _p1, members, externalType));
+	}
+
+	/**
+	 * {@code canCreate(...)} with a type that is not compatible with the reference's target type
+	 * fails with a {@link TopLogicException}.
+	 */
+	public void testCanCreateIncompatibleType() throws Exception {
+		String script = "p -> canCreate($p, `TestTLScriptSecurity:Project#members`, `TestTLScriptSecurity:Project`)";
+
+		becomeUser(_user);
+		try {
+			execute(search(script), _p1);
+			fail("Incompatible type must be rejected.");
+		} catch (TopLogicException ex) {
+			// Expected.
+		}
+	}
+
+	/**
 	 * {@code canExecute(...)} checks an operation referenced by its command group id (here the
 	 * built-in {@code Delete}): allowed for the responsible, denied for the read-only member.
 	 */
@@ -966,17 +1080,11 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 			accessRights.isReadAllowed(_user, _p1, name));
 
 		// A bypassing super-user (system context) is unaffected by the attribute deny.
-		TLContext context = TLContext.getContext();
-		Person formerPerson = context.getCurrentPersonWrapper();
-		context.setCurrentPerson(null);
-		context.setContextId(ThreadContextManager.systemContextId(TestTLScriptSecurity.class));
-		try {
-			assertTrue(ThreadContext.isSystemContext());
+		ThreadContext.inSystemContext(TestTLScriptSecurity.class, () -> {
+			assertTrue(ThreadContext.isSecurityBypassed());
 			assertTrue("A system context bypasses the attribute deny.",
 				accessRights.isAllowed(null, _p1, secret, SimpleBoundCommandGroup.WRITE));
-		} finally {
-			context.setCurrentPerson(formerPerson);
-		}
+		});
 
 		// A bypassing super-user is unaffected by the attribute deny.
 		becomeUser(_root);
@@ -1257,6 +1365,134 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		assertTrue(accessRights.isAllowed(_other, sub, SimpleBoundCommandGroup.DELETE));
 	}
 
+	/**
+	 * A currency is a persistent object like any other: without a role granted on its type, a
+	 * non-administrative user may neither read, nor write, nor delete it.
+	 */
+	public void testCurrencyDeniedWithoutRole() throws Exception {
+		Currency currency;
+		try (Transaction tx = beginTx()) {
+			currency = Currency.createCurrency("TSA", 1);
+			tx.commit();
+		}
+
+		becomeUser(_other);
+		assertFalse((Boolean) execute(search("c -> canRead($c)"), currency));
+		assertFalse((Boolean) execute(search("c -> canWrite($c)"), currency));
+		assertFalse((Boolean) execute(search("c -> canDelete($c)"), currency));
+	}
+
+	/**
+	 * A role held on the security root reaches a currency through the role parent rule of
+	 * {@code tl.units}; the grant of the role decides which operations it allows.
+	 */
+	public void testCurrencyReadableThroughRoleOnSecurityRoot() throws Exception {
+		BoundObject securityRoot = BoundHelper.getInstance().getDefaultObject();
+		BoundedRole unitReader = BoundedRole.getRoleByName(MODULE + ".UnitReader");
+		try (Transaction tx = beginTx()) {
+			BoundedRole.assignRole((TLObject) securityRoot, _other, unitReader);
+			tx.commit();
+		}
+		try {
+			Currency currency;
+			try (Transaction tx = beginTx()) {
+				currency = Currency.createCurrency("TSB", 1);
+				tx.commit();
+			}
+
+			becomeUser(_other);
+			assertTrue((Boolean) execute(search("c -> canRead($c)"), currency));
+			assertFalse((Boolean) execute(search("c -> canWrite($c)"), currency));
+			assertFalse((Boolean) execute(search("c -> canDelete($c)"), currency));
+
+			becomeUser(_reader);
+			assertFalse((Boolean) execute(search("c -> canRead($c)"), currency));
+		} finally {
+			try (Transaction tx = beginTx()) {
+				BoundedRole.removeRoleForPerson((TLObject) securityRoot, _other, unitReader);
+				tx.commit();
+			}
+		}
+	}
+
+	/**
+	 * A revision cannot hold roles, but it is commit metadata without security: a user without any
+	 * role reads it and its attributes.
+	 */
+	public void testRevisionReadableWithoutRole() throws Exception {
+		becomeUser(_user);
+		Revision revision = (Revision) execute(search("p -> $p.createRevision()"), _p1);
+		assertNotNull(revision);
+		assertFalse(revision instanceof BoundObject);
+
+		becomeUser(_other);
+		assertTrue((Boolean) execute(search("r -> canRead($r)"), revision));
+		assertNotNull(execute(search("r -> $r.get(`tl.core:Revision#date`)"), revision));
+	}
+
+	/**
+	 * The author of a revision is readable only for an administrator and for the author itself,
+	 * whereas the other attributes of a revision stay readable for everybody.
+	 */
+	public void testRevisionAuthorOnlyForAdminAndAuthor() throws Exception {
+		becomeUser(_user);
+		Revision revision;
+		try (Transaction tx = beginTx()) {
+			_p1.tUpdateByName("budget", Integer.valueOf(101));
+			tx.commit();
+			revision = tx.getCommitRevision();
+		}
+		assertEquals(_user, revision.resolveAuthor());
+
+		ModelAccessRights accessRights = ModelAccessRights.getInstance();
+		TLStructuredTypePart author = revision.tType().getPart(Revision.AUTHOR_ATTR);
+		TLStructuredTypePart date = revision.tType().getPart(Revision.DATE_ATTR);
+		assertTrue(accessRights.isReadAllowed(_user, revision, author));
+		assertTrue(accessRights.isReadAllowed(_root, revision, author));
+		assertFalse(accessRights.isReadAllowed(_other, revision, author));
+		assertTrue(accessRights.isReadAllowed(_other, revision, date));
+
+		becomeUser(_other);
+		assertNull(execute(search("r -> $r.get(`tl.core:Revision#author`)"), revision));
+		assertNotNull(execute(search("r -> $r.get(`tl.core:Revision#date`)"), revision));
+
+		becomeUser(_root);
+		assertEquals(_user, execute(search("r -> $r.get(`tl.core:Revision#author`)"), revision));
+	}
+
+	/**
+	 * A persistent object that cannot hold roles (a knowledge item standing for itself) grants no
+	 * role: it is refused for a non-administrative user, on the object and on its attributes, but
+	 * stays accessible for a person bypassing the security.
+	 */
+	public void testPersistentObjectWithoutRolesRefused() throws Exception {
+		KnowledgeItem link;
+		try (Transaction tx = beginTx()) {
+			Currency source = Currency.createCurrency("TSC", 1);
+			Currency target = Currency.createCurrency("TSD", 2);
+			link = _kb.createAssociation(source.tHandle(), target.tHandle(), EXCHANGE_LINK);
+			link.setAttributeValue(EXCHANGE_RATE, Double.valueOf(2));
+			link.setAttributeValue(EXCHANGE_DATE, new java.util.Date());
+			tx.commit();
+		}
+		TLObject object = link.getWrapper();
+		assertSame(link, object);
+		assertFalse(object instanceof BoundObject);
+
+		ModelAccessRights accessRights = ModelAccessRights.getInstance();
+		TLStructuredTypePart data = part("UnsecuredData", "data");
+
+		becomeUser(_other);
+		assertFalse(accessRights.isAllowed(_other, object, SimpleBoundCommandGroup.READ));
+		assertFalse(accessRights.isAllowed(_other, object, SimpleBoundCommandGroup.WRITE));
+		assertFalse(accessRights.isAllowed(_other, object, SimpleBoundCommandGroup.DELETE));
+		assertFalse(accessRights.isAllowed(_other, object, data, SimpleBoundCommandGroup.READ));
+
+		becomeUser(_root);
+		assertTrue(accessRights.isAllowed(_root, object, SimpleBoundCommandGroup.READ));
+		assertTrue(accessRights.isAllowed(_root, object, SimpleBoundCommandGroup.DELETE));
+	}
+
 	private TLStructuredTypePart part(String className, String partName) {
 		return type(className).getPart(partName);
 	}
@@ -1319,9 +1555,9 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		return suite(TestTLScriptSecurity.class,
 			AccessManager.Module.INSTANCE,
 			TLSecurityDeviceManager.Module.INSTANCE,
-			PersonManager.Module.INSTANCE,
 			InitialRolesManager.Module.INSTANCE,
-			SecurityConfigurationService.Module.INSTANCE);
+			SecurityConfigurationService.Module.INSTANCE,
+			CurrencySystem.Module.INSTANCE);
 	}
 
 }

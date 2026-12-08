@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -20,6 +21,7 @@ import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
@@ -28,19 +30,20 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.element.TableElement;
-import com.top_logic.layout.view.element.TableElement.CriterionConfig;
-import com.top_logic.layout.view.element.TableElement.DropConfig;
-import com.top_logic.layout.view.element.TableElement.PresetConfig;
-import com.top_logic.layout.view.element.TableElement.PresetsConfig;
+import com.top_logic.layout.view.element.AbstractTableElement.CriterionConfig;
+import com.top_logic.layout.view.element.AbstractTableElement.PresetConfig;
+import com.top_logic.layout.view.element.AbstractTableElement.PresetsConfig;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ComputedColumn;
 import com.top_logic.layout.view.table.DropTargetMode;
+import com.top_logic.layout.view.table.TableDropConfig;
 import com.top_logic.layout.view.table.DynamicColumns;
 import com.top_logic.layout.view.table.EmbeddedColumns;
 import com.top_logic.layout.view.table.FilterStateConfig;
+import com.top_logic.model.search.expr.config.ExprPrinter;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.GroupSpec;
@@ -78,7 +81,7 @@ public class TestTableElement extends TestCase {
 
 		// Verify inputs.
 		assertEquals("Should have one input", 1, tableConfig.getInputs().size());
-		assertEquals("Input channel name", "testInput", tableConfig.getInputs().get(0).getChannelName());
+		assertEquals("Input channel name", "testInput", tableConfig.getInputs().get(0).getChannel().getChannelName());
 
 		// Verify rows expression is present (non-null).
 		assertNotNull("Rows expression should be set", tableConfig.getRows());
@@ -90,7 +93,7 @@ public class TestTableElement extends TestCase {
 		// Verify the table identity and the filter bar switch.
 		assertEquals("Configured personalization key", "test-table", tableConfig.getPersonalizationKey());
 		assertTrue("Filter bar should be switched on", tableConfig.getFilterBar());
-		assertEquals("Configured initial grouping", "owner", tableConfig.getGroupBy());
+		assertEquals("Configured initial grouping", List.of("owner"), tableConfig.getGroupBy());
 
 		// Verify the channels publishing the filtering.
 		assertNotNull("Active preset channel should be set", tableConfig.getActivePreset());
@@ -186,12 +189,27 @@ public class TestTableElement extends TestCase {
 			List.of("owner"), element.initialGrouping().columns());
 
 		TableElement.Config ungrouped = TypedConfiguration.copy(readTableConfig());
-		ungrouped.update(ungrouped.descriptor().getProperty(TableElement.Config.GROUP_BY), null);
+		ungrouped.update(ungrouped.descriptor().getProperty(TableElement.Config.GROUP_BY), List.of());
 		TableElement withoutGrouping = (TableElement) new DefaultInstantiationContext(
 			TestTableElement.class).getInstance(ungrouped);
 
 		assertEquals("A table that configures no grouping starts ungrouped.",
 			GroupSpec.NONE, withoutGrouping.initialGrouping());
+	}
+
+	/**
+	 * Tests that a comma-separated {@code group-by} becomes a grouping with a level per column, in
+	 * the order given.
+	 */
+	public void testInitialGroupingBySeveralColumns() throws Exception {
+		TableElement.Config config = TypedConfiguration.copy(readTableConfig());
+		PropertyDescriptor groupBy = config.descriptor().getProperty(TableElement.Config.GROUP_BY);
+		config.update(groupBy, groupBy.getValueProvider().getValue(TableElement.Config.GROUP_BY, "owner, active"));
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestTableElement.class);
+		TableElement element = (TableElement) context.getInstance(config);
+		context.checkErrors();
+
+		assertEquals(new GroupSpec(List.of("owner", "active")), element.initialGrouping());
 	}
 
 	/**
@@ -225,6 +243,22 @@ public class TestTableElement extends TestCase {
 	}
 
 	/**
+	 * Tests that a preset's chip presentation - the row count and the CSS class - is parsed, and
+	 * that a preset declaring neither shows no count and carries no class.
+	 */
+	public void testParsePresetPresentation() throws Exception {
+		List<PresetConfig> presets = readTableConfig().getPresets().getPresets();
+
+		PresetConfig mine = presets.get(0);
+		assertTrue("The preset declares its count shown.", mine.getCount());
+		assertEquals("The preset declares a CSS class of its own.", "tl-preset--mine", mine.getCssClass());
+
+		PresetConfig allActive = presets.get(1);
+		assertFalse("A preset shows no count unless it says so.", allActive.getCount());
+		assertNull("A preset carries no CSS class unless it declares one.", allActive.getCssClass());
+	}
+
+	/**
 	 * Tests that a criterion written in the form of the column's filter is parsed with its matching
 	 * options, and that a criterion inverting its column is marked as such.
 	 */
@@ -252,41 +286,33 @@ public class TestTableElement extends TestCase {
 	}
 
 	/**
-	 * Tests that the {@code <drag>} of a {@code <table>} is parsed, and that a table declaring no row
-	 * type at all is reported: nothing would then say what its rows are.
+	 * Tests that the {@code <drag>} of a {@code <table>} is parsed with the kind it declares.
 	 */
 	public void testParseDrag() throws Exception {
 		TableElement.Config tableConfig = readTableConfig();
 
 		assertNotNull("The table declares its rows draggable.", tableConfig.getDrag());
-		assertNull("The drag takes the table's row type, so it declares none of its own.",
-			tableConfig.getDrag().getType());
-
-		TableElement.Config withoutType = TypedConfiguration.copy(tableConfig);
-		withoutType.update(withoutType.descriptor().getProperty(TableElement.Config.TYPES), List.of());
-
-		assertContains("must say what they are", errors(withoutType));
+		assertEquals("row", tableConfig.getDrag().getKind());
 	}
 
 	/**
-	 * Tests that the {@code <drop>}s of a {@code <table>} are parsed with the types they accept, what
+	 * Tests that the {@code <drop>}s of a {@code <table>} are parsed with the kinds they accept, what
 	 * they target, and the action chain applying them.
 	 */
 	public void testParseDrops() throws Exception {
-		List<DropConfig> drops = readTableConfig().getDrops();
+		List<TableDropConfig> drops = readTableConfig().getDrops();
 		assertEquals("Should have two drops", 2, drops.size());
 
-		DropConfig onTable = drops.get(0);
-		assertEquals(List.of("demo.test:Row"),
-			onTable.getAccept().stream().map(ref -> ref.qualifiedName()).toList());
+		TableDropConfig onTable = drops.get(0);
+		assertEquals("A drop without 'accept' lists no kind, so it accepts every drag.", List.of(),
+			onTable.getAccept());
 		assertEquals("A drop targets the table unless it says otherwise.",
 			DropTargetMode.TABLE, onTable.getTarget());
 		assertNull("A table drop has no target row to publish.", onTable.getTargetChannel());
 		assertEquals("Should declare one action", 1, onTable.getActions().size());
 
-		DropConfig onRow = drops.get(1);
-		assertEquals(List.of("demo.test:Row", "demo.test:Other"),
-			onRow.getAccept().stream().map(ref -> ref.qualifiedName()).toList());
+		TableDropConfig onRow = drops.get(1);
+		assertEquals(List.of("row", "other"), onRow.getAccept());
 		assertEquals(DropTargetMode.ROW, onRow.getTarget());
 		assertNotNull("The row drop publishes the row dropped on.", onRow.getTargetChannel());
 		assertEquals("dropTarget", onRow.getTargetChannel().getChannelName());
@@ -370,8 +396,8 @@ public class TestTableElement extends TestCase {
 
 	/**
 	 * Tests that a {@code <dynamic-columns>} is parsed with everything it says about the columns it
-	 * computes: the objects standing for them, their names, labels, values, edits, aggregate and
-	 * the display all of them share.
+	 * computes: the objects standing for them, their names, labels, values, edits, aggregate, the
+	 * order of their values and the display all of them share.
 	 */
 	public void testParseDynamicColumns() throws Exception {
 		DynamicColumns.Config milestones = dynamicColumns(readTableConfig());
@@ -382,22 +408,28 @@ public class TestTableElement extends TestCase {
 			milestones.getMultiple());
 		assertNull("The columns share the named type, so none of them computes one.",
 			milestones.getColumnType());
-		assertEquals("The configured width of every computed column, in pixels.", 90,
-			milestones.getWidth());
+		assertEquals("The configured width of every computed column, in pixels.", "90",
+			ExprPrinter.toString(milestones.getWidth()));
 		assertTrue("The columns stay read-only while the rows are edited.", milestones.getReadonly());
 		assertNotNull("The objects standing for the columns are computed.", milestones.getColumns());
 		assertNotNull("The columns are named after their objects.", milestones.getColumnName());
 		assertNotNull("The columns are labelled after their objects.", milestones.getColumnLabel());
+		assertNotNull("The columns say which of them are shown from the start.",
+			milestones.getColumnVisible());
 		assertNotNull("The cell value is computed.", milestones.getValue());
 		assertNotNull("An edited value is written back.", milestones.getUpdate());
 		assertNotNull("The columns say which of their rows are edited.", milestones.getCanUpdate());
 		assertNotNull("The columns aggregate over a group.", milestones.getAggregate());
+		assertNotNull("The columns order their values themselves.", milestones.getComparator());
 		assertEquals("Should declare one input", 1, milestones.getInputs().size());
-		assertEquals("testInput", milestones.getInputs().get(0).getChannelName());
+		assertEquals("testInput", milestones.getInputs().get(0).getChannel().getChannelName());
 
 		DynamicColumns.Config plain = TypedConfiguration.newConfigItem(DynamicColumns.Config.class);
 		assertNull("A declaration that names no type computes none either.", plain.getColumnType());
-		assertEquals("The columns keep the width their type derives.", 0, plain.getWidth());
+		assertNull("Without a visibility function, every column is shown from the start.",
+			plain.getColumnVisible());
+		assertNull("The columns keep the order their type derives.", plain.getComparator());
+		assertNull("The columns keep the width their type derives.", plain.getWidth());
 		assertFalse("The columns are edited like any other unless they say otherwise.",
 			plain.getReadonly());
 	}
@@ -417,6 +449,21 @@ public class TestTableElement extends TestCase {
 			List.of(), milestones.declaredNames());
 		assertEquals("Columns nothing is known about yet do not sort the table.",
 			List.of(), milestones.defaultSort());
+	}
+
+	/**
+	 * Tests that a column declared {@code hide-when-compact="true"} is the one the table leaves out on a
+	 * phone, and that every other column is shown there as well.
+	 */
+	public void testColumnsHiddenWhenCompact() throws Exception {
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestTableElement.class);
+		List<ColumnDeclaration> declarations =
+			ColumnDeclarations.instantiate(context, readTableConfig().getColumns());
+		context.checkErrors();
+
+		assertEquals(Set.of("owner"), ColumnDeclarations.hiddenWhenCompact(declarations));
+		assertEquals("A column is shown on a phone unless it says otherwise.", List.of(),
+			declarations.get(0).hiddenWhenCompact());
 	}
 
 	/**
@@ -500,6 +547,18 @@ public class TestTableElement extends TestCase {
 	/**
 	 * The problems reported while instantiating the given configuration.
 	 */
+	/**
+	 * Tests that a row-edit table edited in place is reported: a row-edit table buffers its edits
+	 * in the form, an edit in place writes at once.
+	 */
+	public void testEditInPlaceWithRowEditReported() throws Exception {
+		TableElement.Config tableConfig = TypedConfiguration.copy(readTableConfig());
+		tableConfig.update(tableConfig.descriptor().getProperty(TableElement.Config.ROW_EDIT), RowEditPolicy.ALL);
+		tableConfig.update(tableConfig.descriptor().getProperty(TableElement.Config.EDIT_IN_PLACE), Boolean.TRUE);
+
+		assertContains(TableElement.Config.EDIT_IN_PLACE, errors(tableConfig));
+	}
+
 	private static List<String> errors(TableElement.Config tableConfig) {
 		BufferingProtocol log = new BufferingProtocol();
 		new DefaultInstantiationContext(log).getInstance(tableConfig);
@@ -525,7 +584,7 @@ public class TestTableElement extends TestCase {
 		TableElement element = (TableElement) context.getInstance(readTableConfig());
 		context.checkErrors();
 
-		assertEquals("key:test-table", element.tableId().value());
+		assertEquals("key:test-table", element.tableId(element.types(new Object[0])).value());
 	}
 
 	/**
@@ -543,7 +602,7 @@ public class TestTableElement extends TestCase {
 		context.checkErrors();
 
 		assertEquals("demo.test:Row,|name,active,owner,total,owner.contact.name,owner.contact.mail,"
-			+ "accounts.number,", element.tableId().value());
+			+ "accounts.number,", element.tableId(element.types(new Object[0])).value());
 	}
 
 	/**
@@ -588,7 +647,8 @@ public class TestTableElement extends TestCase {
 
 	/**
 	 * Tests that a {@code <column>} carries what it declares about its column: the display width,
-	 * the header label overriding the attribute's own, the sort direction and the read-only flag.
+	 * the header label overriding the attribute's own, the sort direction, the order of its values
+	 * and the read-only flag.
 	 */
 	public void testParseAttributeColumns() throws Exception {
 		List<PolymorphicConfiguration<? extends ColumnDeclaration>> columns =
@@ -601,12 +661,15 @@ public class TestTableElement extends TestCase {
 			((ResKey.LiteralKey) name.getLabel()).getTranslationWithoutFallbacks(Locale.ENGLISH));
 		assertEquals(SortDirection.ASC, name.getSort());
 		assertFalse("A column is editable unless it says otherwise.", name.getReadonly());
+		assertNotNull("The column orders its values themselves.", name.getComparator());
 
 		AttributeColumn.Config active = (AttributeColumn.Config) columns.get(1);
 		assertEquals("active", active.getAttribute());
 		assertEquals("A column without a width keeps the one its type derives.", 0, active.getWidth());
 		assertNull("A column without a label keeps the attribute's.", active.getLabel());
 		assertNull("A column that declares no direction starts unsorted.", active.getSort());
+		assertNull("A column without a comparator keeps the order its type derives.",
+			active.getComparator());
 
 		AttributeColumn.Config owner = (AttributeColumn.Config) columns.get(2);
 		assertEquals("owner", owner.getAttribute());
@@ -615,7 +678,7 @@ public class TestTableElement extends TestCase {
 
 	/**
 	 * Tests that a {@code <computed-column>} is parsed with the type of its values, the inputs its
-	 * value function receives and what it aggregates over a group.
+	 * value function receives, what it aggregates over a group and the order of its values.
 	 */
 	public void testParseComputedColumn() throws Exception {
 		List<PolymorphicConfiguration<? extends ColumnDeclaration>> columns =
@@ -628,8 +691,9 @@ public class TestTableElement extends TestCase {
 			total.getMultiple());
 		assertNotNull("The value function is declared.", total.getValue());
 		assertEquals("Should declare one input", 1, total.getInputs().size());
-		assertEquals("testInput", total.getInputs().get(0).getChannelName());
+		assertEquals("testInput", total.getInputs().get(0).getChannel().getChannelName());
 		assertNotNull("The column aggregates over a group.", total.getAggregate());
+		assertNotNull("The column orders its values themselves.", total.getComparator());
 		assertNull("A column without a label is named after itself.", total.getLabel());
 	}
 

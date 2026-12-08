@@ -22,7 +22,6 @@ import com.top_logic.element.config.SingletonConfig;
 import com.top_logic.element.config.annotation.TLSingletons;
 import com.top_logic.element.core.CreateElementException;
 import com.top_logic.element.core.TraversalFactory;
-import com.top_logic.element.core.wrap.WrapperTLElement;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.StorageImplementation;
 import com.top_logic.element.model.DynamicModelService;
@@ -33,7 +32,6 @@ import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLScope;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 
@@ -50,8 +48,8 @@ import com.top_logic.model.TLType;
  * </p>
  * 
  * <p>
- * The interface does not define the isLeaf() method (as mentioned in
- * {@link javax.swing.tree.TreeNode}), because the answer could be ambiguous e.g. if security
+ * The interface does not define the {@link javax.swing.tree.TreeNode#isLeaf()} method (as mentioned
+ * in {@link javax.swing.tree.TreeNode}), because the answer could be ambiguous e.g. if security
  * restrictions prevent delivery of children.
  * </p>
  * 
@@ -60,7 +58,7 @@ import com.top_logic.model.TLType;
  * 
  * @author <a href="mailto:kbu@top-logic.com">Karsten Buch</a>
  */
-public interface StructuredElement extends Wrapper, TLScope {
+public interface StructuredElement extends Wrapper {
 
 	/** KO type of a simple structured element. */
 	String KO_TYPE = "StructuredElement";
@@ -80,7 +78,7 @@ public interface StructuredElement extends Wrapper, TLScope {
 	 * Name of the {@link TLType} representing {@link StructuredElement}s that can have children.
 	 * <p>
 	 * The differentiation between "StructuredElement" and "StructuredElementContainer" is necessary
-	 * to support the pre TL 5.8 feature of declaring a StructureElement-type that cannot have
+	 * to support the pre TL 5.8 feature of declaring a structured element type that cannot have
 	 * children.
 	 * </p>
 	 */
@@ -207,7 +205,7 @@ public interface StructuredElement extends Wrapper, TLScope {
 			return set();
 		}
 		TLClass childrenType = (TLClass) childrenAttribute.getType();
-		return StructuredElementUtil.getSubclassesForInstantiation(this, childrenType);
+		return StructuredElementUtil.getSubclassesForInstantiation(childrenType);
 	}
 
 	/**
@@ -240,30 +238,6 @@ public interface StructuredElement extends Wrapper, TLScope {
 	}
 
 	/**
-	 * Adds an element to the {@link #getChildren()} list.
-	 */
-	default void addChild(StructuredElement newChild) {
-		if (getChildrenTypes().isEmpty()) {
-			throw new UnsupportedOperationException("No children supported.");
-		}
-		TLStructuredTypePart attribute = tType().getPart(CHILDREN_ATTR);
-		StorageImplementation storage = AttributeOperations.getStorageImplementation(this, attribute);
-		storage.addAttributeValue(this, attribute, newChild);
-	}
-
-	/**
-	 * Removes an element from the {@link #getChildren()} list.
-	 */
-	default void removeChild(Object oldChild) {
-		if (getChildrenTypes().isEmpty()) {
-			return;
-		}
-		TLStructuredTypePart attribute = tType().getPart(CHILDREN_ATTR);
-		StorageImplementation storage = AttributeOperations.getStorageImplementation(this, attribute);
-		storage.removeAttributeValue(this, attribute, oldChild);
-	}
-
-	/**
 	 * Convenience short-cut for {@link #createChild(String, TLClass)}, for an unresolved local type
 	 * name instead of the {@link TLClass} object.
 	 * <p>
@@ -280,8 +254,8 @@ public interface StructuredElement extends Wrapper, TLScope {
 	/**
 	 * Create a child element and add it to the list of children.
 	 * <p>
-	 * The child will become the last element of the list returned by getChildren() (if not filtered
-	 * somehow).
+	 * The child will become the last element of the list returned by {@link #getChildren()} (if not
+	 * filtered somehow).
 	 * </p>
 	 * 
 	 * @param name
@@ -353,9 +327,8 @@ public interface StructuredElement extends Wrapper, TLScope {
 		if (Utils.equals(child, before)) {
 			throw new IllegalArgumentException("An element cannot be moved before itself. Element: " + debug(child));
 		}
-		if (!(child instanceof WrapperTLElement)) {
-			throw new IllegalArgumentException(
-				"Child to be moved is null or no WrapperTLElement. Child: " + debug(child));
+		if (child == null) {
+			throw new IllegalArgumentException("Child to be moved is null.");
 		}
 
 		List<? extends StructuredElement> oldChildren = getChildren();
@@ -393,11 +366,11 @@ public interface StructuredElement extends Wrapper, TLScope {
 	}
 
 	/**
-	 * Get the root of the StructureElement tree.
+	 * Get the root of the {@link StructuredElement} tree.
 	 * 
 	 * It has no parent.
 	 * 
-	 * @return The root of the StructureElement tree, never <code>null</code>.
+	 * @return The root of the {@link StructuredElement} tree, never <code>null</code>.
 	 */
 	default StructuredElement getRoot() {
 		TLModule module = tType().getModule();
@@ -431,9 +404,9 @@ public interface StructuredElement extends Wrapper, TLScope {
 	}
 
 	/**
-	 * Check if this is the root of the StructureElement tree.
+	 * Check if this is the root of the {@link StructuredElement} tree.
 	 * 
-	 * @return <code>true</code> if this is the root of the StructureElement tree.
+	 * @return <code>true</code> if this is the root of the {@link StructuredElement} tree.
 	 */
 	default boolean isRoot() {
 		TLModule module = tType().getModule();

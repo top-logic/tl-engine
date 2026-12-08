@@ -90,8 +90,8 @@ import com.top_logic.tool.boundsec.CommandHandler.ConfirmConfig.VisibleIf;
  * </p>
  *
  * @implNote The source type is created by
- *           {@link AbstractFlexDataManager#createFlexDataType(String, String, boolean)}, the target
- *           type by {@link AbstractFlexDataManager#createFlexBinaryDataType(String, String, boolean)}.
+ *           {@link AbstractFlexDataManager#createFlexDataType(String, String, boolean, boolean)}, the target
+ *           type by {@link AbstractFlexDataManager#createFlexBinaryDataType(String, String, boolean, boolean)}.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

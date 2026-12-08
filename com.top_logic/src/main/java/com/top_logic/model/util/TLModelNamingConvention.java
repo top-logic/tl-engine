@@ -160,6 +160,71 @@ public class TLModelNamingConvention {
 	}
 
 	/**
+	 * Name of the java constant in the generated {@link #interfaceBaseName(TLType) interface} of a
+	 * concrete {@link TLClass} that holds the name of the table storing its instances.
+	 */
+	public static final String TABLE_NAME_CONSTANT = "TABLE_NAME";
+
+	/**
+	 * Name of the java constant in the {@link #factoryClassName(TLModule) factory} of the given
+	 * module that holds the module name.
+	 */
+	public static String moduleNameConstant(TLModule module) {
+		return toAllUpperCase(module.getName()) + "_MODULE";
+	}
+
+	/**
+	 * Name of the java constant in the class {@link #enumClassName(TLEnumeration)} that holds the
+	 * name of the enumeration.
+	 */
+	public static final String ENUM_TYPE_NAME_CONSTANT = "TYPE_NAME";
+
+	/**
+	 * Name of the static method in the class {@link #enumClassName(TLEnumeration)} that looks up
+	 * the enumeration in the application model.
+	 */
+	public static final String ENUM_TYPE_ACCESSOR = "type";
+
+	/**
+	 * Fully qualified name of the java class holding the model metadata of the given
+	 * {@link TLEnumeration}.
+	 * 
+	 * <p>
+	 * The class is placed in the {@link #javaInterfacePackage(TLModule) interface package} of the
+	 * enumeration's module.
+	 * </p>
+	 * 
+	 * @param type
+	 *        The enumeration to get the class name for.
+	 * 
+	 * @return The fully qualified java class name or <code>null</code>, if no class can be
+	 *         determined.
+	 */
+	public static String enumClassName(TLEnumeration type) {
+		String intfPackage = javaInterfacePackage(type.getModule());
+		if (intfPackage == null) {
+			return null;
+		}
+		return intfPackage + '.' + toCamelCase(type.getName());
+	}
+
+	/**
+	 * Name of the java constant in the class {@link #enumClassName(TLEnumeration)} of the owner of
+	 * the given {@link TLClassifier} that holds the classifier name.
+	 */
+	public static String classifierConstant(TLClassifier classifier) {
+		return toAllUpperCase(classifier.getName()) + "_CLASSIFIER";
+	}
+
+	/**
+	 * Name of the static method in the class {@link #enumClassName(TLEnumeration)} of the owner of
+	 * the given {@link TLClassifier} that looks up the classifier.
+	 */
+	public static String classifierAccessor(TLClassifier classifier) {
+		return toLowerCaseStart(toCamelCase(classifier.getName())) + "Classifier";
+	}
+
+	/**
 	 * Name of the java constant in type {@link #constantName(TLType)} of the owner type of the
 	 * given part, that hold the name of the given type part.
 	 */
@@ -280,11 +345,15 @@ public class TLModelNamingConvention {
 	 * </p>
 	 * 
 	 * @param module
-	 *        The {@link TLModule} to get interface package for.
+	 *        The {@link TLModule} to get interface package for, <code>null</code> for a type
+	 *        without module (e.g. a transient type of a script).
 	 * @return The annotated Java interface package, or <code>null</code>, if no such package is
 	 *         defined.
 	 */
 	public static String javaInterfacePackage(TLModule module) {
+		if (module == null) {
+			return null;
+		}
 		JavaPackage annotation = module.getAnnotation(JavaPackage.class);
 		if (annotation != null) {
 			return annotation.getInterfacePackage();
@@ -301,11 +370,15 @@ public class TLModelNamingConvention {
 	 * </p>
 	 * 
 	 * @param module
-	 *        The {@link TLModule} to get implementation package for.
+	 *        The {@link TLModule} to get implementation package for, <code>null</code> for a type
+	 *        without module (e.g. a transient type of a script).
 	 * @return The name of the {@link TLModule}'s implementation package, or <code>null</code> if no
 	 *         such package is annotated to the given {@link TLModule}.
 	 */
 	public static String javaImplementationPackage(TLModule module) {
+		if (module == null) {
+			return null;
+		}
 		JavaPackage annotation = module.getAnnotation(JavaPackage.class);
 		if (annotation != null) {
 			return annotation.getImplementationPackage();
@@ -354,6 +427,15 @@ public class TLModelNamingConvention {
 	 */
 	public static ResKey resourceKey(TLTypePart part) {
 		return TLModelI18N.getI18nKeyWithoutFallback(part.getOwner(), part);
+	}
+
+	/**
+	 * The {@link ResKey} for displaying the given {@link TLTypePart}: its {@link #resourceKey(TLTypePart)
+	 * resource key}, falling back to a label derived from its name where the key has no
+	 * translation.
+	 */
+	public static ResKey getTypePartLabelKey(TLTypePart part) {
+		return ResKey.fallback(resourceKey(part), nameKey(part.getName()));
 	}
 
 	/**
@@ -420,6 +502,10 @@ public class TLModelNamingConvention {
 		return modelPartNameKey(TLModelUtil.qualifiedNameDotted(type));
 	}
 
+	/**
+	 * The {@link ResKey} for the label of the given {@link TLClassifier}, falling back to a key
+	 * derived from the classifier name.
+	 */
 	public static ResKey classifierKey(TLClassifier classifier) {
 		TLEnumeration owner = classifier.getOwner();
 		ResKey canonicalKey = owner != null ? resourceKey(classifier) : null;

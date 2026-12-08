@@ -18,19 +18,42 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
  * Reloads the browser windows of a session that has been logged out.
  *
  * <p>
- * A session can lose its user without the browser doing anything: the maintenance mode logs out
- * everybody who may not stay, and an administrator can terminate a session. Neither invalidates the
- * HTTP session - {@link SessionService#invalidateSession(String) Invalidation of session using the
- * session ID} only drops it from the session table - so the page keeps showing the previous user
- * and their content, and the first interaction merely establishes a fresh anonymous session behind
- * the scenes and appears to do nothing at all.
+ * A session that is logged out while its HTTP session lives on would leave its pages showing the
+ * previous user and their content; the first interaction would then merely be answered as stale.
+ * Reloading brings the browser back as the anonymous user, showing the login and whatever the
+ * application announces to it.
  * </p>
  *
  * <p>
- * Reloading brings the browser back as the anonymous user, showing the login and whatever the
- * application announces to it. The classic UI reaches the same end differently, by checking on
- * every request whether the session is still known to the {@link SessionService}.
+ * Ending a session through the {@link SessionService} - an administrator terminating it, the
+ * maintenance mode logging out everybody who may not stay, the account being deleted, the
+ * {@link SessionService} being shut down - invalidates the HTTP session, which reloads and tears
+ * down the windows through the {@link ReactWindowRegistry} itself. This listener covers a session
+ * that is only dropped from the session table while its HTTP session stays alive.
  * </p>
+ *
+ * <p>
+ * A logout announced for a session that is still registered with the {@link SessionService} is no
+ * session end: it ends the login record of the previous user when a user logs in within one of the
+ * session's windows or for the whole session, while the session and its windows continue. Its
+ * windows are therefore not reloaded; a window whose user changed with a login for the whole session
+ * rebuilds its content for the user on its next reload. While the {@link SessionService} is not
+ * active, as when it shuts down and ends all sessions, no session continues.
+ * </p>
+ *
+ * @implNote A session is dropped from the session table without being invalidated by
+ *           {@link SessionService#invalidateSession(String)}. A session that ends is dropped from
+ *           the session table before its logout is announced, which tells it from a continuing
+ *           one. A login within a window
+ *           ({@link SessionService#loginUserInWindow(jakarta.servlet.http.HttpServletRequest, jakarta.servlet.http.HttpServletResponse, com.top_logic.knowledge.wrap.person.Person)})
+ *           or for the whole session
+ *           ({@link SessionService#loginUser(jakarta.servlet.http.HttpServletRequest, jakarta.servlet.http.HttpServletResponse, com.top_logic.knowledge.wrap.person.Person)})
+ *           announces the logout while the session is still registered. Reloading the other windows
+ *           then would be wrong: a reload racing the cookie with the changed session ID would lose
+ *           the session, and after a login within a window they even keep their user. Ending a
+ *           session with
+ *           {@link SessionService#terminateSession(String)} invalidates it and reaches
+ *           {@link ReactWindowRegistry#valueUnbound(jakarta.servlet.http.HttpSessionBindingEvent)}.
  *
  * @see ReactWindowRegistry#reloadWindowsOfSession(String)
  */
@@ -61,7 +84,19 @@ public class SessionEndReloadListener extends AbstractConfiguredInstance<Session
 		if (event.type() != UserEvent.EventType.LOGGED_OUT) {
 			return;
 		}
+		if (sessionContinues(event.sessionID())) {
+			return;
+		}
 		ReactWindowRegistry.reloadWindowsOfSession(event.sessionID());
+	}
+
+	/**
+	 * Whether the identified session is still registered with an active {@link SessionService}, see
+	 * the class comment.
+	 */
+	private static boolean sessionContinues(String sessionId) {
+		SessionService.Module module = SessionService.Module.INSTANCE;
+		return module.isActive() && module.getImplementationInstance().getUser(sessionId) != null;
 	}
 
 }

@@ -12,12 +12,15 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
+import com.top_logic.table.ColumnFilterState;
 import com.top_logic.table.ColumnOption;
 import com.top_logic.table.ColumnView;
 import com.top_logic.table.FilterCodec;
@@ -28,8 +31,9 @@ import com.top_logic.table.GroupSpec;
 import com.top_logic.table.MatchCounts;
 import com.top_logic.table.NamedFilter;
 import com.top_logic.table.NamedFilterStore;
-import com.top_logic.table.NegatedFilterState;
 import com.top_logic.table.Row;
+import com.top_logic.table.RowHierarchy;
+import com.top_logic.table.RowKind;
 import com.top_logic.table.RowSource;
 import com.top_logic.table.RowSourceListener;
 import com.top_logic.table.SearchSpec;
@@ -43,6 +47,7 @@ import com.top_logic.table.TableViewListener;
 import com.top_logic.table.TableViewState;
 import com.top_logic.table.ViewStateStore;
 import com.top_logic.table.filter.TextFilterState;
+import com.top_logic.util.Resources;
 
 /**
  * Default {@link TableView}: composes a column model, a {@link RowSource} and a
@@ -58,7 +63,10 @@ public class DefaultTableView<R> implements TableView<R> {
 	/** JSON key of a column's inner {@link FilterState}, see {@link #filterCodec()}. */
 	private static final String STATE = "state";
 
-	/** JSON key marking a column's filter as {@link NegatedFilterState inverted}. */
+	/** JSON key of the {@link ColumnFilterState#kind() kind of filter} a column's filter state is of. */
+	private static final String KIND = "kind";
+
+	/** JSON key marking a column's filter as {@link ColumnFilterState#inverted() inverted}. */
 	private static final String INVERTED = "inverted";
 
 	private final Map<String, Column<R, ?>> _columns = new LinkedHashMap<>();
@@ -66,6 +74,13 @@ public class DefaultTableView<R> implements TableView<R> {
 	private final RowSource<R> _source;
 
 	private final TableViewState _state;
+
+	/**
+	 * The state this table is defined with, before a personalization is restored onto it.
+	 *
+	 * @see #resetToDefaults()
+	 */
+	private final TableViewState _defaults;
 
 	private final List<TableViewListener> _listeners = new ArrayList<>();
 
@@ -95,6 +110,15 @@ public class DefaultTableView<R> implements TableView<R> {
 	 */
 	private SortSpec _pushedOrder = SortSpec.NONE;
 
+	/** @see #setRowCssClass(Function) */
+	private Function<? super R, String> _rowCssClass;
+
+	/** @see #setRowColor(Function) */
+	private Function<? super R, ValueColor> _rowColor;
+
+	/** @see #setAbsentColumns(Set) */
+	private Set<String> _absentColumns = Set.of();
+
 	/**
 	 * Creates a {@link DefaultTableView} without personalization persistence.
 	 *
@@ -117,7 +141,9 @@ public class DefaultTableView<R> implements TableView<R> {
 	 * @param source
 	 *        The row source.
 	 * @param state
-	 *        The (mutable) view state.
+	 *        The (mutable) view state. A sort or grouping column it names that is not among the
+	 *        given columns - or a sort column that cannot be sorted by - is dropped from it, so
+	 *        that a column withheld from the user takes no effect.
 	 * @param store
 	 *        Where personalization (column order/widths/frozen/sort/grouping) is persisted, or
 	 *        {@code null} to disable persistence.
@@ -182,7 +208,12 @@ public class DefaultTableView<R> implements TableView<R> {
 			_columns.put(column.name(), column);
 		}
 		_source = source;
+		// A sort or grouping of the given state naming a column this table does not have - one
+		// withheld from the user, for instance - has no effect, neither now nor after a reset.
+		state.setSort(knownSort(state.getSort()));
+		state.setGrouping(knownGrouping(state.getGrouping()));
 		_state = state;
+		_defaults = state.copy();
 		_store = store;
 		_id = id;
 		_hiddenByDefault = new LinkedHashSet<>(hiddenByDefault);
@@ -197,13 +228,13 @@ public class DefaultTableView<R> implements TableView<R> {
 			_savedFilters.addAll(_filterStore.load(_id, filterCodec()));
 		}
 		restore();
-		pinColumns();
-		_state.setFrozenCount(frozenPrefix(_state.getFrozenCount()));
+		fitArrangement();
 		// Whatever the order and the grouping end up being - the initial default or the user's
 		// persisted choice - the row source has to be told about them.
 		pushOrder();
-		if (!_state.getGrouping().columns().isEmpty()) {
-			_source.withGrouping(_state.getGrouping());
+		GroupSpec grouping = effectiveGrouping();
+		if (!grouping.columns().isEmpty()) {
+			_source.withGrouping(grouping);
 		}
 	}
 
@@ -341,15 +372,18 @@ public class DefaultTableView<R> implements TableView<R> {
 
 	@Override
 	public List<ColumnView> columns() {
-		List<ColumnView> result = new ArrayList<>(_state.getColumnOrder().size());
+		List<String> displayed = displayedOrder();
+		List<SortColumn> sort = effectiveSort();
+		int frozenCount = frozenColumnCount();
+		List<ColumnView> result = new ArrayList<>(displayed.size());
 		int index = 0;
-		for (String name : _state.getColumnOrder()) {
+		for (String name : displayed) {
 			Column<R, ?> column = _columns.get(name);
 			if (column == null) {
 				continue;
 			}
 			Integer width = _state.getWidths().get(name);
-			boolean frozen = index < _state.getFrozenCount();
+			boolean frozen = index < frozenCount;
 			result.add(new ColumnView(
 				name,
 				column.label(),
@@ -358,9 +392,14 @@ public class DefaultTableView<R> implements TableView<R> {
 				column.filter().isPresent(),
 				frozen,
 				column.pinnedEnd(),
+				column.required(),
+				column.alignment(),
 				column.cssClass(),
-				sortDirection(name),
-				sortPriority(name)));
+				column.aggregate().isPresent(),
+				column.headerClass(),
+				column.headerRole(),
+				sortDirection(sort, name),
+				sortPriority(sort, name)));
 			index++;
 		}
 		return result;
@@ -372,8 +411,8 @@ public class DefaultTableView<R> implements TableView<R> {
 	 *
 	 * <p>
 	 * Called whenever the column order is set from outside - by the caller, by a restored
-	 * personalization, by a column selection - so that the displayed order it establishes holds for
-	 * every consumer: {@link #columns()} lists a pinned column last, and the
+	 * personalization, by a column selection, by a reset - so that the displayed order it
+	 * establishes holds for every consumer: {@link #columns()} lists a pinned column last, and the
 	 * {@link #frozenColumnCount() frozen prefix} counts none of them. A pinned column is always
 	 * displayed; a state hiding it shows it again.
 	 * </p>
@@ -394,6 +433,18 @@ public class DefaultTableView<R> implements TableView<R> {
 		order.addAll(pinned);
 	}
 
+	/**
+	 * Brings a column arrangement set from outside into the shape {@link #columns()} relies on: the
+	 * {@link #pinColumns() pinned columns} trail the order, and the frozen prefix ends behind a
+	 * column that {@link #frozenPrefix(List, int) may be frozen} - a column that was frozen may have
+	 * been hidden or moved out of the frozen range, and the frozen prefix can never reach beyond the
+	 * columns that are left.
+	 */
+	private void fitArrangement() {
+		pinColumns();
+		_state.setFrozenCount(frozenPrefix(_state.getColumnOrder(), _state.getFrozenCount()));
+	}
+
 	/** Whether the column with the given name keeps its place at the end of the table. */
 	private boolean isPinnedEnd(String column) {
 		Column<R, ?> definition = _columns.get(column);
@@ -411,8 +462,97 @@ public class DefaultTableView<R> implements TableView<R> {
 		return result;
 	}
 
-	private SortDirection sortDirection(String name) {
-		for (SortColumn sortColumn : _state.getSort()) {
+	/**
+	 * The columns of the state's order that exist for this table, in display order - the ones not
+	 * {@link #setAbsentColumns(Set) absent}.
+	 *
+	 * <p>
+	 * Without absent columns, this is the state's order itself, which the caller must not modify.
+	 * </p>
+	 */
+	private List<String> displayedOrder() {
+		List<String> order = _state.getColumnOrder();
+		if (_absentColumns.isEmpty()) {
+			return order;
+		}
+		List<String> result = new ArrayList<>(order.size());
+		for (String name : order) {
+			if (!isAbsent(name)) {
+				result.add(name);
+			}
+		}
+		return result;
+	}
+
+	/** Whether the column with the given name currently does not exist for this table. */
+	private boolean isAbsent(String column) {
+		return _absentColumns.contains(column);
+	}
+
+	/**
+	 * Whether a caller arranging the displayed columns decides about the column with the given
+	 * name: it is {@link Column#selectable() selectable} and not {@link #isAbsent(String) absent}.
+	 */
+	private boolean decidesAbout(String column) {
+		Column<R, ?> definition = _columns.get(column);
+		return definition != null && definition.selectable() && !isAbsent(column);
+	}
+
+	/**
+	 * The user's {@link TableViewState#getSort() sort} without the columns that are
+	 * {@link #isAbsent(String) absent}, the sort that takes effect.
+	 */
+	private List<SortColumn> effectiveSort() {
+		List<SortColumn> sort = _state.getSort();
+		if (_absentColumns.isEmpty()) {
+			return sort;
+		}
+		List<SortColumn> result = new ArrayList<>(sort.size());
+		for (SortColumn sortColumn : sort) {
+			if (!isAbsent(sortColumn.column())) {
+				result.add(sortColumn);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The {@link TableViewState#getGrouping() grouping} without the columns that are
+	 * {@link #isAbsent(String) absent}, the grouping that takes effect.
+	 */
+	private GroupSpec effectiveGrouping() {
+		GroupSpec grouping = _state.getGrouping();
+		if (_absentColumns.isEmpty()) {
+			return grouping;
+		}
+		List<String> result = new ArrayList<>(grouping.columns().size());
+		for (String name : grouping.columns()) {
+			if (!isAbsent(name)) {
+				result.add(name);
+			}
+		}
+		return result.size() == grouping.columns().size() ? grouping : new GroupSpec(result);
+	}
+
+	/**
+	 * The given column filters without the ones of columns that are {@link #isAbsent(String)
+	 * absent}, the filters that take effect.
+	 */
+	private Map<String, FilterState> effectiveFilters(Map<String, FilterState> filters) {
+		if (_absentColumns.isEmpty()) {
+			return filters;
+		}
+		Map<String, FilterState> result = new LinkedHashMap<>();
+		for (Map.Entry<String, FilterState> entry : filters.entrySet()) {
+			if (!isAbsent(entry.getKey())) {
+				result.put(entry.getKey(), entry.getValue());
+			}
+		}
+		return result;
+	}
+
+	private static SortDirection sortDirection(List<SortColumn> sort, String name) {
+		for (SortColumn sortColumn : sort) {
 			if (sortColumn.column().equals(name)) {
 				return sortColumn.ascending() ? SortDirection.ASC : SortDirection.DESC;
 			}
@@ -420,8 +560,7 @@ public class DefaultTableView<R> implements TableView<R> {
 		return null;
 	}
 
-	private int sortPriority(String name) {
-		List<SortColumn> sort = _state.getSort();
+	private static int sortPriority(List<SortColumn> sort, String name) {
 		for (int n = 0; n < sort.size(); n++) {
 			if (sort.get(n).column().equals(name)) {
 				return n + 1;
@@ -430,9 +569,64 @@ public class DefaultTableView<R> implements TableView<R> {
 		return 0;
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The state keeps the frozen prefix of the whole column order, the {@link #isAbsent(String)
+	 * absent} columns included, so that a frozen column that is absent for a while is frozen again
+	 * when it returns. The displayed frozen prefix consists of the displayed columns within it.
+	 * </p>
+	 */
 	@Override
 	public int frozenColumnCount() {
-		return _state.getFrozenCount();
+		if (_absentColumns.isEmpty()) {
+			return _state.getFrozenCount();
+		}
+		List<String> order = _state.getColumnOrder();
+		int count = 0;
+		for (int n = 0, cnt = Math.min(_state.getFrozenCount(), order.size()); n < cnt; n++) {
+			if (!isAbsent(order.get(n))) {
+				count++;
+			}
+		}
+		return frozenPrefix(displayedOrder(), count);
+	}
+
+	@Override
+	public Set<String> absentColumns() {
+		return _absentColumns;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The rows are derived again only as far as the change affects them: the sort, the column
+	 * filters, the search and the grouping that take effect.
+	 * </p>
+	 */
+	@Override
+	public void setAbsentColumns(Set<String> columns) {
+		Set<String> absent = Set.copyOf(columns);
+		if (absent.equals(_absentColumns)) {
+			return;
+		}
+		Map<String, FilterState> filtersBefore = effectiveFilters(_state.getFilters());
+		GroupSpec groupingBefore = effectiveGrouping();
+
+		_absentColumns = absent;
+
+		// The search examines the displayed columns, which have changed.
+		if (_state.getSearch() != null || !effectiveFilters(_state.getFilters()).equals(filtersBefore)) {
+			applyFilter();
+		}
+		pushOrder();
+		GroupSpec grouping = effectiveGrouping();
+		if (!grouping.equals(groupingBefore)) {
+			_source.withGrouping(grouping);
+		}
+		fireColumnsChanged();
 	}
 
 	@Override
@@ -440,24 +634,14 @@ public class DefaultTableView<R> implements TableView<R> {
 		List<ColumnOption> result = new ArrayList<>(_columns.size());
 		for (String name : _state.getColumnOrder()) {
 			Column<R, ?> column = _columns.get(name);
-			if (column != null && column.selectable()) {
+			if (column != null && column.selectable() && !isAbsent(name)) {
 				result.add(new ColumnOption(name, column.label(), true));
 			}
 		}
 		for (Map.Entry<String, Column<R, ?>> entry : _columns.entrySet()) {
-			if (entry.getValue().selectable() && !_state.getColumnOrder().contains(entry.getKey())) {
+			if (entry.getValue().selectable() && !isAbsent(entry.getKey())
+				&& !_state.getColumnOrder().contains(entry.getKey())) {
 				result.add(new ColumnOption(entry.getKey(), entry.getValue().label(), false));
-			}
-		}
-		return result;
-	}
-
-	@Override
-	public List<String> defaultColumnOrder() {
-		List<String> result = new ArrayList<>(_columns.size());
-		for (String name : _columns.keySet()) {
-			if (!_hiddenByDefault.contains(name)) {
-				result.add(name);
 			}
 		}
 		return result;
@@ -471,8 +655,43 @@ public class DefaultTableView<R> implements TableView<R> {
 	}
 
 	@Override
+	public int matchCount() {
+		return _source.matchCount();
+	}
+
+	@Override
+	public int dataCount() {
+		return _source.dataCount();
+	}
+
+	@Override
+	public List<Object> matchingKeys() {
+		return _source.matchingKeys();
+	}
+
+	@Override
+	public Set<Object> matchingKeys(Collection<?> keys) {
+		return _source.matchingKeys(keys);
+	}
+
+	@Override
 	public List<Row<R>> rows(int from, int to) {
 		return _source.window(from, to);
+	}
+
+	@Override
+	public List<Row<R>> allRows() {
+		return _source.allRows();
+	}
+
+	@Override
+	public Set<Object> containedKeys(Collection<?> keys) {
+		return _source.containedKeys(keys);
+	}
+
+	@Override
+	public RowHierarchy<R> hierarchy() {
+		return _source.hierarchy();
 	}
 
 	@Override
@@ -497,6 +716,116 @@ public class DefaultTableView<R> implements TableView<R> {
 		}
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A {@link RowKind#DATA data row} answers the function set with
+	 * {@link #setRowCssClass(Function)}, a group header or aggregate row none.
+	 * </p>
+	 */
+	@Override
+	public String rowCssClass(Row<R> row) {
+		if (_rowCssClass == null || row.kind() != RowKind.DATA) {
+			return null;
+		}
+		return _rowCssClass.apply(row.data());
+	}
+
+	/**
+	 * Sets the function computing the CSS class of a {@link RowKind#DATA data row} from its row
+	 * object.
+	 *
+	 * <p>
+	 * The function is evaluated whenever a UI tier fetches the row, so the class follows the row
+	 * object's state.
+	 * </p>
+	 *
+	 * @param rowCssClass
+	 *        The function answering the class for a row object, or {@code null} for none. The
+	 *        function may answer {@code null} for a row object that gets no class.
+	 *
+	 * @see #rowCssClass(Row)
+	 */
+	public void setRowCssClass(Function<? super R, String> rowCssClass) {
+		_rowCssClass = rowCssClass;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A {@link RowKind#DATA data row} answers the column's {@link Column#cssClass(Object)} for
+	 * its row object, a group header or aggregate row none.
+	 * </p>
+	 */
+	@Override
+	public String cellCssClass(Row<R> row, String column) {
+		if (row.kind() != RowKind.DATA) {
+			return null;
+		}
+		Column<R, ?> definition = _columns.get(column);
+		if (definition == null) {
+			return null;
+		}
+		return definition.cssClass(row.data());
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A {@link RowKind#DATA data row} answers the function set with {@link #setRowColor(Function)},
+	 * a group header or aggregate row none.
+	 * </p>
+	 */
+	@Override
+	public ValueColor rowColor(Row<R> row) {
+		if (_rowColor == null || row.kind() != RowKind.DATA) {
+			return null;
+		}
+		return _rowColor.apply(row.data());
+	}
+
+	/**
+	 * Sets the function computing the color role of a {@link RowKind#DATA data row} from its row
+	 * object.
+	 *
+	 * <p>
+	 * The function is evaluated whenever a UI tier fetches the row, so the role follows the row
+	 * object's state.
+	 * </p>
+	 *
+	 * @param rowColor
+	 *        The function answering the role for a row object, or {@code null} for none. The
+	 *        function may answer {@code null} for a row object that gets no role.
+	 *
+	 * @see #rowColor(Row)
+	 */
+	public void setRowColor(Function<? super R, ValueColor> rowColor) {
+		_rowColor = rowColor;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A {@link RowKind#DATA data row} answers the column's {@link Column#color(Object)} for its row
+	 * object, a group header or aggregate row none.
+	 * </p>
+	 */
+	@Override
+	public ValueColor cellColor(Row<R> row, String column) {
+		if (row.kind() != RowKind.DATA) {
+			return null;
+		}
+		Column<R, ?> definition = _columns.get(column);
+		if (definition == null) {
+			return null;
+		}
+		return definition.color(row.data());
+	}
+
 	private <V> CellContent aggregate(Column<R, V> column, Group<R> group) {
 		return column.aggregate().map(aggregator -> aggregator.over(group)).orElse(CellContent.empty());
 	}
@@ -504,7 +833,10 @@ public class DefaultTableView<R> implements TableView<R> {
 	/**
 	 * The content displaying what a group stands for: its value, rendered by the column the rows
 	 * are grouped by, so that the header shows the value exactly as that column's cells show it -
-	 * a classifier by its label, a date by its format.
+	 * a classifier by its label, a date by its format. A group of the rows that have
+	 * {@link Column#isNoValue(Object) no value} in the grouping column shows the column's
+	 * {@link Column#emptyGroupLabel() label of an empty group} as a {@link CellContent.Placeholder
+	 * placeholder}.
 	 */
 	private CellContent groupValue(Group<R> group) {
 		List<Object> values = group.key().values();
@@ -514,12 +846,16 @@ public class DefaultTableView<R> implements TableView<R> {
 		// A nested group is identified by the whole tuple of the values above it; the value it adds
 		// belongs to the grouping column of its own level.
 		int level = values.size() - 1;
-		List<String> grouping = _state.getGrouping().columns();
+		List<String> grouping = effectiveGrouping().columns();
 		Column<R, ?> groupColumn = level < grouping.size() ? _columns.get(grouping.get(level)) : null;
 		if (groupColumn == null) {
 			return CellContent.empty();
 		}
-		return renderValue(groupColumn, values.get(level));
+		Object value = values.get(level);
+		if (Column.isNoValue(value)) {
+			return CellContent.placeholder(Resources.getInstance().getString(groupColumn.emptyGroupLabel()));
+		}
+		return renderValue(groupColumn, value);
 	}
 
 	/**
@@ -534,14 +870,24 @@ public class DefaultTableView<R> implements TableView<R> {
 	}
 
 	@Override
-	public ColumnFilter<?> columnFilter(String column) {
+	public Column<R, ?> column(String column) {
+		return _columns.get(column);
+	}
+
+	@Override
+	public List<? extends ColumnFilter<?>> columnFilters(String column) {
 		Column<R, ?> definition = _columns.get(column);
-		return definition == null ? null : definition.filter().orElse(null);
+		return definition == null ? List.of() : definition.filters();
 	}
 
 	@Override
 	public MatchCounts columnMatchCounts(String column) {
 		return _source.matchCounts(column);
+	}
+
+	@Override
+	public MatchCounts columnMatchCounts(String column, String kind) {
+		return _source.matchCounts(column, kind);
 	}
 
 	/**
@@ -563,33 +909,42 @@ public class DefaultTableView<R> implements TableView<R> {
 	 *
 	 * <p>
 	 * A grouped table shows the group values in the header rows in its first displayed column,
-	 * and usually hides the grouping column itself. Sorting that first column therefore orders
-	 * the groups in the same direction: when the grouping column is sortable and not sorted
-	 * itself, but the first displayed column is, the grouping column is put in front of the
-	 * user's sort with the direction of the first displayed column. This decides the direction of
-	 * the group order and leaves the order within a group as it is, since all members of a group
-	 * share the grouping value. The {@link TableViewState#getSort() sort of the state} stays the
+	 * and usually hides the grouping columns themselves. Sorting that first column therefore orders
+	 * the groups of every level in the same direction: when the first displayed column is sorted,
+	 * each grouping column that is sortable and not sorted itself is put in front of the user's
+	 * sort, in grouping order, with the direction of the first displayed column. This decides the
+	 * direction of the group order of its level and leaves the order within a group as it is,
+	 * since all members of a group share the grouping value. A grouping column the user sorts
+	 * itself orders its level in its own direction. The {@link TableViewState#getSort() sort of the state} stays the
 	 * user's sort.
+	 * </p>
+	 *
+	 * <p>
+	 * Sort and grouping columns that are {@link #isAbsent(String) absent} take no effect.
 	 * </p>
 	 */
 	private SortSpec effectiveOrder() {
-		List<SortColumn> sort = _state.getSort();
-		List<String> grouping = _state.getGrouping().columns();
-		List<String> order = _state.getColumnOrder();
+		List<SortColumn> sort = effectiveSort();
+		List<String> grouping = effectiveGrouping().columns();
+		List<String> order = displayedOrder();
 		if (grouping.isEmpty() || order.isEmpty()) {
-			return new SortSpec(sort);
-		}
-		String groupColumn = grouping.get(0);
-		Column<R, ?> definition = _columns.get(groupColumn);
-		if (definition == null || definition.sort().isEmpty() || sortEntry(sort, groupColumn) != null) {
 			return new SortSpec(sort);
 		}
 		SortColumn firstColumnSort = sortEntry(sort, order.get(0));
 		if (firstColumnSort == null) {
 			return new SortSpec(sort);
 		}
-		List<SortColumn> result = new ArrayList<>(sort.size() + 1);
-		result.add(new SortColumn(groupColumn, firstColumnSort.ascending()));
+		List<SortColumn> result = new ArrayList<>(grouping.size() + sort.size());
+		for (String groupColumn : grouping) {
+			Column<R, ?> definition = _columns.get(groupColumn);
+			if (definition == null || definition.sort().isEmpty() || sortEntry(sort, groupColumn) != null) {
+				continue;
+			}
+			result.add(new SortColumn(groupColumn, firstColumnSort.ascending()));
+		}
+		if (result.isEmpty()) {
+			return new SortSpec(sort);
+		}
 		result.addAll(sort);
 		return new SortSpec(result);
 	}
@@ -608,14 +963,24 @@ public class DefaultTableView<R> implements TableView<R> {
 	}
 
 	private boolean isFirstColumn(String column) {
-		List<String> order = _state.getColumnOrder();
+		List<String> order = displayedOrder();
 		return !order.isEmpty() && order.get(0).equals(column);
 	}
 
 	// ---- commands ----
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @throws IllegalArgumentException
+	 *         If the given order names a column this table does not have. The table then keeps its
+	 *         order.
+	 */
 	@Override
 	public void sort(SortSpec spec) {
+		for (SortColumn sortColumn : spec.columns()) {
+			ColumnLogic.require(_columns, sortColumn.column());
+		}
 		_state.setSort(new ArrayList<>(spec.columns()));
 		pushOrder();
 		persist();
@@ -648,15 +1013,33 @@ public class DefaultTableView<R> implements TableView<R> {
 	 * Pushes the complete filter - the column filters and the search - into the row source.
 	 *
 	 * <p>
-	 * The single place the {@link FilterSpec} is built, so that changing one of its parts cannot
-	 * drop the other. The searched columns are derived here from
-	 * {@link TableViewState#getColumnOrder()}, the columns currently displayed, so the search
-	 * always examines what the user sees.
+	 * The {@link FilterSpec} is built by {@link #filterSpec(Map, TextFilterState)}, the single
+	 * place it is built, so that changing one of its parts cannot drop the other, and a filter
+	 * {@link #matchCount(NamedFilter) counted} without being applied is counted as applying it
+	 * filters.
 	 * </p>
 	 */
 	private void applyFilter() {
-		_source.withFilter(new FilterSpec(_state.getFilters(),
-			new SearchSpec(_state.getSearch(), _state.getColumnOrder())));
+		_source.withFilter(filterSpec(_state.getFilters(), _state.getSearch()));
+	}
+
+	/**
+	 * The complete filter - the given column filters and the given search - as the row source
+	 * receives it.
+	 *
+	 * <p>
+	 * The searched columns are derived from {@link TableViewState#getColumnOrder()}, the columns
+	 * currently displayed, so the search always examines what the user sees. Neither the search
+	 * nor a column filter takes effect for a column that is {@link #isAbsent(String) absent}.
+	 * </p>
+	 *
+	 * @param filters
+	 *        The criterion per column.
+	 * @param search
+	 *        The search term, {@code null} for none.
+	 */
+	private FilterSpec filterSpec(Map<String, FilterState> filters, TextFilterState search) {
+		return new FilterSpec(effectiveFilters(filters), new SearchSpec(search, displayedOrder()));
 	}
 
 	/**
@@ -761,16 +1144,47 @@ public class DefaultTableView<R> implements TableView<R> {
 	private void applyCriteria(NamedFilter filter) {
 		Map<String, FilterState> filters = _state.getFilters();
 		filters.clear();
-		for (Map.Entry<String, FilterState> entry : filter.filters().entrySet()) {
-			// The same guard the restore of a persisted filter applies: a criterion is only kept for
-			// a column that exists and can be filtered by.
-			Column<R, ?> column = _columns.get(entry.getKey());
-			if (column != null && column.filter().isPresent()) {
-				filters.put(entry.getKey(), entry.getValue());
-			}
-		}
+		filters.putAll(applicableCriteria(filter));
 		_state.setSearch(filter.search());
 		applyFilter();
+	}
+
+	/**
+	 * The column criteria of the given {@link NamedFilter} this table can filter by.
+	 *
+	 * <p>
+	 * The same guard the restore of a persisted filter applies: a criterion is only kept for a
+	 * column that exists and can be filtered by.
+	 * </p>
+	 */
+	private Map<String, FilterState> applicableCriteria(NamedFilter filter) {
+		Map<String, FilterState> result = new LinkedHashMap<>();
+		for (Map.Entry<String, FilterState> entry : filter.filters().entrySet()) {
+			Column<R, ?> column = _columns.get(entry.getKey());
+			if (column != null && column.filter(ColumnFilterState.kindOf(entry.getValue())).isPresent()) {
+				result.put(entry.getKey(), entry.getValue());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The filter is built from the {@link NamedFilter}'s criteria exactly as
+	 * {@link #applyNamedFilter(String)} builds it, and the row source is asked to
+	 * {@link RowSource#matchCount(FilterSpec) count} it without applying it.
+	 * </p>
+	 */
+	@Override
+	public int matchCount(NamedFilter filter) {
+		return _source.matchCount(filterSpec(applicableCriteria(filter), filter.search()));
+	}
+
+	@Override
+	public boolean isPersonalized() {
+		return _store != null && _id != null;
 	}
 
 	@Override
@@ -835,8 +1249,18 @@ public class DefaultTableView<R> implements TableView<R> {
 		return null;
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @throws IllegalArgumentException
+	 *         If the given grouping names a column this table does not have. The table then keeps
+	 *         its grouping.
+	 */
 	@Override
 	public void group(GroupSpec spec) {
+		for (String name : spec.columns()) {
+			ColumnLogic.require(_columns, name);
+		}
 		for (String name : spec.columns()) {
 			if (isPinnedEnd(name)) {
 				// A pinned column carries what acts on a row, not a value the rows are bucketed by.
@@ -845,7 +1269,7 @@ public class DefaultTableView<R> implements TableView<R> {
 		}
 		_state.setGrouping(spec);
 		pushOrder();
-		_source.withGrouping(spec);
+		_source.withGrouping(effectiveGrouping());
 		persist();
 		fireColumnsChanged();
 	}
@@ -854,60 +1278,104 @@ public class DefaultTableView<R> implements TableView<R> {
 	public void moveColumn(String column, int toIndex) {
 		List<String> order = _state.getColumnOrder();
 		int from = order.indexOf(column);
-		if (from < 0 || isPinnedEnd(column)) {
+		if (from < 0 || isPinnedEnd(column) || isAbsent(column)) {
 			return;
 		}
 		order.remove(from);
-		// The columns pinned to the end trail the order, and a column moved to the very right lands
-		// in front of them.
-		order.add(Math.min(toIndex, unpinnedCount()), column);
+		order.add(orderIndex(toIndex), column);
 		pushOrder();
 		persist();
 		fireColumnsChanged();
 	}
 
+	/**
+	 * The index in the state's column order a column lands at that is moved to the given index of
+	 * the displayed columns.
+	 *
+	 * <p>
+	 * The columns pinned to the end trail the order, and a column moved to the very right lands in
+	 * front of them. A column moved in front of a displayed column lands directly in front of it, so
+	 * that the {@link #isAbsent(String) absent} columns keep their places relative to the displayed
+	 * ones.
+	 * </p>
+	 *
+	 * @param toIndex
+	 *        The index among the displayed columns, without the moved one.
+	 */
+	private int orderIndex(int toIndex) {
+		List<String> order = _state.getColumnOrder();
+		List<String> shown = new ArrayList<>();
+		for (String name : order) {
+			if (!isAbsent(name) && !isPinnedEnd(name)) {
+				shown.add(name);
+			}
+		}
+		int target = Math.max(0, Math.min(toIndex, shown.size()));
+		if (target < shown.size()) {
+			return order.indexOf(shown.get(target));
+		}
+		if (shown.isEmpty()) {
+			return unpinnedCount();
+		}
+		return order.indexOf(shown.get(shown.size() - 1)) + 1;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The columns the caller does not decide about keep their places: the ones that are not
+	 * {@link Column#selectable() selectable} and the ones that are {@link #isAbsent(String) absent}.
+	 * An absent column the user had hidden stays hidden.
+	 * </p>
+	 */
 	@Override
 	public void setColumnOrder(List<String> columns) {
 		List<String> order = new ArrayList<>(columns.size());
 		for (String column : columns) {
 			Column<R, ?> definition = _columns.get(column);
-			if (definition != null && definition.selectable() && !order.contains(column)) {
+			if (definition != null && decidesAbout(column) && !order.contains(column)) {
 				order.add(column);
 			}
 		}
-		// A column the user cannot decide about (an action column) keeps its place: it is not part
-		// of the given arrangement, but dropping it would take its action away for good. Its place is
-		// kept relative to the columns around it - a leading action column stays in front of them all,
-		// a trailing one behind them all, however many the new arrangement holds.
-		for (String name : unselectableColumns()) {
-			order.add(insertPosition(name, order.size()), name);
+		// A column the caller cannot decide about keeps its place: an action column is not part of
+		// the given arrangement, but dropping it would take its action away for good, and an absent
+		// column is not even offered to the user, so the arrangement they made of it before stays.
+		// Its place is kept relative to the columns around it - a leading column stays in front of
+		// them all, a trailing one behind them all, however many the new arrangement holds.
+		for (String name : keptColumns()) {
+			order.add(insertPosition(name, order), name);
 		}
-		_state.setColumnOrder(order);
 		// The caller decided about every column they can decide about, so everything left out is
-		// hidden on purpose - it must not come back as a "new" column on the next restore.
+		// hidden on purpose - it must not come back as a "new" column on the next restore. An absent
+		// column the user hid before stays hidden.
 		Set<String> hidden = new LinkedHashSet<>();
 		for (Map.Entry<String, Column<R, ?>> entry : _columns.entrySet()) {
-			if (entry.getValue().selectable() && !order.contains(entry.getKey())) {
-				hidden.add(entry.getKey());
+			String name = entry.getKey();
+			if (order.contains(name)) {
+				continue;
+			}
+			if (isAbsent(name) ? _state.getHiddenColumns().contains(name) : entry.getValue().selectable()) {
+				hidden.add(name);
 			}
 		}
+		_state.setColumnOrder(order);
 		_state.setHiddenColumns(hidden);
-		pinColumns();
-		// A column that was frozen may have been hidden or moved out of the frozen range; the
-		// frozen prefix can never reach beyond the columns that are left.
-		_state.setFrozenCount(frozenPrefix(_state.getFrozenCount()));
+		fitArrangement();
 		searchScopeChanged();
 		pushOrder();
 		persist();
 		fireColumnsChanged();
 	}
 
-	/** The currently displayed columns the user cannot decide about, in display order. */
-	private List<String> unselectableColumns() {
+	/**
+	 * The columns of the current order the user cannot {@link #decidesAbout(String) decide about},
+	 * in order.
+	 */
+	private List<String> keptColumns() {
 		List<String> result = new ArrayList<>();
 		for (String name : _state.getColumnOrder()) {
-			Column<R, ?> definition = _columns.get(name);
-			if (definition != null && !definition.selectable()) {
+			if (_columns.containsKey(name) && !decidesAbout(name)) {
 				result.add(name);
 			}
 		}
@@ -915,23 +1383,23 @@ public class DefaultTableView<R> implements TableView<R> {
 	}
 
 	/**
-	 * Where to re-insert an unselectable column into a rearranged column order.
+	 * Where to re-insert a {@link #keptColumns() kept column} into a rearranged column order.
 	 *
 	 * @param name
-	 *        The unselectable column, still at its old place in the current order.
-	 * @param size
-	 *        The number of columns the new order holds so far.
-	 * @return The index to insert at: in front of everything if the column led the current order,
-	 *         behind everything if it trailed it, otherwise after those of its previous predecessors
-	 *         that are still displayed.
+	 *        The kept column, still at its old place in the current order.
+	 * @param order
+	 *        The new order built so far, holding the kept columns in front of the given one.
+	 * @return The index to insert at: in front of everything if none of the column's predecessors
+	 *         in the current order is part of the new order, behind everything if no column the
+	 *         caller decides about followed it, otherwise behind as many columns as of its previous
+	 *         predecessors are part of the new order.
 	 */
-	private int insertPosition(String name, int size) {
+	private int insertPosition(String name, List<String> order) {
 		List<String> previous = _state.getColumnOrder();
 		int index = previous.indexOf(name);
 		int predecessors = 0;
 		for (int n = 0; n < index; n++) {
-			Column<R, ?> definition = _columns.get(previous.get(n));
-			if (definition != null && definition.selectable()) {
+			if (order.contains(previous.get(n))) {
 				predecessors++;
 			}
 		}
@@ -939,13 +1407,12 @@ public class DefaultTableView<R> implements TableView<R> {
 			return 0;
 		}
 		for (int n = index + 1; n < previous.size(); n++) {
-			Column<R, ?> definition = _columns.get(previous.get(n));
-			if (definition != null && definition.selectable()) {
+			if (decidesAbout(previous.get(n))) {
 				// Columns follow it, so keep it after its predecessors rather than at the very end.
-				return Math.min(predecessors, size);
+				return predecessors;
 			}
 		}
-		return size;
+		return order.size();
 	}
 
 	@Override
@@ -981,9 +1448,39 @@ public class DefaultTableView<R> implements TableView<R> {
 		fireColumnsChanged();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The count refers to the displayed columns. The frozen prefix of the whole order ends behind
+	 * the last of them, so that an {@link #isAbsent(String) absent} column in front of it is frozen
+	 * as soon as it returns.
+	 * </p>
+	 */
 	@Override
 	public void setFrozenColumnCount(int count) {
-		_state.setFrozenCount(frozenPrefix(count));
+		List<String> displayed = displayedOrder();
+		int displayedCount = frozenPrefix(displayed, count);
+		_state.setFrozenCount(
+			displayedCount == 0 ? 0 : _state.getColumnOrder().indexOf(displayed.get(displayedCount - 1)) + 1);
+		persist();
+		fireColumnsChanged();
+	}
+
+	@Override
+	public void resetToDefaults() {
+		TableViewState defaults = _defaults.copy();
+		_state.setColumnOrder(defaults.getColumnOrder());
+		_state.setHiddenColumns(defaults.getHiddenColumns());
+		_state.setWidths(defaults.getWidths());
+		_state.setFrozenCount(defaults.getFrozenCount());
+		_state.setSort(defaults.getSort());
+		_state.setGrouping(defaults.getGrouping());
+		fitArrangement();
+		searchScopeChanged();
+		pushOrder();
+		// Also an empty grouping is handed over: it removes the one the user chose.
+		_source.withGrouping(effectiveGrouping());
 		persist();
 		fireColumnsChanged();
 	}
@@ -998,9 +1495,13 @@ public class DefaultTableView<R> implements TableView<R> {
 	 * carried along: they sit left of everything the user can decide about, so freezing anything at
 	 * all includes them.
 	 * </p>
+	 *
+	 * @param order
+	 *        The columns the prefix is taken of.
+	 * @param count
+	 *        The requested number of frozen columns of the given order.
 	 */
-	private int frozenPrefix(int count) {
-		List<String> order = _state.getColumnOrder();
+	private int frozenPrefix(List<String> order, int count) {
 		int result = Math.max(0, Math.min(count, order.size()));
 		while (result > 0) {
 			Column<R, ?> last = _columns.get(order.get(result - 1));
@@ -1110,34 +1611,23 @@ public class DefaultTableView<R> implements TableView<R> {
 
 		_state.setFrozenCount(Math.min(persisted.getFrozenCount(), _state.getColumnOrder().size()));
 
-		List<SortColumn> sort = new ArrayList<>();
-		for (SortColumn sortColumn : persisted.getSort()) {
-			Column<R, ?> column = _columns.get(sortColumn.column());
-			if (column != null && column.sort().isPresent()) {
-				sort.add(sortColumn);
-			}
-		}
+		List<SortColumn> sort = knownSort(persisted.getSort());
 		// An empty persisted sort means the user never sorted this table, so the configured
 		// default order stays in effect.
 		if (!sort.isEmpty()) {
 			_state.setSort(sort);
 		}
 
-		List<String> groupColumns = new ArrayList<>();
-		for (String name : persisted.getGrouping().columns()) {
-			if (_columns.containsKey(name)) {
-				groupColumns.add(name);
-			}
-		}
+		GroupSpec grouping = knownGrouping(persisted.getGrouping());
 		// An empty persisted grouping means the user never grouped this table, so the configured
 		// initial grouping stays in effect. The constructor tells the source about the outcome.
-		if (!groupColumns.isEmpty()) {
-			_state.setGrouping(new GroupSpec(groupColumns));
+		if (!grouping.columns().isEmpty()) {
+			_state.setGrouping(grouping);
 		}
 
 		for (Map.Entry<String, FilterState> entry : persisted.getFilters().entrySet()) {
 			Column<R, ?> column = _columns.get(entry.getKey());
-			if (column != null && column.filter().isPresent()) {
+			if (column != null && column.filter(ColumnFilterState.kindOf(entry.getValue())).isPresent()) {
 				_state.getFilters().put(entry.getKey(), entry.getValue());
 			}
 		}
@@ -1150,6 +1640,33 @@ public class DefaultTableView<R> implements TableView<R> {
 		if (!_state.getFilters().isEmpty() || _state.getSearch() != null) {
 			applyFilter();
 		}
+	}
+
+	/**
+	 * The given sort without the columns this table does not have or that cannot be sorted by.
+	 */
+	private List<SortColumn> knownSort(List<SortColumn> sort) {
+		List<SortColumn> result = new ArrayList<>(sort.size());
+		for (SortColumn sortColumn : sort) {
+			Column<R, ?> column = _columns.get(sortColumn.column());
+			if (column != null && column.sort().isPresent()) {
+				result.add(sortColumn);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The given grouping without the columns this table does not have.
+	 */
+	private GroupSpec knownGrouping(GroupSpec grouping) {
+		List<String> result = new ArrayList<>(grouping.columns().size());
+		for (String name : grouping.columns()) {
+			if (_columns.containsKey(name)) {
+				result.add(name);
+			}
+		}
+		return result.size() == grouping.columns().size() ? grouping : new GroupSpec(result);
 	}
 
 	/**
@@ -1184,27 +1701,41 @@ public class DefaultTableView<R> implements TableView<R> {
 	}
 
 	/**
-	 * A {@link FilterCodec} bridging this view's columns: it delegates a column's inner state to its
-	 * {@link ColumnFilter#toJson(FilterState) filter} and handles {@link NegatedFilterState
-	 * inversion} generically.
+	 * A {@link FilterCodec} bridging this view's columns: it delegates a column's inner state to the
+	 * {@link ColumnFilter#toJson(FilterState) filter} of its kind and stores the
+	 * {@link ColumnFilterState#kind() kind} and the {@link ColumnFilterState#inverted() inversion}
+	 * generically.
+	 *
+	 * <p>
+	 * A stored state without {@link #KIND} - the form a state of a column with a single kind of
+	 * filter was stored in - is read by the kinds of filter of the column in their order: the
+	 * first kind whose {@link ColumnFilter#fromJson(Object)} accepts it is the kind of the restored
+	 * state. A state naming a kind the column does not have is not restored.
+	 * </p>
 	 */
 	private FilterCodec filterCodec() {
 		return new FilterCodec() {
 			@Override
 			public Object toJson(String column, FilterState state) {
-				ColumnFilter<?> filter = columnFilter(column);
+				Column<R, ?> definition = _columns.get(column);
+				if (definition == null) {
+					return null;
+				}
+				String kind = ColumnFilterState.kindOf(state);
+				ColumnFilter<?> filter = definition.filter(kind).orElse(null);
 				if (filter == null) {
 					return null;
 				}
-				boolean inverted = state instanceof NegatedFilterState;
-				FilterState inner = inverted ? ((NegatedFilterState) state).inner() : state;
-				Object innerJson = filter.toJson(inner);
+				Object innerJson = filter.toJson(ColumnFilterState.innerOf(state));
 				if (innerJson == null) {
 					return null;
 				}
 				Map<String, Object> result = new LinkedHashMap<>();
+				if (kind != null) {
+					result.put(KIND, kind);
+				}
 				result.put(STATE, innerJson);
-				if (inverted) {
+				if (ColumnFilterState.isInverted(state)) {
 					result.put(INVERTED, Boolean.TRUE);
 				}
 				return result;
@@ -1212,15 +1743,33 @@ public class DefaultTableView<R> implements TableView<R> {
 
 			@Override
 			public FilterState fromJson(String column, Object json) {
-				ColumnFilter<?> filter = columnFilter(column);
-				if (filter == null || !(json instanceof Map<?, ?> map)) {
+				Column<R, ?> definition = _columns.get(column);
+				if (definition == null || !(json instanceof Map<?, ?> map)) {
+					return null;
+				}
+				boolean inverted = Boolean.TRUE.equals(map.get(INVERTED));
+				Object storedKind = map.get(KIND);
+				if (storedKind == null) {
+					// A state stored without its kind is one of the kinds the column offers: the first
+					// one, in the column's order, that can read it.
+					for (ColumnFilter<?> filter : definition.filters()) {
+						FilterState inner = filter.fromJson(map.get(STATE));
+						if (inner != null) {
+							return ColumnFilterState.of(definition.filters(), filter.kind(), inner, inverted);
+						}
+					}
+					return null;
+				}
+				String kind = String.valueOf(storedKind);
+				ColumnFilter<?> filter = definition.filter(kind).orElse(null);
+				if (filter == null) {
 					return null;
 				}
 				FilterState inner = filter.fromJson(map.get(STATE));
 				if (inner == null) {
 					return null;
 				}
-				return Boolean.TRUE.equals(map.get(INVERTED)) ? new NegatedFilterState(inner) : inner;
+				return ColumnFilterState.of(definition.filters(), kind, inner, inverted);
 			}
 		};
 	}

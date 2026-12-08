@@ -2,10 +2,39 @@
  * The state contract between the server-side controls and the React components rendering them.
  *
  * Each message describes the state object a control sends to its component: the property names,
- * their types and their meaning. A component library replacing a TopLogic component (see
+ * their types and their meaning. A component library replacing a TopLogic control (see
  * "replace" of 'tl-react-bridge') renders the state described here.
  *
- * The message of a replaceable component, by the component name it is registered under:
+ * The message of a control a component library replaces as a whole with "replace", by the
+ * component name it is registered under:
+ *
+ *   TLDatePicker      - DatePickerState
+ *   TLSelect          - SelectState
+ *   TLDropdownSelect  - DropdownSelectState
+ *   TLSegmentedChoice - DropdownSelectState
+ *   TLChoiceGroup     - DropdownSelectState
+ *   TLTabBar          - TabBarState
+ *   TLAccordion       - AccordionState
+ *   TLWindow          - WindowState
+ *   TLDialog          - DialogState
+ *   TLPopover         - PopoverState
+ *   TLMenu            - MenuState
+ *   TLSnackbar        - SnackbarState
+ *   TLAlert           - AlertState
+ *   TLFormField       - FormFieldState
+ *   TLText            - TextState
+ *   TLCard            - CardState
+ *   TLAppBar          - AppBarState
+ *   TLBreadcrumb      - BreadcrumbState
+ *   TLSlider          - SliderState
+ *   TLFloatingAction  - FloatingActionState
+ *   TLDataList        - DataListState
+ *   TLSideRail        - SideRailState
+ *   TLSideRailSections - SideRailSectionsState
+ *
+ * The message of an atomic control, which draws its look through the parts of 'tl-react-bridge'
+ * (see "replacePart" and the developer article view-layer/parts). A component library replaces
+ * these parts, not the controls:
  *
  *   TLButton          - ButtonState
  *   TLToggleButton    - ToggleButtonState
@@ -13,16 +42,11 @@
  *   TLTextInput       - TextInputState
  *   TLPasswordInput   - PasswordInputState
  *   TLNumberInput     - NumberInputState
- *   TLDatePicker      - DatePickerState
- *   TLSelect          - SelectState
- *   TLDropdownSelect  - DropdownSelectState
  *   TLOptionChips     - DropdownSelectState
- *   TLSegmentedChoice - DropdownSelectState
- *   TLTabBar          - TabBarState
- *   TLWindow          - WindowState
- *   TLDialog          - DialogState
- *   TLMenu            - MenuState
- *   TLSnackbar        - SnackbarState
+ *   TLProgress        - ProgressState
+ *   TLDivider         - DividerState
+ *   TLLink            - LinkState
+ *   TLAvatar          - AvatarState
  *
  * The state is a JSON object: a property that is absent has its documented default. A property
  * holding a control of its own (the content of a window, for instance) holds a ChildControl, which
@@ -54,6 +78,18 @@ message ControlState {
 	 * the component brings itself.
 	 */
 	string cssClass;
+
+	/**
+	 * The number of the last request to move the keyboard focus into the control, absent while
+	 * there was none. Each request has a number of its own, so that the client answers a request
+	 * once, also when the same control is asked twice in a row.
+	 *
+	 * <p>
+	 * The client focuses the element of the component that is marked as focus target, otherwise
+	 * the first form field in the component, otherwise its first focusable element.
+	 * </p>
+	 */
+	int focus;
 }
 
 /**
@@ -122,6 +158,12 @@ message FieldState extends ControlState {
 	 * Whether pressing Enter in the field sends the submit command with the value typed.
 	 */
 	bool submitOnEnter;
+
+	/**
+	 * Whether the field is displayed in little room, a table cell for instance: the height of a
+	 * single line of text, with spacing reduced to what keeps its parts apart.
+	 */
+	bool compact;
 }
 
 /**
@@ -218,8 +260,15 @@ message ButtonState extends ControlState {
 	bool active;
 
 	/**
+	 * Whether the button is a toggle: it reports to assistive technology whether it is pressed -
+	 * {@link #active} - or not, e.g. a button opening and closing a panel. Absent for a button that
+	 * is no toggle, which reports pressed only while it is {@link #active}.
+	 */
+	bool toggle;
+
+	/**
 	 * The icon of the button, the encoded form of a theme image (e.g. {@code css:fas fa-edit} for
-	 * an icon font class, or the path of an image file).
+	 * an icon font class, or the URL of an image file).
 	 */
 	string image;
 
@@ -240,7 +289,9 @@ message ButtonState extends ControlState {
 
 	/**
 	 * How the button is drawn. Absent means {@link Appearance#DEFAULT}: the standard appearance, or
-	 * the appearance its container suggests.
+	 * the appearance its container suggests, read with {@code useButtonDefaults} of
+	 * 'tl-react-bridge'. Inside a menu the container wins: the button is an entry of the menu and
+	 * carries the role and the tabindex {@code menuItemProps} of 'tl-react-bridge' gives it.
 	 */
 	Appearance appearance;
 
@@ -270,6 +321,12 @@ message ButtonState extends ControlState {
 	 * The keyboard gesture that triggers the button (e.g. {@code ENTER}, {@code Ctrl+S}).
 	 */
 	string keyGesture;
+
+	/**
+	 * The badge of the button. Absent: none. Beside a visible label it is visible text of the
+	 * button; at a button showing its icon alone it is part of the accessible name.
+	 */
+	Badge badge;
 }
 
 /**
@@ -288,7 +345,8 @@ message CheckboxState extends FieldState {
 	 * The component draws {@link #CHECKBOX} and {@link #SWITCH}; the control does not send
 	 * {@link #CHECKBOX}, an absent display means a box that is ticked. {@link #SELECT} and
 	 * {@link #RADIO} are presentations of a boolean offered as a choice between labelled values,
-	 * which is a component of its own; they are never sent to this component.
+	 * which is a field choosing one object ({@link DropdownSelectState}); they are never sent to
+	 * this component.
 	 */
 	enum Display {
 		/** A box that is ticked. */
@@ -352,6 +410,71 @@ message ChildControl {
 }
 
 /**
+ * A small marker at the corner of an element - a button, a tab, a navigation entry, an avatar - that
+ * counts or marks something waiting there, drawn through the part {@code Badge} of
+ * 'tl-react-bridge'.
+ *
+ * A state property holding a badge is absent where the element shows none; an update removing the
+ * badge of an element sends it as {@code null}, which means the same. A badge shows either
+ * the {@link #content}, or - where {@link #dot} is set - a dot without content.
+ *
+ * The badge belongs to the accessible name of its element. Its own name is the {@link #label} of a
+ * dot, and the {@link #content} of a count, after the {@link #label} where there is one ("New
+ * entries: 3"). Beside a visible label (a button, a tab) a plain count is visible text read with
+ * the label, a dot or a count with a label an image of that name; an element without visible text
+ * (an icon-only button, an avatar) is named by its label followed by the name of its badge
+ * ("Inbox, 3"), and the badge itself is hidden from assistive technology.
+ */
+message Badge {
+	/**
+	 * The color role of a badge.
+	 */
+	enum Role {
+		/** The color of the brand. */
+		@Name("brand")
+		BRAND;
+
+		/** Something failed. */
+		@Name("error")
+		ERROR;
+
+		/** Something calls for attention before it fails. */
+		@Name("warning")
+		WARNING;
+
+		/** Something went well. */
+		@Name("success")
+		SUCCESS;
+
+		/** Something to know. */
+		@Name("info")
+		INFO;
+	}
+
+	/**
+	 * What the badge shows: a count of at most two digits, the overflow {@code 99+}, or a short
+	 * text. Absent for a {@link #dot}.
+	 */
+	string content;
+
+	/**
+	 * Whether the badge is a dot marking the element without counting.
+	 */
+	bool dot;
+
+	/**
+	 * The color role. Absent means {@link Role#BRAND}.
+	 */
+	Role role;
+
+	/**
+	 * The accessible name of a dot, or what a count counts, read before the count ("New entries:
+	 * 3"). Absent: the content alone names a count; a dot stays unnamed.
+	 */
+	string label;
+}
+
+/**
  * State of a toggle button, the component {@code TLToggleButton}.
  *
  * A click sends the command {@code click} to the server.
@@ -385,9 +508,25 @@ message TypingFieldState extends FieldState {
 	bool sendValueOnBlur;
 
 	/**
-	 * Whether the field sends the command {@code commit} when it loses focus.
+	 * Whether a finished edit sends the command {@code commit}: leaving the field after a change,
+	 * and Enter in a single-line input, once per edit. A value still held back is sent first.
 	 */
-	bool commitOnBlur;
+	bool commitEdits;
+}
+
+/**
+ * State properties of a field whose value the user empties by deleting what is typed: a text - in
+ * a single line or in a text area -, a password or a number.
+ */
+message ClearableFieldState extends TypingFieldState {
+	/**
+	 * Whether the input offers a button that empties it at once, while it holds a value - for a
+	 * search field, for instance. Absent: the input is emptied by deleting what it holds.
+	 *
+	 * A field whose value cannot be deleted that way - a date, a time of day, a selection - needs
+	 * no such flag: it offers the button whenever it is not {@link #mandatory}.
+	 */
+	bool clearable;
 }
 
 /**
@@ -395,7 +534,7 @@ message TypingFieldState extends FieldState {
  *
  * The {@link #value} is the text, a string.
  */
-message TextInputState extends TypingFieldState {
+message TextInputState extends ClearableFieldState {
 
 	/**
 	 * The kind of value a text field edits, the {@code type} of the HTML input.
@@ -433,11 +572,6 @@ message TextInputState extends TypingFieldState {
 	string icon;
 
 	/**
-	 * Whether the input offers a button that empties it, while it holds a value.
-	 */
-	bool clearable;
-
-	/**
 	 * Whether the field is a text area of several lines, see {@link #rows}.
 	 */
 	bool multiline;
@@ -446,6 +580,73 @@ message TextInputState extends TypingFieldState {
 	 * The number of visible rows of a {@link #multiline} field.
 	 */
 	int32 rows;
+
+	/**
+	 * Whether the text of a {@link #multiline} field is shown as it is written: in a font of fixed
+	 * width, each line without wrapping it, a line wider than the field scrolling horizontally. This
+	 * holds for the text area and for the value of a field that is not editable.
+	 */
+	bool preformatted;
+
+	/**
+	 * Whether the field offers suggestions while the user types. Absent: the field offers none.
+	 *
+	 * The field asks for them with the command {@code suggest}, giving the text typed as argument
+	 * {@code text} and the caret position in it as argument {@code caret}; the answer arrives in
+	 * {@link #suggestions}. Asking never changes the value of the field; a suggestion the user
+	 * picks is entered like any other text.
+	 */
+	bool offersSuggestions;
+
+	/**
+	 * The suggestions computed for the text {@link #suggestionsText} with the caret at
+	 * {@link #suggestionsCaret}, in the order they are offered. The list is shown as it is, without
+	 * filtering it further.
+	 */
+	repeated SuggestionEntry suggestions;
+
+	/**
+	 * The text the {@link #suggestions} were computed for. A client that has been typed into since
+	 * it asked ignores suggestions computed for another text or caret position.
+	 */
+	string suggestionsText;
+
+	/**
+	 * The caret position in {@link #suggestionsText} the {@link #suggestions} were computed for.
+	 */
+	int32 suggestionsCaret;
+}
+
+/**
+ * A suggestion offered for a text being typed: a replacement for a range of that text.
+ *
+ * Picking the suggestion replaces the characters {@link #from} (inclusive) to {@link #to}
+ * (exclusive) of the text it was computed for by {@link #text}, and puts the caret behind the
+ * inserted text. With {@link #from} equal to {@link #to}, the suggestion inserts its text at that
+ * position.
+ */
+message SuggestionEntry {
+	/**
+	 * What the list of suggestions shows for this suggestion.
+	 */
+	string label;
+
+	/**
+	 * The text replacing the range {@link #from} to {@link #to}.
+	 */
+	string text;
+
+	/**
+	 * The position of the first character replaced, a character offset in the text the suggestion
+	 * was computed for.
+	 */
+	int32 from;
+
+	/**
+	 * The position behind the last character replaced, a character offset in the text the
+	 * suggestion was computed for.
+	 */
+	int32 to;
 }
 
 /**
@@ -453,7 +654,7 @@ message TextInputState extends TypingFieldState {
  *
  * The {@link #value} is the password typed, a string.
  */
-message PasswordInputState extends TypingFieldState {
+message PasswordInputState extends ClearableFieldState {
 }
 
 /**
@@ -462,7 +663,7 @@ message PasswordInputState extends TypingFieldState {
  * The {@link #value} is the number written in the format of the field, a string; the text typed
  * is sent back as it is and parsed by the server.
  */
-message NumberInputState extends TypingFieldState {
+message NumberInputState extends ClearableFieldState {
 
 	/**
 	 * The on-screen keyboard a number is typed on.
@@ -485,15 +686,30 @@ message NumberInputState extends TypingFieldState {
 	 * The on-screen keyboard the input asks for.
 	 */
 	InputMode inputMode;
+
+	/**
+	 * The unit the number is measured in, shown after the value (e.g. {@code min} for
+	 * {@code 120 min}): beside the input while it is edited, after the text where it is read only.
+	 * It is display only: not typed, not part of the {@link #value}. Absent: no unit.
+	 */
+	string unit;
 }
 
 /**
  * State of a field for a date, a time of day, or both, the component {@code TLDatePicker}.
  *
  * The {@link #value} is the ISO form of the value for the HTML input of the {@link #inputType}, a
- * string (e.g. {@code 2026-06-01}, {@code 14:30}, {@code 2026-06-01T14:30}).
+ * string (e.g. {@code 2026-06-01}, {@code 14:30}, {@code 2026-06-01T14:30}). A time of day is
+ * written with its seconds when the field has the {@link #precision} of seconds (e.g.
+ * {@code 14:30:15}, {@code 2026-06-01T14:30:15}).
+ *
+ * A value typed segment by segment is held back until the field is left or Enter is pressed
+ * ({@link #sendValueOnBlur}); a value chosen in a picker is sent at once.
+ *
+ * The input is emptied segment by segment only, so a field that is not {@link #mandatory} offers a
+ * button that empties it at once while it is editable and holds a value.
  */
-message DatePickerState extends FieldState {
+message DatePickerState extends TypingFieldState {
 
 	/**
 	 * The part of a point in time a field edits, the {@code type} of the HTML input.
@@ -516,6 +732,27 @@ message DatePickerState extends FieldState {
 	 * The part of a point in time the field edits.
 	 */
 	InputType inputType;
+
+	/**
+	 * The smallest unit of a time of day a field edits.
+	 */
+	enum Precision {
+		/** A time of day is edited in hours and minutes. */
+		@Name("minutes")
+		MINUTES;
+
+		/** A time of day is edited in hours, minutes and seconds. */
+		@Name("seconds")
+		SECONDS;
+	}
+
+	/**
+	 * The smallest unit of a time of day the field edits, the one its display format writes.
+	 *
+	 * A field with the precision of seconds lets the seconds be entered and writes them in the ISO
+	 * {@link #value}. A date without a time of day has the precision of minutes.
+	 */
+	Precision precision;
 
 	/**
 	 * The value written in the display format of the current user, shown while the field is not
@@ -556,8 +793,9 @@ message SelectState extends FieldState {
 
 /**
  * State of a field choosing one or more objects, the components {@code TLDropdownSelect} (a list
- * that opens on demand), {@code TLOptionChips} (every option a toggle of its own) and
- * {@code TLSegmentedChoice} (the options as the segments of one bar).
+ * that opens on demand), {@code TLOptionChips} (every option a toggle of its own),
+ * {@code TLSegmentedChoice} (the options as the segments of one bar) and {@code TLChoiceGroup}
+ * (a radio button or a checkbox for every option).
  *
  * The {@link #value} is the list of the chosen objects, each an {@link Option} (also for a field
  * choosing one object). A change is sent as the command {@code valueChanged} with the list of the
@@ -583,6 +821,29 @@ message DropdownSelectState extends FieldState {
 		/** The options as the segments of one bar. */
 		@Name("segmented")
 		SEGMENTED;
+
+		/**
+		 * A radio button for every option, or a checkbox for every option of a field choosing
+		 * several objects.
+		 */
+		@Name("radio")
+		RADIO;
+	}
+
+	/**
+	 * The direction the options of a group of radio buttons or checkboxes are laid out in.
+	 *
+	 * The control does not send {@link #VERTICAL}: an absent orientation means the options stand
+	 * one below the other.
+	 */
+	enum Orientation {
+		/** The options side by side, wrapping onto further lines where the room ends. */
+		@Name("horizontal")
+		HORIZONTAL;
+
+		/** The options one below the other. */
+		@Name("vertical")
+		VERTICAL;
 	}
 
 	/**
@@ -626,6 +887,12 @@ message DropdownSelectState extends FieldState {
 	Display display;
 
 	/**
+	 * The direction the options are laid out in. Only the shape {@link Display#RADIO} reads it.
+	 * Absent means {@link Orientation#VERTICAL}, the options one below the other.
+	 */
+	Orientation orientation;
+
+	/**
 	 * The objects that can be chosen, valid while {@link #optionsLoaded} is set. A list that opens
 	 * on demand asks for them with the command {@code loadOptions}.
 	 */
@@ -648,7 +915,24 @@ message DropdownSelectState extends FieldState {
 	bool multiSelect;
 
 	/**
-	 * The label of the choice of no object.
+	 * Whether the list that opens on demand offers no input to filter its options by; absent means
+	 * it does. Without the input, typing the beginning of a label moves to the option it starts.
+	 * Only the shape {@link Display#DROPDOWN} reads it.
+	 */
+	bool noFilter;
+
+	/**
+	 * Whether the user may enter a text that is no option: the text becomes the value, or a value
+	 * created from it, and is sent with the command {@code enterText} as argument {@code text}.
+	 * A text matching the label of an option or of a value entered before, ignoring case, chooses
+	 * that one instead. Absent means the user only chooses among the options. Only the shape
+	 * {@link Display#DROPDOWN} reads it.
+	 */
+	bool freeEntry;
+
+	/**
+	 * The label of the choice of no object: the option of its own a group of radio buttons offers
+	 * for it, the text the other shapes show while nothing is chosen.
 	 */
 	string emptyOptionLabel;
 }
@@ -679,6 +963,18 @@ message TabBarState extends ControlState {
 		 * The icon of the tab, the encoded form of a theme image.
 		 */
 		string icon;
+
+		/**
+		 * Whether the tab is left out of the strip, e.g. because the current user may not see it
+		 * for the object displayed. A hidden tab is never the {@link TabBarState#activeTabId}
+		 * while another tab is visible.
+		 */
+		bool hidden;
+
+		/**
+		 * The badge of the tab, standing after its label as visible text of the tab. Absent: none.
+		 */
+		Badge badge;
 	}
 
 	/**
@@ -698,6 +994,74 @@ message TabBarState extends ControlState {
 }
 
 /**
+ * State of an accordion: a stack of sections, each with a header and a body that is expanded or
+ * collapsed independently, the component {@code TLAccordion}.
+ *
+ * A click on the header of a section sends the command {@code toggleSection} to the server with the
+ * arguments {@code sectionId} (the {@link Section#id} of the section) and {@code expanded} (whether
+ * the section is to be expanded). The server answers with the resulting {@link #sections}: in an
+ * {@link #exclusive} accordion, expanding a section collapses all others.
+ */
+message AccordionState extends ControlState {
+
+	/**
+	 * A section of the accordion.
+	 */
+	message Section {
+		/**
+		 * The ID of the section, unique within the accordion.
+		 */
+		string id;
+
+		/**
+		 * The label displayed in the header of the section.
+		 */
+		string label;
+
+		/**
+		 * The icon displayed in the header of the section before the {@link #label}, the encoded form
+		 * of a theme image. Absent for a section without an icon.
+		 */
+		string icon;
+
+		/**
+		 * Whether the body of the section is displayed.
+		 */
+		bool expanded;
+
+		/**
+		 * Whether the section is left out of the accordion, header included, e.g. because the
+		 * current user may not see it for the object displayed.
+		 */
+		bool hidden;
+
+		/**
+		 * The actions displayed at the end of the header of the section, a toolbar for instance.
+		 * Absent for a section without actions.
+		 */
+		ChildControl actions;
+
+		/**
+		 * The body of the section. Absent until the section is expanded for the first time; from
+		 * then on it stays present when the section is collapsed, so that the component can keep it
+		 * mounted (with its local state) and only hide it.
+		 */
+		ChildControl content;
+	}
+
+	/**
+	 * The sections, in the order from top to bottom.
+	 */
+	repeated Section sections;
+
+	/**
+	 * Whether at most one section is expanded at a time. Expanding a section of an exclusive
+	 * accordion collapses the section expanded before. All sections may be collapsed.
+	 */
+	bool exclusive;
+}
+
+/**
  * State of a window: a frame with a title bar, a body and a footer, the component
  * {@code TLWindow}.
  *
@@ -710,19 +1074,31 @@ message WindowState extends ControlState {
 	string title;
 
 	/**
-	 * The width of the window, a CSS length (e.g. {@code 32rem}, {@code 640px}).
+	 * The width of the window, a CSS length (e.g. {@code 32rem}, {@code 640px}) or a percentage of
+	 * the width of the browser window (e.g. {@code 80%}).
 	 */
 	string width;
 
 	/**
-	 * The height of the window, a CSS length. Absent: the height of the content.
+	 * The height of the window, a CSS length or a percentage of the height of the browser window
+	 * (e.g. {@code 75%}). Absent: the height of the content.
 	 */
 	string height;
 
 	/**
-	 * The least height of the window, a CSS length. Absent: none.
+	 * The width in pixels the user gave the window when last resizing it. Absent: none remembered.
+	 *
+	 * Together with {@link #customHeight}, the remembered size replaces the configured
+	 * {@link #width} and the automatic height, but only while it fits into the browser window: the
+	 * client decides this, as only it knows the size of the browser window.
 	 */
-	string minHeight;
+	int32 customWidth;
+
+	/**
+	 * The height in pixels the user gave the window when last resizing it. Absent: none
+	 * remembered.
+	 */
+	int32 customHeight;
 
 	/**
 	 * Whether the user can resize the window by dragging its edges.
@@ -783,6 +1159,144 @@ message DialogState extends ControlState {
 }
 
 /**
+ * State of a non-modal surface of arbitrary content anchored to the trigger that opens it, the
+ * component {@code TLPopover}.
+ *
+ * The component renders a trigger button in place and, while the popover is {@link #open}, the
+ * {@link #content} on a surface portaled to the document body and placed at the trigger as
+ * {@link #placement} says. The trigger button shows the {@link #trigger} content if there is one,
+ * else the {@link #icon} alone (with the {@link #label} as its accessible name) or the
+ * {@link #label}. The surface is a dialog labelled by the trigger.
+ *
+ * The client asks for the popover to open with the command {@code open} and for it to close with
+ * the command {@code close}, both without arguments. It sends {@code close} on Escape, on a press
+ * outside of trigger and surface, and on a click on the trigger of an open popover in mode
+ * {@code click}. In mode {@code hover}, it sends {@code open} after the pointer has rested on the
+ * trigger for a moment or when the trigger receives the keyboard focus, and {@code close} after the
+ * pointer has left trigger and surface for a moment or when the focus leaves both. The server may
+ * open and close the popover on its own as well.
+ */
+message PopoverState extends ControlState {
+
+	/**
+	 * The side of the trigger the surface stands on, and its alignment along that side: {@code start}
+	 * and {@code end} align the surface with the start or end edge of the trigger, no alignment
+	 * centers it. A surface that does not fit on its side flips to the opposite one.
+	 */
+	enum Placement {
+		/** Above the trigger, centered. */
+		@Name("top")
+		TOP;
+
+		/** Above the trigger, aligned with its start edge. */
+		@Name("top-start")
+		TOP_START;
+
+		/** Above the trigger, aligned with its end edge. */
+		@Name("top-end")
+		TOP_END;
+
+		/** Below the trigger, centered. */
+		@Name("bottom")
+		BOTTOM;
+
+		/** Below the trigger, aligned with its start edge. */
+		@Name("bottom-start")
+		BOTTOM_START;
+
+		/** Below the trigger, aligned with its end edge. */
+		@Name("bottom-end")
+		BOTTOM_END;
+
+		/** Left of the trigger, centered. */
+		@Name("left")
+		LEFT;
+
+		/** Left of the trigger, aligned with its top edge. */
+		@Name("left-start")
+		LEFT_START;
+
+		/** Left of the trigger, aligned with its bottom edge. */
+		@Name("left-end")
+		LEFT_END;
+
+		/** Right of the trigger, centered. */
+		@Name("right")
+		RIGHT;
+
+		/** Right of the trigger, aligned with its top edge. */
+		@Name("right-start")
+		RIGHT_START;
+
+		/** Right of the trigger, aligned with its bottom edge. */
+		@Name("right-end")
+		RIGHT_END;
+	}
+
+	/**
+	 * The gesture opening the popover.
+	 */
+	enum Mode {
+		/**
+		 * A click on the trigger opens the popover and a further click closes it. Opening moves the
+		 * keyboard focus into the surface, closing returns it to the trigger.
+		 */
+		@Name("click")
+		CLICK;
+
+		/**
+		 * Resting the pointer on the trigger opens the popover, and it stays open while the pointer
+		 * moves on into the surface. Opening by the pointer leaves the keyboard focus where it is;
+		 * opening by the keyboard focus on the trigger moves it into the surface. A click on the
+		 * trigger opens the popover, too.
+		 */
+		@Name("hover")
+		HOVER;
+	}
+
+	/**
+	 * Whether the surface is shown.
+	 */
+	bool open;
+
+	/**
+	 * Where the surface stands at the trigger. Absent: {@code bottom-start}.
+	 */
+	Placement placement;
+
+	/**
+	 * The gesture opening the popover. Absent: {@code click}.
+	 */
+	Mode mode;
+
+	/**
+	 * The label of the trigger button, its accessible name when it shows an {@link #icon} alone or
+	 * {@link #trigger} content, and with it the name of the surface. Absent: none.
+	 */
+	string label;
+
+	/**
+	 * The icon of the trigger button, the encoded form of a theme image. Absent: none.
+	 */
+	string icon;
+
+	/**
+	 * Content shown inside the trigger button instead of {@link #label} and {@link #icon}: text, an
+	 * icon, a badge. The trigger button is the interactive element, so the content holds no
+	 * interactive controls of its own. Absent: the trigger button shows {@link #label} and
+	 * {@link #icon}.
+	 */
+	ChildControl trigger;
+
+	/**
+	 * The content of the surface. Present while the popover is {@link #open}: the content is created
+	 * when the popover opens for the first time and kept on the server while it is closed, so that
+	 * it shows what the user left there when it opens again.
+	 */
+	ChildControl content;
+}
+
+/**
  * State of a popup menu, the component {@code TLMenu}.
  *
  * Choosing an item sends the command {@code selectItem} with the {@link Entry#id} as argument
@@ -805,6 +1319,13 @@ message MenuState extends ControlState {
 		/** A caption naming the entries that follow it; it can neither be chosen nor focused. */
 		@Name("header")
 		HEADER;
+
+		/**
+		 * A row opening a page of the menu: the label of the {@link Entry} is the title, its value the
+		 * choice in force on the page.
+		 */
+		@Name("page")
+		PAGE;
 	}
 
 	/**
@@ -817,17 +1338,17 @@ message MenuState extends ControlState {
 		EntryType type;
 
 		/**
-		 * The ID of an item.
+		 * The ID of an item or a {@link EntryType#PAGE page}.
 		 */
 		string id;
 
 		/**
-		 * The label of an item or a header.
+		 * The label of an item, a header or a {@link EntryType#PAGE page}.
 		 */
 		string label;
 
 		/**
-		 * The icon of an item, the encoded form of a theme image.
+		 * The icon of an item or a {@link EntryType#PAGE page}, the encoded form of a theme image.
 		 */
 		string icon;
 
@@ -837,15 +1358,47 @@ message MenuState extends ControlState {
 		bool disabled;
 
 		/**
+		 * The text explaining the item: for a disabled item the reason it cannot be chosen,
+		 * otherwise the description of its command. Absent where there is nothing to explain.
+		 */
+		string tooltip;
+
+		/**
 		 * Whether the effect of the item's command is currently in force, marking the item as the
 		 * chosen one among its alternatives.
 		 */
 		bool active;
 
 		/**
+		 * Whether the item switches a setting on and off: shown as a switch whose {@link #active} tells
+		 * whether the setting is on. Absent: an ordinary item, {@link #active} marking the choice in
+		 * force.
+		 */
+		bool toggle;
+
+		/**
 		 * Additional CSS classes of the item, separated by spaces.
 		 */
 		string cssClasses;
+
+		/**
+		 * The kind of action the item stands for. Absent means `default`, an ordinary action;
+		 * `danger` marks an item whose command destroys or discards what the user has.
+		 */
+		ButtonState.Tone tone;
+
+		/**
+		 * The {@link #id} of the {@link EntryType#PAGE page} the entry belongs to, set on the
+		 * headers, separators and items shown on that page. Absent: the entry belongs to the first
+		 * level of the menu.
+		 */
+		string page;
+
+		/**
+		 * The choice in force on a {@link EntryType#PAGE page}, the label of its chosen
+		 * alternative. Absent where nothing is chosen.
+		 */
+		string value;
 	}
 
 	/**
@@ -880,6 +1433,10 @@ message MenuState extends ControlState {
  *
  * Dismissing the message sends the command {@code dismiss} with the {@link #generation} of the
  * message as argument {@code generation}.
+ *
+ * While the message is shown, the component reports the element it occupies with
+ * {@code useTransientOverlay} of 'tl-react-bridge', so that floating actions (see
+ * {@link FloatingActionState}) move out of its way.
  */
 message SnackbarState extends ControlState {
 
@@ -935,4 +1492,1210 @@ message SnackbarState extends ControlState {
 	 * The number of the message shown, counting the messages this control has shown.
 	 */
 	int32 generation;
+}
+
+/**
+ * State of a highlighted message standing in the content of a page, the component {@code TLAlert}.
+ *
+ * A hidden alert (see {@link ControlState#hidden}) renders nothing. Dismissing the alert sends the
+ * command {@code dismiss} with the {@link #generation} of the content dismissed as argument
+ * {@code generation}.
+ */
+message AlertState extends ControlState {
+	/**
+	 * The kind of the message, selecting its color and its icon. Absent: an information.
+	 */
+	SnackbarState.Variant variant;
+
+	/**
+	 * The heading of the message, plain text. Absent: no heading.
+	 */
+	string title;
+
+	/**
+	 * The message, plain text.
+	 */
+	@Name("message")
+	string messageText;
+
+	/**
+	 * The icon of the message, the encoded form of a theme image matching the {@link #variant}.
+	 */
+	string icon;
+
+	/**
+	 * Whether the user can dismiss the message.
+	 */
+	bool closable;
+
+	/**
+	 * The buttons offering what to do about the message, in display order.
+	 */
+	repeated ChildControl actions;
+
+	/**
+	 * The number of the content shown, counting the contents this control has shown. A dismiss
+	 * reporting another number refers to a content that is no longer shown.
+	 */
+	int32 generation;
+}
+
+/**
+ * State of a floating action button, the component {@code TLFloatingAction}: one or more actions
+ * floating over a corner of the frame they stand in, staying in place while the content beneath
+ * them scrolls.
+ *
+ * The frame is the body of the panel or of the window the control is placed in, which offers a
+ * layer for it through {@code useFloatingAnchor} of 'tl-react-bridge'; outside of such a frame,
+ * the corner of the browser window. A transient overlay the actions would cover - a snackbar
+ * reported through {@code useTransientOverlay} of 'tl-react-bridge' - moves them aside, read with
+ * {@code useTransientOverlayRects}.
+ *
+ * Each action is a button ({@link #actions}): its label, icon, tooltip, display mode, whether it is
+ * disabled and whether it is hidden are the state of that button ({@link ButtonState}), which
+ * follows the executability and visibility of its command. The component renders the actions with
+ * TLChild. A component drawing them with components of its own reads their current states with
+ * {@code useChildStates} of 'tl-react-bridge' and presses an action by sending the command
+ * {@code click} to it with {@code useChildCommand}.
+ *
+ * The actions not hidden decide on the presentation:
+ *
+ * - none: nothing is rendered;
+ * - one: a round button with the icon of the action, also with its label when the display mode of
+ *   the action asks for the label (an extended floating action button);
+ * - several: a speed dial, a round button ({@link #triggerImage}, named by {@link #triggerLabel})
+ *   that shows the actions as small round buttons beside it, their labels as tooltips. The dial
+ *   marks the trigger with {@code aria-expanded}; it closes on Escape, on a press outside of it and
+ *   after an action was pressed.
+ *
+ * The component sends no command of its own.
+ */
+message FloatingActionState extends ControlState {
+
+	/**
+	 * The corner of the frame the actions float over. Start and end follow the direction of the
+	 * text: the end is the right corner in a left-to-right text.
+	 *
+	 * The control does not send {@link #BOTTOM_END}: an absent position means the default.
+	 */
+	enum Position {
+		/** The bottom corner at the end of the line, the default. */
+		@Name("bottom-end")
+		BOTTOM_END;
+
+		/** The bottom corner at the start of the line. */
+		@Name("bottom-start")
+		BOTTOM_START;
+
+		/** The top corner at the end of the line. */
+		@Name("top-end")
+		TOP_END;
+
+		/** The top corner at the start of the line. */
+		@Name("top-start")
+		TOP_START;
+	}
+
+	/**
+	 * The actions, button controls with the state of a {@link ButtonState}, in the order they are
+	 * offered: in a speed dial, the first stands next to the trigger.
+	 */
+	repeated ChildControl actions;
+
+	/**
+	 * The corner the actions float over. Absent: {@link Position#BOTTOM_END}.
+	 */
+	Position position;
+
+	/**
+	 * The icon of the button opening a speed dial, the encoded form of a theme image.
+	 */
+	string triggerImage;
+
+	/**
+	 * The label of the button opening a speed dial: its accessible name and its tooltip.
+	 */
+	string triggerLabel;
+}
+
+/**
+ * State of the frame around a form field, the component {@code TLFormField}: the label, the
+ * marks for a required and a modified field, the error and warning messages and the help text,
+ * around the control of the input itself ({@link #field}).
+ *
+ * The frame is not a field of its own: the value, its editability and its validation belong to the
+ * embedded {@link #field}. A label that names its input states this to the input through
+ * {@code FieldLabelContext} of 'tl-react-bridge'. Messages, help and the mark for a required
+ * field belong to editing: the component omits them inside a read-only form layout. Whether the
+ * form layout around the field is read-only, and the label position it resolved for fields that
+ * state none ({@link #labelPosition}), are read with {@code useFormLayout} of 'tl-react-bridge'.
+ * The component sends no commands.
+ */
+message FormFieldState extends ControlState {
+
+	/**
+	 * Where the label of a field stands relative to its input.
+	 */
+	enum LabelPosition {
+		/** The label beside the input. */
+		@Name("side")
+		SIDE;
+
+		/** The label above the input. */
+		@Name("top")
+		TOP;
+
+		/** The label after the input, e.g. trailing a checkbox. */
+		@Name("after")
+		AFTER;
+
+		/**
+		 * No visible label; the input spans the full width of the field. The label text still names
+		 * the input for assistive technology.
+		 */
+		@Name("hidden")
+		HIDDEN;
+
+		/**
+		 * {@link #SIDE} or {@link #TOP}, chosen from the width available. A position of a form
+		 * layout, which resolves it for the fields it contains; a field is not given it.
+		 */
+		@Name("auto")
+		AUTO;
+	}
+
+	/**
+	 * The label of the field, plain text. Absent or empty: no label, and the input is not named by
+	 * one.
+	 */
+	string label;
+
+	/**
+	 * Whether a value is required, marked next to the label.
+	 */
+	bool required;
+
+	/**
+	 * The message describing why the value of the {@link #field} is invalid. Absent: no error.
+	 */
+	string error;
+
+	/**
+	 * The icon shown in front of the {@link #error} message, the encoded form of a theme image.
+	 */
+	string errorIcon;
+
+	/**
+	 * The messages describing why the value of the {@link #field} is questionable, shown while
+	 * there is no {@link #error}. Absent: no warnings.
+	 */
+	repeated string warnings;
+
+	/**
+	 * The icon shown in front of each of the {@link #warnings}, the encoded form of a theme image.
+	 */
+	string warningIcon;
+
+	/**
+	 * A text explaining the field, plain text, shown on demand below the input. Absent: no help.
+	 */
+	string helpText;
+
+	/**
+	 * A description of the field, plain text, offered as the tooltip of its label. Absent: none.
+	 * A rich tooltip ({@link #hasTooltip}) takes precedence.
+	 */
+	string tooltipText;
+
+	/**
+	 * Whether the server offers a rich tooltip for the label, HTML fetched from the control under
+	 * the key {@code tooltip} (the attribute {@code data-tooltip} with the value
+	 * {@code key:tooltip}). Takes precedence over {@link #tooltipText}.
+	 */
+	bool hasTooltip;
+
+	/**
+	 * Whether the value of the field has been modified and not yet saved.
+	 */
+	bool dirty;
+
+	/**
+	 * Where the label stands relative to the input. Absent: the position the enclosing form layout
+	 * gives its fields.
+	 */
+	LabelPosition labelPosition;
+
+	/**
+	 * Whether the field spans the full row of a form layout of several columns.
+	 */
+	bool fullLine;
+
+	/**
+	 * Whether the field is shown. Absent: shown. A field not shown keeps its {@link #field}
+	 * mounted, so that the field control keeps receiving its updates.
+	 */
+	bool visible;
+
+	/**
+	 * The control of the input.
+	 */
+	ChildControl field;
+
+	/**
+	 * The label of the action that removes the value entered in the {@link #field}, so that the
+	 * value the field inherits applies again. The action sends the command {@code resetValue}.
+	 * Absent: the field offers no such action, because it inherits no value or has none entered.
+	 */
+	string resetLabel;
+
+	/**
+	 * Whether the field takes no room beside or below its input, e.g. as the editor in a cell of a
+	 * table, whose row height and column width stay as they are.
+	 *
+	 * A compact field shows no label, whatever the {@link #labelPosition}: the label text still
+	 * names the input for assistive technology. It shows neither the mark for a required field, nor
+	 * the mark for a modified one, nor the help. Instead of message lines below the input, a marker
+	 * at the top end corner of the field stands for the {@link #error}, or else the
+	 * {@link #warnings}: pressing it opens a popover with the messages, hovering it shows them as
+	 * tooltip. The messages still describe the input. The action of {@link #resetLabel} stays
+	 * beside the input.
+	 */
+	bool compact;
+}
+
+/**
+ * State of a read-only text, the component {@code TLText}.
+ *
+ * How the text is drawn is stated as roles rather than as font and color values: a typographic
+ * role ({@link #variant}), a color role ({@link #tone}) and the shape it takes
+ * ({@link #appearance}). The component sends no commands.
+ */
+message TextState extends ControlState {
+
+	/**
+	 * How text longer than the available width is displayed.
+	 */
+	enum Overflow {
+		/** Wrapped onto several lines. */
+		@Name("wrap")
+		WRAP;
+
+		/** Kept on a single line, the overflow truncated with an ellipsis. */
+		@Name("ellipsis")
+		ELLIPSIS;
+	}
+
+	/**
+	 * What a text is for, its typographic role.
+	 */
+	enum Variant {
+		/** Running text, the size a page is read at. */
+		@Name("body")
+		BODY;
+
+		/** The largest text on a page, for the one statement a page is built around, e.g. a key figure. */
+		@Name("display")
+		DISPLAY;
+
+		/** The heading a page is introduced with, the largest of the three heading levels. */
+		@Name("heading-lg")
+		HEADING_LG;
+
+		/** The heading of a section within a page, the middle of the three heading levels. */
+		@Name("heading-md")
+		HEADING_MD;
+
+		/** The heading of a group within a section, the smallest of the three heading levels. */
+		@Name("heading-sm")
+		HEADING_SM;
+
+		/** Running text that stands out from the text around it. */
+		@Name("body-strong")
+		BODY_STRONG;
+
+		/** Small text: the name of a value, a hint, a date, an attribution. */
+		@Name("label")
+		LABEL;
+
+		/** Small text that stands out from the text around it. */
+		@Name("label-strong")
+		LABEL_STRONG;
+
+		/** A small line above a heading, set with wide letter spacing. */
+		@Name("overline")
+		OVERLINE;
+
+		/** Program code or other text set in a fixed-width font. */
+		@Name("code")
+		CODE;
+	}
+
+	/**
+	 * What the color of a text means, its color role.
+	 */
+	enum Tone {
+		/** The color text is read in. */
+		@Name("primary")
+		PRIMARY;
+
+		/** Text of lesser weight than what stands beside it. */
+		@Name("secondary")
+		SECONDARY;
+
+		/** An explanation of the value or the field it accompanies. */
+		@Name("helper")
+		HELPER;
+
+		/** Text that stands in for a value not yet there: a name not given, a list without entries. */
+		@Name("placeholder")
+		PLACEHOLDER;
+
+		/** An outcome that went well. */
+		@Name("success")
+		SUCCESS;
+
+		/** A condition the reader should act on before it becomes a failure. */
+		@Name("warning")
+		WARNING;
+
+		/** A failure. */
+		@Name("error")
+		ERROR;
+
+		/** Text on a filled surface, which brings its own background color. */
+		@Name("on-color")
+		ON_COLOR;
+	}
+
+	/**
+	 * The shape a text is drawn in.
+	 */
+	enum Appearance {
+		/** Plain text, drawn as a pill when the text carries a color role of its own. */
+		@Name("text")
+		TEXT;
+
+		/**
+		 * A pill, whether or not the text carries a color role: a badge, a status, a tag. Its color
+		 * is the color role of the text, or the color of its tone for a text without one.
+		 */
+		@Name("pill")
+		PILL;
+	}
+
+	/**
+	 * The text, plain text. Absent: empty. An empty text is never drawn as a pill.
+	 */
+	string text;
+
+	/**
+	 * How text longer than the available width is displayed. Absent means {@link Overflow#WRAP},
+	 * wrapped onto several lines.
+	 */
+	Overflow overflow;
+
+	/**
+	 * The typographic role of the text. Absent means {@link Variant#BODY}, running text.
+	 */
+	Variant variant;
+
+	/**
+	 * The color role of the text. Absent means {@link Tone#PRIMARY}, the color text is read in.
+	 */
+	Tone tone;
+
+	/**
+	 * The shape the text is drawn in. Absent means {@link Appearance#TEXT}, plain text.
+	 */
+	Appearance appearance;
+
+	/**
+	 * The ARIA role of the element (e.g. {@code alert} for a message announced when it appears).
+	 * Absent: none.
+	 */
+	string role;
+
+	/**
+	 * The color role the displayed value carries in the model (the external name of a value color:
+	 * neutral, brand, error, …, category-8). A text with a color role is drawn as a pill of that
+	 * role. Absent: none.
+	 */
+	string colorRole;
+
+	/**
+	 * Whether the server offers a rich tooltip for the text, HTML fetched from the control under
+	 * the key {@code tooltip} (the attribute {@code data-tooltip} with the value
+	 * {@code key:tooltip}).
+	 */
+	bool hasTooltip;
+}
+
+/**
+ * State of a text shown as a link opening an address - a web page, an e-mail to write, a number to
+ * call - the component {@code TLLink}.
+ *
+ * The component draws the link with the part {@code FieldValue}. It computes the address the link
+ * opens from the {@link #address} and its {@link #kind}, as a read-only text field of that kind
+ * does. The component sends no commands.
+ */
+message LinkState extends ControlState {
+
+	/**
+	 * What an address is, deciding the link it becomes.
+	 */
+	enum Kind {
+		/** A web address, the link is the address itself. */
+		@Name("url")
+		URL;
+
+		/** An e-mail address, the link writes an e-mail to it ({@code mailto:}). */
+		@Name("email")
+		EMAIL;
+
+		/** A telephone number, the link calls it ({@code tel:}), the number without its spaces. */
+		@Name("tel")
+		TEL;
+	}
+
+	/**
+	 * The shown text, plain text. Absent or empty: the {@link #address} is shown.
+	 */
+	string text;
+
+	/**
+	 * The address the link opens, as the {@link #kind} writes it: a web address, an e-mail address
+	 * or a telephone number without a scheme. Absent or empty: the text is shown without a link.
+	 */
+	string address;
+
+	/**
+	 * What the {@link #address} is. Absent means {@link Kind#URL}, a web address.
+	 */
+	Kind kind;
+
+	/**
+	 * Whether the link opens its address in the window of the page instead of a window of its own.
+	 * Absent: a window of its own.
+	 */
+	bool sameWindow;
+
+	/**
+	 * The tooltip of the link, plain text. Absent or empty: none.
+	 */
+	string tooltip;
+}
+
+/**
+ * State of a card: a container grouping its content visually, with an optional header, the
+ * component {@code TLCard}.
+ *
+ * A card has no behaviour of its own (no minimizing, maximizing or popping out); it sends no
+ * commands.
+ */
+message CardState extends ControlState {
+
+	/**
+	 * How a card sets itself off from its surroundings.
+	 */
+	enum Variant {
+		/** A thin border. */
+		@Name("outlined")
+		OUTLINED;
+
+		/** A drop shadow. */
+		@Name("elevated")
+		ELEVATED;
+	}
+
+	/**
+	 * The space between the edge of a card and its content.
+	 */
+	enum Padding {
+		/** The standard space. */
+		@Name("default")
+		DEFAULT;
+
+		/** A reduced space. */
+		@Name("compact")
+		COMPACT;
+
+		/** No space. */
+		@Name("none")
+		NONE;
+	}
+
+	/**
+	 * The title shown in the header, plain text. Absent: no title. The header is shown while there
+	 * is a title or {@link #headerActions}.
+	 */
+	string title;
+
+	/**
+	 * How the card sets itself off. Absent means {@link Variant#OUTLINED}, a thin border.
+	 */
+	Variant variant;
+
+	/**
+	 * The space around the content. Absent means {@link Padding#DEFAULT}, the standard space.
+	 */
+	Padding padding;
+
+	/**
+	 * The buttons in the header, in display order. Absent: none.
+	 */
+	repeated ChildControl headerActions;
+
+	/**
+	 * The content of the card.
+	 */
+	ChildControl child;
+}
+
+/**
+ * State of the bar at the top of an application, the component {@code TLAppBar}: a control
+ * opening it, the title, inline content, the commands placed in it and a control closing it, in
+ * this order.
+ *
+ * The component suggests the appearance {@code ghost} to the buttons of its {@link #actions}
+ * through {@code ButtonDefaults} of 'tl-react-bridge' (see {@link ButtonState#appearance}). It sends
+ * no commands.
+ */
+message AppBarState extends ControlState {
+
+	/**
+	 * How the bar sets itself off from the content below it.
+	 */
+	enum Variant {
+		/** A flat bar without a shadow. */
+		@Name("flat")
+		FLAT;
+
+		/** A bar raised above the content by a drop shadow. */
+		@Name("elevated")
+		ELEVATED;
+	}
+
+	/**
+	 * The text naming the application, plain text. Absent: empty.
+	 */
+	string title;
+
+	/**
+	 * How the bar sets itself off. Absent means {@link Variant#FLAT}, a flat bar.
+	 */
+	Variant variant;
+
+	/**
+	 * The control opening the bar, ahead of the title (e.g. a button opening the navigation).
+	 * Absent: none.
+	 */
+	ChildControl leading;
+
+	/**
+	 * Inline content between the title and the {@link #actions}, in display order. Absent: none.
+	 */
+	repeated ChildControl children;
+
+	/**
+	 * The toolbar of the commands placed in the bar. It renders nothing while it holds no command,
+	 * and folds the commands that do not fit into its overflow menu. Absent: none.
+	 */
+	ChildControl actions;
+
+	/**
+	 * The control closing the bar, after the {@link #actions}. Absent: none.
+	 */
+	ChildControl trailing;
+}
+
+/**
+ * State of a navigation trail showing the current location in a hierarchy, the component
+ * {@code TLBreadcrumb}.
+ *
+ * Every item before the last one leads back to its place: a click on it sends the command
+ * {@code navigate} with the {@link Item#id} of the item as argument {@code itemId}. The last item
+ * is the current location and leads nowhere.
+ */
+message BreadcrumbState extends ControlState {
+
+	/**
+	 * A place in the trail.
+	 */
+	message Item {
+		/**
+		 * The ID of the item, by which the client names it to the server.
+		 */
+		string id;
+
+		/**
+		 * The label of the item, plain text.
+		 */
+		string label;
+	}
+
+	/**
+	 * The places from the outermost to the current location, which is the last item. Absent: none.
+	 */
+	repeated Item items;
+}
+
+/**
+ * State of a bar displaying a fraction, with an optional label beside it, the component
+ * {@code TLProgress}.
+ *
+ * The component sends no commands.
+ */
+message ProgressState extends ControlState {
+	/**
+	 * The filled part of the track, a number between 0 and 1. Absent or {@code null}: the
+	 * indeterminate bar, which says that something is going on without saying how far it has come.
+	 */
+	double fraction;
+
+	/**
+	 * The text beside the bar, plain text (e.g. {@code 3 / 4}). Absent: the bar stands alone.
+	 */
+	string label;
+}
+
+/**
+ * State of a line separating the content before it from the content after it, the component
+ * {@code TLDivider}, drawn by the part {@code Divider}.
+ *
+ * The component sends no commands.
+ */
+message DividerState extends ControlState {
+
+	/**
+	 * The direction of a divider.
+	 */
+	enum Orientation {
+		/** A line across, between content stacked one above the other. */
+		@Name("horizontal")
+		HORIZONTAL;
+
+		/** A line standing in a row and stretching to its height. */
+		@Name("vertical")
+		VERTICAL;
+	}
+
+	/**
+	 * Where the text of a divider stands in its line.
+	 */
+	enum LabelPosition {
+		/** At the start of the line. */
+		@Name("start")
+		START;
+
+		/** In the middle, with a line on either side. */
+		@Name("center")
+		CENTER;
+
+		/** At the end of the line. */
+		@Name("end")
+		END;
+	}
+
+	/**
+	 * Where a divider begins.
+	 */
+	enum Inset {
+		/** The line spans the whole width. */
+		@Name("none")
+		NONE;
+
+		/** The line is shortened at its start by the indent of an entry of a list. */
+		@Name("start")
+		START;
+	}
+
+	/**
+	 * The direction of the line. Absent: {@code horizontal}.
+	 */
+	Orientation orientation;
+
+	/**
+	 * A short text shown in the line, plain text; only a horizontal line carries one. Absent: a
+	 * plain line.
+	 */
+	string label;
+
+	/**
+	 * Where the {@link #label} stands in the line. Absent: {@code center}.
+	 */
+	LabelPosition labelPosition;
+
+	/**
+	 * Where the line begins. Absent: {@code none}, the whole width.
+	 */
+	Inset inset;
+}
+
+/**
+ * State properties of a control displaying a picture.
+ *
+ * The client only ever loads an address: either the {@link #url} naming the picture, or - while
+ * {@link #hasData} is set - the address of the data endpoint of the control itself, which serves the
+ * picture. The client appends the {@link #dataRevision} to the latter, so that a picture which was
+ * replaced is loaded again instead of being taken from the browser cache.
+ */
+message ImageSourceState extends ControlState {
+	/**
+	 * The address the picture is loaded from. Absent or {@code null}: no picture, unless
+	 * {@link #hasData} is set.
+	 */
+	string url;
+
+	/**
+	 * Whether the control serves the picture itself from its data endpoint. The {@link #url} is
+	 * then absent.
+	 */
+	bool hasData;
+
+	/**
+	 * How often the picture the control serves was replaced, the revision the client appends to the
+	 * address of the data endpoint. Absent: 0.
+	 */
+	int32 dataRevision;
+}
+
+/**
+ * State of a circular avatar for a person or object, the component {@code TLAvatar}.
+ *
+ * The circle shows the picture of the one it represents. Where there is none, it shows the
+ * initials of the {@link #name} on one of the eight category roles of the design system, which the
+ * client derives from the name; without a name, the neutral circle. The component sends no
+ * commands.
+ */
+message AvatarState extends ImageSourceState {
+
+	/**
+	 * The diameter of an avatar, chosen by where the avatar stands, independent of the density.
+	 */
+	enum Size {
+		/** An avatar in a table cell or a row. */
+		@Name("small")
+		SMALL;
+
+		/** The rule: beside text, in lists and in comment headers. */
+		@Name("medium")
+		MEDIUM;
+
+		/** An avatar in the header of a detail view. */
+		@Name("large")
+		LARGE;
+
+		/** A profile page: the picture is the content. */
+		@Name("x-large")
+		EXTRA_LARGE;
+	}
+
+	/**
+	 * The display name of the one the avatar represents, plain text, the source of the initials,
+	 * the category and the accessible name. Absent or {@code null}: the neutral circle.
+	 */
+	string name;
+
+	/**
+	 * The diameter of the circle. Absent means {@link Size#MEDIUM}.
+	 */
+	Size size;
+
+	/**
+	 * The badge at the corner of the avatar. The avatar with its badge is one image named by the
+	 * {@link #name} and the badge ("Anna Meier, Open tickets: 3"). Absent: none.
+	 */
+	Badge badge;
+}
+
+/**
+ * State of a number field set by dragging a handle along a track, the component
+ * {@code TLSlider}.
+ *
+ * The {@link #value} is the number itself, or {@code null} for a field holding no value; the
+ * handle of an empty field stands at the {@link #min} and no text is shown. A change is sent as
+ * the command {@code valueChanged} with the number the handle stands on as argument
+ * {@code value}, once the handle comes to rest.
+ */
+message SliderState extends FieldState {
+	/**
+	 * The smallest value the handle can stand on. Absent: 0.
+	 */
+	double min;
+
+	/**
+	 * The largest value the handle can stand on. Absent: 100.
+	 */
+	double max;
+
+	/**
+	 * The distance between two values the handle can stand on. Absent: 1.
+	 */
+	double step;
+
+	/**
+	 * The value written in the format of the field, plain text, shown beside the handle and as the
+	 * whole display of a field that is not editable. Absent: no text.
+	 */
+	string valueLabel;
+
+	/**
+	 * The smallest value written in the format of the field, plain text. The client reserves the
+	 * width of the wider of the two bound texts for the value text, so the track keeps its length
+	 * while the value changes. Absent: no text.
+	 */
+	string minLabel;
+
+	/**
+	 * The largest value written in the format of the field, plain text. See {@link #minLabel}.
+	 * Absent: no text.
+	 */
+	string maxLabel;
+
+	/**
+	 * How long a value is held back after the handle last moved before it is sent, in
+	 * milliseconds; releasing the handle sends it at once. Absent: the default of the component.
+	 */
+	int64 debounceMs;
+
+	/**
+	 * The value the field inherits while it holds none. The handle then stands at this value,
+	 * drawn as inherited, and the text beside it is the {@link #placeholder}. Absent: the field
+	 * inherits no value, and an empty field puts its handle at the lower bound.
+	 */
+	double fallbackValue;
+}
+
+/**
+ * State of a selectable, groupable, searchable list of objects in the style of a contact or
+ * message list, the component {@code TLDataList} (design system: tl-list).
+ *
+ * A click on a row sends the command {@code select} with the {@link Row#id} of the row as argument
+ * {@code id}; an empty {@code id} clears the selection. The trigger of the row commands sends the
+ * command {@code rowMenu} with the {@link Row#id} as argument {@code id} and the client
+ * coordinates of the click as arguments {@code x} and {@code y}; the server opens the menu.
+ * Searching, collapsing and the drawer stay on the client.
+ */
+message DataListState extends ControlState {
+
+	/**
+	 * How prominently a {@link Line} is shown.
+	 */
+	enum Emphasis {
+		/** The prominent line. */
+		@Name("primary")
+		PRIMARY;
+
+		/** A muted secondary line. */
+		@Name("secondary")
+		SECONDARY;
+	}
+
+	/**
+	 * When the trigger of the row commands is shown.
+	 */
+	enum RowActions {
+		/** Revealed when the pointer is over the row or something in it has the keyboard focus. */
+		@Name("hover")
+		HOVER;
+
+		/** Always visible. */
+		@Name("always")
+		ALWAYS;
+
+		/** Never rendered. */
+		@Name("none")
+		NONE;
+	}
+
+	/**
+	 * A line of text of a {@link Row}.
+	 */
+	message Line {
+		/**
+		 * The text of the line, plain text. A line after the first one whose text is empty is not
+		 * drawn.
+		 */
+		string text;
+
+		/**
+		 * How prominently the line is shown. Absent: the first line of a row is
+		 * {@link Emphasis#PRIMARY}, every further line {@link Emphasis#SECONDARY}.
+		 */
+		Emphasis emphasis;
+	}
+
+	/**
+	 * What stands in front of the lines of a {@link Row}: an icon, or an avatar showing a picture or
+	 * the initials of a name.
+	 */
+	message Leading {
+		/**
+		 * The display name the avatar stands for, plain text: the source of its initials, its category
+		 * and its accessible name. Empty: none.
+		 */
+		string name;
+
+		/**
+		 * An icon drawn instead of an avatar, the encoded form of an icon-font image. Empty: no icon.
+		 */
+		string icon;
+
+		/**
+		 * The picture of the avatar, the address of an image (a path or a {@code data} URI). Empty: the
+		 * avatar shows the initials of the {@link #name}.
+		 */
+		string image;
+	}
+
+	/**
+	 * What stands after the lines of a {@link Row}: metadata text, a badge, or the content of a
+	 * template.
+	 */
+	message Trailing {
+		/**
+		 * The text, plain text. Ignored with a {@link #control}.
+		 */
+		string text;
+
+		/**
+		 * Whether the {@link #text} is drawn as a badge (a count or a short status) instead of
+		 * metadata text.
+		 */
+		bool badge;
+
+		/**
+		 * The content of the template the application configured for the row, drawn instead of the
+		 * {@link #text}. Absent: the {@link #text} is drawn.
+		 */
+		ChildControl control;
+	}
+
+	/**
+	 * An entry of the list.
+	 */
+	message Row {
+		/**
+		 * The ID of the row, by which the client names it to the server.
+		 */
+		string id;
+
+		/**
+		 * The lines of the row, top to bottom.
+		 */
+		repeated Line lines;
+
+		/**
+		 * The heading of the group the row belongs to. Groups stand in the order of their first row.
+		 * Absent: the row belongs to the group without heading.
+		 */
+		string group;
+
+		/**
+		 * What stands in front of the lines. Absent: nothing.
+		 */
+		Leading leading;
+
+		/**
+		 * What stands after the lines. Absent: nothing.
+		 */
+		Trailing trailing;
+
+		/**
+		 * Additional CSS classes of the row element, separated by spaces, computed by the
+		 * application. Absent: none.
+		 */
+		string cssClass;
+	}
+
+	/**
+	 * The rows in display order.
+	 */
+	repeated Row rows;
+
+	/**
+	 * The {@link Row#id} of the selected row. Empty: none.
+	 */
+	string selectedId;
+
+	/**
+	 * The title in the header of the list, plain text. Empty: no title.
+	 */
+	string title;
+
+	/**
+	 * The text of an empty list, plain text. Empty: a general text of the component.
+	 */
+	string emptyText;
+
+	/**
+	 * Whether the list shows a search field filtering the rows by the text of their lines.
+	 */
+	bool search;
+
+	/**
+	 * The command buttons of the list, in display order. Absent: none.
+	 */
+	repeated ChildControl buttons;
+
+	/**
+	 * Whether there are commands per row that the trigger of a row opens.
+	 */
+	bool hasRowMenu;
+
+	/**
+	 * When the trigger of the row commands is shown. Absent means {@link RowActions#HOVER}.
+	 */
+	RowActions rowActions;
+}
+
+/**
+ * State of a side rail: a collapsible column beside another element, with sections, the component
+ * {@code TLSideRail}.
+ *
+ * The rail shows a strip with the icon of every {@link Section} and, while it is {@link #open}, a
+ * column with the sections stacked ({@link #body}). A click on an icon of the strip sends the command
+ * {@code showSection} with the argument {@code name} (the {@link Section#name}): it opens the rail
+ * with the section expanded, or closes the rail when that section is already shown in it.
+ *
+ * Where the area the rail measures itself against (its nearest positioned ancestor) is narrower than
+ * {@link #drawerBelow} rem, the rail shows only its strip and renders the {@link #drawer} in place of
+ * the column; it reports this with the command {@code setDrawer} and the argument {@code drawer}
+ * (boolean). While it is a drawer, {@link #open} says whether the drawer is open.
+ *
+ * Dragging the inner edge of a {@link #resizable} column sends the command {@code setWidth} with the
+ * argument {@code width}, the new width in pixels.
+ */
+message SideRailState extends ControlState {
+
+	/**
+	 * The side of its neighbour the rail stands on.
+	 */
+	enum Side {
+		/** The rail stands at the start (left in a left-to-right page); its column opens towards the end. */
+		@Name("left")
+		LEFT;
+
+		/** The rail stands at the end; its column opens towards the start. */
+		@Name("right")
+		RIGHT;
+	}
+
+	/**
+	 * A section of the rail, as the strip and the column show it.
+	 */
+	message Section {
+		/**
+		 * The name of the section, unique within the rail.
+		 */
+		string name;
+
+		/**
+		 * The label of the section, in its header and as the name of its strip icon.
+		 */
+		string label;
+
+		/**
+		 * The icon on the strip, the encoded form of a theme image. Absent: a generic glyph.
+		 */
+		string icon;
+
+		/**
+		 * Whether the body of the section is expanded in the column.
+		 */
+		bool expanded;
+
+		/**
+		 * Whether the section is left out of the rail, strip icon and header included.
+		 */
+		bool hidden;
+
+		/**
+		 * The badge of the section, on its strip icon and in its header. Absent: none.
+		 */
+		Badge badge;
+
+		/**
+		 * Whether the section has no header: it is always expanded, for content that brings a title
+		 * bar of its own.
+		 */
+		bool headless;
+
+		/**
+		 * The content of the section. Present in {@link SideRailSectionsState#sections} only.
+		 */
+		ChildControl content;
+	}
+
+	/**
+	 * The side of its neighbour the rail stands on. Absent means {@link Side#LEFT}.
+	 */
+	Side side;
+
+	/**
+	 * Whether the strip of section icons is shown. A rail without strip shows nothing while it is
+	 * closed.
+	 */
+	bool strip;
+
+	/**
+	 * Whether the rail is open: its column, or - while it is a drawer - its drawer.
+	 */
+	bool open;
+
+	/**
+	 * The width of the area the rail stands in, in rem, below which it is a drawer. Zero: never.
+	 */
+	int32 drawerBelow;
+
+	/**
+	 * The sections, top to bottom, without their content.
+	 */
+	repeated Section sections;
+
+	/**
+	 * The column with the sections and their content, rendered while the rail is open and not a
+	 * drawer.
+	 */
+	ChildControl body;
+
+	/**
+	 * The drawer showing the {@link #body}, rendered in place of the column while the rail is a
+	 * drawer.
+	 */
+	ChildControl drawer;
+
+	/**
+	 * Whether the column has a width of its own, which the user changes by dragging its inner edge.
+	 * Otherwise the column fills the area of the rail, e.g. the pane of a split panel, whose size the
+	 * split panel decides.
+	 */
+	bool resizable;
+
+	/**
+	 * The width of a {@link #resizable} column in pixels.
+	 */
+	int32 width;
+
+	/**
+	 * The width in pixels an expanded section asks for while it is shown, taking precedence over
+	 * {@link #width}. Zero: none.
+	 */
+	int32 sectionWidth;
+}
+
+/**
+ * State of the column of a side rail: the sections stacked, each with a header and its content, the
+ * component {@code TLSideRailSections}.
+ *
+ * A click on the header of a section sends the command {@code toggleSection} with the argument
+ * {@code name} (the name of the {@link SideRailState.Section}). The content of a collapsed section stays
+ * mounted and hidden, so that it keeps what the user did there and keeps reporting its badge.
+ */
+message SideRailSectionsState extends ControlState {
+
+	/**
+	 * The sections, top to bottom, with their content.
+	 */
+	repeated SideRailState.Section sections;
 }

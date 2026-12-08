@@ -5,6 +5,8 @@
  */
 package com.top_logic.basic.thread;
 
+import java.util.function.Consumer;
+
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -24,8 +26,10 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.encryption.SecureRandomService;
 import com.top_logic.basic.module.ManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.RuntimeCategory;
 import com.top_logic.basic.util.ComputationEx2;
 
 /**
@@ -35,6 +39,7 @@ import com.top_logic.basic.util.ComputationEx2;
  */
 @ServiceDependencies(SecureRandomService.Module.class)
 @Label("Thread context management")
+@ServiceCategory.Of(RuntimeCategory.class)
 public abstract class ThreadContextManager extends ManagedClass {
 
 	/**
@@ -283,127 +288,149 @@ public abstract class ThreadContextManager extends ManagedClass {
 	}
 
 	/**
-	 * Ensures that during execution of the given job an {@link InteractionContext} is present.
-	 * 
-	 * <p>
-	 * A new {@link InteractionContext} is only created if currently none is available.
-	 * </p>
-	 * 
+	 * Implementation of {@link ThreadContext#inSystemContext(Class, InContext)}.
+	 *
 	 * @param contextId
-	 *        {@link SubSessionContext#getContextId() Identifier} of the created
-	 *        {@link SubSessionContext} in case currently no interaction is available.
+	 *        {@link SubSessionContext#getContextId() Identifier} of the system context.
 	 * @param job
 	 *        Callback to execute
 	 */
-	public static void inInteraction(String contextId, InContext job) {
-		getManager().inInteractionInternal(contextId, job);
+	protected void inSystemContextInternal(String contextId, InContext job) {
+		inSystemContextInternal(contextId, () -> {
+			job.inContext();
+			return null;
+		});
 	}
 
 	/**
-	 * @see #inInteraction(String, InContext)
+	 * Implementation of {@link ThreadContext#inSystemContext(Class, ComputationEx2)}.
+	 *
+	 * @param contextId
+	 *        {@link SubSessionContext#getContextId() Identifier} of the system context.
+	 * @param job
+	 *        Callback to execute
+	 * @return The result of the given job.
 	 */
-	protected void inInteractionInternal(String contextId, InContext job) {
+	protected <T, E1 extends Throwable, E2 extends Throwable> T inSystemContextInternal(String contextId,
+			ComputationEx2<T, E1, E2> job) throws E1, E2 {
+		return this.<T, E1, E2> inIdentity(subSession -> applySystemIdentity(subSession, contextId), false, job);
+	}
+
+	/**
+	 * Computes the given job with the identity established by the given function.
+	 *
+	 * <p>
+	 * If no interaction is active, a new interaction with its own synthetic {@link SessionContext}
+	 * and {@link SubSessionContext} is created for the job, the identity is applied to its
+	 * {@link SubSessionContext}, and the synthetic session is {@link #sessionUnbound(SessionContext)
+	 * unbound} afterwards. Otherwise, the identity is applied in place to the
+	 * {@link SubSessionContext} of the current interaction, which keeps its session and the state of
+	 * the interaction; its {@link #captureIdentity(ThreadContext) previous identity} is restored
+	 * after the job.
+	 * </p>
+	 *
+	 * @param applyIdentity
+	 *        Establishes the identity on the {@link SubSessionContext} the job runs in.
+	 * @param securityChecks
+	 *        Whether access checks are performed during the job, see
+	 *        {@link ThreadContext#withSecurityChecks(boolean, ComputationEx2)}.
+	 * @param job
+	 *        Callback to execute
+	 * @return The result of the given job.
+	 */
+	protected final <T, E1 extends Throwable, E2 extends Throwable> T inIdentity(
+			Consumer<? super ThreadContext> applyIdentity, boolean securityChecks, ComputationEx2<T, E1, E2> job)
+			throws E1, E2 {
+		ComputationEx2<T, E1, E2> securedJob = () -> ThreadContext.withSecurityChecks(securityChecks, job);
 		InteractionContext interaction = getInteractionInternal();
 		if (interaction == null) {
-			interaction = newInteractionInternal();
-			registerSubSessionInSessionForInteraction(interaction);
-			SubSessionContext subsession = interaction.getSubSessionContext();
-			SessionContext session = subsession.getSessionContext();
-			subsession.setContextId(contextId);
-			setInteraction(interaction);
+			InteractionContext freshInteraction = newInteractionInternal();
+			registerSubSessionInSessionForInteraction(freshInteraction);
+			setInteraction(freshInteraction);
 			try {
-				try {
-					job.inContext();
-				} finally {
-					sessionUnbound(session);
-				}
+				ThreadContext freshSubSession = (ThreadContext) freshInteraction.getSubSessionContext();
+				return ThreadContextManager.<T, E1, E2> runInSyntheticSession(freshInteraction.getSessionContext(),
+					() -> {
+						applyIdentity.accept(freshSubSession);
+						return securedJob.run();
+					});
 			} finally {
 				removeInteraction();
 			}
-		} else {
-			job.inContext();
 		}
 
-	}
-
-	/**
-	 * Ensures that during execution of the given job an {@link InteractionContext} is present.
-	 * 
-	 * <p>
-	 * A new {@link InteractionContext} is only created if currently none is available.
-	 * </p>
-	 * 
-	 * @param caller
-	 *        Class to create an identifier for the new {@link SessionContext} in case currently no
-	 *        interaction is available.
-	 * @param job
-	 *        Callback to execute
-	 */
-	public static void inSystemInteraction(Class<?> caller, InContext job) {
-		getManager().inSystemInteractionInternal(caller, job);
-	}
-
-	/**
-	 * @see #inSystemInteraction(Class, InContext)
-	 */
-	protected void inSystemInteractionInternal(Class<?> caller, InContext job) {
-		inInteractionInternal(systemContextId(caller), job);
-	}
-
-	/**
-	 * Ensures that during execution of the given job an {@link InteractionContext} is present.
-	 * 
-	 * <p>
-	 * A new {@link InteractionContext} is only created if currently none is available.
-	 * </p>
-	 * 
-	 * @param contextId
-	 *        {@link SubSessionContext#getContextId() Identifier} of the created
-	 *        {@link SubSessionContext} in case currently no interaction is available.
-	 * @param job
-	 *        Callback to execute
-	 */
-	public static <T, E1 extends Throwable, E2 extends Throwable> T inInteraction(String contextId,
-			ComputationEx2<T, E1, E2> job) throws E1, E2 {
-		return getManager().inInteractionInternal(contextId, job);
-	}
-
-	/**
-	 * @see #inInteraction(String, ComputationEx2)
-	 */
-	protected <T, E1 extends Throwable, E2 extends Throwable> T inInteractionInternal(String contextId,
-			ComputationEx2<T, E1, E2> job) throws E1, E2 {
-		InteractionContext interaction = getInteractionInternal();
-		if (interaction == null) {
-			interaction = newInteractionInternal();
-			registerSubSessionInSessionForInteraction(interaction);
-			SubSessionContext subsession = interaction.getSubSessionContext();
-			SessionContext session = subsession.getSessionContext();
-			subsession.setContextId(contextId);
-			setInteraction(interaction);
+		ThreadContext subSession = (ThreadContext) interaction.getSubSessionContext();
+		if (subSession == null) {
+			/* An interaction without sub-session: The job gets a sub-session of the interaction's
+			 * session for its identity. */
+			SessionContext session = interaction.getSessionContext();
+			ThreadContext jobSubSession = newSubSessionContext();
+			jobSubSession.setSessionContext(session != null ? session : newSessionContext());
+			interaction.installSubSessionContext(jobSubSession);
 			try {
-				Throwable problem = null;
-				try {
-					return job.run();
-				} catch (Throwable ex) {
-					problem = ex;
-					throw ex;
-				} finally {
-					try {
-						sessionUnbound(session);
-					} catch (Throwable ex) {
-						if (problem == null) {
-							throw ex;
-						} else {
-							problem.addSuppressed(ex);
-						}
-					}
-				}
+				applyIdentity.accept(jobSubSession);
+				return securedJob.run();
 			} finally {
-				removeInteraction();
+				interaction.installSubSessionContext(null);
+				interaction.installSessionContext(session);
 			}
-		} else {
+		}
+
+		Runnable restore = captureIdentity(subSession);
+		try {
+			applyIdentity.accept(subSession);
+			return securedJob.run();
+		} finally {
+			restore.run();
+		}
+	}
+
+	/**
+	 * Records the identity of the given {@link SubSessionContext}.
+	 *
+	 * @param subSession
+	 *        The {@link SubSessionContext} whose identity is about to be changed.
+	 * @return Restores the recorded identity of the given {@link SubSessionContext}.
+	 */
+	protected Runnable captureIdentity(ThreadContext subSession) {
+		String contextId = subSession.getContextId();
+		return () -> subSession.setContextId(contextId);
+	}
+
+	/**
+	 * Makes the given {@link SubSessionContext} a system context with the given context id.
+	 *
+	 * @param subSession
+	 *        The {@link SubSessionContext} to change.
+	 * @param contextId
+	 *        The {@link SubSessionContext#getContextId() context id} of the system context.
+	 */
+	protected void applySystemIdentity(ThreadContext subSession, String contextId) {
+		subSession.setContextId(contextId);
+	}
+
+	/**
+	 * Runs the given job and {@link #sessionUnbound(SessionContext) unbinds} the given synthetic
+	 * session afterwards.
+	 */
+	private static <T, E1 extends Throwable, E2 extends Throwable> T runInSyntheticSession(SessionContext session,
+			ComputationEx2<T, E1, E2> job) throws E1, E2 {
+		Throwable problem = null;
+		try {
 			return job.run();
+		} catch (Throwable ex) {
+			problem = ex;
+			throw ex;
+		} finally {
+			try {
+				sessionUnbound(session);
+			} catch (Throwable ex) {
+				if (problem == null) {
+					throw ex;
+				} else {
+					problem.addSuppressed(ex);
+				}
+			}
 		}
 	}
 
@@ -423,33 +450,17 @@ public abstract class ThreadContextManager extends ManagedClass {
 	}
 
 	/**
-	 * Ensures that during execution of the given job an {@link InteractionContext} is present.
+	 * Executes the given job in the given {@link SubSessionContext}.
 	 * 
 	 * <p>
-	 * A new {@link InteractionContext} is only created if currently none is available.
+	 * The job becomes an interaction of the given {@link SubSessionContext}. A sub-session must
+	 * never run two interactions concurrently: the knowledge base pins the session revision of an
+	 * interaction, so that a commit in another interaction of the same sub-session leaves it with an
+	 * invalid session revision. Use this method only for work that is serialized against the other
+	 * interactions of the given sub-session, e.g. on a request thread or under the lock of a window.
+	 * Background work that runs alongside them uses
+	 * {@link #inDerivedContext(SubSessionContext, InContext)}.
 	 * </p>
-	 * 
-	 * @param caller
-	 *        Class to create an identifier for the new {@link SessionContext} in case currently no
-	 *        interaction is available.
-	 * @param job
-	 *        Callback to execute
-	 */
-	public static <T, E1 extends Throwable, E2 extends Throwable> T inSystemInteraction(Class<?> caller,
-			ComputationEx2<T, E1, E2> job) throws E1, E2 {
-		return getManager().inSystemInteractionInternal(caller, job);
-	}
-
-	/**
-	 * @see #inSystemInteraction(Class, ComputationEx2)
-	 */
-	protected <T, E1 extends Throwable, E2 extends Throwable> T inSystemInteractionInternal(Class<?> caller,
-			ComputationEx2<T, E1, E2> job) throws E1, E2 {
-		return inInteractionInternal(systemContextId(caller), job);
-	}
-
-	/**
-	 * Executes the given job in the given {@link SubSessionContext}.
 	 * 
 	 * @param subSession
 	 *        The {@link SubSessionContext} to use for the job.
@@ -479,7 +490,10 @@ public abstract class ThreadContextManager extends ManagedClass {
 			if (subSession == oldSubSession) {
 				job.inContext();
 			} else {
-				Logger.info("Overriding subsession " + oldSubSession, ThreadContextManager.class);
+				if (oldSubSession != null) {
+					Logger.debug(() -> "Overriding subsession " + oldSubSession + " with " + subSession + ".",
+						ThreadContextManager.class);
+				}
 				/* Sub session may be null but session may be not null, in such case the session
 				 * must be saved to be able to reinstall it. */
 				SessionContext oldSessionContext = interaction.getSessionContext();
@@ -497,10 +511,21 @@ public abstract class ThreadContextManager extends ManagedClass {
 	/**
 	 * Executes the given job in the given {@link SubSessionContext}.
 	 * 
+	 * <p>
+	 * The job becomes an interaction of the given {@link SubSessionContext}. A sub-session must
+	 * never run two interactions concurrently: the knowledge base pins the session revision of an
+	 * interaction, so that a commit in another interaction of the same sub-session leaves it with an
+	 * invalid session revision. Use this method only for work that is serialized against the other
+	 * interactions of the given sub-session, e.g. on a request thread or under the lock of a window.
+	 * Background work that runs alongside them uses
+	 * {@link #inDerivedContext(SubSessionContext, ComputationEx2)}.
+	 * </p>
+	 * 
 	 * @param subSession
 	 *        The {@link SubSessionContext} to use for the job.
 	 * @param job
 	 *        Callback to execute.
+	 * @return The result of the given job.
 	 */
 	public static <T, E1 extends Throwable, E2 extends Throwable> T inContext(SubSessionContext subSession,
 			ComputationEx2<T, E1, E2> job) throws E1, E2 {
@@ -527,7 +552,10 @@ public abstract class ThreadContextManager extends ManagedClass {
 			if (subSession == oldSubSession) {
 				return job.run();
 			} else {
-				Logger.info("Overriding subsession " + oldSubSession, ThreadContextManager.class);
+				if (oldSubSession != null) {
+					Logger.debug(() -> "Overriding subsession " + oldSubSession + " with " + subSession + ".",
+						ThreadContextManager.class);
+				}
 				/* Sub session may be null but session may be not null, in such case the session
 				 * must be saved to be able to reinstall it. */
 				SessionContext oldSessionContext = interaction.getSessionContext();
@@ -540,6 +568,106 @@ public abstract class ThreadContextManager extends ManagedClass {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Executes the given job in a sub-session derived from the given one.
+	 * 
+	 * @param origin
+	 *        The {@link SubSessionContext} the job is done for.
+	 * @param job
+	 *        Callback to execute.
+	 * 
+	 * @see #inDerivedContext(SubSessionContext, ComputationEx2)
+	 */
+	public static void inDerivedContext(SubSessionContext origin, InContext job) {
+		getManager().inDerivedContextInternal(origin, () -> {
+			job.inContext();
+			return null;
+		});
+	}
+
+	/**
+	 * Computes the given job in a new interaction of a sub-session derived from the given one.
+	 * 
+	 * <p>
+	 * This is the way to run background work for a sub-session, e.g. for a window, while that
+	 * sub-session keeps serving its own interactions. The job gets a new {@link SubSessionContext}
+	 * of the {@link SubSessionContext#getSessionContext() session} of the given sub-session with a
+	 * copy of its identity (see {@link #copyIdentity(SubSessionContext, ThreadContext)}). Since the
+	 * job does not share the given sub-session, it has a session revision of its own, which a
+	 * commit in an interaction of the given sub-session does not invalidate. The derived sub-session
+	 * names the given one as its {@link SubSessionContext#getOrigin() origin}. It is not registered
+	 * in the session, and it goes away with the job.
+	 * </p>
+	 * 
+	 * <p>
+	 * Work that is serialized against the interactions of the given sub-session, e.g. on a request
+	 * thread, uses {@link #inContext(SubSessionContext, ComputationEx2)} instead.
+	 * </p>
+	 * 
+	 * @param origin
+	 *        The {@link SubSessionContext} the job is done for.
+	 * @param job
+	 *        Callback to execute.
+	 * @return The result of the given job.
+	 * @throws IllegalStateException
+	 *         If the current thread already has an interaction.
+	 */
+	public static <T, E1 extends Throwable, E2 extends Throwable> T inDerivedContext(SubSessionContext origin,
+			ComputationEx2<T, E1, E2> job) throws E1, E2 {
+		return getManager().inDerivedContextInternal(origin, job);
+	}
+
+	/**
+	 * Implementation of {@link #inDerivedContext(SubSessionContext, ComputationEx2)}.
+	 */
+	protected <T, E1 extends Throwable, E2 extends Throwable> T inDerivedContextInternal(SubSessionContext origin,
+			ComputationEx2<T, E1, E2> job) throws E1, E2 {
+		InteractionContext current = getInteractionInternal();
+		if (current != null) {
+			throw new IllegalStateException(
+				"A derived context requires a thread without interaction, current interaction: " + current);
+		}
+		ThreadContext derived = newSubSessionContext();
+		derived.setSessionContext(origin.getSessionContext());
+		derived.initOrigin(origin);
+
+		InteractionContext interaction = createInteraction();
+		interaction.installSubSessionContext(derived);
+		setInteraction(interaction);
+		try {
+			copyIdentity(origin, derived);
+			return job.run();
+		} finally {
+			removeInteraction();
+		}
+	}
+
+	/**
+	 * Copies the identity of the given {@link SubSessionContext} to a sub-session derived from it.
+	 * 
+	 * <p>
+	 * The method is called within the interaction of the derived sub-session.
+	 * </p>
+	 * 
+	 * <p>
+	 * This implementation copies the {@link SubSessionContext#getContextId() context id}, the
+	 * {@link SubSessionContext#getCurrentLocale() locale} and the
+	 * {@link SubSessionContext#getCurrentTimeZone() time zone}.
+	 * </p>
+	 * 
+	 * @param from
+	 *        The {@link SubSessionContext} to copy the identity from.
+	 * @param to
+	 *        The derived {@link SubSessionContext} that receives the identity.
+	 * 
+	 * @see #inDerivedContext(SubSessionContext, ComputationEx2)
+	 */
+	protected void copyIdentity(SubSessionContext from, ThreadContext to) {
+		to.setContextId(from.getContextId());
+		to.setCurrentLocale(from.getCurrentLocale());
+		to.setCurrentTimeZone(from.getCurrentTimeZone());
 	}
 
 	private InteractionContext createInteraction() {
@@ -559,6 +687,21 @@ public abstract class ThreadContextManager extends ManagedClass {
 	@FrameworkInternal
 	public static String systemContextId(Class<?> caller) {
 		return SessionContext.SYSTEM_ID_PREFIX + caller.getName();
+	}
+
+	/**
+	 * Creates the context id for a {@link SubSessionContext} when the system executes some
+	 * operations on behalf of a named instance of the given caller class.
+	 *
+	 * @param caller
+	 *        Class that sets the context id.
+	 * @param name
+	 *        Name of the instance of the caller class, e.g. the name of a task, appended to the
+	 *        {@link #systemContextId(Class) context id of the caller class}.
+	 */
+	@FrameworkInternal
+	public static String systemContextId(Class<?> caller, String name) {
+		return systemContextId(caller) + "-" + name;
 	}
 
 	/**
@@ -605,8 +748,7 @@ public abstract class ThreadContextManager extends ManagedClass {
 	 * because the {@link InteractionContext} it belongs to is a synthetic interaction.
 	 * </p>
 	 * 
-	 * @see #inInteractionInternal(String, ComputationEx2)
-	 * @see #inInteractionInternal(String, InContext)
+	 * @see #inIdentity(Consumer, boolean, ComputationEx2)
 	 */
 	protected static void sessionUnbound(SessionContext session) {
 		HttpSessionBindingListener listener = (SimpleSessionContext) session;
@@ -614,7 +756,7 @@ public abstract class ThreadContextManager extends ManagedClass {
 	}
 
 	/**
-	 * Module for instantiation of {@link ThreadContextManager}
+	 * Module for instantiation of {@link ThreadContextManager}.
 	 * 
 	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
 	 */

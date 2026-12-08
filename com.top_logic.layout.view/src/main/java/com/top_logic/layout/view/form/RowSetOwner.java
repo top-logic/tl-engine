@@ -1,0 +1,266 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.layout.view.form;
+
+import com.top_logic.element.meta.form.validation.FormValidationModel;
+import com.top_logic.model.TLObject;
+
+/**
+ * The object holding a row set edited in a {@link RowSetEditSession}, together with what the edit
+ * of the rows takes part in: the validation of the values, the listeners of the attributes, and
+ * the announcement of unsaved changes and of errors.
+ *
+ * <p>
+ * The owner is the object of a form ({@link #ofForm(FormControl)}) - a composition table within a
+ * form, whose rows are saved with the form -, a table that edits its rows itself
+ * ({@link #ofTable(Runnable, Runnable)}) - a row-editing table without a form, which saves each row
+ * on its own -, or a row of a row set edited by one of these ({@link #ofRow(RowSetOwner, TLObject)})
+ * - the parts of a composition of a table row, edited in a dialog on a level of its own, see
+ * {@link RowSetEditSession#isNested()}.
+ * </p>
+ */
+public interface RowSetOwner {
+
+	/**
+	 * The form the row set is edited in, {@code null} for the rows of a table that edits them
+	 * without a form.
+	 *
+	 * <p>
+	 * A form validates, saves, and cancels the row set of its own object together with everything
+	 * else it edits.
+	 * </p>
+	 */
+	FormControl form();
+
+	/**
+	 * The editing buffer of the owner: the object the row set is read from and written to while
+	 * the edit session runs, or {@code null} if the owner is not being edited or is no object.
+	 *
+	 * <p>
+	 * A {@link TLObjectOverlay} for a persistent owner, the owner itself for a transient one.
+	 * </p>
+	 */
+	TLObject object();
+
+	/**
+	 * The object the {@link #object() editing buffer} stands for: the object new rows are created
+	 * within, and which receives the row set when it is saved. {@code null} if the owner is not
+	 * being edited or is no object.
+	 */
+	default TLObject base() {
+		TLObject object = object();
+		return object instanceof TLObjectOverlay overlay ? overlay.getBase() : object;
+	}
+
+	/**
+	 * Whether the owner is a transient object, so its rows stay transient as well and become
+	 * persistent together with the owner.
+	 */
+	default boolean isTransient() {
+		TLObject base = base();
+		return base != null && base.tTransient();
+	}
+
+	/**
+	 * The validation of the values edited, which the buffers of the rows join; {@code null} while
+	 * the owner is not edited.
+	 */
+	FormValidationModel validationModel();
+
+	/**
+	 * Calls the listeners of the attributes whose values are changed in the buffers of the rows.
+	 */
+	ValueListenerDispatch valueListenerDispatch();
+
+	/**
+	 * Lets the given participant take part in the validation and the save of the owner.
+	 *
+	 * @see #leave(FormParticipant)
+	 */
+	void join(FormParticipant participant);
+
+	/**
+	 * Withdraws a participant added by {@link #join(FormParticipant)}.
+	 */
+	void leave(FormParticipant participant);
+
+	/**
+	 * Announces that the unsaved changes of the rows may have changed.
+	 */
+	void updateDirtyState();
+
+	/**
+	 * Announces that the errors shown in the rows may have changed.
+	 */
+	void fireValidityChanged();
+
+	/**
+	 * The owner of a row set held by the object of the given form.
+	 *
+	 * @param form
+	 *        The form editing the owner. Its {@link FormControl#getOverlay() overlay} is the editing
+	 *        buffer of the owner.
+	 */
+	static RowSetOwner ofForm(FormControl form) {
+		return new RowSetOwner() {
+			@Override
+			public FormControl form() {
+				return form;
+			}
+
+			@Override
+			public TLObject object() {
+				return form.getOverlay();
+			}
+
+			@Override
+			public FormValidationModel validationModel() {
+				return form.getValidationModel();
+			}
+
+			@Override
+			public ValueListenerDispatch valueListenerDispatch() {
+				return form.getValueListenerDispatch();
+			}
+
+			@Override
+			public void join(FormParticipant participant) {
+				form.registerParticipant(participant);
+			}
+
+			@Override
+			public void leave(FormParticipant participant) {
+				form.unregisterParticipant(participant);
+			}
+
+			@Override
+			public void updateDirtyState() {
+				form.updateDirtyState();
+			}
+
+			@Override
+			public void fireValidityChanged() {
+				form.fireValidityChanged();
+			}
+		};
+	}
+
+	/**
+	 * The owner of the rows of a table that edits them itself, without a form.
+	 *
+	 * <p>
+	 * The owner is no object: the table computes its rows. It has a validation and listener
+	 * dispatch of its own, which the rows join, and it takes no participants - the table saves its
+	 * rows itself.
+	 * </p>
+	 *
+	 * @param dirtyChanged
+	 *        Called when the unsaved changes of the rows may have changed.
+	 * @param validityChanged
+	 *        Called when the errors shown in the rows may have changed.
+	 */
+	static RowSetOwner ofTable(Runnable dirtyChanged, Runnable validityChanged) {
+		FormValidationModel validation = new FormValidationModel();
+		ValueListenerDispatch dispatch = new ValueListenerDispatch();
+		return new RowSetOwner() {
+			@Override
+			public FormControl form() {
+				return null;
+			}
+
+			@Override
+			public TLObject object() {
+				return null;
+			}
+
+			@Override
+			public FormValidationModel validationModel() {
+				return validation;
+			}
+
+			@Override
+			public ValueListenerDispatch valueListenerDispatch() {
+				return dispatch;
+			}
+
+			@Override
+			public void join(FormParticipant participant) {
+				// The table saves its rows itself.
+			}
+
+			@Override
+			public void leave(FormParticipant participant) {
+				// See join().
+			}
+
+			@Override
+			public void updateDirtyState() {
+				dirtyChanged.run();
+			}
+
+			@Override
+			public void fireValidityChanged() {
+				validityChanged.run();
+			}
+		};
+	}
+
+	/**
+	 * The owner of a row set held by a row of a row set another owner edits, the row of a
+	 * composition table for instance.
+	 *
+	 * @param rowsOwner
+	 *        The owner of the row set the row belongs to, whose validation and announcements the
+	 *        rows of the row take part in.
+	 * @param row
+	 *        The editing buffer of the row: its {@link TLObjectOverlay}, or the row itself if it is
+	 *        a new object.
+	 */
+	static RowSetOwner ofRow(RowSetOwner rowsOwner, TLObject row) {
+		return new RowSetOwner() {
+			@Override
+			public FormControl form() {
+				return rowsOwner.form();
+			}
+
+			@Override
+			public TLObject object() {
+				return row;
+			}
+
+			@Override
+			public FormValidationModel validationModel() {
+				return rowsOwner.validationModel();
+			}
+
+			@Override
+			public ValueListenerDispatch valueListenerDispatch() {
+				return rowsOwner.valueListenerDispatch();
+			}
+
+			@Override
+			public void join(FormParticipant participant) {
+				rowsOwner.join(participant);
+			}
+
+			@Override
+			public void leave(FormParticipant participant) {
+				rowsOwner.leave(participant);
+			}
+
+			@Override
+			public void updateDirtyState() {
+				rowsOwner.updateDirtyState();
+			}
+
+			@Override
+			public void fireValidityChanged() {
+				rowsOwner.fireValidityChanged();
+			}
+		};
+	}
+
+}

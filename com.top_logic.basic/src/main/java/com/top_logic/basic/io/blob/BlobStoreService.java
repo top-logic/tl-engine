@@ -24,8 +24,12 @@ import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.ContainedIn;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.PersistenceCategory;
 
 /**
  * Service holding the named {@link BlobStore}s of the application.
@@ -38,6 +42,9 @@ import com.top_logic.basic.module.TypedRuntimeModule;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 @Label("Blob stores")
+@ServiceCategory.Of(PersistenceCategory.class)
+// The stores read their credentials from named secrets.
+@ServiceDependencies(SecretStoreService.Module.class)
 public class BlobStoreService extends ConfiguredManagedClass<BlobStoreService.Config<?>> {
 
 	/**

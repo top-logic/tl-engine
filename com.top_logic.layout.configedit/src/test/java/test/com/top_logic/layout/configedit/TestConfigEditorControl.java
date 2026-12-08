@@ -5,6 +5,10 @@
  */
 package test.com.top_logic.layout.configedit;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -21,6 +25,7 @@ import junit.framework.TestCase;
 
 import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.layout.react.control.CommandFailures;
 
 import com.top_logic.basic.config.AbstractConfigurationValueBinding;
 import com.top_logic.basic.config.AbstractConfigurationValueProvider;
@@ -33,44 +38,59 @@ import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Binding;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.func.Function2;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.layout.configedit.ConfigCollection;
+import com.top_logic.layout.configedit.ConfigCollectionValue;
+import com.top_logic.layout.configedit.ConfigAnnotationControlProvider;
 import com.top_logic.layout.configedit.ConfigControlService;
 import com.top_logic.layout.configedit.ConfigEditorControl;
 import com.top_logic.layout.configedit.ConfigFieldIndex;
-import com.top_logic.layout.configedit.ConfigCollection;
-import com.top_logic.layout.configedit.ConfigCollectionValue;
 import com.top_logic.layout.configedit.ConfigFieldModel;
+import com.top_logic.layout.configedit.ConfigItemValue;
 import com.top_logic.layout.configedit.ConfigListEditorControl;
 import com.top_logic.layout.configedit.FieldCollectionValue;
 import com.top_logic.layout.configedit.I18NConstants;
-import com.top_logic.layout.configedit.PolymorphicOptions;
-import com.top_logic.layout.provider.label.ClassLabelProvider;
 import com.top_logic.layout.configedit.PolymorphicItemControl;
+import com.top_logic.layout.configedit.PolymorphicOptions;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
-import com.top_logic.layout.form.values.edit.Labels;
+import com.top_logic.layout.form.values.ImplOptionMapping;
+import com.top_logic.layout.form.values.edit.annotation.ControlAnnotation;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
+import com.top_logic.layout.form.values.edit.annotation.Html;
+import com.top_logic.layout.form.values.edit.annotation.Inline;
+import com.top_logic.layout.form.values.edit.annotation.RenderWholeLine;
 import com.top_logic.layout.form.values.edit.mode.HideActiveIf;
+import com.top_logic.layout.provider.label.ClassLabelProvider;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
+import com.top_logic.layout.react.control.layout.ReactFormLayoutControl;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests for {@link ConfigEditorControl}.
@@ -87,6 +107,65 @@ public class TestConfigEditorControl extends TestCase {
 		String getTitle();
 
 		void setTitle(String value);
+	}
+
+	/**
+	 * Test annotation mapped to {@link PlainControlProvider} in the
+	 * {@link com.top_logic.layout.configedit.ConfigControlService.Config#getAnnotationControls()
+	 * annotation map} of this module's test configuration.
+	 */
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	@ControlAnnotation
+	public @interface PlainControl {
+		// Pure marker.
+	}
+
+	/**
+	 * {@link ConfigAnnotationControlProvider} creating a control that, unlike a form field, does not
+	 * display the error of its field model itself.
+	 */
+	public static class PlainControlProvider implements ConfigAnnotationControlProvider<PlainControl> {
+		@Override
+		public ReactControl createControl(ReactContext context, ConfigFieldModel model, PlainControl annotation) {
+			return new ReactTextControl(context, "plain");
+		}
+	}
+
+	/** Configuration with a property edited by a {@link PlainControlProvider} control. */
+	public interface PlainControlConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getText()}. */
+		String TEXT = "text";
+
+		@Name(TEXT)
+		@PlainControl
+		String getText();
+	}
+
+	/** Configuration with a mandatory, non-polymorphic ITEM property. */
+	public interface MandatoryItemConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getInner()}. */
+		String INNER = "inner";
+
+		@Name(INNER)
+		@Mandatory
+		InnerConfig getInner();
+
+		void setInner(InnerConfig value);
+	}
+
+	/** Test configuration interface with an ITEM property that may not be <code>null</code>. */
+	public interface NonNullableItemConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getInner()}. */
+		String INNER = "inner";
+
+		@Name(INNER)
+		@NonNullable
+		@ItemDefault
+		InnerConfig getInner();
 	}
 
 	/**
@@ -481,6 +560,7 @@ public class TestConfigEditorControl extends TestCase {
 		String NAME = "name";
 
 		@Name(NAME)
+		@Mandatory
 		String getName();
 
 		void setName(String value);
@@ -518,6 +598,78 @@ public class TestConfigEditorControl extends TestCase {
 	 * Test subclass that bypasses {@link com.top_logic.layout.form.values.edit.Labels} to avoid
 	 * requiring Resources/ThreadContextManager in unit tests.
 	 */
+	/**
+	 * A configuration with a field that needs the whole row.
+	 */
+	public interface WholeLineConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getScript()}. */
+		String SCRIPT = "script";
+
+		/** Property name for {@link #getShort()}. */
+		String SHORT = "short";
+
+		/** Rendered over the whole row. */
+		@Name(SCRIPT)
+		@RenderWholeLine
+		String getScript();
+
+		/** Rendered in a column. */
+		@Name(SHORT)
+		String getShort();
+
+	}
+
+	/**
+	 * A configuration with texts spanning several lines.
+	 */
+	public interface MultiLineTextConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getHtml()}. */
+		String HTML = "html";
+
+		/** Property name for {@link #getNarrowHtml()}. */
+		String NARROW_HTML = "narrowHtml";
+
+		/** Rendered over the whole row, since its text spans several lines. */
+		@Name(HTML)
+		@Html
+		String getHtml();
+
+		/** Rendered in a column, as its annotation states. */
+		@Name(NARROW_HTML)
+		@Html
+		@RenderWholeLine(false)
+		String getNarrowHtml();
+
+	}
+
+	/**
+	 * A configuration that displays its properties in an order of its own, not the order of their
+	 * names.
+	 */
+	@DisplayOrder({
+		OrderedConfig.ZETA,
+		OrderedConfig.ALPHA,
+	})
+	public interface OrderedConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getAlpha()}. */
+		String ALPHA = "alpha";
+
+		/** Property name for {@link #getZeta()}. */
+		String ZETA = "zeta";
+
+		/** Displayed second. */
+		@Name(ALPHA)
+		String getAlpha();
+
+		/** Displayed first. */
+		@Name(ZETA)
+		String getZeta();
+
+	}
+
 	/**
 	 * A configuration whose {@link #getName() name} is hidden or disabled depending on two other
 	 * properties, and whose {@link #getItems() items} are hidden with the name.
@@ -577,6 +729,55 @@ public class TestConfigEditorControl extends TestCase {
 		}
 	}
 
+	/**
+	 * A configuration with nested items displayed with and without a group of their own.
+	 */
+	public interface InlineConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getHide()}. */
+		String HIDE = "hide";
+
+		/** Property name for {@link #getInlined()}. */
+		String INLINED = "inlined";
+
+		/** Property name for {@link #getGrouped()}. */
+		String GROUPED = "grouped";
+
+		/** Property name for {@link #getHandler()}. */
+		String HANDLER = "handler";
+
+		/** Whether {@link #getInlined()} is hidden. */
+		@Name(HIDE)
+		boolean getHide();
+
+		/** @see #getHide() */
+		void setHide(boolean value);
+
+		/** An item displayed without a group. */
+		@Name(INLINED)
+		@Inline
+		@DynamicMode(fun = HideActiveIf.class, args = @Ref(HIDE))
+		InnerConfig getInlined();
+
+		/** @see #getInlined() */
+		void setInlined(InnerConfig value);
+
+		/** An item displayed in a group. */
+		@Name(GROUPED)
+		InnerConfig getGrouped();
+
+		/** @see #getGrouped() */
+		void setGrouped(InnerConfig value);
+
+		/** A polymorphic item displayed without a group. */
+		@Name(HANDLER)
+		@Inline
+		HandlerConfig getHandler();
+
+		/** @see #getHandler() */
+		void setHandler(HandlerConfig value);
+	}
+
 	static class TestableConfigEditorControl extends ConfigEditorControl {
 
 		TestableConfigEditorControl(ReactContext context, ConfigurationItem config) {
@@ -613,7 +814,7 @@ public class TestConfigEditorControl extends TestCase {
 		@Override
 		protected ConfigEditorControl newEditor(ReactContext context, ConfigurationItem config,
 				Set<PropertyDescriptor> hiddenProperties, boolean skipTreeProperties, ConfigFieldIndex index,
-				boolean editable, ConfigurationItem formModel) {
+				boolean editable, ConfigurationItem formModel, PropertyDescriptor owner) {
 			return new TestableConfigEditorControl(context, config, hiddenProperties, skipTreeProperties, index,
 				editable);
 		}
@@ -670,8 +871,8 @@ public class TestConfigEditorControl extends TestCase {
 	 * that hides exactly this property (the {@code hiddenProperties} constructor parameter
 	 * {@link ConfigEditorControl} already offers): a property that was actually rendered
 	 * contributes exactly one child, so hiding it removes exactly one. This is the same
-	 * before/after comparison {@link #testNullItemPropertySkipped()} already relies on to prove
-	 * that a skipped property adds nothing.
+	 * before/after comparison {@link #testNullItemPropertySkippedWhenReadOnly()} already relies on
+	 * to prove that a skipped property adds nothing.
 	 * </p>
 	 */
 	private boolean rendersProperty(ConfigurationItem config, String propertyName) {
@@ -690,20 +891,44 @@ public class TestConfigEditorControl extends TestCase {
 	 * group header, not as direct children).
 	 */
 	private ReactButtonControl findAddButton(TestableConfigListEditorControl editor) {
+		ReactButtonControl result = addButtonOf(editor);
+		assertNotNull("Should have an add button", result);
+		return result;
+	}
+
+	/**
+	 * The add button of the given editor, or {@code null} if it offers none: a button among its
+	 * children, or the button in the header that stands for an item not set yet.
+	 */
+	private static ReactButtonControl addButtonOf(TestableConfigListEditorControl editor) {
 		for (ReactControl child : editor.getChildrenList()) {
 			if (child instanceof ReactButtonControl button) {
 				return button;
 			}
+			if (child instanceof ReactFormGroupControl group && !isEntry(group)) {
+				for (ReactControl headerChild : group.displayedChildren()) {
+					if (headerChild instanceof ReactButtonControl button) {
+						return button;
+					}
+				}
+			}
 		}
-		fail("Should have an add button");
 		return null;
 	}
 
 	/**
-	 * Simulates clicking the given button and returns the command's {@link HandlerResult}.
+	 * Whether the given group is an entry of the collection - which the user can fold away - rather
+	 * than the header standing for an item not set yet.
 	 */
-	private HandlerResult click(ReactButtonControl button) {
-		return button.executeCommand("click", java.util.Map.of());
+	private static boolean isEntry(ReactControl group) {
+		return Boolean.TRUE.equals(group.scriptingScalarState().get(ReactFormGroupControl.COLLAPSIBLE));
+	}
+
+	/**
+	 * Simulates clicking the given button and returns the command's {@link TopLogicException}.
+	 */
+	private TopLogicException click(ReactButtonControl button) {
+		return CommandFailures.outcome(() -> button.executeCommand("click", java.util.Map.of()));
 	}
 
 	/**
@@ -751,7 +976,7 @@ public class TestConfigEditorControl extends TestCase {
 	 * else - a key control, in particular.
 	 */
 	private String findHeaderText(ReactControl elementGroup) {
-		for (ReactControl child : elementGroup.scriptingChildren()) {
+		for (ReactControl child : elementGroup.displayedChildren()) {
 			if (child instanceof ReactTextControl) {
 				return (String) child.scriptingScalarState().get("text");
 			}
@@ -782,7 +1007,7 @@ public class TestConfigEditorControl extends TestCase {
 	private List<ReactControl> elementGroups(TestableConfigListEditorControl editor) {
 		List<ReactControl> groups = new ArrayList<>();
 		for (ReactControl child : editor.getChildrenList()) {
-			if (child instanceof ReactFormGroupControl) {
+			if (child instanceof ReactFormGroupControl && isEntry(child)) {
 				groups.add(child);
 			}
 		}
@@ -790,22 +1015,22 @@ public class TestConfigEditorControl extends TestCase {
 	}
 
 	/**
-	 * Finds the header action button carrying the given label (the move-up "\u25B2", move-down
-	 * "\u25BC", or remove "\u2715" icon) inside the given element group, or {@code null} if no
+	 * Finds the header action button carrying the given label (move up, move down, remove, or take over) inside the given element group, or {@code null} if no
 	 * such button is rendered - a miss is a legitimate outcome for a collection that offers no
 	 * such action, so this does not fail on it, the way {@link #findKeyFieldModel(ReactControl)}
 	 * deliberately does not either.
 	 *
 	 * <p>
-	 * Reached through {@link ReactControl#scriptingChildren()} and
+	 * Reached through {@link ReactControl#displayedChildren()} and
 	 * {@link ReactControl#scriptingScalarState()} - the same headless projection the scripted-test
 	 * player uses to address a control's nested controls and their state - rather than through a
 	 * new accessor, because {@link com.top_logic.layout.react.control.layout.ReactFormGroupControl}
 	 * is outside this module and already exposes exactly this.
 	 * </p>
 	 */
-	private ReactButtonControl findHeaderButton(ReactControl elementGroup, String label) {
-		for (ReactControl child : elementGroup.scriptingChildren()) {
+	private ReactButtonControl findHeaderButton(ReactControl elementGroup, ResKey key) {
+		String label = Resources.getInstance().getString(key);
+		for (ReactControl child : elementGroup.displayedChildren()) {
 			if (child instanceof ReactButtonControl button
 				&& label.equals(button.scriptingScalarState().get("label"))) {
 				return button;
@@ -815,37 +1040,60 @@ public class TestConfigEditorControl extends TestCase {
 	}
 
 	/**
-	 * Finds the field model of the "Type" selector rendered inside the given element group -
-	 * reached the same way as {@link #findHeaderButton(ReactControl, String)}, via
-	 * {@link ReactControl#scriptingChildren()} and {@link ReactControl#scriptingScalarState()},
+	 * Finds the field model of the type selector rendered inside the given element group, by its
+	 * {@link ReactControl#scriptingName()}, which does not depend on the language of its label,
 	 * plus the public {@link ReactControl#getModel()} of the field control found that way.
+	 *
+	 * <p>
+	 * The selector heads the entry, or, for an entry with a title of its own, is the first field of
+	 * the form over the entry's properties - so it is looked for among the fields of that form, too.
+	 * </p>
 	 */
 	private FieldModel findTypeFieldModel(ReactControl elementGroup) {
-		for (ReactControl child : elementGroup.scriptingChildren()) {
-			if ("Type".equals(child.scriptingScalarState().get("label"))) {
-				for (ReactControl field : child.scriptingChildren()) {
-					return (FieldModel) field.getModel();
+		for (ReactControl child : elementGroup.displayedChildren()) {
+			FieldModel found = typeFieldModel(child);
+			if (found != null) {
+				return found;
+			}
+			if (child instanceof ReactFormLayoutControl) {
+				for (ReactControl field : child.displayedChildren()) {
+					found = typeFieldModel(field);
+					if (found != null) {
+						return found;
+					}
 				}
 			}
 		}
-		fail("Should have a \"Type\" selector field in the element group");
+		fail("Should have a type selector field in the element group");
+		return null;
+	}
+
+	/**
+	 * The field model of the given control if it is a type selector, else {@code null}.
+	 */
+	private static FieldModel typeFieldModel(ReactControl control) {
+		if (PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(control.scriptingName())) {
+			for (ReactControl field : control.displayedChildren()) {
+				return (FieldModel) field.getModel();
+			}
+		}
 		return null;
 	}
 
 	/**
 	 * Finds the field model of the key field rendered directly by the given element group -
 	 * reached the same way as {@link #findTypeFieldModel(ReactControl)}, via
-	 * {@link ReactControl#scriptingChildren()} and {@link ReactControl#scriptingScalarState()}.
+	 * {@link ReactControl#displayedChildren()} and {@link ReactControl#scriptingScalarState()}.
 	 *
 	 * <p>
-	 * Unlike the "Type" selector, the key field carries no fixed label (its label is the key
+	 * Unlike the type selector, the key field carries no fixed name (its label is the key
 	 * property's own, which varies by fixture), so it is identified by elimination among the
-	 * group's direct children: not the "Type" selector, and not the nested
+	 * group's direct children: not the type selector, and not the nested
 	 * {@link com.top_logic.layout.configedit.ConfigEditorControl} over the entry, which carries
 	 * no {@code "label"} scripting state of its own. A header action button (move up/down,
 	 * remove) also carries a non-{@code null} {@code "label"} and reaches this far, but is
 	 * eliminated one step later: it has no nested {@link ReactControl} of its own, so its
-	 * {@link ReactControl#scriptingChildren()} is empty and the inner loop below simply moves on.
+	 * {@link ReactControl#displayedChildren()} is empty and the inner loop below simply moves on.
 	 * </p>
 	 */
 	/**
@@ -854,9 +1102,9 @@ public class TestConfigEditorControl extends TestCase {
 	 * mirror.
 	 */
 	private String keyFieldChromeError(ReactControl elementGroup) {
-		for (ReactControl child : elementGroup.scriptingChildren()) {
+		for (ReactControl child : elementGroup.displayedChildren()) {
 			Object label = child.scriptingScalarState().get("label");
-			if (label == null || "Type".equals(label)) {
+			if (label == null || PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName())) {
 				continue;
 			}
 			// A header action button (Confirm, Remove) carries a label too, and now precedes the
@@ -864,7 +1112,7 @@ public class TestConfigEditorControl extends TestCase {
 			// them, and the key field heads the group ("headerControl") while the buttons sit in
 			// "headerActions". Eliminated the same way findKeyFieldModel(ReactControl) does: a
 			// button wraps no control of its own.
-			if (child.scriptingChildren().isEmpty()) {
+			if (child.displayedChildren().isEmpty()) {
 				continue;
 			}
 			return (String) child.scriptingScalarState().get("error");
@@ -874,7 +1122,7 @@ public class TestConfigEditorControl extends TestCase {
 
 	/** The text of the header control an element group carries. */
 	private String headerOf(ReactControl elementGroup) {
-		for (ReactControl child : elementGroup.scriptingChildren()) {
+		for (ReactControl child : elementGroup.displayedChildren()) {
 			Object text = child.scriptingScalarState().get("text");
 			if (text != null) {
 				return String.valueOf(text);
@@ -884,12 +1132,12 @@ public class TestConfigEditorControl extends TestCase {
 	}
 
 	private FieldModel findKeyFieldModel(ReactControl elementGroup) {
-		for (ReactControl child : elementGroup.scriptingChildren()) {
+		for (ReactControl child : elementGroup.displayedChildren()) {
 			Object label = child.scriptingScalarState().get("label");
-			if (label == null || "Type".equals(label)) {
+			if (label == null || PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName())) {
 				continue;
 			}
-			for (ReactControl field : child.scriptingChildren()) {
+			for (ReactControl field : child.displayedChildren()) {
 				return (FieldModel) field.getModel();
 			}
 		}
@@ -902,7 +1150,7 @@ public class TestConfigEditorControl extends TestCase {
 	 * {@link ConfigListEditorControl}) or by the nested editor over the same entry.
 	 *
 	 * <p>
-	 * Walks the full {@link ReactControl#scriptingChildren()} tree rather than just the direct
+	 * Walks the full {@link ReactControl#displayedChildren()} tree rather than just the direct
 	 * children {@link #findKeyFieldModel(ReactControl)} looks at, because a duplicate rendering
 	 * would come from the nested editor, several levels down.
 	 * </p>
@@ -920,7 +1168,7 @@ public class TestConfigEditorControl extends TestCase {
 	private int countKeyFields(ReactControl control, PropertyDescriptor keyProperty) {
 		int count = control.getModel() instanceof ConfigFieldModel fieldModel
 			&& fieldModel.getProperty().identifier() == keyProperty.identifier() ? 1 : 0;
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			count += countKeyFields(child, keyProperty);
 		}
 		return count;
@@ -1107,7 +1355,7 @@ public class TestConfigEditorControl extends TestCase {
 	 * button - the only thing that moves a pending entry into the collection.
 	 */
 	private void confirmPending(TestableConfigListEditorControl editor, int groupIndex) {
-		ReactButtonControl confirm = findHeaderButton(elementGroups(editor).get(groupIndex), "\u2713");
+		ReactButtonControl confirm = findHeaderButton(elementGroups(editor).get(groupIndex), I18NConstants.CONFIRM_ENTRY);
 		assertNotNull("A pending entry must offer a Confirm button.", confirm);
 		click(confirm);
 	}
@@ -1134,8 +1382,8 @@ public class TestConfigEditorControl extends TestCase {
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
-		HandlerResult result = click(findAddButton(editor));
-		assertTrue("Adding a second element must never be refused", result.isSuccess());
+		TopLogicException result = click(findAddButton(editor));
+		assertNull("Adding a second element must never be refused", result);
 
 		nameAndConfirm(editor, 1, "Banana");
 
@@ -1221,7 +1469,7 @@ public class TestConfigEditorControl extends TestCase {
 		assertEquals("The entry must stay pending.", 1, elementGroups(editor).size());
 		ResKey error = findKeyFieldModel(elementGroups(editor).get(0)).getError();
 		assertNotNull("The missing key must be reported at the key field.", error);
-		assertEquals(I18NConstants.ERROR_VALUE_REQUIRED__PROPERTY, error.plain());
+		assertEquals(I18NConstants.ERROR_VALUE_REQUIRED, error.plain());
 	}
 
 	/**
@@ -1229,15 +1477,9 @@ public class TestConfigEditorControl extends TestCase {
 	 * rather than letting TypedConfiguration reject it with a technical exception.
 	 *
 	 * <p>
-	 * Asserts the reported {@link ResKey}'s identity and its arguments' order, not just that some
-	 * error is present: a mere {@code assertNotNull} cannot see the property label and the
-	 * clashing value landing in the wrong slots, which is exactly the mistake the message template
-	 * ({@code "An entry with {0} \"{1}\" already exists."}) and the
-	 * {@link I18NConstants#ERROR_DUPLICATE_KEY__PROPERTY_VALUE} constant's own name agree on: the
-	 * property label first, the clashing value second. Resolved text is not compared - nothing in
-	 * this module's tests resolves a {@link ResKey} through {@link com.top_logic.util.Resources}
-	 * to a rendered string, and setting that up for this one assertion would be inventing
-	 * machinery the module does not otherwise need.
+	 * Asserts the reported {@link ResKey}'s identity and its argument, not just that some error is
+	 * present: the key field names the property itself, so the message at it carries the clashing
+	 * value only, see {@link I18NConstants#ERROR_DUPLICATE_KEY__VALUE}.
 	 * </p>
 	 */
 	public void testDuplicateKeyLeavesTheEntryPendingWithAnError() {
@@ -1258,12 +1500,8 @@ public class TestConfigEditorControl extends TestCase {
 		ResKey error = findKeyFieldModel(elementGroups(editor).get(1)).getError();
 		assertNotNull("The clash must be reported at the key field.", error);
 		assertEquals("The clash must carry the duplicate-key message.",
-			I18NConstants.ERROR_DUPLICATE_KEY__PROPERTY_VALUE, error.plain());
-		assertEquals(
-			"The property label must be the first argument and the clashing value the second - "
-				+ "the order the message template and the constant's own name agree on.",
-			Arrays.asList(Labels.propertyLabel(property.getKeyProperty(), false), "first"),
-			Arrays.asList(error.arguments()));
+			I18NConstants.ERROR_DUPLICATE_KEY__VALUE, error.plain());
+		assertEquals("The clashing value is the argument.", Arrays.asList("first"), Arrays.asList(error.arguments()));
 	}
 
 	/**
@@ -1336,7 +1574,7 @@ public class TestConfigEditorControl extends TestCase {
 		clickAddButton(editor);
 		clickAddButton(editor);
 
-		click(findHeaderButton(elementGroups(editor).get(0), "\u2715"));
+		click(findHeaderButton(elementGroups(editor).get(0), I18NConstants.REMOVE_ENTRY));
 
 		assertEquals("Discarding one pending entry must leave exactly the other one pending.", 1,
 			elementGroups(editor).size());
@@ -1398,7 +1636,7 @@ public class TestConfigEditorControl extends TestCase {
 		keyField.setValue("Apple");
 
 		assertEquals("The taken key must be complained about while it is typed, not on confirmation.",
-			I18NConstants.ERROR_DUPLICATE_KEY__PROPERTY_VALUE, keyField.getError().plain());
+			I18NConstants.ERROR_DUPLICATE_KEY__VALUE, keyField.getError().plain());
 
 		keyField.setValue("Banana");
 
@@ -1420,15 +1658,15 @@ public class TestConfigEditorControl extends TestCase {
 		findKeyFieldModel(elementGroups(editor).get(0)).setValue("dup");
 		findKeyFieldModel(elementGroups(editor).get(1)).setValue("dup");
 
-		assertEquals(I18NConstants.ERROR_DUPLICATE_PENDING_KEY__PROPERTY_VALUE,
+		assertEquals(I18NConstants.ERROR_DUPLICATE_PENDING_KEY__VALUE,
 			findKeyFieldModel(elementGroups(editor).get(0)).getError().plain());
-		assertEquals(I18NConstants.ERROR_DUPLICATE_PENDING_KEY__PROPERTY_VALUE,
+		assertEquals(I18NConstants.ERROR_DUPLICATE_PENDING_KEY__VALUE,
 			findKeyFieldModel(elementGroups(editor).get(1)).getError().plain());
 
 		confirmPending(editor, 0);
 
 		assertEquals("The entry left behind now really does clash with a committed entry.",
-			I18NConstants.ERROR_DUPLICATE_KEY__PROPERTY_VALUE,
+			I18NConstants.ERROR_DUPLICATE_KEY__VALUE,
 			findKeyFieldModel(elementGroups(editor).get(1)).getError().plain());
 	}
 
@@ -1476,7 +1714,7 @@ public class TestConfigEditorControl extends TestCase {
 		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
 
 		int groups = 0;
-		for (ReactControl child : editor.scriptingChildren()) {
+		for (ReactControl child : editor.displayedChildren()) {
 			if (child instanceof ReactFormGroupControl) {
 				groups++;
 				assertEquals("Group must take the whole row: " + child,
@@ -1583,9 +1821,9 @@ public class TestConfigEditorControl extends TestCase {
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 		clickAddButton(editor);
 
-		HandlerResult result = click(findHeaderButton(elementGroups(editor).get(1), "\u2713"));
+		TopLogicException result = click(findHeaderButton(elementGroups(editor).get(1), I18NConstants.CONFIRM_ENTRY));
 
-		assertFalse("Taking a second entry of the same type must be refused.", result.isSuccess());
+		assertNotNull("Taking a second entry of the same type must be refused.", result);
 		assertEquals("...and the collection must not have grown.", 1, config.getByType().size());
 	}
 
@@ -1598,9 +1836,9 @@ public class TestConfigEditorControl extends TestCase {
 	 * use, for instance, is left out of them. An entry that already has such a type must still show
 	 * it, and that takes two things: a key for a type nobody offers - which is why a key is the
 	 * type's name and not a position among the options - and a field that hands such a value to the
-	 * client along with its options, which is
-	 * {@link com.top_logic.layout.react.control.form.ReactSelectFormFieldControl}'s doing and tested
-	 * there. This is the first half: the value exists at all.
+	 * client along with its options, which is {@link ReactDropdownSelectControl}'s doing: it
+	 * describes every selected value, offered or not. This is the first half: the value exists at
+	 * all.
 	 * </p>
 	 */
 	public void testTheTypeInUseIsCarriedEvenWhenItIsNotAnOption() {
@@ -1640,10 +1878,10 @@ public class TestConfigEditorControl extends TestCase {
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
-		HandlerResult result = click(findAddButton(editor));
+		TopLogicException result = click(findAddButton(editor));
 
-		assertTrue("Adding a second element to an unkeyed list must never be blocked",
-			result.isSuccess());
+		assertNull("Adding a second element to an unkeyed list must never be blocked",
+			result);
 		assertEquals("A second element should have been added", 2, config.getPlainItems().size());
 	}
 
@@ -1665,6 +1903,240 @@ public class TestConfigEditorControl extends TestCase {
 		// 3 rendered (count, enabled, label) + 1 inherited = at least 4 children (each wrapped in
 		// chrome); bindingOnly contributes none.
 		assertTrue("Should have at least 3 child controls", editor.getChildCount() >= 3);
+	}
+
+	/**
+	 * The button adding an entry to a collection stands in the header of the collection's group,
+	 * next to its name, not below its entries - so it is clear which collection it adds to.
+	 */
+	public void testTheAddButtonStandsInTheHeaderOfTheCollection() {
+		ListTestConfig config = TypedConfiguration.newConfigItem(ListTestConfig.class);
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+
+		int collections = 0;
+		for (ReactControl child : editor.displayedChildren()) {
+			if (!(child instanceof ReactFormGroupControl group)) {
+				continue;
+			}
+			ReactButtonControl addButton = null;
+			ConfigListEditorControl listEditor = null;
+			for (ReactControl groupChild : group.displayedChildren()) {
+				if (groupChild instanceof ReactButtonControl button) {
+					addButton = button;
+				} else if (groupChild instanceof ConfigListEditorControl list) {
+					listEditor = list;
+				}
+			}
+			assertNotNull("Group without a collection: " + group, listEditor);
+			assertNotNull("No add button in the header of " + group, addButton);
+			for (ReactControl entry : listEditor.displayedChildren()) {
+				assertFalse("Add button below the entries: " + entry, entry instanceof ReactButtonControl);
+			}
+			collections++;
+		}
+		assertEquals(3, collections);
+	}
+
+	/**
+	 * The button in the header adds an entry, the same as the one below the entries did.
+	 */
+	public void testTheAddButtonInTheHeaderAddsAnEntry() {
+		ListTestConfig config = TypedConfiguration.newConfigItem(ListTestConfig.class);
+		ConfigListEditorControl listEditor = new ConfigListEditorControl(createTestContext(), config,
+			config.descriptor().getProperty(ListTestConfig.PLAIN_ITEMS));
+
+		click(listEditor.headerAddButton());
+		assertEquals(1, config.getPlainItems().size());
+	}
+
+	/**
+	 * An item that is not set is shown as the header its entry would have, with the button creating
+	 * it, the same as a collection - not as a button of its own below the fields.
+	 */
+	public void testAnUnsetItemIsAHeaderWithTheButtonCreatingIt() {
+		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
+		TestableConfigListEditorControl itemEditor = new TestableConfigListEditorControl(createTestContext(),
+			new ConfigItemValue(config, config.descriptor().getProperty(TestConfig.INNER)),
+			PolymorphicOptions.Choices.NONE, null, true);
+
+		List<ReactControl> children = itemEditor.getChildrenList();
+		assertEquals(1, children.size());
+		ReactFormGroupControl header = (ReactFormGroupControl) children.get(0);
+		ReactButtonControl addButton = null;
+		for (ReactControl child : header.displayedChildren()) {
+			if (child instanceof ReactButtonControl button) {
+				addButton = button;
+			}
+		}
+		assertNotNull("No button in the header.", addButton);
+
+		click(addButton);
+		assertNotNull(config.getInner());
+	}
+
+	/**
+	 * An entry without a title of its own is headed by its type selector instead of by the name of
+	 * its type, and the selector stays changeable - the type is no key here - while the fields of
+	 * the entry are left to themselves.
+	 */
+	public void testTheTypeSelectorHeadsAnUntitledEntry() {
+		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
+		config.setHandlerArray(new HandlerConfig[] { TypedConfiguration.newConfigItem(HandlerAConfig.class) });
+		PropertyDescriptor property = config.descriptor().getProperty(PolymorphicTestConfig.HANDLER_ARRAY);
+
+		TestableConfigListEditorControl editor =
+			new TestableConfigListEditorControl(createTestContext(), config, property);
+
+		ReactControl group = elementGroups(editor).get(0);
+		assertNull("The type selector takes the place of the title.", findHeaderText(group));
+		FieldModel type = null;
+		for (ReactControl child : group.displayedChildren()) {
+			if (PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName())) {
+				type = (FieldModel) child.displayedChildren().get(0).getModel();
+			}
+		}
+		assertNotNull("The type selector heads the entry.", type);
+		assertTrue("The type of an entry it is no key of can be changed.", type.isEditable());
+	}
+
+	/**
+	 * A field annotated with {@link RenderWholeLine} takes the whole row, as in a form the legacy
+	 * editor builds; another one takes a column.
+	 */
+	public void testRenderWholeLineTakesTheWholeRow() {
+		WholeLineConfig config = TypedConfiguration.newConfigItem(WholeLineConfig.class);
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+
+		Map<Object, Object> fullLine = new java.util.HashMap<>();
+		for (ReactControl child : editor.displayedChildren()) {
+			if (child instanceof ReactFormFieldChromeControl) {
+				fullLine.put(child.scriptingScalarState().get("label"),
+					child.scriptingScalarState().get("fullLine"));
+			}
+		}
+		assertEquals(Boolean.TRUE, fullLine.get(WholeLineConfig.SCRIPT));
+		assertEquals(Boolean.FALSE, fullLine.get(WholeLineConfig.SHORT));
+	}
+
+	/**
+	 * A field whose text spans several lines takes the whole row, unless its property states
+	 * otherwise with {@link RenderWholeLine}.
+	 */
+	public void testMultiLineTextTakesTheWholeRow() {
+		MultiLineTextConfig config = TypedConfiguration.newConfigItem(MultiLineTextConfig.class);
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+
+		Map<Object, Object> fullLine = new java.util.HashMap<>();
+		for (ReactControl child : editor.scriptingChildren()) {
+			if (child instanceof ReactFormFieldChromeControl) {
+				fullLine.put(child.scriptingScalarState().get("label"),
+					child.scriptingScalarState().get("fullLine"));
+			}
+		}
+		assertEquals(Boolean.TRUE, fullLine.get(MultiLineTextConfig.HTML));
+		assertEquals(Boolean.FALSE, fullLine.get(MultiLineTextConfig.NARROW_HTML));
+	}
+
+	/**
+	 * The fields of an {@link Inline} item are laid out among the fields of the surrounding form,
+	 * with no group around them, and are validated as any other field; an item without the
+	 * annotation keeps its group.
+	 */
+	public void testInlineItemHasNoGroup() {
+		InlineConfig config = TypedConfiguration.newConfigItem(InlineConfig.class);
+		InnerConfig inlined = TypedConfiguration.newConfigItem(InnerConfig.class);
+		config.setInlined(inlined);
+		config.setGrouped(TypedConfiguration.newConfigItem(InnerConfig.class));
+		ConfigFieldIndex index = new ConfigFieldIndex();
+
+		ReactControl inline = onlyField(config, InlineConfig.INLINED, index);
+		assertTrue("The item is displayed by an editor of its own: " + inline,
+			inline instanceof ConfigEditorControl);
+		assertEquals("The fields of the item are laid out in the surrounding form.",
+			Boolean.TRUE, inline.scriptingScalarState().get(ReactFormLayoutControl.INLINE));
+		assertEquals(List.of(InnerConfig.TITLE), fieldLabels(inline));
+		assertNotNull("The fields of the item are validated.",
+			index.lookup(inlined, inlined.descriptor().getProperty(InnerConfig.TITLE)));
+
+		ReactControl grouped = onlyField(config, InlineConfig.GROUPED, null);
+		assertTrue("An item without the annotation keeps its group: " + grouped,
+			grouped instanceof ReactFormGroupControl);
+	}
+
+	/**
+	 * A polymorphic {@link Inline} item is displayed with the type it has: there is no type
+	 * selector, only the fields of the item.
+	 */
+	public void testInlinePolymorphicItemHasNoTypeSelector() {
+		InlineConfig config = TypedConfiguration.newConfigItem(InlineConfig.class);
+		config.setHandler(TypedConfiguration.newConfigItem(HandlerAConfig.class));
+
+		ReactControl inline = onlyField(config, InlineConfig.HANDLER, null);
+		assertFalse("No type selector: " + inline, inline instanceof PolymorphicItemControl);
+		assertEquals(Boolean.TRUE, inline.scriptingScalarState().get(ReactFormLayoutControl.INLINE));
+		List<Object> labels = fieldLabels(inline);
+		assertTrue("The fields of the item are displayed: " + labels, labels.contains(HandlerAConfig.NAME_A));
+		for (ReactControl child : inline.displayedChildren()) {
+			assertFalse("No type selector.", PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName()));
+		}
+	}
+
+	/**
+	 * An {@link Inline} property without item is displayed as without the annotation, so that the
+	 * item can be created.
+	 */
+	public void testInlinePropertyWithoutItemOffersItsCreation() {
+		InlineConfig config = TypedConfiguration.newConfigItem(InlineConfig.class);
+
+		assertTrue(onlyField(config, InlineConfig.INLINED, null) instanceof ReactFormGroupControl);
+		assertTrue(onlyField(config, InlineConfig.HANDLER, null) instanceof PolymorphicItemControl);
+	}
+
+	/**
+	 * The fields of an {@link Inline} item are hidden while the dynamic mode of its property says
+	 * so.
+	 */
+	public void testDynamicModeHidesAnInlineItem() {
+		InlineConfig config = TypedConfiguration.newConfigItem(InlineConfig.class);
+		config.setInlined(TypedConfiguration.newConfigItem(InnerConfig.class));
+		ReactControl inline = onlyField(config, InlineConfig.INLINED, null);
+		assertFalse(inline.isHidden());
+
+		config.setHide(true);
+		assertTrue("The item is hidden once its mode is invisible.", inline.isHidden());
+
+		config.setHide(false);
+		assertFalse("The item is shown again once its mode is active again.", inline.isHidden());
+	}
+
+	/**
+	 * The labels of the fields directly contained in the given control.
+	 */
+	private static List<Object> fieldLabels(ReactControl control) {
+		List<Object> labels = new ArrayList<>();
+		for (ReactControl child : control.displayedChildren()) {
+			if (child instanceof ReactFormFieldChromeControl) {
+				labels.add(child.scriptingScalarState().get("label"));
+			}
+		}
+		return labels;
+	}
+
+	/**
+	 * The fields follow the {@link DisplayOrder} of the configuration, as in any other
+	 * configuration form, and a property it does not list is not displayed.
+	 */
+	public void testFieldsFollowTheDisplayOrder() {
+		OrderedConfig config = TypedConfiguration.newConfigItem(OrderedConfig.class);
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+
+		List<Object> labels = new ArrayList<>();
+		for (ReactControl child : editor.displayedChildren()) {
+			if (child instanceof ReactFormFieldChromeControl) {
+				labels.add(child.scriptingScalarState().get("label"));
+			}
+		}
+		assertEquals(List.of(OrderedConfig.ZETA, OrderedConfig.ALPHA), labels);
 	}
 
 	/**
@@ -1727,9 +2199,18 @@ public class TestConfigEditorControl extends TestCase {
 	 * The single control an editor showing only the given property of the given item consists of.
 	 */
 	private ReactControl onlyField(ConfigurationItem config, String propertyName) {
+		return onlyField(config, propertyName, null);
+	}
+
+	/**
+	 * The single control an editor showing only the given property of the given item consists of,
+	 * reporting its fields to the given index.
+	 */
+	private ReactControl onlyField(ConfigurationItem config, String propertyName, ConfigFieldIndex index) {
 		Set<PropertyDescriptor> others = new java.util.HashSet<>(config.descriptor().getProperties());
 		others.remove(config.descriptor().getProperty(propertyName));
-		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config, others);
+		TestableConfigEditorControl editor =
+			new TestableConfigEditorControl(createTestContext(), config, others, false, index);
 		assertEquals(1, editor.getChildCount());
 		return editor.getChildrenList().get(0);
 	}
@@ -1856,7 +2337,7 @@ public class TestConfigEditorControl extends TestCase {
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
-		click(findHeaderButton(elementGroups(editor).get(1), "\u2715"));
+		click(findHeaderButton(elementGroups(editor).get(1), I18NConstants.REMOVE_ENTRY));
 
 		Object value = config.value(property);
 		assertTrue("An array property must still hold an array after removal.", value.getClass().isArray());
@@ -1877,7 +2358,7 @@ public class TestConfigEditorControl extends TestCase {
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
-		click(findHeaderButton(elementGroups(editor).get(1), "\u25B2"));
+		click(findHeaderButton(elementGroups(editor).get(1), I18NConstants.MOVE_ENTRY_UP));
 
 		Object value = config.value(property);
 		assertTrue("An array property must still hold an array after reordering.", value.getClass().isArray());
@@ -1899,7 +2380,7 @@ public class TestConfigEditorControl extends TestCase {
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
-		click(findHeaderButton(elementGroups(editor).get(1), "\u25BC"));
+		click(findHeaderButton(elementGroups(editor).get(1), I18NConstants.MOVE_ENTRY_DOWN));
 
 		Object value = config.value(property);
 		assertTrue("An array property must still hold an array after reordering.", value.getClass().isArray());
@@ -2005,7 +2486,7 @@ public class TestConfigEditorControl extends TestCase {
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
-		ReactButtonControl moveUp = findHeaderButton(elementGroups(editor).get(1), "▲");
+		ReactButtonControl moveUp = findHeaderButton(elementGroups(editor).get(1), I18NConstants.MOVE_ENTRY_UP);
 		assertNotNull("A map's iteration order is stable, so its entries can be reordered.", moveUp);
 		click(moveUp);
 
@@ -2025,7 +2506,7 @@ public class TestConfigEditorControl extends TestCase {
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
-		ReactButtonControl moveUp = findHeaderButton(elementGroups(editor).get(0), "▲");
+		ReactButtonControl moveUp = findHeaderButton(elementGroups(editor).get(0), I18NConstants.MOVE_ENTRY_UP);
 		assertNotNull("A map entry must offer the button at all.", moveUp);
 		assertEquals("The first entry has nowhere to move up to.",
 			Boolean.TRUE, moveUp.scriptingScalarState().get("disabled"));
@@ -2048,22 +2529,134 @@ public class TestConfigEditorControl extends TestCase {
 	}
 
 	/**
-	 * Tests that a null ITEM property value is skipped (no group created).
+	 * A read-only form has nothing to show for an ITEM property without value, so it creates no
+	 * group for it.
 	 */
-	public void testNullItemPropertySkipped() {
+	public void testNullItemPropertySkippedWhenReadOnly() {
 		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
 		// inner is null by default
 
-		int childCountWithoutItem = new TestableConfigEditorControl(createTestContext(), config)
-			.getChildCount();
+		int childCountWithoutItem = readOnlyEditor(config).getChildCount();
 
 		InnerConfig inner = TypedConfiguration.newConfigItem(InnerConfig.class);
 		config.setInner(inner);
 
-		int childCountWithItem = new TestableConfigEditorControl(createTestContext(), config)
-			.getChildCount();
+		int childCountWithItem = readOnlyEditor(config).getChildCount();
 
 		assertEquals("Null ITEM should not add a child", childCountWithItem, childCountWithoutItem + 1);
+	}
+
+	/**
+	 * An editable form shows an ITEM property without value, so that its item can be created: the
+	 * group of the property is there whether the item exists or not.
+	 */
+	public void testNullItemPropertyShownWhenEditable() {
+		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
+		int childCountWithoutItem = new TestableConfigEditorControl(createTestContext(), config).getChildCount();
+
+		config.setInner(TypedConfiguration.newConfigItem(InnerConfig.class));
+		int childCountWithItem = new TestableConfigEditorControl(createTestContext(), config).getChildCount();
+
+		assertEquals(childCountWithItem, childCountWithoutItem);
+	}
+
+	/**
+	 * The value of an optional ITEM property is edited as a list of at most one entry: it is created
+	 * with the add button, which is gone while the entry exists, and removed by the remove action
+	 * in the header of the entry.
+	 */
+	public void testOptionalItemIsEditedAsListOfAtMostOneEntry() {
+		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
+		ConfigItemValue value = new ConfigItemValue(config, config.descriptor().getProperty(TestConfig.INNER));
+		TestableConfigListEditorControl editor =
+			new TestableConfigListEditorControl(createTestContext(), value, PolymorphicOptions.Choices.NONE, null, true);
+
+		assertTrue("No entry before the item is created.", elementGroups(editor).isEmpty());
+		clickAddButton(editor);
+
+		assertNotNull("The item is created in the edited configuration.", config.getInner());
+		assertEquals(1, elementGroups(editor).size());
+		assertEquals("The entry is headed by the property, not by the technical name of its type.",
+			value.label(), value.entryTitle(config.getInner()));
+		assertEquals("The entry is headed by the property it is the value of, not by its type.",
+			value.label(), findHeaderText(elementGroups(editor).get(0)));
+		assertFalse("A second item cannot be added.", hasAddButton(editor));
+
+		ReactButtonControl remove = findHeaderButton(elementGroups(editor).get(0), I18NConstants.REMOVE_ENTRY);
+		assertNotNull("The entry can be removed from its header.", remove);
+		click(remove);
+
+		assertNull("The item is dropped from the edited configuration.", config.getInner());
+		assertTrue(elementGroups(editor).isEmpty());
+		assertTrue("The item can be created again.", hasAddButton(editor));
+	}
+
+	/**
+	 * The value of a mandatory ITEM property can be edited, but not removed.
+	 */
+	public void testMandatoryItemCannotBeRemoved() {
+		MandatoryItemConfig config = TypedConfiguration.newConfigItem(MandatoryItemConfig.class);
+		config.setInner(TypedConfiguration.newConfigItem(InnerConfig.class));
+		ConfigItemValue value =
+			new ConfigItemValue(config, config.descriptor().getProperty(MandatoryItemConfig.INNER));
+		TestableConfigListEditorControl editor =
+			new TestableConfigListEditorControl(createTestContext(), value, PolymorphicOptions.Choices.NONE, null, true);
+
+		assertEquals(1, elementGroups(editor).size());
+		assertNull(findHeaderButton(elementGroups(editor).get(0), I18NConstants.REMOVE_ENTRY));
+	}
+
+	/**
+	 * The value of an ITEM property that may not be <code>null</code> can be edited, but not
+	 * removed: removing it would set the property to <code>null</code>.
+	 */
+	public void testNonNullableItemCannotBeRemoved() {
+		NonNullableItemConfig config = TypedConfiguration.newConfigItem(NonNullableItemConfig.class);
+		ConfigItemValue value =
+			new ConfigItemValue(config, config.descriptor().getProperty(NonNullableItemConfig.INNER));
+		TestableConfigListEditorControl editor =
+			new TestableConfigListEditorControl(createTestContext(), value, PolymorphicOptions.Choices.NONE, null, true);
+
+		assertEquals(1, elementGroups(editor).size());
+		assertNull(findHeaderButton(elementGroups(editor).get(0), I18NConstants.REMOVE_ENTRY));
+	}
+
+	private static boolean hasAddButton(TestableConfigListEditorControl editor) {
+		return addButtonOf(editor) != null;
+	}
+
+	/**
+	 * A control that does not display the error of its field itself gets it displayed by the chrome
+	 * around it, so that a rejected value is reported however the field is edited.
+	 */
+	public void testErrorOfAControlWithoutOwnDisplayIsShownByItsChrome() {
+		PlainControlConfig config = TypedConfiguration.newConfigItem(PlainControlConfig.class);
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		TestableConfigEditorControl editor =
+			new TestableConfigEditorControl(createTestContext(), config, Set.of(), false, index, true);
+		ConfigFieldModel field = index.lookup(config, config.descriptor().getProperty(PlainControlConfig.TEXT));
+		ReactFormFieldChromeControl chrome = chromeOf(editor);
+
+		field.setError(ResKey.text("broken"));
+		assertEquals("broken", chrome.scriptingScalarState().get("error"));
+
+		field.setError(null);
+		assertNull(chrome.scriptingScalarState().get("error"));
+	}
+
+	private static ReactFormFieldChromeControl chromeOf(TestableConfigEditorControl editor) {
+		for (ReactControl child : editor.getChildrenList()) {
+			if (child instanceof ReactFormFieldChromeControl chrome) {
+				return chrome;
+			}
+		}
+		fail("No field rendered.");
+		return null;
+	}
+
+	private TestableConfigEditorControl readOnlyEditor(ConfigurationItem config) {
+		return new TestableConfigEditorControl(createTestContext(), config, Set.of(), false, new ConfigFieldIndex(),
+			false);
 	}
 
 	/**
@@ -2112,6 +2705,97 @@ public class TestConfigEditorControl extends TestCase {
 		assertEquals("Handler should be HandlerBConfig",
 			HandlerBConfig.class, config.getHandler().descriptor().getConfigurationInterface());
 		assertNotNull("Should have a new nested editor", polyControl.getNestedEditor());
+	}
+
+	/**
+	 * The type selector of a polymorphic property is the dropdown select, and a type picked in it
+	 * - handed over as a selection list, the way the dropdown writes it - replaces the item.
+	 */
+	public void testPolymorphicTypeSelectorIsDropdown() {
+		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
+		HandlerAConfig handlerA = TypedConfiguration.newConfigItem(HandlerAConfig.class);
+		config.setHandler(handlerA);
+
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+		PolymorphicItemControl polyControl = findPolymorphicControl(editor);
+		assertNotNull("Should have PolymorphicItemControl", polyControl);
+
+		ReactDropdownSelectControl typeSelect = null;
+		for (ReactControl child : polyControl.displayedChildren()) {
+			if (PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName())) {
+				for (ReactControl field : child.displayedChildren()) {
+					typeSelect = (ReactDropdownSelectControl) field;
+				}
+			}
+		}
+		assertNotNull("The type selector must be a dropdown select.", typeSelect);
+
+		typeSelect.getFieldModel().setValue(
+			Collections.singletonList(com.top_logic.layout.configedit.PolymorphicOptions.keyFor(HandlerB.class)));
+		assertEquals("The picked type must replace the item.",
+			HandlerBConfig.class, config.getHandler().descriptor().getConfigurationInterface());
+	}
+
+	/**
+	 * Every option of the type selector explains itself by the documentation of its implementation
+	 * class, as the options of any other selection do: the tooltip of the class's resource key.
+	 */
+	public void testTypeSelectorOptionsExplainTheirImplementation() {
+		PolymorphicTestConfig config = TypedConfiguration.newConfigItem(PolymorphicTestConfig.class);
+		config.setHandler(TypedConfiguration.newConfigItem(HandlerAConfig.class));
+
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+		ReactDropdownSelectControl typeSelect = null;
+		for (ReactControl child : findPolymorphicControl(editor).displayedChildren()) {
+			if (PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(child.scriptingName())) {
+				for (ReactControl field : child.displayedChildren()) {
+					typeSelect = (ReactDropdownSelectControl) field;
+				}
+			}
+		}
+		assertNotNull("The type selector must be a dropdown select.", typeSelect);
+		// The client loads the options when the list is opened, and asks for their tooltips then.
+		typeSelect.executeClientCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Collections.emptyMap());
+
+		String documentation =
+			Resources.getInstance().getString(ResKey.forClass(HandlerB.class).tooltip(), null);
+		assertNotNull("The test bundle must document the implementation class.", documentation);
+		TooltipContent tooltip = typeSelect.getTooltipContent(optionTooltipKey(typeSelect, HandlerB.class));
+		assertNotNull("An implementation class with documentation must explain its option.", tooltip);
+		assertEquals(documentation, tooltip.getHtml());
+
+		assertNull("An implementation class without documentation has no tooltip.",
+			typeSelect.getTooltipContent(optionTooltipKey(typeSelect, HandlerA.class)));
+	}
+
+	/**
+	 * The tooltip key the client declares for the option of the given implementation class in the
+	 * given type selector.
+	 */
+	private static String optionTooltipKey(ReactDropdownSelectControl typeSelect, Class<?> implementation) {
+		String id = typeSelect.objectIdentities().idOf(PolymorphicOptions.keyFor(implementation));
+		assertNotNull("The option must have been sent to the client.", id);
+		return ReactDropdownSelectControl.OPTION_TOOLTIP_PREFIX + id;
+	}
+
+	/**
+	 * A single option that is chosen and cannot be removed needs no type selector, but a property
+	 * without value does: the selector is the only way to create the value, also where the
+	 * property is mandatory.
+	 */
+	public void testSingleOptionShowsSelectorOnlyWithoutValue() {
+		com.top_logic.layout.configedit.PolymorphicOptions.Choices single =
+			new com.top_logic.layout.configedit.PolymorphicOptions.Choices(java.util.List.of(HandlerA.class),
+				ImplOptionMapping.INSTANCE);
+		assertTrue("No value yet.", PolymorphicItemControl.showsSelector(single, null, false));
+		assertFalse("The only option is chosen.",
+			PolymorphicItemControl.showsSelector(single, TypedConfiguration.newConfigItem(HandlerAConfig.class),
+				false));
+		assertTrue("Nullable.", PolymorphicItemControl.showsSelector(single,
+			TypedConfiguration.newConfigItem(HandlerAConfig.class), true));
+		assertFalse("No options at all.",
+			PolymorphicItemControl.showsSelector(com.top_logic.layout.configedit.PolymorphicOptions.Choices.NONE,
+				null, true));
 	}
 
 	/**
@@ -2282,10 +2966,46 @@ public class TestConfigEditorControl extends TestCase {
 	 * Suite requiring {@link TypeIndex} for {@link TypedConfiguration} and
 	 * {@link ThreadContextManager} for the polymorphic type selector's class-label resolution.
 	 */
+	/**
+	 * Configuration whose properties are customized in the application configuration of the test.
+	 */
+	public interface CustomizedConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getShown()}. */
+		String SHOWN = "shown";
+
+		/** Property name for {@link #getHiddenByConfiguration()}. */
+		String HIDDEN_BY_CONFIGURATION = "hidden-by-configuration";
+
+		/** A property without customization. */
+		@Name(SHOWN)
+		String getShown();
+
+		/** A property hidden by the customizations of the application configuration only. */
+		@Name(HIDDEN_BY_CONFIGURATION)
+		String getHiddenByConfiguration();
+	}
+
+	/**
+	 * A {@link Hidden} annotation given for a property in the customizations of the application
+	 * configuration hides the property as if it were written in code.
+	 */
+	public void testHiddenByConfiguration() {
+		CustomizedConfig config = TypedConfiguration.newConfigItem(CustomizedConfig.class);
+		assertNull("Test setup: the property must not be hidden in code.",
+			config.descriptor().getProperty(CustomizedConfig.HIDDEN_BY_CONFIGURATION)
+				.getAnnotation(Hidden.class));
+
+		assertTrue("A property without customization must be rendered.",
+			rendersProperty(config, CustomizedConfig.SHOWN));
+		assertFalse("A property hidden by configuration must not be rendered.",
+			rendersProperty(config, CustomizedConfig.HIDDEN_BY_CONFIGURATION));
+	}
+
 	public static Test suite() {
 		return ModuleLicenceTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestConfigEditorControl.class,
 				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE,
-				ConfigControlService.Module.INSTANCE));
+				ResourcesModule.Module.INSTANCE, ConfigControlService.Module.INSTANCE));
 	}
 }

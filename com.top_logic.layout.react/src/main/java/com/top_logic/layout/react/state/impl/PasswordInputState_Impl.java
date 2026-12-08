@@ -3,7 +3,7 @@ package com.top_logic.layout.react.state.impl;
 /**
  * Implementation of {@link com.top_logic.layout.react.state.PasswordInputState}.
  */
-public class PasswordInputState_Impl extends com.top_logic.layout.react.state.impl.TypingFieldState_Impl implements com.top_logic.layout.react.state.PasswordInputState {
+public class PasswordInputState_Impl extends com.top_logic.layout.react.state.impl.ClearableFieldState_Impl implements com.top_logic.layout.react.state.PasswordInputState {
 
 	/**
 	 * Creates a {@link PasswordInputState_Impl} instance.
@@ -12,6 +12,12 @@ public class PasswordInputState_Impl extends com.top_logic.layout.react.state.im
 	 */
 	public PasswordInputState_Impl() {
 		super();
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.PasswordInputState setClearable(boolean value) {
+		internalSetClearable(value);
+		return this;
 	}
 
 	@Override
@@ -27,8 +33,8 @@ public class PasswordInputState_Impl extends com.top_logic.layout.react.state.im
 	}
 
 	@Override
-	public com.top_logic.layout.react.state.PasswordInputState setCommitOnBlur(boolean value) {
-		internalSetCommitOnBlur(value);
+	public com.top_logic.layout.react.state.PasswordInputState setCommitEdits(boolean value) {
+		internalSetCommitEdits(value);
 		return this;
 	}
 
@@ -105,6 +111,12 @@ public class PasswordInputState_Impl extends com.top_logic.layout.react.state.im
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.PasswordInputState setCompact(boolean value) {
+		internalSetCompact(value);
+		return this;
+	}
+
+	@Override
 	public com.top_logic.layout.react.state.PasswordInputState setHidden(boolean value) {
 		internalSetHidden(value);
 		return this;
@@ -113,6 +125,12 @@ public class PasswordInputState_Impl extends com.top_logic.layout.react.state.im
 	@Override
 	public com.top_logic.layout.react.state.PasswordInputState setCssClass(String value) {
 		internalSetCssClass(value);
+		return this;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.PasswordInputState setFocus(int value) {
+		internalSetFocus(value);
 		return this;
 	}
 

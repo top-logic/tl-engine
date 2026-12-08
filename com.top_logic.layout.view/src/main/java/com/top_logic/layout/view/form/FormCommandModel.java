@@ -7,18 +7,19 @@ package com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.util.Resources;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.view.I18NConstants;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
 
 /**
@@ -60,6 +61,11 @@ public class FormCommandModel implements CommandModel {
 
 	private boolean _visible;
 
+	/**
+	 * The tooltip of the command: the reason of a disabled command, see {@link #getTooltip()}.
+	 */
+	private String _tooltip;
+
 	private final List<Runnable> _stateChangeListeners = new ArrayList<>();
 
 	private final FormModelListener _formModelListener = new FormModelListener() {
@@ -92,16 +98,16 @@ public class FormCommandModel implements CommandModel {
 		_action = action;
 		_executableWhen = executableWhen;
 		_visibleWhen = visibleWhen;
-		_executable = executableWhen.test(form);
-		_visible = visibleWhen.test(form);
+		updateState();
 	}
 
 	/**
-	 * Creates the "Edit" command model.
+	 * Creates the "Edit" command model with default behavior.
 	 *
 	 * <p>
 	 * Executable when a current object exists, the form is not in edit mode, and the form's
-	 * {@link FormControl#editPermission() edit permission} grants editing it.
+	 * {@link FormControl#editPermission() edit permission} grants editing it. Calls
+	 * {@link FormControl#executeEdit()}.
 	 * </p>
 	 *
 	 * @param form
@@ -109,9 +115,27 @@ public class FormCommandModel implements CommandModel {
 	 * @return The edit command model.
 	 */
 	public static FormCommandModel editCommand(FormControl form) {
-		return new FormCommandModel("formEdit", I18NConstants.FORM_EDIT, Icons.FORM_EDIT,
+		return editCommand(form, ctx -> form.executeEdit());
+	}
+
+	/**
+	 * Creates the "Edit" command model with a custom action chain.
+	 *
+	 * <p>
+	 * Executable under the same conditions as the {@link #editCommand(FormControl) default Edit
+	 * command}. Executes the given action instead of calling {@link FormControl#executeEdit()}.
+	 * </p>
+	 *
+	 * @param form
+	 *        The form control for executability tracking.
+	 * @param action
+	 *        The custom action to execute on edit.
+	 * @return The edit command model.
+	 */
+	public static FormCommandModel editCommand(FormControl form, Consumer<ReactContext> action) {
+		return new FormCommandModel(FormControl.CMD_EDIT, I18NConstants.FORM_EDIT, Icons.FORM_EDIT,
 			CommandPlacement.TOOLBAR, form,
-			ctx -> form.enterEditMode(),
+			action,
 			f -> f.getCurrentObject() != null && !f.isEditMode() && f.editPermission().isExecutable(),
 			f -> f.getCurrentObject() != null && !f.isEditMode() && f.editPermission().isVisible(),
 			FormControl::editPermission);
@@ -121,8 +145,9 @@ public class FormCommandModel implements CommandModel {
 	 * Creates the "Save" command model with default behavior.
 	 *
 	 * <p>
-	 * Executable while the form is in edit mode and displays no validation errors. Calls
-	 * {@link FormControl#executeSave()}.
+	 * Executable while the form is in edit mode, also while it displays validation errors. Calls
+	 * {@link FormControl#executeSave()}, which refuses to store input with errors and names them
+	 * (see {@link FormControl#validateOrThrow()}).
 	 * </p>
 	 *
 	 * @param form
@@ -130,19 +155,16 @@ public class FormCommandModel implements CommandModel {
 	 * @return The save command model.
 	 */
 	public static FormCommandModel saveCommand(FormControl form) {
-		return new FormCommandModel("formSave", I18NConstants.FORM_SAVE, Icons.FORM_SAVE,
-			CommandPlacement.TOOLBAR, form,
-			ctx -> form.executeSave(),
-			FormCommandModel::isSavable,
-			FormControl::isEditMode);
+		return saveCommand(form, ctx -> form.executeSave());
 	}
 
 	/**
 	 * Creates the "Save" command model with a custom action chain.
 	 *
 	 * <p>
-	 * Executable while the form is in edit mode and displays no validation errors. Executes the
-	 * given action instead of calling {@link FormControl#executeSave()}.
+	 * Executable while the form is in edit mode, also while it displays validation errors. Executes
+	 * the given action instead of calling {@link FormControl#executeSave()}; storing the form state
+	 * in it refuses input with errors and names them (see {@link FormControl#validateOrThrow()}).
 	 * </p>
 	 *
 	 * @param form
@@ -152,22 +174,11 @@ public class FormCommandModel implements CommandModel {
 	 * @return The save command model.
 	 */
 	public static FormCommandModel saveCommand(FormControl form, Consumer<ReactContext> action) {
-		return new FormCommandModel("formSave", I18NConstants.FORM_SAVE, Icons.FORM_SAVE,
+		return new FormCommandModel(FormControl.CMD_SAVE, I18NConstants.FORM_SAVE, Icons.FORM_SAVE,
 			CommandPlacement.TOOLBAR, form,
 			action,
-			FormCommandModel::isSavable,
+			FormControl::isEditMode,
 			FormControl::isEditMode);
-	}
-
-	/**
-	 * Whether the form can currently be saved: it is being edited and shows no validation errors.
-	 *
-	 * <p>
-	 * Errors that are still hidden do not block the save - the save attempt is what reveals them.
-	 * </p>
-	 */
-	private static boolean isSavable(FormControl form) {
-		return form.isEditMode() && !form.hasVisibleErrors();
 	}
 
 	/**
@@ -182,7 +193,7 @@ public class FormCommandModel implements CommandModel {
 	 * @return The cancel command model.
 	 */
 	public static FormCommandModel cancelCommand(FormControl form) {
-		return new FormCommandModel("formCancel", I18NConstants.FORM_CANCEL, Icons.FORM_CANCEL,
+		return new FormCommandModel(FormControl.CMD_CANCEL, I18NConstants.FORM_CANCEL, Icons.FORM_CANCEL,
 			CommandPlacement.TOOLBAR, form,
 			ctx -> form.executeCancel(),
 			FormControl::isEditMode,
@@ -204,7 +215,7 @@ public class FormCommandModel implements CommandModel {
 	 * @return The cancel command model.
 	 */
 	public static FormCommandModel cancelCommand(FormControl form, Consumer<ReactContext> action) {
-		return new FormCommandModel("formCancel", I18NConstants.FORM_CANCEL, Icons.FORM_CANCEL,
+		return new FormCommandModel(FormControl.CMD_CANCEL, I18NConstants.FORM_CANCEL, Icons.FORM_CANCEL,
 			CommandPlacement.TOOLBAR, form,
 			action,
 			FormControl::isEditMode,
@@ -242,8 +253,15 @@ public class FormCommandModel implements CommandModel {
 
 	/**
 	 * Subscribes to form state changes to track executability.
+	 *
+	 * <p>
+	 * Brings the state of the command up to date first: the form may have changed its state while
+	 * this command did not observe it - before it was displayed for the first time (a form entering
+	 * edit mode while it is built), or while it was hidden.
+	 * </p>
 	 */
 	public void attach() {
+		update();
 		_form.addFormModelListener(_formModelListener);
 	}
 
@@ -267,6 +285,35 @@ public class FormCommandModel implements CommandModel {
 	@Override
 	public ThemeImage getImage() {
 		return _image;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A command disabled by a permission rule - the Edit command, whose rule denies editing the
+	 * displayed object - shows the rule's reason.
+	 * </p>
+	 */
+	@Override
+	public String getTooltip() {
+		return _tooltip;
+	}
+
+	private String tooltip() {
+		if (!_visible || _executable) {
+			return null;
+		}
+		ExecutableState state = state(true, false);
+		if (state == ExecutableState.NOT_EXEC_DISABLED) {
+			// Disabled by the form's lifecycle state, no reason to show.
+			return null;
+		}
+		ResKey reason = state.getI18NReasonKey();
+		if (reason == null || reason == ResKey.NONE) {
+			return null;
+		}
+		return Resources.getInstance().getString(reason);
 	}
 
 	@Override
@@ -325,12 +372,11 @@ public class FormCommandModel implements CommandModel {
 	 * </p>
 	 */
 	@Override
-	public HandlerResult perform(ReactContext context) {
+	public void perform(ReactContext context) {
 		if (!_executableWhen.test(_form)) {
-			return HandlerResult.notExecutable(state(_visibleWhen.test(_form), false));
+			throw CommandErrors.notExecutable(state(_visibleWhen.test(_form), false));
 		}
 		_action.accept(context);
-		return HandlerResult.DEFAULT_RESULT;
 	}
 
 	@Override
@@ -344,14 +390,33 @@ public class FormCommandModel implements CommandModel {
 	}
 
 	private void handleFormStateChanged(FormModel source) {
-		boolean newExecutable = _executableWhen.test(_form);
-		boolean newVisible = _visibleWhen.test(_form);
-		if (newExecutable != _executable || newVisible != _visible) {
-			_executable = newExecutable;
-			_visible = newVisible;
+		update();
+	}
+
+	/**
+	 * Re-evaluates the state of this command from the form and notifies the state change listeners,
+	 * if it changed.
+	 */
+	private void update() {
+		if (updateState()) {
 			for (Runnable listener : _stateChangeListeners) {
 				listener.run();
 			}
 		}
+	}
+
+	/**
+	 * Re-evaluates visibility, executability and tooltip of this command from the form.
+	 *
+	 * @return Whether the state changed.
+	 */
+	private boolean updateState() {
+		boolean wasExecutable = _executable;
+		boolean wasVisible = _visible;
+		String oldTooltip = _tooltip;
+		_executable = _executableWhen.test(_form);
+		_visible = _visibleWhen.test(_form);
+		_tooltip = tooltip();
+		return _executable != wasExecutable || _visible != wasVisible || !Objects.equals(oldTooltip, _tooltip);
 	}
 }

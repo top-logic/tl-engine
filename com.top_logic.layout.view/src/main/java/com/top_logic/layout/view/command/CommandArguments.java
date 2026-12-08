@@ -1,0 +1,242 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.layout.view.command;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.NamedInputs;
+
+/**
+ * The names of the {@link ActionArguments arguments} a command runs its actions with, and how they
+ * are filled.
+ *
+ * <p>
+ * Each {@link NamedInputs input} of the command is an argument named after its channel or its
+ * {@code as} name. A trigger supplying a value of its own - the row of a table activation, the
+ * uploaded file - adds it as the <em>main argument</em> under the name the trigger gives it.
+ * Without such a trigger, the first input is the main argument, and a command with neither has the
+ * single argument {@link #DEFAULT_ARGUMENT}. The main argument is the default argument of the
+ * actions.
+ * </p>
+ *
+ * <p>
+ * A command declaring {@link ViewCommand.Config#parameterNames() parameters} has an argument for
+ * each of them, after all others. Their values are passed by the caller running the command (see
+ * {@link ViewCommandModel#execute(Object, Map)}); where none are passed - a click on the button,
+ * the state displayed on it - they are {@code null}. A parameter of the same name as an input
+ * shadows it.
+ * </p>
+ *
+ * <p>
+ * The executability rules of the command decide over the arguments its configuration names for
+ * them, see {@link ViewCommand.Config#ruleScope(ActionScope)}: by default the same arguments, a rule
+ * deciding over a single value seeing the main argument, a script rule all of them (see
+ * {@link ScriptedRule}). Where the state of the command is displayed before its trigger supplied a
+ * value - the row of a table activation, say - the trigger's argument is {@code null}. The rules of
+ * an {@link UploadCommand} decide over the {@link #inputScope() inputs} alone, since the uploaded
+ * file exists only while the actions run.
+ * </p>
+ */
+public final class CommandArguments {
+
+	/**
+	 * Name of the main argument of a command with neither inputs nor a trigger supplying a value.
+	 */
+	public static final String DEFAULT_ARGUMENT = "input";
+
+	private final List<InputRef> _inputs;
+
+	private final String _trigger;
+
+	private final List<String> _parameters;
+
+	/**
+	 * Creates {@link CommandArguments} without parameters.
+	 *
+	 * @param inputs
+	 *        The inputs of the command.
+	 * @param trigger
+	 *        The name of the value the trigger of the command supplies, {@code null} for a trigger
+	 *        supplying none (e.g. a button).
+	 */
+	public CommandArguments(List<InputRef> inputs, String trigger) {
+		this(inputs, trigger, List.of());
+	}
+
+	/**
+	 * Creates {@link CommandArguments}.
+	 *
+	 * @param inputs
+	 *        The inputs of the command.
+	 * @param trigger
+	 *        The name of the value the trigger of the command supplies, {@code null} for a trigger
+	 *        supplying none (e.g. a button).
+	 * @param parameters
+	 *        The names of the {@link ViewCommand.Config#parameterNames() parameters} of the command.
+	 */
+	public CommandArguments(List<InputRef> inputs, String trigger, List<String> parameters) {
+		_inputs = List.copyOf(inputs);
+		_trigger = trigger == null || trigger.isBlank() ? null : trigger.trim();
+		_parameters = List.copyOf(parameters);
+	}
+
+	/**
+	 * The {@link CommandArguments} of a command with the given configuration.
+	 *
+	 * @param config
+	 *        The configuration of the command.
+	 * @param trigger
+	 *        The scope the trigger of the command supplies: its default name is the name of the
+	 *        trigger's value; {@link ActionScope#NONE} for a trigger supplying none.
+	 */
+	public static CommandArguments of(ViewCommand.Config config, ActionScope trigger) {
+		return new CommandArguments(config.getInputs(), config.triggerName(trigger), config.parameterNames());
+	}
+
+	/**
+	 * The {@link CommandArguments} of a command with the given configuration run by a trigger
+	 * supplying a value of the given name.
+	 *
+	 * @param trigger
+	 *        The name of the value the trigger supplies, {@code null} for a trigger supplying none.
+	 * @see #of(ViewCommand.Config, ActionScope)
+	 */
+	public static CommandArguments of(ViewCommand.Config config, String trigger) {
+		return of(config, trigger == null ? ActionScope.NONE : ActionScope.single(trigger));
+	}
+
+	/**
+	 * The inputs of the command.
+	 */
+	public List<InputRef> getInputs() {
+		return _inputs;
+	}
+
+	/**
+	 * The names of the parameters of the command, whose values its caller passes.
+	 */
+	public List<String> getParameters() {
+		return _parameters;
+	}
+
+	/**
+	 * The name of the value the trigger supplies, {@code null} if it supplies none.
+	 */
+	public String getTrigger() {
+		return _trigger;
+	}
+
+	/**
+	 * The name of the main argument.
+	 */
+	public String mainName() {
+		if (_trigger != null) {
+			return _trigger;
+		}
+		if (!_inputs.isEmpty()) {
+			return _inputs.get(0).getName();
+		}
+		return DEFAULT_ARGUMENT;
+	}
+
+	/**
+	 * The scope the actions of the command are instantiated in.
+	 */
+	public ActionScope scope() {
+		return ActionScope.of(names(), mainName());
+	}
+
+	/**
+	 * The scope of the inputs alone, without the value a trigger supplies: the first input is the
+	 * default argument.
+	 *
+	 * @return The scope of the inputs, {@link ActionScope#NONE} for a command without inputs.
+	 */
+	public ActionScope inputScope() {
+		List<String> names = InputRef.names(_inputs);
+		return ActionScope.of(names, names.isEmpty() ? null : names.get(0));
+	}
+
+	private List<String> names() {
+		List<String> names = InputRef.names(_inputs);
+		if (_trigger != null || _inputs.isEmpty()) {
+			names.add(mainName());
+		}
+		names.addAll(_parameters);
+		return names;
+	}
+
+	/**
+	 * The arguments of a run of the command.
+	 *
+	 * @param main
+	 *        The value of the main argument: the value the trigger supplies, otherwise the value of
+	 *        the first input.
+	 * @param inputValues
+	 *        The values of the inputs, in their order; a missing value is {@code null}. Without a
+	 *        trigger supplying a value, the value of the first input is taken from {@code main}.
+	 */
+	public ActionArguments arguments(Object main, List<?> inputValues) {
+		return arguments(main, inputValues, Map.of());
+	}
+
+	/**
+	 * The arguments of a run of the command with the given values of its parameters.
+	 *
+	 * @param main
+	 *        See {@link #arguments(Object, List)}.
+	 * @param inputValues
+	 *        See {@link #arguments(Object, List)}.
+	 * @param parameterValues
+	 *        The values of the {@link #getParameters() parameters} by name; a parameter without a
+	 *        value is {@code null}.
+	 */
+	public ActionArguments arguments(Object main, List<?> inputValues, Map<String, ?> parameterValues) {
+		List<Object> values = new ArrayList<>(_inputs.size() + 1);
+		for (int n = 0, cnt = _inputs.size(); n < cnt; n++) {
+			if (n == 0 && _trigger == null) {
+				values.add(main);
+			} else {
+				values.add(n < inputValues.size() ? inputValues.get(n) : null);
+			}
+		}
+		if (_trigger != null || _inputs.isEmpty()) {
+			values.add(main);
+		}
+		for (String parameter : _parameters) {
+			values.add(parameterValues.get(parameter));
+		}
+		return ActionArguments.of(names(), values, mainName());
+	}
+
+	/**
+	 * The arguments of a run of the command, the values of the inputs read from the given context.
+	 *
+	 * @param context
+	 *        The context the command runs in; the inputs are read from it when it is a
+	 *        {@link ViewContext} that knows their channels, otherwise they are {@code null}.
+	 * @param main
+	 *        See {@link #arguments(Object, List)}.
+	 */
+	public ActionArguments arguments(ReactContext context, Object main) {
+		List<Object> values = new ArrayList<>(_inputs.size());
+		for (InputRef input : _inputs) {
+			ChannelRef channel = input.getChannel();
+			if (context instanceof ViewContext viewContext && viewContext.hasChannel(channel.getChannelName())) {
+				values.add(viewContext.resolveChannel(channel).get());
+			} else {
+				values.add(null);
+			}
+		}
+		return arguments(main, values);
+	}
+}

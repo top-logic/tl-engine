@@ -1,6 +1,5 @@
-import { React, useTLState, useTLCommand, rootClassName } from 'tl-react-bridge';
-import type { TLCellProps, ToggleButtonStateJson } from 'tl-react-bridge';
-import { buttonClassName, useButtonDefaults } from './button/ButtonDefaults';
+import { React, useTLState, useTLCommand, rootClassName, useButtonDefaults, usePart } from 'tl-react-bridge';
+import type { TLCellProps, ToggleButtonStateJson, ButtonPartProps } from 'tl-react-bridge';
 
 const { useCallback } = React;
 
@@ -29,6 +28,15 @@ export interface TLToggleButtonProps {
  *
  * <p>When composed inside another React component, the parent passes {@code command},
  * {@code label}, {@code active}, and {@code disabled} as props to customise behaviour.</p>
+ *
+ * <p>Inside a menu ({@code ButtonDefaults.appearance} {@code menu-item}) it is a checkbox entry of
+ * that menu ({@code menuitemcheckbox} with {@code aria-checked}; under {@code ButtonDefaults.radio} a {@code menuitemradio}). It shows no icon, so a compact
+ * toolbar leaves it as it is.</p>
+ *
+ * <p>A hidden toggle button renders nothing.</p>
+ *
+ * <p>The toggle button is drawn by the part {@code Button} ({@link usePart}) as a toggle: a button
+ * with a pressed state ({@link ButtonPartProps.checked}).</p>
  */
 const TLToggleButton: React.FC<TLCellProps & TLToggleButtonProps> = ({ controlId, command, label, active, disabled }) => {
   const state = useTLState<Partial<ToggleButtonStateJson>>();
@@ -44,17 +52,24 @@ const TLToggleButton: React.FC<TLCellProps & TLToggleButtonProps> = ({ controlId
     sendCommand(resolvedCommand);
   }, [sendCommand, resolvedCommand]);
 
+  const Button = usePart('Button');
+
+  if (state.hidden === true) {
+    return null;
+  }
+
   return (
-    <button
-      type="button"
+    <Button
       id={controlId}
-      onClick={handleClick}
+      label={resolvedLabel}
+      display="label-only"
+      appearance={defaults.appearance ?? 'secondary'}
+      checked={resolvedActive}
+      radio={defaults.radio}
       disabled={resolvedDisabled}
-      aria-pressed={resolvedActive ? true : undefined}
-      className={rootClassName(state, buttonClassName({ appearance: defaults.appearance ?? 'secondary' }))}
-    >
-      <span className="tl-button__label">{resolvedLabel}</span>
-    </button>
+      className={rootClassName(state)}
+      onClick={handleClick}
+    />
   );
 };
 

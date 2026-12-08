@@ -10,6 +10,7 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLStructuredTypePart;
@@ -49,19 +50,44 @@ public class DemoExportTypes extends AbstractExcelExportHandler {
 			aResult.setFileExtension("txt");
 			aResult.setFileDisplaynameKey(I18NConstants.DEMO_EXPORT_FILENAME__NAME.fill(exportedObject.getName()));
 		} catch (IOException ex) {
-			aResult.setFailureKey(I18NConstants.DEMO_EXPORT_FAILURE__MSG.fill(ex.getMessage()));
+			aResult.setFailureKey(I18NConstants.DEMO_EXPORT_FAILURE__MSG.fill(ExceptionUtil.reasonKey(ex)));
 		}
 	}
 
+	/**
+	 * Writes the properties of the given object.
+	 *
+	 * @see #writeObject(PrintWriter, Wrapper, String)
+	 */
 	protected void writeObject(PrintWriter writer, Wrapper exportedObject) {
 		writeObject(writer, exportedObject, "");
 	}
 
+	/**
+	 * Writes a heading and the properties of the given object.
+	 *
+	 * @param writer
+	 *        The writer to write to.
+	 * @param exportedObject
+	 *        The object to export.
+	 * @param indent
+	 *        The indentation prefix of each written line.
+	 */
 	protected void writeObject(PrintWriter writer, Wrapper exportedObject, String indent) {
 		writer.println(indent + "Properties of " + exportedObject.getName());
 		writeProperties(writer, exportedObject, indent + "\t");
 	}
 
+	/**
+	 * Writes all visible attribute values of the given object, one per line.
+	 *
+	 * @param writer
+	 *        The writer to write to.
+	 * @param exportedObject
+	 *        The object to export.
+	 * @param indent
+	 *        The indentation prefix of each written line.
+	 */
 	protected void writeProperties(PrintWriter writer, Wrapper exportedObject, String indent) {
 		for (TLStructuredTypePart attribute : exportedObject.tType().getAllParts()) {
 			if (DisplayAnnotations.isHidden(attribute)) {

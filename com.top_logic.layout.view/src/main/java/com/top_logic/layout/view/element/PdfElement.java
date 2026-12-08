@@ -12,9 +12,11 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.SimpleBinaryDataValue;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.pdf.ReactPdfViewerControl;
 import com.top_logic.layout.view.UIElement;
@@ -42,10 +44,14 @@ public class PdfElement implements UIElement {
 	 * Configuration for {@link PdfElement}.
 	 */
 	@TagName("pdf")
+	@TypeIcon("css:bi bi-file-earmark-pdf")
 	public interface Config extends UIElement.Config {
 
 		/** Configuration name for {@link #getInput()}. */
 		String INPUT = "input";
+
+		/** Configuration name for {@link #isEditable()}. */
+		String EDITABLE = "editable";
 
 		@Override
 		@ClassDefault(PdfElement.class)
@@ -58,11 +64,27 @@ public class PdfElement implements UIElement {
 		@Nullable
 		@Format(ChannelRefFormat.class)
 		ChannelRef getInput();
+
+		/**
+		 * Whether the viewer offers its tools to annotate the document: highlight, text, drawing
+		 * and image.
+		 *
+		 * <p>
+		 * By default, the document is only displayed: paging, zoom, search, sidebar, print and
+		 * download of the original are available, the annotation tools are not. Annotations made
+		 * with the tools exist in the browser only; they are not stored with the document, but
+		 * printing and downloading from the viewer include them.
+		 * </p>
+		 */
+		@Name(EDITABLE)
+		boolean isEditable();
 	}
 
 	private final ChannelRef _inputRef;
 
 	private final String _cssClass;
+
+	private final boolean _editable;
 
 	/**
 	 * Creates a new {@link PdfElement} from configuration.
@@ -71,6 +93,7 @@ public class PdfElement implements UIElement {
 	public PdfElement(InstantiationContext context, Config config) {
 		_inputRef = config.getInput();
 		_cssClass = config.getCssClass();
+		_editable = config.isEditable();
 	}
 
 	@Override
@@ -81,10 +104,11 @@ public class PdfElement implements UIElement {
 			ViewChannel channel = context.resolveChannel(_inputRef);
 			model.setData(pdf(channel.get()));
 			ChannelListener listener = (sender, oldValue, newValue) -> model.setData(pdf(newValue));
-			channel.addListener(listener);
-			control.addCleanupAction(() -> channel.removeListener(listener));
+			Registration registration = channel.addListener(listener);
+			control.addCleanupAction(registration::dispose);
 		}
 		control.setCssClass(_cssClass);
+		control.setEditable(_editable);
 		return control;
 	}
 

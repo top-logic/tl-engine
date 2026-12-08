@@ -6,7 +6,7 @@
     <relativePath>../tl-parent-core/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>tl-layout-view</artifactId>
@@ -42,7 +42,7 @@
 
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-monitoring</artifactId>
+      <artifactId>tl-monitoring-core</artifactId>
     </dependency>
 
     <dependency>
@@ -69,6 +69,13 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-model-search</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-layout-react</artifactId>
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>

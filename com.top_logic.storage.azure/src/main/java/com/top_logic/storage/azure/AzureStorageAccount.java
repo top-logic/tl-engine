@@ -16,6 +16,7 @@ import com.azure.storage.common.StorageSharedKeyCredential;
 
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.credential.SecretSource;
 
 /**
  * Access to an Azure storage account configured by an {@link AzureStorageAccountConfig}.
@@ -75,7 +76,8 @@ public final class AzureStorageAccount {
 	 * Creates the access to the account given by the configuration.
 	 *
 	 * <p>
-	 * No request is sent to the storage.
+	 * No request is sent to the storage. The connection string or account key is read from its
+	 * secret source once, when the access is created.
 	 * </p>
 	 *
 	 * @param context
@@ -89,24 +91,25 @@ public final class AzureStorageAccount {
 	 */
 	public static AzureStorageAccount create(InstantiationContext context, AzureStorageAccountConfig config,
 			String owner) {
-		String connectionString = config.getConnectionString();
+		SecretSource connectionStringSource = context.getInstance(config.getConnectionString());
 		String endpoint = config.getEndpoint();
 		String accountName = config.getAccountName();
-		String accountKey = config.getAccountKey();
+		SecretSource accountKeySource = context.getInstance(config.getAccountKey());
 
 		BlobServiceClientBuilder builder = new BlobServiceClientBuilder().httpClient(createHttpClient());
 		StorageSharedKeyCredential credential;
-		if (!StringServices.isEmpty(connectionString)) {
+		if (connectionStringSource != null) {
 			if (!StringServices.isEmpty(endpoint) || !StringServices.isEmpty(accountName)
-				|| !StringServices.isEmpty(accountKey)) {
+				|| accountKeySource != null) {
 				context.error(owner + ": Either a connection string, or account name and account key are given, not"
 					+ " both.");
 				return null;
 			}
+			String connectionString = connectionStringSource.getSecret();
 			builder.connectionString(connectionString);
 			credential = sharedKey(connectionString);
 		} else {
-			if (StringServices.isEmpty(accountName) || StringServices.isEmpty(accountKey)) {
+			if (StringServices.isEmpty(accountName) || accountKeySource == null) {
 				context.error(owner + ": A connection string, or account name and account key must be given.");
 				return null;
 			}
@@ -115,7 +118,7 @@ public final class AzureStorageAccount {
 			if (parseUrl(context, owner, AzureStorageAccountConfig.ENDPOINT, url) == null) {
 				return null;
 			}
-			credential = new StorageSharedKeyCredential(accountName, accountKey);
+			credential = new StorageSharedKeyCredential(accountName, accountKeySource.getSecret());
 			builder.endpoint(url).credential(credential);
 		}
 

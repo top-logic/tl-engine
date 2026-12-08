@@ -2,6 +2,14 @@
 
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
+		<!-- The labels of the page TestForwardToView forwards to. -->
+		<config service-class="com.top_logic.basic.util.ResourcesModule">
+			<instance>
+				<bundles>
+					<bundle name="test.forwardToView.messages"/>
+				</bundles>
+			</instance>
+		</config>
 	</services>
 
 	<configs>
@@ -20,6 +28,16 @@
 					</providers>
 				</type-system>
 			</type-systems>
+		</config>
+
+		<!-- The page TestForwardToView forwards to. -->
+		<config config:interface="com.top_logic.layout.view.ViewConfig">
+			<entry-points>
+				<entry-point
+					anonymous="true"
+					view="test/forward-to-view.view.xml"
+				/>
+			</entry-points>
 		</config>
 	</configs>
 </application>

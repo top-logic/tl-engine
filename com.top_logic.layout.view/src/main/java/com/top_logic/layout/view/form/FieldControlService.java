@@ -11,12 +11,16 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
@@ -27,13 +31,19 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.format.configured.Formatter;
+import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.UICategory;
 import com.top_logic.basic.type.PrimitiveTypeUtil;
-import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.element.meta.OptionProvider;
 import com.top_logic.element.meta.SimpleEditContext;
+import com.top_logic.layout.DisplayDimension;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.SelectFieldModel;
@@ -42,26 +52,53 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.form.FieldUnitDisplay;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
+import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
+import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.form.AttributeSelectFieldModel.OptionSource;
+import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.mig.html.HTMLFormatter;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.TLAnnotation;
+import com.top_logic.model.annotate.TLMaxUploadSize;
+import com.top_logic.model.annotate.TLValueCount;
+import com.top_logic.model.annotate.ui.BinaryDisplay;
+import com.top_logic.model.annotate.ui.BinaryDisplay.BinaryPresentation;
 import com.top_logic.model.annotate.ui.BooleanDisplay;
 import com.top_logic.model.annotate.ui.BooleanPresentation;
+import com.top_logic.model.annotate.ui.ClassificationDisplay;
+import com.top_logic.model.annotate.ui.ClassificationDisplay.ClassificationPresentation;
+import com.top_logic.model.annotate.ui.ReferenceDisplay;
+import com.top_logic.model.annotate.ui.ReferencePresentation;
 import com.top_logic.model.annotate.ui.MultiLine;
+import com.top_logic.model.annotate.ui.TLAcceptedTypes;
+import com.top_logic.model.annotate.ui.TLDimensions;
+import com.top_logic.model.annotate.util.ValueCountConstraintCheck;
+import com.top_logic.model.annotate.util.ValueNormalizer;
+import com.top_logic.model.form.OverlayLookup;
+import com.top_logic.model.form.TracingScope;
+import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.query.Args;
+import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.expr.query.QueryExecutorCache;
 import com.top_logic.model.TLType;
+import com.top_logic.model.util.Pointer;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -72,10 +109,15 @@ import com.top_logic.util.model.ModelService;
  * </p>
  * <ol>
  * <li>The control the display asks for.</li>
- * <li>{@link TLInputControl} annotation on the attribute or its type (via
+ * <li>{@link TLInputControl} annotation on the attribute - or on the declaration of a value no
+ * attribute holds - or on its type (via
  * {@link com.top_logic.model.annotate.DefaultStrategy.Strategy#VALUE_TYPE}).</li>
  * <li>Global type-to-provider map configured in this service.</li>
- * <li>Built-in fallback based on {@link com.top_logic.model.TLPrimitive.Kind}.</li>
+ * <li>A binary value whose {@link BinaryDisplay} asks for an image drop field is edited as images
+ * with a preview each, single- and multi-valued alike; a multi-valued binary value whose
+ * {@link BinaryDisplay} asks for a list is edited as a list with one file field per value.</li>
+ * <li>Built-in fallback based on {@link com.top_logic.model.TLPrimitive.Kind}: e.g. the files of a
+ * multi-valued binary value as file chips.</li>
  * </ol>
  *
  * <p>
@@ -85,15 +127,28 @@ import com.top_logic.util.model.ModelService;
  * element controls, one per value.
  * </p>
  *
+ * <p>
+ * The field model of an attribute follows the same order, see
+ * {@link #createModel(TLObject, TLStructuredTypePart, FormControl, PolymorphicConfiguration) the
+ * creation of a field model}: the
+ * control the display asks for decides whether the attribute is edited by selecting from options
+ * before the attribute's annotation, its type and its structure do.
+ * </p>
+ *
  * @implNote Every step ends in
  *           {@link FieldControlRegistry#createControl(ReactContext, FieldSpec, FieldModel, ReactFieldControlProvider)},
  *           never in {@link ReactFieldControlProvider#createControl(ReactContext, FieldSpec, FieldModel)}
  *           itself, which is what keeps type and multiplicity decided in one place.
+ *           A binary value asking for an image drop field is edited by
+ *           {@link FieldControlRegistry#IMAGE}, a binary value asking for a list by
+ *           {@link FieldControlRegistry#BINARY}, the built-in fallback of a binary value is
+ *           {@link FieldControlRegistry#FILE_CHIPS}.
  */
 @Label("Form field controls")
 @ServiceDependencies({
 	ModelService.Module.class,
 })
+@ServiceCategory.Of(UICategory.class)
 public class FieldControlService extends ConfiguredManagedClass<FieldControlService.Config> {
 
 	/**
@@ -216,22 +271,59 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * A control that edits a selection is not published: it requires the value to be held by a
 	 * {@link SelectFieldModel}, which only the model side builds.
 	 * </p>
+	 *
+	 * <p>
+	 * Nor is a control published for a kind of value that further datatypes of the model hold as
+	 * well: a plain text, or a compiled TL-Script that is a script in one datatype and a template in
+	 * another. The control is configured for what the values of one datatype mean, and the kind of
+	 * value alone does not tell which datatype a value belongs to.
+	 * </p>
 	 */
 	private void publish(TLType type, ReactFieldControlProvider provider) {
 		if (provider instanceof SelectControlProvider) {
 			return;
 		}
 		Class<?> valueType = valueType(type);
-		if (valueType != String.class) {
+		if (valueType != String.class && !isShared(type, valueType)) {
 			FieldControlRegistry.getInstance().register(valueType, provider);
 		}
 	}
 
 	/**
-	 * The configured {@link ReactFieldControlProvider} for the given type, or {@code null}.
+	 * Whether a datatype of the model other than the given one holds values of the given kind, too.
 	 */
-	private ReactFieldControlProvider byType(TLType type) {
-		return _providerByQualifiedType.get(TLModelUtil.qualifiedName(type));
+	private static boolean isShared(TLType type, Class<?> valueType) {
+		for (TLPrimitive other : TLModelUtil.getDataTypes(type.getModel())) {
+			if (other != type && valueType(other) == valueType) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The {@link ReactFieldControlProvider} configured for the given type, or {@code null} if none is
+	 * configured or the configured one does not {@link ReactFieldControlProvider#appliesTo(FieldSpec)
+	 * apply} to the given field.
+	 *
+	 * @param field
+	 *        The field holding values of the given type; its multiplicity and order decide whether
+	 *        the configured provider applies.
+	 */
+	private ReactFieldControlProvider byType(TLType type, FieldSpec field) {
+		ReactFieldControlProvider provider = _providerByQualifiedType.get(TLModelUtil.qualifiedName(type));
+		return provider != null && provider.appliesTo(field) ? provider : null;
+	}
+
+	/**
+	 * The shape of the values of the given attribute - their type, their multiplicity and their
+	 * order -, enough to tell whether a provider {@link ReactFieldControlProvider#appliesTo(FieldSpec)
+	 * applies} to a field of the attribute.
+	 */
+	private static FieldSpec shapeOf(TLStructuredTypePart part) {
+		return FieldSpec.of(valueType(part.getType()), null)
+			.setMultiple(part.isMultiple())
+			.setOrdered(part.isOrdered());
 	}
 
 	/**
@@ -272,7 +364,82 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 */
 	public ReactControl createFieldControl(ReactContext context, TLStructuredTypePart part, FieldModel model,
 			PolymorphicConfiguration<? extends ReactFieldControlProvider> control) {
-		return createFieldControl(context, part, fieldSpec(part, model), model, control);
+		return createFieldControl(context, part, model, control, null);
+	}
+
+	/**
+	 * Creates the input control for the given attribute like
+	 * {@link #createFieldControl(ReactContext, TLStructuredTypePart, FieldModel, PolymorphicConfiguration)},
+	 * showing the given text in the empty input.
+	 *
+	 * @param placeholder
+	 *        The {@link FieldSpec#getPlaceholder() placeholder} of the input, or {@code null} for
+	 *        none. A placeholder the description of the attribute already has takes precedence.
+	 */
+	public ReactControl createFieldControl(ReactContext context, TLStructuredTypePart part, FieldModel model,
+			PolymorphicConfiguration<? extends ReactFieldControlProvider> control, String placeholder) {
+		ReactFieldControlProvider fieldControl = instance(control);
+		FieldSpec field = fieldSpec(part, part, part.isMultiple(), model, fieldControl);
+		if (placeholder != null && field.getPlaceholder() == null) {
+			field.setPlaceholder(placeholder);
+		}
+		return createFieldControl(context, part, field, model, fieldControl);
+	}
+
+	/**
+	 * The control the given configuration describes, {@code null} for none.
+	 */
+	private ReactFieldControlProvider instance(PolymorphicConfiguration<? extends ReactFieldControlProvider> control) {
+		return control == null ? null : _context.getInstance(control);
+	}
+
+	/**
+	 * Creates the input control editing the given attribute in a table cell.
+	 *
+	 * <p>
+	 * The control is resolved as for a form field, described by {@link #cellSpec(FieldSpec)}: a
+	 * value chosen from options is offered in a list that opens on demand, whatever display the
+	 * model annotations ask for, and a value whose control needs more room than a row offers is
+	 * shown by a one-line preview with a button opening its editor in a dialog.
+	 * </p>
+	 *
+	 * @param context
+	 *        The React context for ID allocation and SSE registration.
+	 * @param part
+	 *        The model attribute.
+	 * @param model
+	 *        The field model providing value, editability, and change notifications.
+	 * @return A React control for the cell input widget.
+	 */
+	public ReactControl createCellControl(ReactContext context, TLStructuredTypePart part, FieldModel model) {
+		return createFieldControl(context, part, cellSpec(fieldSpec(part, model)), model, null);
+	}
+
+	/**
+	 * Adapts the given field description to a table cell.
+	 *
+	 * <p>
+	 * A group of radio buttons takes the room of all its options and does not fit the row of a
+	 * table, so a cell offers the options of a value chosen from options in a list that opens on
+	 * demand, even where the model annotations ask for radio buttons. A display configured
+	 * explicitly for the control still wins, as for every other field.
+	 * </p>
+	 *
+	 * <p>
+	 * A cell is {@link FieldSpec#isCompact() compact}: a value whose control needs more room than
+	 * a row offers - a text of several lines, a code editor, several values each in a control of
+	 * its own - is displayed by a one-line preview and a button opening the full control in a
+	 * dialog.
+	 * </p>
+	 *
+	 * @param field
+	 *        The description of the edited value, see
+	 *        {@link #fieldSpec(TLType, AnnotationLookup, String, boolean, FieldModel)}.
+	 * @return The given description, adapted.
+	 */
+	public static FieldSpec cellSpec(FieldSpec field) {
+		return field.setSelectDisplay(SelectDisplay.DROPDOWN).setSelectOrientation(Orientation.VERTICAL)
+			.setCompact(true);
 	}
 
 	/**
@@ -288,28 +455,24 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 *        What is being edited, describing the given attribute.
 	 */
 	private ReactControl createFieldControl(ReactContext context, TLStructuredTypePart part, FieldSpec field,
-			FieldModel model, PolymorphicConfiguration<? extends ReactFieldControlProvider> control) {
-		// 0. The control the display asks for.
-		if (control != null) {
-			return createControl(context, field, model, _context.getInstance(control));
+			FieldModel model, ReactFieldControlProvider control) {
+		// The attribute's annotations include the type-level default via the VALUE_TYPE strategy.
+		ReactControl result = resolveControl(context, part.getType(), part, field, model, control);
+		if (model instanceof AttributeSelectFieldModel select) {
+			select.observeWhileDisplayed(result);
 		}
-
-		// 1. Annotation on attribute (includes type-level default via VALUE_TYPE strategy).
-		TLInputControl annotation = part.getAnnotation(TLInputControl.class);
-		if (annotation != null) {
-			return createControl(context, field, model, _context.getInstance(annotation.getImpl()));
-		}
-
-		return createFieldControl(context, part.getType(), field, model);
+		return result;
 	}
 
 	/**
 	 * Resolves and creates the input control for a value of the given model type.
 	 *
 	 * <p>
-	 * The entry point for a value that no attribute holds - a value belonging to the view itself.
-	 * The attribute-based resolution adds only the lookup of an attribute's own control annotation
-	 * and continues here, so both are edited by the same control.
+	 * The entry point for a value that no attribute holds and that carries no annotations of its
+	 * own. The attribute-based resolution and a value declared with annotations continue in
+	 * {@link #createFieldControl(ReactContext, TLType, AnnotationLookup, FieldSpec, FieldModel, PolymorphicConfiguration)},
+	 * which adds only the lookup of a control annotation, so all of them are edited by the same
+	 * control.
 	 * </p>
 	 *
 	 * @param context
@@ -354,25 +517,180 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 */
 	public ReactControl createFieldControl(ReactContext context, TLType type, FieldSpec field, FieldModel model,
 			PolymorphicConfiguration<? extends ReactFieldControlProvider> control) {
+		return createFieldControl(context, type, null, field, model, control);
+	}
+
+	/**
+	 * Creates the input control for a value of the given model type, described by the given
+	 * annotations, with the display deciding which control that is.
+	 *
+	 * <p>
+	 * A display naming a control gets that control. Where the display names none, a
+	 * {@link TLInputControl} annotation found in the given annotations - or, where they have none,
+	 * at the type - decides. Without either, the control is resolved from the type as it is for
+	 * every other value.
+	 * </p>
+	 *
+	 * @param context
+	 *        The React context for ID allocation and SSE registration.
+	 * @param type
+	 *        The model type of the edited value.
+	 * @param annotations
+	 *        Where the {@link TLInputControl} annotation is read from: the attribute holding the
+	 *        value, or the declaration of a value no attribute holds. {@code null} to consult no
+	 *        annotation at all, not even the one of the type.
+	 * @param field
+	 *        The description of what is edited, see
+	 *        {@link #fieldSpec(TLType, AnnotationLookup, String, boolean, FieldModel)}.
+	 * @param model
+	 *        The field model providing value, editability, and change notifications. A
+	 *        {@link SelectFieldModel} makes the value one chosen from its options.
+	 * @param control
+	 *        The control the display asks for, or {@code null} to let the annotations and the type
+	 *        decide.
+	 * @return A React control for the field input widget.
+	 */
+	public ReactControl createFieldControl(ReactContext context, TLType type, AnnotationLookup annotations,
+			FieldSpec field, FieldModel model, PolymorphicConfiguration<? extends ReactFieldControlProvider> control) {
+		return resolveControl(context, type, annotations, field, model, instance(control));
+	}
+
+	/**
+	 * Creates the input control for a value of the given model type, as
+	 * {@link #createFieldControl(ReactContext, TLType, AnnotationLookup, FieldSpec, FieldModel, PolymorphicConfiguration)}
+	 * describes it.
+	 *
+	 * @param control
+	 *        The control the display asks for, or {@code null} to let the annotations and the type
+	 *        decide.
+	 */
+	private ReactControl resolveControl(ReactContext context, TLType type, AnnotationLookup annotations,
+			FieldSpec field, FieldModel model, ReactFieldControlProvider control) {
 		// 0. The control the display asks for.
 		if (control != null) {
-			return createControl(context, field, model, _context.getInstance(control));
+			return createControl(context, field, model, control);
 		}
 
-		// 1. Option-based values use a select control.
+		// 1. The control annotated at the value, or at its type.
+		TLInputControl annotation =
+			annotations == null ? null : annotation(annotations, type, TLInputControl.class);
+		if (annotation != null) {
+			return createControl(context, field, model, _context.getInstance(annotation.getImpl()));
+		}
+
+		// 2. Option-based values use a select control.
 		if (model instanceof SelectFieldModel) {
 			return createControl(context, field, model, _selectProvider);
 		}
 
-		// 2. Configured control by type.
-		ReactFieldControlProvider mapped = byType(type);
+		// 3. Configured control by type.
+		ReactFieldControlProvider mapped = byType(type, field);
 		if (mapped != null) {
 			return createControl(context, field, model, mapped);
 		}
 
-		// 3. The control registered for the kind of value the type holds. The same registry
+		// 4. Files displayed as the binary display asks: images as previews, a list of one file field
+		// per value.
+		if (isBinary(type)) {
+			BinaryPresentation presentation = binaryPresentation(annotations, type);
+			if (presentation == BinaryPresentation.IMAGE_UPLOAD) {
+				return createControl(context, field, model, FieldControlRegistry.IMAGE);
+			}
+			if (field.isMultiple() && presentation == BinaryPresentation.LIST) {
+				return createControl(context, field, model, FieldControlRegistry.BINARY);
+			}
+		}
+
+		// 5. The control registered for the kind of value the type holds. The same registry
 		// serves configuration properties, so both are edited alike.
 		return FieldControlRegistry.getInstance().createControl(context, field, model);
+	}
+
+	/**
+	 * Whether values of the given type are files.
+	 */
+	private static boolean isBinary(TLType type) {
+		return BinaryDataSource.class.isAssignableFrom(valueType(type));
+	}
+
+	/**
+	 * How a binary value asks to be displayed, {@link BinaryPresentation#DATA_ITEM} when it says
+	 * nothing.
+	 *
+	 * <p>
+	 * An annotation at the attribute wins over the one of its type.
+	 * </p>
+	 */
+	private static BinaryPresentation binaryPresentation(AnnotationLookup annotations, TLType type) {
+		BinaryDisplay annotation = annotation(annotations, type, BinaryDisplay.class);
+		if (annotation == null || annotation.getPresentation() == null) {
+			return BinaryPresentation.DATA_ITEM;
+		}
+		return annotation.getPresentation();
+	}
+
+	/**
+	 * The file types a binary value accepts, in the form of {@link TLAcceptedTypes}, or
+	 * {@code null} where any file is accepted or the value holds no files.
+	 *
+	 * <p>
+	 * An annotation at the attribute wins over the one of its type.
+	 * </p>
+	 */
+	private static String acceptedTypes(AnnotationLookup annotations, TLType type) {
+		if (!isBinary(type)) {
+			return null;
+		}
+		TLAcceptedTypes annotation = annotation(annotations, type, TLAcceptedTypes.class);
+		return annotation == null ? null : annotation.getValue();
+	}
+
+	/**
+	 * The maximum size of one file a binary value is uploaded from, in the form of
+	 * {@link TLMaxUploadSize}, or {@code 0} where the value sets no limit of its own or holds no
+	 * files.
+	 *
+	 * <p>
+	 * An annotation at the attribute wins over the one of its type.
+	 * </p>
+	 */
+	private static long maxUploadSize(AnnotationLookup annotations, TLType type) {
+		if (!isBinary(type)) {
+			return 0;
+		}
+		TLMaxUploadSize annotation = annotation(annotations, type, TLMaxUploadSize.class);
+		return annotation == null ? 0 : annotation.getValue();
+	}
+
+	/**
+	 * The maximum number of values of a multi-valued field, in the form of
+	 * {@link FieldSpec#getMaxCount()}, from its {@link TLValueCount} annotation.
+	 *
+	 * <p>
+	 * The annotation belongs to the attribute holding the values, it is never taken from the type
+	 * of a value.
+	 * </p>
+	 */
+	private static int maxCount(AnnotationLookup annotations) {
+		if (annotations == null) {
+			return 0;
+		}
+		Integer max = ValueCountConstraintCheck.maxCount(annotations.getAnnotation(TLValueCount.class));
+		return max == null ? 0 : max.intValue();
+	}
+
+	/**
+	 * One size of the {@link TLDimensions} annotation of the value as CSS value, {@code null} where
+	 * the value has no such annotation or the annotation leaves that size open.
+	 */
+	private static String dimension(AnnotationLookup annotations,
+			Function<TLDimensions, DisplayDimension> size) {
+		TLDimensions annotation = annotations == null ? null : annotations.getAnnotation(TLDimensions.class);
+		if (annotation == null) {
+			return null;
+		}
+		DisplayDimension value = size.apply(annotation);
+		return value == null ? null : value.toString();
 	}
 
 	/**
@@ -402,7 +720,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	/**
 	 * Describes the given attribute for the control that edits it.
 	 */
-	private static FieldSpec fieldSpec(TLStructuredTypePart part, FieldModel model) {
+	private FieldSpec fieldSpec(TLStructuredTypePart part, FieldModel model) {
 		return fieldSpec(part, part.isMultiple(), model);
 	}
 
@@ -421,9 +739,62 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 *        Whether the described field holds a collection of the attribute's values rather than
 	 *        a single one, see {@link ColumnType#collected()}.
 	 */
-	private static FieldSpec fieldSpec(TLStructuredTypePart part, boolean multiple, FieldModel model) {
-		return fieldSpec(part.getType(), part, MetaLabelProvider.INSTANCE.getLabel(part), multiple, model)
-			.setOrdered(multiple && part.isOrdered());
+	private FieldSpec fieldSpec(TLStructuredTypePart part, boolean multiple, FieldModel model) {
+		return fieldSpec(part, part, multiple, model);
+	}
+
+	/**
+	 * Describes a value of the given attribute for the control that edits it, holding as many
+	 * values as stated and reading its display annotations from the given lookup.
+	 *
+	 * <p>
+	 * The attribute decides everything but how many values there are and which display annotations
+	 * apply: its type and its order shape the field, while the multiplicity is the one of the
+	 * field, see {@link ColumnType#collected()}, and the display annotations are the given ones.
+	 * </p>
+	 *
+	 * <p>
+	 * The {@link FieldSpec#getOptionOrder() order of the options} is the one of their source, see
+	 * {@link #optionOrder(TLStructuredTypePart, ReactFieldControlProvider)}.
+	 * </p>
+	 *
+	 * @param annotations
+	 *        Where the display annotations are read from: the attribute itself, or a column's
+	 *        annotations layered over it, see {@link ColumnType#annotatedBy(AnnotationLookup)}.
+	 * @param multiple
+	 *        Whether the described field holds a collection of the attribute's values rather than
+	 *        a single one.
+	 */
+	private FieldSpec fieldSpec(TLStructuredTypePart part, AnnotationLookup annotations, boolean multiple,
+			FieldModel model) {
+		return fieldSpec(part, annotations, multiple, model, null);
+	}
+
+	/**
+	 * Describes a value of the given attribute like
+	 * {@link #fieldSpec(TLStructuredTypePart, AnnotationLookup, boolean, FieldModel)}, for a field
+	 * that names the control editing it.
+	 *
+	 * <p>
+	 * A boolean attribute with a {@link com.top_logic.model.fallback.StorageWithFallback} is
+	 * {@link FieldSpec#isTriState() tri-state}: its third state is "no explicit value", in which the
+	 * fallback applies, see {@link FallbackPlaceholder}.
+	 * </p>
+	 *
+	 * @param fieldControl
+	 *        The control the field names, deciding the order of the options before the attribute
+	 *        does, see {@link #optionOrder(TLStructuredTypePart, ReactFieldControlProvider)};
+	 *        {@code null} for none.
+	 */
+	private FieldSpec fieldSpec(TLStructuredTypePart part, AnnotationLookup annotations, boolean multiple,
+			FieldModel model, ReactFieldControlProvider fieldControl) {
+		FieldSpec spec =
+			fieldSpec(part.getType(), annotations, MetaLabelProvider.INSTANCE.getLabel(part), multiple, model);
+		return spec
+			.setTriState(spec.isTriState() || isBoolean(part.getType()) && FallbackPlaceholder.storage(part) != null)
+			.setOrdered(multiple && part.isOrdered())
+			.setOptionOrder(optionOrder(part, fieldControl))
+			.setOptionLabels(optionLabels(part, fieldControl));
 	}
 
 	/**
@@ -440,23 +811,41 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @param multiple
 	 *        Whether the value is a collection of values rather than a single one.
 	 * @param model
-	 *        The field model holding the value.
+	 *        The field model holding the value. The object it is {@link BoundFieldModel#getObject()
+	 *        bound to} is the object a {@link TLUnit unit} function is computed for.
 	 * @return The description to pass to {@link ReactFieldControlProvider#createControl}. Its values
-	 *         are not {@link FieldSpec#isOrdered() ordered}: with no attribute holding them, nothing
-	 *         stores an order the user could arrange.
+	 *         are not {@link FieldSpec#isOrdered() ordered}: with no attribute holding them, the type
+	 *         states no order the user could arrange; a caller whose values carry an order states it
+	 *         instead. Its {@link FieldSpec#getOptionOrder() options
+	 *         are ordered} as the options of the type are, see
+	 *         {@link AttributeOptions#orderFor(TLType)}; a caller offering options of its own states
+	 *         their order instead.
 	 */
 	public static FieldSpec fieldSpec(TLType type, AnnotationLookup annotations, String label, boolean multiple,
 			FieldModel model) {
+		Orientation radio = radioOrientation(annotations, type);
 		return FieldSpec.of(valueType(type), label)
 			.setMultiple(multiple)
 			.setMandatory(model.isMandatory())
 			.setEditable(model.isEditable())
 			.setMultilineRows(multilineRows(annotations))
+			.setPreformatted(isPreformatted(annotations))
 			.setBooleanPresentation(booleanPresentation(annotations, type))
 			.setTriState(isTriState(type))
+			.setSelectDisplay(radio == null ? SelectDisplay.DROPDOWN : SelectDisplay.RADIO)
+			.setSelectOrientation(radio == null ? Orientation.VERTICAL : radio)
+			.setOptionOrder(AttributeOptions.orderFor(type))
 			.setDateKind(DatePickerControlProvider.kind(annotations, type))
 			.setDateFormat(dateFormat(annotations, type))
-			.setNumberFormat(numberFormat(annotations, type));
+			.setNumberFormat(numberFormat(annotations, type))
+			.setUnit(unit(annotations, type, ownerOf(model)))
+			.setAcceptedTypes(acceptedTypes(annotations, type))
+			.setMaxUploadSize(maxUploadSize(annotations, type))
+			.setMaxCount(multiple ? maxCount(annotations) : 0)
+			.setWidth(dimension(annotations, TLDimensions::getWidth))
+			.setHeight(dimension(annotations, TLDimensions::getHeight))
+			.setSendValueOnBlur(ValueNormalizer.isAnnotated(annotations))
+			.setAnnotations(annotations);
 	}
 
 	/**
@@ -507,6 +896,109 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		boolean fractional = valueType == Double.class || valueType == Float.class
 			|| (type instanceof TLPrimitive primitive && primitive.getKind() == TLPrimitive.Kind.FLOAT);
 		return numberFormat(annotations, fractional);
+	}
+
+	/**
+	 * The unit a numeric value is measured in, as its {@link TLUnit} annotation computes it, or
+	 * {@code null} for none.
+	 *
+	 * <p>
+	 * The annotation at the attribute where it has one, the one at its type otherwise. A constant
+	 * is the unit of every value. A function is called with the object owning the value; where
+	 * there is no such object, it is not called and the value has no unit. The expression is
+	 * evaluated without access checks, see {@link TLUnit#getValue()}.
+	 * </p>
+	 *
+	 * @param annotations
+	 *        Where the {@link TLUnit} annotation is read from first. May be {@code null}.
+	 * @param type
+	 *        The model type of the value, consulted when the attribute says nothing. May be
+	 *        {@code null}.
+	 * @param object
+	 *        The object owning the value, or {@code null} for none.
+	 * @return The text of the unit, see {@link #unitText(Object)}.
+	 */
+	public static String unit(AnnotationLookup annotations, TLType type, Object object) {
+		TLUnit annotation = annotation(annotations, type, TLUnit.class);
+		if (annotation == null || annotation.getValue() == null) {
+			return null;
+		}
+		QueryExecutor executor = UNIT_EXECUTORS.get(annotation.getValue());
+		// Without arguments, a function evaluates to itself, which is no unit; a constant evaluates
+		// to its value, whether called with an argument or not.
+		Object result = object == null ? executor.executeWith(Args.none()) : executor.execute(object);
+		return unitText(result);
+	}
+
+	/**
+	 * Tells the given control the unit of the given attribute for the given object, after the field
+	 * the control edits has switched to that object.
+	 *
+	 * <p>
+	 * A control that writes no {@link FieldUnitDisplay unit of its field}, or a unit of its own
+	 * configuration instead, is left as it is.
+	 * </p>
+	 *
+	 * @param control
+	 *        The control created by
+	 *        {@link #createFieldControl(ReactContext, TLStructuredTypePart, FieldModel, PolymorphicConfiguration)}.
+	 * <p>
+	 * The unit is computed in a {@link TracingScope} over the given overlays: a function reading
+	 * an attribute of an object the form edits reads the value entered there, and each read is
+	 * reported to the given trace, so the caller computes the unit again when one of these values
+	 * changes.
+	 * </p>
+	 *
+	 * @param part
+	 *        The attribute the control edits.
+	 * @param object
+	 *        The object owning the value the control now shows: the form's overlay of it while the
+	 *        form is edited.
+	 * @param trace
+	 *        Receives the attributes the computation of the unit reads.
+	 * @param overlays
+	 *        The overlays holding the values entered in the form.
+	 */
+	public static void updateUnit(ReactControl control, TLStructuredTypePart part, Object object,
+			Sink<Pointer> trace, OverlayLookup overlays) {
+		if (control instanceof FieldUnitDisplay display) {
+			String unit;
+			try (TracingScope scope = TracingScope.open(trace, overlays)) {
+				unit = unit(part, part.getType(), object);
+			}
+			display.setFieldUnit(unit);
+		}
+	}
+
+	/**
+	 * The text of a unit computed by a TL-Script expression, {@code null} for none.
+	 *
+	 * <p>
+	 * An internationalized text is written in the language of the user, any other value as its
+	 * text. Nothing, an empty text, and a function, which is no unit, give no unit.
+	 * </p>
+	 *
+	 * @param value
+	 *        The result of the expression computing the unit.
+	 */
+	public static String unitText(Object value) {
+		if (value == null || value instanceof SearchExpression) {
+			return null;
+		}
+		String text = value instanceof ResKey key ? Resources.getInstance().getString(key) : value.toString();
+		return text.isEmpty() ? null : text;
+	}
+
+	/**
+	 * The compiled {@link TLUnit#getValue() unit expressions}, evaluated without access checks.
+	 */
+	private static final QueryExecutorCache UNIT_EXECUTORS = new QueryExecutorCache(false);
+
+	/**
+	 * The object owning the value the given model holds, {@code null} for none.
+	 */
+	private static Object ownerOf(FieldModel model) {
+		return model instanceof BoundFieldModel bound ? bound.getObject() : null;
 	}
 
 	/**
@@ -640,7 +1132,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	/**
 	 * The Java type of the values of the given model type, which decides the control editing them.
 	 */
-	private static Class<?> valueType(TLType type) {
+	static Class<?> valueType(TLType type) {
 		if (type instanceof TLPrimitive primitive) {
 			StorageMapping<?> storage = primitive.getStorageMapping();
 			if (storage != null) {
@@ -681,6 +1173,42 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	}
 
 	/**
+	 * The direction of the radio buttons the options of a value chosen from options are offered
+	 * as, or {@code null} where the value asks for no radio buttons and its options are offered in
+	 * a list that opens on demand.
+	 *
+	 * <p>
+	 * Radio buttons are asked for by the {@link ClassificationDisplay} of a classifier or by the
+	 * {@link ReferenceDisplay} of an object reference. Inline radio buttons are laid out side by
+	 * side, all others one below the other. A checklist is the same group of buttons: a field
+	 * taking several values offers a checkbox for each option.
+	 * </p>
+	 */
+	private static Orientation radioOrientation(AnnotationLookup annotations, TLType type) {
+		if (type instanceof TLEnumeration) {
+			ClassificationDisplay annotation = annotation(annotations, type, ClassificationDisplay.class);
+			ClassificationPresentation presentation = annotation == null ? null : annotation.getValue();
+			if (presentation == ClassificationPresentation.RADIO_INLINE) {
+				return Orientation.HORIZONTAL;
+			}
+			if (presentation == ClassificationPresentation.RADIO
+				|| presentation == ClassificationPresentation.CHECKLIST) {
+				return Orientation.VERTICAL;
+			}
+			return null;
+		}
+		ReferenceDisplay annotation = annotation(annotations, type, ReferenceDisplay.class);
+		ReferencePresentation presentation = annotation == null ? null : annotation.getValue();
+		if (presentation == ReferencePresentation.RADIO_INLINE) {
+			return Orientation.HORIZONTAL;
+		}
+		if (presentation == ReferencePresentation.RADIO) {
+			return Orientation.VERTICAL;
+		}
+		return null;
+	}
+
+	/**
 	 * The annotation of the given type at a value: the one at its attribute where it has one, the
 	 * one at its type otherwise.
 	 *
@@ -708,6 +1236,13 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	}
 
 	/**
+	 * Whether the given type is the two-valued boolean type.
+	 */
+	private static boolean isBoolean(TLType type) {
+		return type instanceof TLPrimitive primitive && primitive.getKind() == TLPrimitive.Kind.BOOLEAN;
+	}
+
+	/**
 	 * Whether a value of the given type keeps a state of its own for "no value".
 	 */
 	private static boolean isTriState(TLType type) {
@@ -720,6 +1255,14 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	private static int multilineRows(AnnotationLookup annotations) {
 		MultiLine annotation = annotations == null ? null : annotations.getAnnotation(MultiLine.class);
 		return annotation != null && annotation.getValue() ? annotation.getRows() : 0;
+	}
+
+	/**
+	 * Whether a multi-line text is shown as it is written, see {@link MultiLine#isPreformatted()}.
+	 */
+	private static boolean isPreformatted(AnnotationLookup annotations) {
+		MultiLine annotation = annotations == null ? null : annotations.getAnnotation(MultiLine.class);
+		return annotation != null && annotation.getValue() && annotation.isPreformatted();
 	}
 
 	/**
@@ -739,50 +1282,53 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @param part
 	 *        The model attribute the value belongs to.
 	 * @param value
-	 *        The attribute value to display, may be {@code null}.
+	 *        The attribute value to display, may be {@code null}. The
+	 *        {@link ColumnProviderService#UNREADABLE} marker of a value the user may not read is
+	 *        displayed by its placeholder, see {@link #unreadableControl(ReactContext, Object)}.
 	 */
 	public ReactControl createDisplayControl(ReactContext context, TLStructuredTypePart part, Object value) {
-		return createDisplayControl(context, part, part.isMultiple(), value);
+		if (ColumnProviderService.hasUnreadable(value)) {
+			return unreadableControl(context, value);
+		}
+		AbstractFieldModel model = displayModel(part, part.isMultiple(), value);
+		return createFieldControl(context, part, fieldSpec(part, part.isMultiple(), model), model, null);
 	}
 
 	/**
-	 * Creates a read-only control displaying the given value of the given attribute, the field
-	 * holding as many values as stated.
+	 * Creates a read-only control displaying the given value in a table cell.
 	 *
 	 * <p>
-	 * The attribute decides everything but how many values there are: its annotations, its options
-	 * and its own control annotation shape the display, while the multiplicity is the one of the
-	 * field, which a column reaching the attribute over a multi-valued step answers for itself, see
-	 * {@link ColumnType#collected()}.
+	 * The value is shown as a view-mode form field shows it, described for a table cell by
+	 * {@link #cellSpec(FieldSpec)}: a value whose display needs more room than a row offers is
+	 * shown by a one-line preview with a button opening the full display in a dialog.
 	 * </p>
-	 *
-	 * @param multiple
-	 *        Whether the displayed value is a collection of the attribute's values rather than a
-	 *        single one.
-	 */
-	private ReactControl createDisplayControl(ReactContext context, TLStructuredTypePart part, boolean multiple,
-			Object value) {
-		AbstractFieldModel model = displayModel(part, multiple, value);
-		model.setEditable(false);
-		return createFieldControl(context, part, fieldSpec(part, multiple, model), model, null);
-	}
-
-	/**
-	 * Creates a read-only control displaying the given value exactly as a view-mode form field
-	 * shows it.
 	 *
 	 * <p>
 	 * The entry point for a value that no attribute holds: what the value is
 	 * ({@link ColumnType#type()}, {@link ColumnType#multiple()}) and where its display annotations
 	 * come from ({@link ColumnType#annotations()}) is all the display needs. Where an attribute
 	 * <em>does</em> hold the value ({@link ColumnType#part()}), that attribute decides the display,
-	 * so its options and its own annotations keep shaping the cell - all but how many values the
-	 * cell holds, which is the column's answer ({@link ColumnType#multiple()}): a column reaching a
-	 * single-valued attribute over a multi-valued step shows all the values it collected.
+	 * so its options and its own control annotation keep shaping the cell - all but how many values
+	 * the cell holds, which is the column's answer ({@link ColumnType#multiple()}): a column
+	 * reaching a single-valued attribute over a multi-valued step shows all the values it
+	 * collected. The display annotations are read from {@link ColumnType#annotations()} in either
+	 * case, which are the attribute's own unless the column declares some over them.
+	 * </p>
+	 *
+	 * <p>
+	 * The parts of a composition are shown by their labels with a button opening a read-only table
+	 * of the parts, see {@link CompositionEditing#createDisplayControl(ReactContext,
+	 * TLStructuredTypePart, Object)}.
 	 * </p>
 	 *
 	 * <p>
 	 * A value of an unknown type is displayed by its label, the one thing every value has.
+	 * </p>
+	 *
+	 * <p>
+	 * The {@link ColumnProviderService#UNREADABLE} marker of a value the user may not read is
+	 * displayed by its placeholder before anything of the type is considered, see
+	 * {@link #unreadableControl(ReactContext, Object)}.
 	 * </p>
 	 *
 	 * @param context
@@ -791,55 +1337,156 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 *        What the displayed value is, see {@link ColumnType}.
 	 * @param value
 	 *        The value to display, may be {@code null}.
+	 * @see #createDisplayControl(ReactContext, ColumnType, Object, Object)
 	 */
 	public ReactControl createDisplayControl(ReactContext context, ColumnType columnType, Object value) {
+		return createDisplayControl(context, columnType, null, value);
+	}
+
+	/**
+	 * Creates a read-only control displaying the given value of the given object in a table cell.
+	 *
+	 * <p>
+	 * As {@link #createDisplayControl(ReactContext, ColumnType, Object)}, with the unit a
+	 * {@link TLUnit} function computes for the object owning the value written after a number, as
+	 * a view-mode form field of that object writes it, see
+	 * {@link #unit(AnnotationLookup, TLType, Object)}.
+	 * </p>
+	 *
+	 * @param context
+	 *        The React context for ID allocation and SSE registration.
+	 * @param columnType
+	 *        What the displayed value is, see {@link ColumnType}.
+	 * @param owner
+	 *        The object owning the value, see {@link ColumnType#ownerOf(Object)}; {@code null} for
+	 *        none, which gives a constant unit only.
+	 * @param value
+	 *        The value to display, may be {@code null}.
+	 */
+	public ReactControl createDisplayControl(ReactContext context, ColumnType columnType, Object owner,
+			Object value) {
+		if (ColumnProviderService.hasUnreadable(value)) {
+			return unreadableControl(context, value);
+		}
 		TLStructuredTypePart part = columnType.part();
+		boolean multiple = columnType.multiple();
 		if (part != null) {
-			return createDisplayControl(context, part, columnType.multiple(), value);
+			if (displaysPartsAsSelection(part)) {
+				// The parts of a composition are viewed in a dialog, with their own attributes.
+				return CompositionEditing.createDisplayControl(context, part, value);
+			}
+			AbstractFieldModel model = displayModel(part, multiple, value);
+			FieldSpec field = ownedBy(cellSpec(fieldSpec(part, columnType.annotations(), multiple, model)),
+				columnType, owner);
+			return createFieldControl(context, part, field, model, null);
 		}
 		TLType type = columnType.type();
 		if (type == null) {
 			return new ReactTextControl(context, MetaLabelProvider.INSTANCE.getLabel(value));
 		}
-		AbstractFieldModel model = displayModel(type, columnType.multiple(), value);
-		model.setEditable(false);
-		FieldSpec field = fieldSpec(type, columnType.annotations(), null, columnType.multiple(), model);
+		AbstractFieldModel model = displayModel(type, multiple, value);
+		FieldSpec field =
+			ownedBy(cellSpec(fieldSpec(type, columnType.annotations(), null, multiple, model)), columnType, owner);
 		return createFieldControl(context, type, field, model);
 	}
 
 	/**
-	 * The field holding a displayed value of the given type that no attribute declares: an
-	 * option-less select model where values of the type are chosen from options, so that objects
-	 * and classifiers render with the select control's read-only representation (label and icon),
-	 * and a plain field otherwise.
+	 * The given description of a displayed value, with the unit computed for the given object owning
+	 * the value.
+	 *
+	 * <p>
+	 * A display model is bound to no object, so its description writes a constant unit only.
+	 * </p>
+	 */
+	private static FieldSpec ownedBy(FieldSpec field, ColumnType columnType, Object owner) {
+		if (owner == null) {
+			return field;
+		}
+		return field.setUnit(unit(columnType.annotations(), columnType.type(), owner));
+	}
+
+	/**
+	 * The read-only control of a value holding the {@link ColumnProviderService#UNREADABLE} marker:
+	 * the plain text of the placeholder, whatever the type of the value - an unreadable boolean is
+	 * no unchecked checkbox, an unreadable reference no empty selection.
+	 *
+	 * @see ColumnProviderService#label(Object)
+	 */
+	private static ReactControl unreadableControl(ReactContext context, Object value) {
+		return new ReactTextControl(context, ColumnProviderService.label(value));
+	}
+
+	/**
+	 * The read-only field holding a displayed value of the given type that no attribute declares:
+	 * an option-less select model where values of the type are chosen from options, so that
+	 * objects and classifiers render with the select control's read-only representation (label and
+	 * icon), and a plain field otherwise.
 	 *
 	 * @param multiple
 	 *        Whether the field holds a collection of values rather than a single one.
 	 */
 	private AbstractFieldModel displayModel(TLType type, boolean multiple, Object value) {
-		ReactFieldControlProvider mapped = byType(type);
-		boolean select =
-			mapped != null ? mapped instanceof SelectControlProvider : AttributeOptions.isStructuralSelect(type);
-		if (!select) {
-			return new AbstractFieldModel(value);
-		}
-		return new SimpleSelectFieldModel(selection(multiple, value), Collections.emptyList(), multiple);
+		return displayModel(isSelectType(type, FieldSpec.of(valueType(type), null).setMultiple(multiple)), multiple,
+			value);
 	}
 
 	/**
-	 * The field holding the displayed value of an attribute: an option-less select model where the
-	 * attribute is edited by selecting from options, so that its values render with the select
-	 * control's read-only representation, and a plain field otherwise.
+	 * The read-only field holding the displayed value of an attribute: an option-less select model
+	 * where the attribute is edited by selecting from options, so that its values render with the
+	 * select control's read-only representation, and a plain field otherwise.
+	 *
+	 * <p>
+	 * The parts of a composition are displayed like the objects of any other reference, by their
+	 * labels and icons, although a composition is not edited by selecting from options. A control
+	 * annotated at the composition itself still decides its display.
+	 * </p>
 	 *
 	 * @param multiple
 	 *        Whether the field holds a collection of the attribute's values rather than a single
 	 *        one.
 	 */
 	private AbstractFieldModel displayModel(TLStructuredTypePart part, boolean multiple, Object value) {
-		if (selectOptionSource(part) == null) {
-			return new AbstractFieldModel(value);
-		}
-		return new SimpleSelectFieldModel(selection(multiple, value), Collections.emptyList(), multiple);
+		boolean select = selectOptionSource(part, null) != null || displaysPartsAsSelection(part);
+		return displayModel(select, multiple, value);
+	}
+
+	/**
+	 * Whether the given attribute is a composition whose parts are displayed as objects, by their
+	 * labels and icons, rather than by a control annotated at the composition itself.
+	 */
+	private boolean displaysPartsAsSelection(TLStructuredTypePart part) {
+		return AttributeOptions.isComposition(part)
+			&& part.getAnnotation(TLInputControl.class) == null
+			&& isSelectType(part.getType(), shapeOf(part));
+	}
+
+	/**
+	 * Whether values of the given type are chosen from options: the control configured for the type
+	 * is a select, or, where none is configured, the type's structure says so.
+	 *
+	 * @param field
+	 *        The field holding values of the given type, see
+	 *        {@link #byType(TLType, FieldSpec)}.
+	 */
+	private boolean isSelectType(TLType type, FieldSpec field) {
+		ReactFieldControlProvider mapped = byType(type, field);
+		return mapped != null ? mapped instanceof SelectControlProvider : AttributeOptions.isStructuralSelect(type);
+	}
+
+	/**
+	 * The read-only field holding a displayed value.
+	 *
+	 * @param select
+	 *        Whether the value is displayed as a selection of options.
+	 * @param multiple
+	 *        Whether the field holds a collection of values rather than a single one.
+	 */
+	private static AbstractFieldModel displayModel(boolean select, boolean multiple, Object value) {
+		AbstractFieldModel model = select
+			? new SimpleSelectFieldModel(selection(multiple, value), Collections.emptyList(), multiple)
+			: new AbstractFieldModel(value);
+		model.setEditable(false);
+		return model;
 	}
 
 	/**
@@ -858,13 +1505,56 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	}
 
 	/**
-	 * Creates the {@link AttributeFieldModel} for the given attribute.
+	 * Creates the {@link AttributeFieldModel} for the given attribute, edited by the control the
+	 * attribute and its type imply.
+	 *
+	 * @param object
+	 *        The object to read/write the attribute value from.
+	 * @param part
+	 *        The attribute to bind to.
+	 * @param form
+	 *        The enclosing form.
+	 *
+	 * @see #createModel(TLObject, TLStructuredTypePart, FormControl, PolymorphicConfiguration)
+	 */
+	public AttributeFieldModel createModel(TLObject object, TLStructuredTypePart part, FormControl form) {
+		return createModel(object, part, form, null);
+	}
+
+	/**
+	 * Creates the {@link AttributeFieldModel} for the given attribute, edited by the given control
+	 * where the field names one.
 	 *
 	 * <p>
 	 * Returns an {@link AttributeSelectFieldModel} when the attribute is edited by selecting from a
-	 * set of options (a configured option-bearing datatype, an enumeration, a reference, an enum
-	 * datatype, or an attribute with a TL-Script options annotation), and a plain
-	 * {@link AttributeFieldModel} otherwise.
+	 * set of options, and a plain {@link AttributeFieldModel} otherwise. The first of these decides:
+	 * </p>
+	 * <ol>
+	 * <li>the control the field names,</li>
+	 * <li>the {@link TLInputControl} annotation of the attribute,</li>
+	 * <li>the {@link TLFreeEntry} annotation of the attribute, which makes it a select,</li>
+	 * <li>the control configured for the attribute's type,</li>
+	 * <li>the structure of the attribute: an enumeration, a reference, an enum datatype, or a
+	 * TL-Script options annotation.</li>
+	 * </ol>
+	 * <p>
+	 * A {@link SelectControlProvider} in the first four steps makes the attribute a select, any
+	 * other control a plain field, whatever the structure says. The options of a select are the
+	 * ones of the provider's option source, of the attribute's options annotation, or of its
+	 * structure; an attribute that offers none of these offers the values it holds where it takes
+	 * free entry, and no options otherwise - a text selected by a control named for the field.
+	 * </p>
+	 *
+	 * <p>
+	 * The options of an attribute referring to a {@link TLClass} follow the instances of that class
+	 * while the field is displayed: an instance created later is offered, a deleted one no longer
+	 * is, see {@link AttributeSelectFieldModel#observeWhileDisplayed(ReactControl)}.
+	 * </p>
+	 *
+	 * <p>
+	 * A {@link TLStructuredTypePart#isDerived() derived} attribute is never edited, so it is offered
+	 * no options: its select model only displays the value. Either model computes a derived value
+	 * over the form's edits, see {@link AttributeFieldModel}.
 	 * </p>
 	 *
 	 * @param object
@@ -873,41 +1563,58 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 *        The attribute to bind to.
 	 * @param form
 	 *        The enclosing form.
+	 * @param control
+	 *        The control the field names, the one passed to
+	 *        {@link #createFieldControl(ReactContext, TLStructuredTypePart, FieldModel, PolymorphicConfiguration)}
+	 *        for the same field; {@code null} to let the attribute decide.
 	 */
-	public AttributeFieldModel createModel(TLObject object, TLStructuredTypePart part, FormControl form) {
-		OptionSource optionSource = selectOptionSource(part);
+	public AttributeFieldModel createModel(TLObject object, TLStructuredTypePart part, FormControl form,
+			PolymorphicConfiguration<? extends ReactFieldControlProvider> control) {
+		OptionSource optionSource = selectOptionSource(part, instance(control));
 		if (optionSource != null) {
-			return new AttributeSelectFieldModel(object, part, form, optionSource);
+			if (part.isDerived()) {
+				return new AttributeSelectFieldModel(object, part, form, NO_OPTIONS);
+			}
+			return new AttributeSelectFieldModel(object, part, form, optionSource, observedTypes(part));
 		}
-		return new AttributeFieldModel(object, part);
+		return new AttributeFieldModel(object, part, form);
 	}
 
 	/**
-	 * The {@link OptionSource} for the given attribute if it is edited as a select, or {@code null}
-	 * if it uses a plain (non-select) control.
+	 * The types whose object changes compute the options of the given attribute again: the class
+	 * the attribute refers to, none for a value of any other type.
 	 */
-	private OptionSource selectOptionSource(TLStructuredTypePart part) {
-		// 1. Explicit control annotation.
-		TLInputControl annotation = part.getAnnotation(TLInputControl.class);
-		if (annotation != null) {
-			ReactFieldControlProvider provider = _context.getInstance(annotation.getImpl());
-			if (provider instanceof SelectControlProvider) {
-				return optionSourceFor(part, (SelectControlProvider) provider);
-			}
-			return null;
-		}
+	private static Set<TLStructuredType> observedTypes(TLStructuredTypePart part) {
+		return part.getType() instanceof TLClass target ? Set.of(target) : Set.of();
+	}
 
-		// 2. Configured control by type.
-		ReactFieldControlProvider mapped = byType(part.getType());
-		if (mapped instanceof SelectControlProvider) {
-			return optionSourceFor(part, (SelectControlProvider) mapped);
+	/**
+	 * The {@link OptionSource} of a field that offers nothing to choose from.
+	 */
+	private static final OptionSource NO_OPTIONS = (self, overlays, dependencies) -> Collections.emptyList();
+
+	/**
+	 * The {@link OptionSource} for the given attribute if it is edited as a select, or {@code null}
+	 * if it uses a plain (non-select) control, decided in the order
+	 * {@link #createModel(TLObject, TLStructuredTypePart, FormControl, PolymorphicConfiguration)}
+	 * describes.
+	 *
+	 * @param fieldControl
+	 *        The control the field names, {@code null} for none.
+	 */
+	private OptionSource selectOptionSource(TLStructuredTypePart part, ReactFieldControlProvider fieldControl) {
+		// 1. Control of the field, 2. control annotation, 3. free entry, or 4. configured control by
+		// type.
+		ReactFieldControlProvider configured = configuredProvider(part, fieldControl);
+		if (configured instanceof SelectControlProvider select) {
+			return optionSourceFor(part, select);
 		}
-		if (mapped != null) {
+		if (configured != null) {
 			// A configured non-select control (e.g. color, icon).
 			return null;
 		}
 
-		// 3. Structural select (enumeration, reference, enum datatype, options generator).
+		// 5. Structural select (enumeration, reference, enum datatype, options generator).
 		if (AttributeOptions.isStructuralSelect(part)) {
 			return (self, overlays, dependencies) -> AttributeOptions.optionsFor(self, part, overlays, dependencies);
 		}
@@ -919,20 +1626,136 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * The {@link OptionSource} for an attribute edited by the given {@link SelectControlProvider}.
 	 *
 	 * <p>
-	 * An attribute-level options generator (e.g. supported locales) takes precedence over the
-	 * provider's configured option source; otherwise the configured option source is used, falling
-	 * back to the attribute's structural options. Either way, only options the current user may read
-	 * are offered.
+	 * An {@link TLOptions options annotation of the attribute itself} (e.g. supported locales) takes
+	 * precedence over the provider's configured option source; otherwise the configured option source
+	 * is used, falling back to the attribute's structural options (including the options of the
+	 * attribute's value type). An attribute without any of these offers no options. Either way, only
+	 * options the current user may read are offered.
 	 * </p>
 	 */
 	private OptionSource optionSourceFor(TLStructuredTypePart part, SelectControlProvider provider) {
-		OptionProvider options = provider.getConfiguredOptions();
-		if (options != null && AttributeOperations.getOptions(part) == null) {
-			OptionProvider configured = options;
+		OptionProvider configured = configuredOptions(part, provider);
+		if (configured != null) {
 			return (self, overlays, dependencies) -> AttributeOptions.readable(
 				AttributeOptions.toList(configured.getOptions(SimpleEditContext.createContext(self, part))));
 		}
+		if (!AttributeOptions.isStructuralSelect(part)) {
+			return hasFreeEntry(part) ? currentValues(part) : NO_OPTIONS;
+		}
 		return (self, overlays, dependencies) -> AttributeOptions.optionsFor(self, part, overlays, dependencies);
+	}
+
+	/**
+	 * Whether the given attribute is annotated with {@link TLFreeEntry}.
+	 */
+	private static boolean hasFreeEntry(TLStructuredTypePart part) {
+		return part.getAnnotation(TLFreeEntry.class) != null;
+	}
+
+	/**
+	 * The {@link OptionSource} offering the values the edited object holds in the given attribute,
+	 * for an attribute taking free entry that has no options of its own.
+	 */
+	private static OptionSource currentValues(TLStructuredTypePart part) {
+		return (self, overlays, dependencies) -> {
+			Object value = self == null ? null : self.tValue(part);
+			if (value == null) {
+				return Collections.emptyList();
+			}
+			if (value instanceof Collection<?> values) {
+				return new ArrayList<>(values);
+			}
+			return Collections.singletonList(value);
+		};
+	}
+
+	/**
+	 * The control configured for the given attribute: the one the field names, or, where it names
+	 * none, the one the {@link TLInputControl} annotation of the attribute names, or, where it has
+	 * none, a select for an attribute annotated with {@link TLFreeEntry}, or, for any other, the one
+	 * configured for its type. {@code null} where none of them names a control.
+	 *
+	 * @param fieldControl
+	 *        The control the field names, {@code null} for none.
+	 */
+	private ReactFieldControlProvider configuredProvider(TLStructuredTypePart part,
+			ReactFieldControlProvider fieldControl) {
+		if (fieldControl != null) {
+			return fieldControl;
+		}
+		TLInputControl annotation = part.getAnnotation(TLInputControl.class);
+		if (annotation != null) {
+			return _context.getInstance(annotation.getImpl());
+		}
+		if (hasFreeEntry(part)) {
+			return _selectProvider;
+		}
+		return byType(part.getType(), shapeOf(part));
+	}
+
+	/**
+	 * The option source configured at the given {@link SelectControlProvider} that offers the
+	 * options of the given attribute, or {@code null} where the attribute offers options of its own.
+	 *
+	 * <p>
+	 * An {@link TLOptions options annotation of the attribute itself} takes precedence over the
+	 * option source configured at the provider.
+	 * </p>
+	 */
+	private static OptionProvider configuredOptions(TLStructuredTypePart part, SelectControlProvider provider) {
+		OptionProvider options = provider.getConfiguredOptions();
+		if (options != null && part.getAnnotationLocal(TLOptions.class) == null) {
+			return options;
+		}
+		return null;
+	}
+
+	/**
+	 * The order the options of the given attribute are offered in, decided by the source the
+	 * options come from, as {@link #selectOptionSource(TLStructuredTypePart, ReactFieldControlProvider)}
+	 * resolves it.
+	 *
+	 * <p>
+	 * The values of an option source configured for the control of the attribute - countries,
+	 * languages, time zones - have no order of their own and are sorted by their labels. The
+	 * options of the attribute itself are ordered as {@link AttributeOptions#orderFor(TLStructuredTypePart)}
+	 * says.
+	 * </p>
+	 *
+	 * @param fieldControl
+	 *        The control the field names, {@code null} for none.
+	 * @return The order of the options, or {@code null} to offer them as given.
+	 */
+	private Comparator<?> optionOrder(TLStructuredTypePart part, ReactFieldControlProvider fieldControl) {
+		if (configuredProvider(part, fieldControl) instanceof SelectControlProvider select
+			&& configuredOptions(part, select) != null) {
+			return AttributeOptions.byLabel();
+		}
+		return AttributeOptions.orderFor(part);
+	}
+
+	/**
+	 * The labels the options of the given attribute and its values are displayed with, decided by
+	 * the source the options come from like their
+	 * {@link #optionOrder(TLStructuredTypePart, ReactFieldControlProvider) order}.
+	 *
+	 * <p>
+	 * The values of an option source configured for the control of the attribute are labeled by
+	 * themselves. The options of the attribute itself are labeled as
+	 * {@link AttributeOptions#labelsFor(TLStructuredTypePart)} says.
+	 * </p>
+	 *
+	 * @param fieldControl
+	 *        The control the field names, {@code null} for none.
+	 * @return The labels of the options, or {@code null} to label them the way any object is
+	 *         labeled.
+	 */
+	private LabelProvider optionLabels(TLStructuredTypePart part, ReactFieldControlProvider fieldControl) {
+		if (configuredProvider(part, fieldControl) instanceof SelectControlProvider select
+			&& configuredOptions(part, select) != null) {
+			return null;
+		}
+		return AttributeOptions.labelsFor(part);
 	}
 
 	/**

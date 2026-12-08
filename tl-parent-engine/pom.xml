@@ -4,7 +4,7 @@
 
 	<parent>
 		<groupId>com.top-logic</groupId>
-		<version>8.0.0-SNAPSHOT</version>
+		<version>8.1.0-SNAPSHOT</version>
 		<artifactId>tl-parent-all</artifactId>
 		<relativePath>..</relativePath>
 	</parent>
@@ -41,7 +41,9 @@
 
 		<!-- TopLogic -->
 		<module>../com.top_logic</module>
+		<module>../tl-addons-loginmessages-core</module>
 		<module>../com.top_logic.addons.loginmessages</module>
+		<module>../com.top_logic.addons.loginmessages.view</module>
 		<module>../com.top_logic.ajax.server</module>
 		<module>../com.top_logic.ajax.shared</module>
 		<module>../com.top_logic.basic</module>
@@ -53,8 +55,10 @@
 		<module>../com.top_logic.basic.logging.logback</module>
 		<module>../com.top_logic.basic.shared</module>
 		<module>../com.top_logic.bpe</module>
+		<module>../com.top_logic.bpe.classic</module>
 		<module>../com.top_logic.bpe.app</module>
 		<module>../com.top_logic.bpe.modeler</module>
+		<module>../com.top_logic.bpe.view</module>
 		<module>../com.top_logic.common.json</module>
 		<module>../com.top_logic.chart.chartjs</module>
 		<module>../com.top_logic.common.remote</module>
@@ -62,6 +66,9 @@
 		<module>../com.top_logic.config.xdiff</module>
 		<module>../com.top_logic.contact</module>
 		<module>../com.top_logic.convert</module>
+		<module>../com.top_logic.credential.azure</module>
+		<module>../com.top_logic.credential.oauth</module>
+		<module>../com.top_logic.credential.tls</module>
 		<module>../com.top_logic.dob</module>
 		<module>../com.top_logic.dob.persist</module>
 		<module>../com.top_logic.doc</module>
@@ -87,26 +94,36 @@
 		<module>../com.top_logic.layout.configedit</module>
 		<module>../com.top_logic.layout.formeditor</module>
 		<module>../com.top_logic.layout.icons</module>
+		<module>../tl-design-system</module>
 		<module>../com.top_logic.layout.react</module>
 		<module>../com.top_logic.layout.view</module>
 		<module>../com.top_logic.layout.view.agent</module>
 		<module>../com.top_logic.layout.view.contact</module>
 		<module>../com.top_logic.layout.view.selfservice</module>
 		<module>../com.top_logic.layout.react.chartjs</module>
+		<module>../com.top_logic.monitoring.view</module>
 		<module>../com.top_logic.layout.react.codeedit</module>
+		<module>../com.top_logic.layout.react.mui</module>
 		<module>../com.top_logic.layout.react.wysiwyg</module>
 		<module>../com.top_logic.layout.scripting.template</module>
 		<module>../com.top_logic.layout.themeedit</module>
+		<module>../tl-layout-wysiwyg-core</module>
 		<module>../com.top_logic.layout.wysiwyg</module>
 		<module>../com.top_logic.layout.wysiwyg.highlighter</module>
 		<module>../com.top_logic.layout.wysiwyg.youtube</module>
 		<module>../com.top_logic.mail</module>
 		<module>../tl-mail-smtp</module>
 		<module>../com.top_logic.model.search</module>
+		<module>../tl-model-search-classic</module>
 		<module>../com.top_logic.model.search.react</module>
+		<module>../tl-model-wysiwyg-core</module>
 		<module>../com.top_logic.model.wysiwyg</module>
+		<module>../tl-monitoring-core</module>
 		<module>../com.top_logic.monitoring</module>
+		<module>../com.top_logic.oauth.server</module>
+		<module>../com.top_logic.oauth.server.view</module>
 		<module>../com.top_logic.office</module>
+		<module>../com.top_logic.presentation</module>
 		<module>../com.top_logic.reporting</module>
 		<module>../com.top_logic.reporting.common</module>
 		<module>../com.top_logic.reporting.flex</module>
@@ -120,6 +137,7 @@
 		<module>../com.top_logic.themes.core</module>
 		<module>../com.top_logic.umljs</module>
 		<module>../com.top_logic.xio</module>
+		<module>../tl-xio-classic</module>
 		<module>../com.top_logic.xref</module>
 
         <!-- Service modules. -->
@@ -129,11 +147,36 @@
 		<module>../tl-service-jms</module>
 		<module>../tl-service-jms-activemq</module>
 		<module>../tl-service-jms-ibmmq</module>
+		<module>../tl-security-selfservice-core</module>
 		<module>../tl-security-selfservice</module>
+		<module>../tl-security-passkey</module>
+		<module>../tl-security-captcha</module>
+		<module>../tl-security-captcha-view</module>
+
+		<!-- AI modules -->
+		<module>../tl-ai-tool-api</module>
+		<module>../tl-ai-core</module>
+		<module>../tl-ai-browser</module>
+		<module>../tl-ai-classic</module>
+		<module>../tl-ai-mcp-server</module>
+		<module>../tl-ai-a2a</module>
+		<module>../tl-chat</module>
+		<module>../tl-chat-classic</module>
+		<module>../tl-ai-views</module>
+		<module>../tl-ai-vector-index</module>
+		<module>../tl-ai-index</module>
+		<module>../tl-ai-index-onnx</module>
+		<module>../tl-ai-eval</module>
 
 		<!-- Migration utilities -->
 		<module>../com.top_logic.migrate.tl</module>
 		<module>../com.top_logic.migrate.tl_580</module>
+
+		<!-- Feature starters -->
+		<module>../tl-starter-react</module>
+		<module>../tl-starter-classic</module>
+		<module>../tl-starter-ai</module>
+		<module>../tl-starter-ai-search</module>
 
 		<!-- Supported DB drivers -->
 		<module>../ext.com.ibm.db2</module>
@@ -152,6 +195,7 @@
 		<module>../ext.org.requirejs</module>
 
 		<!-- Test modules -->
+		<module>../test.com.top_logic.build.maven</module>
 		<module>../test.com.top_logic.importer</module>
 		<module>../test.com.top_logic.kafka</module>
 		<module>../test.com.top_logic.migrate.tl</module>
@@ -160,7 +204,8 @@
 		<!-- Demos -->
 		<module>../com.top_logic.demo</module>
 		<module>../com.top_logic.demo.react</module>
-		<module>../com.top_logic.demo.react.corporate</module>
+		<module>../com.top_logic.demo.react.mui</module>
+		<module>../tl-ai-demo</module>
 		<module>../com.top_logic.kafka.demo</module>
 		<module>../test.com.top_logic.kafka.demo</module>
 	</modules>

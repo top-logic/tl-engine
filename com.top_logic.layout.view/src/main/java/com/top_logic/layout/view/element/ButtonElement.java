@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.util.List;
+
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
@@ -14,17 +16,18 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.button.ButtonAppearance;
-import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.button.ButtonSize;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
-import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.layout.view.command.ViewCommands;
 
 /**
  * A {@link UIElement} that renders a button executing a {@link ViewCommand}.
@@ -35,6 +38,22 @@ import com.top_logic.tool.boundsec.HandlerResult;
  * its executability rules built - comes from the construction path every command-hosting element
  * shares.
  * </p>
+ *
+ * <p>
+ * Whether the button shows the icon of its {@link ViewCommand}, its label or both is the display
+ * mode configured for the command: a command with an image that requests no mode shows icon and
+ * label, an icon-only command shows its label as tooltip.
+ * </p>
+ *
+ * <p>
+ * The button is the one the command's model creates, so that a command needing client input runs
+ * as well: an {@link com.top_logic.layout.view.command.UploadCommand} gets a button opening the
+ * file chooser.
+ * </p>
+ *
+ * @implNote The mode is {@link ViewCommand.Config#getDisplay()}, applied by the button that
+ *           {@link com.top_logic.layout.react.control.button.CommandModel#createButton(com.top_logic.layout.react.ReactContext)}
+ *           creates.
  */
 @InApp
 public class ButtonElement implements UIElement {
@@ -43,6 +62,7 @@ public class ButtonElement implements UIElement {
 	 * Configuration for {@link ButtonElement}.
 	 */
 	@TagName("button")
+	@TypeIcon("css:bi bi-cursor")
 	public interface Config extends UIElement.Config {
 
 		@Override
@@ -68,6 +88,7 @@ public class ButtonElement implements UIElement {
 		@Name(ACTION)
 		@Nullable
 		@Options(fun = AllInAppImplementations.class)
+		@TreeProperty
 		PolymorphicConfiguration<? extends ViewCommand> getAction();
 
 		/**
@@ -108,7 +129,7 @@ public class ButtonElement implements UIElement {
 	public IReactControl createControl(ViewContext context) {
 		if (_command == null || _commandConfig == null) {
 			// No command configured - render a static button.
-			ReactButtonControl button = new ReactButtonControl(context, "", ctx -> HandlerResult.DEFAULT_RESULT);
+			ReactButtonControl button = new ReactButtonControl(context, "", ctx -> {});
 			button.setCssClass(_config.getCssClass());
 			return button;
 		}
@@ -116,15 +137,11 @@ public class ButtonElement implements UIElement {
 		// Create model and button. The button reads label/disabled from the model internally.
 		ViewCommandModel model = ViewCommandModel.forCommand(context, _command, _commandConfig);
 
-		ReactButtonControl control = new ReactButtonControl(context, model);
-		if (_commandConfig.getImage() != null) {
-			control.setDisplayMode(ButtonDisplayMode.ICON_LABEL);
-		}
+		ReactButtonControl control = model.createButton(context);
 		control.setAppearance(_config.getAppearance());
 		control.setSize(_config.getSize());
 		control.setCssClass(_config.getCssClass());
-		control.addAttachListener(() -> model.attach(context.getModelScope()));
-		control.addDetachListener(model::detach);
+		ViewCommands.registerLifecycle(context, List.of(model), control);
 		return control;
 	}
 }

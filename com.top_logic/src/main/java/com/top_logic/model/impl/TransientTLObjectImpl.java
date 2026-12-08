@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.basic.col.IndexedList;
+import com.top_logic.basic.col.Mappings;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOClassImpl;
@@ -29,6 +31,7 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TransientObject;
 import com.top_logic.model.fallback.StorageWithFallback;
+import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
 
@@ -55,7 +58,9 @@ public class TransientTLObjectImpl extends TransientObject {
 	 * @param type
 	 *        The type of this object.
 	 * @param context
-	 *        The container of this object, see {@link #tContainer()}.
+	 *        The container this object is created in, or <code>null</code>. A given context is
+	 *        the {@link #tContainer() container} of this object for its whole life time, see
+	 *        {@link #tContainer()}.
 	 * 
 	 * @see TransientObjectFactory
 	 */
@@ -69,15 +74,67 @@ public class TransientTLObjectImpl extends TransientObject {
 		return _type;
 	}
 
+	/**
+	 * The container this object was created in, if one was given; otherwise the object that holds
+	 * this object in a {@link TLReference#isComposite() composite} reference, or <code>null</code>
+	 * if there is none.
+	 * 
+	 * <p>
+	 * If several objects hold this object in a composite reference, the first one found is
+	 * returned.
+	 * </p>
+	 * 
+	 * @see #tContainerReference()
+	 */
 	@Override
 	public TLObject tContainer() {
-		return _context;
+		if (_context != null) {
+			return _context;
+		}
+		Map.Entry<TLStructuredTypePart, TLObject> composition = compositeReferer();
+		return composition == null ? null : composition.getValue();
 	}
 
 	/**
-	 * A transient object is part of the {@link #tContainer() container} it was created in and
-	 * dies with it: it is valid while that container is valid, or while it has no container at
-	 * all.
+	 * The {@link TLReference#isComposite() composite} reference through which the
+	 * {@link #tContainer() container} holds this object, or <code>null</code> if this object has
+	 * no container or its container is the one it was created in.
+	 */
+	@Override
+	public TLReference tContainerReference() {
+		if (_context != null) {
+			return null;
+		}
+		Map.Entry<TLStructuredTypePart, TLObject> composition = compositeReferer();
+		return composition == null ? null : (TLReference) composition.getKey();
+	}
+
+	/**
+	 * The first object that holds this object in a {@link TLReference#isComposite() composite}
+	 * reference, together with that reference, or <code>null</code> if there is none.
+	 * 
+	 * <p>
+	 * An invalid referer is a container as well: this object dies with it.
+	 * </p>
+	 */
+	private Map.Entry<TLStructuredTypePart, TLObject> compositeReferer() {
+		for (Map.Entry<TLStructuredTypePart, Set<TLObject>> entry : _referers.entrySet()) {
+			TLStructuredTypePart part = entry.getKey();
+			if (part.getModelKind() != ModelKind.REFERENCE || !((TLReference) part).isComposite()) {
+				continue;
+			}
+			for (TLObject referer : entry.getValue()) {
+				return Map.entry(part, referer);
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * A transient object is part of its {@link #tContainer() container} - the container it was
+	 * created in or the object that holds it in a {@link TLReference#isComposite() composite}
+	 * reference - and dies with it: it is valid while that container is valid, or while it has no
+	 * container at all.
 	 * 
 	 * @implNote A transient container that itself was created in a container chains the check up
 	 *           to the first object that has none.
@@ -88,8 +145,22 @@ public class TransientTLObjectImpl extends TransientObject {
 		return container == null || container.tValid();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * In a {@link TracingScope}, the read is traced and resolved through the scope's overlays.
+	 * </p>
+	 */
 	@Override
 	public Object tValue(TLStructuredTypePart part) {
+		TracingScope scope = TracingScope.current();
+		if (scope != null) {
+			Object overlayValue = scope.read(this, part);
+			if (overlayValue != TracingScope.PLAIN) {
+				return overlayValue;
+			}
+		}
 		Object directValue = directValue(part);
 		if (directValue == null) {
 			// Value may not be set yet.
@@ -113,7 +184,11 @@ public class TransientTLObjectImpl extends TransientObject {
 				// Find forwards reference.
 				TLReference backwards = (TLReference) resolvedPart;
 				TLReference forwards = backwards.getOppositeEnd().getReference();
-				return tReferers(forwards);
+				Set<? extends TLObject> referers = tReferers(forwards);
+				if (backwards.isMultiple()) {
+					return referers;
+				}
+				return referers.isEmpty() ? null : referers.iterator().next();
 			} else {
 				if (resolvedPart.getName().equals(PersistentObject.T_TYPE_ATTR)) {
 					return tType();
@@ -142,7 +217,14 @@ public class TransientTLObjectImpl extends TransientObject {
 
 	private static <T> Collection<T> removeInvalids(Collection<? extends T> coll) {
 		// Filter out invalid entries.
-		Collection<T> copy = coll instanceof Set ? new HashSet<>() : new ArrayList<>();
+		Collection<T> copy;
+		if (coll instanceof Set) {
+			copy = new HashSet<>();
+		} else if (coll instanceof IndexedList) {
+			copy = newIndexedList();
+		} else {
+			copy = new ArrayList<>();
+		}
 		for (T entry : coll) {
 			if (ComponentUtil.isValid(entry)) {
 				copy.add(entry);
@@ -175,7 +257,7 @@ public class TransientTLObjectImpl extends TransientObject {
 		}
 
 		checkDerived(resolvedPart);
-		newValue = ensureMultiplicity(resolvedPart, newValue);
+		newValue = TLModelUtil.normalizeValue(resolvedPart, ensureMultiplicity(resolvedPart, newValue));
 		Object oldValue = directUpdate(resolvedPart, newValue);
 		if (resolvedPart.getModelKind() == ModelKind.REFERENCE) {
 			TLReference forwards = (TLReference) resolvedPart;
@@ -245,7 +327,19 @@ public class TransientTLObjectImpl extends TransientObject {
 	private Object ensureMultiplicity(TLStructuredTypePart part, Object newValue) {
 		if (part.isMultiple()) {
 			Collection<Object> result;
-			if (part.isOrdered()) {
+			if (isIndexedReference(part)) {
+				// Each value is kept once, the first occurrence determines its position.
+				result = newIndexedList();
+				if (newValue instanceof Collection<?> values) {
+					for (Object value : values) {
+						if (!result.contains(value)) {
+							result.add(value);
+						}
+					}
+					return result;
+				}
+			} else if (part.isOrdered() || part.isBag()) {
+				// A bag keeps duplicates, also when it is not ordered.
 				if (newValue instanceof List<?>) {
 					return new ArrayList<Object>((List<?>) newValue);
 				}
@@ -279,7 +373,12 @@ public class TransientTLObjectImpl extends TransientObject {
 		checkDerived(resolvedPart);
 		if (resolvedPart.getModelKind() == ModelKind.REFERENCE) {
 			checkNonNull(value);
-			mkCollection(resolvedPart).add(value);
+			Collection<Object> values = mkCollection(resolvedPart);
+			if (!resolvedPart.isBag() && values.contains(value)) {
+				// A reference that is not a bag holds each value at most once.
+				return;
+			}
+			values.add(value);
 
 			// Note: Non-transient objects may have been assigned to transient ones (the
 			// other way around is not possible).
@@ -290,6 +389,29 @@ public class TransientTLObjectImpl extends TransientObject {
 		} else {
 			super.tAdd(resolvedPart, value);
 		}
+	}
+
+	/**
+	 * Looks up the value in the stored collection of a reference.
+	 *
+	 * <p>
+	 * An invalid value or <code>null</code> is never contained. Other parts, derived references
+	 * and references with fallback, as well as a lookup within a {@link TracingScope}, are
+	 * answered from {@link #tValue(TLStructuredTypePart)}.
+	 * </p>
+	 */
+	@Override
+	public boolean tContains(TLStructuredTypePart accessPart, Object value) {
+		TLStructuredTypePart resolvedPart = resolvePart(accessPart);
+		if (resolvedPart == null || resolvedPart.getModelKind() != ModelKind.REFERENCE || resolvedPart.isDerived()
+			|| resolvedPart.getStorageImplementation() instanceof StorageWithFallback
+			|| TracingScope.current() != null) {
+			return super.tContains(accessPart, value);
+		}
+		if (value == null || !ComponentUtil.isValid(value)) {
+			return false;
+		}
+		return TLModelUtil.containsValue(_values.get(resolvedPart.getDefinition()), value);
 	}
 
 	@Override
@@ -318,9 +440,23 @@ public class TransientTLObjectImpl extends TransientObject {
 		}
 	}
 
+	/**
+	 * The modifiable collection stored for the given reference.
+	 *
+	 * <p>
+	 * The stored collection is accessed without removing invalid elements, which is done when the
+	 * value is read through {@link #tValue(TLStructuredTypePart)}.
+	 * </p>
+	 */
 	private Collection<Object> mkCollection(TLStructuredTypePart part) {
+		Object value;
+		if (part.getStorageImplementation() instanceof StorageWithFallback) {
+			value = directValue(part);
+		} else {
+			value = _values.get(part.getDefinition());
+		}
 		@SuppressWarnings("unchecked")
-		Collection<Object> collection = (Collection<Object>) directValue(part);
+		Collection<Object> collection = (Collection<Object>) value;
 		if (collection == null) {
 			collection = createCollection((TLReference) part);
 			directUpdate(part, collection);
@@ -334,12 +470,33 @@ public class TransientTLObjectImpl extends TransientObject {
 
 	private Collection<Object> createCollection(TLReference ref) {
 		Collection<Object> newCollection;
-		if (ref.isOrdered() || ref.isBag()) {
+		if (isIndexedReference(ref)) {
+			newCollection = newIndexedList();
+		} else if (ref.isOrdered() || ref.isBag()) {
 			newCollection = new ArrayList<>();
 		} else {
 			newCollection = new HashSet<>();
 		}
 		return newCollection;
+	}
+
+	/**
+	 * Whether the value of the given part is stored in an {@link IndexedList}.
+	 *
+	 * <p>
+	 * This is the case for an ordered reference that is not a bag: it holds each value at most
+	 * once and answers {@link Collection#contains(Object)} from the index.
+	 * </p>
+	 */
+	private static boolean isIndexedReference(TLStructuredTypePart part) {
+		return part.getModelKind() == ModelKind.REFERENCE && part.isOrdered() && !part.isBag();
+	}
+
+	/**
+	 * Creates a {@link List} that indexes its elements by themselves.
+	 */
+	private static <T> List<T> newIndexedList() {
+		return new IndexedList<>(new HashMap<>(), Mappings.identity());
 	}
 
 	private static Collection<?> collection(Object value) {

@@ -6,8 +6,10 @@
 package com.top_logic.layout.view.form;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
@@ -15,10 +17,11 @@ import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.form.ReactBooleanChoiceControl;
-import com.top_logic.layout.react.control.form.ReactCheckboxControl;
+import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
+import com.top_logic.model.annotate.TLTypeKind;
+import com.top_logic.model.annotate.TargetType;
 import com.top_logic.model.annotate.ui.BooleanDisplay;
 import com.top_logic.model.annotate.ui.BooleanPresentation;
 
@@ -39,6 +42,9 @@ import com.top_logic.model.annotate.ui.BooleanPresentation;
  * checkbox.
  * </p>
  */
+@Label("Yes/no input")
+@InApp
+@TargetType(TLTypeKind.BOOLEAN)
 public class BooleanControlProvider implements ReactFieldControlProvider {
 
 	/**
@@ -103,10 +109,7 @@ public class BooleanControlProvider implements ReactFieldControlProvider {
 	@Override
 	public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
 		BooleanPresentation presentation = _display == null ? field.getBooleanPresentation() : _display;
-		if (presentation == BooleanPresentation.RADIO || presentation == BooleanPresentation.SELECT) {
-			return new ReactBooleanChoiceControl(context, model, presentation, field.isTriState());
-		}
-		return new ReactCheckboxControl(context, model, presentation, field.isTriState());
+		return FieldControlRegistry.createBooleanControl(context, model, presentation, field.isTriState());
 	}
 
 }

@@ -8,12 +8,14 @@ package com.top_logic.basic.config;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Type;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 
 import com.top_logic.basic.Log;
 import com.top_logic.basic.NamedConstant;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.col.Mapping;
+import com.top_logic.basic.config.annotation.AllowedValues;
 import com.top_logic.basic.config.annotation.Container;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Derived;
@@ -53,6 +55,9 @@ public interface PropertyDescriptor {
 		return !isInherited();
 	}
 
+	/**
+	 * The properties of the super configuration interfaces which this property overrides.
+	 */
 	PropertyDescriptor[] getSuperProperties();
 
 	/**
@@ -65,8 +70,14 @@ public interface PropertyDescriptor {
 	 */
 	NamedConstant identifier();
 
+	/**
+	 * The name of this property.
+	 */
 	String getPropertyName();
 
+	/**
+	 * The default value of this property.
+	 */
 	Object getDefaultValue();
 
 	/**
@@ -115,6 +126,10 @@ public interface PropertyDescriptor {
 	 */
 	Class<?> getType();
 
+	/**
+	 * The type of the elements, if this is a collection-valued property, the {@link #getType()}
+	 * otherwise.
+	 */
 	Class<?> getElementType();
 
 	/**
@@ -123,10 +138,34 @@ public interface PropertyDescriptor {
 	 */
 	boolean hasExplicitDefault();
 
+	/**
+	 * The {@link ConfigurationValueProvider} parsing and serializing values of this property, or
+	 * <code>null</code>.
+	 */
 	ConfigurationValueProvider getValueProvider();
 
+	/**
+	 * The {@link ConfigurationValueBinding} for reading and writing values of this property, or
+	 * <code>null</code>.
+	 */
 	ConfigurationValueBinding getValueBinding();
 
+	/**
+	 * The values this property accepts, or <code>null</code>, if the property is not restricted
+	 * to a fixed list of values.
+	 *
+	 * <p>
+	 * For a property with multiple values (a list or an array), the allowed values restrict each
+	 * element.
+	 * </p>
+	 *
+	 * @see AllowedValues
+	 */
+	List<?> getAllowedValues();
+
+	/**
+	 * The {@link ConfigurationDescriptor} defining this property.
+	 */
 	ConfigurationDescriptor getDescriptor();
 
 	/**
@@ -149,8 +188,14 @@ public interface PropertyDescriptor {
 	 */
 	boolean isMandatory();
 
+	/**
+	 * Whether this property holds multiple values (list, array, map).
+	 */
 	boolean isMultiple();
 
+	/**
+	 * Whether the values of this multiple property are ordered.
+	 */
 	boolean isOrdered();
 
 	/**
@@ -262,6 +307,14 @@ public interface PropertyDescriptor {
 	@FrameworkInternal
 	NamedConstant getListenerIdentifier();
 
+	/**
+	 * Reports an error, if this property is mandatory and has no value in the given configuration.
+	 *
+	 * @param protocol
+	 *        The log to report the error to.
+	 * @param configBuilder
+	 *        The configuration to check.
+	 */
 	void checkMandatory(Log protocol, ConfigurationItem configBuilder);
 
 	/**

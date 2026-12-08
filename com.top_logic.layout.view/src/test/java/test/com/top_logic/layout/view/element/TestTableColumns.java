@@ -17,6 +17,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
@@ -109,7 +110,7 @@ public class TestTableColumns extends TestCase {
 
 	/** The columns of the given table over the row type, in display order. */
 	private List<ColumnSetup> resolve(TableElement table) {
-		List<ColumnDeclaration> declarations = table.columns(_rowType);
+		List<ColumnDeclaration> declarations = table.columns(table.types(new Object[0]), _rowType);
 		return ColumnDeclarations.resolve(declarations, new ColumnResolution(_rowType, null));
 	}
 
@@ -149,6 +150,18 @@ public class TestTableColumns extends TestCase {
 
 	private static void set(ConfigurationItem config, String property, Object value) {
 		config.update(config.descriptor().getProperty(property), value);
+	}
+
+	/**
+	 * Runs the test without access checks: it builds columns over a model of its own, for which no
+	 * security configuration exists, and tests their structure rather than the access rights.
+	 */
+	@Override
+	protected void runTest() throws Throwable {
+		ThreadContext.<Void, Throwable, RuntimeException> withoutSecurityChecks(() -> {
+			super.runTest();
+			return null;
+		});
 	}
 
 	/**

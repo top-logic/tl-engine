@@ -1,57 +1,73 @@
-import { React, useTLState, useTLFieldValue, rootClassName, VALUE_DEBOUNCE_MS, tooltipProps, useFieldLabelProps, fieldInputId } from 'tl-react-bridge';
+import { React, useTLState, useTLTypingField, rootClassName, useFieldLabelProps, fieldInputId, usePart } from 'tl-react-bridge';
 import type { TLCellProps, PasswordInputStateJson } from 'tl-react-bridge';
-import { fieldStateAttrs, showsValueOnly } from './form/fieldState';
-import { FieldValue } from './form/FieldValue';
+import { showsValueOnly, validationOf } from './form/fieldState';
+import { ClearButton, offersClearOnRequest } from './form/ClearButton';
 
-const { useCallback } = React;
+const { useCallback, useRef } = React;
+
+/** What a read-only password field shows in place of the password. */
+const MASK = '••••••••';
 
 /**
- * A masked password input field rendered via React.
+ * A masked password input field rendered via React, drawn by the part `TextInput` of type
+ * `password`.
  *
- * Mirrors {@link TLTextInput} but renders an {@code <input type="password">}: typing updates the
- * local value immediately while the server `valueChanged` is debounced and flushed on blur.
- * state.debounceMs names the span the value is held back, defaulting to VALUE_DEBOUNCE_MS.
+ * Typing updates the local value immediately while the server `valueChanged` is debounced and
+ * flushed on blur. state.debounceMs names the span the value is held back, defaulting to
+ * VALUE_DEBOUNCE_MS. With state.commitEdits each finished edit - leaving the field or pressing
+ * Enter after a change - sends a 'commit' command once; with state.submitOnEnter Enter sends a
+ * 'submit' command carrying the password. The typing behaviour is that of useTLTypingField.
  *
- * A read-only field shows a mask in place of the value (tl-field-value); a disabled field renders
- * the input as an inactive one (native `disabled`, see showsValueOnly).
+ * A password is emptied by deleting what is typed. state.clearable adds the ClearButton inside the
+ * box, shown only while the input holds something (see offersClearOnRequest); it sends the empty
+ * value at once instead of after the debounce and hands the focus back to the input.
+ *
+ * The state of the value is the validation of the box (see validationOf), a mandatory field a
+ * required box, and the message of an error the tooltip of the input. A read-only field shows a
+ * mask in place of the value (part `FieldValue`); a disabled field renders the input as an inactive
+ * one (see showsValueOnly). A hidden field renders nothing.
  */
 const TLPasswordInput: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<PasswordInputStateJson>>();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
-  const [value, setValue, flushValue] = useTLFieldValue({
-    debounceMs: state.debounceMs ?? VALUE_DEBOUNCE_MS,
-  });
+  const { text, setText, commit, onBlur, onKeyDown } = useTLTypingField();
+  const TextInput = usePart('TextInput');
+  const FieldValue = usePart('FieldValue');
+  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
-  const handleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      setValue(e.target.value);
-    },
-    [setValue]
-  );
+  const handleClear = useCallback(async () => {
+    setText('');
+    // The gesture is the whole edit, so it is reported at once rather than after the debounce.
+    await commit();
+    inputRef.current?.focus();
+  }, [setText, commit]);
 
-  const handleBlur = useCallback(() => { void flushValue(); }, [flushValue]);
-
-  if (showsValueOnly(state)) {
-    return <FieldValue id={controlId} className={rootClassName(state)} text="••••••••" />;
+  if (state.hidden === true) {
+    return null;
   }
-
-  const hasError = state.hasError === true;
-  const errorMessage = state.errorMessage;
+  if (showsValueOnly(state)) {
+    return <FieldValue id={controlId} className={rootClassName(state) || undefined} text={MASK} />;
+  }
 
   return (
     <span id={controlId}>
-      <input
-        type="password"
-        value={(value as string) ?? ''}
-        onChange={handleChange}
-        onBlur={handleBlur}
-        disabled={state.disabled === true}
-        className={rootClassName(state, 'tl-field tl-type-body')}
-        {...fieldStateAttrs(state)}
-        {...tooltipProps(hasError ? errorMessage : undefined)}
+      <TextInput
         id={inputId}
+        ref={inputRef}
         {...labelProps}
+        type="password"
+        value={text}
+        placeholder={state.placeholder}
+        disabled={state.disabled === true}
+        required={state.mandatory === true}
+        validation={validationOf(state)}
+        tooltip={state.hasError === true ? state.errorMessage : undefined}
+        className={rootClassName(state) || undefined}
+        action={offersClearOnRequest(state, text !== '') ? <ClearButton onClick={handleClear} /> : undefined}
+        onChange={setText}
+        onBlur={onBlur}
+        onKeyDown={onKeyDown}
       />
     </span>
   );

@@ -6,6 +6,12 @@
 			<display-group value="demo"/>
 		</annotations>
 
+		<enum name="ItemStatus">
+			<classifier name="open"/>
+			<classifier name="approved"/>
+			<classifier name="blocked"/>
+		</enum>
+
 		<class name="ConstraintTestType">
 			<generalizations>
 				<generalization type="tl.model:TLObject"/>
@@ -127,7 +133,7 @@
 	if ($value != null and $value.length() > 0,
 		if ($value.subString(0, 1) == $value.subString(0, 1).toUpperCase(),
 			null,
-			#("Must start with an uppercase letter."@en, "Muss mit einem Grossbuchstaben beginnen."@de)),
+			#("Must start with an uppercase letter."@en, "Muss mit einem Großbuchstaben beginnen."@de)),
 		null)
 }]]></check>
 							</constraint-by-expression>
@@ -152,15 +158,35 @@
 					</annotations>
 				</property>
 
+				<!-- String brought into canonical form when entered: trimmed, inner whitespace runs collapsed to one space, lower case -->
+				<property name="normalizedText"
+					type="tl.core:String"
+				>
+					<annotations>
+						<value-normalizer>
+							<collapse-whitespace/>
+							<lower-case/>
+						</value-normalizer>
+					</annotations>
+				</property>
+
 				<!-- Optional plain string (no constraints, for comparison) -->
 				<property name="freeText"
 					type="tl.core:String"
 				/>
 
-				<!-- Scope for the unique code below -->
+				<!-- Scope for the unique code below. A code belongs to its category: changing the category clears the code entered for the previous one. -->
 				<property name="category"
 					type="tl.core:String"
-				/>
+				>
+					<annotations>
+						<value-listeners>
+							<script>
+								<operation><![CDATA[object -> newValue -> oldValue -> $object.set(`test.constraints:ConstraintTestType#codeInCategory`, null)]]></operation>
+							</script>
+						</value-listeners>
+					</annotations>
+				</property>
 
 				<!-- Unique among all objects with the same category -->
 				<property name="codeInCategory"
@@ -202,10 +228,19 @@
 				<table name="GenericObject"/>
 			</annotations>
 			<attributes>
+				<!-- The price belongs to the named article: renaming the item clears its unit price. -->
 				<property name="name"
 					mandatory="true"
 					type="tl.core:String"
-				/>
+				>
+					<annotations>
+						<value-listeners>
+							<script>
+								<operation><![CDATA[item -> newValue -> oldValue -> $item.set(`test.constraints:ConstraintTestItem#unitPrice`, null)]]></operation>
+							</script>
+						</value-listeners>
+					</annotations>
+				</property>
 				<property name="quantity"
 					type="tl.core:Integer"
 				>
@@ -226,6 +261,24 @@
 						/>
 					</annotations>
 				</property>
+
+				<!-- Selection with an expression constraint: the status "blocked" is rejected -->
+				<reference name="status"
+					kind="forwards"
+					type="ItemStatus"
+				>
+					<annotations>
+						<constraints>
+							<constraint-by-expression>
+								<check><![CDATA[value -> obj -> {
+	if ($value == `test.constraints:ItemStatus#blocked`,
+		#("A blocked item cannot be saved."@en, "Ein gesperrter Eintrag kann nicht gespeichert werden."@de),
+		null)
+}]]></check>
+							</constraint-by-expression>
+						</constraints>
+					</annotations>
+				</reference>
 			</attributes>
 		</class>
 	</module>

@@ -15,6 +15,7 @@
 				<class name="S">
 					<annotations>
 						<table name="StructuredElement" />
+						<implementation-binding class-name="test.com.top_logic.model.search.expr.ScopeElement" />
 					</annotations>
 					<attributes>
 						<property name="name" type="tl.core:String"/>
@@ -191,6 +192,52 @@
 					</attributes>
 				</class>
 				
+				<class name="WithTransactionDefaults">
+					<attributes>
+						<property name="name" type="tl.core:String"/>
+						<property name="number" type="tl.core:Long">
+							<annotations>
+								<default-value>
+									<provider class="com.top_logic.element.structured.util.SequenceDefaultProvider"
+										sequence-name="TestSearchExpression_WithTransactionDefaults_number"
+									/>
+								</default-value>
+							</annotations>
+						</property>
+						<property name="computed" type="tl.core:String">
+							<annotations>
+								<default-value>
+									<default-by-expression
+										value="context -> 'computed'"
+										in-transaction="true"
+									/>
+								</default-value>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				
+				<class name="WithGallery">
+					<attributes>
+						<property name="name" type="tl.core:String"/>
+						<reference name="gallery"
+							bag="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="tl.imagegallery:GalleryImage"
+						/>
+						<reference name="ownedGallery"
+							bag="true"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="tl.imagegallery:GalleryImage"
+						/>
+					</attributes>
+				</class>
+				
 				<class name="WithDatabaseColumns">
 					<annotations>
 						<table name="WithDatabaseColumns" />
@@ -236,6 +283,37 @@
 							<annotations>
 								<storage-algorithm>
 									<query expr="self -> { f = $self.get(`TestSearchExpression:E#factor`); x -> $x * $f; }"/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+
+				<!-- Test type for tracing a chain of derived attributes, see TestScriptTracerDerivedAttributes. -->
+				<class name="F">
+					<attributes>
+						<property name="name" type="tl.core:String" />
+						<property name="base" type="tl.core:Double" />
+						<reference name="other" type="F" />
+
+						<property name="doubled" type="tl.core:Double">
+							<annotations>
+								<storage-algorithm>
+									<query expr="self -> $self.get(`TestSearchExpression:F#base`) * 2"/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="incremented" type="tl.core:Double">
+							<annotations>
+								<storage-algorithm>
+									<query expr="self -> $self.get(`TestSearchExpression:F#doubled`) + 1"/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="otherDoubled" type="tl.core:Double">
+							<annotations>
+								<storage-algorithm>
+									<query expr="self -> $self.get(`TestSearchExpression:F#other`).get(`TestSearchExpression:F#doubled`)"/>
 								</storage-algorithm>
 							</annotations>
 						</property>

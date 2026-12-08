@@ -24,16 +24,28 @@
 	same way. The buttons write the search term of the last section, which is where a value bounded
 	to no object goes.
 	
-	The fourth section is a search field: the magnifier ahead of what is typed, the button that
-	empties it, and the delay the typed value is held back for before it reaches the channel the
-	text below reads.
+	The fourth section separates: a plain line, a line with a text at its start, in its middle
+	and at its end, inset lines between the entries of a list, and a vertical line between two
+	cards of a row, stretching to their height.
 	
-	The fifth section shows the display variants of an input: a selection as a cloud of toggle
-	chips or as a bar of segments, a number as a handle dragged along a track, a truth value as a
-	switch. Each is a control provider named where the value is displayed - by the input-control of
-	a field, which overrides what the attribute says, and by the input-control of a value-input,
-	which overrides what the type of the value leads to. The four values bound to a channel are
-	echoed beside their input, so what reaches the channel is read as it is written.
+	The fifth section is a search field: the magnifier ahead of what is typed, the button that
+	empties it, and the delay the typed value is held back for before it reaches the channel the
+	text below reads. Below it, the button that empties an input on every kind of input: a text
+	area, a number and a password ask for it with clearable, a date offers it on its own as long as
+	it is not mandatory.
+	
+	The sixth section shows the display variants of an input: a selection as a cloud of toggle
+	chips, as a bar of segments, as a group of radio buttons stacked or side by side, as a group of
+	checkboxes where more than one value is chosen, or as a dropdown without a filter input that
+	jumps to an option by its first letters; a number as a handle dragged along a track, a truth
+	value as a switch. Each is a control provider named where the value is displayed - by the
+	input-control of a field, which overrides what the attribute says, and by the input-control of
+	a value-input, which overrides what the type of the value leads to. The values bound to a
+	channel are echoed beside their input, so what reaches the channel is read as it is written.
+	
+	The horizontal radio buttons and the checkboxes are remembered per user: their channels are
+	personalized, so the priority and the priorities chosen there are shown again after the next
+	login. The horizontal radio buttons start with medium until a priority is chosen there.
 -->
 <view>
 	<channels>
@@ -41,21 +53,74 @@
 		<channel name="status"/>
 		<channel name="choice"/>
 		<channel name="chosen"/>
+		<channel name="arranged"/>
+		<channel name="radioVertical"/>
+		<channel name="radioHorizontal"
+			init="`demo.react:Priority#medium`"
+			personalize="true"
+		/>
+		<channel name="checked"
+			personalize="true"
+		/>
+		<channel name="picked"/>
+		<channel name="day"/>
+		<channel name="daySorted"/>
 		<channel name="level"/>
+		<!-- The kind of a datapoint, whose range and unit the second slider takes. -->
+		<channel name="kind"
+			init="'percent'"
+		/>
+		<channel name="range"/>
+		<derived-channel name="rangeMin"
+			expr="if($kind == null, null, 0)"
+			inputs="kind"
+		/>
+		<derived-channel name="rangeMax"
+			expr="{'percent': 100, 'scale': 255, 'angle': 360}[$kind]"
+			inputs="kind"
+		/>
+		<derived-channel name="rangeUnit"
+			expr="{'percent': '%', 'angle': '°'}[$kind]"
+			inputs="kind"
+		/>
 		<channel name="switched"/>
+		<channel name="requiredRadio"/>
+		<channel name="optionalRadio"/>
+		<channel name="requiredPick"/>
+		<channel name="optionalPick"/>
+		<channel name="requiredText"/>
+		<channel name="submittedText"/>
+		<channel name="annotatedChoice"/>
+		<channel name="files"/>
+		<channel name="documents"/>
+		<channel name="clearNote"
+			init="'First line\nSecond line\nThird line'"
+		/>
+		<channel name="clearAmount"
+			init="42.5"
+		/>
+		<channel name="clearSecret"
+			init="'secret'"
+		/>
+		<channel name="optionalDay"
+			init="date(2026, 6, 1)"
+		/>
+		<channel name="requiredDay"
+			init="date(2026, 6, 1)"
+		/>
 		<!-- The object the form of the last section edits, held by the view and stored nowhere. -->
 		<derived-channel name="obj"
 			expr="new(`demo.react:Demo`, transient: true)"
 		/>
 	</channels>
 
-	<panel>
+	<panel with-inset="true">
 		<title>
 			<en>Styling</en>
 			<de>Gestaltung</de>
 		</title>
 
-		<text variant="title">
+		<text variant="heading-sm">
 			<label>
 				<en>Typography</en>
 				<de>Typografie</de>
@@ -63,8 +128,8 @@
 		</text>
 		<text>
 			<label>
-				<en>A text says what it is for, not which font it is drawn in: the variant names the role, and the family, size, line height and weight of that role come from the tokens of the active theme.</en>
-				<de>Ein Text sagt, wofür er da ist, nicht in welcher Schrift er gesetzt wird: Die Variante benennt die Rolle, und Familie, Größe, Zeilenhöhe und Schnitt dieser Rolle kommen aus den Token des aktiven Themes.</de>
+				<en>A text says what it is for, not which font it is drawn in: the variant names the role, and the family, size, weight, line height and letter spacing of that role come from the tokens of the active theme. The roles are the type scale of the design system.</en>
+				<de>Ein Text sagt, wofür er da ist, nicht in welcher Schrift er gesetzt wird: Die Variante benennt die Rolle, und Familie, Größe, Schnitt, Zeilenhöhe und Laufweite dieser Rolle kommen aus den Token des aktiven Themes. Die Rollen sind die Typo-Skala des Design-Systems.</de>
 			</label>
 		</text>
 		<stack gap="compact">
@@ -74,16 +139,22 @@
 					<de>display</de>
 				</label>
 			</text>
-			<text variant="headline">
+			<text variant="heading-lg">
 				<label>
-					<en>headline</en>
-					<de>headline</de>
+					<en>heading-lg</en>
+					<de>heading-lg</de>
 				</label>
 			</text>
-			<text variant="title">
+			<text variant="heading-md">
 				<label>
-					<en>title</en>
-					<de>title</de>
+					<en>heading-md</en>
+					<de>heading-md</de>
+				</label>
+			</text>
+			<text variant="heading-sm">
+				<label>
+					<en>heading-sm</en>
+					<de>heading-sm</de>
 				</label>
 			</text>
 			<text variant="body">
@@ -92,16 +163,34 @@
 					<de>body</de>
 				</label>
 			</text>
+			<text variant="body-strong">
+				<label>
+					<en>body-strong</en>
+					<de>body-strong</de>
+				</label>
+			</text>
 			<text variant="label">
 				<label>
 					<en>label</en>
 					<de>label</de>
 				</label>
 			</text>
-			<text variant="caption">
+			<text variant="label-strong">
 				<label>
-					<en>caption</en>
-					<de>caption</de>
+					<en>label-strong</en>
+					<de>label-strong</de>
+				</label>
+			</text>
+			<text variant="overline">
+				<label>
+					<en>overline</en>
+					<de>overline</de>
+				</label>
+			</text>
+			<text variant="code">
+				<label>
+					<en>code</en>
+					<de>code</de>
 				</label>
 			</text>
 		</stack>
@@ -135,10 +224,10 @@
 					<de>helper</de>
 				</label>
 			</text>
-			<text tone="accent">
+			<text variant="body-strong">
 				<label>
-					<en>accent</en>
-					<de>accent</de>
+					<en>strong</en>
+					<de>strong</de>
 				</label>
 			</text>
 			<text tone="success">
@@ -215,7 +304,7 @@
 				tone="error"
 			/>
 		</stack>
-		<fields with-inset="true">
+		<fields>
 			<value-input
 				type="demo.tickets:TicketStatus"
 				value="status"
@@ -227,7 +316,7 @@
 			</value-input>
 		</fields>
 
-		<text variant="title">
+		<text variant="heading-sm">
 			<label>
 				<en>A stylesheet of the application: css-class</en>
 				<de>Ein Stylesheet der Anwendung: css-class</de>
@@ -247,7 +336,7 @@
 				<stack gap="compact">
 					<text
 						tone="on-color"
-						variant="headline"
+						variant="heading-lg"
 					>
 						<label>
 							<en>Everything from a token</en>
@@ -264,7 +353,7 @@
 			</card>
 		</stack>
 
-		<text variant="title">
+		<text variant="heading-sm">
 			<label>
 				<en>Arrangement: stack and grid</en>
 				<de>Anordnung: Stack und Grid</de>
@@ -341,8 +430,11 @@
 						<en>Search for "token"</en>
 						<de>Nach "Token" suchen</de>
 					</label>
-					<execute-script function="x -> 'token'"/>
-					<write-channel name="q"/>
+					<execute-script function="'token'">
+						<with-result>
+							<write-channel name="q"/>
+						</with-result>
+					</execute-script>
 				</action>
 			</button>
 			<button>
@@ -353,8 +445,11 @@
 						<en>Empty the search field</en>
 						<de>Suchfeld leeren</de>
 					</label>
-					<execute-script function="x -> ''"/>
-					<write-channel name="q"/>
+					<execute-script function="''">
+						<with-result>
+							<write-channel name="q"/>
+						</with-result>
+					</execute-script>
 				</action>
 			</button>
 		</stack>
@@ -370,7 +465,7 @@
 			gap="default"
 			max-width="40rem"
 		>
-			<text variant="headline">
+			<text variant="heading-lg">
 				<label>
 					<en>A readable column</en>
 					<de>Eine lesbare Spalte</de>
@@ -446,7 +541,106 @@
 			</card>
 		</grid>
 
-		<text variant="title">
+		<text variant="heading-sm">
+			<label>
+				<en>Dividers</en>
+				<de>Trennlinien</de>
+			</label>
+		</text>
+		<text>
+			<label>
+				<en>A line separates the content before it from the content after it. Its colour and its width come from the tokens of the theme.</en>
+				<de>Eine Linie trennt den Inhalt davor vom Inhalt danach. Farbe und Stärke kommen aus den Token des Themes.</de>
+			</label>
+		</text>
+		<divider/>
+		<text>
+			<label>
+				<en>A line may carry a short text, at its start, in its middle or at its end.</en>
+				<de>Eine Linie kann einen kurzen Text tragen, am Anfang, in der Mitte oder am Ende.</de>
+			</label>
+		</text>
+		<divider label-position="start">
+			<label>
+				<en>Start</en>
+				<de>Anfang</de>
+			</label>
+		</divider>
+		<divider>
+			<label>
+				<en>Center</en>
+				<de>Mitte</de>
+			</label>
+		</divider>
+		<divider label-position="end">
+			<label>
+				<en>End</en>
+				<de>Ende</de>
+			</label>
+		</divider>
+		<text>
+			<label>
+				<en>An inset line begins at the indent of an entry of a list, so it separates the entries without cutting through their leading edge.</en>
+				<de>Eine eingerückte Linie beginnt beim Einzug eines Listeneintrags; sie trennt die Einträge, ohne deren vorderen Rand zu durchschneiden.</de>
+			</label>
+		</text>
+		<stack gap="compact">
+			<text>
+				<label>
+					<en>First entry</en>
+					<de>Erster Eintrag</de>
+				</label>
+			</text>
+			<divider inset="start"/>
+			<text>
+				<label>
+					<en>Second entry</en>
+					<de>Zweiter Eintrag</de>
+				</label>
+			</text>
+			<divider inset="start"/>
+			<text>
+				<label>
+					<en>Third entry</en>
+					<de>Dritter Eintrag</de>
+				</label>
+			</text>
+		</stack>
+		<text>
+			<label>
+				<en>A vertical line stands in a row and stretches to the height of its neighbours.</en>
+				<de>Eine senkrechte Linie steht in einer Zeile und streckt sich auf die Höhe ihrer Nachbarn.</de>
+			</label>
+		</text>
+		<stack direction="row">
+			<card>
+				<title>
+					<en>Before</en>
+					<de>Davor</de>
+				</title>
+				<text tone="secondary">
+					<label>
+						<en>The content before the line.</en>
+						<de>Der Inhalt vor der Linie.</de>
+					</label>
+				</text>
+			</card>
+			<divider orientation="vertical"/>
+			<card>
+				<title>
+					<en>After</en>
+					<de>Danach</de>
+				</title>
+				<text tone="secondary">
+					<label>
+						<en>The content after the line.</en>
+						<de>Der Inhalt nach der Linie.</de>
+					</label>
+				</text>
+			</card>
+		</stack>
+
+		<text variant="heading-sm">
 			<label>
 				<en>A search field</en>
 				<de>Ein Suchfeld</de>
@@ -458,7 +652,7 @@
 				<de>Eine Eingabe, die einschränkt, was eine Ansicht zeigt, braucht kein eigenes Element: Das Symbol wird vor dem Getippten gezeichnet, die Schaltfläche zum Leeren erscheint, solange etwas darin steht, und die Verzögerung sagt, wie lange der getippte Wert zurückgehalten wird, bevor er den Kanal erreicht. Der Text darunter liest diesen Kanal und folgt der Eingabe damit um die angegebene Verzögerung versetzt.</de>
 			</label>
 		</text>
-		<fields with-inset="true">
+		<fields>
 			<value-input
 				clearable="true"
 				debounce="300ms"
@@ -494,7 +688,79 @@
 			/>
 		</stack>
 
-		<text variant="title">
+		<text variant="heading-sm">
+			<label>
+				<en>Emptying an input</en>
+				<de>Eine Eingabe leeren</de>
+			</label>
+		</text>
+		<text>
+			<label>
+				<en>An input that is emptied by deleting what is typed - a text, also in several lines, a number, a password - offers the button that empties it where it asks for it. A date cannot be deleted at once, its day, month and year are separate segments: it offers the button on its own as long as it is not mandatory.</en>
+				<de>Eine Eingabe, die man durch Löschen des Getippten leert - ein Text, auch mehrzeilig, eine Zahl, ein Passwort -, bietet die Schaltfläche zum Leeren an, wo sie danach verlangt. Ein Datum lässt sich nicht in einem Zug löschen, Tag, Monat und Jahr sind eigene Segmente: Es bietet die Schaltfläche von sich aus an, solange es nicht Pflicht ist.</de>
+			</label>
+		</text>
+		<fields>
+			<value-input
+				clearable="true"
+				type="tl.core:String"
+				value="clearNote"
+			>
+				<label>
+					<en>Note (several lines, clearable)</en>
+					<de>Notiz (mehrzeilig, leerbar)</de>
+				</label>
+				<annotations>
+					<multi-line rows="4"/>
+				</annotations>
+			</value-input>
+			<value-input
+				clearable="true"
+				type="tl.core:Double"
+				value="clearAmount"
+			>
+				<label>
+					<en>Amount (clearable)</en>
+					<de>Betrag (leerbar)</de>
+				</label>
+			</value-input>
+			<value-input
+				clearable="true"
+				type="tl.core:String"
+				value="clearSecret"
+			>
+				<label>
+					<en>Password (clearable)</en>
+					<de>Passwort (leerbar)</de>
+				</label>
+				<annotations>
+					<input-control>
+						<impl class="com.top_logic.layout.view.form.PasswordInputControlProvider"/>
+					</input-control>
+				</annotations>
+			</value-input>
+			<value-input
+				type="tl.core:Date"
+				value="optionalDay"
+			>
+				<label>
+					<en>Day (optional)</en>
+					<de>Tag (optional)</de>
+				</label>
+			</value-input>
+			<value-input
+				mandatory="true"
+				type="tl.core:Date"
+				value="requiredDay"
+			>
+				<label>
+					<en>Day (mandatory)</en>
+					<de>Tag (Pflicht)</de>
+				</label>
+			</value-input>
+		</fields>
+
+		<text variant="heading-sm">
 			<label>
 				<en>Display variants of an input</en>
 				<de>Darstellungsvarianten einer Eingabe</de>
@@ -502,15 +768,14 @@
 		</text>
 		<text>
 			<label>
-				<en>A selection is offered as a cloud of toggles or as a bar of segments instead of a list that opens on demand, a number is dragged along a track instead of typed, and a truth value is flipped on a switch instead of ticked in a box. Each variant is the control the value is entered in, named by the input-control of the field - which overrides what the attribute of the model says.</en>
-				<de>Eine Auswahl wird als Wolke von Umschaltern oder als Leiste von Segmenten angeboten statt als Liste, die sich bei Bedarf öffnet, eine Zahl wird entlang einer Leiste gezogen statt eingegeben, und ein Wahrheitswert wird auf einem Schalter umgelegt statt in einem Kästchen angekreuzt. Jede Variante ist das Steuerelement, in dem der Wert eingegeben wird, benannt durch das input-control des Feldes - das überschreibt, was das Attribut des Modells sagt.</de>
+				<en>A selection is offered as a cloud of toggles, as a bar of segments or as a group of radio buttons instead of a list that opens on demand, a number is dragged along a track instead of typed, and a truth value is flipped on a switch instead of ticked in a box. Each variant is the control the value is entered in, named by the input-control of the field - which overrides what the attribute of the model says.</en>
+				<de>Eine Auswahl wird als Wolke von Umschaltern, als Leiste von Segmenten oder als Gruppe von Radiobuttons angeboten statt als Liste, die sich bei Bedarf öffnet, eine Zahl wird entlang einer Leiste gezogen statt eingegeben, und ein Wahrheitswert wird auf einem Schalter umgelegt statt in einem Kästchen angekreuzt. Jede Variante ist das Steuerelement, in dem der Wert eingegeben wird, benannt durch das input-control des Feldes - das überschreibt, was das Attribut des Modells sagt.</de>
 			</label>
 		</text>
 		<form
 			initial-edit-mode="true"
 			input="obj"
 			mode-switch="false"
-			with-inset="true"
 		>
 			<field attribute="locked"/>
 			<field attribute="tags">
@@ -548,11 +813,11 @@
 
 		<text>
 			<label>
-				<en>A value that belongs to the view and to no object names its control the same way: the input-control of a value-input overrides the control the type of the value leads to. The text beside each input reads the channel it writes.</en>
-				<de>Ein Wert, der zur Ansicht und zu keinem Objekt gehört, benennt sein Steuerelement auf dieselbe Weise: Das input-control eines value-input überschreibt das Steuerelement, auf das der Typ des Werts hinweist. Der Text neben jeder Eingabe liest den Kanal, den sie schreibt.</de>
+				<en>A value that belongs to the view and to no object names its control the same way: the input-control of a value-input overrides the control the type of the value leads to. A radio group lists every option at once, stacked or side by side as its orientation says; an optional single value gets a first radio button for no value, and a multi-valued selection shows checkboxes instead. A dropdown without a filter input jumps to the option whose label starts with the letters typed while it has the focus. An ordered multi-valued selection lets the user arrange the chosen values by dragging their chips or with Alt+arrow, and its channel holds them as a list in that order. The options of an expression are offered in the order it computes them, and the order by-label of the input-control sorts them by their labels instead. The range and the unit of the second slider follow the chosen kind through channels; without a kind, the slider is disabled. The text beside each input reads the channel it writes.</en>
+				<de>Ein Wert, der zur Ansicht und zu keinem Objekt gehört, benennt sein Steuerelement auf dieselbe Weise: Das input-control eines value-input überschreibt das Steuerelement, auf das der Typ des Werts hinweist. Eine Radio-Gruppe zeigt alle Optionen auf einmal, untereinander oder nebeneinander, wie ihre Ausrichtung sagt; ein optionaler Einzelwert bekommt einen ersten Radiobutton für keinen Wert, und eine mehrwertige Auswahl zeigt stattdessen Checkboxen. Ein Dropdown ohne Filtereingabe springt zu der Option, deren Beschriftung mit den Buchstaben beginnt, die getippt werden, während es den Fokus hat. Eine geordnete mehrwertige Auswahl lässt die gewählten Werte durch Ziehen ihrer Chips oder mit Alt+Pfeil umsortieren, und ihr Kanal enthält sie als Liste in dieser Reihenfolge. Die Optionen eines Ausdrucks erscheinen in der Reihenfolge, in der er sie berechnet; die Reihenfolge by-label des input-control sortiert sie stattdessen nach ihren Beschriftungen. Bereich und Einheit des zweiten Reglers folgen über Kanäle der gewählten Art; ohne Art ist der Regler deaktiviert. Der Text neben jeder Eingabe liest den Kanal, den sie schreibt.</de>
 			</label>
 		</text>
-		<fields with-inset="true">
+		<fields>
 			<value-input
 				type="demo.react:Priority"
 				value="choice"
@@ -579,6 +844,94 @@
 				/>
 			</value-input>
 			<value-input
+				multiple="true"
+				ordered="true"
+				type="demo.react:Priority"
+				value="arranged"
+			>
+				<label>
+					<en>Priorities (ordered)</en>
+					<de>Prioritäten (geordnet)</de>
+				</label>
+			</value-input>
+			<value-input
+				type="demo.react:Priority"
+				value="radioVertical"
+			>
+				<label>
+					<en>Priority (radio buttons, vertical)</en>
+					<de>Priorität (Radiobuttons, untereinander)</de>
+				</label>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="radio"
+					orientation="vertical"
+				/>
+			</value-input>
+			<value-input
+				type="demo.react:Priority"
+				value="radioHorizontal"
+			>
+				<label>
+					<en>Priority (radio buttons, horizontal)</en>
+					<de>Priorität (Radiobuttons, nebeneinander)</de>
+				</label>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="radio"
+					orientation="horizontal"
+				/>
+			</value-input>
+			<value-input
+				multiple="true"
+				type="demo.react:Priority"
+				value="checked"
+			>
+				<label>
+					<en>Priorities (checkboxes)</en>
+					<de>Prioritäten (Checkboxen)</de>
+				</label>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="radio"
+				/>
+			</value-input>
+			<value-input
+				type="demo.react:Priority"
+				value="picked"
+			>
+				<label>
+					<en>Priority (dropdown without filter)</en>
+					<de>Priorität (Dropdown ohne Filter)</de>
+				</label>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="dropdown"
+					filter="false"
+				/>
+			</value-input>
+			<value-input
+				options="['No day', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']"
+				value="day"
+			>
+				<label>
+					<en>Day of the week (as given)</en>
+					<de>Wochentag (wie gegeben)</de>
+				</label>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="chips"
+				/>
+			</value-input>
+			<value-input
+				options="['No day', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']"
+				value="daySorted"
+			>
+				<label>
+					<en>Day of the week (by label)</en>
+					<de>Wochentag (nach Bezeichnung)</de>
+				</label>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="chips"
+					order="by-label"
+				/>
+			</value-input>
+			<value-input
 				type="tl.core:Integer"
 				value="level"
 			>
@@ -591,6 +944,35 @@
 					max="10.0"
 					min="0.0"
 					step="1.0"
+				/>
+			</value-input>
+			<value-input
+				options="['percent', 'scale', 'angle']"
+				type="tl.core:String"
+				value="kind"
+			>
+				<label>
+					<en>Kind (segments)</en>
+					<de>Art (Segmente)</de>
+				</label>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="segmented"
+				/>
+			</value-input>
+			<value-input
+				type="tl.core:Integer"
+				value="range"
+			>
+				<label>
+					<en>Range by kind (slider)</en>
+					<de>Bereich nach Art (Regler)</de>
+				</label>
+				<input-control class="com.top_logic.layout.view.form.NumberInputControlProvider"
+					display="slider"
+					inputs="rangeMin, rangeMax, rangeUnit"
+					max="$rangeMax"
+					min="$rangeMin"
+					unit="$rangeUnit"
 				/>
 			</value-input>
 			<value-input
@@ -626,11 +1008,213 @@
 				tone="helper"
 			/>
 			<text
+				input="arranged"
+				tone="helper"
+			/>
+			<text
+				input="radioVertical"
+				tone="helper"
+			/>
+			<text
+				input="radioHorizontal"
+				tone="helper"
+			/>
+			<text
+				input="checked"
+				tone="helper"
+			/>
+			<text
+				input="picked"
+				tone="helper"
+			/>
+			<text
+				input="day"
+				tone="helper"
+			/>
+			<text
+				input="daySorted"
+				tone="helper"
+			/>
+			<text
 				input="level"
 				tone="helper"
 			/>
 			<text
+				input="kind"
+				tone="helper"
+			/>
+			<text
+				input="range"
+				tone="helper"
+			/>
+			<text
 				input="switched"
+				tone="helper"
+			/>
+		</stack>
+
+		<text variant="heading-sm">
+			<label>
+				<en>A value declared like an attribute</en>
+				<de>Ein Wert, deklariert wie ein Attribut</de>
+			</label>
+		</text>
+		<text>
+			<label>
+				<en>A value-input states its value in the words of an attribute of the model: a type, whether it is mandatory, whether it holds multiple values, and the annotations shaping its display. A mandatory selection offers no empty choice - the mandatory radio group has no button for no value and the mandatory dropdown no clear button, unlike the optional ones beside them. A mandatory text that is emptied shows the missing value and does not run its command: press Enter to hand the text to the channel below it, then empty the field and press Enter again. The input after it names its control by an input-control annotation, as an attribute of the model does. Several files are entered as chips by default; the binary-display annotation of the last input shows them as a list of file fields instead, and its accepted-types annotation offers only PDF documents and images in the file picker. Both take several files at once, from the file picker or dropped onto them.</en>
+				<de>Ein value-input beschreibt seinen Wert mit den Worten eines Attributs des Modells: einem Typ, ob er Pflicht ist, ob er mehrere Werte hält, und den Annotationen, die seine Darstellung bestimmen. Eine Pflichtauswahl bietet keine leere Wahl an - die Pflicht-Radio-Gruppe hat keinen Button für keinen Wert und das Pflicht-Dropdown keine Schaltfläche zum Leeren, anders als die optionalen daneben. Ein Pflichttext, der geleert wird, zeigt den fehlenden Wert an und führt sein Kommando nicht aus: Enter übergibt den Text an den Kanal darunter; danach das Feld leeren und erneut Enter drücken. Die Eingabe danach benennt ihr Steuerelement durch eine input-control-Annotation, wie es ein Attribut des Modells tut. Mehrere Dateien werden standardmäßig als Chips eingegeben; die binary-display-Annotation der letzten Eingabe zeigt sie stattdessen als Liste von Dateifeldern, und ihre accepted-types-Annotation bietet in der Dateiauswahl nur PDF-Dokumente und Bilder an. Beide nehmen mehrere Dateien auf einmal an, aus der Dateiauswahl oder darauf abgelegt.</de>
+			</label>
+		</text>
+		<fields>
+			<value-input
+				mandatory="true"
+				type="demo.react:Priority"
+				value="requiredRadio"
+			>
+				<label>
+					<en>Priority (radio buttons, mandatory)</en>
+					<de>Priorität (Radiobuttons, Pflicht)</de>
+				</label>
+				<annotations>
+					<classification-display value="radio"/>
+				</annotations>
+			</value-input>
+			<value-input
+				type="demo.react:Priority"
+				value="optionalRadio"
+			>
+				<label>
+					<en>Priority (radio buttons, optional)</en>
+					<de>Priorität (Radiobuttons, optional)</de>
+				</label>
+				<annotations>
+					<classification-display value="radio"/>
+				</annotations>
+			</value-input>
+			<value-input
+				mandatory="true"
+				type="demo.react:Priority"
+				value="requiredPick"
+			>
+				<label>
+					<en>Priority (dropdown, mandatory)</en>
+					<de>Priorität (Dropdown, Pflicht)</de>
+				</label>
+			</value-input>
+			<value-input
+				type="demo.react:Priority"
+				value="optionalPick"
+			>
+				<label>
+					<en>Priority (dropdown, optional)</en>
+					<de>Priorität (Dropdown, optional)</de>
+				</label>
+			</value-input>
+			<value-input
+				mandatory="true"
+				type="tl.core:String"
+				value="requiredText"
+			>
+				<label>
+					<en>Name (mandatory, submitted on Enter)</en>
+					<de>Name (Pflicht, mit Enter übergeben)</de>
+				</label>
+				<on-submit>
+					<write-channel name="submittedText"/>
+				</on-submit>
+			</value-input>
+			<value-input
+				type="demo.react:Priority"
+				value="annotatedChoice"
+			>
+				<label>
+					<en>Priority (segments by annotation)</en>
+					<de>Priorität (Segmente per Annotation)</de>
+				</label>
+				<annotations>
+					<input-control>
+						<impl class="com.top_logic.layout.view.form.SelectControlProvider"
+							display="segmented"
+						/>
+					</input-control>
+				</annotations>
+			</value-input>
+			<value-input
+				multiple="true"
+				type="tl.core:Binary"
+				value="files"
+			>
+				<label>
+					<en>Files (chips)</en>
+					<de>Dateien (Chips)</de>
+				</label>
+			</value-input>
+			<value-input
+				multiple="true"
+				type="tl.core:Binary"
+				value="documents"
+			>
+				<label>
+					<en>Documents and images (list)</en>
+					<de>Dokumente und Bilder (Liste)</de>
+				</label>
+				<annotations>
+					<binary-display presentation="list"/>
+					<accepted-types value="*.pdf, image/*"/>
+				</annotations>
+			</value-input>
+		</fields>
+		<stack
+			direction="row"
+			gap="default"
+			wrap="true"
+		>
+			<text variant="label">
+				<label>
+					<en>On the channels:</en>
+					<de>Auf den Kanälen:</de>
+				</label>
+			</text>
+			<text
+				input="requiredRadio"
+				tone="helper"
+			/>
+			<text
+				input="optionalRadio"
+				tone="helper"
+			/>
+			<text
+				input="requiredPick"
+				tone="helper"
+			/>
+			<text
+				input="optionalPick"
+				tone="helper"
+			/>
+			<text
+				input="requiredText"
+				tone="helper"
+			/>
+			<text variant="label">
+				<label>
+					<en>Submitted:</en>
+					<de>Übergeben:</de>
+				</label>
+			</text>
+			<text
+				input="submittedText"
+				tone="helper"
+			/>
+			<text
+				input="annotatedChoice"
+				tone="helper"
+			/>
+			<text
+				input="files"
+				tone="helper"
+			/>
+			<text
+				input="documents"
 				tone="helper"
 			/>
 		</stack>

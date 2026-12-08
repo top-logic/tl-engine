@@ -42,7 +42,7 @@ public class CheckUnusedAccountsTask<C extends CheckUnusedAccountsTask.Config<?>
 		 * Configuration of the actual checker.
 		 */
 		@Mandatory
-		PolymorphicConfiguration<UnusedAccountCheck> getChecker();
+		PolymorphicConfiguration<? extends UnusedAccountCheck> getChecker();
 
 	}
 
@@ -69,7 +69,7 @@ public class CheckUnusedAccountsTask<C extends CheckUnusedAccountsTask.Config<?>
 	}
 
 	private void checkUnusedAccounts() {
-		Logger.info("Checking unused accounts...", CheckUnusedAccountsTask.class);
+		Logger.debug("Checking unused accounts...", CheckUnusedAccountsTask.class);
 		try (Transaction transaction =
 			PersistencyLayer.getKnowledgeBase().beginTransaction(I18NConstants.REMOVED_UNUSED_ACCOUNTS)) {
 			int[] result = _unusedAccountsChecker.checkUnusedAccounts(false);

@@ -11,13 +11,18 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewRef;
+import com.top_logic.layout.view.ViewRefFormat;
 import com.top_logic.layout.view.form.AttributeRowSetBinding;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
@@ -26,6 +31,11 @@ import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ColumnsConfig;
+import com.top_logic.layout.view.table.RowAsConfig;
+import com.top_logic.layout.view.table.RowClassConfig;
+import com.top_logic.layout.view.table.RowFunction;
+import com.top_logic.layout.view.table.RowRoleConfig;
+import com.top_logic.model.annotate.ui.ValueColor;
 
 /**
  * Declarative {@link UIElement} that creates a {@link RowSetTableControl} for an inline
@@ -50,6 +60,13 @@ import com.top_logic.layout.view.table.ColumnsConfig;
  *     &lt;/columns&gt;
  * &lt;/composition-table&gt;
  * </pre>
+ *
+ * <p>
+ * Like a field, the table follows the display mode of its attribute: its visibility, its create
+ * visibility on a new object, a dynamic visibility, and the access rights of the user. A hidden
+ * attribute hides the table, an attribute that may not be edited is displayed view only while the
+ * form is edited.
+ * </p>
  */
 @InApp
 public class CompositionTableElement implements UIElement {
@@ -58,7 +75,8 @@ public class CompositionTableElement implements UIElement {
 	 * Configuration for {@link CompositionTableElement}.
 	 */
 	@TagName("composition-table")
-	public interface Config extends UIElement.Config {
+	@TypeIcon("css:bi bi-table")
+	public interface Config extends UIElement.Config, RowClassConfig, RowRoleConfig, RowAsConfig {
 
 		@Override
 		@ClassDefault(CompositionTableElement.class)
@@ -95,6 +113,7 @@ public class CompositionTableElement implements UIElement {
 		 * </p>
 		 */
 		@Name(DETAIL_DIALOG)
+		@TreeProperty
 		DetailDialogConfig getDetailDialog();
 	}
 
@@ -109,7 +128,8 @@ public class CompositionTableElement implements UIElement {
 		 */
 		@Name("layout")
 		@Mandatory
-		String getLayout();
+		@Format(ViewRefFormat.class)
+		ViewRef getLayout();
 
 		/**
 		 * Dialog channel name to receive the row object.
@@ -146,6 +166,12 @@ public class CompositionTableElement implements UIElement {
 	/** The declared {@link Config#getColumns() columns}, in display order. */
 	private final List<ColumnDeclaration> _columns;
 
+	/** The compiled {@link Config#getRowClass() row class function}. */
+	private final RowFunction<String> _rowClass;
+
+	/** The compiled {@link Config#getRowRole() row role function}. */
+	private final RowFunction<ValueColor> _rowRole;
+
 	/**
 	 * Creates a new {@link CompositionTableElement} from configuration.
 	 */
@@ -153,6 +179,8 @@ public class CompositionTableElement implements UIElement {
 	public CompositionTableElement(InstantiationContext context, Config config) {
 		_config = config;
 		_columns = ColumnDeclarations.instantiate(context, config.getColumns());
+		_rowClass = RowFunction.rowClass(config);
+		_rowRole = RowFunction.rowRole(config);
 	}
 
 	@Override
@@ -163,8 +191,11 @@ public class CompositionTableElement implements UIElement {
 				"CompositionTableElement must be nested inside a FormElement. No FormModel found in ViewContext.");
 		}
 
-		// FormElement always sets a FormControl as the FormModel.
-		FormControl formControl = (FormControl) formModel;
+		if (!(formModel instanceof FormControl formControl)) {
+			// The rows are those of the form's own object.
+			throw new IllegalStateException(
+				"CompositionTableElement must be nested directly inside a FormElement, not inside the fields of a referenced object.");
+		}
 
 		String attribute = _config.getAttribute();
 		RowSetTableControl control = new RowSetTableControl(
@@ -172,6 +203,8 @@ public class CompositionTableElement implements UIElement {
 		control.setFallbackTitle(attribute);
 		control.setDetailDialog(_config.getDetailDialog());
 		control.setCssClass(_config.getCssClass());
+		control.setRowCssClass(_rowClass.bind(List.of()));
+		control.setRowColor(_rowRole.bind(List.of()));
 		control.init();
 		return control;
 	}

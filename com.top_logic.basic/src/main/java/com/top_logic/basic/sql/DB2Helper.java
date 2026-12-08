@@ -258,6 +258,11 @@ public class DB2Helper extends DBHelper
 	}
 
 	@Override
+	public String renameTable(String tableName, String newName) {
+		return "RENAME TABLE " + tableRef(tableName) + " TO " + tableRef(newName);
+	}
+
+	@Override
 	public String tablePattern(String tableName) {
 		return tableName.toUpperCase();
 	}
@@ -280,6 +285,11 @@ public class DB2Helper extends DBHelper
 	@Override
 	protected Format getDateTimeFormat() {
 		return dateFormat("'TIMESTAMP ('''yyyy-MM-dd-HH.mm.ss.SSS000'')");
+	}
+
+	@Override
+	public boolean supportsTransactionalDDL() {
+		return true;
 	}
 
 }

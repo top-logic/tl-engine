@@ -626,7 +626,7 @@ public class TestBinaryAttributeKinds extends AbstractDBKnowledgeBaseClusterTest
 		SchemaConfiguration schema = TypedConfiguration.newConfigItem(SchemaConfiguration.class);
 		schema.setMetaObjects(types);
 		SchemaSetup setup = new SchemaSetup(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, schema);
-		assertNotNull(setup.createMORepository(DefaultMOFactory.INSTANCE).getTypeOrNull("PlainBlob"));
+		assertNotNull(setup.createMORepository(kb().getConnectionPool().getSQLDialect(), DefaultMOFactory.INSTANCE).getTypeOrNull("PlainBlob"));
 
 		BufferingProtocol log = new BufferingProtocol();
 		try {

@@ -36,8 +36,10 @@ import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.format.configured.Formatter;
 import com.top_logic.basic.format.configured.FormatterService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.OperationsCategory;
 import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.util.monitor.ApplicationMonitor;
 import com.top_logic.util.monitor.MonitorComponent;
@@ -60,6 +62,7 @@ import com.top_logic.util.sched.MemoryObserverThread;
  */
 @ServiceDependencies({ AliasManager.Module.class, ApplicationMonitor.Module.class, FormatterService.Module.class })
 @Label("Memory observer")
+@ServiceCategory.Of(OperationsCategory.class)
 public class MemoryObserver extends ConfiguredManagedClass<MemoryObserver.Config>
 		implements MonitorComponent, Reloadable {
 
@@ -369,6 +372,7 @@ public class MemoryObserver extends ConfiguredManagedClass<MemoryObserver.Config
 		ignoredNames = getSet(Pools.IGNORED, getIgnoredPoolNames(), knownPools);
 	}
 
+	/** Fetches the names of all memory pools known to the memory managers of the JVM. */
 	protected Set<String> fetchKnownPools() {
 		List<MemoryManagerMXBean> memoryManagers =  ManagementFactory.getMemoryManagerMXBeans();
 		Set<String> knownPools;
@@ -483,6 +487,7 @@ public class MemoryObserver extends ConfiguredManagedClass<MemoryObserver.Config
 		return false;
 	}
 
+	/** Creates a textual description of the current memory usage. */
 	public String fetchMemoryUsage() {
 		try {
 			boolean debug = Logger.isDebugEnabled(MemoryObserver.class);

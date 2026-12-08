@@ -43,7 +43,6 @@ import com.top_logic.basic.db.model.DBColumn;
 import com.top_logic.basic.db.schema.setup.SchemaSetup;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.db.sql.SQLExpression;
-import com.top_logic.basic.db.sql.SQLModifyColumn;
 import com.top_logic.basic.io.blob.BlobStoreNames;
 import com.top_logic.basic.io.blob.BlobUpload;
 import com.top_logic.basic.sql.DBType;
@@ -369,7 +368,7 @@ public class MigrateBinaryAttributeProcessor
 			if (!plainColumn.getDBName().equals(dataColumn)) {
 				log.info("Renaming column '" + plainColumn.getDBName() + "' of table '" + table.getName() + "' to '"
 					+ dataColumn + "'.");
-				sql.execute(modifyColumnName(table(tableName), plainColumn.getDBName(), DBType.BLOB, dataColumn));
+				sql.execute(modifyColumnName(table(tableName), SchemaSetup.createColumn(plainColumn), dataColumn));
 			}
 			columns.put(dataColumn, Boolean.valueOf(plainColumn.isSQLNotNull()));
 		} else {
@@ -389,7 +388,7 @@ public class MigrateBinaryAttributeProcessor
 			DBColumn definition = SchemaSetup.createColumn(column);
 			// Filled below, constraints are added after the content has been moved.
 			definition.setMandatory(false);
-			sql.execute(addColumn(table(tableName), definition, null));
+			sql.execute(addColumn(table(tableName), definition));
 			log.info("Created column '" + column.getDBName() + "' in table '" + table.getName() + "'.");
 			columns.put(column.getDBName(), Boolean.FALSE);
 		}
@@ -539,12 +538,8 @@ public class MigrateBinaryAttributeProcessor
 
 	private static void setNotNull(SQLProcessor sql, String tableName, DBAttribute column, boolean notNull)
 			throws SQLException {
-		SQLModifyColumn modification =
-			modifyColumnMandatory(table(tableName), column.getDBName(), column.getSQLType(), notNull);
-		modification.setBinary(column.isBinary());
-		modification.setSize(column.getSQLSize());
-		modification.setPrecision(column.getSQLPrecision());
-		sql.execute(modification);
+		sql.execute(modifyColumnMandatory(table(tableName), column.getDBName(), column.getSQLType(), notNull,
+			column.isBinary(), column.getSQLSize(), column.getSQLPrecision()));
 	}
 
 	private static void addAll(List<DBAttribute> result, DBAttribute[] columns) {

@@ -14,6 +14,7 @@ import junit.framework.Test;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
+import test.com.top_logic.layout.react.control.CommandFailures;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -36,8 +37,10 @@ import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.layout.view.form.AnnotationsFieldControlProvider;
+import com.top_logic.layout.configedit.I18NConstants;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.util.Resources;
 import com.top_logic.element.layout.meta.TLEnumerationFormBuilder;
 import com.top_logic.element.layout.meta.TLModuleFormBuilder;
 import com.top_logic.element.layout.meta.TLPropertyFormBuilder;
@@ -56,6 +59,7 @@ import com.top_logic.model.config.FullQualifiedName;
 import com.top_logic.model.config.TypeRef;
 import com.top_logic.model.config.EnumConfig;
 import com.top_logic.model.config.JavaPackage;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -81,13 +85,18 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 		return TypedConfiguration.newConfigItem(ModuleConfig.class);
 	}
 
+	/** The text of the given key in the default locale, as a button shows it. */
+	private static String label(ResKey key) {
+		return Resources.getInstance().getString(key);
+	}
+
 	/** The first button anywhere below the given control carrying the given label. */
 	private ReactButtonControl buttonLabelled(ReactControl control, String label) {
 		if (control instanceof ReactButtonControl button
 			&& label.equals(button.scriptingScalarState().get("label"))) {
 			return button;
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			ReactButtonControl found = buttonLabelled(child, label);
 			if (found != null) {
 				return found;
@@ -98,7 +107,7 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 
 	/** The button that adds an annotation. */
 	private ReactButtonControl addButton(ReactControl editor) {
-		for (ReactControl child : editor.scriptingChildren()) {
+		for (ReactControl child : editor.displayedChildren()) {
 			if (child instanceof ReactButtonControl button
 				&& String.valueOf(button.scriptingScalarState().get("label")).startsWith("+")) {
 				return button;
@@ -125,9 +134,9 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 
 		// Without options this would ask the collection for an element of its declared type, which
 		// is the abstract TLModuleAnnotation - nothing TypedConfiguration can instantiate.
-		HandlerResult result = add.executeCommand("click", Collections.emptyMap());
+		TopLogicException result = CommandFailures.outcome(() -> add.executeCommand("click", Collections.emptyMap()));
 
-		assertTrue("Adding an annotation must not fail: " + result, result.isSuccess());
+		assertNull("Adding an annotation must not fail: " + result, result);
 	}
 
 	/** Nothing is handed to the field while the editor is merely being built. */
@@ -330,13 +339,28 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 
 		// A new entry is pending until confirmed, and the container is still empty while it is - so
 		// only confirming changes the field's value, which is what could restart the editor.
-		ReactButtonControl confirm = buttonLabelled(holder, "\u2713");
+		ReactButtonControl confirm = buttonLabelled(holder, label(I18NConstants.CONFIRM_ENTRY));
 		assertNotNull("A pending entry must offer a Confirm button.", confirm);
 		confirm.executeCommand("click", Collections.emptyMap());
 
 		assertEquals("The annotation must have reached the field.",
 			1, ((List<?>) model.getValue()).size());
 		assertEquals("Its own write-back must not restart it.", 1, built.size());
+	}
+
+	/**
+	 * Removing the only annotation hands the field the empty list, although the editor is left
+	 * without any field that could report the change.
+	 */
+	public void testRemovingTheLastAnnotationReachesTheField() {
+		AbstractFieldModel model = new AbstractFieldModel(new ArrayList<>(List.of(someAnnotation())));
+
+		ReactControl holder = AnnotationsFieldControlProvider.createControl(_context, model, this::container);
+		ReactButtonControl remove = buttonLabelled(holder, label(I18NConstants.REMOVE_ENTRY));
+		assertNotNull("An annotation must offer a Remove button.", remove);
+		remove.executeCommand("click", Collections.emptyMap());
+
+		assertEquals("The removal must have reached the field.", List.of(), model.getValue());
 	}
 
 	/**

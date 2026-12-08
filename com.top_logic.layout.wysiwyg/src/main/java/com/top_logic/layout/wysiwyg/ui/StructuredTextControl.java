@@ -26,8 +26,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.CDataNode;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.DocumentType;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.ProcessingInstruction;
+import org.jsoup.nodes.TextNode;
+import org.jsoup.nodes.XmlDeclaration;
 import org.jsoup.parser.Parser;
 import org.jsoup.select.Elements;
 
@@ -107,11 +113,6 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 
 	private static final String ID_SEPARATOR = "_";
 
-	private static final String REF_ID_PREFIX = I18NStructuredTextUtil.REF_ID_PREFIX;
-
-	/** Selector for images. */
-	public static final String IMAGE_CSS_SELECTOR = getImageCSSSelector(REF_ID_PREFIX);
-
 	private static final String TL_OBJECT_LINK_CSS_SELECTOR = "a.tlObject";
 
 	private static final String TL_OBJECT_WRAPPER_CSS_CLASS = "tlObjectWrapper";
@@ -157,6 +158,12 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	private final boolean _containsTextOnly;
 
 	private boolean _useComponentScrollPosition;
+
+	/**
+	 * Whether the next stored text that the HTML safety check refuses is reported as a warning.
+	 * Further refusals of this control are logged at the debug level, see {@link #reportRefusal()}.
+	 */
+	private boolean _warnRefusal = true;
 
 	/**
 	 * Overridden control commands for {@link StructuredTextControl}.
@@ -448,11 +455,63 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 */
 	@SuppressWarnings("deprecation")
 	private void writeContents(DisplayContext context, TagWriter out, boolean tlObjectIcons) throws IOException {
-		String newSourceCode = resolveSourceCode(context, getSourceCode());
+		String newSourceCode = displayedSourceCode(context, getSourceCode());
 
 		out.writeContent(newSourceCode);
 	}
 	
+	/**
+	 * The HTML that shows the given stored text in the page.
+	 *
+	 * <p>
+	 * A stored text can come from another source than this editor, or from a time with an older
+	 * HTML safety check ({@link SafeHTML}). Therefore, the text is checked again before it goes
+	 * into the page. A text that the check refuses is shown as plain text: the reader sees its
+	 * characters, and the browser builds no element from it. A link to an object that the reader
+	 * may not discover is masked also in the plain text.
+	 * </p>
+	 *
+	 * <p>
+	 * The display reads the stored text as XML and writes it again, see
+	 * {@link #resolveSourceCode(DisplayContext, String)}. The XML parser can build other elements
+	 * from a text than the browser. Therefore, the check reads the text in the form that the display
+	 * writes, before the download URLs of the images and the icons of the links are added.
+	 * </p>
+	 */
+	private String displayedSourceCode(DisplayContext context, String sourceCode) {
+		try {
+			SafeHTML.getInstance().check(formatDocument(parseDocument(sourceCode)));
+		} catch (I18NException ex) {
+			reportRefusal();
+			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(sourceCode, null));
+		}
+		return resolveSourceCode(context, sourceCode);
+	}
+
+	/**
+	 * Logs that the stored text is shown as plain text, without the text.
+	 */
+	private void reportRefusal() {
+		String message = "The HTML safety check refuses the stored text of the field '"
+			+ getFieldModel().getQualifiedName() + "', it is shown as plain text.";
+		if (_warnRefusal) {
+			_warnRefusal = false;
+			Logger.warn(message, StructuredTextControl.class);
+		} else {
+			Logger.debug(message, StructuredTextControl.class);
+		}
+	}
+
+	/**
+	 * Logs each stored text that the HTML safety check refuses at the debug level, for a control
+	 * that a renderer creates for each value it writes.
+	 *
+	 * @see HTMLRenderer
+	 */
+	void reportRefusalsAtDebugLevel() {
+		_warnRefusal = false;
+	}
+
 	/**
 	 * Change all resolved source attribute values for the appropriate image tags with the
 	 * corresponding linked source and remove all unused images.
@@ -466,7 +525,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 *        URL prefix for local images.
 	 */
 	public static void linkImageSources(Document newValue, Map<String, BinaryData> images, String urlPrefix) {
-		Elements localImages = newValue.select(getImageCSSSelector(urlPrefix));
+		Elements localImages = newValue.select(I18NStructuredTextUtil.getImageCSSSelector(urlPrefix));
 		
 		Set<String> linkImageIDs = linkImageSources(urlPrefix, localImages);
 		I18NStructuredTextUtil.removeUnusedImages(images, linkImageIDs);
@@ -504,7 +563,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	 * @return {@link String} containing the new HTML code with resolved image sources.
 	 */
 	private Document resolveImageSources(DisplayContext context, Document document) {
-		Elements localImages = document.select(IMAGE_CSS_SELECTOR);
+		Elements localImages = document.select(I18NStructuredTextUtil.IMAGE_CSS_SELECTOR);
 
 		resolveImageSources(context, localImages);
 
@@ -582,9 +641,32 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 	}
 
 	/**
+	 * The HTML of the given document.
+	 *
+	 * <p>
+	 * The document is written as the browser reads HTML content: a CDATA section is written as
+	 * its text, and a processing instruction or a declaration, which has no meaning in HTML
+	 * content, is left out. An element whose content the browser reads as raw text, see
+	 * {@link SafeHTML#RAW_TEXT_ELEMENTS}, is written with its end tag also when it is empty.
+	 * </p>
+	 *
 	 * @see #parseDocument(String)
 	 */
 	static String formatDocument(Document document) {
+		for (Element element : document.getAllElements()) {
+			for (Node child : new ArrayList<>(element.childNodes())) {
+				if (child instanceof CDataNode cdata) {
+					child.replaceWith(new TextNode(cdata.text()));
+				} else if (child instanceof ProcessingInstruction || child instanceof XmlDeclaration
+					|| child instanceof DocumentType) {
+					child.remove();
+				}
+			}
+			if (element.childNodeSize() == 0 && SafeHTML.RAW_TEXT_ELEMENTS.contains(element.normalName())) {
+				// With content, the XML output writes an end tag instead of an empty-element tag.
+				element.appendChild(new TextNode(""));
+			}
+		}
 		return document.html();
 	}
 
@@ -613,10 +695,6 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		int index = attr.indexOf(urlPrefix);
 
 		return urlDecode(attr.substring(index + urlPrefix.length() + RESOURCE_SEPARATOR.length()));
-	}
-
-	private static String getImageCSSSelector(String srcPrefix) {
-		return "*:not(code) img[src^=\"" + srcPrefix + "\"]";
 	}
 
 	private String getSourceCode() {
@@ -702,7 +780,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 			}
 
 			private String getContent(DisplayContext context) {
-				return resolveSourceCode(context, getSourceCode());
+				return displayedSourceCode(context, getSourceCode());
 			}
 
 			private String getSourceCode() {
@@ -743,16 +821,15 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 
 		private Object transformClientVlaue(AbstractFormFieldControlBase formFieldControl, Object newValue) {
 			String newHtml = (String) newValue;
-			try {
-				SafeHTML.getInstance().check(newHtml);
-			} catch (I18NException ex) {
-				throw new I18NRuntimeException(I18NConstants.UNSAFE_HTML_ERROR, ex);
-			}
+			checkHtml(newHtml);
 			FormField fieldModel = formFieldControl.getFieldModel();
 			Document newGUIValue = parseDocument(newHtml);
 
 			StructuredText structuredText =
 				getUpdatedStructuredText(formFieldControl, newGUIValue, fieldModel);
+			// The text is stored in the form that the XML parser builds, which can have other
+			// elements than the browser reads from the client text. So the stored form is checked.
+			checkHtml(structuredText.getSourceCode());
 			Object clientValue;
 			if (((StructuredTextControl) formFieldControl).containsTextOnly()) {
 				clientValue = structuredText.getSourceCode();
@@ -760,6 +837,14 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 				clientValue = structuredText;
 			}
 			return clientValue;
+		}
+
+		private static void checkHtml(String html) {
+			try {
+				SafeHTML.getInstance().check(html);
+			} catch (I18NException ex) {
+				throw new I18NRuntimeException(I18NConstants.UNSAFE_HTML_ERROR, ex);
+			}
 		}
 
 		private StructuredText getUpdatedStructuredText(AbstractFormFieldControlBase formFieldControl,

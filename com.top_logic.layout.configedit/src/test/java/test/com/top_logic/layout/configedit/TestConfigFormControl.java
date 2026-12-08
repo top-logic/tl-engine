@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.configedit;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -13,6 +14,7 @@ import junit.framework.TestCase;
 
 import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.layout.react.control.CommandFailures;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
@@ -31,6 +33,7 @@ import com.top_logic.basic.config.constraint.annotation.ComparisonDependency;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.Positive;
 import com.top_logic.basic.config.format.MillisFormat;
+import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
@@ -38,19 +41,25 @@ import com.top_logic.layout.configedit.ConfigControlService;
 import com.top_logic.layout.configedit.ConfigFieldModel;
 import com.top_logic.layout.configedit.ConfigFormControl;
 import com.top_logic.layout.configedit.ConfigListEditorControl;
+import com.top_logic.layout.configedit.ConfigValidation;
+import com.top_logic.layout.configedit.FieldDisplay;
 import com.top_logic.layout.configedit.I18NConstants;
 import com.top_logic.layout.configedit.PolymorphicItemControl;
+import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.form.ReactCheckboxControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.ControlState;
+import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests for {@link ConfigFormControl}.
@@ -68,6 +77,16 @@ public class TestConfigFormControl extends TestCase {
 
 		/** @see #getName() */
 		void setName(String value);
+	}
+
+	/** A configuration with a boolean property, drawn as a checkbox. */
+	public interface FlagConfig extends ConfigurationItem {
+
+		/** Property name for {@link #isEnabled()}. */
+		String ENABLED = "enabled";
+
+		@Name(ENABLED)
+		boolean isEnabled();
 	}
 
 	/** A configuration with a mandatory property, for the refused-Apply tests. */
@@ -370,7 +389,7 @@ public class TestConfigFormControl extends TestCase {
 	 * A configuration with a LIST of polymorphic entries, for
 	 * {@link ConfigListEditorControl}'s own type-selector tests - a different
 	 * code path from {@link PolyConfig}'s, even though both end up disabling a
-	 * {@link com.top_logic.layout.form.model.SimpleSelectFieldModel} the same way.
+	 * {@link com.top_logic.layout.form.model.AbstractFieldModel} the same way.
 	 */
 	public interface PolyListConfig extends ConfigurationItem {
 
@@ -394,6 +413,11 @@ public class TestConfigFormControl extends TestCase {
 
 		TestableConfigFormControl(ReactContext context, ConfigurationItem config, Commands commands) {
 			super(context, config, commands);
+		}
+
+		TestableConfigFormControl(ReactContext context, ConfigurationItem config, Commands commands,
+				EditAction onSave, EditAction onCancel) {
+			super(context, config, commands, onSave, onCancel);
 		}
 
 		/**
@@ -421,10 +445,10 @@ public class TestConfigFormControl extends TestCase {
 	}
 
 	/**
-	 * Simulates clicking the given button and returns the command's {@link HandlerResult}.
+	 * Simulates clicking the given button and returns the command's {@link TopLogicException}.
 	 */
-	private HandlerResult click(ReactButtonControl button) {
-		return button.executeCommand("click", Map.of());
+	private TopLogicException click(ReactButtonControl button) {
+		return CommandFailures.outcome(() -> button.executeCommand("click", Map.of()));
 	}
 
 	/**
@@ -432,7 +456,7 @@ public class TestConfigFormControl extends TestCase {
 	 * control, or {@code null} if none is currently rendered.
 	 *
 	 * <p>
-	 * Reached through {@link ReactControl#scriptingChildren()} and
+	 * Reached through {@link ReactControl#displayedChildren()} and
 	 * {@link ReactControl#scriptingScalarState()} - the same headless projection
 	 * {@code TestConfigEditorControl#findHeaderButton} uses - walked recursively since a button
 	 * here may sit several levels below the {@link ConfigFormControl} itself (e.g. inside the
@@ -446,7 +470,7 @@ public class TestConfigFormControl extends TestCase {
 			&& label.equals(button.scriptingScalarState().get("label"))) {
 			return button;
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			ReactButtonControl found = findButton(child, label);
 			if (found != null) {
 				return found;
@@ -462,20 +486,32 @@ public class TestConfigFormControl extends TestCase {
 	 *
 	 * <p>
 	 * Identified by the literal {@code "+ "} prefix {@code ConfigListEditorControl#rebuild}
-	 * hardcodes ahead of the property's own (locale-dependent) label, rather than by the full label
-	 * text - the same reason {@link #label(ResKey)} exists for the mode buttons: matching the
+	 * hardcodes ahead of the property's own (locale-dependent) label, or for the button in the
+	 * header of the collection's group - see {@link ConfigListEditorControl#headerAddButton()} - by
+	 * the text around the collection's label in {@link I18NConstants#ADD_ENTRY__COLLECTION}, rather
+	 * than by the full label text - the same reason {@link #label(ResKey)} exists for the mode buttons: matching the
 	 * translated property label here would tie this test to whatever the JVM's default locale
 	 * happens to resolve it to.
 	 * </p>
 	 */
+	/**
+	 * Whether the given text is the label {@link I18NConstants#ADD_ENTRY__COLLECTION} gives, for
+	 * whatever collection.
+	 */
+	private boolean isAddEntryLabel(String text) {
+		String marker = "\u0000";
+		String[] around = label(I18NConstants.ADD_ENTRY__COLLECTION.fill(marker)).split(marker, -1);
+		return around.length == 2 && text.startsWith(around[0]) && text.endsWith(around[1]);
+	}
+
 	private ReactButtonControl findAddButton(ReactControl control) {
 		if (control instanceof ReactButtonControl button) {
 			Object label = button.scriptingScalarState().get("label");
-			if (label instanceof String text && text.startsWith("+ ")) {
+			if (label instanceof String text && (text.startsWith("+ ") || isAddEntryLabel(text))) {
 				return button;
 			}
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			ReactButtonControl found = findAddButton(child);
 			if (found != null) {
 				return found;
@@ -486,16 +522,37 @@ public class TestConfigFormControl extends TestCase {
 
 	/**
 	 * Finds the {@link FieldModel} of the field bound to the given property, walking the same
-	 * {@link ReactControl#scriptingChildren()} projection {@link #findButton(ReactControl, String)}
+	 * {@link ReactControl#displayedChildren()} projection {@link #findButton(ReactControl, String)}
 	 * uses down to the {@link ConfigFieldModel} the field control's {@link ReactControl#getModel()}
 	 * carries - the way {@code TestConfigEditorControl#countKeyFields} reaches a field model too.
 	 */
+	/**
+	 * The key field of the entry pending in a {@link KeyedCollectionConfig}: the last
+	 * {@link ListEntry#TITLE} field, since pending entries are rendered after the committed ones.
+	 */
+	private ConfigFieldModel pendingKeyField(ReactControl control) {
+		List<ConfigFieldModel> found = new ArrayList<>();
+		collectFields(control, ListEntry.TITLE, found);
+		assertFalse("No key field rendered.", found.isEmpty());
+		return found.get(found.size() - 1);
+	}
+
+	private void collectFields(ReactControl control, String propertyName, List<ConfigFieldModel> found) {
+		if (control.getModel() instanceof ConfigFieldModel fieldModel
+			&& propertyName.equals(fieldModel.getProperty().getPropertyName())) {
+			found.add(fieldModel);
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			collectFields(child, propertyName, found);
+		}
+	}
+
 	private FieldModel fieldOf(ReactControl control, String propertyName) {
 		if (control.getModel() instanceof ConfigFieldModel fieldModel
 			&& propertyName.equals(fieldModel.getProperty().getPropertyName())) {
 			return fieldModel;
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			FieldModel found = fieldOf(child, propertyName);
 			if (found != null) {
 				return found;
@@ -510,11 +567,10 @@ public class TestConfigFormControl extends TestCase {
 	 *
 	 * <p>
 	 * Both {@link PolymorphicItemControl} and {@link ConfigListEditorControl}'s own type selector
-	 * wrap their {@link com.top_logic.layout.form.model.SimpleSelectFieldModel} in a
-	 * {@link com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl} carrying the
-	 * literal, hardcoded label {@code "Type"} - never resolved through {@link Resources}, so
-	 * matching it is locale-independent by construction, the same reason
-	 * {@code TestConfigEditorControl#findTypeFieldModel} matches it too. Walked fully recursively
+	 * wrap their {@link com.top_logic.layout.react.control.select.ReactDropdownSelectControl} in a
+	 * {@link com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl} named
+	 * {@link PolymorphicItemControl#TYPE_SELECTOR_NAME}, which unlike its label does not depend on
+	 * the language - the same way {@code TestConfigEditorControl#findTypeFieldModel} finds it. Walked fully recursively
 	 * (unlike that one-level sibling helper), since the selector sits at a different depth in each
 	 * of the two tests this is used for - directly under a {@link PolymorphicItemControl} for a
 	 * single polymorphic property, one level deeper inside a {@link ConfigListEditorControl}
@@ -522,12 +578,12 @@ public class TestConfigFormControl extends TestCase {
 	 * </p>
 	 */
 	private FieldModel findTypeFieldModel(ReactControl control) {
-		if ("Type".equals(control.scriptingScalarState().get("label"))) {
-			for (ReactControl field : control.scriptingChildren()) {
+		if (PolymorphicItemControl.TYPE_SELECTOR_NAME.equals(control.scriptingName())) {
+			for (ReactControl field : control.displayedChildren()) {
 				return (FieldModel) field.getModel();
 			}
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			FieldModel found = findTypeFieldModel(child);
 			if (found != null) {
 				return found;
@@ -540,27 +596,28 @@ public class TestConfigFormControl extends TestCase {
 	 * Presses Apply and returns the message it refused with, or {@code null} if it went through.
 	 *
 	 * <p>
-	 * A refusal travels back as a failed {@link HandlerResult}, which is what the React servlet
-	 * turns into the application's own error display - the same route every other command takes.
+	 * A refusal is thrown as {@link TopLogicException}, which is what the React servlet turns into
+	 * the application's own error display - the same route every other command takes.
 	 * </p>
 	 */
 	private ResKey applyRefusal(TestableConfigFormControl form) {
-		HandlerResult result = applyResult(form);
-		if (result.isSuccess()) {
+		TopLogicException result = applyResult(form);
+		if (result == null) {
 			return null;
 		}
-		ResKey title = result.getErrorTitle();
+		ResKey title = result.getErrorKey();
 		assertNotNull("A refusal must carry a title: that is the snackbar's headline, and without "
 			+ "one the user reads only a generic 'the command failed'.", title);
-		assertEquals("The title must also be among the errors, or the result would count as a success.",
-			title, result.getEncodedErrors().get(0));
 		return title;
 	}
 
 	/** The lines a refusal lists below its headline - one per thing the user has to change. */
 	private List<ResKey> applyRefusalDetails(TestableConfigFormControl form) {
-		List<ResKey> errors = applyResult(form).getEncodedErrors();
-		return errors.subList(1, errors.size());
+		List<ResKey> details = new ArrayList<>();
+		for (Throwable cause = applyResult(form).getCause(); cause != null; cause = cause.getCause()) {
+			details.add(((I18NFailure) cause).getErrorKey());
+		}
+		return details;
 	}
 
 	/**
@@ -642,7 +699,7 @@ public class TestConfigFormControl extends TestCase {
 			&& fieldOf(chrome, propertyName) != null) {
 			return (List<String>) chrome.scriptingScalarState().get("warnings");
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			List<String> found = chromeWarningsOf(child, propertyName);
 			if (found != null) {
 				return found;
@@ -660,7 +717,7 @@ public class TestConfigFormControl extends TestCase {
 			&& fieldOf(chrome, propertyName) != null) {
 			return (String) chrome.scriptingScalarState().get("error");
 		}
-		for (ReactControl child : control.scriptingChildren()) {
+		for (ReactControl child : control.displayedChildren()) {
 			String found = chromeErrorOf(child, propertyName);
 			if (found != null) {
 				return found;
@@ -670,7 +727,7 @@ public class TestConfigFormControl extends TestCase {
 	}
 
 	/** Presses Apply and hands back its result. */
-	private HandlerResult applyResult(TestableConfigFormControl form) {
+	private TopLogicException applyResult(TestableConfigFormControl form) {
 		return click(findButton(form, label(I18NConstants.APPLY)));
 	}
 
@@ -733,6 +790,168 @@ public class TestConfigFormControl extends TestCase {
 
 		assertNotNull("Clearing a mandatory value must say so at the field, even without edit mode.",
 			fieldOf(form, MandatoryConfig.NAME).getError());
+	}
+
+	/**
+	 * A property displayed {@link FieldMode#IMMUTABLE immutable} shows its value, but does not
+	 * accept a change, while the other properties stay editable.
+	 */
+	public void testImmutableFieldShowsItsValueOnly() {
+		WarningConfig config = TypedConfiguration.newConfigItem(WarningConfig.class);
+		config.setName("fixed");
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, false);
+
+		form.setFieldDisplays(Map.of(WarningConfig.NAME, new FieldDisplay(FieldMode.IMMUTABLE, false)));
+
+		assertEquals("fixed", fieldOf(form, WarningConfig.NAME).getValue());
+		assertFalse(fieldOf(form, WarningConfig.NAME).isEditable());
+		assertFalse("Shown as a value, not as an inactive input.", fieldOf(form, WarningConfig.NAME).isDisabled());
+		assertTrue(fieldOf(form, WarningConfig.AMOUNT).isEditable());
+	}
+
+	/** A property displayed {@link FieldMode#DISABLED disabled} is an input that cannot be used. */
+	public void testDisabledFieldIsAnInactiveInput() {
+		WarningConfig config = TypedConfiguration.newConfigItem(WarningConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, false);
+
+		form.setFieldDisplays(Map.of(WarningConfig.AMOUNT, new FieldDisplay(FieldMode.DISABLED, false)));
+
+		assertTrue(fieldOf(form, WarningConfig.AMOUNT).isDisabled());
+		assertFalse(fieldOf(form, WarningConfig.AMOUNT).isEditable());
+	}
+
+	/** A property displayed {@link FieldMode#INVISIBLE invisible} has no field. */
+	public void testInvisibleFieldIsNotDisplayed() {
+		WarningConfig config = TypedConfiguration.newConfigItem(WarningConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, false);
+
+		form.setFieldDisplays(Map.of(WarningConfig.AMOUNT, new FieldDisplay(FieldMode.INVISIBLE, false)));
+
+		assertNull(fieldOf(form, WarningConfig.AMOUNT));
+		assertNotNull(fieldOf(form, WarningConfig.NAME));
+	}
+
+	/**
+	 * A property the user interface requires is marked as mandatory and refuses the save without a
+	 * value, although the property does not declare it - a collection without entries as well.
+	 */
+	public void testMandatoryByDisplayRefusesTheSave() {
+		CollectionConfig config = TypedConfiguration.newConfigItem(CollectionConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, false);
+
+		form.setFieldDisplays(Map.of(
+			CollectionConfig.NAME, new FieldDisplay(null, true),
+			CollectionConfig.ITEMS, new FieldDisplay(null, true)));
+
+		assertTrue(fieldOf(form, CollectionConfig.NAME).isMandatory());
+		assertNotNull("Without a value, the save is refused.", form.checkForSave());
+		assertNotNull(fieldOf(form, CollectionConfig.NAME).getError());
+
+		config.setName("given");
+		ConfigValidation.Refusal refusal = form.checkForSave();
+		assertNotNull("The list has no entry yet.", refusal);
+		assertEquals(1, refusal.details().size());
+
+		ListEntry entry = TypedConfiguration.newConfigItem(ListEntry.class);
+		config.getItems().add(entry);
+		assertNull(form.checkForSave());
+	}
+
+	/**
+	 * A collection displayed {@link FieldMode#DISABLED disabled} offers no entry to add or remove,
+	 * and the fields of its entries are inactive inputs.
+	 */
+	public void testDisabledGroupOffersNothingAndDisablesItsFields() {
+		CollectionConfig config = TypedConfiguration.newConfigItem(CollectionConfig.class);
+		ListEntry entry = TypedConfiguration.newConfigItem(ListEntry.class);
+		entry.setTitle("a");
+		config.getItems().add(entry);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, false);
+
+		form.setFieldDisplays(Map.of(CollectionConfig.ITEMS, new FieldDisplay(FieldMode.DISABLED, false)));
+
+		assertNull("Nothing can be added.", findAddButton(form));
+		assertTrue(fieldOf(form, ListEntry.TITLE).isDisabled());
+		assertFalse(fieldOf(form, ListEntry.TITLE).isEditable());
+		assertTrue("Other properties stay editable.", fieldOf(form, CollectionConfig.NAME).isEditable());
+	}
+
+	/**
+	 * Changing one field does not flag another mandatory field the user has not touched yet - one
+	 * of an entry just added, say: the user had no chance to fill it. The save reveals it.
+	 */
+	public void testChangingAFieldDoesNotFlagAnUntouchedMandatoryValue() {
+		WarningConfig config = TypedConfiguration.newConfigItem(WarningConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, false);
+
+		fieldOf(form, WarningConfig.AMOUNT).setValue(Integer.valueOf(5));
+
+		assertNull("The mandatory value nobody touched yet is not complained about.",
+			fieldOf(form, WarningConfig.NAME).getError());
+		assertNull("Nor by the chrome around the field.", chromeErrorOf(form, WarningConfig.NAME));
+		assertFalse(form.hasVisibleErrors());
+
+		assertNotNull("The save refuses.", form.checkForSave());
+		assertNotNull("And reveals the missing value at its field.", fieldOf(form, WarningConfig.NAME).getError());
+	}
+
+	/**
+	 * A form without edit mode is saved by its caller, which asks the form first: an untouched
+	 * mandatory property refuses, and the check puts the violation on the field.
+	 */
+	public void testCheckForSaveRefusesAnUntouchedMandatoryValue() {
+		MandatoryConfig config = TypedConfiguration.newConfigItem(MandatoryConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, false);
+
+		assertNotNull("A missing mandatory value refuses the save.", form.checkForSave());
+		assertNotNull("The check makes the violation visible at the field.",
+			fieldOf(form, MandatoryConfig.NAME).getError());
+		assertTrue(form.hasVisibleErrors());
+	}
+
+	/** Input a field rejected never reached the configuration, but refuses the save all the same. */
+	public void testCheckForSaveRefusesARejectedInput() {
+		FormatConfig config = TypedConfiguration.newConfigItem(FormatConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, false);
+		fieldOf(form, FormatConfig.TIMEOUT).setValue("5 potatoes");
+
+		assertNotNull("A rejected input refuses the save.", form.checkForSave());
+	}
+
+	/** A form without findings may be saved. */
+	public void testCheckForSavePassesAValidForm() {
+		MandatoryConfig config = TypedConfiguration.newConfigItem(MandatoryConfig.class);
+		config.setName("given");
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, false);
+
+		assertNull(form.checkForSave());
+		assertFalse(form.hasVisibleErrors());
+	}
+
+	/**
+	 * Whoever disables a command while the form shows errors is told when errors appear and when
+	 * they are gone again.
+	 */
+	public void testVisibleErrorsAreObserved() {
+		MandatoryConfig config = TypedConfiguration.newConfigItem(MandatoryConfig.class);
+		config.setName("given");
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, false);
+		int[] notified = { 0 };
+		Runnable stop = form.observeValidity(() -> notified[0]++);
+
+		fieldOf(form, MandatoryConfig.NAME).setValue(null);
+		assertTrue(form.hasVisibleErrors());
+		assertTrue("A new error is reported.", notified[0] > 0);
+
+		int before = notified[0];
+		fieldOf(form, MandatoryConfig.NAME).setValue("again");
+		assertFalse(form.hasVisibleErrors());
+		assertTrue("The error going away is reported.", notified[0] > before);
+
+		stop.run();
+		int stopped = notified[0];
+		fieldOf(form, MandatoryConfig.NAME).setValue(null);
+		assertEquals("No report after the observation ended.", stopped, notified[0]);
 	}
 
 	/**
@@ -817,13 +1036,7 @@ public class TestConfigFormControl extends TestCase {
 	}
 
 	/**
-	 * An entry that is still being filled in is not yet an entry to be told to confirm or discard.
-	 *
-	 * <p>
-	 * Only asking for the configuration to be handed over - Apply - marks it, because only then is
-	 * it about to be dropped. Marking it while the user is still typing its key would be a
-	 * complaint about having begun.
-	 * </p>
+	 * An entry that is still being filled in is not complained about while it is being filled in.
 	 */
 	public void testALiveCheckDoesNotMarkAnUnconfirmedEntry() {
 		KeyedCollectionConfig config = TypedConfiguration.newConfigItem(KeyedCollectionConfig.class);
@@ -835,53 +1048,70 @@ public class TestConfigFormControl extends TestCase {
 
 		assertNull("An entry being filled in must not be complained about.",
 			fieldOf(form, ListEntry.TITLE).getError());
-
-		assertEquals(I18NConstants.ERROR_ENTRY_NOT_CONFIRMED, applyRefusal(form));
-		assertNotNull("Asking for it to be handed over is what says the entry has to be confirmed.",
-			fieldOf(form, ListEntry.TITLE).getError());
 	}
 
 	/**
-	 * An entry the user started but never confirmed blocks Apply, rather than being thrown away
-	 * without a word.
-	 *
-	 * <p>
-	 * A pending entry is not in the configuration - that is what "pending" means - so
-	 * {@link com.top_logic.layout.configedit.ConfigValidation} cannot see it, and applying would
-	 * rebuild the form over the original and drop it. The user typed something and would watch it
-	 * vanish, which is the same silent discard a rejected input once was.
-	 * </p>
+	 * Apply confirms an entry the user filled in but did not confirm, as if the user had confirmed
+	 * it, and applies it together with the rest.
 	 */
-	public void testApplyIsRefusedWhileAnEntryIsUnconfirmed() {
-		KeyedCollectionConfig config = TypedConfiguration.newConfigItem(KeyedCollectionConfig.class);
-		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
-		click(findButton(form, label(I18NConstants.EDIT)));
-		click(findAddButton(form));
-
-		ResKey refusal = applyRefusal(form);
-
-		assertNotNull("An unconfirmed entry must keep edit mode open.",
-			findButton(form, label(I18NConstants.APPLY)));
-		assertEquals("The unconfirmed entry must not have been applied.", 0, config.getEntries().size());
-		assertEquals(I18NConstants.ERROR_ENTRY_NOT_CONFIRMED, refusal);
-	}
-
-	/** Naming the entry is not enough either - it is confirming that puts it into the collection. */
-	public void testApplyIsRefusedWhileANamedEntryIsUnconfirmed() {
+	public void testApplyConfirmsANamedEntry() {
 		KeyedCollectionConfig config = TypedConfiguration.newConfigItem(KeyedCollectionConfig.class);
 		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
 		click(findButton(form, label(I18NConstants.EDIT)));
 		click(findAddButton(form));
 		fieldOf(form, ListEntry.TITLE).setValue("typed but not confirmed");
 
+		assertNull("Apply must go through.", applyRefusal(form));
+
+		assertNotNull("Applying must have returned to view mode.", findButton(form, label(I18NConstants.EDIT)));
+		assertEquals(1, config.getEntries().size());
+		assertEquals("typed but not confirmed", config.getEntries().get(0).getTitle());
+	}
+
+	/**
+	 * Of two new entries given the same key, only the first can be confirmed: the second refuses
+	 * Apply, rather than being thrown away without a word, and stays pending with the reason at its
+	 * key field. Nothing is applied.
+	 */
+	public void testApplyIsRefusedWhileAnEntryCannotBeConfirmed() {
+		KeyedCollectionConfig config = TypedConfiguration.newConfigItem(KeyedCollectionConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
+		click(findButton(form, label(I18NConstants.EDIT)));
+		click(findAddButton(form));
+		pendingKeyField(form).setValue("same");
+		click(findAddButton(form));
+		pendingKeyField(form).setValue("same");
+
 		ResKey refusal = applyRefusal(form);
 
-		assertNotNull("A named but unconfirmed entry must keep edit mode open.",
-			findButton(form, label(I18NConstants.APPLY)));
-		assertEquals(0, config.getEntries().size());
-		assertEquals(I18NConstants.ERROR_ENTRY_NOT_CONFIRMED, refusal);
-		assertNotNull("The entry itself must say what to do about it.",
-			fieldOf(form, ListEntry.TITLE).getError());
+		assertNotNull("Apply must be refused.", refusal);
+		assertEquals(I18NConstants.ERROR_ENTRY_NOT_TAKEN__REASON, refusal.plain());
+		assertNotNull("The form must stay in edit mode.", findButton(form, label(I18NConstants.APPLY)));
+		assertEquals("Nothing must have been applied.", 0, config.getEntries().size());
+		assertNotNull("The refused entry must still be pending.", findButton(form, label(I18NConstants.CONFIRM_ENTRY)));
+		assertNotNull("The refused entry itself must say why it was not taken.",
+			pendingKeyField(form).getError());
+	}
+
+	/** A key already taken refuses Apply the same way, and leaves the entry pending. */
+	public void testApplyIsRefusedForATakenKey() {
+		KeyedCollectionConfig config = TypedConfiguration.newConfigItem(KeyedCollectionConfig.class);
+		ListEntry existing = TypedConfiguration.newConfigItem(ListEntry.class);
+		existing.setTitle("taken");
+		config.getEntries().add(existing);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
+		click(findButton(form, label(I18NConstants.EDIT)));
+		click(findAddButton(form));
+		ConfigFieldModel pendingKey = pendingKeyField(form);
+		pendingKey.setValue("taken");
+
+		ResKey refusal = applyRefusal(form);
+
+		assertNotNull("Apply must be refused.", refusal);
+		assertEquals(I18NConstants.ERROR_ENTRY_NOT_TAKEN__REASON, refusal.plain());
+		assertNotNull("The form must stay in edit mode.", findButton(form, label(I18NConstants.APPLY)));
+		assertEquals("Nothing must have been applied.", 1, config.getEntries().size());
+		assertNotNull("The entry must still be pending.", findButton(form, label(I18NConstants.CONFIRM_ENTRY)));
 	}
 
 	/** Confirming the entry clears the way: Apply then goes through and keeps the entry. */
@@ -891,7 +1121,7 @@ public class TestConfigFormControl extends TestCase {
 		click(findButton(form, label(I18NConstants.EDIT)));
 		click(findAddButton(form));
 		fieldOf(form, ListEntry.TITLE).setValue("confirmed");
-		click(findButton(form, "\u2713"));
+		click(findButton(form, label(I18NConstants.CONFIRM_ENTRY)));
 
 		click(findButton(form, label(I18NConstants.APPLY)));
 
@@ -907,20 +1137,12 @@ public class TestConfigFormControl extends TestCase {
 		click(findButton(form, label(I18NConstants.EDIT)));
 		click(findAddButton(form));
 
-		click(findButton(form, "\u2715"));
+		click(findButton(form, label(I18NConstants.REMOVE_ENTRY)));
 		click(findButton(form, label(I18NConstants.APPLY)));
 
 		assertNotNull("Applying must have returned to view mode.", findButton(form, label(I18NConstants.EDIT)));
 		assertEquals(0, config.getEntries().size());
 	}
-
-	/**
-	 * The literal label {@code ConfigListEditorControl#createElementGroup} hardcodes for an entry's
-	 * Remove button - a bare glyph, never resolved through {@link Resources}, so matching it is
-	 * locale-independent by construction, the same reason {@link #findAddButton(ReactControl)}
-	 * matches the {@code "+ "} prefix.
-	 */
-	private static final String REMOVE_BUTTON_LABEL = "\u2715";
 
 	/** Without edit mode the form is the editor, writing straight through. */
 	public void testWithoutEditModeThereAreNoButtons() {
@@ -943,6 +1165,18 @@ public class TestConfigFormControl extends TestCase {
 		assertNotNull("Edit mode offers Apply.", findButton(form, label(I18NConstants.APPLY)));
 		assertNotNull("Edit mode offers Cancel.", findButton(form, label(I18NConstants.CANCEL)));
 		assertNull("Edit mode does not offer Edit again.", findButton(form, label(I18NConstants.EDIT)));
+	}
+
+	/** Edit asks the form to take the keyboard focus, so that the user types right away. */
+	public void testEditFocusesTheForm() {
+		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
+		String focus = "\"" + ControlState.FOCUS__PROP + "\":";
+		assertFalse("No focus without Edit.", form.stateAsJSON().contains(focus));
+
+		click(findButton(form, label(I18NConstants.EDIT)));
+
+		assertTrue("Edit requests the focus.", form.stateAsJSON().contains(focus));
 	}
 
 	/** Typing while editing does not reach the item until Apply. */
@@ -1184,7 +1418,7 @@ public class TestConfigFormControl extends TestCase {
 		assertNotNull("Precondition: the unreadable entry refuses Apply.",
 			findButton(form, label(I18NConstants.APPLY)));
 
-		click(findButton(form, REMOVE_BUTTON_LABEL));
+		click(findButton(form, label(I18NConstants.REMOVE_ENTRY)));
 		click(findButton(form, label(I18NConstants.APPLY)));
 
 		assertNotNull("With the entry gone, nothing is left to correct and Apply must go through.",
@@ -1208,6 +1442,36 @@ public class TestConfigFormControl extends TestCase {
 
 		assertTrue("Edit mode makes the field editable again.",
 			fieldOf(form, TestConfig.NAME).isEditable());
+	}
+
+	/**
+	 * In view mode, the checkbox of a boolean property is told that its field accepts no input,
+	 * like every other field of the form.
+	 */
+	public void testViewModeCheckboxIsNotEditable() {
+		FlagConfig config = TypedConfiguration.newConfigItem(FlagConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
+
+		ReactCheckboxControl checkbox = findCheckbox(form);
+		assertNotNull("A boolean property is drawn as a checkbox.", checkbox);
+		assertEquals(Boolean.FALSE, checkbox.scriptingScalarState().get(FieldState.EDITABLE__PROP));
+
+		click(findButton(form, label(I18NConstants.EDIT)));
+
+		assertEquals(Boolean.TRUE, findCheckbox(form).scriptingScalarState().get(FieldState.EDITABLE__PROP));
+	}
+
+	private static ReactCheckboxControl findCheckbox(ReactControl control) {
+		if (control instanceof ReactCheckboxControl checkbox) {
+			return checkbox;
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			ReactCheckboxControl found = findCheckbox(child);
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -1259,7 +1523,7 @@ public class TestConfigFormControl extends TestCase {
 	/**
 	 * View mode must close a single polymorphic ITEM property's type selector too, not just a
 	 * plain field: {@link PolymorphicItemControl} backs it with a
-	 * {@link com.top_logic.layout.form.model.SimpleSelectFieldModel}, not a
+	 * {@link com.top_logic.layout.form.model.AbstractFieldModel}, not a
 	 * {@link ConfigFieldModel}, but it is the very same hole - a viewer could otherwise still
 	 * swap the configured implementation - and the model editor this branch is being built for is
 	 * exactly this shape of property.
@@ -1361,6 +1625,219 @@ public class TestConfigFormControl extends TestCase {
 
 		assertTrue("An inline form has nothing to contribute to a toolbar.", form.commands().isEmpty());
 		assertNotNull("...because it draws the button itself.", findButton(form, label(I18NConstants.EDIT)));
+	}
+
+	/**
+	 * An {@link ConfigFormControl.EditAction} that records what it was run over and keeps the
+	 * completion for the test to run.
+	 */
+	private static final class RecordingAction implements ConfigFormControl.EditAction {
+
+		ConfigurationItem _edited;
+
+		Runnable _done;
+
+		@Override
+		public void run(ConfigurationItem edited, Runnable done) {
+			_edited = edited;
+			_done = done;
+		}
+	}
+
+	/** A form in a toolbar whose Save runs the given action. */
+	private TestableConfigFormControl savingForm(ConfigurationItem config, ConfigFormControl.EditAction onSave) {
+		return new TestableConfigFormControl(createTestContext(), config, ConfigFormControl.Commands.TOOLBAR,
+			onSave, null);
+	}
+
+	/** With an action to run on save, the command is Save rather than Apply. */
+	public void testASaveActionMakesApplyASave() {
+		TestableConfigFormControl form =
+			savingForm(TypedConfiguration.newConfigItem(TestConfig.class), new RecordingAction());
+
+		CommandModel save = command(form, ConfigFormControl.SAVE_COMMAND);
+		assertEquals(label(I18NConstants.SAVE), save.getLabel());
+		for (CommandModel command : form.commands()) {
+			assertFalse("No Apply beside Save.", ConfigFormControl.APPLY_COMMAND.equals(command.getName()));
+		}
+	}
+
+	/**
+	 * Save runs the action over the edited working copy, and carries the copy over only once the
+	 * action reports success.
+	 */
+	public void testSaveRunsTheActionOverTheWorkingCopy() {
+		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
+		config.setName("before");
+		RecordingAction onSave = new RecordingAction();
+		TestableConfigFormControl form = savingForm(config, onSave);
+		command(form, ConfigFormControl.EDIT_COMMAND).executeCommand(createTestContext());
+		fieldOf(form, TestConfig.NAME).setValue("after");
+
+		command(form, ConfigFormControl.SAVE_COMMAND).executeCommand(createTestContext());
+
+		assertNotSame("The action works on the copy, not on the item.", config, onSave._edited);
+		assertEquals("after", ((TestConfig) onSave._edited).getName());
+		assertEquals("Nothing is carried over before the action succeeded.", "before", config.getName());
+		assertTrue("The form stays in edit mode until the action succeeded.", form.isEditMode());
+
+		onSave._done.run();
+
+		assertEquals("after", config.getName());
+		assertFalse("A successful save leaves edit mode.", form.isEditMode());
+		assertFalse(form.isDirty());
+	}
+
+	/** An action that fails leaves the form in edit mode with the edits intact. */
+	public void testAFailingSaveActionKeepsTheEdits() {
+		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
+		config.setName("before");
+		TestableConfigFormControl form = savingForm(config, (edited, done) -> {
+			throw new IllegalStateException("Storage failed.");
+		});
+		command(form, ConfigFormControl.EDIT_COMMAND).executeCommand(createTestContext());
+		fieldOf(form, TestConfig.NAME).setValue("after");
+
+		try {
+			command(form, ConfigFormControl.SAVE_COMMAND).executeCommand(createTestContext());
+			fail("The failure of the action must reach the command.");
+		} catch (IllegalStateException ex) {
+			// Expected.
+		}
+
+		assertTrue(form.isEditMode());
+		assertEquals("after", fieldOf(form, TestConfig.NAME).getValue());
+		assertEquals("before", config.getName());
+		assertTrue(form.isDirty());
+	}
+
+	/** A configuration that does not pass its check is not handed to the action at all. */
+	public void testARefusedSaveDoesNotRunTheAction() {
+		MandatoryConfig config = TypedConfiguration.newConfigItem(MandatoryConfig.class);
+		config.setName("given");
+		RecordingAction onSave = new RecordingAction();
+		TestableConfigFormControl form = savingForm(config, onSave);
+		command(form, ConfigFormControl.EDIT_COMMAND).executeCommand(createTestContext());
+		fieldOf(form, MandatoryConfig.NAME).setValue("");
+
+		assertFalse("Save is disabled while the error is on display.",
+			command(form, ConfigFormControl.SAVE_COMMAND).isExecutable());
+		try {
+			form.save();
+			fail("A configuration that does not pass its check must be refused.");
+		} catch (TopLogicException ex) {
+			// Expected.
+		}
+
+		assertNull("The action must not see a configuration that failed its check.", onSave._edited);
+		assertTrue(form.isEditMode());
+	}
+
+	/** Cancel runs its action before the copy is dropped. */
+	public void testCancelRunsItsActionFirst() {
+		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
+		config.setName("before");
+		RecordingAction onCancel = new RecordingAction();
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config,
+			ConfigFormControl.Commands.TOOLBAR, null, onCancel);
+		command(form, ConfigFormControl.EDIT_COMMAND).executeCommand(createTestContext());
+		fieldOf(form, TestConfig.NAME).setValue("after");
+
+		command(form, ConfigFormControl.CANCEL_COMMAND).executeCommand(createTestContext());
+		assertTrue("The copy is kept until the action succeeded.", form.isEditMode());
+
+		onCancel._done.run();
+
+		assertFalse(form.isEditMode());
+		assertEquals("before", config.getName());
+	}
+
+	/**
+	 * The form holds unsaved changes exactly while its working copy differs from the item, and
+	 * says so whenever that changes.
+	 */
+	public void testDirtyFollowsTheWorkingCopy() {
+		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
+		config.setName("before");
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
+		int[] notifications = new int[1];
+		form.observeDirty(() -> notifications[0]++);
+
+		click(findButton(form, label(I18NConstants.EDIT)));
+		assertFalse("A fresh working copy holds nothing unsaved.", form.isDirty());
+		assertEquals(0, notifications[0]);
+
+		fieldOf(form, TestConfig.NAME).setValue("after");
+		assertTrue(form.isDirty());
+		assertEquals(1, notifications[0]);
+
+		fieldOf(form, TestConfig.NAME).setValue("before");
+		assertFalse("An edit taken back leaves nothing unsaved.", form.isDirty());
+		assertEquals(2, notifications[0]);
+
+		fieldOf(form, TestConfig.NAME).setValue("after");
+		form.discard();
+		assertFalse(form.isDirty());
+		assertFalse(form.isEditMode());
+		assertEquals("before", config.getName());
+		assertEquals(4, notifications[0]);
+	}
+
+	/**
+	 * Removing the last entry of a collection is a change, although the editor has no field left
+	 * to report it: the form holds an unsaved change, and Apply stores the empty collection.
+	 */
+	public void testRemovingTheLastEntryIsAChange() {
+		FormatEntriesConfig config = TypedConfiguration.newConfigItem(FormatEntriesConfig.class);
+		config.getEntries().add(TypedConfiguration.newConfigItem(FormatEntry.class));
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
+		click(findButton(form, label(I18NConstants.EDIT)));
+		assertFalse(form.isDirty());
+
+		click(findButton(form, label(I18NConstants.REMOVE_ENTRY)));
+		assertTrue("Removing the only entry leaves an unsaved change.", form.isDirty());
+
+		click(findButton(form, label(I18NConstants.APPLY)));
+		assertTrue("The empty collection is stored.", config.getEntries().isEmpty());
+	}
+
+	/**
+	 * Adding an entry without any field is a change, although the editor reports no new field.
+	 */
+	public void testAddingAnEntryWithoutFieldsIsAChange() {
+		EmptyEntriesConfig config = TypedConfiguration.newConfigItem(EmptyEntriesConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, true);
+		click(findButton(form, label(I18NConstants.EDIT)));
+		assertFalse(form.isDirty());
+
+		click(findAddButton(form));
+		assertTrue("Adding an entry leaves an unsaved change.", form.isDirty());
+	}
+
+	/** An entry without properties. */
+	public interface EmptyEntry extends ConfigurationItem {
+		// No properties.
+	}
+
+	/** A configuration holding {@link EmptyEntry}s. */
+	public interface EmptyEntriesConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getEntries()}. */
+		String ENTRIES = "entries";
+
+		@Name(ENTRIES)
+		java.util.List<EmptyEntry> getEntries();
+	}
+
+	/** Without an edit mode, the form writes straight through and never holds anything unsaved. */
+	public void testWriteThroughIsNeverDirty() {
+		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
+		TestableConfigFormControl form = new TestableConfigFormControl(createTestContext(), config, false);
+
+		fieldOf(form, TestConfig.NAME).setValue("after");
+
+		assertEquals("after", config.getName());
+		assertFalse(form.isDirty());
 	}
 
 	/** The form's command with the given technical name. */

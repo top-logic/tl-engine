@@ -68,6 +68,19 @@ public class ModelCreation {
 		CREATE_PARTS,
 
 		/**
+		 * Creation of property overrides added to an existing type.
+		 *
+		 * <p>
+		 * A model patch adds a part to an existing type directly, while the parts of the types it
+		 * creates are scheduled for {@link #CREATE_PARTS}. A property that overrides a property of
+		 * such a new type - a new interface the existing class now specializes, say - can therefore
+		 * only be created after {@link #CREATE_PARTS}. The overrides are created in topological order
+		 * of their types, since one override may override another.
+		 * </p>
+		 */
+		CREATE_PROPERTY_OVERRIDE,
+
+		/**
 		 * Creations of association ends.
 		 * 
 		 * <p>
@@ -126,6 +139,17 @@ public class ModelCreation {
 		REORDER_PROPERTIES,
 
 		/**
+		 * Checking annotations that decide by their settings whether they fit the part they are
+		 * placed on.
+		 * 
+		 * <p>
+		 * All parts have been created and annotated in the preceding phases, so that a check can
+		 * inspect the complete part, e.g. its storage.
+		 * </p>
+		 */
+		CHECK_ANNOTATIONS,
+
+		/**
 		 * When this resolver runs in the context of a model patch apply, this is the phase, where
 		 * old model elements are deleted.
 		 */
@@ -148,6 +172,8 @@ public class ModelCreation {
 
 	private InTopologicalSortOrder _createParts;
 	
+	private InTopologicalSortOrder _createPropertyOverrides;
+
 	private InTopologicalSortOrder _createReferenceOverrides;
 
 	private InTopologicalSortOrder _createBackReferenceOverrides;
@@ -182,6 +208,26 @@ public class ModelCreation {
 		}
 
 		_createParts.add(type, step);
+	}
+
+	/**
+	 * Schedules the creation of a property override added to an existing type.
+	 *
+	 * <p>
+	 * Type part overrides must be sorted topologically with respect to the inheritance hierarchy of
+	 * their type, since one override may overwrite another.
+	 * </p>
+	 *
+	 * @see Phase#CREATE_PROPERTY_OVERRIDE
+	 */
+	public void createPropertyOverride(TLClass type, Runnable step) {
+		if (_createPropertyOverrides == null) {
+			_createPropertyOverrides = new InTopologicalSortOrder();
+
+			add(Phase.CREATE_PROPERTY_OVERRIDE, _createPropertyOverrides);
+		}
+
+		_createPropertyOverrides.add(type, step);
 	}
 
 	/**
@@ -246,6 +292,13 @@ public class ModelCreation {
 	 */
 	public void reorderProperties(Runnable step) {
 		add(Phase.REORDER_PROPERTIES, step);
+	}
+
+	/**
+	 * Schedules the check of an annotation.
+	 */
+	public void checkAnnotation(Runnable step) {
+		add(Phase.CHECK_ANNOTATIONS, step);
 	}
 
 	/**

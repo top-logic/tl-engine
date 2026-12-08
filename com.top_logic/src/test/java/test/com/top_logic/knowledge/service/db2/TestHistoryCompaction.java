@@ -40,16 +40,22 @@ import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.dob.sql.DBTableMetaObject;
 import com.top_logic.knowledge.KnowledgeReferenceStorageImpl;
+import com.top_logic.knowledge.event.ChangeSet;
+import com.top_logic.knowledge.event.ChangeSetReader;
+import com.top_logic.knowledge.event.ObjectCreation;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.BasicTypes;
 import com.top_logic.knowledge.service.Branch;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.KnowledgeBaseException;
+import com.top_logic.knowledge.service.ReaderConfigBuilder;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.BranchSupport;
+import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.service.db2.HistoryCompaction;
 import com.top_logic.knowledge.service.db2.HistoryCompaction.TableReport;
 import com.top_logic.knowledge.service.db2.MOKnowledgeItemImpl;
@@ -335,25 +341,47 @@ public class TestHistoryCompaction extends AbstractDBKnowledgeBaseTest {
 	}
 
 	/**
-	 * The delete advances in windows; a tiny window must produce the same result as a single one.
+	 * Every large step advances in windows; a tiny window must produce the same result as a single
+	 * one.
 	 */
-	public void testSmallDeleteWindow() throws Exception {
+	public void testSmallWindow() throws Exception {
 		Scenario scenario = setupScenario();
 		long cut = scenario._compactionRevision;
 		assertTrue("The scenario must span more than two revisions.", cut > 4);
 
 		ObjectKey targetKey = scenario._target.tId();
+		ObjectKey holderKey = scenario._holder.tId();
 
 		HistoryCompaction compaction = newCompaction();
-		compaction.setDeleteWindowSize(2);
+		compaction.setWindowSize(2);
+		Report analysis = compaction.analyzeRevisions(0, cut, _log);
 		Report result = compaction.compactRevisions(0, cut, _log);
 		assertFalse(result.isEmpty());
+		assertEquals("Dry run must predict the deletions.", analysis.getDeletedRows(), result.getDeletedRows());
+		assertEquals("Dry run must predict the rewrites.", analysis.getRewrittenRows(), result.getRewrittenRows());
+		assertEquals("Dry run must predict the re-pinned references.", analysis.getRewrittenPins(),
+			result.getRewrittenPins());
+		assertEquals("Dry run must predict the cleared references.", analysis.getClearedPins(),
+			result.getClearedPins());
+		assertEquals("Dry run must predict the rows deleted for dangling pins.",
+			analysis.getRowsDeletedForDanglingPins(), result.getRowsDeletedForDanglingPins());
 
 		KBTestUtils.clearCache(kb());
 		KnowledgeItem target = kb().resolveObjectKey(targetKey);
 		assertEquals("target-current", target.getAttributeValue(A1_NAME));
 		assertEquals("target-at-cut", inRevision(kb().getRevision(cut), target).getAttributeValue(A1_NAME));
 		assertEquals("No rows are valid before the cut.", 0, countRowsEndingBefore(type(D_NAME), cut));
+		assertEquals("Revisions below the cut are deleted.", 0, countRevisionsBelow(cut));
+		assertEquals("Cross references below the cut are deleted.", 0, countXrefBelow(cut));
+		assertTrue("Objects of the changed type are registered in the compaction revision.",
+			countXrefAt(cut, D_NAME) > 0);
+		assertEquals(cut, kb().getCreateRevision(target));
+		String survivingPin = getReferenceAttr(MONOMORPHIC, HistoryType.HISTORIC, !BRANCH_GLOBAL);
+		assertEquals(cut, readPinColumn(holderKey, survivingPin, ReferencePart.revision));
+		assertEquals("No row is left pinned to a discarded revision.", 0, countPinsBelow(type(D_NAME), cut));
+
+		Report second = compaction.compactRevisions(0, cut, _log);
+		assertTrue("A second run must not change anything: " + second, second.isEmpty());
 	}
 
 	/**
@@ -393,6 +421,13 @@ public class TestHistoryCompaction extends AbstractDBKnowledgeBaseTest {
 		Report result = newCompaction().compactRevisions(lower, upper, _log);
 		assertFalse(result.isEmpty());
 		assertEquals(lower, result.getLowerRevision());
+
+		/* The row of the object deleted inside the range ends at upper - 1, which is its final
+		 * state and must not be counted again. */
+		Report analysis = newCompaction().analyzeRevisions(lower, upper, _log);
+		assertTrue("A dry run after the compaction finds nothing to do: " + analysis, analysis.isEmpty());
+		Report second = newCompaction().compactRevisions(lower, upper, _log);
+		assertTrue("A second run must not change anything: " + second, second.isEmpty());
 
 		KBTestUtils.clearCache(kb());
 		KnowledgeItem reloaded = kb().resolveObjectKey(changingKey);
@@ -489,6 +524,34 @@ public class TestHistoryCompaction extends AbstractDBKnowledgeBaseTest {
 		}
 	}
 
+	public void testResolveCompactionRevisionByNumber() throws Exception {
+		Transaction tx = begin();
+		newB("b1");
+		commit(tx);
+
+		tx = begin();
+		newB("b2");
+		commit(tx);
+		long middle = tx.getCommitRevision().getCommitNumber();
+
+		tx = begin();
+		newB("b3");
+		commit(tx);
+		long last = tx.getCommitRevision().getCommitNumber();
+
+		HistoryCompaction compaction = newCompaction();
+		assertEquals(middle, compaction.resolveCompactionRevisionByNumber(middle));
+		assertEquals("A number behind the last revision resolves to the last one.", last,
+			compaction.resolveCompactionRevisionByNumber(last + 1000));
+		assertEquals(middle - 1, compaction.countDiscardedRevisions(middle));
+		assertEquals("Nothing is discarded below the first revision.", 0, compaction.countDiscardedRevisions(1));
+
+		// After a compaction, the discarded numbers resolve to the newest revision kept below them.
+		newCompaction().compactRevisions(1, last, _log);
+		assertEquals(1, compaction.resolveCompactionRevisionByNumber(middle));
+		assertEquals(1, compaction.countDiscardedRevisions(last));
+	}
+
 	public void testCompactHistoryByDate() throws Exception {
 		Scenario scenario = setupScenario();
 		long cut = scenario._compactionRevision;
@@ -499,6 +562,108 @@ public class TestHistoryCompaction extends AbstractDBKnowledgeBaseTest {
 		Report result = compaction.compactHistory(cutDate, _log);
 		assertEquals(resolved, result.getCompactionRevision());
 		assertEquals("Revisions below the compaction revision are deleted.", 0, countRevisionsBelow(resolved));
+	}
+
+	/**
+	 * An object the running knowledge base holds in its cache and that was last changed before the
+	 * compaction revision can still be changed after the compaction, once the knowledge base was
+	 * told about it, without dropping its cache.
+	 */
+	public void testChangeCachedObjectAfterCompaction() throws Exception {
+		Transaction tx = begin();
+		KnowledgeObject live = newD("live-created");
+		commit(tx);
+
+		tx = begin();
+		newD("other");
+		commit(tx);
+		long cut = tx.getCommitRevision().getCommitNumber();
+		assertTrue("The object was last changed before the cut.", live.getLastUpdate() < cut);
+
+		Report result = newCompaction().compactRevisions(0, cut, _log);
+		assertFalse("Something must have been compacted.", result.isEmpty());
+		kb().historyCompacted(cut);
+		assertEquals("The cached current state starts at the compaction revision.", cut, live.getLastUpdate());
+
+		tx = begin();
+		setA1(live, "live-changed");
+		commit(tx);
+
+		KBTestUtils.clearCache(kb());
+		KnowledgeItem reloaded = kb().resolveObjectKey(live.tId());
+		assertEquals("live-changed", reloaded.getAttributeValue(A1_NAME));
+		assertEquals("The change outdated the compacted row.", cut,
+			kb().getCreateRevision(reloaded));
+	}
+
+	/**
+	 * The change sets read from the first revision of a compacted history create every object that
+	 * lives at the compaction revision, so that a dump written from them is complete.
+	 */
+	public void testChangeSetsAfterCompaction() throws Exception {
+		Transaction tx = begin();
+		KnowledgeObject early = newD("cs-early");
+		commit(tx);
+
+		tx = begin();
+		setA1(early, "cs-early-changed");
+		newD("cs-at-cut");
+		commit(tx);
+		long cut = tx.getCommitRevision().getCommitNumber();
+
+		tx = begin();
+		setA1(early, "cs-after-cut");
+		commit(tx);
+
+		newCompaction().compactRevisions(0, cut, _log);
+		KBTestUtils.clearCache(kb());
+
+		boolean created = false;
+		ReaderConfigBuilder config =
+			ReaderConfigBuilder.createConfig(HistoryUtils.getInitialRevision(kb().getHistoryManager()),
+				Revision.CURRENT);
+		try (ChangeSetReader reader = kb().getChangeSetReader(config)) {
+			for (ChangeSet cs = reader.read(); cs != null; cs = reader.read()) {
+				for (ObjectCreation creation : cs.getCreations()) {
+					if (creation.getObjectId().getObjectName().equals(early.getObjectName())) {
+						assertEquals("Created in the compaction revision.", cut, cs.getRevision());
+						created = true;
+					}
+				}
+			}
+		}
+		assertTrue("The change sets of a compacted history must create the objects living at the cut.",
+			created);
+	}
+
+	/**
+	 * Without adapting the cache, a change of a cached object last changed before the compaction
+	 * revision is refused as a lost update: the reason for
+	 * {@link DBKnowledgeBase#historyCompacted(long)}.
+	 */
+	public void testChangeOutdatedCacheFails() throws Exception {
+		Transaction tx = begin();
+		KnowledgeObject live = newD("stale-created");
+		commit(tx);
+
+		tx = begin();
+		newD("stale-other");
+		commit(tx);
+		long cut = tx.getCommitRevision().getCommitNumber();
+
+		newCompaction().compactRevisions(0, cut, _log);
+
+		tx = kb().beginTransaction();
+		try {
+			setA1(live, "stale-changed");
+			tx.commit();
+			fail("A change based on an outdated last update must be refused.");
+		} catch (KnowledgeBaseException ex) {
+			// Expected: lost update.
+		} finally {
+			tx.rollback();
+		}
+		KBTestUtils.clearCache(kb());
 	}
 
 	/**

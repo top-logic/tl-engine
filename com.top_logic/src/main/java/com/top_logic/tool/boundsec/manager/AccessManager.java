@@ -22,11 +22,17 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.ListBinding;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.ServiceExtensionPoint;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.AccessControlCategory;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ComputationEx2;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.CommitHandler;
+import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -48,6 +54,7 @@ import com.top_logic.util.TLContext;
 })
 @ServiceExtensionPoint(PersistencyLayer.Module.class)
 @Label("Access control")
+@ServiceCategory.Of(AccessControlCategory.class)
 public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> implements Reloadable {
 
 	/**
@@ -58,6 +65,9 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
 		/** Property name of {@link #getStructures()}. */
 		String STRUCTURES = "structures";
 
+		/**
+		 * Names of the model modules whose objects are subject to security.
+		 */
 		@Name(STRUCTURES)
 		@ListBinding(attribute = "name")
 		List<String> getStructures();
@@ -82,20 +92,23 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
         ReloadableManager.getInstance().addReloadable(this);
     }
 
+    /**
+     * The {@link AccessManager} service instance.
+     */
     public static AccessManager getInstance() {
         return Module.INSTANCE.getImplementationInstance();
     }
 
     /**
      * Get all roles the person has on the given object.
-     * This implementation is based on the basic hasRoles association.
+     * This implementation is based on the basic {@code hasRoles} association.
      *
      * @param aPerson
      *        the person
      * @param aBO
      *        a bound object
-     * @return Set of BoundRoles, never <code>null</code>; empty in case aPerson or aBO is
-     *         <code>null</code>
+     * @return Set of {@link BoundRole}s, never <code>null</code>; empty in case {@code aPerson} or
+     *         {@code aBO} is <code>null</code>
      */
 	public Set<? extends BoundRole> getRoles(Person aPerson, BoundObject aBO) {
 		if (aBO == null || aPerson == null || !ComponentUtil.isValid(aBO)) {
@@ -106,6 +119,12 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
 
     /**
 	 * Check if the given person has one of the given roles at the given bound object.
+	 *
+	 * <p>
+	 * The roles on a committed object are decided in its
+	 * {@link KBUtils#inCommittedState(KnowledgeBase, ComputationEx2) committed state}: a check in a
+	 * transaction with uncommitted changes decides as if the changes were not made yet.
+	 * </p>
 	 *
 	 * @param user
 	 *        The user that wants to access an object.
@@ -122,7 +141,29 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
 		if (user.isAdmin()) {
 			return true;
 		}
-		return internalHasRole(user, aBO, accessRoles);
+		return inCommittedState(aBO, () -> internalHasRole(user, aBO, accessRoles));
+	}
+
+	/**
+	 * Runs the given role check for the given object in the committed state of the knowledge base.
+	 *
+	 * <p>
+	 * The roles are computed when a transaction commits, so the role parents of a committed object
+	 * are navigated in the committed state as well: a check in a transaction with uncommitted
+	 * changes decides as if the changes were not made yet. An object created in the running
+	 * transaction does not exist in the committed state; its roles are checked in the state of the
+	 * transaction.
+	 * </p>
+	 *
+	 * @see KBUtils#inCommittedState(KnowledgeBase, ComputationEx2)
+	 */
+	private static boolean inCommittedState(BoundObject object,
+			ComputationEx2<Boolean, RuntimeException, RuntimeException> check) {
+		KnowledgeItem handle = object == null || object.tTransient() ? null : object.tHandle();
+		if (handle == null || handle.getState() != KnowledgeItem.State.PERSISTENT) {
+			return check.run().booleanValue();
+		}
+		return KBUtils.inCommittedState(handle.getKnowledgeBase(), check).booleanValue();
 	}
 
 	/**
@@ -134,17 +175,117 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
 		return CollectionUtil.containsAny(assignedRoles, accessRoles);
 	}
 
-    /**
-     * Check if the current person has one of the given roles at the given bound object.
-     *
-     * @param aBO
-     *            the bound object to check
-     * @param someRoles
-     *            a collection of BoundRoles
-     * @return <code>true</code>, if the given person has one of the given roles at the
-     *         given bound object, <code>false</code> otherwise
-     */
+	/**
+	 * Check if the given person has one of the given roles at the given bound object, regarding
+	 * only the identity of the object.
+	 *
+	 * <p>
+	 * In contrast to {@link #hasRole(Person, BoundObject, Collection)}, a historic version of an
+	 * object is not checked with the roles granted on that version, but with the roles of its
+	 * current object. This decides an operation that modifies data, when it is checked on a
+	 * historic version of an object that has been deleted in the meantime.
+	 * </p>
+	 *
+	 * <p>
+	 * The roles on a committed object are decided in its
+	 * {@link KBUtils#inCommittedState(KnowledgeBase, ComputationEx2) committed state}: a check in a
+	 * transaction with uncommitted changes decides as if the changes were not made yet.
+	 * </p>
+	 *
+	 * @param user
+	 *        The user that wants to access an object.
+	 * @param object
+	 *        The object that should be accessed.
+	 * @param accessRoles
+	 *        Roles that allow access to the given object.
+	 * @return Whether the given user has one of the given roles on the identity of the given object
+	 *         or on the identity of one of its role parents.
+	 */
+	public final boolean hasRoleOfIdentity(Person user, BoundObject object,
+			Collection<? extends BoundRole> accessRoles) {
+		if (user == null) {
+			return false;
+		}
+		if (user.isAdmin()) {
+			return true;
+		}
+		return inCommittedState(object, () -> internalHasRoleOfIdentity(user, object, accessRoles));
+	}
+
+	/**
+	 * Implementation of {@link #hasRoleOfIdentity(Person, BoundObject, Collection)} without (again)
+	 * checking for admin access.
+	 */
+	protected boolean internalHasRoleOfIdentity(Person person, BoundObject object,
+			Collection<? extends BoundRole> accessRoles) {
+		return internalHasRole(person, object, accessRoles);
+	}
+
+	/**
+	 * Whether the given person may hold one of the given roles on some object.
+	 * <p>
+	 * The answer is never narrower than {@link #hasRole(Person, BoundObject, Collection)}: whenever
+	 * that method answers <code>true</code> for the same person and roles on any object, this
+	 * method answers <code>true</code> as well. The reverse does not hold: when it cannot tell
+	 * cheaply, this method answers <code>true</code>. A <code>false</code> answer therefore means
+	 * that the person holds none of the given roles on any object.
+	 * </p>
+	 *
+	 * @param person
+	 *        The person to check, <code>null</code> holds no role.
+	 * @param roles
+	 *        The roles to look for. Without roles, the answer is <code>false</code>.
+	 * @return Whether the given person may hold one of the given roles on some object.
+	 */
+	public boolean hasRoleOnAnyObject(Person person, Collection<? extends BoundRole> roles) {
+		if (person == null) {
+			return false;
+		}
+		if (person.isAdmin()) {
+			return true;
+		}
+		if (CollectionUtil.isEmptyOrNull(roles)) {
+			return false;
+		}
+		return internalHasRoleOnAnyObject(person, roles);
+	}
+
+	/**
+	 * Implementation of {@link #hasRoleOnAnyObject(Person, Collection)} without (again) checking
+	 * for admin access and empty roles.
+	 * <p>
+	 * This implementation computes the roles of a person per object and has no query for the roles
+	 * held on any object, so it answers <code>true</code>.
+	 * </p>
+	 *
+	 * @param person
+	 *        The person to check, not <code>null</code>.
+	 * @param roles
+	 *        The roles to look for, not empty.
+	 */
+	protected boolean internalHasRoleOnAnyObject(Person person, Collection<? extends BoundRole> roles) {
+		return true;
+	}
+
+	/**
+	 * Check if the current person has one of the given roles at the given bound object.
+	 *
+	 * <p>
+	 * While the {@link ThreadContext#isSecurityBypassed() security checks are bypassed}, access is
+	 * granted regardless of the roles. Without a current person, access is denied.
+	 * </p>
+	 *
+	 * @param aBO
+	 *        the bound object to check
+	 * @param someRoles
+	 *        a collection of {@link BoundRole}s
+	 * @return <code>true</code>, if the current person has one of the given roles at the given
+	 *         bound object, <code>false</code> otherwise
+	 */
 	public boolean hasRole(BoundObject aBO, Collection<? extends BoundRole> someRoles) {
+		if (ThreadContext.isSecurityBypassed()) {
+			return true;
+		}
 		TLContext context = TLContext.getContext();
 		if (context == null) {
 			return false;
@@ -154,17 +295,17 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
     }
 
     /**
-	 * Checks the given collection of BoundObjects and returns only these objects, on which the
-	 * given person has one of the given roles.
+	 * Checks the given collection of {@link BoundObject}s and returns only these objects, on which
+	 * the given person has one of the given roles.
 	 *
 	 * @param user
 	 *        the person to check
 	 * @param someRoles
-	 *        a collection of BoundRoles
+	 *        a collection of {@link BoundRole}s
 	 * @param objects
-	 *        the collection of BoundObjects to check
-	 * @return a collection containing only the allowed BoundObjects of the given collection
-	 *         someObjects; may be empty but not <code>null</code>
+	 *        the collection of {@link BoundObject}s to check
+	 * @return a collection containing only the allowed {@link BoundObject}s of the given collection
+	 *         {@code objects}; may be empty but not <code>null</code>
 	 */
 	public final <T extends BoundObject> Collection<T> getAllowedBusinessObjects(Person user,
 			Collection<? extends BoundRole> someRoles, Collection<T> objects) {
@@ -195,6 +336,11 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
 		return result;
 	}
 
+	/**
+	 * The names of the model modules whose objects are subject to security.
+	 * 
+	 * @see Config#getStructures()
+	 */
 	public final Collection<String> getStructureNames() {
 		return getConfig().getStructures();
 	}
@@ -261,25 +407,6 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
 		return true;
 	}
 
-	/**
-	 * Whether this access manager defines a source of roles for objects of the given type: a rule
-	 * computing a role on them, or a rule leading to the objects whose roles they inherit.
-	 * <p>
-	 * A type without a role source cannot decide access to its objects by roles. A composition part
-	 * without a role source therefore delegates its access decision to its container, see
-	 * {@link com.top_logic.model.security.ModelAccessRights#getAccessParent(TLClass)}.
-	 * </p>
-	 * 
-	 * @param type
-	 *        The type to check.
-	 * @return Whether a user can hold a role on an object of the type by a definition of this
-	 *         access manager. This implementation, which has no rules and relies on the roles
-	 *         assigned to the objects themselves, answers <code>true</code> for every type.
-	 */
-	public boolean hasRoleSource(TLClass type) {
-		return true;
-	}
-
     /**
 	 * Hook for subclasses to update the access manager in case of a security change.
 	 * 
@@ -290,8 +417,12 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
         // Nothing to do here - hook for subclasses only
     }
     
+	/**
+	 * Singleton holder for the {@link AccessManager}.
+	 */
 	public static final class Module extends TypedRuntimeModule<AccessManager> {
 
+		/** The singleton instance of this module. */
 		public static final Module INSTANCE = new Module();
 
 		@Override

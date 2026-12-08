@@ -5,6 +5,7 @@
  */
 package com.top_logic.graphic.flow.server.script;
 
+import java.awt.Dimension;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -14,16 +15,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
 
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
-
-import com.top_logic.basic.FileManager;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -36,6 +31,7 @@ import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.xml.TagWriter;
+import com.top_logic.layout.image.util.ImageUtils;
 import com.top_logic.graphic.blocks.server.svg.SvgTagWriter;
 import com.top_logic.graphic.flow.callback.ClickHandler;
 import com.top_logic.graphic.flow.callback.DiagramContextMenuProvider;
@@ -91,7 +87,11 @@ import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 @ScriptPrefix("flow")
 public class FlowFactory extends TLScriptFunctions {
 	
-	private static final String FLOW_CORE_CSS = "/style/tl-flow-core.css";
+	/**
+	 * Resource name (relative to {@link FlowFactory}) of the stylesheet embedded into an exported
+	 * SVG.
+	 */
+	private static final String EXPORT_CSS = "tl-flow-export.css";
 
 	/**
 	 * Factory for {@link Diagram}s.
@@ -745,15 +745,11 @@ public class FlowFactory extends TLScriptFunctions {
 		findDim:
 		if (width == null || height == null) {
 			if (data instanceof BinaryDataSource c) {
-				try (InputStream in = c.toData().getStream()) {
-					ImageInputStream iis = ImageIO.createImageInputStream(in);
-					Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
-					if (readers.hasNext()) {
-						ImageReader reader = readers.next();
-						reader.setInput(iis, true);
-
-						imgWidth = Double.valueOf(reader.getWidth(0));
-						imgHeight = Double.valueOf(reader.getHeight(0));
+				try {
+					Dimension size = ImageUtils.getImageSize(c.toData());
+					if (size != null) {
+						imgWidth = size.width;
+						imgHeight = size.height;
 						break findDim;
 					}
 				} catch (IOException ex) {
@@ -1401,25 +1397,30 @@ public class FlowFactory extends TLScriptFunctions {
 	}
 
 	/**
-	 * The application's diagram stylesheet, embedded into an exported SVG so that it renders
-	 * outside the application without an external stylesheet.
+	 * The stylesheet embedded into an exported SVG so that it renders outside the application
+	 * without an external stylesheet.
+	 *
+	 * <p>
+	 * The stylesheet is a class path resource next to {@link FlowFactory} and not the screen
+	 * stylesheet of the diagram: The exported SVG must stay renderable by Apache Batik, which
+	 * supports CSS2 only.
+	 * </p>
 	 *
 	 * @return The CSS rules, or {@code null} if the stylesheet cannot be read.
 	 */
 	private static CharSequence exportStyles() {
-		BinaryData styles = FileManager.getInstance().getDataOrNull(FLOW_CORE_CSS);
-		if (styles == null) {
-			Logger.warn("Missing PDF export styles: " + FLOW_CORE_CSS, FlowFactory.class);
-			return null;
-		}
-		StringWriter buffer = new StringWriter();
-		try (InputStream in = styles.getStream()) {
+		try (InputStream in = FlowFactory.class.getResourceAsStream(EXPORT_CSS)) {
+			if (in == null) {
+				Logger.warn("Missing SVG export styles: " + EXPORT_CSS, FlowFactory.class);
+				return null;
+			}
+			StringWriter buffer = new StringWriter();
 			StreamUtilities.copyReaderWriterContents(new InputStreamReader(in, StandardCharsets.UTF_8), buffer);
+			return buffer.toString();
 		} catch (IOException ex) {
-			Logger.error("Failed to copy styles.", ex, FlowFactory.class);
+			Logger.error("Failed to read SVG export styles: " + EXPORT_CSS, ex, FlowFactory.class);
 			return null;
 		}
-		return buffer.toString();
 	}
 
 }

@@ -7,14 +7,18 @@ package com.top_logic.layout.view.model;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -32,7 +36,43 @@ import com.top_logic.table.impl.ListRowSource;
  * <p>
  * Listeners are registered only for the observed types (to catch creates), the currently displayed
  * persistent objects (to catch their updates / deletes) and the input channels, so any received
- * notification simply means "re-evaluate".
+ * notification simply means "re-evaluate". The persistent objects the channels hold are observed
+ * as well, see {@link ChannelObjectObserver} and below.
+ * </p>
+ *
+ * <p>
+ * What an input change triggers depends on the channel:
+ * </p>
+ * <ul>
+ * <li>A change of a {@link #withRowIndependentInputs(Collection) row-independent input} - a channel
+ * the element function receives but whose value cannot change the elements, such as the selection of
+ * the very table displaying them - re-evaluates nothing; it only runs the
+ * {@link #onInputsChanged(Collection, Runnable) inputs-changed handler}.</li>
+ * <li>A change of an input {@link #onInputsChanged(Collection, Runnable) declared to the handler}
+ * re-evaluates the elements; elements equal to the ones at hand are not delivered, the handler runs
+ * instead.</li>
+ * <li>A change of any other input re-evaluates the elements and delivers them to the sink, even
+ * where they equal the ones at hand: what the display builds from the elements may read that
+ * input.</li>
+ * <li>A change of a {@link #withCellInputs(Collection) cell input} - a channel the element function
+ * does not receive, but what the display builds from the elements reads - re-evaluates nothing and
+ * delivers the elements at hand to the sink again.</li>
+ * <li>A model change re-evaluates the elements and delivers them in any case, even where they equal
+ * the ones at hand: the displayed objects themselves may have changed.</li>
+ * </ul>
+ *
+ * <p>
+ * A change of a persistent object held by a channel - the channel keeps its value, but an attribute
+ * of the object it points to is edited - is answered as a change of that channel's value would be,
+ * except for an ordinary input: there it counts as a model change, which delivers the elements even
+ * where they equal the ones at hand, since what the display builds from them may read the changed
+ * attribute. So the elements of a table computed from the attributes of its input object follow an
+ * edit of that object without any {@link ObservedTypes observed type}.
+ * </p>
+ *
+ * <p>
+ * The element function receives the values of all input channels in their declared order, the
+ * row-independent ones included.
  * </p>
  *
  * @param <R>
@@ -48,7 +88,36 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 
 	private final Consumer<List<R>> _sink;
 
-	private final Set<ObjectKey> _observedKeys = new HashSet<>();
+	/** @see #withRowIndependentInputs(Collection) */
+	private Set<ViewChannel> _rowIndependentInputs = Set.of();
+
+	/** @see #withCellInputs(Collection) */
+	private List<ViewChannel> _cellInputs = List.of();
+
+	/** @see #onInputsChanged(Collection, Runnable) */
+	private Set<ViewChannel> _handledInputs = Set.of();
+
+	/** @see #onInputsChanged(Collection, Runnable) */
+	private Runnable _onInputsChanged;
+
+	/**
+	 * The registrations observing the persistent objects among {@link #_elements}, one per object.
+	 */
+	private final Map<ObjectKey, Registration> _objectRegistrations = new HashMap<>();
+
+	/**
+	 * The registrations on the {@link #_observedTypes}, the {@link #_inputChannels} and the
+	 * {@link #_cellInputs}.
+	 */
+	private final List<Registration> _registrations = new ArrayList<>();
+
+	/**
+	 * Observers of the objects held by the input channels that the elements depend on, by the
+	 * {@link #withRowIndependentInputs(Collection) row-independent inputs} and by the
+	 * {@link #withCellInputs(Collection) cell inputs}; created when the observation begins for the
+	 * first time, when the roles of the channels are known.
+	 */
+	private List<ChannelObjectObserver> _channelObjectObservers;
 
 	/** The currently displayed elements, whose updates / deletes are observed. */
 	private List<R> _elements;
@@ -108,6 +177,78 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	}
 
 	/**
+	 * Declares input channels whose changes cannot change the elements.
+	 *
+	 * <p>
+	 * A change of such a channel does not re-evaluate the element function and leaves the elements
+	 * as they are; it only runs the {@link #onInputsChanged(Collection, Runnable) inputs-changed
+	 * handler}, so it counts among the channels declared to the handler in any case. The
+	 * element function still receives the channel's value at its declared position. A channel that
+	 * is not among the input channels is ignored.
+	 * </p>
+	 *
+	 * @param channels
+	 *        Input channels the elements do not depend on, e.g. the selection channel of the table
+	 *        displaying the elements.
+	 * @return This instance, for call chaining.
+	 */
+	public RowSourceObserver<R> withRowIndependentInputs(Collection<? extends ViewChannel> channels) {
+		_rowIndependentInputs = new HashSet<>(channels);
+		return this;
+	}
+
+	/**
+	 * Declares channels the element function does not receive, but what the display builds from
+	 * the elements reads, e.g. the channels only the columns of a table read.
+	 *
+	 * <p>
+	 * A change of such a channel cannot change the elements, so the element function is not
+	 * evaluated again; the elements at hand are delivered to the sink again, so that the display
+	 * builds anew what it builds from them. A channel that is among the input channels is
+	 * followed as an input channel and ignored here.
+	 * </p>
+	 *
+	 * @param channels
+	 *        The channels whose changes deliver the elements at hand again.
+	 * @return This instance, for call chaining.
+	 */
+	public RowSourceObserver<R> withCellInputs(Collection<? extends ViewChannel> channels) {
+		List<ViewChannel> cellInputs = new ArrayList<>();
+		for (ViewChannel channel : channels) {
+			if (!_inputChannels.contains(channel) && !cellInputs.contains(channel)) {
+				cellInputs.add(channel);
+			}
+		}
+		_cellInputs = cellInputs;
+		return this;
+	}
+
+	/**
+	 * Sets what to run when one of the given inputs changed but the elements did not.
+	 *
+	 * <p>
+	 * The handler runs after a change of a {@link #withRowIndependentInputs(Collection)
+	 * row-independent input}, and after a change of one of the given channels that yields elements
+	 * equal to the ones at hand - which are then not delivered to the sink. It takes up what
+	 * depends on the inputs apart from the elements themselves, e.g. criteria of filters or CSS
+	 * classes of rows. A change of any other input delivers the elements in any case, equal or not:
+	 * the given channels are the ones nothing the display builds from the elements reads.
+	 * </p>
+	 *
+	 * @param channels
+	 *        The input channels whose change with equal elements only runs the handler. A channel
+	 *        that is not among the input channels is ignored.
+	 * @param handler
+	 *        What to run, {@code null} for nothing.
+	 * @return This instance, for call chaining.
+	 */
+	public RowSourceObserver<R> onInputsChanged(Collection<? extends ViewChannel> channels, Runnable handler) {
+		_handledInputs = new HashSet<>(channels);
+		_onInputsChanged = handler;
+		return this;
+	}
+
+	/**
 	 * Begins observing on the given {@link ModelScope}, and re-reads the elements.
 	 *
 	 * <p>
@@ -136,7 +277,50 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 		registerObjectListeners();
 		registerTypeListeners();
 		registerChannelListeners();
+		for (ChannelObjectObserver observer : channelObjectObservers()) {
+			observer.attach(scope);
+		}
 		catchUp();
+	}
+
+	/**
+	 * The observers of the objects held by the channels, one for each role a channel plays.
+	 */
+	private List<ChannelObjectObserver> channelObjectObservers() {
+		if (_channelObjectObservers == null) {
+			List<ViewChannel> rowInputs = new ArrayList<>(_inputChannels);
+			rowInputs.removeAll(_rowIndependentInputs);
+			List<ViewChannel> rowIndependentInputs = new ArrayList<>(_inputChannels);
+			rowIndependentInputs.retainAll(_rowIndependentInputs);
+
+			_channelObjectObservers = List.of(
+				new ChannelObjectObserver(rowInputs, Set.of(), this::inputObjectChanged),
+				new ChannelObjectObserver(rowIndependentInputs, Set.of(), this::rowIndependentObjectChanged),
+				new ChannelObjectObserver(_cellInputs, Set.of(), this::cellInputObjectChanged));
+		}
+		return _channelObjectObservers;
+	}
+
+	/**
+	 * Observes while the given control is displayed: begins the observation on the
+	 * {@link com.top_logic.layout.react.ReactContext#getModelScope() model scope} of the control
+	 * whenever it is {@link ReactControl#addAttachListener(Runnable) attached}, and stops it whenever
+	 * it is {@link ReactControl#addDetachListener(Runnable) detached}.
+	 *
+	 * <p>
+	 * A control that is not displayed - the inactive child of a tab bar, a field of a hidden part of
+	 * a form - does not follow the model, and catches up with it as soon as it is displayed again,
+	 * see {@link #attach(ModelScope)}.
+	 * </p>
+	 *
+	 * @param control
+	 *        The control displaying the elements.
+	 * @return This instance, for call chaining.
+	 */
+	public RowSourceObserver<R> observeWhileAttached(ReactControl control) {
+		control.addAttachListener(() -> attach(control.getReactContext().getModelScope()));
+		control.addDetachListener(this::detach);
+		return this;
 	}
 
 	/**
@@ -149,10 +333,14 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 		_attached = false;
 		_suspended = true;
 		deregisterObjectListeners();
-		deregisterTypeListeners();
-		deregisterChannelListeners();
+		for (ChannelObjectObserver observer : _channelObjectObservers) {
+			observer.detach();
+		}
+		for (Registration registration : _registrations) {
+			registration.dispose();
+		}
+		_registrations.clear();
 		_scope = null;
-		_observedKeys.clear();
 	}
 
 	@Override
@@ -162,7 +350,63 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 
 	@Override
 	public void handleNewValue(ViewChannel sender, Object oldValue, Object newValue) {
+		if (_cellInputs.contains(sender)) {
+			_sink.accept(_elements);
+			return;
+		}
+		if (_rowIndependentInputs.contains(sender)) {
+			inputsChanged();
+			return;
+		}
+		List<R> elements = readElements();
+		if (_handledInputs.contains(sender) && elements.equals(_elements)) {
+			inputsChanged();
+			return;
+		}
+		replaceElements(elements);
+		_sink.accept(elements);
+	}
+
+	/**
+	 * An object held by an input the elements depend on changed: the elements are re-evaluated and
+	 * delivered as for a model change.
+	 */
+	private void inputObjectChanged(ModelChangeEvent event) {
+		if (!_attached) {
+			return;
+		}
 		reEvaluate();
+	}
+
+	/**
+	 * An object held by a {@link #withRowIndependentInputs(Collection) row-independent input}
+	 * changed: as for a change of its value, only the inputs-changed handler runs.
+	 */
+	private void rowIndependentObjectChanged(ModelChangeEvent event) {
+		if (!_attached) {
+			return;
+		}
+		inputsChanged();
+	}
+
+	/**
+	 * An object held by a {@link #withCellInputs(Collection) cell input} changed: as for a change of
+	 * its value, the elements at hand are delivered again.
+	 */
+	private void cellInputObjectChanged(ModelChangeEvent event) {
+		if (!_attached) {
+			return;
+		}
+		_sink.accept(_elements);
+	}
+
+	/**
+	 * Runs the {@link #onInputsChanged(Collection, Runnable) inputs-changed handler}, if any.
+	 */
+	private void inputsChanged() {
+		if (_onInputsChanged != null) {
+			_onInputsChanged.run();
+		}
 	}
 
 	private void reEvaluate() {
@@ -217,25 +461,22 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	}
 
 	private void registerObjectListeners() {
-		_observedKeys.clear();
 		for (Object row : _elements) {
 			if (isObservable(row)) {
 				TLObject object = (TLObject) row;
 				ObjectKey key = key(object);
-				if (key != null && _observedKeys.add(key)) {
-					_scope.addModelListener(object, this);
+				if (key != null && !_objectRegistrations.containsKey(key)) {
+					_objectRegistrations.put(key, _scope.addModelListener(object, this));
 				}
 			}
 		}
 	}
 
 	private void deregisterObjectListeners() {
-		for (Object row : _elements) {
-			if (isObservable(row)) {
-				_scope.removeModelListener((TLObject) row, this);
-			}
+		for (Registration registration : _objectRegistrations.values()) {
+			registration.dispose();
 		}
-		_observedKeys.clear();
+		_objectRegistrations.clear();
 	}
 
 	/**
@@ -252,25 +493,16 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 
 	private void registerTypeListeners() {
 		for (TLStructuredType type : _observedTypes) {
-			_scope.addModelListener(type, this);
-		}
-	}
-
-	private void deregisterTypeListeners() {
-		for (TLStructuredType type : _observedTypes) {
-			_scope.removeModelListener(type, this);
+			_registrations.add(_scope.addModelListener(type, this));
 		}
 	}
 
 	private void registerChannelListeners() {
 		for (ViewChannel channel : _inputChannels) {
-			channel.addListener(this);
+			_registrations.add(channel.addListener(this));
 		}
-	}
-
-	private void deregisterChannelListeners() {
-		for (ViewChannel channel : _inputChannels) {
-			channel.removeListener(this);
+		for (ViewChannel channel : _cellInputs) {
+			_registrations.add(channel.addListener(this));
 		}
 	}
 

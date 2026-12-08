@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.login;
 
+import com.top_logic.layout.view.command.WithValueArgument;
 import com.top_logic.base.security.util.Password;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.StringServices;
@@ -33,10 +34,8 @@ import com.top_logic.util.error.TopLogicException;
  * through enrollment.
  * </p>
  *
- * @implNote The secret is persisted via
- *           {@link com.top_logic.model.TLObject#tUpdateByName(String, Object)} on
- *           {@link Person#MFA_SECRET_ATTR} (avoiding the broken
- *           {@link Person#setMFASecret(Password)}).
+ * @see DisableMfaAction
+ * @see ResetMfaAction
  */
 public class EnableMfaAction implements ViewAction {
 
@@ -44,7 +43,7 @@ public class EnableMfaAction implements ViewAction {
 	 * Configuration for {@link EnableMfaAction}.
 	 */
 	@TagName("enable-mfa")
-	public interface Config extends PolymorphicConfiguration<EnableMfaAction> {
+	public interface Config extends PolymorphicConfiguration<EnableMfaAction>, WithValueArgument {
 
 		/** Configuration name for {@link #getSecret()}. */
 		String SECRET = "secret";
@@ -86,10 +85,10 @@ public class EnableMfaAction implements ViewAction {
 		try (Transaction tx = account.tKnowledgeBase()
 			.beginTransaction(I18NConstants.MFA_REQUIRED_SET__USER.fill(account.getName()))) {
 			if (StringServices.isEmpty(_secret)) {
-				account.tUpdateByName(Person.MFA_SECRET_ATTR, null);
+				account.setMFASecret(null);
 				account.setMFARequirement(MfaRequirement.REQUIRED);
 			} else {
-				account.tUpdateByName(Person.MFA_SECRET_ATTR, Password.fromPlainText(_secret));
+				account.setMFASecret(Password.fromPlainText(_secret));
 			}
 			tx.commit();
 		}
@@ -98,4 +97,11 @@ public class EnableMfaAction implements ViewAction {
 		return input;
 	}
 
+	/**
+	 * Tells the user that multi-factor authentication was configured.
+	 */
+	@Override
+	public boolean changesViewState() {
+		return true;
+	}
 }

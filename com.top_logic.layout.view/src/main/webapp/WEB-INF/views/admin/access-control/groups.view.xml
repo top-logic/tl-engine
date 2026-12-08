@@ -1,96 +1,102 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
-<view>
+<view help="admin/access-control/groups">
 	<channels>
 		<channel name="selectedGroup"/>
 	</channels>
-	<split-panel
-		orientation="horizontal"
-		resizable="true"
+	<adaptive-detail id="main"
+		selection="selectedGroup"
 	>
-		<panes>
-			<pane
-				min-size="200"
-				size="40"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Groups</en>
-						<de>Gruppen</de>
-					</title>
-					<commands>
-						<generic-command
-							image="css:bi bi-plus-lg"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>New</en>
-								<de>Neu</de>
-							</label>
-							<execute-script function="x -> new(`tl.accounts:Group`, transient: true)"/>
-							<open-dialog
-								bind-input-to="model"
-								dialog-view="admin/access-control/create-group.view.xml"
-							>
-								<bind
-									channel="selection"
-									to="selectedGroup"
-								/>
-							</open-dialog>
-						</generic-command>
-						<generic-command
-							clique="more"
-							image="css:bi bi-trash"
-							input="selectedGroup"
-							placement="TOOLBAR"
-						>
-							<label>
-								<en>Delete</en>
-								<de>Löschen</de>
-							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
-							<confirm expr="g -> #('Delete group {0}?'@en, 'Gruppe {0} löschen?'@de).fill($g.get(`tl.accounts:Group#name`))"/>
-							<with-transaction>
-								<execute-script function="obj -> $obj.delete()"/>
-							</with-transaction>
-							<write-channel name="selectedGroup"/>
-						</generic-command>
-					</commands>
-					<table
-						observed-types="tl.accounts:Group"
-						selection="selectedGroup"
-						types="tl.accounts:Group"
+		<home-label>
+			<en>Groups</en>
+			<de>Gruppen</de>
+		</home-label>
+		<selector
+			min-size="200"
+			size="40"
+		>
+			<panel id="list-panel">
+				<title>
+					<en>Groups</en>
+					<de>Gruppen</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
 					>
-						<columns>
-							<column attribute="name"/>
-						</columns>
-						<rows>all(`tl.accounts:Group`)</rows>
-					</table>
-				</panel>
-			</pane>
-			<pane
-				size="60"
-				unit="%"
-			>
-				<panel>
-					<title>
-						<en>Group</en>
-						<de>Gruppe</de>
-					</title>
-					<form
-						input="selectedGroup"
-						with-inset="true"
+						<label>
+							<en>New</en>
+							<de>Neu</de>
+						</label>
+						<execute-script function="new(`tl.accounts:Group`, transient: true)">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="admin/access-control/create-group.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="selectedGroup"
+									/>
+								</open-dialog>
+							</with-result>
+						</execute-script>
+					</generic-command>
+					<generic-command
+						clique="more"
+						image="css:bi bi-trash"
+						inputs="selectedGroup"
+						placement="TOOLBAR"
 					>
-						<field attribute="name"/>
-						<field attribute="isSystem"/>
-						<field attribute="defaultGroup"/>
-						<field attribute="members"/>
-					</form>
-				</panel>
-			</pane>
-		</panes>
-	</split-panel>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<confirm expr="#('Delete group {0}?'@en, 'Gruppe {0} löschen?'@de).fill($selectedGroup.get(`tl.accounts:Group#name`))"/>
+						<with-transaction>
+							<commitMessage>
+								<en>Deleted group {0}.</en>
+								<de>Gruppe {0} gelöscht.</de>
+							</commitMessage>
+							<execute-script function="$selectedGroup.delete()"/>
+						</with-transaction>
+						<write-channel name="selectedGroup"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
+				<table id="table"
+					observed-types="tl.accounts:Group"
+					selection="selectedGroup"
+					types="tl.accounts:Group"
+				>
+					<columns>
+						<column attribute="name"/>
+					</columns>
+					<rows>all(`tl.accounts:Group`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail size="60">
+			<panel id="detail-panel">
+				<title>
+					<en>Group</en>
+					<de>Gruppe</de>
+				</title>
+				<form id="form"
+					input="selectedGroup"
+					with-inset="true"
+				>
+					<field attribute="name"/>
+					<field attribute="isSystem"/>
+					<field attribute="defaultGroup"/>
+					<field attribute="members"/>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

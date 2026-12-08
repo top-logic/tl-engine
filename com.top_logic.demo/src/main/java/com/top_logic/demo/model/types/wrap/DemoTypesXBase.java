@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2024 (c) Business Operation Systems GmbH <info@top-logic.com>
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
  * 
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
@@ -270,15 +270,6 @@ public interface DemoTypesXBase extends com.top_logic.demo.model.types.DemoTypes
 	String COLLECTION_ATTR = "collection";
 
 	/**
-	 * Part <code>comments</code> of <code>DemoTypes.X</code>
-	 * 
-	 * <p>
-	 * Declared as <code>tl.comments:Comment</code> in configuration.
-	 * </p>
-	 */
-	String COMMENTS_ATTR = "comments";
-
-	/**
 	 * Part <code>complexCountry</code> of <code>DemoTypes.X</code>
 	 * 
 	 * <p>
@@ -484,6 +475,15 @@ public interface DemoTypesXBase extends com.top_logic.demo.model.types.DemoTypes
 	 * </p>
 	 */
 	String INLINE_REFERENCE_ATTR = "inlineReference";
+
+	/**
+	 * Part <code>intConstraint</code> of <code>DemoTypes.X</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Integer</code> in configuration.
+	 * </p>
+	 */
+	String INT_CONSTRAINT_ATTR = "intConstraint";
 
 	/**
 	 * Part <code>list</code> of <code>DemoTypes.X</code>
@@ -907,14 +907,6 @@ public interface DemoTypesXBase extends com.top_logic.demo.model.types.DemoTypes
 	}
 
 	/**
-	 * Getter for part {@link #COMMENTS_ATTR}.
-	 */
-	@SuppressWarnings("unchecked")
-	default java.util.Set<? extends com.top_logic.element.comment.wrap.Comment> getComments() {
-		return (java.util.Set<? extends com.top_logic.element.comment.wrap.Comment>) tValueByName(COMMENTS_ATTR);
-	}
-
-	/**
 	 * Getter for part {@link #COMPLEX_COUNTRY_ATTR}.
 	 */
 	default com.top_logic.util.Country getComplexCountry() {
@@ -1074,6 +1066,13 @@ public interface DemoTypesXBase extends com.top_logic.demo.model.types.DemoTypes
 	 */
 	default com.top_logic.demo.model.types.DemoTypesAll getInlineReference() {
 		return (com.top_logic.demo.model.types.DemoTypesAll) tValueByName(INLINE_REFERENCE_ATTR);
+	}
+
+	/**
+	 * Getter for part {@link #INT_CONSTRAINT_ATTR}.
+	 */
+	default Integer getIntConstraint() {
+		return (Integer) tValueByName(INT_CONSTRAINT_ATTR);
 	}
 
 	/**

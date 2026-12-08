@@ -110,6 +110,21 @@ public interface HTMLConstants {
 	/** Constant for the HTML attribute "value". */
     public static final String VALUE_ATTR = "value";
 
+	/** Constant for the HTML attribute "start" of an {@link #OL}. */
+	public static final String START_ATTR = "start";
+
+	/** {@link #TYPE_ATTR} of an {@link #OL} numbered with lower case letters. */
+	public static final String OL_TYPE_LOWER_ALPHA_VALUE = "a";
+
+	/** {@link #TYPE_ATTR} of an {@link #OL} numbered with upper case letters. */
+	public static final String OL_TYPE_UPPER_ALPHA_VALUE = "A";
+
+	/** {@link #TYPE_ATTR} of an {@link #OL} numbered with lower case roman numbers. */
+	public static final String OL_TYPE_LOWER_ROMAN_VALUE = "i";
+
+	/** {@link #TYPE_ATTR} of an {@link #OL} numbered with upper case roman numbers. */
+	public static final String OL_TYPE_UPPER_ROMAN_VALUE = "I";
+
 	/** Constant for the HTML attribute "accept". */
 	public static final String ACCEPT_ATTR = "accept";
 
@@ -475,7 +490,7 @@ public interface HTMLConstants {
 
 	/**
 	 * DOM-Level 3: The event occurs when a message is received through or from an object
-	 * (WebSocket, Web Worker, Event Source or a child frame or a parent window)
+	 * (web socket, Web Worker, Event Source or a child frame or a parent window)
 	 */
 	public static final String ONMESSAGE_ATTR = "onmessage";
 
@@ -707,8 +722,11 @@ public interface HTMLConstants {
     
     /** Constants for the scrolling attribute of iframes */
 	public static final String	SCROLLING = "scrolling";
+	/** Value of the {@link #SCROLLING} attribute that suppresses scroll bars. */
 	public static final String	SCROLLING_NO_VALUE = "no";
+	/** Value of the {@link #SCROLLING} attribute that shows scroll bars only when needed. */
 	public static final String	SCROLLING_AUTO_VALUE = "auto";
+	/** Value of the {@link #SCROLLING} attribute that always shows scroll bars. */
 	public static final String	SCROLLING_YES_VALUE = "yes";
 
 	/** Constant for the HTML-tag "h1". */
@@ -744,6 +762,45 @@ public interface HTMLConstants {
 	/** Constant for the HTML-tag "nav". */
 	public static final String NAV = "nav";
 
+	/** Constant for the HTML-tag "section". */
+	public static final String SECTION = "section";
+
+	/** Constant for the HTML-tag "article". */
+	public static final String ARTICLE = "article";
+
+	/** Constant for the HTML-tag "header". */
+	public static final String HEADER = "header";
+
+	/** Constant for the HTML-tag "footer". */
+	public static final String FOOTER = "footer";
+
+	/** Constant for the HTML-tag "main". */
+	public static final String MAIN = "main";
+
+	/** Constant for the HTML-tag "aside". */
+	public static final String ASIDE = "aside";
+
+	/** Constant for the HTML-tag "figure". */
+	public static final String FIGURE = "figure";
+
+	/** Constant for the HTML-tag "figcaption". */
+	public static final String FIGCAPTION = "figcaption";
+
+	/** Constant for the HTML-tag "center". */
+	public static final String CENTER = "center";
+
+	/** Constant for the HTML-tag "details". */
+	public static final String DETAILS = "details";
+
+	/** Constant for the HTML-tag "summary". */
+	public static final String SUMMARY = "summary";
+
+	/** Constant for the HTML-tag "template". */
+	public static final String TEMPLATE = "template";
+
+	/** Constant for the HTML-tag "noscript". */
+	public static final String NOSCRIPT = "noscript";
+
 	/** Constant for the HTML-tag "base". */
 	public static final String BASE = "base";
 
@@ -773,6 +830,15 @@ public interface HTMLConstants {
 
 	/** Constant for the HTML-tag "code". */
 	public static final String CODE = "code";
+
+	/** Constant for the HTML-tag "kbd" for keyboard input. */
+	public static final String KBD = "kbd";
+
+	/** Constant for the HTML-tag "samp" for sample output. */
+	public static final String SAMP = "samp";
+
+	/** Constant for the HTML-tag "tt" for teletype text. */
+	public static final String TT = "tt";
 
 	/** Constant for the HTML-tag "span". */
     public static final String SPAN = "span";
@@ -879,7 +945,9 @@ public interface HTMLConstants {
     /** Constant for the HTML-tag "table". */
     public static final String TABLE  = "table";
     
+    /** Constant for the HTML attribute "cellpadding" of a {@link #TABLE}. */
     public static final String CELLPADDING_ATTR = "cellpadding";
+    /** Constant for the HTML attribute "cellspacing" of a {@link #TABLE}. */
     public static final String CELLSPACING_ATTR = "cellspacing";
     
     /** Constant for the HTML-tag "colgroup". */
@@ -949,6 +1017,18 @@ public interface HTMLConstants {
 	/** Constant for the HTML-tag "u" for bold font. */
 	public static final String U = "u";
 
+	/** Constant for the HTML-tag "ins" for inserted text. */
+	public static final String INS = "ins";
+
+	/** Constant for the HTML-tag "cite" for the title of a work. */
+	public static final String CITE = "cite";
+
+	/** Constant for the HTML-tag "var" for a variable. */
+	public static final String VAR = "var";
+
+	/** Constant for the HTML-tag "dfn" for a defined term. */
+	public static final String DFN = "dfn";
+
 	/** Constant for the HTML-tag "u" for bold font. */
 	public static final String SUB = "sub";
 
@@ -1003,14 +1083,10 @@ public interface HTMLConstants {
 	 * {@link OverlibTooltipFragmentGenerator} to write a tooltip.
 	 * </p>
 	 * 
-	 * @see OverlibTooltipFragmentGenerator#writeTooltipAttributesPlain(DisplayContext, TagWriter,
-	 *      String) Write a HTML tooltip.
-	 * @see OverlibTooltipFragmentGenerator#writeTooltipAttributesPlain(DisplayContext, TagWriter,
-	 *      String, String) Write a HTML tooltip with caption.
-	 * @see OverlibTooltipFragmentGenerator#writeTooltipAttributes(DisplayContext, TagWriter,
-	 *      String) Write a plain text tooltip.
-	 * @see OverlibTooltipFragmentGenerator#writeTooltipAttributes(DisplayContext, TagWriter,
-	 *      String, String) Write a plain text tooltip with caption.
+	 * @see OverlibTooltipFragmentGenerator#writeTooltipAttributesPlain(DisplayContext, TagWriter, String) Write a HTML tooltip.
+	 * @see OverlibTooltipFragmentGenerator#writeTooltipAttributesPlain(DisplayContext, TagWriter, String, String) Write a HTML tooltip with caption.
+	 * @see OverlibTooltipFragmentGenerator#writeTooltipAttributes(DisplayContext, TagWriter, String) Write a plain text tooltip.
+	 * @see OverlibTooltipFragmentGenerator#writeTooltipAttributes(DisplayContext, TagWriter, String, String) Write a plain text tooltip with caption.
 	 */
 	@FrameworkInternal
 	public static final String TL_TOOLTIP_ATTR = DATA_ATTRIBUTE_PREFIX + "tooltip";
@@ -1111,6 +1187,33 @@ public interface HTMLConstants {
 	 * </p>
 	 */
 	public static final String TL_CONTEXT_MENU_ATTR = DATA_ATTRIBUTE_PREFIX + "context-menu";
+
+	/**
+	 * Custom attribute marking the element of a
+	 * {@link com.top_logic.layout.structure.ContentControl}.
+	 *
+	 * <p>
+	 * The value of this attribute is the ID of the
+	 * {@link com.top_logic.layout.structure.ContentControl}. The client sends the value of the
+	 * nearest element with this attribute along with a key event, so that the server can find the
+	 * component in which the key was pressed.
+	 * </p>
+	 *
+	 * @see com.top_logic.layout.basic.KeyCodeHandler#CONTENT_CONTROL_PARAMETER
+	 */
+	public static final String TL_CONTENT_CONTROL_ATTR = DATA_ATTRIBUTE_PREFIX + "content-control";
+
+	/**
+	 * Custom attribute marking the element of a
+	 * {@link com.top_logic.layout.structure.BrowserWindowControl}.
+	 * 
+	 * <p>
+	 * The value of this attribute is the current ID of the
+	 * {@link com.top_logic.layout.structure.BrowserWindowControl}. The client sends key events that
+	 * are not handled by a control of the window to the control with this ID.
+	 * </p>
+	 */
+	public static final String TL_WINDOW_CONTROL_ATTR = DATA_ATTRIBUTE_PREFIX + "window-control";
 
 	/**
 	 * Custom attribute to open a browser context menu instead of a TL context menu.

@@ -1,0 +1,145 @@
+/* Split — Spec 2026-10-16 Welle 4c §6 (Q17). Flächen nebeneinander oder untereinander, dazwischen ein Griff mit
+   role=separator: fokussierbar, Pfeiltasten, Home und End (bridge/separator.ts, derselbe wie der Spaltengriff der
+   Tabelle). In Ruhe eine Linie — Flächen brauchen eine Grenze —, unter dem Zeiger, beim Ziehen und mit Fokus kräftig.
+   Sind alle Flächen eingeklappt (data-tl-state~="all-collapsed"), ist der Split selbst in der Fläche um ihn
+   eingeklappt und stellt seine Flächen untereinander, gleich welcher Richtung. Eine eingeklappte Fläche im waagrechten
+   Split ist eine schmale Leiste: jedes Panel darin zeigt nur seinen um 90° gedrehten Titel und seinen Knopf zum
+   Wiederherstellen — auch die Panels eines darin eingeklappten Splits, die so Teile einer Leiste werden. Reicht die
+   Breite des waagrechten Splits nicht für die Mindestbreiten seiner Flächen, stehen sie untereinander
+   (data-tl-state~="stacked"); ein Split in einer solchen Fläche stellt seine Flächen ebenfalls untereinander
+   (data-tl-state~="stacked flowing"). */
+
+.tl-split {
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+.tl-split[hidden] { display: none; }
+
+.tl-split--horizontal { flex-direction: row; }
+.tl-split--vertical { flex-direction: column; }
+.tl-split[data-tl-state~="all-collapsed"] { flex-direction: column; }
+
+/* Zu schmal für die Mindestbreiten der Flächen nebeneinander (TLSplitPanel misst die eigene Breite): die Flächen
+   stehen untereinander, jede in voller Breite, der Split scrollt senkrecht von Fläche zu Fläche; Griffe gibt es dann
+   keine. Seine Flächen sind Fließbereiche (FlowRegion der Bridge): ihr ganzer Inhalt steht in dieser einen scrollenden
+   Spalte. Ein Split darin, gleich welcher Richtung und wie tief, stellt seine Flächen ebenfalls untereinander
+   (data-tl-state~="stacked flowing"): er füllt nicht, ist so hoch wie seine Flächen und scrollt nicht selbst. Eine
+   Fläche ist so hoch wie ihr Inhalt. Ein füllender Inhalt (tl-fill) hat keine eigene Höhe: seine Fläche ist genau so
+   hoch wie der sichtbare Bereich des scrollenden Splits — in der scrollenden Spalte bezieht sich 100 % auf dessen Höhe,
+   in einem Split darin setzt TLSplitPanel die gemessene Höhe an die Fläche. Die Füllklasse sitzt am Wurzelelement des
+   Inhalts, dem direkten Kind der Fläche; ein Deck (tl-deck, ohne eigene Box) trägt sie, solange das Kind, das es
+   zeigt, füllt. */
+.tl-split[data-tl-state~="stacked"] {
+  flex-direction: column;
+}
+
+.tl-split[data-tl-state~="stacked"]:not([data-tl-state~="flowing"]) {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.tl-split[data-tl-state~="flowing"] {
+  height: auto;
+}
+
+.tl-split[data-tl-state~="stacked"] > .tl-split__pane {
+  flex: 0 0 auto;
+}
+
+.tl-split[data-tl-state~="stacked"] > .tl-split__pane:has(> .tl-fill) {
+  flex: 0 0 100%;
+}
+
+.tl-split__handle {
+  position: relative;
+  flex: none;
+  touch-action: none;
+}
+
+.tl-split--horizontal > .tl-split__handle {
+  width: var(--tl-space-xs);
+  cursor: col-resize;
+}
+
+.tl-split--vertical > .tl-split__handle {
+  height: var(--tl-space-xs);
+  cursor: row-resize;
+}
+
+.tl-split__handle::after {
+  content: "";
+  position: absolute;
+  background: var(--tl-border-separator);
+}
+
+.tl-split--horizontal > .tl-split__handle::after {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: var(--tl-border-width-sm);
+  translate: -50% 0;
+}
+
+.tl-split--vertical > .tl-split__handle::after {
+  right: 0;
+  left: 0;
+  top: 50%;
+  height: var(--tl-border-width-sm);
+  translate: 0 -50%;
+}
+
+.tl-split__handle:hover::after,
+.tl-split__handle:active::after,
+.tl-split__handle:focus-visible::after {
+  background: var(--tl-border-interactive);
+}
+
+.tl-split--horizontal > .tl-split__handle:is(:hover, :active, :focus-visible)::after {
+  width: var(--tl-border-width-md);
+}
+
+.tl-split--vertical > .tl-split__handle:is(:hover, :active, :focus-visible)::after {
+  height: var(--tl-border-width-md);
+}
+
+/* Der Ring liegt innen: der Griff ist space-xs breit, der Ring reicht nicht über ihn hinaus. */
+.tl-split__handle:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
+}
+
+/* Zwischen einer eingeklappten Fläche und ihrer Nachbarin steht kein Griff; die Linie grenzt sie trotzdem ab. Ebenso
+   zwischen den Teilen einer Leiste, deren Flächen alle eingeklappt sind. */
+.tl-split--horizontal > .tl-split__pane[data-tl-state~="collapsed"]:has(+ .tl-split__pane),
+.tl-split--horizontal > .tl-split__pane:has(+ .tl-split__pane[data-tl-state~="collapsed"]) {
+  border-inline-end: var(--tl-border-width-sm) solid var(--tl-border-separator);
+}
+
+.tl-split[data-tl-state~="all-collapsed"] > .tl-split__pane + .tl-split__pane {
+  border-block-start: var(--tl-border-width-sm) solid var(--tl-border-separator);
+}
+
+/* Eingeklappt im waagrechten Split: eine schmale Leiste. Der Kopf jedes Panels darin — auch der Panels eines darin
+   eingeklappten Splits — steht als Spalte, der Knopf zum Wiederherstellen oben, der Titel senkrecht darunter; Werkzeuge
+   und freier Inhalt des Kopfs kommen erst mit dem offenen Panel wieder. */
+.tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar {
+  flex-direction: column-reverse;
+  justify-content: start;
+  align-items: center;
+  height: 100%;
+  padding: var(--tl-space-xs);
+  border-bottom: 0;
+}
+
+.tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar__title {
+  flex: 0 1 auto;
+  writing-mode: vertical-rl;
+}
+
+.tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar__buttons {
+  flex-direction: column;
+}
+
+.tl-split__pane[data-tl-state~="collapsed"] :is(.tl-titlebar__actions, .tl-titlebar__content) {
+  display: none;
+}

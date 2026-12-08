@@ -25,7 +25,7 @@ import com.top_logic.dob.schema.config.KBXMLConstants;
 /**
  * This class allows importing of Knowledgebases via an XML-File.
  *
- * It can be used to import MetaObjects only. Or to import data into
+ * It can be used to import {@link com.top_logic.dob.MetaObject}s only. Or to import data into
  * an Existing (DB)Knowledgebase.
  *
  * @author  Klaus Halfmann
@@ -35,8 +35,10 @@ public class MORepositoryImporter extends DispatchingHandler implements KBXMLCon
 	/** MORepository extracted from the Knowledgebase */
 	/*package protected*/ final MORepository  typeRepository;
 
+	/** Name of the resource currently being imported, used for error reporting. */
 	protected String currentResourceName;
 	
+	/** The {@link Protocol} to report import problems to. */
 	protected final Protocol report;
 	
 	protected MORepositoryImporter(MORepository typeRepository, Protocol report) {
@@ -61,26 +63,25 @@ public class MORepositoryImporter extends DispatchingHandler implements KBXMLCon
 	 */
     public void doImport(InputStream is, String resourceName) {
         this.currentResourceName = resourceName;
-        
-		// run in super user context
-        ThreadContext.pushSuperUser();
-        try {
-            SAXParser parser;
-			parser = SAXUtil.newSAXParser();
-            parser.parse(is, this);
-        } catch (ParserConfigurationException ex) {
-            throw new AssertionError(ex);
-        } catch (SAXException ex) {
+		try {
+			ThreadContext.withoutSecurityChecks(() -> parse(is, resourceName));
+		} finally {
+			this.currentResourceName = null;
+		}
+    }
+
+	private void parse(InputStream is, String resourceName) {
+		try {
+			SAXParser parser = SAXUtil.newSAXParser();
+			parser.parse(is, this);
+		} catch (ParserConfigurationException ex) {
+			throw new AssertionError(ex);
+		} catch (SAXException ex) {
 			report.error("Data loaded from '" + resourceName + "' is invalid.", ex);
 		} catch (IOException ex) {
 			report.error("Error while reading data from '" + resourceName + "'.", ex);
-		} finally {
-        	// return to normal user context
-        	ThreadContext.popSuperUser();
-        	
-        	this.currentResourceName = null;
-        }
-    }
+		}
+	}
 
     /** Actual importing function 
      *
@@ -89,26 +90,22 @@ public class MORepositoryImporter extends DispatchingHandler implements KBXMLCon
      * @return true in case import was successful
      */
     public boolean doImport(File aFile) {
-        boolean result = false;
-        
-        // run in super user context
-        ThreadContext.pushSuperUser();
-
-        try {
-			SAXParser parser = SAXUtil.newSAXParser();
-            parser.parse(aFile, this);
-            result = true;
-        } catch (SAXException ex) {
-            throw toRuntimeException(ex);
-        } catch (ParserConfigurationException ex) {
-            throw new AssertionError(ex);
-        } catch (IOException ex) {
-            throw new RuntimeException(ex);
-        } finally {         
-            ThreadContext.popSuperUser();
-        }
-        return result;
+		ThreadContext.withoutSecurityChecks(() -> parse(aFile));
+		return true;
     }
+
+	private void parse(File aFile) {
+		try {
+			SAXParser parser = SAXUtil.newSAXParser();
+			parser.parse(aFile, this);
+		} catch (SAXException ex) {
+			throw toRuntimeException(ex);
+		} catch (ParserConfigurationException ex) {
+			throw new AssertionError(ex);
+		} catch (IOException ex) {
+			throw new RuntimeException(ex);
+		}
+	}
 
 	private RuntimeException toRuntimeException(SAXException ex) {
 		Exception cause = ex.getException();

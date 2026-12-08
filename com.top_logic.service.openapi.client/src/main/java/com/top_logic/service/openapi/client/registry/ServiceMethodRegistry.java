@@ -24,9 +24,13 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import javax.net.ssl.SSLContext;
+
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
 import org.apache.hc.core5.http.HttpException;
 import org.apache.hc.core5.http.message.BasicClassicHttpRequest;
 import org.apache.hc.core5.http.protocol.BasicHttpContext;
@@ -45,9 +49,15 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
+import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.ServiceExtensionPoint;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.InterfacesCategory;
 import com.top_logic.basic.treexf.TreeMaterializer.Factory;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.element.meta.TypeSpec;
@@ -80,10 +90,18 @@ import com.top_logic.service.openapi.client.registry.impl.response.ResponseHandl
  * Service allowing to configure client end-points for external APIs that can be called through
  * TL-Script functions.
  *
+ * <p>
+ * The connections to the APIs are opened with the configured {@link Config#getTls() client TLS},
+ * e.g. presenting a client certificate, independently of the security scheme an API uses to
+ * authenticate its requests.
+ * </p>
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
+@ServiceDependencies(SecretStoreService.Module.class)
 @ServiceExtensionPoint(SearchBuilder.Module.class)
 @Label("TL-Script functions for external APIs")
+@ServiceCategory.Of(InterfacesCategory.class)
 public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodRegistry.Config<?>>
 		implements MethodResolver {
 
@@ -92,10 +110,16 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 	private HttpContext _requestContext;
 
 	/**
+	 * The TLS context of the {@link Config#getTls() client TLS}, <code>null</code> for the default
+	 * TLS settings of the JVM.
+	 */
+	private final SSLContext _sslContext;
+
+	/**
 	 * Configuration options for {@link ServiceMethodRegistry}.
 	 */
 	public interface Config<I extends ServiceMethodRegistry>
-			extends ConfiguredManagedClass.Config<I>, ClientAuthentications {
+			extends ConfiguredManagedClass.Config<I>, ClientAuthentications, ClientTLSConfig {
 
 		/** @see #getMethodDefinitions() */
 		String METHOD_DEFINITIONS = "method-definitions";
@@ -161,6 +185,8 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 	@CalledByReflection
 	public ServiceMethodRegistry(InstantiationContext context, Config<?> config) {
 		super(context, config);
+		ClientTLS tls = context.getInstance(config.getTls());
+		_sslContext = tls == null ? null : tls.getSSLContext();
 	}
 
 	@Override
@@ -168,8 +194,9 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 		super.startUp();
 
 		HashMap<String, ServiceMethodBuilder> builders = new HashMap<>();
+		Map<String, SecurityEnhancer> enhancers = new HashMap<>();
 		for (Entry<String, MethodDefinition> method : getConfig().getMethodDefinitions().entrySet()) {
-			builders.put(method.getKey(), createBuilder(method.getValue()));
+			builders.put(method.getKey(), createBuilder(method.getValue(), enhancers));
 		}
 		_builders = builders;
 		_builders.values().forEach(ServiceMethodBuilder::init);
@@ -194,15 +221,26 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 	/**
 	 * Creates the {@link HttpClientBuilder} for the client that executes the actual request.
 	 *
+	 * <p>
+	 * With {@link Config#getTls() client TLS}, the client opens its connections with its
+	 * {@link SSLContext}.
+	 * </p>
+	 *
 	 * @implNote Extension point for tests to customize the underlying transport, e.g. to install a
 	 *           {@link org.apache.hc.client5.http.io.HttpClientConnectionManager} that routes
 	 *           requests to an in-process server.
 	 */
 	protected HttpClientBuilder createClientBuilder() {
-		return HttpClients.custom();
+		HttpClientBuilder builder = HttpClients.custom();
+		if (_sslContext != null) {
+			builder.setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
+				.setTlsSocketStrategy(new DefaultClientTlsStrategy(_sslContext))
+				.build());
+		}
+		return builder;
 	}
 
-	private ServiceMethodBuilder createBuilder(MethodDefinition method) {
+	private ServiceMethodBuilder createBuilder(MethodDefinition method, Map<String, SecurityEnhancer> enhancers) {
 		String methodName = method.getName();
 		String baseUrl = method.getBaseUrl();
 		List<ParameterDefinition> parameters = method.getParameters();
@@ -240,7 +278,7 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 
 		String httpMethod = method.getHttpMethod().name();
 
-		SecurityEnhancer enhancer = securityEnhancer(method);
+		SecurityEnhancer enhancer = securityEnhancer(method, enhancers);
 
 		CallHandler handler = new CallHandler() {
 
@@ -266,6 +304,7 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 				try (final CloseableHttpClient httpclient = enhancer.enhanceClient(createClientBuilder()).build()) {
 					enhancer.enhanceRequest(httpclient, request);
 					return httpclient.execute(request, _requestContext, response -> {
+						enhancer.handleResponse(response);
 						try {
 							return _responseHandler.handle(method, call, response);
 						} catch (RuntimeException ex) {
@@ -443,13 +482,24 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 		return TypedConfigUtil.createInstance(factory).create(methodSpec);
 	}
 
-	private SecurityEnhancer securityEnhancer(MethodDefinition method) {
+	/**
+	 * The {@link SecurityEnhancer} for the authentications of the given method.
+	 *
+	 * @param enhancers
+	 *        The {@link SecurityEnhancer}s created so far by authentication name. All methods using
+	 *        the same authentication share its enhancer, e.g. its cached access token.
+	 */
+	private SecurityEnhancer securityEnhancer(MethodDefinition method, Map<String, SecurityEnhancer> enhancers) {
 		SecurityEnhancer enhancer = NoSecurityEnhancement.INSTANCE;
 		for (String authenticationName : method.getAuthentication()) {
-			ClientAuthentication.Config<?> authentication = getConfig().getAuthentications().get(authenticationName);
-			enhancer = enhancer.andThen(TypedConfigUtil.createInstance(authentication).createSecurityEnhancer(this));
+			enhancer = enhancer.andThen(enhancers.computeIfAbsent(authenticationName, this::createSecurityEnhancer));
 		}
 		return enhancer;
+	}
+
+	private SecurityEnhancer createSecurityEnhancer(String authenticationName) {
+		ClientAuthentication.Config<?> authentication = getConfig().getAuthentications().get(authenticationName);
+		return TypedConfigUtil.createInstance(authentication).createSecurityEnhancer(this);
 	}
 
 	@Override

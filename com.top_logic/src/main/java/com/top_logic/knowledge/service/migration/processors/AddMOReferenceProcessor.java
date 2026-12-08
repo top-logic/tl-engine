@@ -8,6 +8,8 @@ package com.top_logic.knowledge.service.migration.processors;
 import static com.top_logic.basic.db.sql.SQLFactory.*;
 
 import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.IdentifierUtil;
@@ -19,6 +21,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.db.schema.setup.SchemaSetup;
+import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.meta.MOClass;
@@ -85,21 +88,20 @@ public class AddMOReferenceProcessor extends AddMOAttributeProcessor {
 		MOReference reference = (MOReference) table.getAttribute(getConfig().getAttribute().getAttributeName());
 
 		SQLProcessor processor = new SQLProcessor(connection);
-		createColumn(log, processor, tableName, reference.getColumn(ReferencePart.type),
-			reference.isMandatory() ? "dummyTypeValue" : null);
-		createColumn(log, processor, tableName, reference.getColumn(ReferencePart.name),
-			IdentifierUtil.nullIdForMandatoryDatabaseColumns());
-		createColumn(log, processor, tableName, reference.getColumn(ReferencePart.revision),
-			KnowledgeReferenceStorageImpl.NULL_REPLACEMENT);
+		Map<DBAttribute, Object> fillValues = new LinkedHashMap<>();
+		fillValues.put(reference.getColumn(ReferencePart.type), reference.isMandatory() ? "dummyTypeValue" : null);
+		fillValues.put(reference.getColumn(ReferencePart.name), IdentifierUtil.nullIdForMandatoryDatabaseColumns());
+		fillValues.put(reference.getColumn(ReferencePart.revision), KnowledgeReferenceStorageImpl.NULL_REPLACEMENT);
 		if (context.hasBranchSupport()) {
-			createColumn(log, processor, tableName, reference.getColumn(ReferencePart.branch),
-				KnowledgeReferenceStorageImpl.NULL_REPLACEMENT);
+			fillValues.put(reference.getColumn(ReferencePart.branch), KnowledgeReferenceStorageImpl.NULL_REPLACEMENT);
 		}
+		createColumns(log, processor, tableName, fillValues);
 
-		createIndex(log, processor, table, tableName, reference);
+		createIndex(log, context.getSQLDialect(), processor, table, tableName, reference);
 	}
 
-	private void createIndex(Log log, SQLProcessor processor, MOClass table, String tableName, MOReference reference) {
+	private void createIndex(Log log, DBHelper sqlDialect, SQLProcessor processor, MOClass table,
+			String tableName, MOReference reference) {
 		MOIndex moIndex = reference.getIndex();
 		if (moIndex == null) {
 			return;
@@ -109,7 +111,7 @@ public class AddMOReferenceProcessor extends AddMOAttributeProcessor {
 			.stream()
 			.map(DBAttribute::getDBName)
 			.toArray(String[]::new);
-		String indexName = index.getDBName();
+		String indexName = sqlDialect.qualifiedName(tableName, index.getDBName());
 		try {
 			processor.execute(
 				addIndex(table(tableName), indexName, index.isUnique(), indexColumns));

@@ -26,7 +26,6 @@ import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.objects.SourceIterator;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.db2.FlexData;
-import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -63,7 +62,7 @@ public class MapBasedPersistancySupport {
 	 * @param aDO
 	 *        the {@link FlexData} holding the attributes for the objects to create
 	 * @return a collection of {@link MapBasedPersistancyAware}, never <code>null</code>, an empty
-	 *         collection if aDO is null or does not contain appropritate configurations.
+	 *         collection if {@code aDO} is null or does not contain appropriate configurations.
 	 */
 	public static Collection getObjects(KnowledgeItem aDO) {
         
@@ -149,7 +148,7 @@ public class MapBasedPersistancySupport {
 
     /**
      * Store the persistancy data for given instances of {@link MapBasedPersistancyAware}
-     * in the given {@link NamedValues}, remove old data from the data object if doCleanup is set.
+     * in the given {@link NamedValues}, remove old data from the data object.
      * 
      * @param someObjects some instances of {@link MapBasedPersistancyAware} to be stored
      * @param aDO         the data object to keep the filter data, MUST NOT BE NULL
@@ -230,7 +229,7 @@ public class MapBasedPersistancySupport {
 	public static void assignContainer(Wrapper query, Person anOwner,
 			String anOwnerAssociation) {
 		{
-			KnowledgeBase aKB = query.tHandle().getKnowledgeBase();
+			KnowledgeBase aKB = query.tKnowledgeBase();
 
 			// Owner
 			if (anOwner != null) {
@@ -266,7 +265,7 @@ public class MapBasedPersistancySupport {
 	 */
 	public static void assignContainer(Wrapper aContainer, Group aGroup, String aGroupAssociation) {
 		{
-			KnowledgeBase aKB = aContainer.tHandle().getKnowledgeBase();
+			KnowledgeBase aKB = aContainer.tKnowledgeBase();
 			if (aGroup != null) {
 				aKB.createAssociation(aContainer.tHandle(), aGroup.tHandle(), aGroupAssociation);
 			}
@@ -274,25 +273,25 @@ public class MapBasedPersistancySupport {
     }
     
     /**
-	 * Checks if this {@link AbstractWrapper} has associations of type
+	 * Checks if this {@link Wrapper} has associations of type
 	 * {@link #PUBLISHING_ASSOCIATION}.
 	 * 
 	 * @param aKO
-	 *            a {@link AbstractWrapper} to check for
+	 *            a {@link Wrapper} to check for
 	 *            {@link #PUBLISHING_ASSOCIATION} associations
 	 * @return the partners or an empty List if none is found; never
 	 *         <code>null</code>
 	 */
-    public static List getGroupAssociation(AbstractWrapper aKO) {
+    public static List getGroupAssociation(Wrapper aKO) {
     	return aKO.getOutgoingWrappers(PUBLISHING_ASSOCIATION, null);
     }
     
     /**
 	 * Deletes the group association between the given {@link Wrapper} and the given {@link Group}.
 	 */
-	public static void deleteGroupAssociation(AbstractWrapper aKO, Group aGroup) {
+	public static void deleteGroupAssociation(Wrapper aKO, Group aGroup) {
 		{
-			Iterator theIt = aKO.tHandle().getOutgoingAssociations(PUBLISHING_ASSOCIATION);
+			Iterator theIt = ((KnowledgeObject) aKO.tHandle()).getOutgoingAssociations(PUBLISHING_ASSOCIATION);
 			KnowledgeBase theKB = aKO.getKnowledgeBase();
 			while (theIt.hasNext()) {
 				KnowledgeAssociation theKA = (KnowledgeAssociation) theIt.next();
@@ -313,7 +312,7 @@ public class MapBasedPersistancySupport {
 	 *        a filter restricting the objects found
 	 * @param checkGroups
 	 *        if <code>true</code> all groups of <code>anOwner</code> will be checked as well
-	 * @return the StoredQueries that match the given owner and area, null in case of error
+	 * @return the stored queries that match the given owner and area, null in case of error
 	 */
     public static List getContainers(Person anOwner, Filter aKOFilter, boolean checkGroups) {
 		return getContainers(anOwner, aKOFilter, OWNER_ASSOCIATION, checkGroups);
@@ -330,7 +329,7 @@ public class MapBasedPersistancySupport {
 	 *        the name of the association connecting to the owner
      * @param checkGroups
 	 *        if <code>true</code> all groups of <code>anOwner</code> will be checked as well
-	 * @return the StoredQueries that match the given owner and area, null in case of error
+	 * @return the stored queries that match the given owner and area, null in case of error
 	 */
 	public static List getContainers(Person anOwner, Filter aKOFilter, String anOwnerAssociation, boolean checkGroups) {
         List res = null;

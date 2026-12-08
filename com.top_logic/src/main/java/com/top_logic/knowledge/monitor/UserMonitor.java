@@ -19,7 +19,9 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.FilteredIterator;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.OperationsCategory;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.RevisionQuery;
 import com.top_logic.knowledge.service.KBBasedManagedClass;
@@ -35,6 +37,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
  * @author    <a href="mailto:mga@top-logic.com"></a>
  */
 @Label("User activity monitor")
+@ServiceCategory.Of(OperationsCategory.class)
 public class UserMonitor extends KBBasedManagedClass<UserMonitor.Config> {
 
 	/** Number of milliseconds that {@link UserSession}s will looked up in the past. */
@@ -230,7 +233,7 @@ public class UserMonitor extends KBBasedManagedClass<UserMonitor.Config> {
     }
 
     /**
-     * Comparator for the tree set of UserSessions.
+     * Comparator for the tree set of {@link UserSession}s.
      * 
      * This comparator will compare the login dates of the given objects.
      * 
@@ -245,7 +248,7 @@ public class UserMonitor extends KBBasedManagedClass<UserMonitor.Config> {
     }
 
 	/**
-	 * Return the UserMonitor configured
+	 * Return the {@link UserMonitor} configured
 	 */
     public static UserMonitor getInstance() {
         return Module.INSTANCE.getImplementationInstance();

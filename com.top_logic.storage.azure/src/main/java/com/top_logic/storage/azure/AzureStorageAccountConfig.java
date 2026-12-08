@@ -6,7 +6,8 @@
 package com.top_logic.storage.azure;
 
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.annotation.Encrypted;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
@@ -14,6 +15,8 @@ import com.top_logic.basic.config.constraint.impl.HasURLFormat;
 import com.top_logic.basic.config.constraint.impl.MandatoryIfNoneGiven;
 import com.top_logic.basic.config.constraint.impl.NotGivenTogether;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.SecretSource;
+import com.top_logic.basic.credential.SecretSourceFormat;
 
 /**
  * Settings for accessing an Azure storage account.
@@ -61,23 +64,24 @@ public interface AzureStorageAccountConfig extends ConfigurationItem {
 	 * <code>DefaultEndpointsProtocol=https;AccountName=myaccount;AccountKey=...;EndpointSuffix=core.windows.net</code>.
 	 *
 	 * <p>
-	 * The connection string contains the account key, so the value is given encrypted in the
-	 * configuration, or as plain text with the prefix <code>unencrypted:</code>. Empty if the
-	 * account is given by its account name and account key. A connection string with a shared
+	 * The connection string contains the account key and is therefore a secret: it is referenced
+	 * by its secret name, so that it is not part of the configuration, e.g.
+	 * <code>&lt;connection-string name="tl_azure_blob_connection_string"/&gt;</code>. Not given, if
+	 * the account is given by its account name and account key. A connection string with a shared
 	 * access signature instead of an account key grants access as well, but allows no direct
 	 * downloads. Must not be given together with {@link #getAccountName()},
 	 * {@link #getAccountKey()} or {@link #getEndpoint()}.
 	 * </p>
 	 */
 	@Name(CONNECTION_STRING)
-	@Encrypted
+	@Format(SecretSourceFormat.class)
 	@Constraint(value = NotGivenTogether.class, args = { @Ref(ACCOUNT_NAME), @Ref(ACCOUNT_KEY), @Ref(ENDPOINT) })
-	String getConnectionString();
+	PolymorphicConfiguration<? extends SecretSource> getConnectionString();
 
 	/**
 	 * @see #getConnectionString()
 	 */
-	void setConnectionString(String value);
+	void setConnectionString(PolymorphicConfiguration<? extends SecretSource> value);
 
 	/**
 	 * The URL of the blob service of the storage account, e.g.
@@ -120,18 +124,19 @@ public interface AzureStorageAccountConfig extends ConfigurationItem {
 	 * An access key of the storage account.
 	 *
 	 * <p>
-	 * Required, if no {@link #getConnectionString()} is given. The value is given encrypted in
-	 * the configuration, or as plain text with the prefix <code>unencrypted:</code>.
+	 * Required, if no {@link #getConnectionString()} is given. The key is referenced by its secret
+	 * name, so that it is not part of the configuration, e.g.
+	 * <code>&lt;account-key name="tl_azure_blob_account_key"/&gt;</code>.
 	 * </p>
 	 */
 	@Name(ACCOUNT_KEY)
-	@Encrypted
+	@Format(SecretSourceFormat.class)
 	@Constraint(value = MandatoryIfNoneGiven.class, args = @Ref(CONNECTION_STRING))
-	String getAccountKey();
+	PolymorphicConfiguration<? extends SecretSource> getAccountKey();
 
 	/**
 	 * @see #getAccountKey()
 	 */
-	void setAccountKey(String value);
+	void setAccountKey(PolymorphicConfiguration<? extends SecretSource> value);
 
 }

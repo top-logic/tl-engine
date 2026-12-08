@@ -17,6 +17,7 @@ import java.util.Stack;
 
 import javax.xml.stream.XMLStreamException;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.Maybe;
 import com.top_logic.dob.data.Function;
@@ -136,6 +137,21 @@ public class TemplateExpander implements TemplateVisitor<Void, TemplateWriter> {
 		}
 	}
 	
+	/**
+	 * Expands the given template node with the given {@link TemplateExpander}.
+	 *
+	 * <p>
+	 * In contrast to {@link #expandTemplate(ExpansionModel, TemplateWriter, TemplateNode)},
+	 * problems are not reported by an exception but collected in the given expander.
+	 * </p>
+	 *
+	 * @param expander
+	 *         The expander to use.
+	 * @param aWriter
+	 *         The writer to write the expanded template to.
+	 * @param aNode
+	 *         The root of the template to expand.
+	 */
 	public static void expandTemplate(TemplateExpander expander, TemplateWriter aWriter, TemplateNode aNode) {
 		aNode.visit(expander, aWriter);
 	}
@@ -169,7 +185,7 @@ public class TemplateExpander implements TemplateVisitor<Void, TemplateWriter> {
 	}
 
 	/**
-	 * Returns the expansionModel.
+	 * Returns the {@link ExpansionModel} providing the values for the expansion.
 	 */
 	public final ExpansionModel getExpansionModel() {
 		return expansionModel;
@@ -463,7 +479,7 @@ public class TemplateExpander implements TemplateVisitor<Void, TemplateWriter> {
 					int colBegin = node.getColBegin();
 					_problems.add(new TemplateProblem(
 						I18NConstants.ERROR_TEMPLATE_EXPANSION_FAILED__NAME_ROW_COL_ERROR.fill(name, rowBegin, colBegin,
-							ex.getMessage()),
+							ExceptionUtil.reasonKey(ex)),
 						name, Type.SYNTAX_ERROR, rowBegin, colBegin, node.getRowEnd(), node.getColEnd()));
 				}
 				outerWriter.writeLiteral(expansion);

@@ -5,13 +5,20 @@
     <relativePath>../tl-parent-core</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>tl-ajax-shared</artifactId>
 	<name>${project.artifactId}</name>
 	<description>Interface to server-side functionality for GWT-based client code.</description>
 	<url>https://github.com/top-logic/tl-engine/</url>
+
+  <properties>
+    <!-- Fail on JavaDoc references that do not resolve, also in private members. -->
+    <tl.javac.doclint>-Xdoclint:reference/private</tl.javac.doclint>
+    <!-- Fail on imports that are not used. -->
+    <tl.unused-imports.skip>false</tl.unused-imports.skip>
+  </properties>
 
   <dependencies>
     <dependency>

@@ -7,12 +7,17 @@ package com.top_logic.layout.view.command;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.util.Resources;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
+import com.top_logic.layout.react.control.common.BadgeDisplay;
+import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.control.button.KeyStroke;
@@ -20,23 +25,47 @@ import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.DeletedObjects;
+import com.top_logic.layout.view.element.BadgeBinding;
+import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ObservedTypes;
+import com.top_logic.layout.view.table.AbstractColumnDeclaration;
+import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.listen.ModelScope;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Runtime bridge between a stateless {@link ViewCommand} and the UI running it - its button, or a
- * gesture like a table row activation that supplies the input itself
- * ({@link #execute(ReactContext, Object)}).
+ * gesture like a table row activation that supplies the main argument itself
+ * ({@link #execute(Object)}).
+ *
+ * <p>
+ * The command runs in the {@link ViewContext} it was declared in - the context the model was
+ * created with - wherever its button or menu entry is shown: a command of a form's
+ * {@link com.top_logic.layout.view.element.FormElement.Config#getCommands() commands} sees the
+ * form's {@link com.top_logic.layout.view.form.FormModel} although the enclosing panel shows its
+ * button, and a context menu entry sees the scopes and channels of the element declaring it. The
+ * {@link ReactContext} a button hands to {@link #executeCommand(ReactContext)} is not used.
+ * </p>
+ *
+ * <p>
+ * The model reads the {@link ViewCommand.Config#getInputs() inputs} of the command and hands them
+ * to the command as its {@link CommandArguments arguments}. Without a trigger supplying a value,
+ * the first input is the main argument. The executability rules decide over the same arguments,
+ * whether the state of the button is computed, a single row of a table is checked, or the command
+ * is about to run; before a trigger supplied its value, its argument is {@code null}. The configured
+ * rules see the default argument their {@link ViewCommand.Config#ruleScope(ActionScope) rule
+ * scope} names - the first input for an {@link UploadCommand}.
+ * </p>
  *
  * <p>
  * Created by the panel at setup time, one per command. While
- * {@link #attach(ModelScope) attached}, the model follows its input in both directions a rule can
- * decide by: the {@link ViewCommand.Config#getInput() input channel} taking a new value, and the
- * object that value points to being edited. A rule testing an attribute of the input object -
+ * {@link #attach(ModelScope) attached}, the model follows its inputs in both directions a rule can
+ * decide by: any input channel taking a new value, and the
+ * object such a value points to being edited. A rule testing an attribute of the input object -
  * a workflow command offered only while a ticket is open, say - therefore re-evaluates when that
  * attribute is stored, although the channel keeps pointing to the same object. A rule that decides
  * by more than the input - the step a surrounding wizard displays, the validation state of the form
@@ -44,16 +73,28 @@ import com.top_logic.tool.execution.ExecutableState;
  * reports for as long as it is attached.
  * </p>
  *
+ * <p>
+ * Label, tooltip and icon of the command are the fixed values of its configuration, unless it
+ * computes them from its arguments ({@link ViewCommand.Config#getLabelExpr()},
+ * {@link ViewCommand.Config#getTooltipExpr()}, {@link ViewCommand.Config#getImageExpr()}). Computed
+ * values are evaluated together with the executability, so they follow the same changes; a
+ * computation yielding nothing falls back to the fixed value. A UI supplying the main argument
+ * itself - a button on every row of a table - asks {@link #label(Object)}, {@link #tooltip(Object)}
+ * and {@link #image(Object)} for that argument.
+ * </p>
+ *
  * @see LiveExecutability
  */
 public class ViewCommandModel implements CommandModel {
+
+	private final ViewContext _context;
 
 	private final ViewCommand _command;
 
 	private final ViewCommand.Config _config;
 
 	/**
-	 * The command's rule applied to its input channel, followed while this model is attached.
+	 * The command's rule applied to its arguments, followed while this model is attached.
 	 */
 	private final LiveExecutability _executability;
 
@@ -63,36 +104,90 @@ public class ViewCommandModel implements CommandModel {
 	 */
 	private final DirtyChannel _scopeDirty;
 
+	/**
+	 * The {@link ViewCommand.Config#getLabelExpr() label expression}, {@code null} for none.
+	 */
+	private final ActionScript _labelScript;
+
+	/**
+	 * The {@link ViewCommand.Config#getTooltipExpr() tooltip expression}, {@code null} for none.
+	 */
+	private final ActionScript _tooltipScript;
+
+	/**
+	 * The {@link ViewCommand.Config#getImageExpr() image expression}, {@code null} for none.
+	 */
+	private final ActionScript _imageScript;
+
+	/**
+	 * The {@link ViewCommand.Config#getActiveExpr() active expression}, {@code null} for none.
+	 */
+	private final ActionScript _activeScript;
+
 	private ExecutableState _executableState;
+
+	/**
+	 * The label for the current arguments, {@code null} for none.
+	 */
+	private String _label;
+
+	/**
+	 * The command's own tooltip for the current arguments, {@code null} for none.
+	 */
+	private String _tooltip;
+
+	/**
+	 * The icon for the current arguments, {@code null} for none.
+	 */
+	private ThemeImage _image;
+
+	/**
+	 * Whether the effect of the command is in force for the current arguments.
+	 */
+	private boolean _active;
 
 	private final List<Runnable> _stateChangeListeners = new ArrayList<>();
 
 	/**
+	 * The badge declared at the command, {@code null} for a command without one.
+	 */
+	private final BadgeBinding _badgeBinding;
+
+	/**
+	 * The badge shown at the command's button, {@code null} for none.
+	 */
+	private BadgeDisplay _badge;
+
+	/**
 	 * Creates a new {@link ViewCommandModel}.
 	 *
+	 * @param context
+	 *        The context the command runs in.
 	 * @param command
 	 *        The stateless command handler.
 	 * @param config
 	 *        The command configuration (provides label, image, placement, etc.).
 	 * @param inputChannel
-	 *        The resolved input channel (may be {@code null} if no input configured).
+	 *        The channel of the main argument (may be {@code null} without one).
 	 * @param rule
 	 *        The combined executability rule.
 	 */
-	public ViewCommandModel(ViewCommand command, ViewCommand.Config config, ViewChannel inputChannel,
-			ViewExecutabilityRule rule) {
-		this(command, config, inputChannel, rule, null);
+	public ViewCommandModel(ViewContext context, ViewCommand command, ViewCommand.Config config,
+			ViewChannel inputChannel, ViewExecutabilityRule rule) {
+		this(context, command, config, inputChannel, rule, null);
 	}
 
 	/**
 	 * Creates a new {@link ViewCommandModel} for a command displayed in a dirty-tracked scope.
 	 *
+	 * @param context
+	 *        The context the command runs in.
 	 * @param command
 	 *        The stateless command handler.
 	 * @param config
 	 *        The command configuration (provides label, image, placement, etc.).
 	 * @param inputChannel
-	 *        The resolved input channel (may be {@code null} if no input configured).
+	 *        The channel of the main argument (may be {@code null} without one).
 	 * @param rule
 	 *        The combined executability rule.
 	 * @param scopeDirty
@@ -100,14 +195,61 @@ public class ViewCommandModel implements CommandModel {
 	 *        {@link ViewCommand.Config#getCheckDirty() dirty check} asks. {@code null} for a command
 	 *        built outside a view, which runs without asking.
 	 */
-	public ViewCommandModel(ViewCommand command, ViewCommand.Config config, ViewChannel inputChannel,
-			ViewExecutabilityRule rule, DirtyChannel scopeDirty) {
+	public ViewCommandModel(ViewContext context, ViewCommand command, ViewCommand.Config config,
+			ViewChannel inputChannel, ViewExecutabilityRule rule, DirtyChannel scopeDirty) {
+		this(context, command, config, inputChannel == null ? List.of() : List.of(inputChannel), null, rule,
+			scopeDirty);
+	}
+
+	/**
+	 * Creates a new {@link ViewCommandModel} for a command reading the given input channels.
+	 *
+	 * @param context
+	 *        The context the command runs in.
+	 * @param command
+	 *        The stateless command handler.
+	 * @param config
+	 *        The command configuration (provides label, image, placement, etc.).
+	 * @param inputChannels
+	 *        The channels of the {@link ViewCommand.Config#getInputs() inputs}, in their order.
+	 * @param trigger
+	 *        The name of the value the trigger of the command supplies, {@code null} for a trigger
+	 *        supplying none, see {@link CommandArguments}.
+	 * @param rule
+	 *        The combined executability rule.
+	 * @param scopeDirty
+	 *        The channel of the scope the command is displayed in, see
+	 *        {@link #ViewCommandModel(ViewContext, ViewCommand, ViewCommand.Config, ViewChannel, ViewExecutabilityRule, DirtyChannel)}.
+	 */
+	public ViewCommandModel(ViewContext context, ViewCommand command, ViewCommand.Config config,
+			List<ViewChannel> inputChannels, String trigger, ViewExecutabilityRule rule, DirtyChannel scopeDirty) {
+		_context = context;
 		_command = command;
 		_config = config;
 		_scopeDirty = scopeDirty;
 		_executableState = ExecutableState.EXECUTABLE;
-		_executability = new LiveExecutability(rule, inputChannel,
-			ObservedTypes.resolve(config.getObservedTypes()), this::updateExecutableState);
+		CommandArguments arguments = new CommandArguments(config.getInputs(), trigger, config.parameterNames());
+		_executability = new LiveExecutability(rule, arguments,
+			inputChannels, ObservedTypes.resolve(config.getObservedTypes()), this::updateExecutableState);
+		ActionScope scope = arguments.scope();
+		_labelScript = compile(config.getLabelExpr(), scope);
+		_tooltipScript = compile(config.getTooltipExpr(), scope);
+		_imageScript = compile(config.getImageExpr(), scope);
+		_activeScript = compile(config.getActiveExpr(), scope);
+		Object input = resolveInput();
+		_label = label(input);
+		_tooltip = tooltip(input);
+		_image = image(input);
+		_active = active(input);
+		_badgeBinding = BadgeBinding.create(context, config);
+		_badge = _badgeBinding == null ? null : _badgeBinding.current();
+	}
+
+	/**
+	 * Compiles an expression over the arguments of the command, {@code null} for none.
+	 */
+	private static ActionScript compile(Expr expr, ActionScope scope) {
+		return expr == null ? null : ActionScript.compile(expr, scope, List.of());
 	}
 
 	/**
@@ -122,38 +264,45 @@ public class ViewCommandModel implements CommandModel {
 	 * </p>
 	 *
 	 * @param context
-	 *        The build-time context of the hosting element, binding a rule that needs it;
-	 *        {@code null} for a command built outside a view.
+	 *        The build-time context of the hosting element, resolving the input channels, binding a
+	 *        rule that needs it, and running the command.
+	 * @param trigger
+	 *        The name of the value the trigger of the command supplies, {@code null} for a trigger
+	 *        supplying none.
 	 * @param rule
 	 *        The rule built from the command's configuration, possibly extended by the hosting
 	 *        element.
 	 */
 	public static ViewCommandModel create(ViewContext context, ViewCommand command, ViewCommand.Config config,
-			ViewChannel inputChannel, ViewExecutabilityRule rule) {
+			String trigger, ViewExecutabilityRule rule) {
 		ViewExecutabilityRule deciding = ViewExecutabilityRules.withIntrinsicRule(context, command, rule);
-		if (config instanceof UploadCommand.Config) {
-			return new ViewUploadCommandModel((UploadCommand) command, (UploadCommand.Config) config, inputChannel,
+		List<ViewChannel> inputChannels = new ArrayList<>();
+		for (InputRef input : config.getInputs()) {
+			inputChannels.add(context.resolveChannel(input.getChannel()));
+		}
+		if (config instanceof UploadCommand.Config uploadConfig) {
+			return new ViewUploadCommandModel(context, (UploadCommand) command, uploadConfig, inputChannels,
 				deciding);
 		}
-		DirtyChannel scopeDirty = context == null ? null : context.getDirtyChannel();
-		return new ViewCommandModel(command, config, inputChannel, deciding, scopeDirty);
+		return new ViewCommandModel(context, command, config, inputChannels, trigger, deciding,
+			context.getDirtyChannel());
 	}
 
 	/**
 	 * Creates the {@link ViewCommandModel} for a command an element has instantiated from its
-	 * configuration: resolves the command's {@link ViewCommand.Config#getInput() input channel} in
+	 * configuration: resolves the command's {@link ViewCommand.Config#getInputs() input channels} in
 	 * the given context, builds its executability rule there, and picks the matching model.
 	 *
 	 * <p>
 	 * This is the one construction path for a configured command, shared by every element that
 	 * hosts commands. An element that has to interfere with the rule - the form, which additionally
 	 * disables the commands its validation would reject - builds the model from
-	 * {@link #create(ViewContext, ViewCommand, ViewCommand.Config, ViewChannel, ViewExecutabilityRule)}
+	 * {@link #create(ViewContext, ViewCommand, ViewCommand.Config, String, ViewExecutabilityRule)}
 	 * with the rule it composed.
 	 * </p>
 	 *
 	 * @param context
-	 *        The build-time context of the hosting element, resolving the input channel and binding
+	 *        The build-time context of the hosting element, resolving the input channels and binding
 	 *        the rules.
 	 * @param command
 	 *        The instantiated command.
@@ -162,38 +311,174 @@ public class ViewCommandModel implements CommandModel {
 	 */
 	public static ViewCommandModel forCommand(ViewContext context, ViewCommand command,
 			ViewCommand.Config config) {
-		ChannelRef inputRef = config.getInput();
-		ViewChannel inputChannel = inputRef != null ? context.resolveChannel(inputRef) : null;
-		ViewExecutabilityRule rule = ViewExecutabilityRules.build(config.getExecutability(), context);
-		return create(context, command, config, inputChannel, rule);
+		return forCommand(context, command, config, null);
 	}
 
 	/**
-	 * Resolves the current input value from the channel.
+	 * Creates the {@link ViewCommandModel} for a command run by a trigger supplying a value of its
+	 * own, see {@link #forCommand(ViewContext, ViewCommand, ViewCommand.Config)}.
+	 *
+	 * @param trigger
+	 *        The name of the value the trigger supplies, {@code null} for a trigger supplying none.
+	 *        The command must have been instantiated in the {@link ActionScope#single(String) scope}
+	 *        of that name, see {@link ViewCommands#instantiate(com.top_logic.basic.config.InstantiationContext, com.top_logic.basic.config.PolymorphicConfiguration, String)}.
+	 */
+	public static ViewCommandModel forCommand(ViewContext context, ViewCommand command,
+			ViewCommand.Config config, String trigger) {
+		ViewExecutabilityRule rule = ViewExecutabilityRules.build(config, trigger, context);
+		return create(context, command, config, trigger, rule);
+	}
+
+	/**
+	 * Resolves the current value of the main argument from its channel: the value of the first
+	 * input, {@code null} for a command whose trigger supplies the main argument.
 	 */
 	public Object resolveInput() {
 		return _executability.getInput();
 	}
 
-	@Override
-	public String getLabel() {
-		ResKey key = _config.getLabel();
-		if (key == null) {
-			return "";
-		}
-		return Resources.getInstance().getString(key);
+	/**
+	 * The current values of the {@link ViewCommand.Config#getInputs() input channels}, in their
+	 * order, without the objects deleted meanwhile.
+	 */
+	protected List<Object> inputValues() {
+		return _executability.inputValues();
 	}
 
 	/**
-	 * The command's label key.
+	 * The arguments of a run of the command for the given main argument.
 	 */
-	public ResKey getLabelKey() {
-		return _config.getLabel();
+	protected ActionArguments arguments(Object main) {
+		return _executability.arguments(main);
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The {@link #label(Object) label} for the current {@link #resolveInput() input}, as last
+	 * evaluated together with the {@link #getExecutableState() state}; empty for none.
+	 * </p>
+	 */
+	@Override
+	public String getLabel() {
+		return _label == null ? "" : _label;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The {@link #image(Object) icon} for the current {@link #resolveInput() input}, as last
+	 * evaluated together with the {@link #getExecutableState() state}.
+	 * </p>
+	 */
 	@Override
 	public ThemeImage getImage() {
-		return _config.getImage();
+		return _image;
+	}
+
+	/**
+	 * The label of the command for a main argument the caller supplies instead of the
+	 * {@link #resolveInput() channel value} - a single row of a table, say.
+	 *
+	 * @param input
+	 *        The command's main argument, see {@link #executability(Object)}.
+	 * @return The text the {@link ViewCommand.Config#getLabelExpr() label expression} computes for
+	 *         the arguments of a run with that main argument; where it yields nothing, the
+	 *         configured {@link ViewCommand.Config#getLabel() label}. {@code null} for neither.
+	 */
+	public String label(Object input) {
+		String computed = text(evaluate(_labelScript, input));
+		return computed != null ? computed : resolve(_config.getLabel());
+	}
+
+	/**
+	 * The tooltip of the command for a main argument the caller supplies, see
+	 * {@link #label(Object)}.
+	 *
+	 * <p>
+	 * This is the command's own tooltip, regardless of whether the command is executable for the
+	 * given argument; {@link #getTooltip()} explains the reason of a disabled command instead.
+	 * </p>
+	 *
+	 * @return The text the {@link ViewCommand.Config#getTooltipExpr() tooltip expression} computes;
+	 *         where it yields nothing, the configured {@link ViewCommand.Config#getTooltip()
+	 *         tooltip}. {@code null} for neither.
+	 */
+	public String tooltip(Object input) {
+		String computed = text(evaluate(_tooltipScript, input));
+		return computed != null ? computed : resolve(_config.getTooltip());
+	}
+
+	/**
+	 * The icon of the command for a main argument the caller supplies, see {@link #label(Object)}.
+	 *
+	 * @return The icon the {@link ViewCommand.Config#getImageExpr() image expression} computes;
+	 *         where it yields no icon, the configured {@link ViewCommand.Config#getImage() image}.
+	 *         {@code null} for neither.
+	 */
+	public ThemeImage image(Object input) {
+		ThemeImage computed = ThemeImage.fromValue(evaluate(_imageScript, input));
+		return computed != null ? computed : _config.getImage();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Whether the {@link ViewCommand.Config#getActiveExpr() active expression} holds for the current
+	 * {@link #resolveInput() input}, as last evaluated together with the
+	 * {@link #getExecutableState() state}.
+	 * </p>
+	 */
+	@Override
+	public boolean isActive() {
+		return _active;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * A command with an {@link ViewCommand.Config#getActiveExpr() active expression} is a toggle.
+	 * </p>
+	 */
+	@Override
+	public boolean isToggle() {
+		return _activeScript != null;
+	}
+
+	/**
+	 * Whether the effect of the command is in force for a main argument the caller supplies, see
+	 * {@link #label(Object)}.
+	 *
+	 * @return Whether the {@link ViewCommand.Config#getActiveExpr() active expression} yields a value
+	 *         TL-Script takes as true; {@code false} without one.
+	 */
+	public boolean active(Object input) {
+		return _activeScript != null && SearchExpression.isTrue(evaluate(_activeScript, input));
+	}
+
+	/**
+	 * Evaluates the given script over the arguments of a run with the given main argument,
+	 * {@code null} for no script.
+	 */
+	private Object evaluate(ActionScript script, Object input) {
+		if (script == null) {
+			return null;
+		}
+		return script.execute(_context, arguments(DeletedObjects.withoutDeleted(input)));
+	}
+
+	/**
+	 * The text a script computed, {@code null} for nothing to show.
+	 *
+	 * @see AbstractColumnDeclaration#tooltipText(Object)
+	 */
+	private static String text(Object result) {
+		String text = AbstractColumnDeclaration.tooltipText(result);
+		return text == null || text.isEmpty() ? null : text;
 	}
 
 	/**
@@ -202,8 +487,9 @@ public class ViewCommandModel implements CommandModel {
 	 * <p>
 	 * While the command is visible but not executable, this is the reason its rules gave for
 	 * disabling it ({@link ExecutableState#getI18NReasonKey()}) - the button then says why it cannot
-	 * be used. Otherwise, and whenever the state carries no reason to show, it is the configured
-	 * {@link ViewCommand.Config#getTooltip() tooltip}.
+	 * be used. Otherwise, and whenever the state carries no reason to show, it is the command's own
+	 * {@link #tooltip(Object) tooltip} for the current {@link #resolveInput() input}, as last
+	 * evaluated together with the state.
 	 * </p>
 	 */
 	@Override
@@ -214,7 +500,7 @@ public class ViewCommandModel implements CommandModel {
 				return reason;
 			}
 		}
-		return resolve(_config.getTooltip());
+		return _tooltip;
 	}
 
 	/**
@@ -249,6 +535,25 @@ public class ViewCommandModel implements CommandModel {
 	@Override
 	public String getClique() {
 		return _config.getClique();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The tone the command takes from its configuration - its {@link ViewCommand.Config#getTone()
+	 * tone}, or the {@link ViewCommand.Config#getClique() clique} of deleting commands, see
+	 * {@link CommandCliques#tone(ViewCommand.Config)} -, otherwise the tone the command
+	 * {@link ViewCommand#getTone() takes from what it does}.
+	 * </p>
+	 */
+	@Override
+	public ButtonTone getTone() {
+		ButtonTone configured = CommandCliques.tone(_config);
+		if (configured != null) {
+			return configured;
+		}
+		return _command.getTone();
 	}
 
 	@Override
@@ -289,38 +594,64 @@ public class ViewCommandModel implements CommandModel {
 	 * {@inheritDoc}
 	 *
 	 * <p>
-	 * Runs the command for the current {@link #resolveInput() input}, see
-	 * {@link #execute(ReactContext, Object)}: the rules decide once more over the input as it is
-	 * now, so that a command whose {@link #getExecutableState() last evaluated state} did not keep up
-	 * with its input - a model not {@link #attach(ModelScope) attached}, say - is refused as well.
+	 * Runs the command for the current {@link #resolveInput() input}, see {@link #execute(Object)}:
+	 * the command runs in {@link #getContext() its own context}, not in the given one. The rules
+	 * decide once more over the input as it is now, so that a command whose
+	 * {@link #getExecutableState() last evaluated state} did not keep up with its input - a model
+	 * not {@link #attach(ModelScope) attached}, say - is refused as well.
 	 * </p>
 	 */
 	@Override
-	public HandlerResult perform(ReactContext context) {
-		return execute(context, resolveInput());
+	public void perform(ReactContext context) {
+		execute(resolveInput());
 	}
 
 	/**
-	 * The command's executability for an input the caller supplies instead of the
+	 * The context the command runs in: the one the model was created with.
+	 */
+	public ViewContext getContext() {
+		return _context;
+	}
+
+	/**
+	 * The command's executability for a main argument the caller supplies instead of the
 	 * {@link #resolveInput() channel value} - a single row of a table, say.
 	 *
 	 * <p>
-	 * This is what {@link #execute(ReactContext, Object)} decides by, offered separately for a UI
+	 * This is what {@link #execute(Object)} decides by, offered separately for a UI
 	 * that shows the state before the command runs: the button a table puts on every row reads it
-	 * per row, and is disabled or omitted accordingly.
+	 * per row, and is disabled or omitted accordingly. The rules decide over the
+	 * {@link #arguments(Object) arguments} of a run with that main argument.
 	 * </p>
 	 *
 	 * @param input
-	 *        The command's input value.
-	 * @return The state the command's rules assign to that input.
+	 *        The command's main argument.
+	 * @return The state the command's rules assign to the arguments of a run with it.
 	 */
 	public ExecutableState executability(Object input) {
 		return _executability.getState(input);
 	}
 
 	/**
-	 * Executes the command with an input the caller supplies instead of the
-	 * {@link #resolveInput() channel value} - the row a table activation opens, say.
+	 * The command's executability for a main argument and values of its
+	 * {@link ViewCommand.Config#parameterNames() parameters} the caller supplies, see
+	 * {@link #executability(Object)}.
+	 *
+	 * @param input
+	 *        The command's main argument.
+	 * @param parameterValues
+	 *        The values of the parameters by name.
+	 * @return The state the command's rules assign to the arguments of a run with them.
+	 */
+	public ExecutableState executability(Object input, Map<String, ?> parameterValues) {
+		return _executability.getState(input, parameterValues);
+	}
+
+	/**
+	 * Executes the command with a main argument the caller supplies instead of the
+	 * {@link #resolveInput() channel value} - the row a table activation opens, say. The command
+	 * receives it together with the values of its inputs, see {@link CommandArguments}, and runs in
+	 * {@link #getContext() the context the model was created with}.
 	 *
 	 * <p>
 	 * The command's executability rules decide over that same input: a rule that rejects it
@@ -335,28 +666,84 @@ public class ViewCommandModel implements CommandModel {
 	 * them.
 	 * </p>
 	 *
-	 * @param context
-	 *        The context the command executes in.
 	 * @param input
 	 *        The command's input value.
-	 * @return The command's result, or the {@link HandlerResult#notExecutable(ExecutableState)
-	 *         refusal} carrying the rules' state when they reject the input.
+	 * @throws TopLogicException
+	 *         The {@link CommandErrors#notExecutable(ExecutableState) refusal} carrying the rules'
+	 *         state when they reject the input, or the failure of the command.
 	 */
-	public HandlerResult execute(ReactContext context, Object input) {
-		ExecutableState state = executability(input);
+	public void execute(Object input) {
+		execute(input, Map.of());
+	}
+
+	/**
+	 * Executes the command with a main argument and values of its
+	 * {@link ViewCommand.Config#parameterNames() parameters} the caller supplies, see
+	 * {@link #execute(Object)}.
+	 *
+	 * <p>
+	 * The parameters are arguments of the command under their names: the executability rules
+	 * decide over them, and the actions see them.
+	 * </p>
+	 *
+	 * @param input
+	 *        The command's input value.
+	 * @param parameterValues
+	 *        The values of the parameters by name; a parameter without a value is {@code null}.
+	 * @throws TopLogicException
+	 *         See {@link #execute(Object)}.
+	 */
+	public void execute(Object input, Map<String, ?> parameterValues) {
+		ExecutableState state = executability(input, parameterValues);
 		if (!state.isExecutable()) {
-			return HandlerResult.notExecutable(state);
+			throw CommandErrors.notExecutable(state);
 		}
 
+		run(input, parameterValues, () -> execute(input, parameterValues));
+	}
+
+	/**
+	 * Executes the command for a gesture of the user activating the given input - a double-click on
+	 * a table row, say - like {@link #execute(Object)} does, except that the command's
+	 * executability rules rejecting the input end the activation silently.
+	 *
+	 * <p>
+	 * A gesture activating an object is no explicit request for the command: the user may just pick
+	 * the object. An input the rules hide or disable the command for therefore activates nothing,
+	 * without a refusal. An input the rules accept runs the command as {@link #execute(Object)}
+	 * does, including the check for unsaved changes.
+	 * </p>
+	 *
+	 * @param input
+	 *        The command's input value.
+	 * @throws TopLogicException
+	 *         The failure of the command.
+	 */
+	public void activate(Object input) {
+		if (!executability(input).isExecutable()) {
+			return;
+		}
+
+		run(input, Map.of(), () -> activate(input));
+	}
+
+	/**
+	 * Runs the command with arguments its rules accepted, unless the forms its
+	 * {@link ViewCommand.Config#getCheckDirty() dirty check} names hold unsaved changes.
+	 *
+	 * @param retry
+	 *        The continuation of the {@link ChannelVetoException} reporting unsaved changes.
+	 */
+	private void run(Object input, Map<String, ?> parameterValues, Runnable retry) {
 		List<StateHandler> unsaved = unsavedChanges();
 		if (!unsaved.isEmpty()) {
-			throw new ChannelVetoException(unsaved, () -> execute(context, input));
+			throw new ChannelVetoException(unsaved, retry);
 		}
 
 		// Confirmation is a chain concern: place a <confirm> guard in the command's action chain
 		// (see ConfirmAction), which can suspend/resume the chain and inspect already-stored form
 		// state - rather than gating the whole command here.
-		return _command.execute(context, input);
+		_command.execute(_context, _executability.arguments(input, parameterValues));
 	}
 
 	/**
@@ -388,6 +775,9 @@ public class ViewCommandModel implements CommandModel {
 	 */
 	public void attach(ModelScope scope) {
 		_executability.attach(scope);
+		if (_badgeBinding != null) {
+			_badgeBinding.attach(scope, this::updateBadge);
+		}
 		updateExecutableState();
 	}
 
@@ -404,6 +794,25 @@ public class ViewCommandModel implements CommandModel {
 	 */
 	public void detach() {
 		_executability.detach();
+		if (_badgeBinding != null) {
+			_badgeBinding.detach();
+		}
+	}
+
+	@Override
+	public BadgeDisplay getBadge() {
+		return _badge;
+	}
+
+	/**
+	 * Takes the badge to show, and reports it if it changed.
+	 */
+	private void updateBadge(BadgeDisplay badge) {
+		if (Objects.equals(badge, _badge)) {
+			return;
+		}
+		_badge = badge;
+		fireStateChanged();
 	}
 
 	@Override
@@ -416,13 +825,27 @@ public class ViewCommandModel implements CommandModel {
 		_stateChangeListeners.remove(listener);
 	}
 
+	/**
+	 * Re-evaluates the state together with label, tooltip, icon and whether the command is active,
+	 * and reports a change of any of them.
+	 */
 	private void updateExecutableState() {
+		ExecutableState newState = _executability.getState();
 		Object input = resolveInput();
-		ExecutableState newState = executability(input);
-		if (!newState.equals(_executableState)) {
-			_executableState = newState;
-			fireStateChanged();
+		String newLabel = label(input);
+		String newTooltip = tooltip(input);
+		ThemeImage newImage = image(input);
+		boolean newActive = active(input);
+		if (newState.equals(_executableState) && Objects.equals(newLabel, _label)
+			&& Objects.equals(newTooltip, _tooltip) && Objects.equals(newImage, _image) && newActive == _active) {
+			return;
 		}
+		_executableState = newState;
+		_label = newLabel;
+		_tooltip = newTooltip;
+		_image = newImage;
+		_active = newActive;
+		fireStateChanged();
 	}
 
 	private void fireStateChanged() {

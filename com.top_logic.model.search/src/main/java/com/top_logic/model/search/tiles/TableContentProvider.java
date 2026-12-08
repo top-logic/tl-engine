@@ -8,10 +8,10 @@ package com.top_logic.model.search.tiles;
 import java.util.List;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
-import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
@@ -31,10 +31,8 @@ import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.table.model.TableConfigurationFactory;
 import com.top_logic.layout.table.model.TableConfigurationProvider;
 import com.top_logic.layout.table.provider.GenericTableConfigurationProvider;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.form.definition.NamedPartNames;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.AllTypeAttributes;
 
 /**
@@ -81,12 +79,11 @@ public class TableContentProvider extends AbstractPreviewContent<TableContentPro
 		String ATTRIBUTES = "attributes";
 
 		/**
-		 * {@link Expr} that computes the rows to be displayed in the table based on the model of
-		 * the preview.
+		 * The rows to be displayed in the table.
 		 */
 		@Mandatory
 		@Name(ROWS)
-		Expr getRows();
+		PolymorphicConfiguration<? extends RowsProvider> getRows();
 
 		/**
 		 * The attributes of {@link #getType()} which are displayed as columns in the table.
@@ -97,20 +94,53 @@ public class TableContentProvider extends AbstractPreviewContent<TableContentPro
 		List<String> getAttributes();
 
 		/**
-		 * {@link Expr} that computes an optional title to be displayed in the table based on the
-		 * model of the preview.
-		 * 
+		 * The title of the table.
+		 *
 		 * <p>
-		 * It is expected that the result is convertable to {@link ResKey}.
+		 * When nothing is configured, the table has no title.
 		 * </p>
 		 */
 		@Name(TITLE)
-		Expr getTitle();
+		PolymorphicConfiguration<? extends TitleProvider> getTitle();
+
+		/**
+		 * Computation of the rows of a table displayed in a preview.
+		 */
+		interface RowsProvider {
+
+			/**
+			 * The objects displayed as rows.
+			 *
+			 * @param model
+			 *        The model of the preview.
+			 * @return The row objects in the order of the table rows. An empty list, if the table
+			 *         has no rows.
+			 */
+			List<? extends TLObject> getRows(Object model);
+
+		}
+
+		/**
+		 * Computation of the title of a table displayed in a preview.
+		 */
+		interface TitleProvider {
+
+			/**
+			 * The title of the table.
+			 *
+			 * @param model
+			 *        The model of the preview.
+			 * @return The title of the table, or <code>null</code> to display the table without
+			 *         title. A text is displayed as it is.
+			 */
+			ResKey getTitle(Object model);
+
+		}
 	}
 
-	private final QueryExecutor _rows;
+	private final TableConfig.RowsProvider _rows;
 
-	private final QueryExecutor _title;
+	private final TableConfig.TitleProvider _title;
 
 	/**
 	 * Create a {@link TableContentProvider}.
@@ -122,8 +152,8 @@ public class TableContentProvider extends AbstractPreviewContent<TableContentPro
 	 */
 	public TableContentProvider(InstantiationContext context, Config config) {
 		super(context, config);
-		_rows = QueryExecutor.compile(config.getRows());
-		_title = QueryExecutor.compileOptional(config.getTitle());
+		_rows = context.getInstance(config.getRows());
+		_title = context.getInstance(config.getTitle());
 	}
 
 	@Override
@@ -143,12 +173,7 @@ public class TableContentProvider extends AbstractPreviewContent<TableContentPro
 	}
 
 	private TableConfigurationProvider disableTableCustomizations(Object model) {
-		ResKey titleKey;
-		if (_title != null) {
-			titleKey = SearchExpression.asResKeyNotNull(_title.execute(model), _title.getSearch());
-		} else {
-			titleKey = null;
-		}
+		ResKey titleKey = _title != null ? _title.getTitle(model) : null;
 		return new TableConfigurationProvider() {
 
 			@Override
@@ -173,22 +198,14 @@ public class TableContentProvider extends AbstractPreviewContent<TableContentPro
 		};
 	}
 
-	private List<?> rows(Object model) {
-		// Note: The rows contain only objects the current user is allowed to read, the executor
-		// secures them, see QueryExecutor#executeWith(EvalContext, Args).
-		List<?> rows = toList(_rows.execute(model));
+	private List<? extends TLObject> rows(Object model) {
+		// Note: A TL-Script computing the rows delivers only those objects the current user is
+		// allowed to read, see com.top_logic.model.search.script.ScriptImplementation.
+		List<? extends TLObject> rows = _rows.getRows(model);
 		if (rows.size() <= MAX_ROWS_NUMBER) {
 			return rows;
 		}
 		return rows.subList(0, MAX_ROWS_NUMBER);
 	}
 
-	private static List<?> toList(Object searchResult) {
-		if (searchResult instanceof Iterable<?>) {
-			return CollectionUtil.toList((Iterable<?>) searchResult);
-		}
-		return CollectionUtil.singletonOrEmptyList(searchResult);
-	}
-
 }
-

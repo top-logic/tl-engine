@@ -55,21 +55,19 @@ import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.internal.SubsessionHandler;
 import com.top_logic.layout.react.DataProvider;
 import com.top_logic.layout.react.I18NConstants;
-import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.TooltipProvider;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.control.ReactCommandAnswer;
 import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.RecordedCommand;
-import com.top_logic.layout.react.control.form.ReactFormFieldControl;
-import com.top_logic.layout.react.control.overlay.DialogManager;
-import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.react.protocol.RouteRefusal;
+import com.top_logic.layout.react.servlet.SSEUpdateQueue.PendingDownload;
+import com.top_logic.layout.servlet.ContentDisposition;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
-import com.top_logic.layout.react.scripting.ScriptingSession;
 import com.top_logic.layout.react.scripting.ReactWindowReplay;
 import com.top_logic.layout.react.scripting.ScriptRecorder;
 import com.top_logic.layout.react.protocol.FunctionCall;
@@ -77,15 +75,17 @@ import com.top_logic.layout.react.protocol.JSSnipplet;
 import com.top_logic.layout.react.protocol.Property;
 import com.top_logic.layout.react.protocol.RouteResumeEvent;
 import com.top_logic.layout.react.protocol.SSEEvent;
+import com.top_logic.layout.react.routing.RefusedNavigation;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.window.ElementPicker;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.mig.html.layout.RevalidationVisitor;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TopLogicServlet;
+
+import de.haumacher.msgbuf.data.DataObject;
 
 /**
  * Servlet that handles React client commands.
@@ -108,6 +108,19 @@ import com.top_logic.util.TopLogicServlet;
 public class ReactServlet extends TopLogicServlet {
 
 	/**
+	 * Header of a command's answer naming the number of the last event the server has written for
+	 * the window, the command's own events included.
+	 *
+	 * <p>
+	 * A proxy that forwards the event stream only in blocks of some kilobytes lets its start through
+	 * and holds back each small event that follows. The client compares the number with the last
+	 * event its stream brought and changes to polling when the stream stays behind, see
+	 * {@link SSEUpdateQueue#poll(jakarta.servlet.AsyncContext, long, boolean)}.
+	 * </p>
+	 */
+	public static final String LAST_EVENT_HEADER = "X-TL-Last-Event";
+
+	/**
 	 * Machine-readable error code signaling that the server-side UI state for the requesting page
 	 * no longer exists: the request has no session, or the session does not know the page's
 	 * window (e.g. the session was replaced underneath the open page by a login or logout, or the
@@ -119,8 +132,55 @@ public class ReactServlet extends TopLogicServlet {
 	 * appearing frozen. The client-side counterpart of this constant is
 	 * {@code ERROR_CODE_STALE_UI} in {@code command-channel.ts}.
 	 * </p>
+	 *
+	 * <p>
+	 * {@link SSEServlet} and {@link PollServlet} mark their answers for a missing session and an
+	 * unknown window with this code as well: only an answer carrying it comes from the application,
+	 * whereas a {@code 401} or {@code 410} without it comes from the servlet container or a proxy.
+	 * </p>
 	 */
 	public static final String ERROR_CODE_STALE_UI = "stale-ui";
+
+	/**
+	 * Machine-readable error code signaling that the control a request addresses is not displayed
+	 * in the requesting window, while the window itself still has its controls: the control left
+	 * the display before the request arrived (e.g. its page was left).
+	 *
+	 * <p>
+	 * The page is still valid, only the target of the request is gone, so the client does not
+	 * reload the page, but logs the command as failed. A command carrying
+	 * {@link #FIELD_IGNORE_STALE_UI} is answered with success instead. The client-side counterpart
+	 * of this constant is {@code ERROR_CODE_CONTROL_GONE} in {@code command-channel.ts}.
+	 * </p>
+	 */
+	public static final String ERROR_CODE_CONTROL_GONE = "control-gone";
+
+	/**
+	 * Field of a command's payload declaring that the command only tidies up: when its control is
+	 * not displayed any more, there is nothing left to tidy, and the command is answered with
+	 * success instead of {@link #ERROR_CODE_CONTROL_GONE} or {@link #ERROR_CODE_STALE_UI}.
+	 *
+	 * <p>
+	 * The client decides which commands carry the field: those sent with the option
+	 * {@code ignoreStaleUi}, and every field value, which was abandoned with a field that left the
+	 * display. A success answer leaves no failed request in the browser console, which an error
+	 * status would, however the client handles it. The client-side counterpart of this constant is
+	 * {@code FIELD_IGNORE_STALE_UI} in {@code command-channel.ts}.
+	 * </p>
+	 */
+	public static final String FIELD_IGNORE_STALE_UI = "ignoreStaleUi";
+
+	/**
+	 * Error message of the answer to a request that names no window: a command, an event stream or a
+	 * poll without the parameter {@code windowName}.
+	 *
+	 * <p>
+	 * The answer has the status {@code 400}. A command answered with it has no
+	 * {@link #ERROR_CODE_STALE_UI}: the client of the engine always sends a window name, so it must
+	 * not load its page again for a request that it did not send.
+	 * </p>
+	 */
+	public static final String MISSING_WINDOW_NAME_MESSAGE = "Missing windowName parameter.";
 
 	/** Name of the global command the client sends when the browser navigated in its history. */
 	private static final String CMD_NAVIGATE_TO_ROUTE = "navigateToRoute";
@@ -137,29 +197,19 @@ public class ReactServlet extends TopLogicServlet {
 	private static final String ARG_PAGE_LOAD = "pageLoad";
 
 	/**
-	 * Name of the {@link #CMD_NAVIGATE_TO_ROUTE} answer field that is set when the display does not
-	 * take up the URL.
-	 *
-	 * <p>
-	 * The client-side counterpart of this constant is {@code FIELD_REFUSED} in
-	 * {@code route-sync.ts}, which answers a refusal by taking the browser back to the history
-	 * entry the display belongs to.
-	 * </p>
-	 */
-	private static final String FIELD_REFUSED = "refused";
-
-	/**
-	 * Name of the {@link #CMD_NAVIGATE_TO_ROUTE} answer field holding the URL of the page the
-	 * display is left on, sent alongside {@link #FIELD_REFUSED}. The client-side counterpart of
-	 * this constant is {@code FIELD_CURRENT_URL} in {@code route-sync.ts}.
-	 */
-	private static final String FIELD_CURRENT_URL = "currentUrl";
-
-	/**
 	 * Name of the global command the client sends when it refused a selected file because it
-	 * exceeds {@link UploadSupport#maxUploadSize()}.
+	 * exceeds the {@link UploadHandler#maxUploadSize() size limit} of the addressed control.
 	 */
 	private static final String CMD_UPLOAD_REJECTED = "uploadRejected";
+
+	/**
+	 * Global command reporting an address the browser refused to open a window for, see
+	 * {@link SSEUpdateQueue#offerRefusedUrl(String)}.
+	 */
+	private static final String CMD_OPEN_URL_REFUSED = "openUrlRefused";
+
+	/** Name of the {@link #CMD_OPEN_URL_REFUSED} argument holding the refused address. */
+	private static final String ARG_REFUSED_URL = "url";
 
 	/** Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the name of the refused file. */
 	private static final String ARG_FILE_NAME = "fileName";
@@ -183,9 +233,10 @@ public class ReactServlet extends TopLogicServlet {
 	 *
 	 * <p>
 	 * Set before the parts are requested, it supersedes the {@code multipart-config} of the servlet
-	 * declaration, so the size limit is taken from the application configuration instead of the
-	 * deployment descriptor. Containers that do not know the attribute ignore it; there, the limit
-	 * is enforced by the explicit checks in {@link #handleUpload}.
+	 * declaration, so the size limit of a single file is taken from the application configuration
+	 * instead of the deployment descriptor, while the request as a whole stays unlimited: several
+	 * files uploaded at once each may use the full limit. Containers that do not know the attribute
+	 * ignore it; there, the limit is enforced by the explicit check in {@link #handleUpload}.
 	 * </p>
 	 */
 	private static final String MULTIPART_CONFIG_ATTRIBUTE = "org.eclipse.jetty.multipartConfig";
@@ -218,27 +269,6 @@ public class ReactServlet extends TopLogicServlet {
 		sendError(response, HttpServletResponse.SC_UNAUTHORIZED, ERROR_CODE_STALE_UI, "No session.");
 	}
 
-	/**
-	 * Announces the request to the session's windows before answering it.
-	 *
-	 * <p>
-	 * Every request through this servlet restarts the session's inactivity timeout as a side effect.
-	 * A control counting down to the end of the session has no other way of learning that, so it is
-	 * told here, at the one point every React request passes through.
-	 * </p>
-	 *
-	 * @see ReactWindowRegistry#noteActivity(HttpSession)
-	 */
-	@Override
-	protected void doService(HttpServletRequest request, HttpServletResponse response)
-			throws ServletException, IOException {
-		HttpSession session = request.getSession(false);
-		if (session != null) {
-			ReactWindowRegistry.forSession(session).noteActivity(session);
-		}
-		super.doService(request, response);
-	}
-
 	@Override
 	protected void doGet(HttpServletRequest request, HttpServletResponse response)
 			throws ServletException, IOException {
@@ -251,6 +281,8 @@ public class ReactServlet extends TopLogicServlet {
 		String pathInfo = request.getPathInfo();
 		if ("/data".equals(pathInfo)) {
 			handleDataDownload(request, response, session);
+		} else if ("/download".equals(pathInfo)) {
+			handleDownload(request, response, session);
 		} else if ("/tooltip".equals(pathInfo)) {
 			handleTooltipRequest(request, response, session);
 		} else if ("/i18n".equals(pathInfo)) {
@@ -262,8 +294,8 @@ public class ReactServlet extends TopLogicServlet {
 
 	private void handleDataDownload(HttpServletRequest request, HttpServletResponse response, HttpSession session)
 			throws IOException {
-		String controlId = request.getParameter("controlId");
-		String windowName = request.getParameter("windowName");
+		String controlId = request.getParameter(DataProvider.CONTROL_ID_PARAM);
+		String windowName = request.getParameter(DataProvider.WINDOW_NAME_PARAM);
 		if (controlId == null) {
 			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing controlId parameter.");
 			return;
@@ -281,7 +313,7 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 
-		String key = request.getParameter("key");
+		String key = request.getParameter(DataProvider.KEY_PARAM);
 		BinaryData data = ((DataProvider) control).getDownloadData(key);
 		if (data == null) {
 			response.setStatus(HttpServletResponse.SC_NOT_FOUND);
@@ -297,14 +329,53 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 
+		sendData(response, data);
+	}
+
+	/**
+	 * Sends the content of the given file as the response, with its content type and - where it is
+	 * known - its size.
+	 */
+	private static void sendData(HttpServletResponse response, BinaryData data) throws IOException {
 		response.setContentType(data.getContentType());
 		long size = data.getSize();
 		if (size >= 0) {
 			response.setContentLengthLong(size);
 		}
-
 		try (OutputStream out = response.getOutputStream()) {
 			data.deliverTo(out);
+		}
+	}
+
+	/**
+	 * Sends a file a command {@link SSEUpdateQueue#deliverDownload(BinaryData) delivered} to the
+	 * window as an attachment, so that the browser saves it instead of displaying it.
+	 *
+	 * <p>
+	 * A delivered file is sent once: a second request for the same key, like a request for a key
+	 * that was never delivered, is answered as not found.
+	 * </p>
+	 */
+	private void handleDownload(HttpServletRequest request, HttpServletResponse response, HttpSession session)
+			throws IOException {
+		String windowName = request.getParameter("windowName");
+		WindowContext window = resolveWindow(request, session, windowName);
+		if (window.queue() == null) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown window: " + windowName);
+			return;
+		}
+		PendingDownload download = window.queue().takeDownload(request.getParameter("key"));
+		if (download == null) {
+			sendError(response, HttpServletResponse.SC_NOT_FOUND, "No such download.");
+			return;
+		}
+		try {
+			BinaryData data = download.data();
+			ContentDisposition.setAttachment(response, data.getName());
+			response.setHeader("Cache-Control", "no-store");
+			sendData(response, data);
+		} finally {
+			download.discard();
 		}
 	}
 
@@ -542,6 +613,7 @@ public class ReactServlet extends TopLogicServlet {
 		String commandName = (String) commandData.get("command");
 		String windowName = (String) commandData.get("windowName");
 		Map<String, Object> arguments = (Map<String, Object>) commandData.get("arguments");
+		boolean ignoreStaleUi = Boolean.TRUE.equals(commandData.get(FIELD_IGNORE_STALE_UI));
 
 		// Handle window lifecycle commands (no control target).
 		// Must be checked before the controlId null check since these commands have empty controlId.
@@ -574,12 +646,23 @@ public class ReactServlet extends TopLogicServlet {
 			sendSuccess(response);
 			return;
 		}
+		if (windowName == null) {
+			// A client error, refused as the event stream and the poll refuse it. It is not answered as
+			// a request for an unknown window: that answer lets the client load its page again, for a
+			// request it did not send.
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, MISSING_WINDOW_NAME_MESSAGE);
+			return;
+		}
 		if (CMD_NAVIGATE_TO_ROUTE.equals(commandName)) {
 			handleNavigateToRoute(request, response, session, windowName, arguments);
 			return;
 		}
 		if (CMD_UPLOAD_REJECTED.equals(commandName)) {
 			handleUploadRejected(request, response, session, windowName, controlId, arguments);
+			return;
+		}
+		if (CMD_OPEN_URL_REFUSED.equals(commandName)) {
+			handleOpenUrlRefused(request, response, session, windowName, arguments);
 			return;
 		}
 
@@ -595,101 +678,166 @@ public class ReactServlet extends TopLogicServlet {
 		WindowContext window = resolveWindow(request, session, windowName);
 		SSEUpdateQueue queue = window.queue();
 		if (queue == null) {
-			// Diagnostic for "controls don't react": the client posts a command for a window that
-			// has no queue in this session (e.g. a stale tab after the window was discarded, or a
-			// window-name mismatch). Log the known windows to compare against the requested one.
-			Logger.warn("Command '" + commandName + "' for control '" + controlId
-				+ "' targets unknown window '" + windowName + "'. Known windows: "
-				+ ReactWindowRegistry.forSession(session).windowNames(), ReactServlet.class);
+			ReactWindowRegistry.forSession(session).reportStaleWindow(windowName,
+				describeCommand(commandName, controlId));
 			sendError(response, HttpServletResponse.SC_BAD_REQUEST, ERROR_CODE_STALE_UI,
 				"Unknown window: " + windowName);
 			return;
 		}
-		ReactCommandTarget control = queue.getControl(controlId);
-		if (control == null) {
-			if (ReactFormFieldControl.CMD_VALUE_CHANGED.equals(commandName)) {
-				// A debounced field value flushed after its control left the display: the edit was
-				// abandoned (e.g. the dialog was canceled), so dropping the value is the intended
-				// outcome, not an error.
-				Logger.debug("Dropped '" + commandName + "' for undisplayed control '" + controlId + "'.",
-					ReactServlet.class);
-				sendSuccess(response);
-				return;
-			}
-			if (!queue.hasControls()) {
-				// The window's queue holds no controls at all: it was created empty by an SSE
-				// reconnect after the session was replaced underneath the open page. The page's
-				// control tree lives in the discarded session - let the client re-bootstrap.
-				Logger.warn("Command '" + commandName + "' for control '" + controlId + "' targets window '"
-					+ windowName + "' without any registered controls (session replaced).", ReactServlet.class);
-				sendError(response, HttpServletResponse.SC_NOT_FOUND, ERROR_CODE_STALE_UI,
-					"Control not found: " + controlId);
-				return;
-			}
-			sendError(response, HttpServletResponse.SC_NOT_FOUND, "Control not found: " + controlId);
+		if (queue.getControl(controlId) == null) {
+			answerMissingControl(response, session, queue, windowName, controlId, commandName, ignoreStaleUi);
 			return;
 		}
 
 		DisplayContext displayContext = window.displayContext();
 		SubsessionHandler rootHandler = window.rootHandler();
+		// Taken before the command runs: a command may end the session (e.g. by removing its
+		// account), which then can no longer be read.
+		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
 
-		try (Interaction interaction = ReactWindowRegistry.forSession(session).beginInteraction()) {
-			// Capture the step for the script recorder before the command runs: the address is computed
-			// against the current (pre-command) tree — exactly the state a replay resolves it against.
-			recordCommand(queue, control, commandName, arguments);
+		ReactCommandTarget control;
+		String answer = null;
+		try (Interaction interaction = registry.beginInteraction()) {
+			// The command sees the current state of the knowledge base, including the commits other
+			// threads made since the window's last request: the session revision of the window only
+			// advances when its model events are synthesized.
+			registry.synthesizeModelEvents(windowName);
 
-			HandlerResult result;
-			boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
-			try {
-				result = control.executeClientCommand(commandName, arguments);
-			} finally {
-				if (rootHandler != null) {
-					rootHandler.enableUpdate(updateBefore);
-				}
-			}
-
-			// Forward side effects: InfoService messages and legacy control repaints.
-			forwardPendingUpdates(displayContext, rootHandler, queue, control);
-
-			// Synthesize model events so that observable models receive changes
-			// from this command before the interaction delivers its updates.
-			ReactWindowRegistry.forSession(session).synthesizeModelEvents(windowName);
-
-			if (result.isSuccess()) {
-				sendSuccess(response);
+			// The model events may have removed the addressed control from the display.
+			control = queue.getControl(controlId);
+			if (control == null) {
+				Logger.info("Command '" + commandName + "' for control '" + controlId
+					+ "' dropped: the control left the display while the window caught up with the model.",
+					ReactServlet.class);
 			} else {
-				// Show error in snackbar instead of returning HTTP 500.
-				CommandErrors.show(errorSink(control), result);
-				sendSuccess(response);
+				answer = executeCommand(queue, control, commandName, arguments, displayContext, rootHandler,
+					registry, windowName);
 			}
 		}
+		if (control == null) {
+			if (ignoreStaleUi) {
+				sendSuccess(response);
+			} else {
+				sendControlNotFound(response, controlId);
+			}
+			return;
+		}
+		// Answered once the interaction has delivered its events, so that the answer can name the
+		// last of them: the client checks that its stream brings them (see LAST_EVENT_HEADER).
+		response.setHeader(LAST_EVENT_HEADER, Long.toString(queue.lastSeq()));
+		sendJson(response, answer);
 	}
 
 	/**
-	 * Captures the command as a typed {@link com.top_logic.layout.react.control.ReactCommand} item if
-	 * the window's {@link ScriptRecorder} is active.
+	 * Answers a command whose target control is not displayed in the window.
+	 *
+	 * @param ignoreStaleUi
+	 *        Whether the command declared that it only tidies up, see
+	 *        {@link #FIELD_IGNORE_STALE_UI}.
+	 */
+	private void answerMissingControl(HttpServletResponse response, HttpSession session, SSEUpdateQueue queue,
+			String windowName, String controlId, String commandName, boolean ignoreStaleUi) throws IOException {
+		if (ignoreStaleUi) {
+			// The sender declared the command harmless without its target (e.g. a field value of an
+			// abandoned edit, the detach of a disposed component): there is nothing left to do.
+			Logger.debug("Dropped '" + commandName + "' for undisplayed control '" + controlId + "'.",
+				ReactServlet.class);
+			sendSuccess(response);
+			return;
+		}
+		if (!queue.hasControls()) {
+			// The window displays no page: its page was unloaded and the window waits for it to come
+			// back, or its page was never rendered. The page the client shows is not the one the
+			// window held - let the client re-bootstrap.
+			ReactWindowRegistry.forSession(session).reportStaleWindow(windowName,
+				describeCommand(commandName, controlId));
+			sendError(response, HttpServletResponse.SC_NOT_FOUND, ERROR_CODE_STALE_UI,
+				"Control not found: " + controlId);
+			return;
+		}
+		sendControlNotFound(response, controlId);
+	}
+
+	/**
+	 * Describes a command for a {@link ReactWindowRegistry#reportStaleWindow(String, String) report}.
+	 */
+	private static String describeCommand(String commandName, String controlId) {
+		return "Command '" + commandName + "' for control '" + controlId + "'";
+	}
+
+	/**
+	 * Executes a command on its target control within the interaction of the request, and lets the
+	 * window's models receive its changes.
 	 *
 	 * <p>
-	 * The target control is translated to its stable semantic {@link ScriptingSession#addressOf(ReactControl)
-	 * address}; a control that is not in the visible projection (e.g. a table cell sub-control) records
-	 * with a {@code null} address rather than failing the command.
+	 * A failure of the command is shown in the window of the control and logged, see
+	 * {@link CommandErrors#report(ErrorSink, Throwable, String, Class)}.
 	 * </p>
+	 *
+	 * @return The JSON answer to the command: its reply, or its failure, see
+	 *         {@link ReactCommandAnswer}.
+	 */
+	private String executeCommand(SSEUpdateQueue queue, ReactCommandTarget control, String commandName,
+			Map<String, Object> arguments, DisplayContext displayContext, SubsessionHandler rootHandler,
+			ReactWindowRegistry registry, String windowName) {
+		// Capture the step for the script recorder before the command runs: the address is computed
+		// against the current (pre-command) tree — exactly the state a replay resolves it against.
+		recordCommand(queue, control, commandName, arguments);
+
+		DataObject reply = null;
+		Throwable failure = null;
+		boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
+		try {
+			reply = control.executeClientCommand(commandName, arguments);
+		} catch (RuntimeException | Error ex) {
+			failure = ex;
+		} finally {
+			if (rootHandler != null) {
+				rootHandler.enableUpdate(updateBefore);
+			}
+		}
+
+		// Forward side effects: InfoService messages and legacy control repaints.
+		forwardPendingUpdates(displayContext, rootHandler, queue, control);
+
+		// Synthesize model events so that observable models receive changes
+		// from this command before the interaction delivers its updates.
+		registry.synthesizeModelEvents(windowName);
+
+		return answer(control, failure, reply,
+			"@ReactCommandHandler(\"" + commandName + "\") on " + control.getClass().getName());
+	}
+
+	/**
+	 * The JSON answer to a request a control processed: the reply, or the failure, which is shown
+	 * in the window of the control instead of answering the request with an error status.
+	 *
+	 * @param failure
+	 *        What the control threw, <code>null</code> if it processed the request.
+	 * @param reply
+	 *        The reply of the control, <code>null</code> for none.
+	 * @param description
+	 *        Names the operation for the log entry of a failure.
+	 */
+	private static String answer(ReactCommandTarget control, Throwable failure, DataObject reply,
+			String description) {
+		if (failure != null) {
+			CommandErrors.report(errorSink(control), failure, description, ReactServlet.class);
+			return ReactCommandAnswer.failure(CommandErrors.errorCode(failure), CommandErrors.text(failure),
+				CommandErrors.invalidInputScope(failure));
+		}
+		return ReactCommandAnswer.success(reply);
+	}
+
+	/**
+	 * Captures the command in the window's {@link ScriptRecorder}, see
+	 * {@link ScriptRecorder#capture(ReactControl, ReactControl, String, Map)}.
 	 */
 	private void recordCommand(SSEUpdateQueue queue, ReactCommandTarget control, String commandName,
 			Map<String, Object> arguments) {
-		ScriptRecorder recorder = queue.getRecorder();
-		if (!recorder.isRecording() || !(control instanceof ReactControl reactControl)) {
-			return;
+		if (control instanceof ReactControl reactControl) {
+			queue.getRecorder().capture(queue.getRootControl(), reactControl, commandName, arguments);
 		}
-		if (!reactControl.isRecordable(commandName)) {
-			// Incidental view adjustments (scroll, column resize) and chrome are not user intent.
-			return;
-		}
-		// Let the control rewrite session-bound arguments (e.g. option ids → business keys) into a
-		// replay-stable typed item before capture.
-		RecordedCommand recorded = reactControl.recordCommand(commandName, arguments);
-		recorded.command().setAddress(ScriptingSession.forRoot(queue.getRootControl()).addressOf(reactControl));
-		recorder.record(recorded.command(), recorded.coalescing());
 	}
 
 	/**
@@ -700,12 +848,18 @@ public class ReactServlet extends TopLogicServlet {
 	 * <p>
 	 * The URL is resolved against the display by {@link RouteManager#navigateToRoute(String)}. A
 	 * page holding unsaved changes refuses to be left, and the refusal is complete before anything
-	 * is asked: the display keeps the page, and the command is answered with
-	 * {@link #FIELD_REFUSED} and the address of the page that is kept, which takes the browser back
+	 * is asked: the display keeps the page, and the command is answered with a
+	 * {@link RouteRefusal} naming the address of the page that is kept, which takes the browser back
 	 * to the history entry that page belongs to. The user is then asked what is to become of the
 	 * changes, and once they answered the client is told to make the move again by a
 	 * {@link RouteResumeEvent} - the move is the user's own, and only the browser can travel it
 	 * without leaving a duplicate of the page ahead of it.
+	 * </p>
+	 *
+	 * <p>
+	 * A move that {@link RefusedNavigation#leavesPage(RouteManager, String) leaves the page} leaves
+	 * the dialogs opened on it as well: unsaved input in one of them refuses the move like a form of
+	 * the page, and once the move is taken up, the dialogs are closed.
 	 * </p>
 	 *
 	 * <p>
@@ -750,15 +904,28 @@ public class ReactServlet extends TopLogicServlet {
 		// second request out of the tree meanwhile and delivers what the navigation changed.
 		SubsessionHandler rootHandler = window.rootHandler();
 
-		try (Interaction interaction = ReactWindowRegistry.forSession(session).beginInteraction()) {
+		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
+		try (Interaction interaction = registry.beginInteraction()) {
+			// The URL is resolved against the current state of the knowledge base, see
+			// handleCommand(HttpServletRequest, HttpServletResponse, HttpSession).
+			registry.synthesizeModelEvents(windowName);
+
 			boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
 			try {
 				try {
+					boolean leavesPage = RefusedNavigation.leavesPage(routeManager, url);
+					if (leavesPage) {
+						RefusedNavigation.refuseForDialogs(queue);
+					}
+
 					routeManager.navigateToRoute(url);
 
 					// The display has taken the URL as far as it can: a segment it cannot reproduce is
 					// dropped, and what the display adds from here on is a navigation again.
 					routeManager.finishAdoption();
+					if (leavesPage) {
+						RefusedNavigation.closeDialogs(queue);
+					}
 					sendSuccess(response);
 				} catch (ChannelVetoException veto) {
 					Logger.info("Route navigation refused by unsaved changes for url '" + url + "'.",
@@ -766,14 +933,14 @@ public class ReactServlet extends TopLogicServlet {
 
 					// The refusal is complete before the question is put: display and address bar agree
 					// on the page that is kept, so the user stays on it whatever they answer.
-					sendRefused(response, restoreUrl(routeManager));
+					sendRefused(response, RefusedNavigation.restoreUrl(routeManager));
 
-					askAndResume(queue, url, veto);
+					RefusedNavigation.askAndResume(queue, veto, RouteResumeEvent.create().setUrl(url));
 				} catch (Exception ex) {
 					Logger.info("Route navigation failed for url '" + url + "': " + ex.getMessage(),
 						ReactServlet.class);
 
-					sendRefused(response, restoreUrl(routeManager));
+					sendRefused(response, RefusedNavigation.restoreUrl(routeManager));
 				}
 			} finally {
 				if (rootHandler != null) {
@@ -781,55 +948,6 @@ public class ReactServlet extends TopLogicServlet {
 				}
 			}
 		}
-	}
-
-	/**
-	 * Ends the adoption of a URL the display does not take up, and answers with the URL of the page
-	 * the display is left on.
-	 *
-	 * <p>
-	 * The client shows the URL that was not reached - the browser moved there by itself - so it is
-	 * told the address of the page it is left on instead. That address is what the
-	 * {@link RouteManager} records as shown from now on, without which the user's next navigation
-	 * would be reported as a replacement of it rather than as a history entry.
-	 * </p>
-	 *
-	 * @return The URL of the page the display keeps.
-	 */
-	private String restoreUrl(RouteManager routeManager) {
-		routeManager.cancelAdoption();
-
-		return routeManager.currentUrl();
-	}
-
-	/**
-	 * Asks the user about the unsaved changes that refused a URL, and lets the client make the
-	 * refused move again once they answered.
-	 *
-	 * <p>
-	 * The move belongs to the browser's history: the client is on the page it keeps and travels
-	 * back to the entry it came from, which the display then takes up like any other move of the
-	 * user. Reaching the URL from here instead would leave a second entry for a page the history
-	 * already holds, and the entry the user moved away from unreachable by the forward button.
-	 * </p>
-	 *
-	 * <p>
-	 * The {@link RouteResumeEvent} is enqueued from the dialog button the user pressed and reaches
-	 * the client when that command's interaction closes.
-	 * </p>
-	 */
-	private void askAndResume(SSEUpdateQueue queue, String url, ChannelVetoException veto) {
-		DialogManager dialogManager = queue.getDialogManager();
-		ReactControl root = queue.getRootControl();
-		ReactContext context = root != null ? root.getReactContext() : null;
-		if (dialogManager == null || context == null) {
-			Logger.warn("Nothing can ask about the unsaved changes refusing url '" + url
-				+ "', which is therefore not reached.", ReactServlet.class);
-			return;
-		}
-
-		DirtyConfirmDialogControl.openDialog(context, dialogManager, veto.getDirtyHandlers(),
-			() -> queue.enqueue(RouteResumeEvent.create().setUrl(url)), null);
 	}
 
 	/**
@@ -901,7 +1019,7 @@ public class ReactServlet extends TopLogicServlet {
 			writer.write(reactControl.stateAsJSON());
 			writer.flush();
 		} else {
-			sendError(response, HttpServletResponse.SC_NOT_FOUND, "Control not found: " + controlId);
+			sendControlNotFound(response, controlId);
 		}
 	}
 
@@ -914,8 +1032,8 @@ public class ReactServlet extends TopLogicServlet {
 	 * uploaded files are inspected when the parts are requested here. A file refused by a content
 	 * checker makes {@link HttpServletRequest#getParts()} throw an
 	 * {@link UploadRejectedException}, which is answered like the refusal of an upload exceeding
-	 * {@link UploadSupport#maxUploadSize()}: the message is shown in the window of the addressed
-	 * control and the request is answered with an error status, see
+	 * the {@link UploadHandler#maxUploadSize() size limit} of the control: the message is shown in
+	 * the window of the addressed control and the request is answered with an error status, see
 	 * {@link #rejectUpload(HttpServletResponse, ReactCommandTarget, int, ResKey, String)}.
 	 * </p>
 	 */
@@ -941,25 +1059,33 @@ public class ReactServlet extends TopLogicServlet {
 			return;
 		}
 
-		long limit = UploadSupport.maxUploadSize();
+		long limit = ((UploadHandler) control).maxUploadSize();
 		if (limit > 0) {
-			// Let the container apply the configured limit while it parses the body, instead of the
-			// fixed one from the deployment descriptor.
+			// Let the container apply the limit of the control to each file while it parses the body,
+			// instead of the fixed one from the deployment descriptor. The request as a whole is not
+			// limited: the limit is one per file, however many are uploaded at once.
 			request.setAttribute(MULTIPART_CONFIG_ATTRIBUTE,
-				new MultipartConfigElement("", limit, limit, FILE_SIZE_THRESHOLD));
+				new MultipartConfigElement("", limit, -1, FILE_SIZE_THRESHOLD));
 		}
 
 		DisplayContext displayContext = window.displayContext();
 		SubsessionHandler rootHandler = window.rootHandler();
+		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
 
-		try (Interaction interaction = ReactWindowRegistry.forSession(session).beginInteraction()) {
-			if (limit > 0 && request.getContentLengthLong() > limit) {
-				rejectTooLarge(response, control, limit,
-					"request of " + request.getContentLengthLong() + " bytes");
+		try (Interaction interaction = registry.beginInteraction()) {
+			// The upload is handled against the current state of the knowledge base, see
+			// handleCommand(HttpServletRequest, HttpServletResponse, HttpSession).
+			registry.synthesizeModelEvents(windowName);
+			if (queue.getControl(controlId) != control) {
+				Logger.info("Upload for control '" + controlId
+					+ "' dropped: the control left the display while the window caught up with the model.",
+					ReactServlet.class);
+				sendControlNotFound(response, controlId);
 				return;
 			}
 
-			HandlerResult result;
+			DataObject reply = null;
+			Throwable failure = null;
 			boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
 			try {
 				Collection<Part> parts;
@@ -976,13 +1102,13 @@ public class ReactServlet extends TopLogicServlet {
 						// reason - report it like any other failure of the upload.
 						throw ex;
 					}
-					// The size check of the container tripped while it parsed the body.
+					// The file size check of the container tripped while it parsed the body.
 					rejectTooLarge(response, control, limit, ex.getMessage());
 					return;
 				}
 				if (limit > 0) {
-					// A request sent with chunked transfer encoding announces no content length; its
-					// size is only known from the parts the container has parsed.
+					// A container that ignores the multipart configuration attribute has not checked
+					// the file sizes while parsing the body.
 					Part oversized = oversizedPart(parts, limit);
 					if (oversized != null) {
 						rejectTooLarge(response, control, limit,
@@ -990,9 +1116,9 @@ public class ReactServlet extends TopLogicServlet {
 						return;
 					}
 				}
-				result = ((UploadHandler) control).handleUpload(displayContext, parts);
+				reply = ((UploadHandler) control).handleUpload(displayContext, parts);
 			} catch (Throwable ex) {
-				result = CommandErrors.failure(ex, "Upload on " + control.getClass().getName(), ReactServlet.class);
+				failure = ex;
 			} finally {
 				if (rootHandler != null) {
 					rootHandler.enableUpdate(updateBefore);
@@ -1005,13 +1131,9 @@ public class ReactServlet extends TopLogicServlet {
 			// Synthesize model events so that observable models (e.g. tables observing the uploaded
 			// objects' type) receive the changes made during upload handling before the interaction
 			// delivers its updates - otherwise the upload's effect only shows after a later rebuild.
-			ReactWindowRegistry.forSession(session).synthesizeModelEvents(windowName);
+			registry.synthesizeModelEvents(windowName);
 
-			if (!result.isSuccess()) {
-				// Show error in snackbar instead of returning HTTP 500.
-				CommandErrors.show(errorSink(control), result);
-			}
-			sendSuccess(response);
+			sendJson(response, answer(control, failure, reply, "Upload on " + control.getClass().getName()));
 		}
 	}
 
@@ -1099,8 +1221,8 @@ public class ReactServlet extends TopLogicServlet {
 
 	/**
 	 * Handles the {@link #CMD_UPLOAD_REJECTED} global command: the client refused a selected file
-	 * as larger than {@link UploadSupport#maxUploadSize()} and did not transmit it, so the notice
-	 * the user must see is produced here.
+	 * as larger than the {@link UploadHandler#maxUploadSize() size limit} of the addressed control
+	 * and did not transmit it, so the notice the user must see is produced here.
 	 */
 	private void handleUploadRejected(HttpServletRequest request, HttpServletResponse response,
 			HttpSession session, String windowName, String controlId, Map<String, Object> arguments)
@@ -1114,10 +1236,33 @@ public class ReactServlet extends TopLogicServlet {
 		Object fileName = arguments != null ? arguments.get(ARG_FILE_NAME) : null;
 		Object size = arguments != null ? arguments.get(ARG_SIZE) : null;
 		Logger.info("Upload of '" + fileName + "' (" + size + " bytes) refused by the client, larger than the "
-			+ "configured limit.", ReactServlet.class);
+			+ "upload limit.", ReactServlet.class);
 
+		long limit = control instanceof UploadHandler handler ? handler.maxUploadSize() : UploadSupport.maxUploadSize();
 		try (Interaction interaction = ReactWindowRegistry.forSession(session).beginInteraction()) {
-			showUploadNotice(control, uploadTooLarge(UploadSupport.maxUploadSize()));
+			showUploadNotice(control, uploadTooLarge(limit));
+		}
+		sendSuccess(response);
+	}
+
+	/**
+	 * Handles the {@link #CMD_OPEN_URL_REFUSED} global command: the browser refused a window for an
+	 * address the server asked the client to open, so the window offers it as a link instead.
+	 */
+	private void handleOpenUrlRefused(HttpServletRequest request, HttpServletResponse response,
+			HttpSession session, String windowName, Map<String, Object> arguments) throws IOException {
+		WindowContext window = resolveWindow(request, session, windowName);
+		if (window.queue() == null) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown window: " + windowName);
+			return;
+		}
+		Object url = arguments != null ? arguments.get(ARG_REFUSED_URL) : null;
+		if (!(url instanceof String address)) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing argument: " + ARG_REFUSED_URL);
+			return;
+		}
+		try (Interaction interaction = ReactWindowRegistry.forSession(session).beginInteraction()) {
+			window.queue().offerRefusedUrl(address);
 		}
 		sendSuccess(response);
 	}
@@ -1235,8 +1380,26 @@ public class ReactServlet extends TopLogicServlet {
 	}
 
 	private void sendSuccess(HttpServletResponse response) throws IOException {
+		sendAnswer(response, null);
+	}
+
+	/**
+	 * Answers a processed request with {@link ReactCommandAnswer#FIELD_SUCCESS} and the fields of
+	 * the given reply.
+	 *
+	 * @param reply
+	 *        The reply to write into the answer, <code>null</code> for none.
+	 */
+	private void sendAnswer(HttpServletResponse response, DataObject reply) throws IOException {
+		sendJson(response, ReactCommandAnswer.success(reply));
+	}
+
+	/**
+	 * Writes the given JSON answer.
+	 */
+	private static void sendJson(HttpServletResponse response, String answer) throws IOException {
 		PrintWriter writer = response.getWriter();
-		writer.write("{\"success\":true}");
+		writer.write(answer);
 		writer.flush();
 	}
 
@@ -1248,10 +1411,7 @@ public class ReactServlet extends TopLogicServlet {
 	 *        The URL of that page, as {@link RouteManager#currentUrl()} composes it.
 	 */
 	private void sendRefused(HttpServletResponse response, String currentUrl) throws IOException {
-		PrintWriter writer = response.getWriter();
-		writer.write("{\"success\":true,\"" + FIELD_REFUSED + "\":true,\"" + FIELD_CURRENT_URL + "\":"
-			+ JSON.toString(currentUrl) + "}");
-		writer.flush();
+		sendAnswer(response, RouteRefusal.create().setRefused(true).setCurrentUrl(currentUrl));
 	}
 
 	private void sendError(HttpServletResponse response, int status, String message) throws IOException {
@@ -1259,26 +1419,34 @@ public class ReactServlet extends TopLogicServlet {
 	}
 
 	/**
+	 * Answers a request whose addressed control is not displayed in a window that still has its
+	 * controls, see {@link #ERROR_CODE_CONTROL_GONE}.
+	 */
+	private void sendControlNotFound(HttpServletResponse response, String controlId) throws IOException {
+		sendError(response, HttpServletResponse.SC_NOT_FOUND, ERROR_CODE_CONTROL_GONE,
+			"Control not found: " + controlId);
+	}
+
+	/**
 	 * Writes a JSON error response, optionally carrying a machine-readable error code the client
 	 * dispatches on (e.g. {@link #ERROR_CODE_STALE_UI}).
+	 *
+	 * <p>
+	 * The servlets of the React client ({@link SSEServlet}, {@link PollServlet}) answer with it as
+	 * well, so that the client tells an answer of the application from one of the servlet container
+	 * or a proxy.
+	 * </p>
 	 *
 	 * @param errorCode
 	 *        The machine-readable code identifying the error condition, or {@code null} for errors
 	 *        the client only logs.
 	 */
-	private void sendError(HttpServletResponse response, int status, String errorCode, String message)
+	static void sendError(HttpServletResponse response, int status, String errorCode, String message)
 			throws IOException {
 		response.setStatus(status);
 		response.setContentType("application/json");
 		response.setCharacterEncoding("UTF-8");
-		PrintWriter writer = response.getWriter();
-		StringBuilder json = new StringBuilder("{\"success\":false,");
-		if (errorCode != null) {
-			json.append("\"errorCode\":\"").append(errorCode).append("\",");
-		}
-		json.append("\"error\":\"").append(message.replace("\"", "\\\"")).append("\"}");
-		writer.write(json.toString());
-		writer.flush();
+		sendJson(response, ReactCommandAnswer.failure(errorCode, message));
 	}
 
 	/**

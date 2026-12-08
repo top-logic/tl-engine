@@ -17,7 +17,7 @@ import com.top_logic.knowledge.event.ItemChange;
 import com.top_logic.knowledge.event.ItemUpdate;
 
 /**
- * {@link ItemChangeRewriter} changing the value of an configuration values attribute
+ * {@link ItemChangeRewriter} changing the value of an configuration values attribute.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -46,7 +46,7 @@ public class ConfigurationAttributeChange extends ConfiguredItemChangeRewriter<C
 		 * which is the new value for the attribute.</li>
 		 * </ul>
 		 */
-		PolymorphicConfiguration<Mapping<? super ConfigurationItem, Object>> getMapping();
+		PolymorphicConfiguration<? extends Mapping<? super ConfigurationItem, Object>> getMapping();
 
 	}
 

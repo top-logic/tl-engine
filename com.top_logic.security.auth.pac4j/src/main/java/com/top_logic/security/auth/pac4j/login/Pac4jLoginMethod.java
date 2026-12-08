@@ -9,22 +9,22 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
 import org.pac4j.core.client.Client;
-import org.pac4j.core.config.Config;
-import org.pac4j.core.context.WebContext;
-import org.pac4j.core.profile.ProfileManager;
 import org.pac4j.core.util.Pac4jConstants;
-import org.pac4j.jee.context.JEEContext;
-import org.pac4j.jee.context.session.JEESessionStore;
 import org.pac4j.jee.filter.SecurityFilter;
 
 import com.top_logic.base.accesscontrol.ExternalAuthenticationServlet;
 import com.top_logic.base.accesscontrol.UserTokens;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethod;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.security.auth.pac4j.config.ClientConfigurator;
 import com.top_logic.security.auth.pac4j.config.Pac4jConfigFactory;
+import com.top_logic.security.auth.pac4j.model.OidcIdentity;
+import com.top_logic.security.auth.pac4j.provisioning.OidcIdentities;
+import com.top_logic.security.auth.pac4j.servlet.Pac4jAuthenticationServlet;
 import com.top_logic.security.auth.pac4j.servlet.Pac4jUserTokens;
 import com.top_logic.util.AbstractTopLogicServlet;
 
@@ -56,6 +56,8 @@ public class Pac4jLoginMethod implements LoginMethod {
 
 	private final ThemeImage _icon;
 
+	private final ClientConfigurator _configurator;
+
 	/**
 	 * Creates a {@link Pac4jLoginMethod}.
 	 *
@@ -66,11 +68,15 @@ public class Pac4jLoginMethod implements LoginMethod {
 	 *        The user-visible label.
 	 * @param icon
 	 *        An optional icon, or {@code null}.
+	 * @param configurator
+	 *        The configurator of the client, deciding whether this method is
+	 *        {@link #isAvailable() available}.
 	 */
-	public Pac4jLoginMethod(String clientName, ResKey label, ThemeImage icon) {
+	public Pac4jLoginMethod(String clientName, ResKey label, ThemeImage icon, ClientConfigurator configurator) {
 		_clientName = clientName;
 		_label = label;
 		_icon = icon;
+		_configurator = configurator;
 	}
 
 	@Override
@@ -88,11 +94,24 @@ public class Pac4jLoginMethod implements LoginMethod {
 		return _icon;
 	}
 
+	/**
+	 * Whether the client can be used now.
+	 *
+	 * @see ClientConfigurator#isAvailable()
+	 */
 	@Override
-	public String getInitiationUrl(String returnToUrl) {
+	public boolean isAvailable() {
+		return _configurator.isAvailable();
+	}
+
+	@Override
+	public String getInitiationUrl(String returnToUrl, String windowName) {
 		StringBuilder url = servletUrl(DefaultDisplayContext.getDisplayContext(), _clientName);
 		if (returnToUrl != null && !returnToUrl.isEmpty()) {
 			url.append('&').append(AbstractTopLogicServlet.PARAM_START_PAGE).append('=').append(encode(returnToUrl));
+		}
+		if (windowName != null && !windowName.isEmpty()) {
+			url.append('&').append(ExternalAuthenticationServlet.WINDOW_PARAM).append('=').append(encode(windowName));
 		}
 		return url.toString();
 	}
@@ -103,10 +122,8 @@ public class Pac4jLoginMethod implements LoginMethod {
 	 *
 	 * <p>
 	 * Answered only for the session this method itself established: a session logged in elsewhere is
-	 * not confirmed by an identity provider it never authenticated against. The URL selects the
-	 * {@link Pac4jConfigFactory#getReauthenticationName(String) re-authentication client}, which
-	 * demands a fresh authentication, and carries the token back to the authentication servlet. It
-	 * names no start page - the window it is opened in reports the outcome and closes.
+	 * not confirmed by an identity provider it never authenticated against. The URL is the
+	 * {@link #getIdentificationUrl(String) identification URL} of this method.
 	 * </p>
 	 */
 	@Override
@@ -114,11 +131,31 @@ public class Pac4jLoginMethod implements LoginMethod {
 		if (!isSessionOwner()) {
 			return null;
 		}
+		return getIdentificationUrl(token);
+	}
+
+	/**
+	 * The URL sending the browser through this method's identity provider, so that it confirms who
+	 * is at the keyboard.
+	 *
+	 * <p>
+	 * The URL selects the {@link Pac4jConfigFactory#getReauthenticationName(String)
+	 * re-authentication client}, which demands a fresh authentication, and carries the token back
+	 * to the authentication servlet. It names no start page - the window it is opened in reports the
+	 * outcome and closes.
+	 * </p>
+	 */
+	@Override
+	public String getIdentificationUrl(String token) {
+		if (!canIdentify()) {
+			return null;
+		}
+		String reauthenticationClient = Pac4jConfigFactory.getReauthenticationName(_clientName);
 
 		DisplayContext context = DefaultDisplayContext.getDisplayContext();
 		dropStoredProfile(context);
 
-		StringBuilder url = servletUrl(context, Pac4jConfigFactory.getReauthenticationName(_clientName));
+		StringBuilder url = servletUrl(context, reauthenticationClient);
 		url.append('&').append(ExternalAuthenticationServlet.VERIFICATION_PARAM).append('=').append(encode(token));
 		return url.toString();
 	}
@@ -132,6 +169,28 @@ public class Pac4jLoginMethod implements LoginMethod {
 		result.append(context.getContextPath()).append(OPENID_SERVLET);
 		result.append('?').append(CLIENT_PARAM).append('=').append(encode(clientName));
 		return result;
+	}
+
+	/**
+	 * Whether this method's client can demand a fresh authentication, i.e. whether the pac4j
+	 * configuration has its {@link Pac4jConfigFactory#getReauthenticationName(String)
+	 * re-authentication client}.
+	 */
+	@Override
+	public boolean canIdentify() {
+		String reauthenticationClient = Pac4jConfigFactory.getReauthenticationName(_clientName);
+		return Pac4jConfigFactory.getInstance().getPac4jConfig().getClients().findClient(reauthenticationClient)
+			.isPresent();
+	}
+
+	/**
+	 * Whether the given account has an {@link OidcIdentity} of this method's client.
+	 *
+	 * @see OidcIdentities#getIdentity(Person, String)
+	 */
+	@Override
+	public boolean isLinked(Person account) {
+		return OidcIdentities.getIdentity(account, _clientName) != null;
 	}
 
 	/**
@@ -157,11 +216,7 @@ public class Pac4jLoginMethod implements LoginMethod {
 	 * </p>
 	 */
 	private static void dropStoredProfile(DisplayContext context) {
-		Config config = Pac4jConfigFactory.getInstance().getPac4jConfig();
-		WebContext webContext = new JEEContext(context.asRequest(), context.asResponse());
-		ProfileManager manager = config.getProfileManagerFactory().apply(webContext, new JEESessionStore());
-		manager.setConfig(config);
-		manager.removeProfiles();
+		Pac4jAuthenticationServlet.removeProfiles(context.asRequest(), context.asResponse());
 	}
 
 	private static String encode(String value) {

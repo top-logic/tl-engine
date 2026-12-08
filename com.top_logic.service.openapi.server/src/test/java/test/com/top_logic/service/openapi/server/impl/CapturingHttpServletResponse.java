@@ -36,6 +36,9 @@ public class CapturingHttpServletResponse extends HttpServletResponseWrapper {
 
 	private int _errorStatus;
 
+	/**
+	 * Creates a {@link CapturingHttpServletResponse} with status 200, encoding UTF-8 and empty body.
+	 */
 	public CapturingHttpServletResponse() {
 		super(new NoopResponse());
 	}
@@ -135,10 +138,18 @@ public class CapturingHttpServletResponse extends HttpServletResponseWrapper {
 		}
 	}
 
+	/**
+	 * Whether {@link #sendError(int)} was called.
+	 */
 	public boolean errorSent() {
 		return _errorSent;
 	}
 
+	/**
+	 * The status code passed to {@link #sendError(int)}, or 0 if no error was sent.
+	 *
+	 * @see #errorSent()
+	 */
 	public int errorStatus() {
 		return _errorStatus;
 	}

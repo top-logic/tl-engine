@@ -8,6 +8,7 @@ package com.top_logic.element.boundsec.manager.rule;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -20,7 +21,10 @@ import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.element.boundsec.manager.I18NConstants;
+import com.top_logic.dob.meta.MOReference.HistoryType;
 import com.top_logic.element.boundsec.manager.rule.config.PathElementConfig;
+import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.element.meta.ReferenceStorage;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
@@ -56,21 +60,58 @@ public class PathNavigation extends AbstractConfiguredInstance<PathElementConfig
 		if (!(part instanceof TLReference reference)) {
 			throw new ConfigurationError(I18NConstants.NOT_A_REFERENCE__PART.fill(part));
 		}
-		if (reference.isDerived()) {
-			// Do not check definition, because this may be an abstract attribute. Abstract
-			// attributes are derived: See NoStorage#isReadOnly.
-			context.error("Path-navigation references derived (computed) attribute '"
+		List<TLStructuredTypePart> untrackable = untrackableParts(reference);
+		if (!untrackable.isEmpty()) {
+			context.error("Path-navigation references attribute '"
 					+ TLModelUtil.qualifiedName(part)
-					+ "'. Derived attributes do not fire change notifications and cannot be tracked"
+					+ "' that is derived (computed) in "
+					+ untrackable.stream().map(TLModelUtil::qualifiedName).collect(Collectors.joining(", "))
+					+ ". Derived attributes do not fire change notifications and cannot be tracked"
 					+ " for role-rule invalidation.");
 		}
 
-		TLModelOperations operations = TLModelCacheService.getOperations();
 		_relevantParts = Stream.concat(
-			operations.getOverrides(reference).stream().filter(Predicate.not(TLStructuredTypePart::isDerived)),
+			concreteParts(reference).filter(Predicate.not(TLStructuredTypePart::isDerived)),
 			Stream.of(reference))
 			.collect(Collectors.toSet());
 		_reference = reference;
+	}
+
+	/**
+	 * Whether a {@link PathNavigation} can navigate the given part.
+	 *
+	 * <p>
+	 * A role rule navigating a part must be invalidated when the value of the part changes. This is
+	 * not possible for a derived (computed) part, because it does not fire change notifications.
+	 * An abstract part is derived, too (see {@link TLStructuredTypePart#isDerived()}), but has no
+	 * values of its own: Its values are those of its concrete overrides. Therefore, the part is
+	 * navigable, if neither the part itself nor any of its overrides is a concrete derived part.
+	 * </p>
+	 *
+	 * @see #untrackableParts(TLStructuredTypePart)
+	 */
+	public static boolean isNavigable(TLStructuredTypePart part) {
+		return untrackableParts(part).isEmpty();
+	}
+
+	/**
+	 * The parts holding values of the given part that do not fire change notifications.
+	 *
+	 * @return The given part and its overrides that are derived (computed) but not abstract.
+	 */
+	public static List<TLStructuredTypePart> untrackableParts(TLStructuredTypePart part) {
+		return concreteParts(part)
+			.filter(TLStructuredTypePart::isDerived)
+			.collect(Collectors.toList());
+	}
+
+	/**
+	 * The given part and all its overrides that are not abstract, i.e. that hold values.
+	 */
+	private static Stream<TLStructuredTypePart> concreteParts(TLStructuredTypePart part) {
+		TLModelOperations operations = TLModelCacheService.getOperations();
+		return Stream.concat(Stream.of(part), operations.getOverrides(part).stream())
+			.filter(Predicate.not(TLStructuredTypePart::isAbstract));
 	}
 
 	@Override
@@ -102,6 +143,42 @@ public class PathNavigation extends AbstractConfiguredInstance<PathElementConfig
 		return getConfig().isInverse();
     }
     
+	/**
+	 * Whether this step is an anchor step: a backwards navigation of a reference holding historic
+	 * versions only.
+	 *
+	 * <p>
+	 * From a historic version, an anchor step leads to the current objects that refer to exactly
+	 * this version. From a current object, an anchor step leads nowhere.
+	 * </p>
+	 */
+	public boolean isAnchorStep() {
+		return isInverse() && _reference.getHistoryType() == HistoryType.HISTORIC;
+	}
+
+	/**
+	 * Whether the objects referring to an object through {@link #getReference()} can be found.
+	 *
+	 * <p>
+	 * This is not the case for a reference stored in generic attribute tables.
+	 * </p>
+	 */
+	public boolean isBackwardsNavigable() {
+		return isBackwardsNavigable(_reference);
+	}
+
+	/**
+	 * Whether the objects referring to an object through the given reference can be found.
+	 */
+	public static boolean isBackwardsNavigable(TLReference reference) {
+		for (TLStructuredTypePart part : concreteParts(reference).toList()) {
+			if (!(AttributeOperations.getStorageImplementation(part) instanceof ReferenceStorage)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	@Override
 	public Collection<? extends TLObject> getValues(TLObject base) {
 		return getValues(base, true);
@@ -111,6 +188,14 @@ public class PathNavigation extends AbstractConfiguredInstance<PathElementConfig
 		Collection<? extends TLObject> result;
         
 		if (isInverse() == isForward) {
+			if (isForward && isAnchorStep()) {
+				if (!RuleHistory.isHistoric(base) || !isBackwardsNavigable()) {
+					// An anchor step is only defined from a historic version: from a current object,
+					// the search would find the anchors referring to any version since the last
+					// change of the object.
+					return Collections.emptySet();
+				}
+			}
 			result = base.tReferers(_reference);
 		} else {
 			Object value = base.tValue(_reference);

@@ -1,0 +1,347 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<config service-class="com.top_logic.basic.module.ModuleSystem">
+			<instance class="com.top_logic.basic.module.ModuleSystem">
+				<modules>
+					<module key="com.top_logic.security.selfservice.invitation.InvitationModule$Module"
+						value="true"
+					/>
+				</modules>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.model.search.expr.config.SearchBuilder">
+			<instance>
+				<methods>
+					<method class="com.top_logic.security.selfservice.invitation.script.SendInvitation$Builder"
+						name="sendInvitation"
+					/>
+				</methods>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
+			<instance>
+				<modules>
+					<module name="tl-security-selfservice"/>
+				</modules>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.security.selfservice.invitation.InvitationModule">
+			<instance class="com.top_logic.security.selfservice.invitation.InvitationModule"
+				code-validity="5min"
+				verification-code-size="6"
+			>
+				<invitation-text>
+					<subject>
+						<en>Invitation to {0}</en>
+						<de>Einladung zu {0}</de>
+					</subject>
+					<body>
+						<en><![CDATA[<p>Dear Recipient,</p>
+<p>You have been invited to create an account for the application {0}.</p>
+<p>To begin the setup process, please open the link and follow the instructions on the website:<br/>
+<a href="{1}">{1}</a></p>
+<p>If you did not expect this invitation, you can safely ignore this email.</p>
+<p>Kind regards,<br/>
+Your {0} Team</p>]]></en>
+						<de><![CDATA[<p>Guten Tag,</p>
+<p>Sie wurden eingeladen, einen Zugang für die Anwendung {0} anzulegen.</p>
+<p>Um mit der Einrichtung zu beginnen, öffnen Sie bitte den folgenden Link und folgen Sie den Anweisungen auf der Webseite:<br/>
+<a href="{1}">{1}</a></p>
+<p>Falls Sie diese Einladung nicht erwartet haben, können Sie diese E-Mail einfach ignorieren.</p>
+<p>Mit freundlichen Grüßen<br/>
+Ihr {0}-Team</p>]]></de>
+					</body>
+				</invitation-text>
+				<invitation-mail><![CDATA[invitation -> applicationName -> link -> subject -> body -> {
+  mailBody = $body.fill($applicationName, $link).localize();
+  mailSubject = $subject.fill($applicationName).localize();
+  emailAddr = $invitation.get(`tl.security.selfservice:Invitation#email`);
+
+  try(
+    sendMail(
+      subject: $mailSubject,
+      to: $emailAddr,
+      body: binary(name: "mail.html", contentType: "text/html", encoding: "utf-8", data: $mailBody)
+    ),
+    catch: mailError -> {
+      log("Sending mail to {0} failed. reason: {1}", $emailAddr, $mailError, level: "warn");
+      false
+    }
+  );
+}]]></invitation-mail>
+				<verification-text>
+					<subject>
+						<en>Your verification code for {0}</en>
+						<de>Ihr Bestätigungscode für {0}</de>
+					</subject>
+					<body>
+						<en><![CDATA[<p>Dear Recipient,</p>
+<p>Please enter the following verification code in the application to continue:<br/>
+<b>Verification code:</b> {1}</p>
+<p>This verification code is only valid for a limited time.</p>
+<p>If you did not expect this invitation, you can safely ignore this email.</p>
+<p>Kind regards,<br/>
+Your {0} Team</p>]]></en>
+						<de><![CDATA[<p>Guten Tag,</p>
+<p>bitte geben Sie den folgenden Bestätigungscode in der Anwendung ein, um fortzufahren:<br/>
+<b>Bestätigungscode:</b> {1}</p>
+<p>Dieser Bestätigungscode ist nur für begrenzte Zeit gültig.</p>
+<p>Falls Sie diese Einladung nicht erwartet haben, können Sie diese E-Mail einfach ignorieren.</p>
+<p>Mit freundlichen Grüßen<br/>
+Ihr {0}-Team</p>]]></de>
+					</body>
+				</verification-text>
+				<verification-mail><![CDATA[invitation -> applicationName -> code -> subject -> body -> {
+  mailBody = $body.fill($applicationName, $code).localize();
+  mailSubject = $subject.fill($applicationName).localize();
+  emailAddr = $invitation.get(`tl.security.selfservice:Invitation#email`);
+
+  try(
+    sendMail(
+      subject: $mailSubject,
+      to: $emailAddr,
+      body: binary(name: "mail.html", contentType: "text/html", encoding: "utf-8", data: $mailBody)
+    ),
+    catch: mailError -> {
+      log("Sending mail to {0} failed. reason: {1}", $emailAddr, $mailError, level: "warn");
+      false
+    }
+  );
+}]]></verification-mail>
+				<reset-password-text>
+					<subject>
+						<en>Password reset request in {0}</en>
+						<de>Anforderung zum Zurücksetzen des Passworts in {0}</de>
+					</subject>
+					<body>
+						<en><![CDATA[<p>Dear Recipient,</p>
+<p>A request has been made to reset the password for your {0} account.</p>
+<p>If you made this request, you can set a new password using the following code.<br/>
+<b>Verification code:</b> {1}</p>
+<p>For security reasons, this code is only valid for a limited time and can be used once.</p>
+<p>If you did <b>not</b> request a password reset, you can safely ignore this email. Your password will remain unchanged.</p>
+<p>For your security, we recommend using a strong and unique password and updating it regularly.</p>
+<p>If you have any questions or need assistance, please contact our support team.</p>
+<p>Kind regards,<br/>
+Your {0} Team</p>]]></en>
+						<de><![CDATA[<p>Guten Tag,</p>
+<p>Für Ihren Zugang zu {0} wurde das Zurücksetzen des Passworts angefordert.</p>
+<p>Wenn Sie dies angefordert haben, können Sie mit dem folgenden Code ein neues Passwort festlegen.<br/>
+<b>Bestätigungscode:</b> {1}</p>
+<p>Aus Sicherheitsgründen ist dieser Code nur für begrenzte Zeit gültig und kann nur einmal verwendet werden.</p>
+<p>Falls Sie das Zurücksetzen des Passworts <b>nicht</b> angefordert haben, können Sie diese E-Mail einfach ignorieren. Ihr Passwort bleibt dann unverändert.</p>
+<p>Zu Ihrer Sicherheit empfehlen wir ein starkes Passwort, das Sie nur hier verwenden und regelmäßig ändern.</p>
+<p>Bei Fragen oder wenn Sie Unterstützung benötigen, wenden Sie sich bitte an unser Support-Team.</p>
+<p>Mit freundlichen Grüßen<br/>
+Ihr {0}-Team</p>]]></de>
+					</body>
+				</reset-password-text>
+				<reset-password-mail><![CDATA[email -> applicationName -> code -> subject -> body -> {
+  mailBody = $body.fill($applicationName, $code).localize();
+  mailSubject = $subject.fill($applicationName).localize();
+
+  try(
+    sendMail(
+      subject: $mailSubject,
+      to: $email,
+      body: binary(name: "mail.html", contentType: "text/html", encoding: "utf-8", data: $mailBody)
+    ),
+    catch: mailError -> {
+      log("Sending mail to {0} failed. reason: {1}", $email, $mailError, level: "warn");
+      false
+    }
+  );
+}]]></reset-password-mail>
+				<reset-mfa-text>
+					<subject>
+						<en>Verification code for multi-factor authentication reset in {0}</en>
+						<de>Bestätigungscode zum Zurücksetzen der Multi-Faktor-Authentifizierung in {0}</de>
+					</subject>
+					<body>
+						<en><![CDATA[<p>Dear Recipient,</p>
+<p>A request has been made to reset the multi-factor authentication for your {0} account.</p>
+<p>If you made this request, you can reset the multi-factor authentication using the following code.<br/>
+<b>Verification code:</b> {1}</p>
+<p>For security reasons, this code is only valid for a limited time and can be used once.</p>
+<p>If you have any questions or need assistance, please contact our support team.</p>
+<p>Kind regards,<br/>
+Your {0} Team</p>]]></en>
+						<de><![CDATA[<p>Guten Tag,</p>
+<p>Für Ihren Zugang zu {0} wurde das Zurücksetzen der Multi-Faktor-Authentifizierung angefordert.</p>
+<p>Wenn Sie dies angefordert haben, können Sie die Multi-Faktor-Authentifizierung mit dem folgenden Code zurücksetzen.<br/>
+<b>Bestätigungscode:</b> {1}</p>
+<p>Aus Sicherheitsgründen ist dieser Code nur für begrenzte Zeit gültig und kann nur einmal verwendet werden.</p>
+<p>Bei Fragen oder wenn Sie Unterstützung benötigen, wenden Sie sich bitte an unser Support-Team.</p>
+<p>Mit freundlichen Grüßen<br/>
+Ihr {0}-Team</p>]]></de>
+					</body>
+				</reset-mfa-text>
+				<reset-mfa-mail><![CDATA[email -> applicationName -> code -> subject -> body -> {
+  mailBody = $body.fill($applicationName, $code).localize();
+  mailSubject = $subject.fill($applicationName).localize();
+
+  try(
+    sendMail(
+      subject: $mailSubject,
+      to: $email,
+      body: binary(name: "mail.html", contentType: "text/html", encoding: "utf-8", data: $mailBody)
+    ),
+    catch: mailError -> {
+      log("Sending mail to {0} failed. reason: {1}", $email, $mailError, level: "warn");
+      false
+    }
+  );
+}]]></reset-mfa-mail>
+				<self-registration
+					captcha="%SELF_REGISTRATION_CAPTCHA%"
+					mode="%SELF_REGISTRATION%"
+				>
+					<registration-text>
+						<subject>
+							<en>Your verification code for registering with {0}</en>
+							<de>Ihr Bestätigungscode für die Registrierung bei {0}</de>
+						</subject>
+						<body>
+							<en><![CDATA[<p>Dear Recipient,</p>
+<p>To register an account for the application {0}, please enter the following verification code in the application:<br/>
+<b>Verification code:</b> {1}</p>
+<p>This verification code is only valid for a limited time.</p>
+<p>If you did not request a registration, you can safely ignore this email. No account is created then.</p>
+<p>Kind regards,<br/>
+Your {0} Team</p>]]></en>
+							<de><![CDATA[<p>Guten Tag,</p>
+<p>um einen Zugang für die Anwendung {0} zu registrieren, geben Sie bitte den folgenden Bestätigungscode in der Anwendung ein:<br/>
+<b>Bestätigungscode:</b> {1}</p>
+<p>Dieser Bestätigungscode ist nur für begrenzte Zeit gültig.</p>
+<p>Falls Sie keine Registrierung angefordert haben, können Sie diese E-Mail einfach ignorieren. Es wird dann kein Zugang angelegt.</p>
+<p>Mit freundlichen Grüßen<br/>
+Ihr {0}-Team</p>]]></de>
+						</body>
+					</registration-text>
+					<registration-mail><![CDATA[email -> applicationName -> code -> subject -> body -> {
+  mailBody = $body.fill($applicationName, $code).localize();
+  mailSubject = $subject.fill($applicationName).localize();
+
+  try(
+    sendMail(
+      subject: $mailSubject,
+      to: $email,
+      body: binary(name: "mail.html", contentType: "text/html", encoding: "utf-8", data: $mailBody)
+    ),
+    catch: mailError -> {
+      log("Sending mail to {0} failed. reason: {1}", $email, $mailError, level: "warn");
+      false
+    }
+  );
+}]]></registration-mail>
+					<registration-exists-text>
+						<subject>
+							<en>Registration with {0}</en>
+							<de>Registrierung bei {0}</de>
+						</subject>
+						<body>
+							<en><![CDATA[<p>Dear Recipient,</p>
+<p>Someone tried to register an account for the application {0} with this e-mail address. You already have an account with this address.</p>
+<p>If you have forgotten your password, please use the function "Forgot password" at the login of the application.</p>
+<p>If you did not try to register, you can safely ignore this email. Your account remains unchanged.</p>
+<p>Kind regards,<br/>
+Your {0} Team</p>]]></en>
+							<de><![CDATA[<p>Guten Tag,</p>
+<p>für diese E-Mail-Adresse wurde eine Registrierung in der Anwendung {0} angefordert. Mit dieser Adresse besteht aber bereits ein Zugang.</p>
+<p>Falls Sie Ihr Passwort vergessen haben, verwenden Sie bitte die Funktion „Passwort vergessen“ auf der Anmeldeseite der Anwendung.</p>
+<p>Falls Sie keine Registrierung angefordert haben, können Sie diese E-Mail ignorieren. Ihr Zugang bleibt unverändert.</p>
+<p>Mit freundlichen Grüßen<br/>
+Ihr {0}-Team</p>]]></de>
+						</body>
+					</registration-exists-text>
+					<registration-exists-mail><![CDATA[email -> applicationName -> subject -> body -> {
+  mailBody = $body.fill($applicationName).localize();
+  mailSubject = $subject.fill($applicationName).localize();
+
+  try(
+    sendMail(
+      subject: $mailSubject,
+      to: $email,
+      body: binary(name: "mail.html", contentType: "text/html", encoding: "utf-8", data: $mailBody)
+    ),
+    catch: mailError -> {
+      log("Sending mail to {0} failed. reason: {1}", $email, $mailError, level: "warn");
+      false
+    }
+  );
+}]]></registration-exists-mail>
+					<approval-text>
+						<subject>
+							<en>Your registration for {0} has been approved</en>
+							<de>Ihre Registrierung für {0} wurde freigegeben</de>
+						</subject>
+						<body>
+							<en><![CDATA[<p>Dear Recipient,</p>
+<p>Your registration for the application {0} has been approved. You can now log in with your e-mail address and your password:<br/>
+<a href="{1}">{1}</a></p>
+<p>Kind regards,<br/>
+Your {0} Team</p>]]></en>
+							<de><![CDATA[<p>Guten Tag,</p>
+<p>Ihre Registrierung für die Anwendung {0} wurde freigegeben. Sie können sich jetzt mit Ihrer E-Mail-Adresse und Ihrem Passwort anmelden:<br/>
+<a href="{1}">{1}</a></p>
+<p>Mit freundlichen Grüßen<br/>
+Ihr {0}-Team</p>]]></de>
+						</body>
+					</approval-text>
+					<approval-mail><![CDATA[email -> applicationName -> link -> subject -> body -> {
+  mailBody = $body.fill($applicationName, $link).localize();
+  mailSubject = $subject.fill($applicationName).localize();
+
+  try(
+    sendMail(
+      subject: $mailSubject,
+      to: $email,
+      body: binary(name: "mail.html", contentType: "text/html", encoding: "utf-8", data: $mailBody)
+    ),
+    catch: mailError -> {
+      log("Sending mail to {0} failed. reason: {1}", $email, $mailError, level: "warn");
+      false
+    }
+  );
+}]]></approval-mail>
+				</self-registration>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance>
+				<security-parents>
+					<rule id="SecRootForInvitation"
+						inherit="true"
+						meta-element="tl.security.selfservice:Invitation"
+					>
+						<singleton module="SecurityStructure"/>
+					</rule>
+					<rule id="SecRootForRegistration"
+						inherit="true"
+						meta-element="tl.security.selfservice:Registration"
+					>
+						<singleton module="SecurityStructure"/>
+					</rule>
+				</security-parents>
+			</instance>
+		</config>
+	</services>
+
+	<configs>
+		<config config:interface="com.top_logic.basic.db.schema.setup.config.ApplicationTypes">
+			<type-systems>
+				<type-system name="Default">
+					<declarations>
+						<declaration resource="webinf://kbase/tl.security.selfservice.Meta.xml"/>
+					</declarations>
+				</type-system>
+			</type-systems>
+		</config>
+	</configs>
+</application>

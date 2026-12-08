@@ -22,6 +22,7 @@ import com.top_logic.base.cluster.ClusterManagerListener;
 import com.top_logic.base.services.InitialGroupManager;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.SessionContext;
 import com.top_logic.basic.NamedConstant;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
@@ -31,8 +32,11 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.module.ManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.OperationsCategory;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
@@ -56,6 +60,7 @@ import com.top_logic.util.db.DBUtil;
 	Login.Module.class,
 })
 @Label("Maintenance window")
+@ServiceCategory.Of(OperationsCategory.class)
 public final class MaintenanceWindowManager extends ManagedClass implements ClusterManagerListener {
 
     /**
@@ -66,14 +71,20 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
     public static final long LATENCY_TIME = 0;
 
     // maintenance states of the application
+    /** Mode: the application is in maintenance mode. */
     public static final int IN_MAINTENANCE_MODE = 0;
+    /** Mode: the maintenance mode is announced and will be entered soon. */
     public static final int ABOUT_TO_ENTER_MAINTENANCE_MODE = 1;
+    /** Mode: the application is in normal operation. */
     public static final int DEFAULT_MODE = 2;
 
 
     /* Properties for cluster manager */
+    /** Cluster property transporting the message announcing the maintenance mode. */
     public static final String PROPERTY_MESSAGE = "mwm_message";
+    /** Cluster property transporting the user who changed the maintenance mode. */
     public static final String PROPERTY_USER = "mwm_user";
+    /** Cluster property transporting changes of the maintenance mode. */
     public static final String PROPERTY_STATE_CHANGE = "mwm_state_change";
 
 	/**
@@ -84,7 +95,9 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
 	 */
 	public static final String PROPERTY_ALLOW_LOGIN = "mwm_allow_login";
 
+    /** Value of {@link #PROPERTY_STATE_CHANGE} for leaving the maintenance mode. */
     public static final Long CM_STATE_DEFAULT_MODE = Long.valueOf(-1);
+    /** Value of {@link #PROPERTY_STATE_CHANGE} for entering the maintenance mode immediately. */
     public static final Long CM_STATE_MAINTENANCE_MODE = Long.valueOf(0);
 
 	private static final Property<NamedConstant> TOKEN_KEY = TypedAnnotatable.property(NamedConstant.class, "tokenKey");
@@ -106,6 +119,11 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
 
 		/**
 		 * Minimum delay in milliseconds for entering maintenance mode in cluster.
+		 *
+		 * <p>
+		 * It applies only while other nodes of the cluster are running, which learn about the
+		 * switch within this time. The only running node of a cluster switches immediately.
+		 * </p>
 		 */
 		@Name(MIN_INTERVALL_IN_CLUSTER_NAME)
 		long getMinIntervallInCluster();
@@ -186,6 +204,17 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
      */
     private NamedConstant token;
 
+	/**
+	 * The session which changed the maintenance window state as last.
+	 * 
+	 * <p>
+	 * May be <code>null</code> if changed by another node in cluster or outside of a user session.
+	 * Its ID is looked up when needed, because the ID of a session changes when a user logs in
+	 * within one of its windows.
+	 * </p>
+	 */
+	private SessionContext _changingSession;
+
 	private final Login _login;
 
 	/**
@@ -247,6 +276,7 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
         if (PROPERTY_STATE_CHANGE.equals(propertyName)) {
             if (!thisNode) {
                 token = null;
+				_changingSession = null;
             }
             if (CM_STATE_MAINTENANCE_MODE.equals(newValue)) {
                 internalEnterMaintenanceWindow();
@@ -272,8 +302,14 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
     /**
      * Callback method for the MaintenanceWindowTimer if the waiting time for entering the
      * maintenance window has expired.
+     *
+     * @param myTimer
+     *        The calling timer. A timer that has been cancelled in the meantime is ignored.
      */
-    synchronized void timeUp() {
+    synchronized void timeUp(MaintenanceWindowTimer myTimer) {
+		if (timer != myTimer) {
+			return;
+		}
         timer = null;
         internalEnterMaintenanceWindow();
     }
@@ -358,7 +394,7 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
 	 */
 	private void internalEnterMaintenanceMode(ClusterManager cm) {
 		if (cm.isClusterMode() && minIntervallInCluster > 1000
-			&& getMaintenanceModeState() != IN_MAINTENANCE_MODE) {
+			&& getMaintenanceModeState() != IN_MAINTENANCE_MODE && hasOtherActiveNodes(cm)) {
 			enterMaintenanceWindow(minIntervallInCluster);
 		}
 		else {
@@ -368,6 +404,24 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
 		}
 	}
 
+
+	/**
+	 * Whether other nodes of the cluster are running, which must learn about a switch to
+	 * maintenance mode before it takes effect, so that they can inform their users.
+	 *
+	 * <p>
+	 * If the nodes cannot be determined, other nodes are assumed.
+	 * </p>
+	 */
+	private static boolean hasOtherActiveNodes(ClusterManager cm) {
+		try {
+			return cm.getActiveNodes().size() > 1;
+		} catch (SQLException ex) {
+			Logger.warn("Cannot determine the active cluster nodes, assuming other nodes.", ex,
+				MaintenanceWindowManager.class);
+			return true;
+		}
+	}
 
     /**
      * Sets the system into a maintenance window after the given delay, in which only users
@@ -475,7 +529,7 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
 
     private synchronized void internalEnterMaintenanceWindow() {
         if (timer != null) {
-            timer.interrupt();
+            timer.cancel();
             timer = null;
         }
         disableLogin();
@@ -495,7 +549,7 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
             return;
         }
         if (timer != null) {
-            timer.interrupt();
+            timer.cancel();
             timer = null;
         }
 		if (!allowLogin) {
@@ -510,7 +564,7 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
 
     private synchronized void internalLeaveMaintenanceWindow() {
         if (timer != null) {
-            timer.interrupt();
+            timer.cancel();
             timer = null;
         }
 		setState(DEFAULT_MODE);
@@ -524,8 +578,8 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
 	 * <p>
 	 * The single place where {@link #state} is assigned, so that no transition can escape the
 	 * notification - in particular the automatic switch when an announced window
-	 * {@link #timeUp() expires}, which is not accompanied by a cluster property change on the node
-	 * running the timer.
+	 * {@link #timeUp(MaintenanceWindowTimer) expires}, which is not accompanied by a cluster
+	 * property change on the node running the timer.
 	 * </p>
 	 */
 	private void setState(int newState) {
@@ -589,20 +643,37 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
 		_login.setAllowedGroups(allowedGroups);
     }
 
-    /**
-     * Logs all users out which are not allowed to be logged in in maintenance window.
-     */
+	/**
+	 * Logs all users out which are not allowed to be logged in in maintenance window.
+	 * 
+	 * <p>
+	 * The sessions of these users are ended. Kept are the sessions of users that are allowed to log
+	 * in during the maintenance window, and the session that switched the maintenance window on:
+	 * the session of the current request, or the one that announced a delayed maintenance window.
+	 * </p>
+	 * 
+	 * @implNote Whether a user may stay logged in is decided by
+	 *           {@link Login#checkAllowedGroups(Person)}, the same check that is applied at login.
+	 *           Sessions are ended with {@link SessionService#terminateSession(String)}.
+	 */
     private void logoutUsers() {
         SessionService sessions = SessionService.getInstance();
+		String currentSessionId = sessions.getSessionId(ThreadContextManager.getSession());
+		String changingSessionId = sessions.getSessionId(_changingSession);
 		Collection<String> sessionIDs = sessions.getSessionIDs();
 		for (String sessionID : sessionIDs) {
+			if (sessionID.equals(currentSessionId) || sessionID.equals(changingSessionId)) {
+				// The session that switches to maintenance mode is kept, so that it can leave the
+				// maintenance mode again.
+				continue;
+			}
 			Person theUser = sessions.getUser(sessionID);
             try {
 				try {
 					_login.checkAllowedGroups(theUser);
 				} catch (InMaintenanceModeException ex) {
 					// person can not login, therefore log out person.
-					sessions.invalidateSession(sessionID);
+					sessions.terminateSession(sessionID);
                 }
             } catch (Exception e) {
 				StringBuilder logoutFailed = new StringBuilder();
@@ -625,9 +696,11 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
 			setChangingUser(cm, context.getCurrentPersonWrapper());
             token = new NamedConstant("currentToken");
             context.set(TOKEN_KEY, token);
+			_changingSession = ThreadContextManager.getSession();
         }
         else {
             token = null;
+			_changingSession = null;
         }
     }
 
@@ -752,7 +825,7 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
     }
     
 	/**
-	 * Call back from MaintenanceWindowTimer on interrupt.
+	 * Call back from a {@link MaintenanceWindowTimer#cancel() cancelled} MaintenanceWindowTimer.
 	 */
 	void forgetMe(MaintenanceWindowTimer myTimer) {
 		if (timer == myTimer) {
@@ -763,7 +836,7 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
     @Override
     protected void shutDown() {
 		if (timer != null) {
-			timer.interrupt();
+			timer.cancel();
 		}
 
 		_stateListeners.clear();
@@ -778,8 +851,10 @@ public final class MaintenanceWindowManager extends ManagedClass implements Clus
 		super.shutDown();
     }
 
+	/** Module for the {@link MaintenanceWindowManager} service. */
 	public static final class Module extends TypedRuntimeModule<MaintenanceWindowManager> {
 
+		/** Singleton {@link Module} instance. */
 		public static final Module INSTANCE = new Module();
 
 		@Override

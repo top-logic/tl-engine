@@ -4,6 +4,23 @@
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
 >
 	<actions>
+		<action class="test.com.top_logic.service.openapi.common.authentication.StartTestOIDCProviderOp"
+			comment="OpenID provider for the OpenID authentication of the server and the client"
+			issuer-property="tl_test_testopenapi_url"
+		>
+			<clients>
+				<client id="tl-test-openapi-server"
+					id-property="tl_test_testopenapi_server_id"
+					secret="server-s3cr3t"
+					secret-property="tl_test_testopenapi_server_secret"
+				/>
+				<client id="tl-test-openapi-client"
+					id-property="tl_test_testopenapi_client_id"
+					secret="client-s3cr3t"
+					secret-property="tl_test_testopenapi_client_secret"
+				/>
+			</clients>
+		</action>
 		<action class="com.top_logic.layout.scripting.runtime.action.ActionChainOp"
 			comment="Setup"
 		>
@@ -81,7 +98,7 @@
 											<named-member name="content"/>
 											<object>
 												<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-													value="3"
+													value="4"
 												/>
 											</object>
 											<labeled-member label="Pfad-Element"/>
@@ -108,7 +125,7 @@
 											<named-member name="content"/>
 											<object>
 												<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-													value="3"
+													value="4"
 												/>
 											</object>
 											<labeled-member label="Pfad-Element"/>
@@ -182,7 +199,7 @@
 											<named-member name="content"/>
 											<object>
 												<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-													value="3"
+													value="4"
 												/>
 											</object>
 											<labeled-member label="Pfad-Element"/>
@@ -331,7 +348,7 @@
 											<named-member name="content"/>
 											<object>
 												<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-													value="4"
+													value="5"
 												/>
 											</object>
 											<labeled-member label="Pfad-Element"/>
@@ -358,7 +375,7 @@
 											<named-member name="content"/>
 											<object>
 												<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-													value="4"
+													value="5"
 												/>
 											</object>
 											<labeled-member label="Pfad-Element"/>
@@ -432,7 +449,7 @@
 											<named-member name="content"/>
 											<object>
 												<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-													value="4"
+													value="5"
 												/>
 											</object>
 											<labeled-member label="Pfad-Element"/>
@@ -697,7 +714,7 @@
 											<named-member name="content"/>
 											<object>
 												<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-													value="5"
+													value="6"
 												/>
 											</object>
 											<labeled-member label="Pfad-Element"/>
@@ -724,7 +741,7 @@
 											<named-member name="content"/>
 											<object>
 												<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-													value="5"
+													value="6"
 												/>
 											</object>
 											<labeled-member label="Pfad-Element"/>
@@ -798,7 +815,7 @@
 											<named-member name="content"/>
 											<object>
 												<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-													value="5"
+													value="6"
 												/>
 											</object>
 											<labeled-member label="Pfad-Element"/>
@@ -919,7 +936,7 @@
 											<named-member name="content"/>
 											<object>
 												<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-													value="6"
+													value="7"
 												/>
 											</object>
 											<labeled-member label="Pfad-Element"/>
@@ -947,7 +964,7 @@
 											<named-member name="content"/>
 											<object>
 												<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-													value="6"
+													value="7"
 												/>
 											</object>
 											<labeled-member label="Pfad-Element"/>
@@ -1267,6 +1284,38 @@
 												</values>
 											</value>
 										</action>
+										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
+											user-id="root"
+										>
+											<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+												<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+													tab-path="Administration > Development > Service Editor > Modul Konfiguration"
+												/>
+												<path>
+													<labeled-member label="Dienst-Konfiguration"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Geheimnisse"/>
+													<named-member name="content"/>
+													<object>
+														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
+															value="0"
+														/>
+													</object>
+													<labeled-member label="API-Schlüssel"/>
+													<labeled-member label="Api-Schlüssel"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Name"/>
+													<named-member name="name"/>
+												</path>
+											</field>
+											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
+												value="test_openapi_get_data"
+											/>
+										</action>
 										<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
 											failure-expected="false"
 											user-id="root"
@@ -1312,7 +1361,7 @@
 													<named-member name="content"/>
 													<object>
 														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-															value="3"
+															value="4"
 														/>
 													</object>
 													<labeled-member label="Pfad-Element"/>
@@ -1351,7 +1400,7 @@
 													<named-member name="content"/>
 													<object>
 														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-															value="6"
+															value="7"
 														/>
 													</object>
 													<labeled-member label="Pfad-Element"/>
@@ -1493,15 +1542,73 @@
 										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
 											user-id="root"
 										>
-											<field config:interface="com.top_logic.layout.form.FuzzyFormMemberNaming$Name"
-												label="Passwort"
-											>
-												<component config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+											<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+												<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
 													tab-path="Administration > Development > Service Editor > Modul Konfiguration"
 												/>
+												<path>
+													<labeled-member label="Dienst-Konfiguration"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Geheimnisse"/>
+													<named-member name="content"/>
+													<object>
+														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
+															value="1"
+														/>
+													</object>
+													<labeled-member label="HTTP-Authentifizierung (BasicAuth)"/>
+													<labeled-member label="Anmeldung"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Passwort"/>
+													<named-member name="outerContainer"/>
+													<named-member name="options"/>
+												</path>
+											</field>
+											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
+												<values>
+													<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ClassNaming$Name"
+														value="com.top_logic.basic.credential.NamedSecretSource"
+													/>
+												</values>
+											</value>
+										</action>
+										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
+											user-id="root"
+										>
+											<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+												<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+													tab-path="Administration > Development > Service Editor > Modul Konfiguration"
+												/>
+												<path>
+													<labeled-member label="Dienst-Konfiguration"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Geheimnisse"/>
+													<named-member name="content"/>
+													<object>
+														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
+															value="1"
+														/>
+													</object>
+													<labeled-member label="HTTP-Authentifizierung (BasicAuth)"/>
+													<labeled-member label="Anmeldung"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Passwort"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Name"/>
+												</path>
 											</field>
 											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
-												value="TestOpenAPI1234"
+												value="tl_test_testopenapi_basic_password"
 											/>
 										</action>
 										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
@@ -1520,7 +1627,7 @@
 													<named-member name="content"/>
 													<object>
 														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-															value="4"
+															value="5"
 														/>
 													</object>
 													<labeled-member label="Pfad-Element"/>
@@ -1795,10 +1902,14 @@
 													<named-member name="contentContainer"/>
 													<named-member name="content"/>
 													<labeled-member label="Passwort"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Name"/>
 												</path>
 											</field>
-											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.AliasNaming$Name"
-												value="%TEST_OPEN_API_SERVER_SECRET%"
+											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
+												value="tl_test_testopenapi_server_secret"
 											/>
 										</action>
 										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
@@ -1856,6 +1967,38 @@
 												</values>
 											</value>
 										</action>
+										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
+											user-id="root"
+										>
+											<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+												<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+													tab-path="Administration > Development > Service Editor > Modul Konfiguration"
+												/>
+												<path>
+													<labeled-member label="Dienst-Konfiguration"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Geheimnisse"/>
+													<named-member name="content"/>
+													<object>
+														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
+															value="3"
+														/>
+													</object>
+													<labeled-member label="API-Schlüssel"/>
+													<labeled-member label="Api-Schlüssel"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Name"/>
+													<named-member name="name"/>
+												</path>
+											</field>
+											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
+												value="test_openapi_delete_data2"
+											/>
+										</action>
 										<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
 											failure-expected="false"
 											user-id="root"
@@ -1878,6 +2021,10 @@
 													</object>
 													<labeled-member label="API-Schlüssel"/>
 													<labeled-member label="Api-Schlüssel"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Name"/>
 													<labeled-member label="Token aktualisieren"/>
 												</path>
 											</model-name>
@@ -1915,7 +2062,7 @@
 													<named-member name="content"/>
 													<object>
 														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-															value="5"
+															value="6"
 														/>
 													</object>
 													<labeled-member label="Pfad-Element"/>
@@ -2128,7 +2275,7 @@
 													<named-member name="content"/>
 													<object>
 														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-															value="3"
+															value="4"
 														/>
 													</object>
 													<labeled-member label="Pfad-Element"/>
@@ -2182,7 +2329,7 @@
 													<named-member name="content"/>
 													<object>
 														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-															value="3"
+															value="4"
 														/>
 													</object>
 													<labeled-member label="Pfad-Element"/>
@@ -2214,7 +2361,7 @@
 													<named-member name="content"/>
 													<object>
 														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-															value="5"
+															value="6"
 														/>
 													</object>
 													<labeled-member label="Pfad-Element"/>
@@ -2245,7 +2392,7 @@
 													<named-member name="content"/>
 													<object>
 														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-															value="5"
+															value="6"
 														/>
 													</object>
 													<labeled-member label="Pfad-Element"/>
@@ -2453,6 +2600,24 @@
 												</values>
 											</value>
 										</action>
+										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
+											user-id="root"
+										>
+											<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+												<form config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
+												<path>
+													<labeled-member label="Api-Schlüssel"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Name"/>
+													<named-member name="name"/>
+												</path>
+											</field>
+											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
+												value="test_openapi_get_data"
+											/>
+										</action>
 										<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
 											failure-expected="false"
 											user-id="root"
@@ -2530,13 +2695,45 @@
 										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
 											user-id="root"
 										>
-											<field config:interface="com.top_logic.layout.form.FuzzyFormMemberNaming$Name"
-												label="Passwort"
-											>
-												<component config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
+											<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+												<form config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
+												<path>
+													<labeled-member label="Anmeldung"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Passwort"/>
+													<named-member name="outerContainer"/>
+													<named-member name="options"/>
+												</path>
+											</field>
+											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
+												<values>
+													<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ClassNaming$Name"
+														value="com.top_logic.basic.credential.NamedSecretSource"
+													/>
+												</values>
+											</value>
+										</action>
+										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
+											user-id="root"
+										>
+											<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+												<form config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
+												<path>
+													<labeled-member label="Anmeldung"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Passwort"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Name"/>
+												</path>
 											</field>
 											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
-												value="TestOpenAPI1234"
+												value="tl_test_testopenapi_basic_password"
 											/>
 										</action>
 										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
@@ -2577,15 +2774,36 @@
 										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
 											user-id="root"
 										>
-											<field config:interface="com.top_logic.layout.form.FuzzyFormMemberNaming$Name"
-												label="Passwort"
-											>
-												<component config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+											<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+												<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
 													tab-path="Administration > Development > Service Editor > Modul Konfiguration"
 												/>
+												<path>
+													<labeled-member label="Dienst-Konfiguration"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Geheimnisse"/>
+													<named-member name="content"/>
+													<object>
+														<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
+															value="1"
+														/>
+													</object>
+													<labeled-member label="HTTP-Authentifizierung (BasicAuth)"/>
+													<labeled-member label="Anmeldung"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Passwort"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Name"/>
+												</path>
 											</field>
 											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
-												value="TestOpenAPI1234"
+												value="tl_test_testopenapi_basic_password"
 											/>
 										</action>
 									</actions>
@@ -2689,12 +2907,12 @@
 											user-id="root"
 										>
 											<field config:interface="com.top_logic.layout.form.FuzzyFormMemberNaming$Name"
-												label="Passwort"
+												label="Name"
 											>
 												<component config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
 											</field>
-											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.AliasNaming$Name"
-												value="%TEST_OPEN_API_CLIENT_SECRET%"
+											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
+												value="tl_test_testopenapi_client_secret"
 											/>
 										</action>
 										<action class="com.top_logic.layout.scripting.runtime.action.LabeledButtonActionOp"
@@ -2747,6 +2965,24 @@
 													/>
 												</values>
 											</value>
+										</action>
+										<action class="com.top_logic.layout.scripting.action.FormInput$Op"
+											user-id="root"
+										>
+											<field config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+												<form config:interface="com.top_logic.layout.form.FormDialogNamingScheme$FormDialogName"/>
+												<path>
+													<labeled-member label="Api-Schlüssel"/>
+													<named-member name="outerContainer"/>
+													<named-member name="contentContainer"/>
+													<named-member name="content"/>
+													<labeled-member label="Name"/>
+													<named-member name="name"/>
+												</path>
+											</field>
+											<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"
+												value="test_openapi_delete_data2"
+											/>
 										</action>
 										<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
 											failure-expected="false"
@@ -4005,6 +4241,30 @@ result = getAttributeValues(["TestOpenAPI","A0"], ["string","date","long"]);
 									<named-member name="content"/>
 									<object>
 										<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
+											value="7"
+										/>
+									</object>
+									<labeled-member label="Entfernen"/>
+								</path>
+							</model-name>
+						</action>
+						<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
+							failure-expected="false"
+							user-id="root"
+						>
+							<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+								<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+									tab-path="Administration > Development > Service Editor > Modul Konfiguration"
+								/>
+								<path>
+									<labeled-member label="Dienst-Konfiguration"/>
+									<named-member name="outerContainer"/>
+									<named-member name="contentContainer"/>
+									<named-member name="content"/>
+									<labeled-member label="Pfade"/>
+									<named-member name="content"/>
+									<object>
+										<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
 											value="6"
 										/>
 									</object>
@@ -4054,30 +4314,6 @@ result = getAttributeValues(["TestOpenAPI","A0"], ["string","date","long"]);
 									<object>
 										<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
 											value="4"
-										/>
-									</object>
-									<labeled-member label="Entfernen"/>
-								</path>
-							</model-name>
-						</action>
-						<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
-							failure-expected="false"
-							user-id="root"
-						>
-							<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
-								<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-									tab-path="Administration > Development > Service Editor > Modul Konfiguration"
-								/>
-								<path>
-									<labeled-member label="Dienst-Konfiguration"/>
-									<named-member name="outerContainer"/>
-									<named-member name="contentContainer"/>
-									<named-member name="content"/>
-									<labeled-member label="Pfade"/>
-									<named-member name="content"/>
-									<object>
-										<business-object config:interface="com.top_logic.layout.scripting.recorder.ref.value.IntNaming$Name"
-											value="3"
 										/>
 									</object>
 									<labeled-member label="Entfernen"/>

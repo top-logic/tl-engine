@@ -6,14 +6,14 @@
 		<relativePath>../tl-parent-core/internal</relativePath>
 		<groupId>com.top-logic</groupId>
 		<artifactId>tl-parent-core-internal</artifactId>
-		<version>8.0.0-SNAPSHOT</version>	
+		<version>8.1.0-SNAPSHOT</version>	
 	</parent>
 	
 	<artifactId>tl-service-jms-activemq</artifactId>
 	<name>${project.artifactId}</name>
 	<url>https://github.com/top-logic/tl-engine/</url>
 	<properties>
-	  <netty.version>4.2.18.Final</netty.version>
+	  <netty.version>4.2.22.Final</netty.version>
 	</properties>
 	<dependencies>
 		<!-- TopLogic JMS Service -->

@@ -6,10 +6,10 @@
 package com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -20,39 +20,36 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
-import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.GlobalKey;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.Nullable;
-import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.view.ContentPartConfig;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.util.Resources;
 import com.top_logic.layout.react.control.sidebar.DrawerToggleControl;
 import com.top_logic.layout.react.control.sidebar.NavigationItem;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
-import com.top_logic.layout.react.control.sidebar.SeparatorItem;
 import com.top_logic.layout.react.control.sidebar.SidebarItem;
 import com.top_logic.layout.structure.PersonalizingExpandable;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.ChannelRef;
-import com.top_logic.layout.view.channel.ChannelRefFormat;
-import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
-import com.top_logic.layout.view.model.ChannelObjectObserver;
+import com.top_logic.layout.view.ViewUnitControl;
+import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
+import com.top_logic.layout.view.routing.WithFinalTitle;
 import com.top_logic.layout.view.security.AccessChecks;
-import com.top_logic.layout.view.security.AccessControl;
-import com.top_logic.layout.view.security.SecurityScope;
+import com.top_logic.layout.view.security.UnitAccess;
+import com.top_logic.layout.view.security.UnitHiding;
 import com.top_logic.layout.view.security.WithAccessControl;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.slot.control.SlotContentControl;
@@ -62,8 +59,8 @@ import com.top_logic.layout.view.slot.control.SlotContentControl;
  *
  * <p>
  * Renders a sidebar of items: navigation items with content that is lazily created when the item is
- * selected, collapsible groups of further items, headings, items executing a command, and
- * separators.
+ * selected, collapsible groups of further items, items executing a command, and sections that set
+ * items off from the ones around them under a heading.
  * </p>
  */
 @InApp
@@ -73,6 +70,7 @@ public class SidebarElement implements UIElement {
 	 * Configuration for {@link SidebarElement}.
 	 */
 	@TagName("sidebar")
+	@TypeIcon("css:bi bi-layout-sidebar")
 	public interface Config extends UIElement.Config {
 
 		@Override
@@ -106,9 +104,9 @@ public class SidebarElement implements UIElement {
 		/**
 		 * The sidebar items.
 		 *
-		 * @implNote Written directly as {@code <nav-item>}, {@code <group>}, {@code <header-item>},
-		 *           {@code <command-item>} or {@code <separator>} children of the {@code <sidebar>}
-		 *           (the {@code <items>} wrapper is optional). Keyed by
+		 * @implNote Written directly as {@code <nav-item>}, {@code <group>}, {@code <section>} or
+		 *           {@code <command-item>} children of the {@code <sidebar>} (the {@code <items>}
+		 *           wrapper is optional). Keyed by
 		 *           {@link SidebarItemConfig#getId()} so that a configuration fragment in another
 		 *           module can add, reposition ({@code config:position}) or override individual items.
 		 */
@@ -120,6 +118,15 @@ public class SidebarElement implements UIElement {
 
 		/**
 		 * The ID of the initially active item, or empty for the first navigation item.
+		 *
+		 * <p>
+		 * The item is opened only for a user who sees it. An item whose {@code <access-control>}
+		 * the user can never pass is not built, and an item whose {@code <visibility>} condition does
+		 * not hold when the sidebar is built is not drawn (nor is one in a group or section that is
+		 * not drawn). For such a user, the sidebar opens the first navigation item the user sees
+		 * instead, in the order the items are listed, as it does without this setting. An item that
+		 * is open when its entry is left out later stays open.
+		 * </p>
 		 */
 		@Name(ACTIVE_ITEM)
 		String getActiveItem();
@@ -133,16 +140,21 @@ public class SidebarElement implements UIElement {
 
 		/**
 		 * Name of the slot into which the sidebar contributes a hamburger button that opens the
-		 * mobile drawer.
+		 * drawer while the app shell is compact.
 		 *
 		 * <p>
 		 * If non-empty, the sidebar emits a {@code SlotContentControl} carrying a
 		 * {@code DrawerToggleControl} addressed to {@code <slot name="<this-value>"/>}. By
 		 * convention the placeholder is declared in the app bar's leading area (e.g.
 		 * {@code <leading><slot name="appbar-leading"/></leading>}), so the button surfaces in
-		 * the app bar at mobile breakpoints. Leave empty to suppress the contribution entirely
-		 * — useful when the sidebar is used in a layout without an app bar or with a different
-		 * mobile entry point.
+		 * the app bar, rendered only while the app shell is compact. Leave empty to suppress the
+		 * contribution entirely — useful when the sidebar is used in a layout without an app bar or
+		 * with a different entry point for the compact drawer.
+		 * </p>
+		 *
+		 * <p>
+		 * A name for which no slot is displayed leaves the compact drawer without an entry point and
+		 * is reported like a {@code <slot-content>} that reaches no slot.
 		 * </p>
 		 */
 		@Name(DRAWER_OPEN_SLOT_NAME)
@@ -159,11 +171,14 @@ public class SidebarElement implements UIElement {
 		 *
 		 * @implNote Created eagerly with the sidebar and handed to {@link ReactSidebarControl} as
 		 *           its header content.
+		 *           Keyed by {@link UIElement.Config#ID} so that a same-path overlay can
+		 *           address an element.
 		 */
+		@Key(UIElement.Config.ID)
 		@Name(HEADER)
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getHeader();
+		List<UIElement.Config> getHeader();
 
 		/**
 		 * What the rail shows above its items while it is folded to a narrow strip.
@@ -175,11 +190,14 @@ public class SidebarElement implements UIElement {
 		 *
 		 * @implNote Created eagerly with the sidebar and handed to {@link ReactSidebarControl} as
 		 *           its collapsed header content.
+		 *           Keyed by {@link UIElement.Config#ID} so that a same-path overlay can
+		 *           address an element.
 		 */
+		@Key(UIElement.Config.ID)
 		@Name(HEADER_COLLAPSED)
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getHeaderCollapsed();
+		List<UIElement.Config> getHeaderCollapsed();
 
 		/**
 		 * What the rail shows below its items: the account area, a version note, a help link.
@@ -191,11 +209,14 @@ public class SidebarElement implements UIElement {
 		 *
 		 * @implNote Created eagerly with the sidebar and handed to {@link ReactSidebarControl} as
 		 *           its footer content.
+		 *           Keyed by {@link UIElement.Config#ID} so that a same-path overlay can
+		 *           address an element.
 		 */
+		@Key(UIElement.Config.ID)
 		@Name(FOOTER)
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getFooter();
+		List<UIElement.Config> getFooter();
 
 		/**
 		 * What the rail shows below its items while it is folded to a narrow strip.
@@ -207,11 +228,14 @@ public class SidebarElement implements UIElement {
 		 *
 		 * @implNote Created eagerly with the sidebar and handed to {@link ReactSidebarControl} as
 		 *           its collapsed footer content.
+		 *           Keyed by {@link UIElement.Config#ID} so that a same-path overlay can
+		 *           address an element.
 		 */
+		@Key(UIElement.Config.ID)
 		@Name(FOOTER_COLLAPSED)
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getFooterCollapsed();
+		List<UIElement.Config> getFooterCollapsed();
 	}
 
 	/**
@@ -227,8 +251,10 @@ public class SidebarElement implements UIElement {
 		 * @param site
 		 *        What the sidebar offers the item being built: the context of the item's content,
 		 *        and the bindings to the control that will display it.
-		 * @return The item, or {@code null} when the item must be omitted (e.g. because access is
-		 *         denied for the current user).
+		 * @return The item, or {@code null} when the item offers nothing to display (e.g. a command
+		 *         item without command). An item with an access check is always built; its entry is
+		 *         withheld while the check hides it, see
+		 *         {@link SidebarElement#withholdWhileHidden(SidebarItem, UnitAccess, ChannelCondition, ViewContext, ItemSite)}.
 		 */
 		SidebarItem createSidebarItem(ViewContext context, ItemSite site);
 
@@ -281,6 +307,77 @@ public class SidebarElement implements UIElement {
 		 *        What connects an item to the control displaying it.
 		 */
 		void addBinding(Consumer<ReactSidebarControl> binding);
+
+		/**
+		 * The access checks of the groups and sections enclosing the items built at this site,
+		 * outermost first.
+		 *
+		 * <p>
+		 * The content of a navigation item is displayed only as far as each of them allows, see
+		 * {@link #guardedBy(UnitAccess, ChannelCondition)}.
+		 * </p>
+		 */
+		default List<UnitAccess> guards() {
+			return Collections.emptyList();
+		}
+
+		/**
+		 * The condition under which the groups and sections enclosing the items built at this site
+		 * are all shown, {@code null} when none of them has a visibility condition.
+		 *
+		 * <p>
+		 * An item built here is left out while this condition does not hold, and its access check
+		 * is not consulted meanwhile.
+		 * </p>
+		 */
+		default ChannelCondition visible() {
+			return null;
+		}
+
+		/**
+		 * The site for the items of a group or section with the given access check and visibility
+		 * condition.
+		 *
+		 * @param access
+		 *        The access check of the group or section, {@code null} for one without.
+		 * @param visible
+		 *        The condition under which the group or section is shown, together with the
+		 *        conditions of the groups and sections enclosing it; {@code null} for none.
+		 * @return A site adding the given check to the {@link #guards()} of this site and having
+		 *         the given condition as {@link #visible()}.
+		 */
+		default ItemSite guardedBy(UnitAccess access, ChannelCondition visible) {
+			if (access == null && visible == visible()) {
+				return this;
+			}
+			ItemSite outer = this;
+			List<UnitAccess> guards = new ArrayList<>(guards());
+			if (access != null) {
+				guards.add(access);
+			}
+			List<UnitAccess> allGuards = Collections.unmodifiableList(guards);
+			return new ItemSite() {
+				@Override
+				public ViewContext contentContext(ViewContext itemContext, String itemKey) {
+					return outer.contentContext(itemContext, itemKey);
+				}
+
+				@Override
+				public void addBinding(Consumer<ReactSidebarControl> binding) {
+					outer.addBinding(binding);
+				}
+
+				@Override
+				public List<UnitAccess> guards() {
+					return allGuards;
+				}
+
+				@Override
+				public ChannelCondition visible() {
+					return visible;
+				}
+			};
+		}
 	}
 
 	/**
@@ -288,9 +385,8 @@ public class SidebarElement implements UIElement {
 	 *
 	 * @implNote {@link #getId()} is the merge key of the items list: a configuration fragment in
 	 *           another module positions ({@code config:position}) or overrides an item by
-	 *           referencing this id. A {@code <separator>} usually leaves it empty; at most one
-	 *           anonymous entry (empty id) may occur, so give separators an explicit id when more
-	 *           than one is needed.
+	 *           referencing this id. An entry without id is anonymous, appended in order and
+	 *           addressed by no fragment.
 	 */
 	public interface SidebarItemConfig extends PolymorphicConfiguration<SidebarItemElement> {
 
@@ -298,9 +394,10 @@ public class SidebarElement implements UIElement {
 		String ID = "id";
 
 		/**
-		 * The unique item identifier.
+		 * The item identifier, unique in the whole view, see {@link UIElement.Config#getId()}.
 		 */
 		@Name(ID)
+		@GlobalKey
 		String getId();
 	}
 
@@ -308,7 +405,9 @@ public class SidebarElement implements UIElement {
 	 * A navigation item with content.
 	 */
 	@TagName("nav-item")
-	public interface NavItemConfig extends SidebarItemConfig, WithAccessControl {
+	@TypeIcon("css:bi bi-link-45deg")
+	public interface NavItemConfig
+			extends SidebarItemConfig, WithAccessControl, WithVisibility, WithFinalTitle, WithBadge, ContentPartConfig {
 
 		@Override
 		@ClassDefault(NavItemElement.class)
@@ -325,9 +424,6 @@ public class SidebarElement implements UIElement {
 
 		/** Configuration name for {@link #getRoute()}. */
 		String ROUTE = "route";
-
-		/** Configuration name for {@link #getBadge()}. */
-		String BADGE = "badge";
 
 		/** Configuration name for {@link #getHidden()}. */
 		String HIDDEN = "hidden";
@@ -358,22 +454,6 @@ public class SidebarElement implements UIElement {
 		String getRoute();
 
 		/**
-		 * Channel whose value is displayed as a badge beside the item's label - the number of
-		 * things waiting in the page the item leads to, say.
-		 *
-		 * <p>
-		 * The value is named as the model names it, through the {@link MetaLabelProvider}; no value
-		 * and an empty text show no badge at all. The badge follows both a new value on the channel
-		 * and a change of the object that value points to, so a count computed from an edited object
-		 * is up to date without the channel being written anew.
-		 * </p>
-		 */
-		@Name(BADGE)
-		@Nullable
-		@Format(ChannelRefFormat.class)
-		ChannelRef getBadge();
-
-		/**
 		 * Whether the item is withheld from the sidebar.
 		 *
 		 * <p>
@@ -387,23 +467,16 @@ public class SidebarElement implements UIElement {
 
 		/**
 		 * The content elements shown when this item is selected.
+		 *
+		 * @implNote Keyed by {@link UIElement.Config#ID} so that a same-path overlay can address
+		 *           an element.
 		 */
+		@Key(UIElement.Config.ID)
 		@Name(CHILDREN)
 		@DefaultContainer
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getChildren();
-	}
-
-	/**
-	 * A separator line between sidebar items.
-	 */
-	@TagName("separator")
-	public interface SeparatorConfig extends SidebarItemConfig {
-
-		@Override
-		@ClassDefault(SeparatorElement.class)
-		Class<? extends SidebarItemElement> getImplementationClass();
+		List<UIElement.Config> getChildren();
 	}
 
 	/**
@@ -419,11 +492,15 @@ public class SidebarElement implements UIElement {
 
 		private final String _route;
 
-		private final ChannelRef _badgeRef;
+		private final WithBadge _badge;
 
 		private final boolean _hidden;
 
-		private final AccessControl _accessControl;
+		private final boolean _finalTitle;
+
+		private final UnitAccess _access;
+
+		private final UnitVisibility _visibility;
 
 		private final List<UIElement> _children;
 
@@ -436,9 +513,11 @@ public class SidebarElement implements UIElement {
 			_label = config.getLabel();
 			_icon = config.getIcon();
 			_route = config.getRoute();
-			_badgeRef = config.getBadge();
+			_badge = config;
 			_hidden = config.getHidden();
-			_accessControl = config.getAccessControl();
+			_finalTitle = config.getFinalTitle();
+			_access = UnitAccess.create(context, config.getAccessControl());
+			_visibility = UnitVisibility.create(config.getVisibility());
 			_children = config.getChildren().stream()
 				.map(context::getInstance)
 				.collect(Collectors.toList());
@@ -451,57 +530,70 @@ public class SidebarElement implements UIElement {
 
 		@Override
 		public SidebarItem createSidebarItem(ViewContext context, ItemSite site) {
-			if (!AccessChecks.isAccessible(_accessControl)) {
-				// Access denied for the current user: omit the navigation item entirely.
-				return null;
-			}
 			ViewContext itemContext = site.contentContext(context, _id);
+			ChannelCondition visible = both(site.visible(), UnitVisibility.bind(_visibility, context));
 			String label = Resources.getInstance().getString(_label);
 			// The item lies within the scope enclosing the sidebar, so what a form of the item
 			// holds unsaved is held unsaved there as well.
 			DirtyChannel dirtyChannel = new DirtyChannel(context.getDirtyChannel());
-			SecurityScope scope = AccessChecks.resolveScope(_accessControl);
+			List<UnitAccess> guards = new ArrayList<>(site.guards());
+			if (_access != null) {
+				guards.add(_access);
+			}
 			NavigationItem item = new NavigationItem(_id, label, _icon,
-				() -> createContent(_children, itemContext, dirtyChannel, scope), dirtyChannel);
+				() -> ViewUnitControl.create(itemContext,
+					ctx -> createContent(_children, ctx, _id, dirtyChannel, guards, visible)),
+				dirtyChannel);
 			String effectiveRoute = resolveRoute(_route, _id);
 			if (effectiveRoute != null) {
 				item.withRoute(effectiveRoute);
+				item.withFinalTitle(_finalTitle);
 			}
 			item.withHidden(_hidden);
-			if (_badgeRef != null) {
-				bindBadge(context, site, item);
+			withholdWhileHidden(item, _access, visible, context, site);
+			BadgeBinding badge = BadgeBinding.create(context, _badge);
+			if (badge != null) {
+				item.setBadge(badge.current());
+				site.addBinding(sidebar -> badge.bind(sidebar, display -> sidebar.updateBadge(_id, display)));
 			}
 			return item;
 		}
+	}
 
-		/**
-		 * Displays the value of the configured badge channel on the given item, and keeps it up to
-		 * date for as long as the sidebar is on screen.
-		 */
-		private void bindBadge(ViewContext context, ItemSite site, NavigationItem item) {
-			ViewChannel channel = context.resolveChannel(_badgeRef);
-			item.setBadge(badge(channel.get()));
-
-			site.addBinding(sidebar -> {
-				Runnable update = () -> sidebar.updateBadge(_id, badge(channel.get()));
-
-				ChannelListener listener = (sender, oldValue, newValue) -> update.run();
-				channel.addListener(listener);
-				sidebar.addCleanupAction(() -> channel.removeListener(listener));
-
-				ChannelObjectObserver observer = new ChannelObjectObserver(List.of(channel), Set.of(), update);
-				sidebar.addAttachListener(() -> observer.attach(context.getModelScope()));
-				sidebar.addDetachListener(observer::detach);
-			});
+	/**
+	 * Leaves the entry of the given item out of the sidebar while its visibility condition does not
+	 * hold, while the current user can perform the operation of its access check on no object, or
+	 * while its access check fails on its object, if the item is
+	 * {@link com.top_logic.layout.view.security.DeniedUnitDisplay#HIDE hidden} then.
+	 *
+	 * <p>
+	 * Used by navigation items, groups and sections alike. An open navigation item whose entry is
+	 * left out stays open: its content shows the "no access" placeholder while it is denied, and
+	 * nothing while its visibility condition does not hold or the user can perform its operation on
+	 * no object.
+	 * </p>
+	 *
+	 * @param item
+	 *        The item built.
+	 * @param access
+	 *        The access check of the item, {@code null} for an item without one.
+	 * @param visible
+	 *        The condition under which the item and the groups and sections enclosing it are
+	 *        shown, {@code null} for none.
+	 * @param context
+	 *        The context the sidebar is built in.
+	 * @param site
+	 *        The site the item is built at, binding the item to the sidebar control.
+	 */
+	public static void withholdWhileHidden(SidebarItem item, UnitAccess access, ChannelCondition visible,
+			ViewContext context, ItemSite site) {
+		UnitHiding hiding = AccessChecks.hiding(access, visible, context);
+		if (hiding == null) {
+			return;
 		}
-
-		/**
-		 * The badge text naming the given value, {@code null} for a value that is not worth a badge.
-		 */
-		private static String badge(Object value) {
-			String text = ValueLabel.label(value);
-			return text == null || text.isEmpty() ? null : text;
-		}
+		item.setWithheld(hiding.isHidden());
+		site.addBinding(
+			sidebar -> hiding.bind(sidebar, hidden -> sidebar.setItemWithheld(item.getId(), hidden.booleanValue())));
 	}
 
 	/** Value for the {@code route} attribute that explicitly disables routing. */
@@ -536,25 +628,34 @@ public class SidebarElement implements UIElement {
 	}
 
 	/**
-	 * Implementation of a separator sidebar item.
+	 * Segment naming the {@link Config#getHeader() header} of the rail in the context its content is
+	 * built in.
 	 */
-	public static class SeparatorElement implements SidebarItemElement {
+	private static final String HEADER_SEGMENT = "sidebar-header";
 
-		private static int _counter;
+	/**
+	 * Segment naming the {@link Config#getHeaderCollapsed() collapsed header} of the rail in the
+	 * context its content is built in.
+	 */
+	private static final String HEADER_COLLAPSED_SEGMENT = "sidebar-header-collapsed";
 
-		/**
-		 * Creates a {@link SeparatorElement}.
-		 */
-		@CalledByReflection
-		public SeparatorElement(InstantiationContext context, SeparatorConfig config) {
-			// No configuration needed.
-		}
+	/**
+	 * Segment naming the {@link Config#getFooter() footer} of the rail in the context its content is
+	 * built in.
+	 */
+	private static final String FOOTER_SEGMENT = "sidebar-footer";
 
-		@Override
-		public SidebarItem createSidebarItem(ViewContext context, ItemSite site) {
-			return new SeparatorItem("sep" + (_counter++));
-		}
-	}
+	/**
+	 * Segment naming the {@link Config#getFooterCollapsed() collapsed footer} of the rail in the
+	 * context its content is built in.
+	 */
+	private static final String FOOTER_COLLAPSED_SEGMENT = "sidebar-footer-collapsed";
+
+	/**
+	 * Segment naming the content of a navigation item in the context it is built in, followed by
+	 * the {@link SidebarItemConfig#getId() id} of the item.
+	 */
+	private static final String ITEM_SEGMENT = "sidebar-item";
 
 	private final List<SidebarItemElement> _items;
 
@@ -575,6 +676,12 @@ public class SidebarElement implements UIElement {
 	private final List<UIElement> _footerCollapsed;
 
 	/**
+	 * Where the {@link Config#getDrawerOpenSlotName() drawer toggle} is declared, for the report of
+	 * a toggle that reaches no slot.
+	 */
+	private final String _drawerToggleSource;
+
+	/**
 	 * Creates a new {@link SidebarElement} from configuration.
 	 */
 	@CalledByReflection
@@ -586,6 +693,7 @@ public class SidebarElement implements UIElement {
 		_activeItem = config.getActiveItem();
 		_collapsed = config.getCollapsed();
 		_drawerOpenSlotName = config.getDrawerOpenSlotName();
+		_drawerToggleSource = "'" + Config.DRAWER_OPEN_SLOT_NAME + "' of the sidebar at " + config.location();
 		_cssClass = config.getCssClass();
 		_header = createElements(context, config.getHeader());
 		_headerCollapsed = createElements(context, config.getHeaderCollapsed());
@@ -594,7 +702,7 @@ public class SidebarElement implements UIElement {
 	}
 
 	private static List<UIElement> createElements(InstantiationContext context,
-			List<PolymorphicConfiguration<? extends UIElement>> configs) {
+			List<UIElement.Config> configs) {
 		List<UIElement> result = new ArrayList<>(configs.size());
 		for (PolymorphicConfiguration<? extends UIElement> elementConfig : configs) {
 			result.add(context.getInstance(elementConfig));
@@ -628,8 +736,8 @@ public class SidebarElement implements UIElement {
 	 * Builds the items of a sidebar, dropping the ones that are not offered to the current user.
 	 *
 	 * <p>
-	 * Used by the sidebar for its own items and by a group for the items it contains, so that an
-	 * item behaves the same wherever it is written.
+	 * Used by the sidebar for its own items and by a group or section for the items it contains, so
+	 * that an item behaves the same wherever it is written.
 	 * </p>
 	 *
 	 * @param itemElements
@@ -637,7 +745,7 @@ public class SidebarElement implements UIElement {
 	 * @param context
 	 *        The context the sidebar is built in.
 	 * @param site
-	 *        What the sidebar offers its items, passed on unchanged by a group.
+	 *        What the sidebar offers its items, passed on unchanged by a group or section.
 	 * @return The items to display.
 	 */
 	public static List<SidebarItem> createItems(List<SidebarItemElement> itemElements, ViewContext context,
@@ -665,8 +773,10 @@ public class SidebarElement implements UIElement {
 			@Override
 			public ViewContext contentContext(ViewContext itemContext, String itemKey) {
 				// The content of an item is created only when the item is first selected, so the
-				// item's context must already say where that content will sit.
-				return itemContext.withScope(RevealPath.class, here.append(SidebarElement.this, itemKey));
+				// item's context must already say where that content will sit. Each item is a
+				// position of its own for slots, apart from the other items and the chrome of the rail.
+				return itemContext.withScope(RevealPath.class, here.append(SidebarElement.this, itemKey))
+					.withChildSlotPath(itemKey);
 			}
 
 			@Override
@@ -682,22 +792,24 @@ public class SidebarElement implements UIElement {
 			collapsed, groupStates,
 			c -> PersonalizingExpandable.saveCollapsed(key + ".collapsed", c, _collapsed),
 			(gid, exp) -> saveGroupState(key, gid, exp),
-			createChrome(_header, context, "sidebar-header"),
-			createChrome(_headerCollapsed, context, "sidebar-header-collapsed"),
-			createChrome(_footer, context, "sidebar-footer"),
-			createChrome(_footerCollapsed, context, "sidebar-footer-collapsed"));
+			createChrome(_header, context, HEADER_SEGMENT),
+			createChrome(_headerCollapsed, context, HEADER_COLLAPSED_SEGMENT),
+			createChrome(_footer, context, FOOTER_SEGMENT),
+			createChrome(_footerCollapsed, context, FOOTER_COLLAPSED_SEGMENT));
 
 		for (Consumer<ReactSidebarControl> binding : bindings) {
 			binding.accept(sidebar);
 		}
 
-		// If a slot name is configured, contribute a hamburger button that toggles the mobile
-		// drawer. The placeholder must be declared elsewhere in the view tree (typically the app
-		// bar's leading area). Empty/missing -> no contribution, no drawer entry point on mobile.
+		// If a slot name is configured, contribute a hamburger button that toggles the drawer while
+		// the app shell is compact. The placeholder must be declared elsewhere in the view tree
+		// (typically the app bar's leading area). Empty/missing -> no contribution, no drawer entry
+		// point while the app shell is compact.
 		if (_drawerOpenSlotName != null && !_drawerOpenSlotName.isEmpty()) {
 			DrawerToggleControl toggleButton = new DrawerToggleControl(context, sidebar);
 			SlotContentControl drawerToggleSlot = new SlotContentControl(context, _drawerOpenSlotName,
-				context.getSlotPath(), context.getSlotRegistry(), List.of(toggleButton));
+				context.getSlotPath(), context.getSlotRegistry(), List.of(toggleButton), false,
+				_drawerToggleSource);
 			sidebar.setDrawerToggleContribution(drawerToggleSlot);
 		}
 
@@ -761,23 +873,72 @@ public class SidebarElement implements UIElement {
 	 * @param context
 	 *        The context the sidebar is built in.
 	 * @param segment
-	 *        Names this part of the rail in the context its content is built in.
+	 *        Names this part of the rail in the context its content is built in, both in the
+	 *        personalization key and in the slot path.
 	 * @return The control displaying that content, or {@code null} for nothing to display.
 	 */
 	private static ReactControl createChrome(List<UIElement> elements, ViewContext context, String segment) {
 		if (elements.isEmpty()) {
 			return null;
 		}
-		return ContentControls.toControl(elements, context.childContext(segment));
+		return ContentControls.toControl(elements, context.childContext(segment).withChildSlotPath(segment));
 	}
 
-	private static ReactControl createContent(List<UIElement> elements, ViewContext context,
-			DirtyChannel dirtyChannel, SecurityScope scope) {
-		ViewContext baseContext = context.childContext("sidebar-item");
-		// Establish the nav-item's security scope so command rules in its content default to it.
-		ViewContext itemContext = scope != null ? baseContext.withScope(SecurityScope.class, scope) : baseContext;
+	/**
+	 * Creates the content of a navigation item.
+	 *
+	 * <p>
+	 * The {@link ViewContext#getPersonalizationKey() personalization key} of the content names the
+	 * item, so that stateful elements in the contents of two items keep apart personalizations.
+	 * </p>
+	 *
+	 * <p>
+	 * The content is the {@link MaximizeArea area} a maximizable panel inside covers when it is
+	 * maximized, so that the sidebar stays in view.
+	 * </p>
+	 *
+	 * @param itemId
+	 *        The {@link SidebarItemConfig#getId() id} of the item.
+	 * @param guards
+	 *        The access checks of the enclosing groups and sections and of the item itself,
+	 *        outermost first. The content is displayed as far as each of them allows, and sees the
+	 *        object of the innermost one as its {@link com.top_logic.layout.view.security.SecuredObject}.
+	 * @param visible
+	 *        The condition under which the item and the groups and sections enclosing it are
+	 *        shown, {@code null} for none. While it does not hold, the checks are not consulted.
+	 */
+	private static ReactControl createContent(List<UIElement> elements, ViewContext context, String itemId,
+			DirtyChannel dirtyChannel, List<UnitAccess> guards, ChannelCondition visible) {
+		ViewContext itemContext = context.childContext(ITEM_SEGMENT).childContext(itemId);
 		itemContext.setDirtyChannel(dirtyChannel);
 
-		return ContentControls.toControl(elements, itemContext);
+		return guarded(elements, itemId, itemContext, guards, visible, 0);
+	}
+
+	private static ReactControl guarded(List<UIElement> elements, String itemId, ViewContext context,
+			List<UnitAccess> guards, ChannelCondition visible, int index) {
+		if (index == guards.size()) {
+			return MaximizeArea.create(context,
+				areaContext -> ContentControls.toControl(elements, areaContext, itemId));
+		}
+		UnitAccess access = guards.get(index);
+		return AccessChecks.guard(access, visible, AccessChecks.contentContext(access, context),
+			inner -> guarded(elements, itemId, inner, guards, visible, index + 1));
+	}
+
+	/**
+	 * The condition holding where both given conditions hold.
+	 *
+	 * @param outer
+	 *        The condition of the groups and sections enclosing a unit, {@code null} for none.
+	 * @param own
+	 *        The condition of the unit itself, {@code null} for none.
+	 * @return {@code null} when neither is given.
+	 */
+	static ChannelCondition both(ChannelCondition outer, ChannelCondition own) {
+		if (outer == null) {
+			return own;
+		}
+		return own == null ? outer : outer.and(own);
 	}
 }

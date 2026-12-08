@@ -16,9 +16,11 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
@@ -43,6 +45,7 @@ public class SlotContentElement implements UIElement {
 	 * Configuration for {@link SlotContentElement}.
 	 */
 	@TagName("slot-content")
+	@TypeIcon("css:bi bi-puzzle-fill")
 	public interface Config extends UIElement.Config {
 
 		@Override
@@ -54,6 +57,9 @@ public class SlotContentElement implements UIElement {
 
 		/** Configuration name for {@link #getChildren()}. */
 		String CHILDREN = "children";
+
+		/** Configuration name for {@link #isOptional()}. */
+		String OPTIONAL = "optional";
 
 		/**
 		 * Name of the target {@code <slot>}. Contribution is routed to the nearest such slot in
@@ -69,13 +75,30 @@ public class SlotContentElement implements UIElement {
 		String getTo();
 
 		/**
-		 * The contributed child elements.
+		 * Whether the content is meant to be shown only where an enclosing shell offers the slot.
+		 *
+		 * <p>
+		 * Content that reaches no slot of its name is reported as a mistake: a warning in the log and
+		 * a diagnostic in the UI inspector. Content that belongs to a slot only some shells offer -
+		 * shown in an app bar where there is one, left out elsewhere - is marked optional, which
+		 * suppresses the report.
+		 * </p>
 		 */
+		@Name(OPTIONAL)
+		boolean isOptional();
+
+		/**
+		 * The contributed child elements.
+		 *
+		 * @implNote Keyed by {@link UIElement.Config#ID} so that a same-path overlay can address
+		 *           an element.
+		 */
+		@Key(UIElement.Config.ID)
 		@Name(CHILDREN)
 		@DefaultContainer
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getChildren();
+		List<UIElement.Config> getChildren();
 	}
 
 	private final String _slotName;
@@ -83,6 +106,10 @@ public class SlotContentElement implements UIElement {
 	private final List<UIElement> _children;
 
 	private final String _cssClass;
+
+	private final boolean _optional;
+
+	private final String _source;
 
 	/**
 	 * Creates a new {@link SlotContentElement} from configuration.
@@ -95,6 +122,8 @@ public class SlotContentElement implements UIElement {
 			_children.add(context.getInstance(childConfig));
 		}
 		_cssClass = config.getCssClass();
+		_optional = config.isOptional();
+		_source = String.valueOf(config.location());
 	}
 
 	@Override
@@ -106,11 +135,12 @@ public class SlotContentElement implements UIElement {
 	public IReactControl createControl(ViewContext context) {
 		List<ReactControl> childControls = new ArrayList<>(_children.size());
 		for (int i = 0; i < _children.size(); i++) {
-			ViewContext childContext = context.withChildSlotPath(Integer.toString(i));
-			childControls.add((ReactControl) _children.get(i).createControl(childContext));
+			String segment = Integer.toString(i);
+			ViewContext childContext = context.childContext(segment).withChildSlotPath(segment);
+			childControls.add((ReactControl) childContext.createControl(_children.get(i)));
 		}
 		SlotContentControl result = new SlotContentControl(context, _slotName, context.getSlotPath(),
-			context.getSlotRegistry(), childControls);
+			context.getSlotRegistry(), childControls, _optional, _source);
 		result.setCssClass(_cssClass);
 		return result;
 	}

@@ -6,11 +6,14 @@
 package com.top_logic.table.impl;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,14 +23,17 @@ import java.util.function.Predicate;
 
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
+import com.top_logic.table.ColumnFilterState;
 import com.top_logic.table.FilterSpec;
-import com.top_logic.table.Group;
+import com.top_logic.table.FilterState;
 import com.top_logic.table.GroupKey;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.MatchCounts;
+import com.top_logic.table.Option;
 import com.top_logic.table.Row;
 import com.top_logic.table.RowSource;
 import com.top_logic.table.RowSourceListener;
+import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortSpec;
 
 /**
@@ -44,15 +50,23 @@ import com.top_logic.table.SortSpec;
  * </p>
  *
  * <p>
- * Single-level grouping is supported: a non-empty {@link GroupSpec} buckets the
- * filtered/sorted rows by the first grouping column's value and emits an expandable
- * {@link GroupRow group header} per bucket (which doubles as the subtotal row) followed by
- * the group's data rows. The groups are ordered by the grouping column's own
- * {@link Column#sort() comparator}, a {@code null} group value last; the direction is taken
- * from the {@link SortSpec} if it sorts the grouping column, ascending otherwise. A grouping
- * column without sort capability keeps the groups in the order their first rows appear in.
- * Within a group, the rows keep the order of the {@link SortSpec}. A {@link GroupSpec} with
- * more than one column is rejected.
+ * A non-empty {@link GroupSpec} buckets the filtered/sorted rows by the first grouping column's
+ * value and emits an expandable {@link GroupRow group header} per bucket (which doubles as the
+ * subtotal row) followed by the group's content. Each further grouping column nests a level of
+ * groups into the groups of the level above; the data rows follow the headers of the innermost
+ * level. A header has the {@link Row#depth() depth} of its level, the data rows the depth of the
+ * number of grouping columns. A group is identified by the {@link GroupKey} of the values of all
+ * levels down to its own, so that a nested group keeps its expansion state while a group above it
+ * is collapsed.
+ * </p>
+ *
+ * <p>
+ * The groups of a level are ordered by the grouping column's own {@link Column#sort()
+ * comparator}, a {@code null} group value last; the direction is taken from the {@link SortSpec}
+ * if it sorts the grouping column, ascending otherwise. A grouping column without sort capability
+ * keeps the groups in the order of the given rows - the order in which the first rows of the
+ * groups appear in the backing list, whatever the {@link SortSpec} sorts by. Within a group, the
+ * rows keep the order of the {@link SortSpec}.
  * </p>
  *
  * @param <R>
@@ -77,6 +91,37 @@ public class ListRowSource<R> implements RowSource<R> {
 	private GroupSpec _grouping = GroupSpec.NONE;
 
 	private List<Row<R>> _displayed;
+
+	/**
+	 * The {@link #_elements} the {@link #_filter} lets pass, in sort order - the list
+	 * {@link #recompute()} builds the displayed rows from anyway, kept for {@link #matchCount()},
+	 * {@link #matchingKeys()} and {@link #allRows()}.
+	 */
+	private List<R> _matching = List.of();
+
+	/**
+	 * If a grouping column has no sort capability, the position of each of the {@link #_matching}
+	 * rows in the order of the backing list, by which the groups of such a column are ordered;
+	 * {@code null} otherwise.
+	 */
+	private Map<R, Integer> _givenPosition;
+
+	/**
+	 * The keys of {@link #_matching}, for {@link #matchingKeys(Collection)}, or {@code null} until
+	 * asked for after a {@link #recompute()}.
+	 */
+	private Set<Object> _matchingKeys;
+
+	/**
+	 * The number of {@link #_elements}, see {@link #dataCount()}.
+	 *
+	 * <p>
+	 * Taken in {@link #recompute()} together with {@link #_matching}, so that the two counts
+	 * describe the same elements even when the backing list - which is not copied - is changed
+	 * without {@link #setElements(List) telling} this source.
+	 * </p>
+	 */
+	private int _dataCount;
 
 	/**
 	 * Creates a {@link ListRowSource} using object identity as the row key.
@@ -134,6 +179,71 @@ public class ListRowSource<R> implements RowSource<R> {
 	}
 
 	@Override
+	public int matchCount() {
+		return _matching.size();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Tests every backing element against the given filter, as {@link #withFilter(FilterSpec)}
+	 * would; the grouping does not matter, since the count is of the data rows, not of the group
+	 * rows displayed around them.
+	 * </p>
+	 */
+	@Override
+	public int matchCount(FilterSpec filter) {
+		Predicate<R> predicate = ColumnLogic.predicate(filter, _byName);
+		if (predicate == null) {
+			return _elements.size();
+		}
+		int result = 0;
+		for (R element : _elements) {
+			if (predicate.test(element)) {
+				result++;
+			}
+		}
+		return result;
+	}
+
+	@Override
+	public int dataCount() {
+		return _dataCount;
+	}
+
+	@Override
+	public List<Object> matchingKeys() {
+		List<Object> result = new ArrayList<>(_matching.size());
+		for (R element : _matching) {
+			result.add(_keyOf.apply(element));
+		}
+		return result;
+	}
+
+	@Override
+	public Set<Object> matchingKeys(Collection<?> keys) {
+		Set<Object> result = new LinkedHashSet<>();
+		if (keys.isEmpty()) {
+			return result;
+		}
+		Set<Object> matching = _matchingKeys;
+		if (matching == null) {
+			matching = new HashSet<>();
+			for (R element : _matching) {
+				matching.add(_keyOf.apply(element));
+			}
+			_matchingKeys = matching;
+		}
+		for (Object key : keys) {
+			if (matching.contains(key)) {
+				result.add(key);
+			}
+		}
+		return result;
+	}
+
+	@Override
 	public List<Row<R>> window(int from, int to) {
 		int lo = Math.max(0, from);
 		int hi = Math.min(_displayed.size(), to);
@@ -143,8 +253,55 @@ public class ListRowSource<R> implements RowSource<R> {
 		return List.copyOf(_displayed.subList(lo, hi));
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The data rows are the ones for the {@link #elements() backing business objects}, whatever the
+	 * filter and the collapsed groups display of them.
+	 * </p>
+	 */
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The members of a collapsed group follow its header, as those of an expanded one do.
+	 * </p>
+	 */
+	@Override
+	public List<Row<R>> allRows() {
+		return _grouping.columns().isEmpty() ? List.copyOf(_displayed) : groupedRows(_matching, true);
+	}
+
+	@Override
+	public Set<Object> containedKeys(Collection<?> keys) {
+		Set<Object> result = new LinkedHashSet<>();
+		if (keys.isEmpty()) {
+			return result;
+		}
+		Set<Object> existing = new HashSet<>();
+		for (R element : _elements) {
+			existing.add(_keyOf.apply(element));
+		}
+		for (Object key : keys) {
+			if (existing.contains(key)) {
+				result.add(key);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @throws IllegalArgumentException
+	 *         If the given order names a column this source does not have.
+	 */
 	@Override
 	public RowSource<R> withOrder(SortSpec sort) {
+		for (SortColumn sortColumn : sort.columns()) {
+			ColumnLogic.require(_byName, sortColumn.column());
+		}
 		_sort = sort;
 		recompute();
 		fireInvalidated();
@@ -159,10 +316,16 @@ public class ListRowSource<R> implements RowSource<R> {
 		return this;
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @throws IllegalArgumentException
+	 *         If the given grouping names a column this source does not have.
+	 */
 	@Override
 	public RowSource<R> withGrouping(GroupSpec grouping) {
-		if (grouping.columns().size() > 1) {
-			throw new UnsupportedOperationException("Multi-column grouping is not yet implemented in ListRowSource.");
+		for (String name : grouping.columns()) {
+			ColumnLogic.require(_byName, name);
 		}
 		_grouping = grouping;
 		recompute();
@@ -172,6 +335,12 @@ public class ListRowSource<R> implements RowSource<R> {
 
 	@Override
 	public MatchCounts matchCounts(String column) {
+		FilterState state = _filter.byColumn().get(column);
+		return matchCounts(column, state == null ? null : ColumnFilterState.kindOf(state));
+	}
+
+	@Override
+	public MatchCounts matchCounts(String column, String kind) {
 		Column<R, ?> definition = _byName.get(column);
 		if (definition == null) {
 			return MatchCounts.NONE;
@@ -183,10 +352,13 @@ public class ListRowSource<R> implements RowSource<R> {
 		Map<Object, Integer> counts = new HashMap<>();
 		for (R element : _elements) {
 			if (others == null || others.test(element)) {
-				addFacetCounts(definition, element, counts);
+				addFacetCounts(definition, kind, element, counts);
 			}
 		}
+		List<? extends R> elements = _elements;
 		return new MatchCounts() {
+			private List<Object> _values;
+
 			@Override
 			public int count(Object optionValue) {
 				Integer count = counts.get(optionValue);
@@ -197,14 +369,56 @@ public class ListRowSource<R> implements RowSource<R> {
 			public boolean isAvailable() {
 				return true;
 			}
+
+			@Override
+			public List<Object> values() {
+				if (_values == null) {
+					_values = facetValues(definition, kind, elements);
+				}
+				return _values;
+			}
 		};
 	}
 
-	private static <R, V> void addFacetCounts(Column<R, V> column, R element, Map<Object, Integer> counts) {
+	/**
+	 * The distinct facet keys of the given column over the given rows, in the
+	 * {@link ColumnFilter#facetOrder() order of the filter}, the column's ascending sort order, or
+	 * in the order of their first occurrence for a column that cannot be sorted,
+	 * followed by {@link Option#NO_VALUE} if a cell holds no value.
+	 */
+	private static <R, V> List<Object> facetValues(Column<R, V> column, String kind, List<? extends R> elements) {
+		Set<Object> keys = new LinkedHashSet<>();
+		Optional<ColumnFilter<V>> filter = column.filter(kind);
+		for (R element : elements) {
+			V value = column.value(element);
+			if (filter.isPresent()) {
+				keys.addAll(filter.get().facetKeys(value));
+			} else if (value != null) {
+				keys.add(value);
+			}
+		}
+		// The option standing for no value is no value of the column: it is not sorted with them,
+		// but follows them.
+		boolean noValue = keys.remove(Option.NO_VALUE);
+		List<Object> result = new ArrayList<>(keys);
+		Comparator<Object> facetOrder = filter.isPresent() ? filter.get().facetOrder() : null;
+		Comparator<Object> order = facetOrder != null ? facetOrder : ColumnLogic.valueOrder(column);
+		if (order != null) {
+			result.sort(order);
+		}
+		if (noValue) {
+			result.add(Option.NO_VALUE);
+		}
+		return Collections.unmodifiableList(result);
+	}
+
+	private static <R, V> void addFacetCounts(Column<R, V> column, String kind, R element,
+			Map<Object, Integer> counts) {
 		V value = column.value(element);
-		Optional<ColumnFilter<V>> filter = column.filter();
+		Optional<ColumnFilter<V>> filter = column.filter(kind);
 		if (filter.isPresent()) {
-			for (Object key : filter.get().facetKeys(value)) {
+			// A count is a number of rows: a cell holding a value twice counts once for it.
+			for (Object key : new LinkedHashSet<>(filter.get().facetKeys(value))) {
 				counts.merge(key, Integer.valueOf(1), Integer::sum);
 			}
 		} else if (value != null) {
@@ -245,11 +459,40 @@ public class ListRowSource<R> implements RowSource<R> {
 				rows.add(element);
 			}
 		}
+		_givenPosition = givenPosition(rows);
 		Comparator<R> order = ColumnLogic.comparator(_sort, _byName);
 		if (order != null) {
 			rows.sort(order);
 		}
-		_displayed = _grouping.columns().isEmpty() ? flatRows(rows) : groupedRows(rows);
+		_matching = rows;
+		_matchingKeys = null;
+		_dataCount = _elements.size();
+		_displayed = _grouping.columns().isEmpty() ? flatRows(rows) : groupedRows(rows, false);
+	}
+
+	/**
+	 * The position of each of the given rows in their order, or {@code null} if the rows are not
+	 * grouped or every grouping column has its own order.
+	 *
+	 * @param rows
+	 *        The filtered rows in the order of the backing list, before they are sorted.
+	 */
+	private Map<R, Integer> givenPosition(List<R> rows) {
+		boolean needed = false;
+		for (String name : _grouping.columns()) {
+			if (_byName.get(name).sort().isEmpty()) {
+				needed = true;
+				break;
+			}
+		}
+		if (!needed) {
+			return null;
+		}
+		Map<R, Integer> result = new IdentityHashMap<>();
+		for (R row : rows) {
+			result.putIfAbsent(row, result.size());
+		}
+		return result;
 	}
 
 	private List<Row<R>> flatRows(List<R> rows) {
@@ -261,18 +504,46 @@ public class ListRowSource<R> implements RowSource<R> {
 	}
 
 	/**
-	 * Buckets the (already filtered and sorted) rows by the first grouping column's value
-	 * and emits an expandable group header per bucket followed by its data rows when
-	 * expanded.
+	 * The group headers of all grouping levels with the data rows of the expanded groups (of all
+	 * groups, if requested).
+	 *
+	 * @param rows
+	 *        The filtered and sorted rows.
+	 * @param all
+	 *        Whether the content of collapsed groups is included, too.
+	 */
+	private List<Row<R>> groupedRows(List<R> rows, boolean all) {
+		List<Row<R>> displayed = new ArrayList<>();
+		addGroups(displayed, rows, List.of(), all);
+		return displayed;
+	}
+
+	/**
+	 * Buckets the (already filtered and sorted) rows by the value of the grouping column of the
+	 * level below the given group path and adds an expandable group header per bucket, followed by
+	 * its content when expanded: the groups of the next level or, at the innermost level, its data
+	 * rows.
 	 *
 	 * <p>
 	 * The buckets are ordered by {@link ColumnLogic#groupComparator(Column, SortSpec)}; for a
-	 * grouping column without sort capability they stay in the order their first rows appear
-	 * in. The rows within a bucket keep the order of the sorted input.
+	 * grouping column without sort capability they keep the order of the given rows, see
+	 * {@link #_givenPosition}, whatever the rows are sorted by. The rows within a bucket keep the
+	 * order of the sorted input.
 	 * </p>
+	 *
+	 * @param displayed
+	 *        The rows to add to.
+	 * @param rows
+	 *        The rows of the enclosing group, all rows at the outermost level.
+	 * @param path
+	 *        The values of the enclosing group's {@link GroupKey}, empty at the outermost level.
+	 * @param all
+	 *        Whether the content of collapsed groups is added, too.
 	 */
-	private List<Row<R>> groupedRows(List<R> rows) {
-		Column<R, ?> groupColumn = _byName.get(_grouping.columns().get(0));
+	private void addGroups(List<Row<R>> displayed, List<R> rows, List<Object> path, boolean all) {
+		List<String> grouping = _grouping.columns();
+		int level = path.size();
+		Column<R, ?> groupColumn = _byName.get(grouping.get(level));
 		Map<Object, List<R>> buckets = new LinkedHashMap<>();
 		for (R row : rows) {
 			buckets.computeIfAbsent(groupColumn.value(row), key -> new ArrayList<>()).add(row);
@@ -281,21 +552,36 @@ public class ListRowSource<R> implements RowSource<R> {
 		Comparator<Object> groupOrder = ColumnLogic.groupComparator(groupColumn, _sort);
 		if (groupOrder != null) {
 			ordered.sort(Map.Entry.comparingByKey(groupOrder));
+		} else if (_givenPosition != null) {
+			Map<Object, Integer> rank = new HashMap<>();
+			for (Map.Entry<Object, List<R>> bucket : ordered) {
+				int first = Integer.MAX_VALUE;
+				for (R member : bucket.getValue()) {
+					first = Math.min(first, _givenPosition.get(member).intValue());
+				}
+				rank.put(bucket.getKey(), Integer.valueOf(first));
+			}
+			ordered.sort(Comparator.comparingInt(bucket -> rank.get(bucket.getKey()).intValue()));
 		}
-		List<Row<R>> displayed = new ArrayList<>();
+		boolean innermost = level + 1 == grouping.size();
 		for (Map.Entry<Object, List<R>> bucket : ordered) {
-			GroupKey key = new GroupKey(Collections.singletonList(bucket.getKey()));
+			List<Object> values = new ArrayList<>(level + 1);
+			values.addAll(path);
+			values.add(bucket.getKey());
+			GroupKey key = new GroupKey(values);
 			List<R> members = bucket.getValue();
-			Group<R> group = new SimpleGroup<>(key, members);
 			boolean expanded = !_collapsed.contains(key);
-			displayed.add(new GroupRow<>(group, 0, expanded));
-			if (expanded) {
-				for (R member : members) {
-					displayed.add(new DataRow<>(_keyOf.apply(member), member, 1));
+			displayed.add(new GroupRow<>(new SimpleGroup<>(key, members), level, expanded));
+			if (expanded || all) {
+				if (innermost) {
+					for (R member : members) {
+						displayed.add(new DataRow<>(_keyOf.apply(member), member, level + 1));
+					}
+				} else {
+					addGroups(displayed, members, values, all);
 				}
 			}
 		}
-		return displayed;
 	}
 
 	private void fireInvalidated() {

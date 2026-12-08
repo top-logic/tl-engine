@@ -5,8 +5,9 @@
  */
 package com.top_logic.layout.view.command;
 
+import java.lang.invoke.MethodHandles.Lookup;
+import java.lang.invoke.MethodHandles;
 import java.util.List;
-import java.util.Objects;
 
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
@@ -17,11 +18,13 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.layout.react.control.button.ButtonTone;
 
 /**
  * A {@link ViewCommand} rendered as a toolbar button that, on click, opens a native file picker and
@@ -30,9 +33,18 @@ import com.top_logic.tool.boundsec.HandlerResult;
  * <p>
  * The configured action chain (e.g. {@code <confirm>} + {@code <with-transaction><execute-script>})
  * runs <em>once per uploaded file</em>, sequentially, with the uploaded file (a
- * {@link com.top_logic.basic.io.binary.BinaryData}) as the chain's input value. Container/context
- * values are threaded into the actions via their {@code <inputs>} channel references, exactly as for
+ * {@link com.top_logic.basic.io.binary.BinaryData}) as the chain's main argument, named by
+ * {@link Config#getAs()}. Container/context values are threaded into the actions via their
+ * {@code <inputs>} channel references, exactly as for
  * a {@code <generic-command>}.
+ * </p>
+ *
+ * <p>
+ * The configured {@link Config#getExecutability() executability} and {@link Config#getAccess()
+ * access} rules decide whether files may be uploaded at all: they see the {@link Config#getInputs()
+ * inputs} only, the first input being their default argument (see
+ * {@link Config#ruleScope(ActionScope)}). The rules the actions bring of their own decide over the
+ * arguments of a run, the uploaded file included.
  * </p>
  *
  * <p>
@@ -52,15 +64,27 @@ public class UploadCommand implements ViewCommand {
 	@TagName("upload-command")
 	public interface Config extends ViewCommand.Config {
 
+		/** Access to the default methods of this interface for the configuration proxy. */
+		Lookup LOOKUP = MethodHandles.lookup();
+
 		@Override
 		@ClassDefault(UploadCommand.class)
 		Class<? extends ViewCommand> getImplementationClass();
 
+		/** Configuration name for {@link #getAs()}. */
+		String AS = "as";
+
 		/**
-		 * The chain of actions to execute once per uploaded file (the file is the chain input).
+		 * The chain of actions to execute once per uploaded file.
+		 *
+		 * <p>
+		 * The actions run with the uploaded file as main argument named by {@link #getAs() as},
+		 * together with the values of the {@link #getInputs() inputs}.
+		 * </p>
 		 */
 		@DefaultContainer
 		@Options(fun = AllInAppImplementations.class)
+		@TreeProperty
 		List<PolymorphicConfiguration<? extends ViewAction>> getActions();
 
 		/**
@@ -80,7 +104,40 @@ public class UploadCommand implements ViewCommand {
 		@Name("multiple")
 		@BooleanDefault(true)
 		boolean isMultiple();
+
+		/**
+		 * The name of the argument holding the uploaded file.
+		 */
+		@Name(AS)
+		@StringDefault(FILE_ARGUMENT)
+		String getAs();
+
+		/**
+		 * The uploaded file is the value the trigger of this command supplies.
+		 */
+		@Override
+		default String triggerName(ActionScope trigger) {
+			return getAs();
+		}
+
+		/**
+		 * The configured rules decide over the {@link #getInputs() inputs} alone, the first input
+		 * being their default argument: they decide whether files may be uploaded at all, before
+		 * any file exists.
+		 */
+		@Override
+		default ActionScope ruleScope(ActionScope trigger) {
+			return new CommandArguments(getInputs(), null).inputScope();
+		}
 	}
+
+	/**
+	 * Name of the argument holding the uploaded file when no other {@link Config#getAs() name} is
+	 * given.
+	 */
+	public static final String FILE_ARGUMENT = "file";
+
+	private final CommandArguments _arguments;
 
 	private final List<ViewAction> _actions;
 
@@ -88,17 +145,37 @@ public class UploadCommand implements ViewCommand {
 
 	private final boolean _multiple;
 
+	private final ResKey _label;
+
+	private final ButtonTone _tone;
+
 	/**
 	 * Creates a new {@link UploadCommand} from configuration.
 	 */
 	@CalledByReflection
 	public UploadCommand(InstantiationContext context, Config config) {
-		_actions = config.getActions().stream()
-			.<ViewAction> map(context::getInstance)
-			.filter(Objects::nonNull)
-			.toList();
+		_arguments = CommandArguments.of(config, ActionScope.of(context));
+		_actions = ViewActions.instantiate(context, config.getActions(), _arguments.scope());
 		_accept = config.getAccept();
 		_multiple = config.isMultiple();
+		_label = config.getLabel();
+		_tone = CommandCliques.tone(config);
+	}
+
+	/**
+	 * The {@link Config#getLabel() label} this command is configured with, {@code null} for a
+	 * command without a label.
+	 */
+	@Override
+	public ResKey getLabel() {
+		return _label;
+	}
+
+	/**
+	 * The arguments the actions run with, the uploaded file being the main argument.
+	 */
+	public CommandArguments getArguments() {
+		return _arguments;
 	}
 
 	/**
@@ -106,6 +183,16 @@ public class UploadCommand implements ViewCommand {
 	 */
 	public List<ViewAction> getActions() {
 		return _actions;
+	}
+
+	/**
+	 * The tone the {@link #getActions() chain} runs in, the tone this command takes from its
+	 * configuration (see {@link CommandCliques#tone(ViewCommand.Config)}).
+	 *
+	 * @return {@code null} when the tone follows what the actions of the chain do.
+	 */
+	public ButtonTone getChainTone() {
+		return _tone;
 	}
 
 	/**
@@ -132,9 +219,8 @@ public class UploadCommand implements ViewCommand {
 	}
 
 	@Override
-	public HandlerResult execute(ReactContext context, Object input) {
+	public void execute(ReactContext context, Object input) {
 		// The work happens per uploaded file via ViewUploadCommandModel.uploadFiles(...); a plain
 		// click does not dispatch a server command for an upload button.
-		return HandlerResult.DEFAULT_RESULT;
 	}
 }

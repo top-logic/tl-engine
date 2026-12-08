@@ -11,12 +11,10 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.module.ManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
-import com.top_logic.element.config.ClassConfig;
-import com.top_logic.element.config.ModuleConfig;
-import com.top_logic.element.config.annotation.ScopeRef;
-import com.top_logic.element.model.DynamicModelService;
+import com.top_logic.basic.module.category.ModelCategory;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.model.TLAssociation;
@@ -35,6 +33,7 @@ import com.top_logic.util.model.TL5Types;
  */
 @ServiceDependencies(PersistencyLayer.Module.class)
 @Label("Model class factory")
+@ServiceCategory.Of(ModelCategory.class)
 public abstract class MetaElementFactory extends ManagedClass {
 
 	/**
@@ -117,50 +116,6 @@ public abstract class MetaElementFactory extends ManagedClass {
 	public abstract TLClass createAssociationMetaElement(TLModule module, TLScope scope,
 			String className, KnowledgeBase kb) throws MetaElementException;
 
-    /**
-	 * Resolve the concrete type for a new instance.
-	 * 
-	 * @param scopeBase
-	 *        The context in which the creation happens.
-	 * @param moduleName
-	 *        The {@link ModuleConfig} name in which the new object resides.
-	 * @param className
-	 *        The (local) name of the {@link ClassConfig} to instantiate.
-	 * 
-	 * @return The concrete type to use for an object in the given context.
-	 */
-	public final TLClass findType(Object scopeBase, String moduleName, String className) {
-		return findType(scopeBase, AttributeOperations.globalTypeRef(className), moduleName);
-	}
-
-    /**
-	 * Resolve the concrete type for a new instance.
-	 * 
-	 * @param scopeBase
-	 *        The context in which the creation happens.
-	 * @param scopeRef
-	 *        Reference to the target type.
-	 * @param moduleName
-	 *        The {@link ModuleConfig} name in which the new object resides.
-	 * @return The concrete type to use for an object in the given context.
-	 */
-	public abstract TLClass findType(Object scopeBase, ScopeRef scopeRef, String moduleName);
-
-    /**
-	 * Setup the {@link MetaElementHolder} aspect of the given instance by creating local interfaces
-	 * as configured.
-	 * 
-	 * @param module
-	 *        The defining module.
-	 * @param scopeInstance
-	 *        The instance to initialize.
-	 * @param className
-	 *        The instance {@link ClassConfig#getName()} type.
-	 */
-	public final void setupLocalScope(TLModule module, TLScope scopeInstance, String className) {
-		DynamicModelService.getInstance().setupLocalScope(module, scopeInstance, className);
-	}
-
 	/**
 	 * Get all {@link TLClass}s that in the global scope.
 	 * 
@@ -225,6 +180,17 @@ public abstract class MetaElementFactory extends ManagedClass {
 		}
 	}
 
+	/**
+	 * Resolves the class with the given name in the given module.
+	 *
+	 * @param moduleName
+	 *        The name of the module.
+	 * @param interfaceName
+	 *        The name of the class in the module.
+	 * @return The class, never {@code null}.
+	 * @throws IllegalArgumentException
+	 *         If there is no such module or no such class in it.
+	 */
 	public final TLClass getGlobalMetaElement(String moduleName, String interfaceName)
 			throws IllegalArgumentException {
 		TLModule module = ModelService.getApplicationModel().getModule(moduleName);
@@ -246,37 +212,6 @@ public abstract class MetaElementFactory extends ManagedClass {
     public static MetaElementFactory getInstance () {
     	return Module.INSTANCE.getImplementationInstance();
     }
-    
-	/**
-	 * {@link TLClass} to use for class instances with the given class name in the given
-	 * context.
-	 * 
-	 * @param scopeBase
-	 *        See {@link #getMetaElement(Object, String, String, String)}.
-	 * @param scopeRef
-	 *        Reference to the scope to search the concrete type in.
-	 * @param moduleName
-	 *        The module that defines the class type.
-	 * @param className
-	 *        The local {@link ClassConfig#getName()} to be resolved.
-	 * @return The {@link TLClass} to use.
-	 * @throws IllegalArgumentException
-	 *         If there is not such {@link TLClass}.
-	 */
-	public final TLClass getMetaElementForClass(Object scopeBase, String scopeRef, String moduleName,
-			String className) {
-		return getMetaElement(scopeBase, scopeRef, moduleName, className);
-	}
-
-	/**
-	 * @deprecated Use {@link DynamicModelService#lookupType(Object, String, String, String)}
-	 */
-	@Deprecated
-	public final TLClass getMetaElement(Object scopeBase, String scopeRef, String moduleName,
-			String className) {
-		return (TLClass) DynamicModelService.getInstance().lookupType(scopeBase, scopeRef, moduleName,
-			className);
-	}
     
 	/**
 	 * TODO #6121: Delete TL 5.8.0 deprecation

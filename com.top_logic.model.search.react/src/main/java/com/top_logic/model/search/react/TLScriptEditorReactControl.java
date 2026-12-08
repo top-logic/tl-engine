@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -59,6 +60,12 @@ public class TLScriptEditorReactControl extends ReactControl {
 
 	/** Command parsing a script; argument {@link #ARG_TEXT}, answer in {@link #DIAGNOSTICS}. */
 	private static final String CMD_VALIDATE = "validate";
+
+	/**
+	 * Command telling that the user left the editor, sent after the last edit was published by
+	 * {@link #CMD_VALUE_CHANGED}.
+	 */
+	private static final String CMD_BLUR = "blur";
 
 	/**
 	 * Command computing completions; arguments {@link #ARG_LINE}, {@link #ARG_PREFIX},
@@ -164,7 +171,9 @@ public class TLScriptEditorReactControl extends ReactControl {
 
 	private Consumer<String> _valueCallback;
 
-	private final List<String> _contextVariables;
+	private Runnable _blurCallback;
+
+	private final Supplier<List<String>> _contextVariables;
 
 	/**
 	 * Whether the value callback is currently publishing a value the client sent.
@@ -188,10 +197,33 @@ public class TLScriptEditorReactControl extends ReactControl {
 	 */
 	public TLScriptEditorReactControl(ReactContext context, String value, boolean readOnly,
 			List<String> contextVariables) {
+		this(context, value, readOnly, constant(Objects.requireNonNull(contextVariables)));
+	}
+
+	/**
+	 * Creates a {@link TLScriptEditorReactControl} whose context variables depend on the state of
+	 * its surroundings.
+	 *
+	 * @param context
+	 *        The React context for ID allocation and SSE registration.
+	 * @param value
+	 *        The initial TL-Script text, may be {@code null}.
+	 * @param readOnly
+	 *        Whether the editor is read-only.
+	 * @param contextVariables
+	 *        Computes the names of the variables in scope for completion; asked on every completion
+	 *        request. Must not be {@code null} and must not answer {@code null}.
+	 */
+	public TLScriptEditorReactControl(ReactContext context, String value, boolean readOnly,
+			Supplier<List<String>> contextVariables) {
 		super(context, null, "TLScriptEditor");
 		putState(VALUE, value != null ? value : "");
 		putState(READ_ONLY, Boolean.valueOf(readOnly));
 		_contextVariables = Objects.requireNonNull(contextVariables);
+	}
+
+	private static Supplier<List<String>> constant(List<String> contextVariables) {
+		return () -> contextVariables;
 	}
 
 	/**
@@ -202,6 +234,22 @@ public class TLScriptEditorReactControl extends ReactControl {
 	 */
 	public void setValueCallback(Consumer<String> callback) {
 		_valueCallback = callback;
+	}
+
+	/**
+	 * Sets the callback that is invoked when the user leaves the editor.
+	 *
+	 * <p>
+	 * The last edit has reached the {@link #setValueCallback(Consumer) value callback} by then, so
+	 * this is the moment to report what is still wrong with the text, rather than on every key
+	 * stroke.
+	 * </p>
+	 *
+	 * @param callback
+	 *        The callback, or {@code null} to remove.
+	 */
+	public void setBlurCallback(Runnable callback) {
+		_blurCallback = callback;
 	}
 
 	/**
@@ -246,6 +294,14 @@ public class TLScriptEditorReactControl extends ReactControl {
 		}
 	}
 
+	@ReactCommandHandler(value = CMD_BLUR, technical = true)
+	void handleBlur() {
+		if (Boolean.TRUE.equals(getState(READ_ONLY)) || _blurCallback == null) {
+			return;
+		}
+		_blurCallback.run();
+	}
+
 	@ReactCommandHandler(CMD_VALIDATE)
 	void handleValidate(Map<String, Object> arguments) {
 		String text = (String) arguments.get(ARG_TEXT);
@@ -261,7 +317,7 @@ public class TLScriptEditorReactControl extends ReactControl {
 		String requestId = (String) arguments.get(ARG_REQUEST_ID);
 
 		List<CodeCompletion> completions = TLScriptCompletionService.computeCompletions(displayContext(), line,
-			prefix, textToCursor, _contextVariables, false);
+			prefix, textToCursor, _contextVariables.get(), false);
 
 		List<Map<String, Object>> items = new ArrayList<>();
 		for (CodeCompletion c : completions) {

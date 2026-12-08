@@ -16,13 +16,10 @@ import com.top_logic.basic.TLID;
 import com.top_logic.basic.col.NameValueBuffer;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.dob.ex.NoSuchAttributeException;
-import com.top_logic.element.config.annotation.ScopeRef;
 import com.top_logic.element.core.CreateElementException;
 import com.top_logic.element.core.TLElementComparator;
 import com.top_logic.element.meta.AssociationStorage;
 import com.top_logic.element.meta.AttributeOperations;
-import com.top_logic.element.meta.MetaElementFactory;
-import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.meta.kbbased.MetaElementPreload;
 import com.top_logic.element.meta.kbbased.storage.LinkStorage;
 import com.top_logic.element.structured.StructuredElement;
@@ -36,20 +33,16 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.AbstractAssociationQuery;
 import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.knowledge.wrap.AbstractWrapper;
-import com.top_logic.knowledge.wrap.ValueProvider;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLObject;
-import com.top_logic.model.TLScope;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.export.PreloadOperation;
 import com.top_logic.model.factory.TLFactory;
-import com.top_logic.model.util.TLModelUtil;
 
 /**
- * Factory to create StructuredElement based on Wrappers.
+ * Factory to create {@link StructuredElement} based on Wrappers.
  * 
  * This is <em>not</em> a {@link com.top_logic.knowledge.wrap.WrapperFactory}
  * 
@@ -77,11 +70,11 @@ public class StructuredElementWrapperFactory extends StructuredElementFactory {
 	/**
 	 * TODO #6121: Delete TL 5.8.0 deprecation
 	 * 
-	 * @deprecated Use {@link #createChild(String, StructuredElementWrapper, String, TLClass)}
+	 * @deprecated Use {@link #createChild(String, StructuredElement, String, TLClass)}
 	 *             instead.
 	 */
 	@Deprecated
-	protected StructuredElement createChild(String aStructureName, StructuredElementWrapper aWrapper, String aName,
+	protected StructuredElement createChild(String aStructureName, StructuredElement aWrapper, String aName,
 			String typeName) throws CreateElementException {
 		TLClass type = StructuredElementUtil.resolveChildType(aWrapper, typeName);
 		return createChild(aStructureName, aWrapper, aName, type);
@@ -97,7 +90,7 @@ public class StructuredElementWrapperFactory extends StructuredElementFactory {
      * @return    The new created element, never <code>null</code>.
      * @throws    CreateElementException    If creation process fails for a reason.
      */
-    protected StructuredElement createChild(String aStructureName, StructuredElementWrapper aWrapper, String aName, TLClass aType) throws CreateElementException {
+    protected StructuredElement createChild(String aStructureName, StructuredElement aWrapper, String aName, TLClass aType) throws CreateElementException {
 		return (this.createChild(aStructureName, aWrapper, null, aName, aType));
     }
 
@@ -117,7 +110,7 @@ public class StructuredElementWrapperFactory extends StructuredElementFactory {
 	 *             instead.
 	 */
 	@Deprecated
-	protected StructuredElement createChild(String structureName, StructuredElementWrapper parentElement,
+	protected StructuredElement createChild(String structureName, StructuredElement parentElement,
 			TLID id, String name, String typeName)
     			throws CreateElementException {
 		TLClass type = StructuredElementUtil.resolveChildType(parentElement, typeName);
@@ -152,15 +145,14 @@ public class StructuredElementWrapperFactory extends StructuredElementFactory {
 		if (type == null) {
 			throw new IllegalArgumentException("Given type is null or empty (in createChild)");
 		}
-		AttributedStructuredElementWrapper parent = (AttributedStructuredElementWrapper) parentElement;
 		checkStructure(structureName);
 
 		try {
 			KnowledgeBase kb;
 			Branch branch;
-			if (parent != null) {
-				kb = parent.getKnowledgeBase();
-				branch = WrapperHistoryUtils.getBranch(parent);
+			if (parentElement != null) {
+				kb = parentElement.getKnowledgeBase();
+				branch = WrapperHistoryUtils.getBranch(parentElement);
 			} else {
 				kb = getKnowledgeBase();
 				branch = kb.getHistoryManager().getContextBranch();
@@ -171,15 +163,13 @@ public class StructuredElementWrapperFactory extends StructuredElementFactory {
 						.put(PersistentObject.TYPE_REF, type.tHandle()),
 					KnowledgeObject.class);
 
-			AttributedStructuredElementWrapper child =
-				(AttributedStructuredElementWrapper) WrapperFactory.getWrapper(knowledgeObject);
+			StructuredElement child = (StructuredElement) WrapperFactory.getWrapper(knowledgeObject);
 			if (name != null) {
 				child.setElementName(name);
 			}
 
-			setupLocalScope(child);
-			if (parent != null) {
-				AttributeOperations.addValue(parent, StructuredElement.CHILDREN_ATTR, child);
+			if (parentElement != null) {
+				AttributeOperations.addValue(parentElement, StructuredElement.CHILDREN_ATTR, child);
 			}
 
 			TLFactory.setupDefaultValues(parentElement, child, type);
@@ -191,74 +181,10 @@ public class StructuredElementWrapperFactory extends StructuredElementFactory {
 		}
 	}
 
-	@Override
-	public TLObject createObject(TLClass type, TLObject context, ValueProvider initialValues, TLID id) {
-		TLObject result = super.createObject(type, context, initialValues, id);
-		if (result instanceof TLScope) {
-			setupLocalScope((TLScope) result);
-		}
-		return result;
-	}
-
-	private void setupLocalScope(TLScope child) {
-		MetaElementFactory factory = MetaElementFactory.getInstance();
-		factory.setupLocalScope(getModule(), child, child.tType().getName());
-	}
-
 	private void checkStructure(String moduleName) {
 		if (!moduleName.equals(getModuleName())) {
 			throw new IllegalArgumentException("Request for non-existent structure: " + moduleName);
 		}
-	}
-
-	/**
-	 * The scope reference to search the concrete type of new child of the given parent element with
-	 * the given type.
-	 */
-	public static ScopeRef getScopeRef(StructuredElement parent, String targetType) {
-		if (parent == null) {
-			return AttributeOperations.globalTypeRef(targetType);
-		}
-		return getScopeRef(parent.getStructureName(), parent.getElementType(), targetType);
-	}
-
-	/**
-	 * The scope to search the concrete target type for a new object of the given target type in the
-	 * context of an instance of the given class type.
-	 * 
-	 * @param moduleName
-	 *        The module of the given class type.
-	 * @param className
-	 *        The (local) class name of the parent object.
-	 * @param targetType
-	 *        The type of the new object to create.
-	 * 
-	 * @return The specification of the target type.
-	 */
-	public static ScopeRef getScopeRef(String moduleName, String className, String targetType) {
-		TLClass type = MetaElementUtil.getGlobalType(moduleName, className);
-		
-		for (TLStructuredTypePart containment : MetaElementUtil.getContainments(type)) {
-			TLClass containmentType = (TLClass) containment.getType();
-			if (!containmentType.getModule().getName().equals(moduleName)) {
-				continue;
-			}
-			/* When there is no "FooChild" type, the ScopeRef is directly on the type of the
-			 * attribute. */
-			if (containmentType.getName().equals(targetType)) {
-				return AttributeOperations.getScopeRef(containmentType);
-			}
-			/* When there is a "FooChild" type, the ScopeRef is on the subtypes of the attribute's
-			 * type. */
-			for (TLClass subtype : containmentType.getSpecializations()) {
-				if (subtype.getName().equals(targetType)) {
-					return AttributeOperations.getScopeRef(subtype);
-				}
-			}
-		}
-		throw new IllegalArgumentException("In '" + moduleName + TLModelUtil.QUALIFIED_NAME_SEPARATOR + className
-			+ "' there is no containment of type '" + targetType
-			+ "', allowed types are '" + MetaElementUtil.getContainmentNodeNames(type) + "'.");
 	}
 
     /**
@@ -285,8 +211,8 @@ public class StructuredElementWrapperFactory extends StructuredElementFactory {
 			if (Utils.equals(anObject1, anObject2)) {
 				return 0;
 			}
-            StructuredElementWrapper theElement1 = (StructuredElementWrapper) anObject1;
-            StructuredElementWrapper theElement2 = (StructuredElementWrapper) anObject2;
+            StructuredElement theElement1 = (StructuredElement) anObject1;
+            StructuredElement theElement2 = (StructuredElement) anObject2;
 
             if (!theElement1.tValid()) {
                 return (theElement2.tValid() ? -1 : 0); 
@@ -347,7 +273,7 @@ public class StructuredElementWrapperFactory extends StructuredElementFactory {
 
 		private AssociationStorage parentStorage(StructuredElement element) {
 			TLClass type = (TLClass) element.tType();
-			TLStructuredTypePart parentAttr = type.getPart(StructuredElementWrapper.PARENT_ATTR);
+			TLStructuredTypePart parentAttr = type.getPart(StructuredElement.PARENT_ATTR);
 			return (AssociationStorage) AttributeOperations.getStorageImplementation(element, parentAttr);
 		}
 

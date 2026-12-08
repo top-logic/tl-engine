@@ -5,16 +5,21 @@
  */
 package com.top_logic.layout.view.command;
 
+import java.util.List;
+
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.util.ResKey1;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.layout.view.security.ModelAccessRule;
+import com.top_logic.layout.react.control.button.ButtonTone;
+import com.top_logic.layout.view.security.IntrinsicAccessRules;
 import com.top_logic.model.search.expr.DeleteObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
@@ -26,13 +31,21 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * parts of its compositions, in a transaction of its own (a transaction nested in an enclosing
  * {@link WithTransactionAction} commits together with that one). The current user must hold the
  * right to delete the object; a refusal aborts the chain with the message of {@code delete()}.
- * The action results in {@code null}, so that a following {@link WriteChannelAction} clears the
- * channel that held the deleted object.
+ * A {@link WriteChannelAction} with {@link WriteChannelAction.Config#isClear() clear} following it
+ * empties the channel that held the deleted object.
+ * </p>
+ *
+ * <p>
+ * The deletion is committed with the configured commit message, by default with a message naming
+ * the deleted object.
  * </p>
  *
  * <p>
  * The action brings its executability: a command deleting its input is offered only where the
- * user may delete that input. See {@link ModelAccessRule} for how a refusal is displayed.
+ * user may delete that input (see {@link IntrinsicAccessRules} for how a refusal is displayed), and it
+ * is disabled for an input that vetoes its deletion (see {@link DeleteVetoDisabled}). These checks
+ * come after the configured rules of the command, so a configured {@link VisibleIf} hides the
+ * command even where the checks would only disable it.
  * </p>
  *
  * <p>
@@ -40,12 +53,12 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * </p>
  *
  * <pre>
- * &lt;generic-command input="project"&gt;
+ * &lt;generic-command inputs="project"&gt;
  *   &lt;executability&gt;
  *     &lt;null-input-disabled/&gt;
  *   &lt;/executability&gt;
  *   &lt;delete-object/&gt;
- *   &lt;write-channel name="project"/&gt;
+ *   &lt;write-channel name="project" clear="true"/&gt;
  * &lt;/generic-command&gt;
  * </pre>
  *
@@ -58,7 +71,7 @@ public class DeleteObjectAction implements ViewAction {
 	 * Configuration for {@link DeleteObjectAction}.
 	 */
 	@TagName(Config.TAG_NAME)
-	public interface Config extends PolymorphicConfiguration<DeleteObjectAction> {
+	public interface Config extends PolymorphicConfiguration<DeleteObjectAction>, WithCommitMessage, WithValueArgument {
 
 		/** Tag name of a {@link DeleteObjectAction} in an action chain. */
 		String TAG_NAME = "delete-object";
@@ -66,22 +79,50 @@ public class DeleteObjectAction implements ViewAction {
 		@Override
 		@ClassDefault(DeleteObjectAction.class)
 		Class<? extends DeleteObjectAction> getImplementationClass();
+
+		/**
+		 * The message to annotate to the deletion.
+		 *
+		 * <p>
+		 * If not set, the message names the deleted object.
+		 * </p>
+		 *
+		 * <p>
+		 * A message may contain the placeholder '{0}' that is replaced with the label of the deleted
+		 * object.
+		 * </p>
+		 */
+		@Override
+		ResKey1 getCommitMessage();
 	}
+
+	private final ViewCommitMessage _commitMessage;
 
 	/**
 	 * Creates a {@link DeleteObjectAction} from configuration.
 	 */
 	@CalledByReflection
 	public DeleteObjectAction(InstantiationContext context, Config config) {
-		// No configuration.
+		_commitMessage = new ViewCommitMessage(context, config,
+			com.top_logic.layout.form.component.I18NConstants.DELETED__MODEL);
 	}
 
 	/**
-	 * The deletion right on the command input.
+	 * The deletion right on the command input, and that the input does not veto its deletion.
 	 */
 	@Override
 	public ViewExecutabilityRule getIntrinsicRule() {
-		return ModelAccessRule.onInput(SimpleBoundCommandGroup.DELETE);
+		return CombinedViewExecutabilityRule.combine(List.of(
+			IntrinsicAccessRules.onInput(SimpleBoundCommandGroup.DELETE),
+			DeleteVetoDisabled.INSTANCE));
+	}
+
+	/**
+	 * Deleting is destructive.
+	 */
+	@Override
+	public ButtonTone getTone() {
+		return ButtonTone.DANGER;
 	}
 
 	@Override
@@ -89,7 +130,7 @@ public class DeleteObjectAction implements ViewAction {
 		if (input == null) {
 			return null;
 		}
-		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(_commitMessage.create(input))) {
 			DeleteObject.delete(input, true);
 			tx.commit();
 		}

@@ -30,6 +30,8 @@ import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.identity.ObjectIdentities;
+import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.protocol.PatchEvent;
 import com.top_logic.layout.react.protocol.StateEvent;
 import com.top_logic.layout.react.routing.RouteManager;
@@ -40,8 +42,9 @@ import com.top_logic.layout.react.state.ControlState;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.listen.ObservedObjects;
-import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.tool.execution.ExecutableState;
 
+import de.haumacher.msgbuf.data.DataObject;
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonWriter;
 
@@ -49,8 +52,9 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * A server-side control that mounts a {@code React} component on the client.
  *
  * <p>
- * The control renders a mount-point {@code <div>} and a bootstrap script that calls
- * {@code TLReact.mount()} on the client. State updates are delivered via SSE.
+ * The control renders a mount-point {@code <div>} (marked with {@link #MOUNT_ATTRIBUTE}) that the
+ * client bridge discovers and mounts the component into. The component renders its root element
+ * with the control ID as {@code id}. State updates are delivered via SSE.
  * </p>
  *
  * <p>
@@ -70,10 +74,24 @@ import de.haumacher.msgbuf.json.JsonWriter;
 public class ReactControl implements HTMLFragment, IReactControl, ScriptingControl {
 
 	/**
+	 * Attribute of the mount point written by {@link #write(TagWriter)}, naming the ID of the
+	 * control whose {@code React} root the element takes.
+	 *
+	 * <p>
+	 * The mount point does not carry the control ID as {@code id}: the ID belongs to the root element
+	 * the client component renders, so that it is unique in the document.
+	 * </p>
+	 */
+	public static final String MOUNT_ATTRIBUTE = "data-react-mount";
+
+	/**
 	 * Key under which the {@link #diagnostics() diagnostic observations} appear in the
 	 * {@link #scriptingScalarState() headless projection}.
 	 */
 	public static final String DIAGNOSTICS = "diagnostics";
+
+	/** Result of {@link #withoutControls(Object)} for a value with nothing left. */
+	private static final Object NO_VALUE = new Object();
 
 	private static final ConcurrentHashMap<Class<?>, ReactCommandMap> COMMAND_MAPS = new ConcurrentHashMap<>();
 
@@ -123,6 +141,12 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	private List<RoutingParticipant> _routeParticipants;
 
 	/**
+	 * The values {@link #anchorValue(String, Object) anchored} at this control by key, or
+	 * {@code null} while there are none.
+	 */
+	private Map<String, Object> _anchoredValues;
+
+	/**
 	 * The source {@code .view.xml} path of the view whose root this control is, or {@code null}.
 	 *
 	 * @see #setViewSource(String)
@@ -135,6 +159,9 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * it sends SSE patch events to the client.
 	 */
 	private boolean _rendered;
+
+	/** The number of the last {@link #requestFocus() focus request}. */
+	private int _focusRequests;
 
 	/**
 	 * Whether this control is currently attached to the displayed UI tree.
@@ -243,6 +270,16 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		_viewSource = viewSource;
 	}
 
+	/**
+	 * The source file of the view whose root this control is.
+	 *
+	 * @return The full view path, or {@code null} if this control is no view root.
+	 * @see #setViewSource(String)
+	 */
+	public String getViewSource() {
+		return _viewSource;
+	}
+
 	@Override
 	public String getID() {
 		return _id;
@@ -306,22 +343,26 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * </p>
 	 */
 	@Override
-	public HandlerResult executeCommand(String commandName, Map<String, Object> arguments) {
+	public DataObject executeCommand(String commandName, Map<String, Object> arguments) {
 		ReactCommandMap commandMap = COMMAND_MAPS.computeIfAbsent(getClass(), ReactCommandMap::forClass);
 		ReactCommandInvoker invoker = commandMap.get(commandName);
 		if (invoker == null) {
 			throw new IllegalArgumentException(
 				"No @ReactCommandHandler(\"" + commandName + "\") on " + getClass().getName());
 		}
-		HandlerResult result = invoker.invoke(this, _reactContext, arguments);
-		if (!_clientDispatch && _silentChanges && _rendered && isSSEAttached()) {
-			sendCurrentState();
+		DataObject reply;
+		try {
+			reply = invoker.invoke(this, _reactContext, arguments);
+		} finally {
+			if (!_clientDispatch && _silentChanges && _rendered && isSSEAttached()) {
+				sendCurrentState();
+			}
 		}
-		return result;
+		return reply;
 	}
 
 	@Override
-	public final HandlerResult executeClientCommand(String commandName, Map<String, Object> arguments) {
+	public final DataObject executeClientCommand(String commandName, Map<String, Object> arguments) {
 		boolean before = _clientDispatch;
 		_clientDispatch = true;
 		try {
@@ -373,7 +414,37 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 
 	@Override
 	public List<ReactControl> scriptingChildren() {
-		return displayedChildren();
+		return visibleChildren();
+	}
+
+	@Override
+	public List<ScriptingItem> scriptingItems() {
+		return List.of();
+	}
+
+	@Override
+	public boolean scriptingVisible() {
+		return !isHidden();
+	}
+
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		return ExecutableState.EXECUTABLE;
+	}
+
+	/**
+	 * Whether the command running on this control was sent by the client rendering it, see
+	 * {@link #executeClientCommand(String, Map)}.
+	 *
+	 * <p>
+	 * A client may send a command its display no longer offers, because it lags behind the server
+	 * (a field flushing its input on blur while the same interaction already left edit mode). A
+	 * handler drops such a command silently on a client dispatch, but refuses it on a headless one
+	 * - a script replay or an agent -, which acts on the current state.
+	 * </p>
+	 */
+	protected final boolean isClientDispatch() {
+		return _clientDispatch;
 	}
 
 	/**
@@ -413,6 +484,24 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	public List<ReactControl> visibleChildren() {
 		return displayedChildren();
+	}
+
+	/**
+	 * Whether the content of this control lies outside the page the URL of the window addresses.
+	 *
+	 * <p>
+	 * The URL names what the page displays. Content shown on top of the page without being part of
+	 * it - the modal dialogs of a dialog manager - has no address: no
+	 * {@link com.top_logic.layout.react.routing.RoutingParticipant participant} inside it registers
+	 * with the {@link RouteManager}, contributes to the URL or the title of the page, or takes up a
+	 * route of a URL that is adopted. Such a participant still works for its own display - a tab bar
+	 * in a dialog switches its tabs - but what it shows is no address of the page.
+	 * </p>
+	 *
+	 * @return By default {@code false}: a control displays its content as part of the page.
+	 */
+	public boolean isContentOutsidePage() {
+		return false;
 	}
 
 	/**
@@ -492,7 +581,12 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	}
 
 	@Override
-	public Map<String, Object> scriptingScalarState() {
+	public final Map<String, Object> scriptingScalarState() {
+		return scriptingScalarState(ProjectionMode.KEY);
+	}
+
+	@Override
+	public Map<String, Object> scriptingScalarState(ProjectionMode mode) {
 		Set<String> presentation = scriptingPresentationKeys();
 		Map<String, Object> result = new LinkedHashMap<>();
 		_reactState.entrySet().stream()
@@ -507,11 +601,13 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 					// Rendering-only (e.g. padding, variant, css class).
 					return;
 				}
-				if (containsControl(value)) {
-					// Child controls are projected as separate addressable nodes.
+				// Child controls are projected as separate addressable nodes; the rest of the
+				// value stays.
+				Object scalar = withoutControls(value);
+				if (scalar == NO_VALUE) {
 					return;
 				}
-				result.put(entry.getKey(), value);
+				result.put(entry.getKey(), scalar);
 			});
 		if (_diagnostics != null && !_diagnostics.isEmpty()) {
 			result.put(DIAGNOSTICS, diagnostics());
@@ -573,11 +669,11 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * are dropped automatically and need not be listed.
 	 * </p>
 	 *
-	 * @return The rendering-only state keys; the {@link #setCssClass(String) CSS class} every
-	 *         control carries.
+	 * @return The rendering-only state keys; the {@link #setCssClass(String) CSS class} and the
+	 *         {@link #requestFocus() focus request} every control carries.
 	 */
 	protected Set<String> scriptingPresentationKeys() {
-		return Set.of(ControlState.CSS_CLASS__PROP);
+		return Set.of(ControlState.CSS_CLASS__PROP, ControlState.FOCUS__PROP);
 	}
 
 	/**
@@ -701,6 +797,19 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	}
 
 	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The default offers none, so the arguments of the commands are recorded as they are dispatched
+	 * and the projection identifies the displayed objects by their keys.
+	 * </p>
+	 */
+	@Override
+	public ObjectIdentities objectIdentities() {
+		return null;
+	}
+
+	/**
 	 * Translates a just-dispatched command into the form the script recorder should capture.
 	 *
 	 * <p>
@@ -709,6 +818,13 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * allocated option ids — overrides this to emit a replay-stable form (business keys instead of
 	 * ids, possibly a different command), so a recorded step resolves in a later session. Called
 	 * before the command runs, with the same arguments.
+	 * </p>
+	 *
+	 * <p>
+	 * Object ids in properties marked
+	 * {@link com.top_logic.layout.react.control.identity.DisplayedObjectId} need no override: the
+	 * recorder replaces them by keys through the {@link #objectIdentities() object identities} of
+	 * the control, in whatever command this method returns.
 	 * </p>
 	 *
 	 * @param command
@@ -750,6 +866,52 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		}
 		item.setName(command);
 		return item;
+	}
+
+	/**
+	 * The given state value without the child controls it holds, for the
+	 * {@link #scriptingScalarState() headless projection}.
+	 *
+	 * <p>
+	 * A control is left out of the map or list holding it, at any depth, and the rest of that map or
+	 * list stays. A map or list that held only controls is left out as a whole, as is a control
+	 * itself.
+	 * </p>
+	 *
+	 * @return The value itself where it holds no control, a copy without the controls otherwise;
+	 *         {@link #NO_VALUE} for a value with nothing left.
+	 */
+	private static Object withoutControls(Object value) {
+		if (value instanceof ReactControl) {
+			return NO_VALUE;
+		}
+		if (value instanceof Map<?, ?> map) {
+			if (!containsControl(map)) {
+				return map;
+			}
+			Map<Object, Object> result = new LinkedHashMap<>();
+			for (Map.Entry<?, ?> entry : map.entrySet()) {
+				Object element = withoutControls(entry.getValue());
+				if (element != NO_VALUE) {
+					result.put(entry.getKey(), element);
+				}
+			}
+			return result.isEmpty() ? NO_VALUE : result;
+		}
+		if (value instanceof Iterable<?> elements) {
+			if (!containsControl(elements)) {
+				return elements;
+			}
+			List<Object> result = new ArrayList<>();
+			for (Object element : elements) {
+				Object scalar = withoutControls(element);
+				if (scalar != NO_VALUE) {
+					result.add(scalar);
+				}
+			}
+			return result.isEmpty() ? NO_VALUE : result;
+		}
+		return value;
 	}
 
 	private static boolean containsControl(Object value) {
@@ -795,7 +957,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			String stateJson = toJsonString(_reactContext, _reactState);
 
 			out.beginBeginTag(HTMLConstants.DIV);
-			writeIdAttribute(out);
+			writeMountAttribute(out);
 			writeControlClasses(out);
 			out.writeAttribute("data-react-module", _reactModule);
 			out.writeAttribute("data-react-state", stateJson);
@@ -877,10 +1039,10 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	}
 
 	/**
-	 * Writes the control ID as an HTML attribute.
+	 * Writes the control ID as {@link #MOUNT_ATTRIBUTE} of the mount point.
 	 */
-	protected void writeIdAttribute(TagWriter out) throws IOException {
-		out.writeAttribute("id", _id);
+	protected void writeMountAttribute(TagWriter out) throws IOException {
+		out.writeAttribute(MOUNT_ATTRIBUTE, _id);
 	}
 
 	/**
@@ -946,6 +1108,22 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	}
 
 	/**
+	 * Asks the client to move the keyboard focus into this control.
+	 *
+	 * <p>
+	 * The client focuses the element the component marks as its focus target, otherwise the first
+	 * form field of the control, otherwise its first focusable element. Every call is a request of
+	 * its own: a second call focuses the control again, even if nothing changed in between. A
+	 * control that is not displayed yet takes the focus as soon as the client shows it.
+	 * </p>
+	 *
+	 * @see ControlState#getFocus()
+	 */
+	public void requestFocus() {
+		putState(ControlState.FOCUS__PROP, Integer.valueOf(++_focusRequests));
+	}
+
+	/**
 	 * Sets a single value in the React state.
 	 *
 	 * <p>
@@ -963,6 +1141,13 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * {@link #receivesUpdates()}.
 	 * </p>
 	 *
+	 * <p>
+	 * A value is a JSON value: <code>null</code>, a {@link String}, a {@link Number}, a
+	 * {@link Boolean}, a {@link Map} with string keys or an {@link Iterable} of such values, a
+	 * {@link ReactControl} (sent as a child control), or a msgbuf {@link DataObject}, which is sent
+	 * as its own JSON serialization.
+	 * </p>
+	 *
 	 * @param key
 	 *        The state key.
 	 * @param value
@@ -978,8 +1163,50 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			if (_pendingPatch != null) {
 				_pendingPatch.put(key, value);
 			} else {
-				sendPatch(java.util.Collections.singletonMap(key, value));
+				sendPatch(Collections.singletonMap(key, value));
 			}
+		}
+	}
+
+	/**
+	 * Sends a value to the client in a state update, without making it part of the state.
+	 *
+	 * <p>
+	 * For a value that describes a change rather than a state - an incremental patch of something
+	 * the state holds as a whole: it is meaningful only to the client that holds what it changes,
+	 * at the moment it receives it. Recorded in the state, every full state of the control sent
+	 * later (the rendered output, the state sent when the client connects again) would carry the
+	 * change once more, and the client would apply it to what already contains it.
+	 * </p>
+	 *
+	 * <p>
+	 * Like {@link #putState(String, Object)}, the value is sent as a {@link PatchEvent}, as part of a
+	 * batch between {@link #beginUpdate()} and {@link #commitUpdate(Object)}. Nothing is sent
+	 * where {@link #putState(String, Object)} sends no event: before the control is rendered, while
+	 * it is not displayed, and while its state is written silently.
+	 * </p>
+	 *
+	 * <p>
+	 * The control keeps the changed whole in its state: a full state is sent whenever the client
+	 * needs one - when the control is rendered, when the client connects again, when it polls after
+	 * missing events - and the client replaces what it holds by it. A full state requested by the
+	 * client is read outside of the control's own processing, so the control records the changed
+	 * whole together with sending the change, e.g. with {@link #updateStateSilently(Runnable)}.
+	 * </p>
+	 *
+	 * @param key
+	 *        The state key the client reads the value from.
+	 * @param value
+	 *        The value to send.
+	 */
+	protected void sendTransientState(String key, Object value) {
+		if (_silentUpdates || !_rendered) {
+			return;
+		}
+		if (_pendingPatch != null) {
+			_pendingPatch.put(key, value);
+		} else {
+			sendPatch(Collections.singletonMap(key, value));
 		}
 	}
 
@@ -1333,6 +1560,47 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	}
 
 	/**
+	 * Anchors a value at this control, so that it describes what the user sees wherever this
+	 * control is displayed.
+	 *
+	 * <p>
+	 * A value anchored under a key is a property of the part of the display this control stands
+	 * for - e.g. the help page describing a view, anchored at the control of the view. While the
+	 * control is displayed, the value is found by a lookup over the visible display, see
+	 * {@link VisibleTree#lookup(ReactControl, String)}: a value anchored at a control inside
+	 * another one describes the more specific part of the display.
+	 * </p>
+	 *
+	 * @param key
+	 *        The key the value is looked up by.
+	 * @param value
+	 *        The value to anchor, {@code null} to remove the value anchored under the key.
+	 */
+	public final void anchorValue(String key, Object value) {
+		if (value == null) {
+			if (_anchoredValues != null) {
+				_anchoredValues.remove(key);
+			}
+			return;
+		}
+		if (_anchoredValues == null) {
+			_anchoredValues = new HashMap<>();
+		}
+		_anchoredValues.put(key, value);
+	}
+
+	/**
+	 * The value {@link #anchorValue(String, Object) anchored} at this control under the given key.
+	 *
+	 * @param key
+	 *        The key the value was anchored under.
+	 * @return The value, {@code null} if none is anchored under the key.
+	 */
+	public final Object anchoredValue(String key) {
+		return _anchoredValues == null ? null : _anchoredValues.get(key);
+	}
+
+	/**
 	 * Hook for subclasses to react to this control becoming attached (displayed).
 	 *
 	 * <p>
@@ -1466,15 +1734,14 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * state resends become no-ops instead of failing. This is required because stale references can
 	 * legitimately reach the control within the running interaction — the very handler that
 	 * triggered the disposal may continue on its own control (e.g. a selection handler whose
-	 * channel write replaced the presentation containing it), and observer notifications iterating
-	 * a listener snapshot may still deliver one event after the disposal.
+	 * channel write replaced the presentation containing it).
 	 * </p>
 	 *
 	 * <p>
-	 * Callers replacing a child subtree from <em>inside</em> an observer notification must not call
-	 * this method synchronously if the old subtree observes the same source; they defer the call
-	 * until the notification has unwound (view channels provide
-	 * {@code ChannelNotificationScope.current().afterNotification(old::cleanupTree)} for this).
+	 * A child subtree replaced from <em>inside</em> an observer notification is disposed right away,
+	 * even if it observes the same source: disposal ends the subtree's registrations, and a
+	 * notification that skips a registration disposed before it is reached (as view channels do)
+	 * does not deliver the event to the subtree anymore.
 	 * </p>
 	 *
 	 * <p>
@@ -1553,6 +1820,8 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			writeJsonMap(context, writer, (Map<String, Object>) value);
 		} else if (value instanceof ReactControl) {
 			((ReactControl) value).writeAsChild(writer);
+		} else if (value instanceof DataObject data) {
+			data.writeTo(writer);
 		} else if (value instanceof Iterable<?> elements) {
 			writer.beginArray();
 			for (Object element : elements) {

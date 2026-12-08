@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
+import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationListener;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -18,25 +19,29 @@ import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.copy.ConfigCopier;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.configedit.ConfigPendingEntries.PendingEntry;
+import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
-import com.top_logic.layout.form.model.SimpleSelectFieldModel;
 import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.annotation.TitleProperty;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
+import com.top_logic.layout.react.control.button.ButtonSize;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
-import com.top_logic.layout.react.control.form.ReactSelectFormFieldControl;
+import com.top_logic.layout.react.control.common.TextTone;
 import com.top_logic.layout.react.control.layout.LabelPosition;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl.GroupBorder;
 import com.top_logic.layout.react.control.layout.ReactFormLayoutControl;
-import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
+import com.top_logic.layout.react.field.FixedOptionsFieldModel;
 import com.top_logic.util.Resources;
 
 /**
@@ -61,8 +66,6 @@ import com.top_logic.util.Resources;
  * </p>
  */
 public class ConfigListEditorControl extends ReactFormLayoutControl {
-
-	private static final String PLACEHOLDER_CSS = "tlText--placeholder";
 
 	private record Label(String text, boolean placeholder) {
 	}
@@ -104,6 +107,12 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 * </p>
 	 */
 	private final boolean _editable;
+
+	/**
+	 * The button adding an entry, once it is offered in the header of the group around this editor
+	 * instead of below the entries - see {@link #headerAddButton()}; {@code null} before.
+	 */
+	private ReactButtonControl _headerAddButton;
 
 	private final List<ListenerRegistration> _listeners = new ArrayList<>();
 
@@ -265,7 +274,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 * the committed entries and before the add button, always expanded, with its key field
 	 * editable. Every rebuild recreates all of them afresh (see
 	 * {@link #createPendingElementGroup(PendingEntry)}), which is also why that method
-	 * re-registers each entry's {@link PendingEntry#setKeyFieldModel(ConfigFieldModel)} and key-change listener every
+	 * re-registers each entry's {@link PendingEntry#setKeyFieldModel(AbstractFieldModel)} and key-change listener every
 	 * time, rather than relying on a registration made once when the entry was created: a rebuild
 	 * triggered by something unrelated (moving a different entry, say) discards and recreates
 	 * every pending group exactly like every other child.
@@ -302,18 +311,76 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 			// after confirming one of two entries that were being given the same key.
 			_pending.checkKeys();
 
-			// Add button at the bottom. Not rendered at all while !_editable - the requirement is
-			// that no collection action is offered in view mode, not merely a disabled one.
-			ReactButtonControl addButton =
-				new ReactButtonControl(_context, "+ " + _value.label(),
-					ctx -> {
-						addElement();
-						return HandlerResult.DEFAULT_RESULT;
-					});
-			addChild(addButton);
+			// Add button at the bottom, unless the header of the surrounding group carries it. Not
+			// rendered at all while !_editable - the requirement is that no collection action is
+			// offered in view mode, not merely a disabled one - nor while the collection cannot take
+			// another element.
+			if (_headerAddButton != null) {
+				_headerAddButton.setDisabled(_value.isFull());
+			} else if (!_value.isFull()) {
+				if (_value instanceof ConfigItemValue) {
+					// An item that is not set is shown as the header its entry would have, with the
+					// button creating it - the same as a collection carries its button in its header.
+					addChild(new ReactFormGroupControl(_context, _value.label(), false, false,
+						GroupBorder.SUBTLE, true, List.of(createHeaderAddButton()), List.of()));
+				} else {
+					ReactButtonControl addButton =
+						new ReactButtonControl(_context, "+ " + _value.label(),
+							ctx -> {
+								addElement();
+							});
+					addChild(addButton);
+				}
+			}
 		}
 
 		putState("children", getChildren());
+	}
+
+	/**
+	 * Moves the button adding an entry from below the entries into the header of the group around
+	 * this editor.
+	 *
+	 * <p>
+	 * Below the entries, the buttons of nested collections stand one under the other at the end of
+	 * their entries, and none of them shows which collection it adds to. In the header it stands next
+	 * to the name of its collection. The caller puts the button among the header actions of the
+	 * group around this editor; this editor stops rendering it below the entries, and disables it
+	 * while the collection cannot take another entry.
+	 * </p>
+	 *
+	 * @return The button for the header, or {@code null} if this editor offers no entry to add,
+	 *         since it is not {@link #_editable editable}.
+	 */
+	public ReactButtonControl headerAddButton() {
+		if (!_editable) {
+			return null;
+		}
+		if (_headerAddButton == null) {
+			_headerAddButton = createHeaderAddButton();
+			rebuild(null);
+		}
+		return _headerAddButton;
+	}
+
+	/**
+	 * A button for the header of a group that adds an entry to the edited collection.
+	 *
+	 * <p>
+	 * It shows an icon only. Its label names what it does, which the user reads as its tooltip and
+	 * a screen reader announces as its name.
+	 * </p>
+	 */
+	private ReactButtonControl createHeaderAddButton() {
+		ReactButtonControl result = new ReactButtonControl(_context,
+			Resources.getInstance().getString(I18NConstants.ADD_ENTRY__COLLECTION.fill(_value.label())),
+			ctx -> {
+				addElement();
+			});
+		result.setImage(Icons.CONFIG_LIST_ADD);
+		result.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
+		result.setSize(ButtonSize.SMALL);
+		return result;
 	}
 
 	/**
@@ -330,39 +397,44 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		List<ReactControl> headerActions = new ArrayList<>();
 		if (_editable) {
 			if (_value.isReorderable()) {
-				ReactButtonControl moveUpButton = new ReactButtonControl(_context, "\u25B2", ctx -> {
+				ReactButtonControl moveUpButton = new ReactButtonControl(_context, Resources.getInstance().getString(I18NConstants.MOVE_ENTRY_UP), ctx -> {
 					moveUp(_value.indexOf(item));
-					return HandlerResult.DEFAULT_RESULT;
 				});
+				moveUpButton.setImage(Icons.CONFIG_LIST_MOVE_UP);
 				moveUpButton.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
 				moveUpButton.setDisabled(index == 0);
 				headerActions.add(moveUpButton);
 
-				ReactButtonControl moveDownButton = new ReactButtonControl(_context, "\u25BC", ctx -> {
+				ReactButtonControl moveDownButton = new ReactButtonControl(_context, Resources.getInstance().getString(I18NConstants.MOVE_ENTRY_DOWN), ctx -> {
 					moveDown(_value.indexOf(item));
-					return HandlerResult.DEFAULT_RESULT;
 				});
+				moveDownButton.setImage(Icons.CONFIG_LIST_MOVE_DOWN);
 				moveDownButton.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
 				moveDownButton.setDisabled(index == listSize - 1);
 				headerActions.add(moveDownButton);
 			}
 
-			ReactButtonControl removeButton = new ReactButtonControl(_context, "\u2715", ctx -> {
-				int currentIndex = _value.indexOf(item);
-				if (currentIndex >= 0) {
-					removeElement(currentIndex);
-				}
-				return HandlerResult.DEFAULT_RESULT;
-			});
-			removeButton.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
-			headerActions.add(removeButton);
+			if (_value.isRemovable()) {
+				ReactButtonControl removeButton = new ReactButtonControl(_context, Resources.getInstance().getString(I18NConstants.REMOVE_ENTRY), ctx -> {
+					int currentIndex = _value.indexOf(item);
+					if (currentIndex >= 0) {
+						removeElement(currentIndex);
+					}
+				});
+				removeButton.setImage(Icons.CONFIG_LIST_REMOVE);
+				removeButton.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
+				headerActions.add(removeButton);
+			}
 		}
 
 		PropertyDescriptor keyProperty = _value.keyProperty(item);
 		List<ReactControl> bodyChildren = createBodyChildren(item, keyProperty, null);
 
+		// Framed, so that the fields of an entry - and the collections nested in it - read as
+		// belonging to the entry, and its frame inside the frame of the entry around it shows the
+		// level it is on.
 		ReactFormGroupControl group = new ReactFormGroupControl(
-			_context, null, true, !expanded, GroupBorder.SUBTLE, true,
+			_context, null, true, !expanded, GroupBorder.OUTLINED, true,
 			headerActions, bodyChildren);
 		ReactControl header = createEntryHeader(item, keyProperty, null, label);
 		group.setHeader(header);
@@ -390,7 +462,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 *
 	 * <p>
 	 * Always rendered expanded, and refreshes {@code pending}'s
-	 * {@link PendingEntry#setKeyFieldModel(ConfigFieldModel)} every time it runs - see
+	 * {@link PendingEntry#setKeyFieldModel(AbstractFieldModel)} every time it runs - see
 	 * {@link #rebuild(ConfigurationItem)}.
 	 * </p>
 	 */
@@ -398,24 +470,22 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		ConfigurationItem entry = pending.entry();
 		Label label = resolveElementLabel(entry);
 
-		ReactButtonControl confirmButton = new ReactButtonControl(_context, "\u2713", ctx -> {
+		ReactButtonControl confirmButton = new ReactButtonControl(_context, Resources.getInstance().getString(I18NConstants.CONFIRM_ENTRY), ctx -> {
 			ResKey refusal = _pending.confirm(pending);
-			if (refusal == null) {
-				return HandlerResult.DEFAULT_RESULT;
+			if (refusal != null) {
+				// Said out loud, not only at the key field: a type-keyed collection has no such
+				// field, and the button would otherwise appear to do nothing.
+				throw CommandErrors.error(refusal, List.of());
 			}
-			// Said out loud, not only at the key field: a type-keyed collection has no such field,
-			// and the button would otherwise appear to do nothing.
-			HandlerResult result = new HandlerResult();
-			result.setErrorTitle(refusal);
-			result.addErrorMessage(refusal);
-			return result;
+			reportChange();
 		});
+		confirmButton.setImage(Icons.CONFIG_LIST_CONFIRM);
 		confirmButton.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
 
-		ReactButtonControl removeButton = new ReactButtonControl(_context, "\u2715", ctx -> {
+		ReactButtonControl removeButton = new ReactButtonControl(_context, Resources.getInstance().getString(I18NConstants.REMOVE_ENTRY), ctx -> {
 			_pending.discard(pending);
-			return HandlerResult.DEFAULT_RESULT;
 		});
+		removeButton.setImage(Icons.CONFIG_LIST_REMOVE);
 		removeButton.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
 
 		List<ReactControl> headerActions = List.of(confirmButton, removeButton);
@@ -433,8 +503,9 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 			_listeners.add(new ListenerRegistration(entry, keyProperty, keyListener));
 		}
 
+		// Framed like a committed entry, see createElementGroup(ConfigurationItem, int, int, boolean).
 		ReactFormGroupControl group = new ReactFormGroupControl(
-			_context, null, true, false, GroupBorder.SUBTLE, true,
+			_context, null, true, false, GroupBorder.OUTLINED, true,
 			headerActions, bodyChildren);
 		ReactControl header = createEntryHeader(entry, keyProperty, pending, label);
 		group.setHeader(header);
@@ -455,7 +526,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	/**
 	 * The body children shared by {@link #createElementGroup(ConfigurationItem, int, int, boolean)}
 	 * and {@link #createPendingElementGroup(PendingEntry)}: the type selector (for a polymorphic
-	 * collection with more than one choice), the key field (for a keyed collection), and the
+	 * collection with more than one choice, unless it is in the header), the key field (for a keyed collection), and the
 	 * nested {@link ConfigEditorControl} over the entry's own properties (with the key property
 	 * hidden from it, since this class already renders it). {@code pending} is passed straight
 	 * through to {@link #createKeyField(ConfigurationItem, PropertyDescriptor, PendingEntry)} -
@@ -466,15 +537,22 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 			PendingEntry pending) {
 		List<ReactControl> bodyChildren = new ArrayList<>();
 		boolean polymorphic = _choices.hasOptions();
-		// Only where the type is not the key. Where it is, it is the entry's key control and
-		// belongs in the header with every other key - see #createEntryHeader.
-		if (polymorphic && _choices.options().size() > 1 && !isTypeKeyed(item)) {
-			bodyChildren.add(createTypeSelector(item, pending, false));
-		}
+		// Only where the type neither is the key nor heads the entry. Where it does, it is in the
+		// header - see #createEntryHeader. Otherwise it is the first field of the entry, laid out
+		// with the others.
+		ReactControl typeSelector = offersType(item) && !isTypeKeyed(item) && !typeHeadsEntry(item)
+			? createTypeSelector(item, pending, false, false)
+			: null;
 		if (!polymorphic || isTypeSelected(item)) {
-			bodyChildren.add(new ConfigEditorControl(_context, item,
+			ConfigEditorControl editor = new ConfigEditorControl(_context, item,
 				keyProperty == null ? Collections.emptySet() : Collections.singleton(keyProperty), false, _index,
-				_editable, formModelOr(item)));
+				_editable, formModelOr(item));
+			if (typeSelector != null) {
+				editor.addLeadingField(typeSelector);
+			}
+			bodyChildren.add(editor);
+		} else if (typeSelector != null) {
+			bodyChildren.add(typeSelector);
 		}
 		return bodyChildren;
 	}
@@ -524,7 +602,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 *        The {@link PendingEntry} {@code entry} is one of, or {@code null} if it is already
 	 *        committed. The key may still be changed only while pending - once the entry is in
 	 *        the collection, changing it would re-index the collection under a new key. When
-	 *        non-{@code null}, the built model is also kept as {@link PendingEntry#setKeyFieldModel(ConfigFieldModel)}.
+	 *        non-{@code null}, the built model is also kept as {@link PendingEntry#setKeyFieldModel(AbstractFieldModel)}.
 	 */
 	private ReactControl createKeyField(ConfigurationItem entry, PropertyDescriptor keyProperty,
 			PendingEntry pending) {
@@ -602,27 +680,36 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 				// A key that is the entry's type is picked, not typed: offering it as text would
 				// invite writing a class name by hand.
 				if (_choices.hasOptions() && _choices.options().size() > 1) {
-					return createTypeSelector(item, pending, true);
+					return createTypeSelector(item, pending, true, true);
 				}
-			} else {
+			} else if (pending != null || !ConfigUtil.isAnonymousKey(item.value(keyProperty))) {
 				return createKeyField(item, keyProperty, pending);
 			}
+			// A committed anonymous entry has no key to show: it is headed by its title.
+		}
+		if (typeHeadsEntry(item)) {
+			// The header would show the name of the type: show it where it is chosen.
+			return createTypeSelector(item, pending, false, true);
 		}
 		return createHeaderControl(label);
 	}
 
 	private ReactTextControl createHeaderControl(Label label) {
-		return new ReactTextControl(_context, label.text(), label.placeholder() ? PLACEHOLDER_CSS : null);
+		ReactTextControl header = new ReactTextControl(_context, label.text(), null);
+		if (label.placeholder()) {
+			header.setTone(TextTone.PLACEHOLDER);
+		}
+		return header;
 	}
 
 	/**
-	 * The entry's own type selector - a {@link SimpleSelectFieldModel}, disabled via
-	 * {@link SimpleSelectFieldModel#setEditable(boolean)} rather than left out while {@link #_editable}
+	 * The entry's own type selector - a {@link ReactDropdownSelectControl}, disabled via
+	 * {@link AbstractFieldModel#setEditable(boolean)} rather than left out while {@link #_editable}
 	 * is {@code false}, the same way {@link PolymorphicItemControl}'s top-level counterpart is: the
 	 * currently chosen type must stay legible to the reader even where it may not be changed.
 	 */
 	private ReactFormFieldChromeControl createTypeSelector(ConfigurationItem item, PendingEntry pending,
-			boolean inHeader) {
+			boolean key, boolean inHeader) {
 		List<Object> options = _choices.options();
 		List<String> keys = new ArrayList<>(options.size());
 		for (Object option : options) {
@@ -630,18 +717,23 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		}
 		// Answers even for a type the options do not offer - an annotation not marked for in-app
 		// use, say - because a key is the type's name rather than a position among them. The field
-		// then carries a value none of its options names, and ReactSelectFormFieldControl adds it,
-		// the same way it does for every other select.
+		// then carries a value none of its options names, and ReactDropdownSelectControl displays
+		// it all the same, the way it does for every other select.
 		String currentKey = PolymorphicOptions.keyForItem(options, _choices.mapping(), item);
-		SimpleSelectFieldModel typeModel = new SimpleSelectFieldModel(currentKey, keys, false);
+		AbstractFieldModel typeModel = new AbstractFieldModel(currentKey);
 		typeModel.setMandatory(true);
 		typeModel.setNullable(false);
-		// In the header the type is the entry's key, so it follows the key's rule: settled before
-		// the entry joins the collection, fixed afterwards. Elsewhere it is an ordinary property of
-		// the entry and may be changed for as long as the form is editable.
-		typeModel.setEditable(inHeader ? _editable && pending != null : _editable);
+		// Where the type is the entry's key, it follows the key's rule: settled before the entry
+		// joins the collection, fixed afterwards. Otherwise it is an ordinary property of the entry
+		// and may be changed for as long as the form is editable.
+		typeModel.setEditable(key ? _editable && pending != null : _editable);
+		if (key && pending != null) {
+			// The type is the key: a refused confirmation reports at the selector, as it would at a
+			// typed key.
+			pending.setKeyFieldModel(typeModel);
+		}
 
-		LabelProvider labelProvider = PolymorphicOptions.keyLabelProvider(options);
+		LabelProvider labelProvider = PolymorphicOptions.keyLabelProvider(options, _choices.mapping());
 
 		typeModel.addListener(new FieldModelListener() {
 			@Override
@@ -660,10 +752,14 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 			}
 		});
 
-		ReactSelectFormFieldControl typeSelect =
-			new ReactSelectFormFieldControl(_context, typeModel, labelProvider);
-		return new ReactFormFieldChromeControl(_context, "Type", false, false, null, null,
+		ReactDropdownSelectControl typeSelect = new ReactDropdownSelectControl(_context,
+			new FixedOptionsFieldModel(typeModel, keys), labelProvider,
+			LabelComparator.newCachingInstance(labelProvider), false);
+		ReactFormFieldChromeControl result = new ReactFormFieldChromeControl(_context,
+			Resources.getInstance().getString(I18NConstants.TYPE_SELECTOR), false, false, null, null,
 			inHeader ? LabelPosition.HIDDEN : null, false, true, typeSelect);
+		result.setAgentName(PolymorphicItemControl.TYPE_SELECTOR_NAME);
+		return result;
 	}
 
 	/**
@@ -696,6 +792,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		}
 		_value.replace(index, replacement);
 		rebuild(replacement);
+		reportChange();
 	}
 
 	private boolean isTypeSelected(ConfigurationItem item) {
@@ -713,7 +810,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	// stale or forged client message to reach them through. If a future change ever offers one of
 	// these operations through a control that stays rendered while !_editable (unlike every button
 	// here today), that control needs its own guard - the same lookup for the type selector is
-	// exactly why #createTypeSelector calls SimpleSelectFieldModel#setEditable(boolean) rather than
+	// exactly why #createTypeSelector calls AbstractFieldModel#setEditable(boolean) rather than
 	// omitting itself.
 
 	/**
@@ -740,17 +837,40 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		ConfigurationItem newItem = newEntry();
 		_value.add(newItem);
 		rebuild(newItem);
+		reportChange();
 	}
 
 	/**
-	 * Creates a new element of this property's element type, honouring a polymorphic collection's
-	 * first option just as the pre-pending-entry {@link #addElement()} always did.
+	 * Creates a new element of this property's element type, of a polymorphic collection's
+	 * {@link PolymorphicOptions.Choices#newOption() default option}.
+	 *
+	 * <p>
+	 * In a keyed collection whose key the chosen type determines - a collection keyed by its
+	 * entries' type, say - the default is the first option whose entry would not take a key that
+	 * is already used, see {@link ConfigPendingEntries#isKeyTaken(ConfigurationItem)}: accepting
+	 * the preselected type must not lead into a refusal. Where every option's key is taken, the
+	 * default option stays.
+	 * </p>
 	 */
 	private ConfigurationItem newEntry() {
-		if (_choices.hasOptions()) {
-			return (ConfigurationItem) _choices.mapping().toSelection(_choices.options().get(0));
+		if (!_choices.hasOptions()) {
+			return _value.newElement();
 		}
-		return _value.newElement();
+		Object defaultOption = _choices.newOption();
+		ConfigurationItem result = (ConfigurationItem) _choices.mapping().toSelection(defaultOption);
+		if (!_value.isKeyed() || !_pending.isKeyTaken(result)) {
+			return result;
+		}
+		for (Object option : _choices.options()) {
+			if (option == defaultOption) {
+				continue;
+			}
+			ConfigurationItem candidate = (ConfigurationItem) _choices.mapping().toSelection(option);
+			if (!_pending.isKeyTaken(candidate)) {
+				return candidate;
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -759,6 +879,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	private void removeElement(int index) {
 		_value.remove(index);
 		rebuild(null);
+		reportChange();
 	}
 
 	/**
@@ -767,6 +888,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	private void moveUp(int index) {
 		_value.move(index, -1);
 		rebuild(null);
+		reportChange();
 	}
 
 	/**
@@ -775,6 +897,17 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	private void moveDown(int index) {
 		_value.move(index, 1);
 		rebuild(null);
+		reportChange();
+	}
+
+	/**
+	 * Reports a change of the elements of the collection to the {@link ConfigFieldIndex}, see
+	 * {@link ConfigFieldIndex#reportChange()}.
+	 */
+	private void reportChange() {
+		if (_index != null) {
+			_index.reportChange();
+		}
 	}
 
 	// --- Label resolution ---
@@ -788,6 +921,10 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 * </p>
 	 */
 	private Label resolveElementLabel(ConfigurationItem item) {
+		String fixedTitle = _value.entryTitle(item);
+		if (fixedTitle != null) {
+			return new Label(fixedTitle, false);
+		}
 		String typeName = ConfigTagName.of(item);
 		if (isTypeKeyed(item)) {
 			// The key is the entry's own type, so the type is what it should be called - and by the
@@ -808,6 +945,30 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		String label = Resources.getInstance()
 			.getString(I18NConstants.LIST_ELEMENT_EMPTY_TITLE__TYPE.fill(typeName));
 		return new Label(label, true);
+	}
+
+	/**
+	 * Whether the type of the given entry can be chosen among several.
+	 */
+	private boolean offersType(ConfigurationItem item) {
+		return _choices.hasOptions() && _choices.options().size() > 1;
+	}
+
+	/**
+	 * Whether the type selector of the given entry stands in its header.
+	 *
+	 * <p>
+	 * Where the entry has no title of its own, its header would show the name of its type - see
+	 * {@link #resolveElementLabel(ConfigurationItem)}. The selector shows that name as well and is
+	 * where it is changed, so it takes the place of the title. An entry with a title keeps it, and
+	 * has its type selector as the first of its fields.
+	 * </p>
+	 */
+	private boolean typeHeadsEntry(ConfigurationItem item) {
+		return offersType(item)
+			&& !isTypeKeyed(item)
+			&& _value.entryTitle(item) == null
+			&& resolveTitleProperty(item) == null;
 	}
 
 	/**
@@ -842,7 +1003,8 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		}
 
 		// 2. @TitleProperty on the element type.
-		TitleProperty titleOnType = item.descriptor().getConfigurationInterface().getAnnotation(TitleProperty.class);
+		TitleProperty titleOnType =
+			ConfigPropertyOptions.customizations().getAnnotation(item.descriptor(), TitleProperty.class);
 		if (titleOnType != null && !titleOnType.name().isEmpty()) {
 			PropertyDescriptor prop = item.descriptor().getProperty(titleOnType.name());
 			if (prop != null) {

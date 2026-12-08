@@ -8,8 +8,11 @@ package com.top_logic.knowledge.service.migration;
 import static com.top_logic.knowledge.service.migration.MigrationUtil.*;
 
 import java.io.File;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.XMain;
@@ -18,6 +21,7 @@ import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.tooling.Workspace;
 import com.top_logic.dsa.DataAccessService;
+import com.top_logic.knowledge.service.migration.MigrationConfig.ModuleRef;
 
 /**
  * Main class to create a new file that can be used as template for a migration file.
@@ -100,24 +104,101 @@ public class CreateMigrationScriptTemplate extends XMain {
 
 	private MigrationConfig newMigrationConfig(List<String> migrationModules, File migrationFile) {
 		MigrationConfig migration = TypedConfiguration.newConfigItem(MigrationConfig.class);
+		Version version = getVersion(migrationFile);
+		MigrationConfig predecessor = null;
 		for (String migrationModule : migrationModules) {
-			Version moduleVersion = getLargestVersion(migrationModule);
-			if (moduleVersion != null) {
-				migration.getDependencies().put(moduleVersion.getModule(), moduleVersion);
+			MigrationConfig latest = getLatestMigration(migrationModule);
+			if (latest == null) {
+				continue;
+			}
+			Version moduleVersion = latest.getVersion();
+			migration.getDependencies().put(moduleVersion.getModule(), moduleVersion);
+
+			if (migrationModule.equals(version.getModule())) {
+				predecessor = latest;
 			}
 		}
-		migration.setVersion(getVersion(migrationFile));
+
+		if (predecessor != null) {
+			String module = version.getModule();
+			Set<String> droppedModules = droppedDependencies(predecessor, migrationModules);
+			if (!droppedModules.isEmpty()) {
+				getProtocol().info("Module '" + module + "' no longer depends on " + droppedModules
+					+ ", the new migration lists them as '" + MigrationConfig.DROPPED_DEPENDENCIES_PROPERTY
+					+ "'.");
+				for (String droppedModule : droppedModules) {
+					migration.getDroppedDependencies().put(droppedModule, moduleRef(droppedModule));
+				}
+			}
+
+			Set<String> addedModules = addedDependencies(predecessor, migration.getDependencies().keySet());
+			if (!addedModules.isEmpty()) {
+				getProtocol().info("Module '" + module + "' depends on " + addedModules
+					+ " its latest migration does not depend on, the new migration lists them as '"
+					+ MigrationConfig.ADDED_DEPENDENCIES_PROPERTY + "'.");
+				for (String addedModule : addedModules) {
+					migration.getAddedDependencies().put(addedModule, moduleRef(addedModule));
+				}
+			}
+		}
+		migration.setVersion(version);
 		return migration;
 	}
 
-	private Version getLargestVersion(String migrationModule) {
+	private static ModuleRef moduleRef(String module) {
+		ModuleRef entry = TypedConfiguration.newConfigItem(ModuleRef.class);
+		entry.setName(module);
+		return entry;
+	}
+
+	/**
+	 * The modules the given migration depends on that are no longer among the given migration
+	 * modules.
+	 * 
+	 * @param predecessor
+	 *        The latest existing migration of a module.
+	 * @param migrationModules
+	 *        All migration modules the module currently depends on (including itself).
+	 * @return The names of the modules a follow-up migration of the predecessor must list as
+	 *         {@link MigrationConfig#getDroppedDependencies() dropped dependencies}, in a stable
+	 *         order.
+	 */
+	public static Set<String> droppedDependencies(MigrationConfig predecessor, Collection<String> migrationModules) {
+		Set<String> result = new TreeSet<>(predecessor.getDependencies().keySet());
+		result.removeAll(migrationModules);
+		return result;
+	}
+
+	/**
+	 * The modules a follow-up migration of the given migration depends on, that the given migration
+	 * does not depend on.
+	 * 
+	 * @param predecessor
+	 *        The latest existing migration of a module.
+	 * @param dependencyModules
+	 *        The modules the follow-up migration depends on (including the module itself).
+	 * @return The names of the modules the follow-up migration of the predecessor must list as
+	 *         {@link MigrationConfig#getAddedDependencies() added dependencies}, in a stable order.
+	 */
+	public static Set<String> addedDependencies(MigrationConfig predecessor, Collection<String> dependencyModules) {
+		Set<String> result = new TreeSet<>(dependencyModules);
+		result.removeAll(predecessor.getDependencies().keySet());
+		result.remove(predecessor.getVersion().getModule());
+		return result;
+	}
+
+	private MigrationConfig getLatestMigration(String migrationModule) {
 		List<MigrationConfig> migrations = MigrationUtil.readMigrations(getProtocol(), migrationModule);
 		if (migrations.isEmpty()) {
 			return null;
 		}
 
 		List<Version> allVersions = getAllVersions(getProtocol(), migrations);
-		return allVersions.get(allVersions.size() - 1);
+		Version latestVersion = allVersions.get(allVersions.size() - 1);
+		return migrations.stream()
+			.filter(migration -> latestVersion.equals(migration.getVersion()))
+			.findFirst()
+			.orElseThrow();
 	}
 
 	@Override

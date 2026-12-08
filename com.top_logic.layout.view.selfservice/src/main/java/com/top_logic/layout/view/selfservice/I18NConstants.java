@@ -6,11 +6,11 @@
 package com.top_logic.layout.view.selfservice;
 
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.basic.util.ResKey1;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
- * Internationalization constants for the React view self-service (forgot-password) flow.
+ * Internationalization constants for the React view self-service flows (forgotten password,
+ * acceptance of an invitation, registration).
  */
 public class I18NConstants extends I18NConstantsBase {
 
@@ -31,19 +31,14 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey RESET_MISSING_USERNAME;
 
 	/**
-	 * @en The verification code is not valid or has expired. Please request a new one.
-	 */
-	public static ResKey RESET_CODE_INVALID;
-
-	/**
 	 * @en The entered passwords do not match.
 	 */
 	public static ResKey PASSWORD_MISMATCH;
 
 	/**
-	 * @en Please enter a new password.
+	 * @en Choose a new password for your account.
 	 */
-	public static ResKey PASSWORD_EMPTY;
+	public static ResKey RESET_PASSWORD_REASON;
 
 	/**
 	 * @en Your password has been changed. You can now log in with the new password.
@@ -51,14 +46,35 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey RESET_PASSWORD_SUCCESS;
 
 	/**
-	 * @en The password could not be reset.
+	 * @en A verification code has been sent to the e-mail address of the invitation.
 	 */
-	public static ResKey RESET_PASSWORD_FAILED;
+	public static ResKey INVITATION_CODE_SENT;
 
 	/**
-	 * @en Reset password of "{0}".
+	 * @en Please enter your surname.
 	 */
-	public static ResKey1 RESET_PASSWORD__USER;
+	public static ResKey SURNAME_EMPTY;
+
+	/**
+	 * @en Please enter your e-mail address.
+	 */
+	public static ResKey EMAIL_EMPTY;
+
+	/**
+	 * @en A verification code has been sent to the e-mail address of your account. Entering it
+	 *     removes the authenticator app from your account.
+	 */
+	public static ResKey SECOND_FACTOR_RESET_CODE_SENT;
+
+	/**
+	 * @en Your authenticator app has been removed from your account. Please log in again.
+	 */
+	public static ResKey SECOND_FACTOR_RESET_SUCCESS;
+
+	/**
+	 * @en The authenticator app cannot be reset now. Please log in again.
+	 */
+	public static ResKey SECOND_FACTOR_RESET_NOT_POSSIBLE;
 
 	static {
 		initConstants(I18NConstants.class);

@@ -13,27 +13,38 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.StringServices;
+import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
-import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ToolbarControl;
+import com.top_logic.layout.react.control.AnchoredValueVisibility;
+import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
+import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
 import com.top_logic.layout.react.control.overlay.DialogManager;
-import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.table.ConfigKey;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewBindings;
+import com.top_logic.layout.view.ViewConfig;
+import com.top_logic.layout.view.ViewConfig.DialogTitleView;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.ViewUnitControl;
+import com.top_logic.layout.view.command.DialogScope;
 import com.top_logic.layout.view.command.SuspendedCommands;
 import com.top_logic.util.Resources;
 
@@ -46,7 +57,9 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * The close button (X) in the title bar cancels the dialog via {@link DialogManager}. Footer
+ * The close button (X) in the title bar cancels the dialog via {@link DialogManager}, as do Escape
+ * and - for a dialog closing on a backdrop click - a click on the backdrop. While the dialog holds
+ * unsaved input, the user is asked first whether to save or discard it. Footer
  * actions are declared as child elements inside the {@code <actions>} section. Toolbar commands from
  * child elements (e.g. form edit/save/cancel) are automatically rendered in the title bar.
  * </p>
@@ -75,6 +88,7 @@ public class WindowElement extends CommandScopeElement {
 	 * Configuration for {@link WindowElement}.
 	 */
 	@TagName("window")
+	@TypeIcon("css:bi bi-window-stack")
 	public interface Config extends CommandScopeElement.Config {
 
 		@Override
@@ -86,6 +100,9 @@ public class WindowElement extends CommandScopeElement {
 
 		/** Configuration name for {@link #getWidth()}. */
 		String WIDTH = "width";
+
+		/** Configuration name for {@link #getHeight()}. */
+		String HEIGHT = "height";
 
 		/** Configuration name for {@link #getActions()}. */
 		String ACTIONS = "actions";
@@ -101,15 +118,32 @@ public class WindowElement extends CommandScopeElement {
 		ResKey getTitle();
 
 		/**
-		 * The window width as a CSS pixel value (e.g. "500px").
+		 * The width of the window, in pixels (e.g. "500px") or in percent of the width of the
+		 * browser window (e.g. "80%").
 		 *
 		 * <p>
-		 * Defaults to "500px" if not specified.
+		 * A width the user gives the window by dragging its edges takes precedence. The window
+		 * never grows wider than the browser window.
 		 * </p>
 		 */
 		@Name(WIDTH)
-		@StringDefault("500px")
-		String getWidth();
+		@FormattedDefault("500px")
+		DisplayDimension getWidth();
+
+		/**
+		 * The height of the window, in pixels (e.g. "600px") or in percent of the height of the
+		 * browser window (e.g. "75%").
+		 *
+		 * <p>
+		 * Without a height, the window opens at the height of its content and grows with it, but
+		 * does not shrink while it is open. A height the user gives the window by dragging its
+		 * edges takes precedence. The window never grows higher than the
+		 * browser window.
+		 * </p>
+		 */
+		@Name(HEIGHT)
+		@Nullable
+		DisplayDimension getHeight();
 
 		/**
 		 * Whether the window can be resized by the user.
@@ -128,16 +162,34 @@ public class WindowElement extends CommandScopeElement {
 		 * <p>
 		 * These are rendered in the window's footer bar below the body content.
 		 * </p>
+		 *
+		 * @implNote Keyed by {@link UIElement.Config#ID} so that a same-path overlay can address
+		 *           an element.
 		 */
+		@Key(UIElement.Config.ID)
 		@Name(ACTIONS)
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getActions();
+		List<UIElement.Config> getActions();
 	}
+
+	/**
+	 * Segment appended to the {@link ViewContext#getPersonalizationKey() personalization key} of
+	 * the context to form the key the window size is stored under.
+	 */
+	private static final String PERSONALIZATION_SEGMENT = "window";
+
+	/**
+	 * Clique name of the group of {@link ViewConfig#getDialogTitleViews() dialog title views} in the
+	 * title bar of a dialog.
+	 */
+	private static final String DIALOG_TITLE_CLIQUE = "dialog-title";
 
 	private final ResKey _title;
 
-	private final String _width;
+	private final DisplayDimension _width;
+
+	private final DisplayDimension _height;
 
 	private final boolean _resizable;
 
@@ -151,10 +203,16 @@ public class WindowElement extends CommandScopeElement {
 		super(context, config);
 		_title = config.getTitle();
 		_width = config.getWidth();
+		_height = config.getHeight();
 		_resizable = config.getResizable();
 		_actions = config.getActions().stream()
 			.map(context::getInstance)
 			.collect(Collectors.toList());
+	}
+
+	@Override
+	public ResKey getContentTitle() {
+		return _title;
 	}
 
 	@Override
@@ -167,18 +225,15 @@ public class WindowElement extends CommandScopeElement {
 	@Override
 	protected ToolbarControl createChromeControl(ViewContext context, ReactControl content,
 			ReactToolbarControl toolbar, ReactToolbarControl buttonBar) {
-		DialogManager mgr = context.getDialogManager();
-		Runnable closeHandler = () -> {
-			if (mgr != null) {
-				mgr.closeTopDialog(DialogResult.cancelled());
-			}
-		};
+		Runnable closeHandler = closeHandler(context);
 
-		DisplayDimension width = parseWidth(_width);
 		String title = _title != null ? Resources.getInstance().getString(_title) : "";
 
-		ConfigKey configKey = ConfigKey.named(context.getPersonalizationKey());
-		ReactWindowControl window = new ReactWindowControl(context, title, width, closeHandler, configKey);
+		// Qualified like the keys of the other stateful elements: a dialog's view context is rooted
+		// in a path of its own, so each dialog remembers its own size.
+		ConfigKey configKey = ConfigKey.named(context.getPersonalizationKey() + "." + PERSONALIZATION_SEGMENT);
+		ReactWindowControl window = new ReactWindowControl(context, title, _width, closeHandler, configKey);
+		window.setHeight(_height);
 		window.setResizable(_resizable);
 		window.setChild(content);
 		window.setToolbar(toolbar);
@@ -195,23 +250,67 @@ public class WindowElement extends CommandScopeElement {
 
 		if (!_actions.isEmpty()) {
 			List<ReactControl> actionControls = _actions.stream()
-				.map(a -> (ReactControl) a.createControl(context))
+				.map(a -> (ReactControl) context.createControl(a))
 				.collect(Collectors.toList());
 			window.setActions(actionControls);
+		}
+
+		if (context.getScope(DialogScope.class) != null) {
+			addDialogTitleViews(context, window, toolbar);
 		}
 
 		return window;
 	}
 
-	private DisplayDimension parseWidth(String widthStr) {
-		if (widthStr.endsWith("px")) {
-			try {
-				int value = Integer.parseInt(widthStr.substring(0, widthStr.length() - 2).trim());
-				return DisplayDimension.px(value);
-			} catch (NumberFormatException ex) {
-				// Fall through to default.
+	/**
+	 * The action of the close button of the window: {@link DialogManager#dismissTopDialog()
+	 * dismisses} the dialog it is displayed in, as Escape and a click on the backdrop do, which asks
+	 * the user first while the dialog holds unsaved input.
+	 */
+	private static Runnable closeHandler(ViewContext context) {
+		DialogManager mgr = context.getDialogManager();
+		return () -> {
+			if (mgr != null) {
+				mgr.dismissTopDialog();
+			}
+		};
+	}
+
+	/**
+	 * Shows the {@link ViewConfig#getDialogTitleViews() views every dialog shows} in the title bar
+	 * of a window displayed as a dialog, in front of its commands.
+	 *
+	 * <p>
+	 * A view that {@link DialogTitleView#getRequires() requires} an anchored value is shown while
+	 * the displayed content of the dialog anchors one - the view whose root this window is
+	 * included -, following the display as the user moves through the dialog, see
+	 * {@link AnchoredValueVisibility}.
+	 * </p>
+	 */
+	private static void addDialogTitleViews(ViewContext context, ReactWindowControl window,
+			ReactToolbarControl toolbar) {
+		List<DialogTitleView> titleViews =
+			ApplicationConfig.getInstance().getConfig(ViewConfig.class).getDialogTitleViews();
+		if (titleViews.isEmpty()) {
+			return;
+		}
+		List<ReactControl> controls = new ArrayList<>();
+		for (DialogTitleView titleView : titleViews) {
+			String path = titleView.getView().fullPath();
+			ViewContext titleContext = ViewBindings.embeddedContext(context, List.of());
+			ReactControl control = ViewUnitControl.create(titleContext, path,
+				ctx -> (ReactControl) ctx.createControl(ViewLoader.getOrLoadView(path)));
+			String key = titleView.getRequires();
+			if (StringServices.isEmpty(key)) {
+				controls.add(control);
+			} else {
+				// A wrapper of its own, since the view may hide itself for reasons of its own - a
+				// button whose command is not executable.
+				ReactControl slot = new ReactStackControl(titleContext, List.of(control));
+				AnchoredValueVisibility.bind(slot, key, window);
+				controls.add(slot);
 			}
 		}
-		return DisplayDimension.px(500);
+		toolbar.setPinnedGroup(DIALOG_TITLE_CLIQUE, ToolbarGroupDisplay.INLINE, controls);
 	}
 }

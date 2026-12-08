@@ -6,7 +6,7 @@ package com.top_logic.layout.react.state;
  * The {@link #getValue()} is the number written in the format of the field, a string; the text typed
  * is sent back as it is and parsed by the server.
  */
-public interface NumberInputState extends com.top_logic.layout.react.state.TypingFieldState {
+public interface NumberInputState extends com.top_logic.layout.react.state.ClearableFieldState {
 
 	/**
 	 * The on-screen keyboard a number is typed on.
@@ -81,6 +81,9 @@ public interface NumberInputState extends com.top_logic.layout.react.state.Typin
 	/** @see #getInputMode() */
 	String INPUT_MODE__PROP = "inputMode";
 
+	/** @see #getUnit() */
+	String UNIT__PROP = "unit";
+
 	/**
 	 * The on-screen keyboard the input asks for.
 	 */
@@ -91,6 +94,21 @@ public interface NumberInputState extends com.top_logic.layout.react.state.Typin
 	 */
 	com.top_logic.layout.react.state.NumberInputState setInputMode(com.top_logic.layout.react.state.NumberInputState.InputMode value);
 
+	/**
+	 * The unit the number is measured in, shown after the value (e.g. {@code min} for
+		 * {@code 120 min}): beside the input while it is edited, after the text where it is read only.
+	 * It is display only: not typed, not part of the {@link #getValue()}. Absent: no unit.
+	 */
+	String getUnit();
+
+	/**
+	 * @see #getUnit()
+	 */
+	com.top_logic.layout.react.state.NumberInputState setUnit(String value);
+
+	@Override
+	com.top_logic.layout.react.state.NumberInputState setClearable(boolean value);
+
 	@Override
 	com.top_logic.layout.react.state.NumberInputState setDebounceMs(long value);
 
@@ -98,7 +116,7 @@ public interface NumberInputState extends com.top_logic.layout.react.state.Typin
 	com.top_logic.layout.react.state.NumberInputState setSendValueOnBlur(boolean value);
 
 	@Override
-	com.top_logic.layout.react.state.NumberInputState setCommitOnBlur(boolean value);
+	com.top_logic.layout.react.state.NumberInputState setCommitEdits(boolean value);
 
 	@Override
 	com.top_logic.layout.react.state.NumberInputState setValue(Object value);
@@ -137,10 +155,16 @@ public interface NumberInputState extends com.top_logic.layout.react.state.Typin
 	com.top_logic.layout.react.state.NumberInputState setSubmitOnEnter(boolean value);
 
 	@Override
+	com.top_logic.layout.react.state.NumberInputState setCompact(boolean value);
+
+	@Override
 	com.top_logic.layout.react.state.NumberInputState setHidden(boolean value);
 
 	@Override
 	com.top_logic.layout.react.state.NumberInputState setCssClass(String value);
+
+	@Override
+	com.top_logic.layout.react.state.NumberInputState setFocus(int value);
 
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.NumberInputState readNumberInputState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

@@ -9,10 +9,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.AbstractMap.SimpleImmutableEntry;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.Set;
 
+import com.top_logic.base.context.TLInteractionContext;
 import com.top_logic.basic.ArrayUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.TLID;
@@ -25,6 +27,7 @@ import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.attr.MODefaultProvider;
+import com.top_logic.dob.attr.storage.CachedComputedAttributeStorage;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.meta.IdentifiedObject;
@@ -161,8 +164,15 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 
 	}
 
-	/** Storage object holding global data without local changes. */
-	private Values _values;
+	/**
+	 * Storage object holding global data without local changes.
+	 * 
+	 * <p>
+	 * Read without lock, written only in the synchronized {@link #setValues(Values)}, see
+	 * {@link #getValues()}.
+	 * </p>
+	 */
+	private volatile Values _values;
 
 	/* package protected */DBKnowledgeItem(DBKnowledgeBase kb, MOKnowledgeItem staticType) {
 		super(kb, staticType);
@@ -184,6 +194,33 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 		getLocalValues(context, IN_SESSION_REVISION, true);
 	}
 
+	/**
+	 * Discards the value of the given cache attribute in the current transaction.
+	 * 
+	 * <p>
+	 * The value is computed anew on the next access within the current transaction. Like
+	 * {@link #touch()}, this marks this item for change. Other transactions keep the cache value
+	 * of the committed state. A rollback restores the cache value of the committed state.
+	 * </p>
+	 * 
+	 * @param cacheAttribute
+	 *        The name of the attribute with a {@link CachedComputedAttributeStorage} whose value is
+	 *        discarded.
+	 * 
+	 * @see MetaObjectUtils#isCacheAttribute(MOAttribute)
+	 */
+	public final void discardCacheValue(String cacheAttribute) {
+		MOAttribute attribute = tTable().getAttributeOrNull(cacheAttribute);
+		if (attribute == null || !MetaObjectUtils.isCacheAttribute(attribute)) {
+			throw new IllegalArgumentException(
+				"No cache attribute '" + cacheAttribute + "' in table '" + tTable().getName() + "'.");
+		}
+		DBContext context = createDBContext();
+		checkLocallyModifiable(context);
+		Object[] localValues = getLocalValues(context, IN_SESSION_REVISION, true);
+		((CachedComputedAttributeStorage) attribute.getStorage()).discardCacheValue(attribute, localValues);
+	}
+
 	@Override
 	public State getState() {
 		return isPersistent() ? State.PERSISTENT : State.NEW;
@@ -191,12 +228,15 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 
 	@Override
 	public final Object getValue(MOAttribute attribute, long revision) {
-		return getAttributeValue(getCurrentDBContext(), attribute, revision, this);
+		TLInteractionContext interaction = currentInteraction();
+		return getAttributeValue(lookupDBContext(interaction), attribute, dataRevision(interaction, revision), this);
 	}
 
 	@Override
 	public final Object getAttributeValue(String attributeName, long revision) throws NoSuchAttributeException {
-		return getAttributeValue(getCurrentDBContext(), attributeName, revision, this);
+		TLInteractionContext interaction = currentInteraction();
+		return getAttributeValue(lookupDBContext(interaction), attributeName, dataRevision(interaction, revision),
+			this);
 	}
 
 	@Override
@@ -206,7 +246,9 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 
 	@Override
 	public final ObjectKey getReferencedKey(MOReference reference, long revision) {
-		return lookupKey(reference, getLocalValues(getCurrentDBContext(), revision, false));
+		TLInteractionContext interaction = currentInteraction();
+		return lookupKey(reference,
+			getLocalValues(lookupDBContext(interaction), dataRevision(interaction, revision), false));
 	}
 
 	@Override
@@ -368,7 +410,8 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 
 	@Override
 	protected final Object[] getLocalValues() {
-		return getLocalValues(getCurrentDBContext(), IN_SESSION_REVISION, false);
+		TLInteractionContext interaction = currentInteraction();
+		return getLocalValues(lookupDBContext(interaction), dataRevision(interaction, IN_SESSION_REVISION), false);
 	}
 
 	@Override
@@ -380,7 +423,13 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 	protected final Object[] getGlobalValues(long sessionRevision) {
 		Values currentValues = findValues(getRevision(sessionRevision));
 		if (!currentValues.isAlive()) {
-			throw new DeletedObjectAccess("Requested data of deleted " + this);
+			StringBuilder error = new StringBuilder();
+			error.append("Requested data of deleted object ");
+			appendInvalidToString(error, AliveState.PERSISTENT_OBJECT_DELETED, sessionRevision);
+			error.append(" in revision ");
+			error.append(getRevision(sessionRevision));
+			error.append(".");
+			throw new DeletedObjectAccess(error.toString());
 		}
 		return currentValues.getData();
 	}
@@ -685,6 +734,53 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 	protected final DBContext getCurrentDBContext() {
 		return getKnowledgeBase().getCurrentDBContext();
 	}
+
+	/**
+	 * The {@link TLInteractionContext} of the current thread.
+	 * 
+	 * <p>
+	 * An operation that needs both the {@link DBContext} and the session revision fetches the
+	 * interaction once and derives both from it, see {@link #lookupDBContext(TLInteractionContext)}
+	 * and {@link #dataRevision(TLInteractionContext, long)}.
+	 * </p>
+	 */
+	private TLInteractionContext currentInteraction() {
+		return getKnowledgeBase().currentInteraction();
+	}
+
+	/**
+	 * The {@link DBContext} of the given interaction.
+	 * 
+	 * @see #getCurrentDBContext()
+	 */
+	private DBContext lookupDBContext(TLInteractionContext interaction) {
+		return getKnowledgeBase().lookupDBContext(interaction);
+	}
+
+	/**
+	 * Resolves {@link #IN_SESSION_REVISION} to the session revision of the given interaction.
+	 * 
+	 * <p>
+	 * The result is passed down to {@link #checkAlive(DBContext, long)},
+	 * {@link #getLocalValues(DBContext, long, boolean)} and {@link #getGlobalValues(long)}, so that
+	 * these do not look up the session revision once more.
+	 * </p>
+	 * 
+	 * @param interaction
+	 *        The interaction of the current thread.
+	 * @param revision
+	 *        The requested revision, or {@link #IN_SESSION_REVISION}.
+	 * @return The revision to read the data of this item in. For a persistent item, the result is
+	 *         never {@link #IN_SESSION_REVISION}. A new item has no data in any revision; for such an
+	 *         item, {@link #IN_SESSION_REVISION} is returned unchanged, so that accessing it does not
+	 *         fix the session revision of the interaction.
+	 */
+	private long dataRevision(TLInteractionContext interaction, long revision) {
+		if (revision == IN_SESSION_REVISION && isPersistent()) {
+			return getKnowledgeBase().getSessionRevision(interaction);
+		}
+		return revision;
+	}
 	
 	private void checkInitialValueNotSet(MOAttribute attribute, Object value) throws DataObjectException {
 		if (isPersistent()) {
@@ -762,6 +858,35 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 		if (valuesToUse == newValues) {
 			loadAttributeValues(resultSet, dbOffset, refetchedValues);
 		}
+	}
+
+	/**
+	 * Lets the current state of this item start at the given revision, if it starts earlier.
+	 *
+	 * <p>
+	 * For a history that was compacted into the given revision, which rewrote the start and the
+	 * create revision of the current row of this item in the database.
+	 * </p>
+	 *
+	 * @see DBKnowledgeBase#historyCompacted(long)
+	 */
+	final void moveCurrentStart(long revision) {
+		Values current = getValues();
+		if (current == null || !current.isAlive() || current.maxValidity() != Revision.CURRENT_REV
+			|| current.minValidity() >= revision) {
+			return;
+		}
+		Object[] data = current.getData().clone();
+		MOAttribute revMin = revMinAttribute();
+		revMin.getStorage().initApplicationValue(revMin, this, this, data, Long.valueOf(revision));
+		MOAttribute revCreate = tTable().getAttributeOrNull(BasicTypes.REV_CREATE_ATTRIBUTE_NAME);
+		if (revCreate != null) {
+			Object created = revCreate.getStorage().getApplicationValue(revCreate, this, this, data);
+			if (created instanceof Long createRevision && createRevision.longValue() < revision) {
+				revCreate.getStorage().initApplicationValue(revCreate, this, this, data, Long.valueOf(revision));
+			}
+		}
+		updateValues(newValues(revision, Revision.CURRENT_REV, data));
 	}
 
 	private Values createValues(Object[] data) {
@@ -865,7 +990,8 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 
 	@Override
 	public final boolean isAlive() {
-		return this.isAlive(getCurrentDBContext());
+		TLInteractionContext interaction = currentInteraction();
+		return aliveState(lookupDBContext(interaction), dataRevision(interaction, IN_SESSION_REVISION)).isAlive();
 	}
 
 	final boolean isAlive(DBContext context) {
@@ -1098,13 +1224,12 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 		DBKnowledgeBase kb = getKnowledgeBase();
 		Set<String> keyAttributes = kb.getKeyAttributes(tTable());
 		for (MOAttribute attribute : tTable().getAttributes()) {
-			if (attribute.isSystem()) {
+			if (!contributesToChange(attribute, keyAttributes, event instanceof ItemDeletion)) {
 				continue;
 			}
 
 			Object oldValue = oldValues == null ? null : getOldValue(kb, attribute, oldValues);
-			Object newValue =
-				newValues == null ? null : attribute.getStorage().getCacheValue(attribute, this, newValues);
+			Object newValue = newValues == null ? null : getNewValue(attribute, newValues);
 			String attributeName = attribute.getName();
 			if (keyAttributes.contains(attributeName) || !Utils.equals(oldValue, newValue)) {
 				event.setValue(attributeName, getEventValue(oldValue), getEventValue(newValue), false);
@@ -1120,16 +1245,158 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 		return event;
 	}
 
+	/**
+	 * The names of the attributes whose value in the current transaction differs from the committed
+	 * value.
+	 * 
+	 * <p>
+	 * The attributes considered are those reported in the {@link #getChange() change} of an
+	 * update, with the difference that a key attribute is only reported if its value changed.
+	 * </p>
+	 * 
+	 * <p>
+	 * Must only be called for an item that is persistent and modified but not deleted in the
+	 * transaction of the current thread.
+	 * </p>
+	 * 
+	 * @return A modifiable set of attribute names.
+	 */
+	Set<String> getChangedAttributeNames() {
+		DBContext modificationContext = getCurrentDBContext();
+		checkUpdated(modificationContext);
+		Set<String> result = new HashSet<>();
+		Object[] newValues = modificationContext.getLocalValues(this);
+		if (newValues == null) {
+			// Only flexible attributes are modified.
+			return result;
+		}
+		Object[] oldValues = getGlobalValues();
+		DBKnowledgeBase kb = getKnowledgeBase();
+		Set<String> keyAttributes = kb.getKeyAttributes(tTable());
+		for (MOAttribute attribute : tTable().getAttributes()) {
+			if (!contributesToChange(attribute, keyAttributes, false)) {
+				continue;
+			}
+			Object oldValue = getOldValue(kb, attribute, oldValues);
+			Object newValue = getNewValue(attribute, newValues);
+			if (!Utils.equals(oldValue, newValue)) {
+				result.add(attribute.getName());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Checks that this item is persistent and modified, but not deleted in the given context.
+	 */
+	final void checkUpdated(DBContext modificationContext) {
+		if (!isPersistent() || modificationContext == null || !isAlive(modificationContext)) {
+			throw new IllegalStateException("Not an updated item: " + this);
+		}
+	}
+
+	/**
+	 * The value of the given attribute before the current transaction.
+	 * 
+	 * <p>
+	 * Must only be called for an item that is persistent, i.e. not created in the current
+	 * transaction. The item may be deleted in the current transaction.
+	 * </p>
+	 * 
+	 * @param attributeName
+	 *        Name of an attribute of {@link #tTable()} or of a flexible attribute.
+	 * @return The committed value in the form {@link #getAttributeValue(String)} returns it.
+	 * 
+	 * @throws NoSuchAttributeException
+	 *         If this item does not have an attribute with the given name.
+	 */
+	Object getCommittedValue(String attributeName) throws NoSuchAttributeException {
+		if (!isPersistent()) {
+			throw new IllegalStateException("Item has no committed values: " + this);
+		}
+		MOAttribute attribute = tTable().getAttributeOrNull(attributeName);
+		if (attribute == null) {
+			return getCommittedFlexValue(attributeName);
+		}
+		return getOldValue(getKnowledgeBase(), attribute, getGlobalValues());
+	}
+
+	/**
+	 * The committed value of the given attribute that is not an attribute of {@link #tTable()}.
+	 * 
+	 * @see #getCommittedValue(String)
+	 */
+	Object getCommittedFlexValue(String attributeName) throws NoSuchAttributeException {
+		throw new NoSuchAttributeException("No attribute '" + attributeName + "' in " + tTable().getName() + ".");
+	}
+
+	/**
+	 * Whether the value of the given attribute is reported in the {@link ItemChange} of a commit.
+	 * 
+	 * <p>
+	 * An attribute without database mapping (e.g. a computed attribute) only derives its value from
+	 * other attributes. In a creation or update, its change is visible through the attributes it is
+	 * derived from, and events read from the database never contain it. Therefore, its value is
+	 * neither computed for the old nor for the new state, unless it is a key attribute. A deletion
+	 * reports the derived values of the deleted object, because they can no longer be computed
+	 * from the object after the commit.
+	 * </p>
+	 *
+	 * @param attribute
+	 *        The attribute of {@link #tTable()} to check.
+	 * @param keyAttributes
+	 *        The names of the key attributes of {@link #tTable()}, see
+	 *        {@link DBKnowledgeBase#getKeyAttributes(com.top_logic.dob.MetaObject)}.
+	 * @param deletion
+	 *        Whether the change is an {@link ItemDeletion}.
+	 */
+	private static boolean contributesToChange(MOAttribute attribute, Set<String> keyAttributes, boolean deletion) {
+		if (attribute.isSystem()) {
+			return false;
+		}
+		if (isDerived(attribute)) {
+			return deletion || keyAttributes.contains(attribute.getName());
+		}
+		return true;
+	}
+
+	/**
+	 * Whether the given attribute has no database mapping and derives its value from other
+	 * attributes.
+	 */
+	private static boolean isDerived(MOAttribute attribute) {
+		return attribute.getDbMapping().length == 0;
+	}
+
 	private Object getOldValue(DBKnowledgeBase kb, MOAttribute attribute, Object[] oldValues) {
 		DBContext before = kb.installContext(ImmutableDBContext.INSTANCE);
 		try {
 			return attribute.getStorage().getCacheValue(attribute, this, oldValues);
 		} catch (Exception ex) {
-			Logger.error("Failed to access old value of column '" + attribute + "'.", ex, DBKnowledgeItem.class);
+			if (isDerived(attribute)) {
+				/* The rule deriving the value may no longer accept the stored source values, e.g.
+				 * after an update of the application. The stored values are still accessible. */
+				Logger.info("Derived value of column '" + attribute + "' not available for " + tId() + ": "
+					+ ex.getMessage(), DBKnowledgeItem.class);
+			} else {
+				Logger.error("Failed to access old value of column '" + attribute + "'.", ex, DBKnowledgeItem.class);
+			}
 			return null;
 		} finally {
 			kb.installContext(before);
 		}
+	}
+
+	/**
+	 * The value of the given attribute in the given transaction-local values.
+	 * 
+	 * @param attribute
+	 *        The attribute of {@link #tTable()} to get the value for.
+	 * @param newValues
+	 *        The local values of this item in the current transaction.
+	 */
+	private Object getNewValue(MOAttribute attribute, Object[] newValues) {
+		return attribute.getStorage().getCacheValue(attribute, this, newValues);
 	}
 
 	/**
@@ -1263,9 +1530,19 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 	 * In a new object this is <code>null</code> until the object is committed.
 	 * </p>
 	 * 
+	 * <p>
+	 * The reference is a volatile read without lock: A caller sees the {@link Values} installed by
+	 * the latest {@link #setValues(Values)}. The consistency of the chain of {@link Values} (the
+	 * validity bounds {@link Values#minValidity()} and {@link Values#maxValidity()} and the link
+	 * {@link Values#formerValidity()}) is guarded by the synchronized methods
+	 * {@link #findValues(long, Values)} and {@link #updateValues(Values)}, which walk and modify
+	 * the chain under the lock of this item; {@link ValidityChainImpl} declares the bounds and the
+	 * link volatile.
+	 * </p>
+	 * 
 	 * @see #findValues(long) The values for a given revision.
 	 */
-	protected synchronized Values getValues() {
+	protected Values getValues() {
 		return _values;
 	}
 

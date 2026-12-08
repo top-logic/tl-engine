@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -12,8 +13,8 @@ import java.util.Map;
 import junit.framework.Test;
 import junit.framework.TestCase;
 
-import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationReader;
@@ -21,17 +22,23 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.layout.LabelComparator;
+import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.SimpleSelectFieldModel;
+import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.select.OptionOrder;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.DropdownSelectState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
+import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.form.SelectControlProvider;
 
 /**
@@ -45,6 +52,29 @@ public class TestSelectControlProvider extends TestCase {
 
 	/** The options the fields under test are picked from. */
 	private static final List<String> OPTIONS = List.of("red", "green", "blue");
+
+	/** Options given in an order that is not the alphabetical one. */
+	private static final List<String> FRUITS = List.of("pear", "apple", "fig");
+
+	/** {@link #FRUITS} sorted by label. */
+	private static final List<String> FRUITS_BY_LABEL = List.of("apple", "fig", "pear");
+
+	/**
+	 * Labels the field states for {@link #FRUITS}, sorting in neither the given order, nor the order
+	 * of the keys, nor the order of {@link #CONTROL_LABELS}.
+	 */
+	private static final Map<String, String> FIELD_LABELS =
+		Map.of("pear", "b pear", "apple", "c apple", "fig", "a fig");
+
+	/** {@link #FRUITS} sorted by {@link #FIELD_LABELS}. */
+	private static final List<String> FRUITS_BY_FIELD_LABEL = List.of("a fig", "b pear", "c apple");
+
+	/** Labels configured at the control for {@link #FRUITS}, see {@link ControlLabels}. */
+	private static final Map<String, String> CONTROL_LABELS =
+		Map.of("pear", "A pear", "apple", "C apple", "fig", "B fig");
+
+	/** {@link #FRUITS} sorted by {@link #CONTROL_LABELS}. */
+	private static final List<String> FRUITS_BY_CONTROL_LABEL = List.of("A pear", "B fig", "C apple");
 
 	/** The state key telling the client whether it holds the option list. */
 	private static final String OPTIONS_LOADED = "optionsLoaded";
@@ -73,9 +103,45 @@ public class TestSelectControlProvider extends TestCase {
 
 	/** Without a display stated, the options are offered in a list that opens on demand. */
 	public void testTheOptionsAreOfferedInADropdownByDefault() {
-		assertEquals(SelectDisplay.DROPDOWN, new SelectControlProvider().getDisplay());
-		assertEquals(SelectDisplay.DROPDOWN, provider(null).getDisplay());
+		assertNull(new SelectControlProvider().getDisplay());
+		assertNull(provider(null).getDisplay());
 		assertEquals(SelectDisplay.DROPDOWN, control(provider(null)).getDisplay());
+		assertEquals(SelectDisplay.DROPDOWN, control(new SelectControlProvider()).getDisplay());
+	}
+
+	/** A provider stating no display offers the options in the shape the field asks for. */
+	public void testTheFieldDecidesWhereTheConfigurationSaysNothing() {
+		ReactDropdownSelectControl control =
+			control(provider(null), SelectDisplay.RADIO, Orientation.HORIZONTAL);
+
+		assertEquals(SelectDisplay.RADIO, control.getDisplay());
+		assertEquals(Orientation.HORIZONTAL, control.getOrientation());
+	}
+
+	/** A configured display and orientation override what the field says, so one field deviates. */
+	public void testTheConfigurationOverridesTheField() {
+		ReactDropdownSelectControl dropdown =
+			control(provider(SelectDisplay.DROPDOWN), SelectDisplay.RADIO, Orientation.HORIZONTAL);
+		assertEquals(SelectDisplay.DROPDOWN, dropdown.getDisplay());
+
+		ReactDropdownSelectControl vertical = control(provider(SelectDisplay.RADIO, Orientation.VERTICAL, true),
+			SelectDisplay.RADIO, Orientation.HORIZONTAL);
+		assertEquals(SelectDisplay.RADIO, vertical.getDisplay());
+		assertEquals(Orientation.VERTICAL, vertical.getOrientation());
+	}
+
+	/** A configured orientation reaches the group of radio buttons. */
+	public void testTheConfiguredOrientationReachesTheControl() {
+		assertEquals(Orientation.VERTICAL, control(provider(SelectDisplay.RADIO)).getOrientation());
+		assertEquals(Orientation.HORIZONTAL,
+			control(provider(SelectDisplay.RADIO, Orientation.HORIZONTAL, true)).getOrientation());
+	}
+
+	/** A list stated without filter offers no input to filter its options by. */
+	public void testTheConfiguredFilterReachesTheControl() {
+		assertTrue(control(provider(null)).hasFilter());
+		assertTrue(new SelectControlProvider().hasFilter());
+		assertFalse(control(provider(null, null, false)).hasFilter());
 	}
 
 	/** A list that opens on demand is drawn by the component that can open one. */
@@ -137,11 +203,183 @@ public class TestSelectControlProvider extends TestCase {
 		assertEquals(SelectDisplay.DROPDOWN, readDisplay(SelectDisplay.DROPDOWN));
 	}
 
-	/** A configuration stating no display offers the options in a list that opens on demand. */
-	public void testTheUnconfiguredDisplayIsADropdown() throws Exception {
+	/** A configuration stating no display leaves the shape to the field. */
+	public void testTheUnconfiguredDisplayFollowsTheField() throws Exception {
 		SelectControlProvider.Config config = readConfig("<input-control/>");
 
-		assertEquals(SelectDisplay.DROPDOWN, config.getDisplay());
+		assertNull(config.getDisplay());
+		assertNull(config.getOrientation());
+		assertNull(config.getOrder());
+		assertTrue(config.hasFilter());
+	}
+
+	/** Orientation and filter are configured by the names they are known by in a view. */
+	public void testOrientationAndFilterAreReadFromTheirNames() throws Exception {
+		SelectControlProvider.Config config = readConfig("<input-control "
+			+ SelectControlProvider.Config.DISPLAY + "='" + SelectDisplay.RADIO.getExternalName() + "' "
+			+ SelectControlProvider.Config.ORIENTATION + "='" + Orientation.HORIZONTAL.getExternalName() + "' "
+			+ SelectControlProvider.Config.FILTER + "='false'/>");
+
+		assertEquals(SelectDisplay.RADIO, config.getDisplay());
+		assertEquals(Orientation.HORIZONTAL, config.getOrientation());
+		assertFalse(config.hasFilter());
+	}
+
+	/** Without an order configured or asked for by the field, the options are offered as given. */
+	public void testTheOptionsAreOfferedAsGivenWhereNothingAsksForAnOrder() throws Exception {
+		SelectControlProvider provider = instantiate(readConfig("<input-control "
+			+ SelectControlProvider.Config.DISPLAY + "='" + SelectDisplay.CHIPS.getExternalName() + "'/>"));
+
+		assertNull(provider.getOrder());
+		assertEquals(FRUITS, offered(fruits(provider, null)));
+	}
+
+	/** A configured order by label sorts the options, although the field asks for none. */
+	public void testAConfiguredOrderByLabelSortsTheOptions() throws Exception {
+		SelectControlProvider provider = instantiate(orderConfig(OptionOrder.BY_LABEL));
+
+		assertEquals(OptionOrder.BY_LABEL, provider.getOrder());
+		assertEquals(FRUITS_BY_LABEL, offered(fruits(provider, null)));
+	}
+
+	/** A configured order as given keeps the given order, although the field asks for a sorted one. */
+	public void testAConfiguredOrderAsGivenOverridesTheField() throws Exception {
+		SelectControlProvider provider = instantiate(orderConfig(OptionOrder.AS_GIVEN));
+
+		assertEquals(OptionOrder.AS_GIVEN, provider.getOrder());
+		assertEquals(FRUITS, offered(fruits(provider, byLabel())));
+	}
+
+	/** Without an order configured, the order the field asks for applies. */
+	public void testTheFieldDecidesTheOrderWhereTheConfigurationSaysNothing() throws Exception {
+		assertEquals(FRUITS_BY_LABEL, offered(fruits(provider(SelectDisplay.CHIPS), byLabel())));
+	}
+
+	/** Labels the field states for its options label the options handed to the client. */
+	public void testTheOptionLabelsOfTheFieldLabelTheOptions() {
+		FieldSpec field = FieldSpec.of(String.class, LABEL)
+			.setOptionLabels(option -> option.toString().toUpperCase());
+		SimpleSelectFieldModel model = new SimpleSelectFieldModel(null, FRUITS, false);
+
+		ReactControl control = provider(SelectDisplay.CHIPS).createControl(_context, field, model);
+
+		assertEquals(List.of("PEAR", "APPLE", "FIG"), offered((ReactDropdownSelectControl) control));
+	}
+
+	/**
+	 * Labels configured at the control label the options, although the field states labels of its
+	 * own.
+	 */
+	public void testTheOptionLabelsOfTheControlOverrideTheField() throws Exception {
+		SelectControlProvider provider = instantiate(labelsConfig(null));
+
+		assertTrue(provider.getOptionLabels() instanceof ControlLabels);
+		assertEquals(List.of("A pear", "C apple", "B fig"), offered(labeledFruits(provider, null)));
+	}
+
+	/** Without labels configured at the control, the provider follows the labels of the field. */
+	public void testTheUnconfiguredOptionLabelsFollowTheField() throws Exception {
+		assertNull(new SelectControlProvider().getOptionLabels());
+		assertNull(readConfig("<input-control/>").getOptionLabels());
+		assertEquals(List.of("b pear", "c apple", "a fig"),
+			offered(labeledFruits(provider(SelectDisplay.CHIPS), null)));
+	}
+
+	/**
+	 * An order by label configured at the control sorts by the labels the field states, not by the
+	 * keys.
+	 */
+	public void testAConfiguredOrderByLabelSortsByTheDisplayedLabels() throws Exception {
+		SelectControlProvider provider = instantiate(orderConfig(OptionOrder.BY_LABEL));
+
+		assertEquals(FRUITS_BY_FIELD_LABEL, offered(labeledFruits(provider, null)));
+	}
+
+	/**
+	 * An order by label the field asks for sorts by the labels configured at the control, although it
+	 * was made for other labels.
+	 */
+	public void testTheOrderOfTheFieldSortsByTheLabelsOfTheControl() throws Exception {
+		SelectControlProvider provider = instantiate(labelsConfig(null));
+
+		assertEquals(FRUITS_BY_CONTROL_LABEL,
+			offered(labeledFruits(provider, LabelComparator.newCachingInstance(fieldLabels()))));
+		assertEquals(FRUITS_BY_CONTROL_LABEL,
+			offered(labeledFruits(instantiate(labelsConfig(OptionOrder.BY_LABEL)), null)));
+	}
+
+	/**
+	 * The configuration of a provider offering its options as chips labeled by {@link ControlLabels},
+	 * in the given order or the one of the field if {@code null} is given.
+	 */
+	private static SelectControlProvider.Config labelsConfig(OptionOrder order) throws Exception {
+		return readConfig("<input-control "
+			+ SelectControlProvider.Config.DISPLAY + "='" + SelectDisplay.CHIPS.getExternalName() + "'"
+			+ (order == null ? "" : " " + SelectControlProvider.Config.ORDER + "='" + order.getExternalName() + "'")
+			+ "><" + SelectControlProvider.Config.OPTION_LABELS + " class='" + ControlLabels.class.getName() + "'/>"
+			+ "</input-control>");
+	}
+
+	/** The labels of {@link #FIELD_LABELS}. */
+	private static LabelProvider fieldLabels() {
+		return option -> FIELD_LABELS.get(option);
+	}
+
+	/**
+	 * The control the given provider builds for a field picked from {@link #FRUITS} that states the
+	 * labels {@link #FIELD_LABELS} and asks for the given order of its options.
+	 */
+	private ReactDropdownSelectControl labeledFruits(SelectControlProvider provider, LabelComparator fieldOrder) {
+		FieldSpec field = FieldSpec.of(String.class, LABEL)
+			.setOptionOrder(fieldOrder)
+			.setOptionLabels(fieldLabels());
+		SimpleSelectFieldModel model = new SimpleSelectFieldModel(null, FRUITS, false);
+
+		return (ReactDropdownSelectControl) provider.createControl(_context, field, model);
+	}
+
+	/** The configuration of a provider offering its options in the given order, as chips. */
+	private static SelectControlProvider.Config orderConfig(OptionOrder order) throws Exception {
+		return readConfig("<input-control "
+			+ SelectControlProvider.Config.DISPLAY + "='" + SelectDisplay.CHIPS.getExternalName() + "' "
+			+ SelectControlProvider.Config.ORDER + "='" + order.getExternalName() + "'/>");
+	}
+
+	/** An order sorting the options by their labels. */
+	private static LabelComparator byLabel() {
+		return LabelComparator.newCachingInstance(MetaResourceProvider.INSTANCE);
+	}
+
+	/**
+	 * The control the given provider builds for a field picked from {@link #FRUITS} that asks for
+	 * the given order of its options.
+	 */
+	private ReactDropdownSelectControl fruits(SelectControlProvider provider, LabelComparator fieldOrder) {
+		FieldSpec field = FieldSpec.of(String.class, LABEL).setOptionOrder(fieldOrder);
+		SimpleSelectFieldModel model = new SimpleSelectFieldModel(null, FRUITS, false);
+
+		ReactControl control = provider.createControl(_context, field, model);
+		assertTrue("A selection is made on a select control, but is made on " + control.getClass(),
+			control instanceof ReactDropdownSelectControl);
+		return (ReactDropdownSelectControl) control;
+	}
+
+	/** The labels of the options the given control hands to its client, in the order handed over. */
+	private static List<String> offered(ReactDropdownSelectControl control) {
+		Map<String, Object> state = control.scriptingScalarState();
+		assertEquals("The client is told that it holds the option list.",
+			Boolean.TRUE, state.get(OPTIONS_LOADED));
+		List<String> result = new ArrayList<>();
+		for (Object option : (List<?>) state.get(OPTION_LIST)) {
+			result.add((String) ((Map<?, ?>) option).get(DropdownSelectState.Option.LABEL__PROP));
+		}
+		return result;
+	}
+
+	/** The provider the given configuration describes. */
+	private static SelectControlProvider instantiate(SelectControlProvider.Config config) {
+		return (SelectControlProvider) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY
+			.getInstance(config);
 	}
 
 	/** Asserts that the given control holds the complete option list for its client. */
@@ -156,7 +394,18 @@ public class TestSelectControlProvider extends TestCase {
 
 	/** The control the given provider builds for a field picked from {@link #OPTIONS}. */
 	private ReactDropdownSelectControl control(SelectControlProvider provider) {
-		FieldSpec field = FieldSpec.of(String.class, LABEL);
+		return control(provider, SelectDisplay.DROPDOWN, Orientation.VERTICAL);
+	}
+
+	/**
+	 * The control the given provider builds for a field picked from {@link #OPTIONS} that asks for
+	 * the given shape and direction.
+	 */
+	private ReactDropdownSelectControl control(SelectControlProvider provider, SelectDisplay fieldDisplay,
+			Orientation fieldOrientation) {
+		FieldSpec field = FieldSpec.of(String.class, LABEL)
+			.setSelectDisplay(fieldDisplay)
+			.setSelectOrientation(fieldOrientation);
 		SimpleSelectFieldModel model = new SimpleSelectFieldModel(null, OPTIONS, false);
 
 		ReactControl control = provider.createControl(_context, field, model);
@@ -177,11 +426,23 @@ public class TestSelectControlProvider extends TestCase {
 
 	/** A provider configured for the given display, or for none if {@code null} is given. */
 	private static SelectControlProvider provider(SelectDisplay display) {
+		return provider(display, null, true);
+	}
+
+	/**
+	 * A provider configured for the given display and orientation, each left unstated if
+	 * {@code null} is given, and with or without a filter.
+	 */
+	private static SelectControlProvider provider(SelectDisplay display, Orientation orientation, boolean filter) {
 		SelectControlProvider.Config config =
 			TypedConfiguration.newConfigItem(SelectControlProvider.Config.class);
 		if (display != null) {
 			config.update(config.descriptor().getProperty(SelectControlProvider.Config.DISPLAY), display);
 		}
+		if (orientation != null) {
+			config.update(config.descriptor().getProperty(SelectControlProvider.Config.ORIENTATION), orientation);
+		}
+		config.update(config.descriptor().getProperty(SelectControlProvider.Config.FILTER), Boolean.valueOf(filter));
 		return (SelectControlProvider) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY
 			.getInstance(config);
 	}
@@ -216,13 +477,26 @@ public class TestSelectControlProvider extends TestCase {
 	}
 
 	/**
+	 * {@link LabelProvider} configured at the control under test, labeling {@link #FRUITS} by
+	 * {@link #CONTROL_LABELS}.
+	 */
+	public static class ControlLabels implements LabelProvider {
+
+		@Override
+		public String getLabel(Object object) {
+			return CONTROL_LABELS.get(object);
+		}
+
+	}
+
+	/**
 	 * Test suite requiring the {@link LabelProviderService} the options are labelled and imaged by,
-	 * and the {@link ModelResolver} naming an option in what a headless interface reads.
+	 * and the {@link ModelResolver} naming an option in what a headless interface reads, started on a
+	 * knowledge base these services depend on.
 	 */
 	public static Test suite() {
-		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestSelectControlProvider.class,
-				LabelProviderService.Module.INSTANCE,
+		return KBSetup.getSingleKBTest(TestSelectControlProvider.class,
+			ServiceTestSetup.createStarterFactoryForModules(LabelProviderService.Module.INSTANCE,
 				ModelResolver.Module.INSTANCE));
 	}
 

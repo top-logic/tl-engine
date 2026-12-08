@@ -27,8 +27,11 @@ public interface WindowState extends com.top_logic.layout.react.state.ControlSta
 	/** @see #getHeight() */
 	String HEIGHT__PROP = "height";
 
-	/** @see #getMinHeight() */
-	String MIN_HEIGHT__PROP = "minHeight";
+	/** @see #getCustomWidth() */
+	String CUSTOM_WIDTH__PROP = "customWidth";
+
+	/** @see #getCustomHeight() */
+	String CUSTOM_HEIGHT__PROP = "customHeight";
 
 	/** @see #isResizable() */
 	String RESIZABLE__PROP = "resizable";
@@ -59,7 +62,8 @@ public interface WindowState extends com.top_logic.layout.react.state.ControlSta
 	com.top_logic.layout.react.state.WindowState setTitle(String value);
 
 	/**
-	 * The width of the window, a CSS length (e.g. {@code 32rem}, {@code 640px}).
+	 * The width of the window, a CSS length (e.g. {@code 32rem}, {@code 640px}) or a percentage of
+	 * the width of the browser window (e.g. {@code 80%}).
 	 */
 	String getWidth();
 
@@ -69,7 +73,8 @@ public interface WindowState extends com.top_logic.layout.react.state.ControlSta
 	com.top_logic.layout.react.state.WindowState setWidth(String value);
 
 	/**
-	 * The height of the window, a CSS length. Absent: the height of the content.
+	 * The height of the window, a CSS length or a percentage of the height of the browser window
+	 * (e.g. {@code 75%}). Absent: the height of the content.
 	 */
 	String getHeight();
 
@@ -79,14 +84,29 @@ public interface WindowState extends com.top_logic.layout.react.state.ControlSta
 	com.top_logic.layout.react.state.WindowState setHeight(String value);
 
 	/**
-	 * The least height of the window, a CSS length. Absent: none.
+	 * The width in pixels the user gave the window when last resizing it. Absent: none remembered.
+	 *
+	 * Together with {@link #getCustomHeight()}, the remembered size replaces the configured
+	 * {@link #getWidth()} and the automatic height, but only while it fits into the browser window: the
+	 * client decides this, as only it knows the size of the browser window.
 	 */
-	String getMinHeight();
+	int getCustomWidth();
 
 	/**
-	 * @see #getMinHeight()
+	 * @see #getCustomWidth()
 	 */
-	com.top_logic.layout.react.state.WindowState setMinHeight(String value);
+	com.top_logic.layout.react.state.WindowState setCustomWidth(int value);
+
+	/**
+	 * The height in pixels the user gave the window when last resizing it. Absent: none
+	 * remembered.
+	 */
+	int getCustomHeight();
+
+	/**
+	 * @see #getCustomHeight()
+	 */
+	com.top_logic.layout.react.state.WindowState setCustomHeight(int value);
 
 	/**
 	 * Whether the user can resize the window by dragging its edges.
@@ -178,6 +198,9 @@ public interface WindowState extends com.top_logic.layout.react.state.ControlSta
 
 	@Override
 	com.top_logic.layout.react.state.WindowState setCssClass(String value);
+
+	@Override
+	com.top_logic.layout.react.state.WindowState setFocus(int value);
 
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.WindowState readWindowState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

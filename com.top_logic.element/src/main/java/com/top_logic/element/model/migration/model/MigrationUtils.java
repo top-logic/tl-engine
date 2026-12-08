@@ -447,19 +447,25 @@ public class MigrationUtils {
 
 	/**
 	 * Adds a generalisation for the given specialisation.
+	 *
+	 * @return Whether the generalisation was added, <code>false</code> when the specialisation
+	 *         already has it.
 	 */
-	public static void addGeneralisation(Log log, Document model, QualifiedTypeName specialisation,
+	public static boolean addGeneralisation(Log log, Document model, QualifiedTypeName specialisation,
 			QualifiedTypeName generalisation)
 			throws MigrationException {
-		addGeneralisation(log, model,
+		return addGeneralisation(log, model,
 			specialisation.getModuleName(), specialisation.getTypeName(),
 			generalisation.getModuleName(), generalisation.getTypeName());
 	}
 
 	/**
 	 * Adds a generalisation for the given specialisation.
+	 *
+	 * @return Whether the generalisation was added, <code>false</code> when the specialisation
+	 *         already has it.
 	 */
-	public static void addGeneralisation(Log log, Document model, String specialisationModule,
+	public static boolean addGeneralisation(Log log, Document model, String specialisationModule,
 			String specialisationName, String generalisationModule, String generalisationName)
 			throws MigrationException {
 		Element specModule = getTLModuleOrFail(model, specialisationModule);
@@ -472,6 +478,9 @@ public class MigrationUtils {
 		if (generalizations == null) {
 			generalizations = specType.getOwnerDocument().createElement(ObjectTypeConfig.GENERALIZATIONS);
 			specType.appendChild(generalizations);
+		} else if (findGeneralisation(generalizations, specialisationModule.equals(generalisationModule),
+			generalisationModule, generalisationName) != null) {
+			return false;
 		}
 		Element newGeneralization = specType.getOwnerDocument().createElement(ExtendsConfig.TAG_NAME);
 		if (specialisationModule.equals(generalisationModule)) {
@@ -481,6 +490,22 @@ public class MigrationUtils {
 				TLModelUtil.qualifiedName(generalisationModule, generalisationName));
 		}
 		generalizations.appendChild(newGeneralization);
+		return true;
+	}
+
+	/**
+	 * Whether the given type has explicit generalizations in the model baseline.
+	 *
+	 * <p>
+	 * A type without explicit generalizations extends <code>tl.model:TLObject</code> implicitly.
+	 * </p>
+	 */
+	public static boolean hasGeneralisations(Log log, Document model, QualifiedTypeName type)
+			throws MigrationException {
+		Element module = getTLModuleOrFail(model, type.getModuleName());
+		Element typeElement = getTLTypeOrFail(log, module, type.getTypeName());
+		Element generalizations = getGeneralizations(log, typeElement);
+		return generalizations != null && generalizations.getElementsByTagName(ExtendsConfig.TAG_NAME).getLength() > 0;
 	}
 
 	private static Element getGeneralizations(Log log, Element structuredType) {
@@ -891,12 +916,23 @@ public class MigrationUtils {
 
 	/**
 	 * Creates a new {@link TLClass} in the given module with given name.
+	 * 
+	 * <p>
+	 * The type is always written as {@link ClassConfig}, an abstract one with
+	 * {@link ClassConfig#ABSTRACT} set. {@link ClassConfig#FINAL} is written only for a concrete
+	 * class.
+	 * </p>
+	 * 
+	 * @param isFinal
+	 *        Whether the class is final, <code>null</code> to write no explicit value. Ignored for
+	 *        an abstract class.
 	 */
 	public static Element createClassType(Log log, Element module, String typeName, boolean isAbstract,
 			Boolean isFinal, AnnotatedConfig<TLTypeAnnotation> annotations) {
-		String tagName = isAbstract ? InterfaceConfig.TAG_NAME : ClassConfig.TAG_NAME;
-		Element classType = createType(log, module, tagName, typeName, annotations);
-		if (isFinal != null) {
+		Element classType = createType(log, module, ClassConfig.TAG_NAME, typeName, annotations);
+		if (isAbstract) {
+			classType.setAttribute(ClassConfig.ABSTRACT, Boolean.toString(true));
+		} else if (isFinal != null) {
 			classType.setAttribute(ClassConfig.FINAL, Boolean.toString(isFinal.booleanValue()));
 		}
 		return classType;
@@ -923,7 +959,7 @@ public class MigrationUtils {
 	 * Creates a new {@link TLPrimitive} in the model identified by the given type name.
 	 */
 	public static Element createDatatype(Log log, Document model, QualifiedTypeName typeName, Kind kind,
-			DBColumnType columnType, PolymorphicConfiguration<StorageMapping<?>> storageMapping,
+			DBColumnType columnType, PolymorphicConfiguration<? extends StorageMapping<?>> storageMapping,
 			AnnotatedConfig<TLTypeAnnotation> annotations) throws MigrationException {
 		Element module = getTLModuleOrFail(model, typeName.getModuleName());
 		return createDatatype(log, module, typeName.getTypeName(), kind, columnType, storageMapping, annotations);
@@ -933,7 +969,7 @@ public class MigrationUtils {
 	 * Creates a new {@link TLPrimitive} in the given module with given name.
 	 */
 	public static Element createDatatype(Log log, Element module, String typeName, Kind kind,
-			DBColumnType columnType, PolymorphicConfiguration<StorageMapping<?>> storageMapping,
+			DBColumnType columnType, PolymorphicConfiguration<? extends StorageMapping<?>> storageMapping,
 			AnnotatedConfig<TLTypeAnnotation> annotations) {
 		Element datatype = createType(log, module, DatatypeConfig.TAG_NAME, typeName, annotations);
 		datatype.setAttribute(DatatypeConfig.KIND, kind.getExternalName());
@@ -964,7 +1000,7 @@ public class MigrationUtils {
 		}
 	}
 
-	private static String storageMappingToString(PolymorphicConfiguration<StorageMapping<?>> config) {
+	private static String storageMappingToString(PolymorphicConfiguration<? extends StorageMapping<?>> config) {
 		StringWriter buffer = new StringWriter();
 		try {
 			try (ConfigurationWriter w = new ConfigurationWriter(buffer)) {
@@ -1034,8 +1070,12 @@ public class MigrationUtils {
 		return classifierElement;
 	}
 
+	/**
+	 * The value of the given property, <code>null</code> if it is not explicitly set in the given
+	 * configuration.
+	 */
 	@SuppressWarnings("unchecked")
-	static <T> T nullIfUnset(ConfigurationItem config, String propertyName) {
+	public static <T> T nullIfUnset(ConfigurationItem config, String propertyName) {
 		PropertyDescriptor property = config.descriptor().getProperty(propertyName);
 		if (config.valueSet(property)) {
 			return (T) config.value(property);
@@ -1156,33 +1196,70 @@ public class MigrationUtils {
 
 	/**
 	 * Removes some annotations from a {@link TLModule}.
+	 *
+	 * <p>
+	 * A module that does not exist is reported as warning, nothing is changed then.
+	 * </p>
+	 *
+	 * @return Whether the model baseline was changed.
 	 */
 	public static boolean removeModuleAnnotations(Log log, Document tlModel, String moduleName,
-			Collection<? extends Class<? extends TLAnnotation>> toRemove) throws MigrationException {
-		Element module = getTLModuleOrFail(tlModel, moduleName);
+			Collection<? extends Class<? extends TLAnnotation>> toRemove) {
+		Element module;
+		try {
+			module = getTLModuleOrFail(tlModel, moduleName);
+		} catch (MigrationException ex) {
+			log.info("No module with name '" + moduleName + "' found.", Protocol.WARN);
+			return false;
+		}
 		return removeModelPartAnnotations(log, module, toRemove);
 	}
 
 	/**
 	 * Removes some annotations from a {@link TLType}.
+	 *
+	 * <p>
+	 * A type that does not exist is reported as warning, nothing is changed then.
+	 * </p>
+	 *
+	 * @return Whether the model baseline was changed.
 	 */
 	public static boolean removeTypeAnnotations(Log log, Document tlModel,
 			String moduleName, String typeName,
-			Set<Class<? extends TLAnnotation>> toRemove) throws MigrationException {
-		Element module = getTLModuleOrFail(tlModel, moduleName);
-		Element type = getTLTypeOrFail(log, module, typeName);
+			Set<Class<? extends TLAnnotation>> toRemove) {
+		Element type;
+		try {
+			Element module = getTLModuleOrFail(tlModel, moduleName);
+			type = getTLTypeOrFail(log, module, typeName);
+		} catch (MigrationException ex) {
+			log.info("No type '" + TLModelUtil.qualifiedName(moduleName, typeName) + "' found.", Protocol.WARN);
+			return false;
+		}
 		return removeModelPartAnnotations(log, type, toRemove);
 	}
 
 	/**
 	 * Removes some annotations from a {@link TLTypePart}.
+	 *
+	 * <p>
+	 * A type part that does not exist is reported as warning, nothing is changed then.
+	 * </p>
+	 *
+	 * @return Whether the model baseline was changed.
 	 */
 	public static boolean removeTypePartAnnotations(Log log, Document tlModel,
 			String moduleName, String typeName, String partName,
-			Set<Class<? extends TLAnnotation>> toRemove) throws MigrationException {
-		Element module = getTLModuleOrFail(tlModel, moduleName);
-		Element type = getTLTypeOrFail(log, module, typeName);
-		Element part = getTLTypePartOrFail(log, type, partName);
+			Set<Class<? extends TLAnnotation>> toRemove) {
+		Element part;
+		try {
+			Element module = getTLModuleOrFail(tlModel, moduleName);
+			Element type = getTLTypeOrFail(log, module, typeName);
+			part = getTLTypePartOrFail(log, type, partName);
+		} catch (MigrationException ex) {
+			log.info("No type part '" + TLModelUtil.qualifiedName(moduleName, typeName, partName) + "' found.",
+				Protocol.WARN);
+			return false;
+		}
 		return removeModelPartAnnotations(log, part, toRemove);
 	}
 
@@ -1391,7 +1468,7 @@ public class MigrationUtils {
 	 */
 	public static void updateDatatype(Log log, Document tlModel, QualifiedTypeName typeName, QualifiedTypeName newName,
 			Kind kind,
-			DBColumnType columnType, PolymorphicConfiguration<StorageMapping<?>> storageMapping,
+			DBColumnType columnType, PolymorphicConfiguration<? extends StorageMapping<?>> storageMapping,
 			AnnotatedConfig<TLTypeAnnotation> annotations)
 			throws MigrationException {
 		Element module = getTLModuleOrFail(tlModel, typeName.getModuleName());

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.ReactControl;
@@ -110,8 +111,8 @@ public class ScriptResultControl extends ReactControl {
 
 		if (dataChannel != null) {
 			ChannelListener listener = (sender, oldValue, newValue) -> rebuild(newValue);
-			dataChannel.addListener(listener);
-			addCleanupAction(() -> dataChannel.removeListener(listener));
+			Registration registration = dataChannel.addListener(listener);
+			addCleanupAction(registration::dispose);
 		}
 	}
 
@@ -155,7 +156,7 @@ public class ScriptResultControl extends ReactControl {
 		List<Column<Object, ?>> columns = new ArrayList<>(parts.size());
 		for (TLStructuredTypePart part : parts.values()) {
 			String name = part.getName();
-			columns.add(columnService.createColumn(name, TLModelNamingConvention.resourceKey(part),
+			columns.add(columnService.createColumn(name, TLModelNamingConvention.getTypePartLabelKey(part),
 				ColumnType.of(part), row -> ColumnProviderService.attributeValue(row, name)));
 		}
 		ListRowSource<Object> source = new ListRowSource<>(elements, columns);
@@ -242,15 +243,16 @@ public class ScriptResultControl extends ReactControl {
 	 * A column showing an object attribute with its type-derived display (see
 	 * {@link ColumnProviderService#displayContent}), sorted and text-filtered by the value's
 	 * display label. The value is empty for elements that are not {@link TLObject}s or whose type
-	 * lacks the attribute.
+	 * lacks the attribute. An attribute the user may not read on an element is shown by the
+	 * placeholder of {@link ColumnProviderService#UNREADABLE} and sorted after every value.
 	 */
 	private static Column<ScriptResultRow, Object> attributeColumn(TLStructuredTypePart part) {
 		String name = part.getName();
 		return DefaultColumn
 			.<ScriptResultRow, Object> builder(name, row -> ColumnProviderService.attributeValue(row.value(), name))
-			.label(TLModelNamingConvention.resourceKey(part))
+			.label(TLModelNamingConvention.getTypePartLabelKey(part))
 			.renderer(value -> ColumnProviderService.displayContent(ColumnType.of(part), value))
-			.sort(() -> Comparator.comparing(ColumnProviderService::label))
+			.sort(ColumnProviderService.cellSort(() -> Comparator.comparing(ColumnProviderService::label)))
 			.filter(new TextColumnFilter<>(ColumnProviderService::label))
 			.build();
 	}

@@ -20,8 +20,10 @@ import com.top_logic.basic.config.annotation.ListBinding;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.module.ManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.I18NCategory;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -38,12 +40,13 @@ import com.top_logic.knowledge.wrap.unit.UnitWrapper;
  */
 @ServiceDependencies(PersistencyLayer.Module.class)
 @Label("Currency system")
+@ServiceCategory.Of(I18NCategory.class)
 public class CurrencySystem extends ManagedClass {
 
 	/** Name of Configuration property defining the main (System) Currency */
 	private static final String SYSTEM_CURRENCY = "system-currency";
 
-	/** Default SystemCurrency when none is found in property */
+	/** Default system currency when none is found in property. */
 	public static final String DEFAULT_SYSTEM_CURRENCY = "EUR";
 
 	/** The domestic currency used for conversion calculations. */
@@ -136,6 +139,15 @@ public class CurrencySystem extends ManagedClass {
 	}
 
 	/**
+	 * Creates a new currency with the given ISO 4217 code.
+	 *
+	 * @param code
+	 *        The three letter code of the new currency.
+	 * @param sortOrder
+	 *        The sort order of the new currency.
+	 * @throws IllegalArgumentException
+	 *         If the code is invalid or a currency with that code already exists.
+	 *
 	 * @param code
 	 *        New currency code.
 	 * @param sortOrder

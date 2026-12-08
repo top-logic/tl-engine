@@ -10,6 +10,7 @@ import java.util.Properties;
 
 import com.top_logic.base.locking.Lock;
 import com.top_logic.basic.DebugHelper;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
@@ -63,12 +64,12 @@ public class AutomaticDataImportTask<C extends AutomaticDataImportTask.Config<?>
 		/**
 		 * The {@link AbstractDataImporter} to use by this task.
 		 */
-		PolymorphicConfiguration<AbstractDataImporter> getImporter();
+		PolymorphicConfiguration<? extends AbstractDataImporter> getImporter();
 
 		/**
 		 * Setter for {@link #getImporter()}.
 		 */
-		void setImporter(PolymorphicConfiguration<AbstractDataImporter> value);
+		void setImporter(PolymorphicConfiguration<? extends AbstractDataImporter> value);
 
 		/**
 		 * Flag indicating that the import should not be run on errors, even if possible.
@@ -132,7 +133,8 @@ public class AutomaticDataImportTask<C extends AutomaticDataImportTask.Config<?>
 
     /**
      * This task can only be stopped on some points, not every time.
-     * Therefore it tries to check the signalStop attribute, but returns <code>false</code>.
+     * Therefore it tries to check the stop signal (see {@link #signalStop()}), but returns
+     * <code>false</code>.
      */
     @Override
 	public boolean signalStopHook() {
@@ -168,7 +170,7 @@ public class AutomaticDataImportTask<C extends AutomaticDataImportTask.Config<?>
 			getLog().taskEnded(ResultType.SUCCESS, ResultType.SUCCESS.getMessageI18N());
         } catch (Throwable t) {
             Logger.error("Automatic data import terminated with an unexpected error.", t, AutomaticDataImportTask.class);
-			getLog().taskEnded(ResultType.ERROR, I18NConstants.DATA_IMPORT_ERROR.fill(t.getMessage()), t);
+			getLog().taskEnded(ResultType.ERROR, I18NConstants.DATA_IMPORT_ERROR.fill(ExceptionUtil.reasonKey(t)), t);
         } finally {
             logDuration(startTime);
             finalizeTask();
@@ -177,33 +179,28 @@ public class AutomaticDataImportTask<C extends AutomaticDataImportTask.Config<?>
 
 	@Override
 	public void inContext() {
-		TLContext.pushSuperUser();
+		Lock lock = importer.getNewTokenHandler();
+		if (!lock.tryLock()) {
+			Logger.warn("Automatic data skipped because acquiring token context failed.",
+				AutomaticDataImportTask.class);
+			return;
+		}
 		try {
-			Lock lock = importer.getNewTokenHandler();
-			if (!lock.tryLock()) {
-				Logger.warn("Automatic data skipped because acquiring token context failed.",
-					AutomaticDataImportTask.class);
+			beforeImport(lock);
+			runImport(lock);
+			if (lock.check())
+				importer.cleanUpIfNecessary();
+			if (getShouldStop())
 				return;
+			if (lock.check()) {
+				afterImport(lock);
 			}
-			try {
-				beforeImport(lock);
-				runImport(lock);
-				if (lock.check())
-					importer.cleanUpIfNecessary();
-				if (getShouldStop())
-					return;
-				if (lock.check()) {
-					afterImport(lock);
-				}
-				else {
-					Logger.error("Automatic data token context timed out while importer was running.",
-						AutomaticDataImportTask.class);
-				}
-			} finally {
-				lock.unlock();
+			else {
+				Logger.error("Automatic data token context timed out while importer was running.",
+					AutomaticDataImportTask.class);
 			}
 		} finally {
-			TLContext.popSuperUser();
+			lock.unlock();
 		}
 	}
 

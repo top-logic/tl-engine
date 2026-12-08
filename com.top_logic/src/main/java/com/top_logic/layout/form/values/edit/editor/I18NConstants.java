@@ -39,8 +39,6 @@ public class I18NConstants extends I18NConstantsBase {
 
 	public static ResKey ITEM_SELECTION_POPUP_EMPTY_ENTRY;
 
-	public static ResKey2 JOIN__A_B;
-
 	public static ResKey MAP_KEY_LABEL;
 
 	public static ResKey1 KEY_NOT_UNIQUE__KEY;
@@ -80,14 +78,9 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ERROR_NO_TITLE_PROPERTY_IN_DESCRIPTOR__DESCRIPTOR_PROPERTY;
 
 	/**
-	 * @en No value set
+	 * @en Enter the name of the secret first.
 	 */
-	public static ResKey TOKEN_FIELD_NO_VALUE;
-
-	/**
-	 * @en Reset token
-	 */
-	public static ResKey CLEAR_TOKEN_FIELD_LABEL;
+	public static ResKey TOKEN_NAME_MISSING;
 
 	/**
 	 * @en Update token
@@ -95,10 +88,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey UPDATE_TOKEN_DIALOG_TITLE;
 
 	/**
-	 * @en You update the configuration with the token displayed. Make sure you copy it now. The
-	 *     token will no longer be visible afterwards!
+	 * @en The token displayed is stored as secret "{0}" in the secret storage of the installation;
+	 *     the configuration holds only this name. Make sure you copy the token now. It will no
+	 *     longer be visible afterwards!
 	 */
-	public static ResKey UPDATE_TOKEN_DIALOG_MESSAGE;
+	public static ResKey1 STORE_TOKEN_DIALOG_MESSAGE__NAME;
 
 	/**
 	 * @en Token

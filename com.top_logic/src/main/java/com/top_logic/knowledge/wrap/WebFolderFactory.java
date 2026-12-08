@@ -16,8 +16,10 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.module.ManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.PersistenceCategory;
 import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.knowledge.service.PersistencyLayer;
 
@@ -32,6 +34,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 	MimeTypes.Module.class,
 })
 @Label("Web folder factory")
+@ServiceCategory.Of(PersistenceCategory.class)
 public class WebFolderFactory extends ManagedClass {
     
 	/**
@@ -41,7 +44,7 @@ public class WebFolderFactory extends ManagedClass {
 	 */
 	private final Collection<String> allowedFolderTypes;
 
-    /** The standard folder of objects, f.e. THE WebFolder of a POSProject */
+    /** The standard folder of objects, f.e. THE {@link WebFolder} of a POSProject */
     public static final String STANDARD_FOLDER = "standardFolder";
 
     /** TODO FMA identifies a ... */
@@ -82,7 +85,7 @@ public class WebFolderFactory extends ManagedClass {
     /** creates a new Webfolder with given name and type
      * @param aName the name of the new Folder, may not  be null
      * @param aFolderType the type of the new folder, must be one of the allowed types
-     * The allowed types can be retrieved via WebFolderFactory.getInstance().getPossibleTypes()
+     * The allowed types can be checked via {@link #isAllowedType(String)}.
      * @return the new Folder
      * @throws IllegalArgumentException if
      * <ul>
@@ -105,7 +108,7 @@ public class WebFolderFactory extends ManagedClass {
     }
     
     /** 
-     * Returns true if the given folder type is an allowed type for WebFolders.
+     * Returns true if the given folder type is an allowed type for {@link WebFolder}s.
      * 
      * @param aFolderType the type to check
      * @return is the type allowed

@@ -9,7 +9,6 @@ import static java.util.Collections.*;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -22,8 +21,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Function;
 
 import jakarta.servlet.http.HttpServletResponse;
-
-import org.apache.commons.codec.binary.Hex;
 
 import com.top_logic.base.services.simpleajax.AJAXConstants;
 import com.top_logic.base.services.simpleajax.ClientAction;
@@ -85,6 +82,8 @@ import com.top_logic.layout.history.HistoryEntry;
 import com.top_logic.layout.layoutRenderer.BrowserWindowRenderer;
 import com.top_logic.layout.scripting.recorder.ScriptingRecorder;
 import com.top_logic.layout.servlet.CacheControl;
+import com.top_logic.layout.servlet.ContentDisposition;
+import com.top_logic.layout.window.WindowComponent;
 import com.top_logic.layout.window.WindowManager;
 import com.top_logic.mig.html.layout.CommandDispatcher;
 import com.top_logic.mig.html.layout.ComponentName;
@@ -138,14 +137,21 @@ public class BrowserWindowControl extends WindowControl<BrowserWindowControl>
 	}
 
 
+	/** Client-side ID of the element to which dialogs are appended. */
 	public static final String DIALOG_ANCHOR = "dlgDialogs";
+	/** Client-side ID of the element to which popup dialogs are appended. */
 	public static final String POPUP_DIALOG_ANCHOR = "pdlgPopupDialogs";
+	/** Client-side ID of the pane containing the popup dialogs. */
 	public static final String POPUP_DIALOG_PANE = "pdlgPopupDialogPane";
 	
+	/** CSS class of {@link #POPUP_DIALOG_PANE}, if a popup dialog is open. */
 	public static final String POPUP_DIALOG_OPENED_CLASS = "pdlgPopupDialogPane_visible";
+	/** CSS class of {@link #POPUP_DIALOG_PANE}, if no popup dialog is open. */
 	public static final String NO_POPUP_DIALOG_OPENED_CLASS = "pdlgPopupDialogPane_invisible";
 
+	/** CSS class of {@link #DIALOG_ANCHOR}, if a dialog is open. */
 	public static final String DIALOG_OPENED_CLASS = "dialogOpened";
+	/** CSS class of {@link #DIALOG_ANCHOR}, if no dialog is open. */
 	public static final String NO_DIALOG_OPENED_CLASS = "noDialogOpened";
 	
 	/**
@@ -880,7 +886,7 @@ public class BrowserWindowControl extends WindowControl<BrowserWindowControl>
 	/**
 	 * Writes the content in an separate {@link ControlScope} to be
 	 * {@link #isViewDisabled() view disabled} independent of the
-	 * browserWindowControl.
+	 * {@link BrowserWindowControl}.
 	 * 
 	 * @see com.top_logic.layout.structure.WrappingControl#writeChildControl(com.top_logic.layout.DisplayContext,
 	 *      com.top_logic.basic.xml.TagWriter)
@@ -900,6 +906,7 @@ public class BrowserWindowControl extends WindowControl<BrowserWindowControl>
 		return old;
 	}
 
+	/** Writes the anchor for the dialogs and the currently open dialogs of this window. */
 	public void writeDialogs(DisplayContext context, TagWriter out) throws IOException {
 		int size = dialogsView.size();
 
@@ -1170,9 +1177,9 @@ public class BrowserWindowControl extends WindowControl<BrowserWindowControl>
 		
 		// mantra to ensure that the browser does not open the file in the frame
 		if (showInline) {
-			response.setHeader("Content-Disposition", "inline; filename=\"" + dataItem.getName() + "\"");
+			ContentDisposition.setInline(response, dataItem.getName());
 		} else {
-			setContentDispositionHeader(response, dataItem.getName());
+			ContentDisposition.setAttachment(response, dataItem.getName());
 		}
 		CacheControl.setNoCache(response);
 		
@@ -1186,21 +1193,6 @@ public class BrowserWindowControl extends WindowControl<BrowserWindowControl>
 		dataItem.deliverTo(response.getOutputStream());
 	}
 
-	private void setContentDispositionHeader(final HttpServletResponse response, String name)
-			throws UnsupportedEncodingException {
-		// The "filename*" property allows to set the character set used.
-		StringBuilder buffer = new StringBuilder("attachment; filename*=UTF-8''");
-
-		// Encode the name as hexadecimal values of utf-8 code points to consistently support
-		// non-ASCII characters in the file name, see https://tools.ietf.org/html/rfc5987.
-		char[] encodedName = Hex.encodeHex(name.getBytes("UTF-8"));
-		for (int i = 0; i < encodedName.length; i += 2) {
-			buffer.append("%");
-			buffer.append(encodedName[i]);
-			buffer.append(encodedName[i + 1]);
-		}
-		response.setHeader("Content-Disposition", buffer.toString());
-	}
 	
 	/**
 	 * Returns the item stored in {@link #contents} under the given key and, if
@@ -1304,6 +1296,7 @@ public class BrowserWindowControl extends WindowControl<BrowserWindowControl>
 		}
 	}
 
+	/** Writes the hidden frame used for the browser history, if necessary. */
 	public void writeHistoryFrame(DisplayContext context, TagWriter out) throws IOException {
 		if (browserHistory == null) {
 			if (context.getUserAgent().is_firefox()) {
@@ -1389,6 +1382,10 @@ public class BrowserWindowControl extends WindowControl<BrowserWindowControl>
 				}
 				if (dispatchEnter(event)) {
 					if (dialogs.isEmpty()) {
+						LayoutComponent defaultComponent = findDefaultCommandComponent(getSourceComponent(event));
+						if (defaultComponent != null) {
+							return dispatchDefaultCommand(commandContext, defaultComponent);
+						}
 						return dispatchEvent(commandContext, LayoutComponent::getDefaultCommand, getChildControl());
 					} else {
 						DialogModel dialogModel = getActiveDialog().getDialogModel();
@@ -1407,6 +1404,69 @@ public class BrowserWindowControl extends WindowControl<BrowserWindowControl>
 				return HandlerResult.DEFAULT_RESULT;
 			}
 		}
+	}
+
+	@Override
+	protected void writeControlAttributes(DisplayContext context, TagWriter out) throws IOException {
+		super.writeControlAttributes(context, out);
+		out.writeAttribute(TL_WINDOW_CONTROL_ATTR, getID());
+	}
+
+	/**
+	 * The component displayed by the {@link ContentControl} of this window in which the given
+	 * event occurred.
+	 * 
+	 * @return The component, or <code>null</code>, if the event does not name a
+	 *         {@link ContentControl} of this window.
+	 * 
+	 * @see KeyEvent#getContentControlId()
+	 */
+	private LayoutComponent getSourceComponent(KeyEvent event) {
+		String contentControlId = event.getContentControlId();
+		if (contentControlId == null) {
+			return null;
+		}
+		Object sourceControl = getFrameScope().getCommandListener(contentControlId);
+		if (!(sourceControl instanceof ContentControl)) {
+			return null;
+		}
+		return ((ContentControl) sourceControl).getModel();
+	}
+
+	/**
+	 * The component whose {@link LayoutComponent#getDefaultCommand() default command} is executed
+	 * when the user presses enter within the given component.
+	 * 
+	 * <p>
+	 * This is the given component itself or its nearest ancestor with a default command. The search
+	 * does not leave the window of the given component.
+	 * </p>
+	 * 
+	 * @param source
+	 *        The component in which enter was pressed, may be <code>null</code>.
+	 * @return The component whose default command is executed, or <code>null</code>, if neither
+	 *         the given component nor any of its ancestors within its window has a default
+	 *         command.
+	 */
+	public static LayoutComponent findDefaultCommandComponent(LayoutComponent source) {
+		for (LayoutComponent component = source; component != null; component = component.getParent()) {
+			if (component.getDefaultCommand() != null) {
+				return component;
+			}
+			if (component instanceof WindowComponent) {
+				break;
+			}
+		}
+		return null;
+	}
+
+	private HandlerResult dispatchDefaultCommand(DisplayContext commandContext, LayoutComponent component) {
+		CommandHandler handler = component.getDefaultCommand();
+		if (!isExecutable(handler, component)) {
+			// Prevent error, if command temporarily not executable.
+			return HandlerResult.DEFAULT_RESULT;
+		}
+		return CommandDispatcher.getInstance().dispatchCommand(handler, commandContext, component);
 	}
 
 	private boolean dispatchEnter(KeyEvent event) {

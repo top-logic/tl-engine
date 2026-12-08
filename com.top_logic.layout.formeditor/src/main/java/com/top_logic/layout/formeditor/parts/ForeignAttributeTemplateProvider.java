@@ -33,7 +33,6 @@ import com.top_logic.model.form.definition.AttributeDefinition;
 import com.top_logic.model.form.implementation.AbstractFormElementProvider;
 import com.top_logic.model.form.implementation.FormEditorContext;
 import com.top_logic.model.form.implementation.FormMode;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
 
@@ -50,7 +49,7 @@ public class ForeignAttributeTemplateProvider extends AbstractFormElementProvide
 
 	private final FieldDefinitionTemplateProvider _delegate;
 
-	private final QueryExecutor _foreignObjectQuery;
+	private final ForeignAttributeDefinition.ItemProvider _item;
 
 	private final TLStructuredType _attributeOwnerType;
 
@@ -70,11 +69,11 @@ public class ForeignAttributeTemplateProvider extends AbstractFormElementProvide
 			fieldDefinition.setFullQualifiedName(TLModelUtil.qualifiedName(typePart));
 			fieldDefinition.setVisibility(config.getVisibility());
 			_delegate = TypedConfigUtil.createInstance(fieldDefinition);
-			_foreignObjectQuery = QueryExecutor.compile(getConfig().getItem());
+			_item = context.getInstance(config.getItem());
 			_attributeOwnerType = resolveAttributeOwner(context, config);
 		} else {
 			_delegate = null;
-			_foreignObjectQuery = null;
+			_item = null;
 			_attributeOwnerType = null;
 		}
 	}
@@ -177,7 +176,7 @@ public class ForeignAttributeTemplateProvider extends AbstractFormElementProvide
 		if (baseModel == null) {
 			return null;
 		}
-		return (TLObject) _foreignObjectQuery.execute(baseModel);
+		return _item.getItem(baseModel);
 	}
 
 	private HTMLTemplateFragment handleNoBaseObject(TLStructuredType contextType) {
@@ -206,6 +205,7 @@ public class ForeignAttributeTemplateProvider extends AbstractFormElementProvide
 			case AFTER_VALUE:
 				return text(MetaLabelProvider.INSTANCE.getLabel(part));
 			case HIDE_LABEL:
+			case PLACEHOLDER:
 				return null;
 			default:
 				return text(MetaLabelProvider.INSTANCE.getLabel(part) + ':');

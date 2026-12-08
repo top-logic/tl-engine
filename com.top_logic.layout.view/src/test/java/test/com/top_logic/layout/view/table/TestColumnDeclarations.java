@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.view.table;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import junit.framework.Test;
@@ -17,11 +18,20 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.kbbased.storage.mappings.IntMapping;
+import com.top_logic.basic.format.DecimalFormatDefinition;
+import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.AttributeColumn;
+import com.top_logic.layout.view.table.ColumnBinding;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ColumnResolution;
@@ -30,8 +40,14 @@ import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.layout.view.table.ColumnsConfig;
 import com.top_logic.layout.view.table.ComputedColumn;
 import com.top_logic.model.TLClass;
+import com.top_logic.table.filter.OptionsColumnFilter;
+import com.top_logic.model.impl.TransientObjectFactory;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive.Kind;
+import com.top_logic.model.annotate.ui.Format;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -39,6 +55,7 @@ import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
+import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortDirection;
 import com.top_logic.table.SortSpec;
@@ -80,15 +97,15 @@ public class TestColumnDeclarations extends TestCase {
 
 		assertEquals("count", setup.name());
 		assertEquals("The column is labelled as the attribute is.",
-			TLModelNamingConvention.resourceKey(_rowType.getPart("count")), setup.label());
+			TLModelNamingConvention.getTypePartLabelKey(_rowType.getPart("count")), setup.label());
 		assertEquals("The column shows the attribute's values.", _rowType.getPart("count"),
 			setup.type().part());
 		assertNotNull("A column over an attribute is edited by writing that attribute.", setup.editing());
 		assertNull("A column aggregates nothing unless it says so.", setup.aggregate());
 
 		Column<Object, ?> column = setup.buildColumn();
-		assertEquals("A whole number is filtered by a numeric range.", ComparableColumnFilter.class,
-			column.filter().get().getClass());
+		assertTrue("A whole number is filtered by a numeric range.",
+			column.filter().get() instanceof ComparableColumnFilter);
 		assertEquals("A whole number is shown in the number width.",
 			ColumnProviderService.getInstance().getConfig().getNumberWidth(), column.defaultWidth());
 		assertTrue("A column that aggregates nothing leaves its group cell empty.",
@@ -124,7 +141,7 @@ public class TestColumnDeclarations extends TestCase {
 		assertEquals(ResKey.text("missing"), setup.label());
 		assertFalse("Nothing is known about the values.", setup.type().resolved());
 		assertEquals("Such a column text-filters by the display label.", TextColumnFilter.class,
-			setup.buildColumn().filter().get().getClass());
+			setup.buildColumn().filter(ColumnFilter.KIND_TEXT).get().getClass());
 	}
 
 	/**
@@ -142,10 +159,41 @@ public class TestColumnDeclarations extends TestCase {
 			TLModelUtil.qualifiedName(setup.type().type()));
 
 		Column<Object, ?> column = setup.buildColumn();
-		assertEquals("A computed whole number is filtered by a numeric range, too.",
-			ComparableColumnFilter.class, column.filter().get().getClass());
+		assertTrue("A computed whole number is filtered by a numeric range, too.",
+			column.filter().get() instanceof ComparableColumnFilter);
 		assertEquals("A computed whole number is shown in the number width, too.",
 			ColumnProviderService.getInstance().getConfig().getNumberWidth(), column.defaultWidth());
+	}
+
+	/**
+	 * A display annotation a {@code <computed-column>} declares decides how its values are
+	 * written: a whole number formatted by the pattern {@code 0} has no grouping separator.
+	 */
+	public void testComputedColumnFormatsByItsAnnotation() {
+		ComputedColumn.Config config = computedColumn("revision", MODULE + ":Integer");
+		config.getAnnotations().add(plainNumberFormat());
+
+		ColumnSetup setup = single(config);
+
+		assertEquals("The declared format writes the number without grouping.", "1234567",
+			FieldControlService.numberFormat(setup.type().annotations(), setup.type().type())
+				.format(Integer.valueOf(1234567)));
+	}
+
+	/**
+	 * A display annotation a {@code <column>} declares takes precedence over the attribute's
+	 * annotations, while the column still shows the attribute.
+	 */
+	public void testAttributeColumnAnnotationOverridesTheAttribute() {
+		AttributeColumn.Config config = attributeColumn("count", null);
+		config.getAnnotations().add(plainNumberFormat());
+
+		ColumnSetup setup = single(config);
+
+		assertEquals("The column still shows the attribute.", _rowType.getPart("count"), setup.type().part());
+		assertEquals("The declared format writes the number without grouping.", "1234567",
+			FieldControlService.numberFormat(setup.type().annotations(), setup.type().type())
+				.format(Integer.valueOf(1234567)));
 	}
 
 	/**
@@ -156,7 +204,7 @@ public class TestColumnDeclarations extends TestCase {
 
 		assertFalse("Nothing is known about the values.", setup.type().resolved());
 		assertEquals("Such a column text-filters by the display label.", TextColumnFilter.class,
-			setup.buildColumn().filter().get().getClass());
+			setup.buildColumn().filter(ColumnFilter.KIND_TEXT).get().getClass());
 	}
 
 	/**
@@ -217,6 +265,156 @@ public class TestColumnDeclarations extends TestCase {
 	}
 
 	/**
+	 * A column declared not to be sortable offers no sorting, while a declaration saying nothing
+	 * about it sorts.
+	 */
+	public void testUnsortableColumnDoesNotSort() {
+		ComputedColumn.Config unsortable = computedColumn("total", MODULE + ":Integer");
+		set(unsortable, ComputedColumn.Config.SORTABLE, false);
+
+		ColumnSetup setup = single(unsortable);
+		assertFalse(setup.sortable());
+		assertTrue("The column offers no sorting.", setup.buildColumn().sort().isEmpty());
+
+		ColumnSetup sortable = single(attributeColumn("count", null));
+		assertTrue("A column sorts by default.", sortable.sortable());
+		assertTrue(sortable.buildColumn().sort().isPresent());
+	}
+
+	/**
+	 * The label a column declares for the group of the rows without a value reaches the built
+	 * column; a column declaring none keeps the neutral label.
+	 */
+	public void testEmptyGroupLabel() {
+		AttributeColumn.Config labeled = attributeColumn("count", null);
+		set(labeled, AttributeColumn.Config.EMPTY_GROUP_LABEL, ResKey.text("Not counted"));
+
+		ColumnSetup setup = single(labeled);
+		assertEquals(ResKey.text("Not counted"), setup.emptyGroupLabel());
+		assertEquals(ResKey.text("Not counted"), setup.buildColumn().emptyGroupLabel());
+
+		ColumnSetup plain = single(attributeColumn("count", null));
+		assertNull(plain.emptyGroupLabel());
+		assertEquals(com.top_logic.table.I18NConstants.EMPTY_GROUP, plain.buildColumn().emptyGroupLabel());
+	}
+
+	/**
+	 * A column declared not to be sortable can neither sort the table in a direction nor order its
+	 * values by a comparator.
+	 */
+	public void testUnsortableColumnWithASortIsReported() {
+		AttributeColumn.Config sorted = attributeColumn("count", "ASC");
+		set(sorted, AttributeColumn.Config.SORTABLE, false);
+		assertReported(sorted);
+
+		ComputedColumn.Config compared = computedColumn("total", null);
+		set(compared, ComputedColumn.Config.SORTABLE, false);
+		set(compared, ComputedColumn.Config.COMPARATOR, TypedConfiguration.newConfigItem(Expr.Null.class));
+		assertReported(compared);
+	}
+
+	/** Checks that the given declaration is reported when it is instantiated. */
+	private static void assertReported(PolymorphicConfiguration<? extends ColumnDeclaration> config) {
+		ColumnsConfig columns = TypedConfiguration.newConfigItem(ColumnsConfig.class);
+		columns.getColumns().add(config);
+
+		BufferingProtocol log = new BufferingProtocol();
+		ColumnDeclarations.instantiate(new DefaultInstantiationContext(log), columns);
+
+		assertFalse("The column is reported.", log.getErrors().isEmpty());
+		assertTrue("The report names the option: " + log.getErrors(),
+			log.getErrors().get(0).contains(AttributeColumn.Config.SORTABLE));
+	}
+
+	/**
+	 * The channels the declared columns read are collected once each, in declaration order; a
+	 * {@code <column>} over an attribute reads none.
+	 */
+	public void testInputsOfTheDeclarations() {
+		ComputedColumn.Config total = computedColumn("total", null);
+		set(total, Inputs.INPUTS,
+			List.of(new InputRef(new ChannelRef("selected")), new InputRef(new ChannelRef("factor"))));
+		ComputedColumn.Config share = computedColumn("share", null);
+		set(share, Inputs.INPUTS, List.of(new InputRef(new ChannelRef("factor"))));
+
+		List<ColumnDeclaration> declarations = instantiate(attributeColumn("count", null), total, share);
+
+		assertEquals(List.of(), declarations.get(0).inputs());
+		assertEquals(List.of("selected", "factor"), names(ColumnDeclarations.inputs(declarations)));
+	}
+
+	/**
+	 * The channels a column's filter reads count among the inputs of its declaration: the filter
+	 * decides which rows are displayed, and follows its channels by the table being refreshed.
+	 */
+	public void testFilterInputsOfTheDeclarations() {
+		AttributeColumn.Config count = attributeColumn("count", null);
+		set(count, AttributeColumn.Config.FILTER, inputFilter("threshold"));
+		ComputedColumn.Config total = computedColumn("total", null);
+		set(total, Inputs.INPUTS, List.of(new InputRef(new ChannelRef("factor"))));
+		set(total, ComputedColumn.Config.FILTER, inputFilter("selected"));
+
+		List<ColumnDeclaration> declarations = instantiate(count, total);
+
+		assertEquals(List.of("threshold"), names(declarations.get(0).inputs()));
+		assertEquals(List.of("factor", "selected"), names(declarations.get(1).inputs()));
+		assertEquals(List.of("threshold", "factor", "selected"),
+			names(ColumnDeclarations.inputs(declarations)));
+	}
+
+	/** The argument names of the given input references, in order. */
+	private static List<String> names(List<InputRef> refs) {
+		List<String> result = new ArrayList<>();
+		for (InputRef ref : refs) {
+			result.add(ref.getName());
+		}
+		return result;
+	}
+
+	/** The configuration of an {@link InputFilter} reading the given channel. */
+	private static InputFilter.Config inputFilter(String channel) {
+		InputFilter.Config config = TypedConfiguration.newConfigItem(InputFilter.Config.class);
+		set(config, Inputs.INPUTS, List.of(new InputRef(new ChannelRef(channel))));
+		return config;
+	}
+
+	/**
+	 * A column filter with inputs of its own, as a {@link com.top_logic.layout.view.table.ScriptedFilter}
+	 * has them: it integrates through {@link ColumnBinding} and names its inputs there.
+	 */
+	public static class InputFilter extends TextColumnFilter<Object> implements ColumnBinding {
+
+		/**
+		 * Configuration of an {@link InputFilter}.
+		 */
+		public interface Config extends PolymorphicConfiguration<InputFilter>, Inputs {
+			@Override
+			@ClassDefault(InputFilter.class)
+			Class<? extends InputFilter> getImplementationClass();
+		}
+
+		private final List<InputRef> _inputs;
+
+		/**
+		 * Creates an {@link InputFilter} from configuration.
+		 */
+		public InputFilter(InstantiationContext context, Config config) {
+			super(String::valueOf);
+			_inputs = config.getInputs();
+		}
+
+		@Override
+		public Column<Object, ?> createColumn(ColumnSetup setup) {
+			return ColumnBinding.TYPE_DERIVED.createColumn(setup);
+		}
+
+		@Override
+		public List<InputRef> inputs() {
+			return _inputs;
+		}
+	}
+
+	/**
 	 * A table refers to its columns by name, so two declarations naming the same column are
 	 * reported and the second is not added.
 	 */
@@ -252,9 +450,112 @@ public class TestColumnDeclarations extends TestCase {
 			List.copyOf(ColumnDeclarations.hiddenByDefault(columns)));
 	}
 
+	/**
+	 * A {@code <column>} and a {@code <computed-column>} declared not to be visible start out
+	 * hidden, while a declaration saying nothing about it is shown from the start.
+	 */
+	public void testDeclaredInvisibleColumnsStartOutHidden() {
+		AttributeColumn.Config hiddenAttribute = attributeColumn("count", null);
+		set(hiddenAttribute, AttributeColumn.Config.VISIBLE, false);
+		ComputedColumn.Config hiddenComputed = computedColumn("total", MODULE + ":Integer");
+		set(hiddenComputed, ComputedColumn.Config.VISIBLE, false);
+		ComputedColumn.Config shown = computedColumn("shown", MODULE + ":Integer");
+
+		List<ColumnSetup> columns =
+			ColumnDeclarations.resolve(instantiate(hiddenAttribute, hiddenComputed, shown), scope());
+
+		assertEquals("Exactly the columns declared not to be visible start out hidden.",
+			List.of("count", "total"), List.copyOf(ColumnDeclarations.hiddenByDefault(columns)));
+		assertFalse("A column saying nothing about its visibility is shown from the start.",
+			columns.get(2).hiddenByDefault());
+	}
+
+	/**
+	 * A table over rows of several types resolves a {@code <column>} at the first of them holding
+	 * the attribute it names, even if that is not the first type: the column takes that attribute's
+	 * label, filter and order, and the rows of a type without the attribute sort last.
+	 */
+	public void testAttributeColumnResolvesAtTheTypeHoldingIt() {
+		TLModule module = _rowType.getModule();
+		TLEnumeration level = TLModelUtil.addEnumeration(module, "Level");
+		TLModelUtil.addClassifier(level, "medium");
+		TLModelUtil.addClassifier(level, "high");
+		TLModelUtil.addClassifier(level, "low");
+		TLClass task = TLModelUtil.addClass(module, "Task");
+		TLStructuredTypePart taskLevel = TLModelUtil.addProperty(task, "level", level);
+
+		ColumnSetup setup =
+			single(attributeColumn("level", null), new ColumnResolution(List.of(_rowType, task), null));
+
+		assertEquals("The column is labelled as the attribute of the type holding it.",
+			TLModelNamingConvention.getTypePartLabelKey(taskLevel), setup.label());
+		assertEquals("The column shows the attribute of the type holding it.", taskLevel, setup.type().part());
+
+		@SuppressWarnings("unchecked")
+		Column<Object, Object> column = (Column<Object, Object>) setup.buildColumn();
+		assertTrue("A classifier is filtered by the options of its enumeration.",
+			column.filter().get() instanceof OptionsColumnFilter);
+
+		TLObject row = TransientObjectFactory.INSTANCE.createObject(_rowType, null);
+		TLObject low = levelTask(task, taskLevel, level, "low");
+		TLObject medium = levelTask(task, taskLevel, level, "medium");
+		TLObject high = levelTask(task, taskLevel, level, "high");
+		List<Object> rows = new ArrayList<>(List.of(row, low, high, medium));
+		rows.sort(Comparator.comparing(column::value, Comparator.nullsLast(column.sort().get().comparator())));
+		assertEquals("Sorted in the order of the enumeration, a row without the attribute last.",
+			List.of(medium, high, low, row), rows);
+	}
+
+	/**
+	 * A {@code <column>} naming an attribute none of the row types holds shows its values by their
+	 * display label.
+	 */
+	public void testAttributeColumnHeldByNoRowType() {
+		TLClass other = TLModelUtil.addClass(_rowType.getModule(), "Other");
+
+		ColumnSetup setup =
+			single(attributeColumn("missing", null), new ColumnResolution(List.of(_rowType, other), null));
+
+		assertEquals(ResKey.text("missing"), setup.label());
+		assertNull("No attribute holds the values.", setup.type().part());
+	}
+
+	/**
+	 * Should several row types hold an attribute of the name a {@code <column>} names, the column
+	 * shows the one of the type listed first.
+	 */
+	public void testAttributeColumnOfSeveralRowTypesTakesTheFirst() {
+		TLModule module = _rowType.getModule();
+		TLClass other = TLModelUtil.addClass(module, "Other");
+		TLModelUtil.addProperty(other, "count", module.getType("Value"));
+
+		ColumnSetup otherFirst =
+			single(attributeColumn("count", null), new ColumnResolution(List.of(other, _rowType), null));
+		assertEquals(other.getPart("count"), otherFirst.type().part());
+		assertEquals(TLModelNamingConvention.getTypePartLabelKey(other.getPart("count")), otherFirst.label());
+
+		ColumnSetup rowFirst =
+			single(attributeColumn("count", null), new ColumnResolution(List.of(_rowType, other), null));
+		assertEquals(_rowType.getPart("count"), rowFirst.type().part());
+	}
+
+	/** A task of the given type, holding the classifier of the given name. */
+	private static TLObject levelTask(TLClass task, TLStructuredTypePart attribute, TLEnumeration level,
+			String classifier) {
+		TLObject result = TransientObjectFactory.INSTANCE.createObject(task, null);
+		result.tUpdate(attribute, level.getClassifier(classifier));
+		return result;
+	}
+
 	/** The single column the given declaration contributes. */
 	private ColumnSetup single(PolymorphicConfiguration<? extends ColumnDeclaration> config) {
-		List<ColumnSetup> setups = ColumnDeclarations.resolve(instantiate(config), scope());
+		return single(config, scope());
+	}
+
+	/** The single column the given declaration contributes, resolved against the given rows. */
+	private ColumnSetup single(PolymorphicConfiguration<? extends ColumnDeclaration> config,
+			ColumnResolution scope) {
+		List<ColumnSetup> setups = ColumnDeclarations.resolve(instantiate(config), scope);
 		assertEquals("A declaration naming one column contributes one.", 1, setups.size());
 		return setups.get(0);
 	}
@@ -300,8 +601,30 @@ public class TestColumnDeclarations extends TestCase {
 		return config;
 	}
 
+	/** A {@link Format} annotation writing a number by the pattern {@code 0}. */
+	private static Format plainNumberFormat() {
+		DecimalFormatDefinition.Config<?> definition =
+			TypedConfiguration.newConfigItem(DecimalFormatDefinition.Config.class);
+		set(definition, DecimalFormatDefinition.Config.PATTERN, "0");
+		Format format = TypedConfiguration.newConfigItem(Format.class);
+		set(format, Format.DEFINITION, definition);
+		return format;
+	}
+
 	private static void set(ConfigurationItem config, String property, Object value) {
 		config.update(config.descriptor().getProperty(property), value);
+	}
+
+	/**
+	 * Runs the test without access checks: it builds columns over a model of its own, for which no
+	 * security configuration exists, and tests their structure rather than the access rights.
+	 */
+	@Override
+	protected void runTest() throws Throwable {
+		ThreadContext.<Void, Throwable, RuntimeException> withoutSecurityChecks(() -> {
+			super.runTest();
+			return null;
+		});
 	}
 
 	/**

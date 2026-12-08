@@ -28,14 +28,15 @@ import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarOverflow;
-import com.top_logic.layout.react.control.nav.ReactAppBarControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.AppBarState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.element.AppBarElement;
 
@@ -126,7 +127,7 @@ public class TestAppBarElement extends TestCase {
 
 	/** The descriptor of the bar's actions toolbar. */
 	private static Map<?, ?> actions(ReactControl appBar) {
-		Object actions = state(appBar).get(ReactAppBarControl.ACTIONS);
+		Object actions = state(appBar).get(AppBarState.ACTIONS__PROP);
 		assertNotNull("The bar always carries an actions toolbar, so commands added later have a"
 			+ " target for the rebuild.", actions);
 		return (Map<?, ?>) actions;
@@ -182,9 +183,11 @@ public class TestAppBarElement extends TestCase {
 	}
 
 	/**
-	 * Test suite requiring the {@link TypeIndex} module, which resolves the element tags of a view.
+	 * Test suite requiring the {@link TypeIndex} module, which resolves the element tags of a view,
+	 * and the {@link CommandCliqueService}, which groups the commands of the bar.
 	 */
 	public static Test suite() throws ModuleException {
-		return ServiceTestSetup.createSetup(TestAppBarElement.class, TypeIndex.Module.INSTANCE);
+		return ServiceTestSetup.createSetup(TestAppBarElement.class, TypeIndex.Module.INSTANCE,
+			CommandCliqueService.Module.INSTANCE);
 	}
 }

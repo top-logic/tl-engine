@@ -13,6 +13,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.io.binary.BinaryData;
@@ -118,7 +119,7 @@ public class MailContentReader extends AbstractConfiguredInstance<MailContentRea
 				MailContentReader.class);
 			return null;
 		}
-		MailReceiver receiver = new MailReceiver(serverConfig);
+		MailReceiver receiver = new MailReceiver(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, serverConfig);
 		try {
 			if (!receiver.login()) {
 				Logger.warn("Login to the mail server failed, the content of mail attachments cannot be read.",

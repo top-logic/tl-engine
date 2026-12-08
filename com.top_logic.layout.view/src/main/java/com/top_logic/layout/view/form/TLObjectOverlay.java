@@ -7,6 +7,8 @@ package com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +25,11 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TransientObject;
 import com.top_logic.model.annotate.util.ConstraintCheck;
+import com.top_logic.model.fallback.StorageWithFallback;
+import com.top_logic.model.form.TracingScope;
+import com.top_logic.model.impl.TypedObjectClasses;
 import com.top_logic.model.search.expr.Update;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -41,12 +47,88 @@ import com.top_logic.util.error.TopLogicException;
  * comparing the checked object with objects found in the database - therefore recognizes the edited
  * object instead of treating it as a stranger.
  * </p>
+ *
+ * <p>
+ * A change of an attribute value made through {@link #tUpdate(TLStructuredTypePart, Object)} or
+ * {@link #revert(TLStructuredTypePart)} is announced to the registered {@link ValueChangeListener}s,
+ * whoever made it: a field the user edits, or code writing the overlay directly, such as an
+ * {@link com.top_logic.model.annotate.AttributeValueListener}. Ending the edit - transferring the
+ * changes to the base object ({@link #apply()}, {@link #applyToBuffer()}) or discarding all of them
+ * ({@link #reset()}) - changes no value seen through the overlay and announces nothing.
+ * </p>
+ *
+ * <p>
+ * An attribute with a {@link StorageWithFallback} keeps its explicit value in the
+ * {@link StorageWithFallback#getStorageAttr() storage attribute}. A change of the storage attribute
+ * is a change of the attribute with fallback as well, whether it is written through the attribute
+ * with fallback or directly: it is announced for both attributes, and both are
+ * {@link #isChanged(TLStructuredTypePart) changed}.
+ * </p>
+ *
+ * <p>
+ * An attribute and all its overrides share one value: a value written through an override is read
+ * through the overridden attribute and vice versa. A change is announced for the attribute it was
+ * written through.
+ * </p>
  */
 public class TLObjectOverlay extends TransientObject implements TLFormObjectBase {
 
+	/**
+	 * Parameter types of the constructor {@link #TLObjectOverlay(TLObject)}.
+	 */
+	private static final Class<?>[] CONSTRUCTOR_SIGNATURE = { TLObject.class };
+
 	private final TLObject _base;
 
+	/**
+	 * The changed values, indexed by the {@link TLStructuredTypePart#getDefinition() definition} of
+	 * their attribute.
+	 *
+	 * <p>
+	 * An attribute and its overrides share one value, whichever of them it is written or read
+	 * through.
+	 * </p>
+	 */
 	private final Map<TLStructuredTypePart, Object> _changes = new LinkedHashMap<>();
+
+	private final List<ValueChangeListener> _valueChangeListeners = new ArrayList<>();
+
+	/**
+	 * The attributes with a {@link StorageWithFallback} of the type of this overlay, indexed by the
+	 * definition of their {@link StorageWithFallback#getStorageAttr() storage attribute}.
+	 *
+	 * <p>
+	 * Computed on first use, see {@link #withFallbackToAnnounce(TLStructuredTypePart)}.
+	 * </p>
+	 */
+	private Map<TLStructuredTypePart, List<TLStructuredTypePart>> _withFallback;
+
+	/**
+	 * @see #isReceivingTransfer()
+	 */
+	private boolean _receivingTransfer;
+
+	/**
+	 * Listener informed about a change of an attribute value of a {@link TLObjectOverlay}.
+	 *
+	 * @see TLObjectOverlay#addValueChangeListener(ValueChangeListener)
+	 */
+	public interface ValueChangeListener {
+
+		/**
+		 * Called after the value of the given attribute seen through the overlay has changed.
+		 *
+		 * @param overlay
+		 *        The overlay whose value changed.
+		 * @param part
+		 *        The changed attribute.
+		 * @param oldValue
+		 *        The value before the change.
+		 * @param newValue
+		 *        The value after the change.
+		 */
+		void onValueChanged(TLObjectOverlay overlay, TLStructuredTypePart part, Object oldValue, Object newValue);
+	}
 
 	/**
 	 * Creates a new overlay over the given base object.
@@ -56,6 +138,18 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 */
 	public TLObjectOverlay(TLObject base) {
 		_base = base;
+	}
+
+	/**
+	 * Creates a new overlay over the given base object that implements the generated Java
+	 * interfaces of the type of the base object, see {@link TypedObjectClasses}.
+	 *
+	 * @param base
+	 *        The object to overlay. Must not be {@code null}.
+	 * @return The new overlay, an instance of {@link TLObjectOverlay}.
+	 */
+	public static TLObjectOverlay newOverlay(TLObject base) {
+		return TypedObjectClasses.newInstance(TLObjectOverlay.class, base.tType(), CONSTRUCTOR_SIGNATURE, base);
 	}
 
 	@Override
@@ -76,6 +170,15 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	@Override
 	public String getDomain() {
 		return null;
+	}
+
+	/**
+	 * The {@link #getEditedObject() edited object}, whose life-cycle information this overlay
+	 * reports: a new object has none.
+	 */
+	@Override
+	protected TLObject persistentCounterpart() {
+		return _base;
 	}
 
 	/**
@@ -135,24 +238,190 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 		return _base.tReferers(ref);
 	}
 
+	/**
+	 * The value of the given attribute as edited in this overlay.
+	 *
+	 * <p>
+	 * A changed attribute delivers the buffered value, an unchanged one the value of the base
+	 * object. A {@link TLStructuredTypePart#isDerived() derived} attribute is computed by its
+	 * storage on the base object in a {@link TracingScope} that resolves the base object to this
+	 * overlay (see {@link TracingScope#computeOnOverlay(TLObject, TLObject, TLStructuredTypePart)}),
+	 * so that the storage receives the base object and still reflects the edits buffered here.
+	 * </p>
+	 *
+	 * <p>
+	 * In a {@link TracingScope}, the read is reported to the scope's trace.
+	 * </p>
+	 */
 	@Override
 	public Object tValue(TLStructuredTypePart part) {
-		if (_changes.containsKey(part)) {
-			return _changes.get(part);
+		TracingScope scope = TracingScope.current();
+		if (scope != null) {
+			scope.record(this, part);
 		}
-		return _base.tValue(part);
+		return getFieldValue(part);
 	}
 
+	/**
+	 * Records the given value as the change of the given attribute.
+	 *
+	 * <p>
+	 * The value of an attribute with a {@link StorageWithFallback} is its explicit value, which is
+	 * recorded where the storage keeps it (e.g. a storage attribute of its own), so that it is
+	 * found again by {@link StorageWithFallback#getExplicitValue(TLObject, TLStructuredTypePart)}.
+	 * </p>
+	 *
+	 * <p>
+	 * When the value seen through the overlay changes, the {@link ValueChangeListener}s are
+	 * informed after the value is recorded. A change of a storage attribute is announced for the
+	 * attributes with fallback keeping their explicit value in it as well, after the change of the
+	 * storage attribute.
+	 * </p>
+	 */
 	@Override
 	public void tUpdate(TLStructuredTypePart part, Object value) {
-		_changes.put(part, value);
+		if (part.getStorageImplementation() instanceof StorageWithFallback fallback) {
+			// Writing the storage attribute announces the change of this attribute.
+			fallback.setExplicitValue(this, part, value);
+			return;
+		}
+		List<TLStructuredTypePart> withFallback = withFallbackToAnnounce(part);
+		Object oldValue = valueBeforeChange(part);
+		List<Object> oldFallbackValues = valuesBeforeChange(withFallback);
+		_changes.put(part.getDefinition(), value);
+		fireValueChanged(part, oldValue);
+		fireValuesChanged(withFallback, oldFallbackValues);
 	}
 
+	/**
+	 * The attributes with a {@link StorageWithFallback} of the type of this overlay that keep their
+	 * explicit value in the given attribute, if a listener is to be informed about their change.
+	 */
+	private List<TLStructuredTypePart> withFallbackToAnnounce(TLStructuredTypePart storageAttr) {
+		if (_valueChangeListeners.isEmpty()) {
+			return Collections.emptyList();
+		}
+		if (_withFallback == null) {
+			Map<TLStructuredTypePart, List<TLStructuredTypePart>> index = new HashMap<>();
+			for (TLStructuredTypePart part : tType().getAllParts()) {
+				if (part.getStorageImplementation() instanceof StorageWithFallback fallback) {
+					index.computeIfAbsent(fallback.getStorageAttr().getDefinition(), x -> new ArrayList<>()).add(part);
+				}
+			}
+			_withFallback = index;
+		}
+		return _withFallback.getOrDefault(storageAttr.getDefinition(), Collections.emptyList());
+	}
+
+	/**
+	 * Registers a listener for the value changes of this overlay.
+	 *
+	 * @see #removeValueChangeListener(ValueChangeListener)
+	 */
+	public void addValueChangeListener(ValueChangeListener listener) {
+		_valueChangeListeners.add(listener);
+	}
+
+	/**
+	 * Deregisters a listener added with {@link #addValueChangeListener(ValueChangeListener)}.
+	 */
+	public void removeValueChangeListener(ValueChangeListener listener) {
+		_valueChangeListeners.remove(listener);
+	}
+
+	/**
+	 * The value of the given attribute before a change, read only if a listener is to be informed
+	 * about the change.
+	 */
+	private Object valueBeforeChange(TLStructuredTypePart part) {
+		return _valueChangeListeners.isEmpty() ? null : getFieldValue(part);
+	}
+
+	/**
+	 * The values of the given attributes before a change, see
+	 * {@link #valueBeforeChange(TLStructuredTypePart)}.
+	 */
+	private List<Object> valuesBeforeChange(List<TLStructuredTypePart> parts) {
+		if (parts.isEmpty()) {
+			return Collections.emptyList();
+		}
+		List<Object> result = new ArrayList<>(parts.size());
+		for (TLStructuredTypePart part : parts) {
+			result.add(valueBeforeChange(part));
+		}
+		return result;
+	}
+
+	/**
+	 * Informs the {@link ValueChangeListener}s about a change of each of the given attributes, see
+	 * {@link #fireValueChanged(TLStructuredTypePart, Object)}.
+	 *
+	 * @param parts
+	 *        The attributes possibly changed.
+	 * @param oldValues
+	 *        The values of the attributes before the change, in the order of the attributes.
+	 */
+	private void fireValuesChanged(List<TLStructuredTypePart> parts, List<Object> oldValues) {
+		for (int n = 0, cnt = parts.size(); n < cnt; n++) {
+			fireValueChanged(parts.get(n), oldValues.get(n));
+		}
+	}
+
+	/**
+	 * Informs the {@link ValueChangeListener}s about a change of the given attribute, if its value
+	 * seen through this overlay differs from the given value it had before.
+	 *
+	 * <p>
+	 * Values are compared like for {@link #isModified(TLStructuredTypePart)}: replacing referenced
+	 * objects by their overlays is no change.
+	 * </p>
+	 */
+	private void fireValueChanged(TLStructuredTypePart part, Object oldValue) {
+		if (_valueChangeListeners.isEmpty()) {
+			return;
+		}
+		Object newValue = getFieldValue(part);
+		if (!isChange(newValue, oldValue)) {
+			return;
+		}
+		for (ValueChangeListener listener : new ArrayList<>(_valueChangeListeners)) {
+			listener.onValueChanged(this, part, oldValue, newValue);
+		}
+	}
+
+	/**
+	 * The value this overlay holds for the given attribute: the buffered value of a changed
+	 * attribute, the value of the base object otherwise.
+	 *
+	 * <p>
+	 * A {@link TLStructuredTypePart#isDerived() derived} attribute that is not changed is computed
+	 * over the edits of this overlay, see {@link #tValue(TLStructuredTypePart)}. In contrast to
+	 * {@link #tValue(TLStructuredTypePart)}, the read of this overlay itself is not reported to a
+	 * {@link TracingScope}.
+	 * </p>
+	 *
+	 * <p>
+	 * An attribute with a {@link StorageWithFallback} is read by its storage from this overlay: its
+	 * explicit value as buffered here, or its fallback value computed over the edits of this overlay
+	 * if no explicit value is set. The attributes the storage reads are reported to a
+	 * {@link TracingScope}.
+	 * </p>
+	 */
 	@Override
 	public Object getFieldValue(TLStructuredTypePart attribute) {
-		// All values displayed in the form are read through this overlay, so the buffered value is
-		// the value being displayed.
-		return tValue(attribute);
+		if (attribute.getStorageImplementation() instanceof StorageWithFallback fallback) {
+			// The explicit value is buffered where the storage keeps it, see tUpdate(), and the
+			// fallback follows the edits of this overlay.
+			return fallback.getAttributeValue(this, attribute);
+		}
+		TLStructuredTypePart definition = attribute.getDefinition();
+		if (_changes.containsKey(definition)) {
+			return _changes.get(definition);
+		}
+		if (attribute.isDerived()) {
+			return TracingScope.computeOnOverlay(_base, this, attribute);
+		}
+		return baseValue(attribute);
 	}
 
 	/**
@@ -166,12 +435,24 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 
 	@Override
 	public Object getBaseValue(TLStructuredTypePart attribute) {
-		return _base.tValue(attribute);
+		return baseValue(attribute);
 	}
 
 	@Override
 	public Object defaultValue(TLStructuredTypePart part) {
-		return _base.tValue(part);
+		return baseValue(part);
+	}
+
+	/**
+	 * The value of the given attribute of the base object.
+	 *
+	 * <p>
+	 * Read through {@link TracingScope#readBase(TLObject, TLStructuredTypePart)}, so that the read
+	 * is neither reported to a {@link TracingScope} nor redirected back to this overlay.
+	 * </p>
+	 */
+	private Object baseValue(TLStructuredTypePart part) {
+		return TracingScope.readBase(_base, part);
 	}
 
 	/**
@@ -191,7 +472,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 */
 	public boolean isDirty() {
 		for (Map.Entry<TLStructuredTypePart, Object> entry : _changes.entrySet()) {
-			if (isChange(entry.getValue(), _base.tValue(entry.getKey()))) {
+			if (isChange(entry.getValue(), baseValue(getOwnPart(entry.getKey())))) {
 				return true;
 			}
 		}
@@ -226,9 +507,126 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 
 	/**
 	 * Whether the given attribute has been changed in this overlay.
+	 *
+	 * <p>
+	 * An attribute with a {@link StorageWithFallback} is changed, if its
+	 * {@link StorageWithFallback#getStorageAttr() storage attribute} is.
+	 * </p>
 	 */
 	public boolean isChanged(TLStructuredTypePart part) {
-		return _changes.containsKey(part);
+		if (part.getStorageImplementation() instanceof StorageWithFallback fallback) {
+			return _changes.containsKey(fallback.getStorageAttr().getDefinition());
+		}
+		return _changes.containsKey(part.getDefinition());
+	}
+
+	/**
+	 * The attributes this overlay holds a value for, in the order they were first written.
+	 *
+	 * @see #isChanged(TLStructuredTypePart)
+	 */
+	public List<TLStructuredTypePart> getChangedParts() {
+		List<TLStructuredTypePart> result = new ArrayList<>(_changes.size());
+		for (TLStructuredTypePart definition : _changes.keySet()) {
+			result.add(getOwnPart(definition));
+		}
+		return result;
+	}
+
+	/**
+	 * The attribute of the type of this overlay sharing its value with the given attribute: the
+	 * attribute of the type with the same {@link TLStructuredTypePart#getDefinition() definition},
+	 * the given attribute itself if the type has no such attribute.
+	 *
+	 * <p>
+	 * The changes are kept under the definition of the attribute they were written through. They
+	 * are reported and transferred through the attribute of the type of this overlay, which carries
+	 * the annotations and the storage of the attribute for this object.
+	 * </p>
+	 */
+	public TLStructuredTypePart getOwnPart(TLStructuredTypePart part) {
+		TLStructuredTypePart definition = part.getDefinition();
+		TLStructuredTypePart own = tType().getPart(definition.getName());
+		if (own != null && own.getDefinition().equals(definition)) {
+			return own;
+		}
+		return part;
+	}
+
+	/**
+	 * Whether the value this overlay holds for the given attribute differs from the value of the
+	 * base object, comparing overlays by the objects they stand for.
+	 *
+	 * <p>
+	 * A reference value that only replaces objects by their overlays is no modification: what
+	 * changed is within the referenced objects, which their own overlays hold.
+	 * </p>
+	 *
+	 * @see #isDirty()
+	 */
+	public boolean isModified(TLStructuredTypePart part) {
+		TLStructuredTypePart definition = part.getDefinition();
+		return _changes.containsKey(definition) && isChange(_changes.get(definition), baseValue(part));
+	}
+
+	/**
+	 * Transfers all accumulated changes to a base object that is itself an editing buffer - another
+	 * overlay or a transient object - and discards them here.
+	 *
+	 * <p>
+	 * No rights are checked: nothing is stored, the base object only buffers the changes as well.
+	 * The rights are checked when the changes are stored.
+	 * </p>
+	 *
+	 * @throws IllegalStateException
+	 *         If the base object is a persistent object, see {@link #apply()}.
+	 */
+	public void applyToBuffer() {
+		if (!(_base instanceof TLObjectOverlay) && !_base.tTransient()) {
+			throw new IllegalStateException("The base of an overlay is no editing buffer: " + _base);
+		}
+		transferChanges();
+		_changes.clear();
+	}
+
+	/**
+	 * Writes all accumulated changes to the base object.
+	 *
+	 * <p>
+	 * A base that is an overlay itself {@link #isReceivingTransfer() receives a transfer} while
+	 * the values are written.
+	 * </p>
+	 */
+	private void transferChanges() {
+		TLObjectOverlay receiver = _base instanceof TLObjectOverlay overlay ? overlay : null;
+		boolean before = receiver != null && receiver._receivingTransfer;
+		if (receiver != null) {
+			receiver._receivingTransfer = true;
+		}
+		try {
+			for (Map.Entry<TLStructuredTypePart, Object> entry : _changes.entrySet()) {
+				_base.tUpdate(getOwnPart(entry.getKey()), entry.getValue());
+			}
+		} finally {
+			if (receiver != null) {
+				receiver._receivingTransfer = before;
+			}
+		}
+	}
+
+	/**
+	 * Whether the values currently written to this overlay are transferred from an overlay over it
+	 * that ends its edit ({@link #apply()}, {@link #applyToBuffer()}), e.g. a dialog storing its
+	 * changes into the buffer of a row.
+	 *
+	 * <p>
+	 * The values were entered and reacted to in the overlay they come from: a
+	 * {@link ValueChangeListener} learns about the transferred values to show them, but takes them
+	 * as no new edit.
+	 * </p>
+	 */
+	public boolean isReceivingTransfer() {
+		return _receivingTransfer;
 	}
 
 	/**
@@ -241,18 +639,30 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * </p>
 	 *
 	 * <p>
+	 * A changed reference must not add an object the current user may not discover, see
+	 * {@link DiscoverRight#checkNewTargets(TLObject, TLStructuredTypePart, Object)}. Objects the reference
+	 * already holds may stay, also when the user cannot discover them (e.g. the masked elements of
+	 * a reference field).
+	 * </p>
+	 *
+	 * <p>
 	 * A save writing several overlays checks all of them before the first one is applied, so a
 	 * refused save leaves every overlay with its changes.
 	 * </p>
 	 *
 	 * @throws TopLogicException
-	 *         If the current user is not allowed to modify one of the changed attributes.
+	 *         If the current user is not allowed to modify one of the changed attributes, or a changed
+	 *         reference adds an object the user may not discover.
 	 */
 	public void checkApply() {
 		for (Map.Entry<TLStructuredTypePart, Object> entry : _changes.entrySet()) {
-			TLStructuredTypePart part = entry.getKey();
-			if (isChange(entry.getValue(), _base.tValue(part))) {
+			TLStructuredTypePart part = getOwnPart(entry.getKey());
+			Object value = entry.getValue();
+			if (isChange(value, baseValue(part))) {
 				Update.checkWritePermission(_base, part);
+				// Rows of a composition are buffered in overlays, which stand for their objects.
+				DiscoverRight.checkNewTargets(_base, part,
+					value instanceof Collection<?> values ? resolveAll(values) : resolve(value));
 			}
 		}
 	}
@@ -270,9 +680,7 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 */
 	public void apply() {
 		checkApply();
-		for (Map.Entry<TLStructuredTypePart, Object> entry : _changes.entrySet()) {
-			_base.tUpdate(entry.getKey(), entry.getValue());
-		}
+		transferChanges();
 		// The base now holds all values, so the overlay has no unsaved changes anymore. Reads
 		// delegate to the base, and dirty tracking reports a clean state.
 		_changes.clear();
@@ -282,11 +690,34 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * Discards the change of the given attribute. Afterwards, reads of the attribute delegate to the
 	 * base object again.
 	 *
+	 * <p>
+	 * When the value seen through the overlay changes thereby, the {@link ValueChangeListener}s are
+	 * informed, like for {@link #tUpdate(TLStructuredTypePart, Object)}.
+	 * </p>
+	 *
+	 * <p>
+	 * The change of an attribute with a {@link StorageWithFallback} is the change of its
+	 * {@link StorageWithFallback#getStorageAttr() storage attribute}, which is discarded.
+	 * </p>
+	 *
 	 * @param part
 	 *        The attribute whose change is discarded.
 	 */
 	public void revert(TLStructuredTypePart part) {
-		_changes.remove(part);
+		if (part.getStorageImplementation() instanceof StorageWithFallback fallback) {
+			revert(fallback.getStorageAttr());
+			return;
+		}
+		TLStructuredTypePart definition = part.getDefinition();
+		if (!_changes.containsKey(definition)) {
+			return;
+		}
+		List<TLStructuredTypePart> withFallback = withFallbackToAnnounce(part);
+		Object oldValue = valueBeforeChange(part);
+		List<Object> oldFallbackValues = valuesBeforeChange(withFallback);
+		_changes.remove(definition);
+		fireValueChanged(part, oldValue);
+		fireValuesChanged(withFallback, oldFallbackValues);
 	}
 
 	/**

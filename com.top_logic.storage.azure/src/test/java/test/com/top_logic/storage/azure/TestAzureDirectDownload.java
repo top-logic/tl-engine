@@ -21,6 +21,7 @@ import junit.framework.Test;
 
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -86,12 +87,12 @@ public class TestAzureDirectDownload extends BasicTestCase {
 	public void testParseConfig() throws Exception {
 		AzureBlobStore.Config<?> config = parse(
 			"<store name='azure' class='" + AzureBlobStore.class.getName() + "' container='data'"
-				+ " account-name='" + ACCOUNT + "' account-key='unencrypted:" + KEY + "'"
+				+ " account-name='" + ACCOUNT + "'"
 				+ " direct-download='true'"
 				+ " direct-download-min-size='2MB'"
 				+ " direct-download-lifetime='5min'"
 				+ " public-endpoint='https://files.example.com'"
-				+ "/>");
+				+ ">" + FixedSecretSource.element(AzureBlobStore.Config.ACCOUNT_KEY, KEY) + "</store>");
 		assertTrue(config.getDirectDownload());
 		assertEquals(2 * MIB, config.getDirectDownloadMinSize());
 		assertEquals(5L * 60 * 1000, config.getDirectDownloadLifetime());
@@ -101,7 +102,8 @@ public class TestAzureDirectDownload extends BasicTestCase {
 	public void testDefaults() throws Exception {
 		AzureBlobStore.Config<?> config = parse(
 			"<store name='azure' class='" + AzureBlobStore.class.getName() + "' container='data'"
-				+ " account-name='" + ACCOUNT + "' account-key='unencrypted:" + KEY + "'/>");
+				+ " account-name='" + ACCOUNT + "'>"
+				+ FixedSecretSource.element(AzureBlobStore.Config.ACCOUNT_KEY, KEY) + "</store>");
 		assertFalse(config.getDirectDownload());
 		assertEquals(AzureBlobStore.DEFAULT_DIRECT_DOWNLOAD_MIN_SIZE, config.getDirectDownloadMinSize());
 		assertEquals(MIB, config.getDirectDownloadMinSize());
@@ -131,10 +133,10 @@ public class TestAzureDirectDownload extends BasicTestCase {
 	public void testNoAccountKey() throws Exception {
 		AzureBlobStore.Config<?> config = newConfig();
 		config.setAccountName("");
-		config.setAccountKey("");
+		config.setAccountKey(null);
 		config.setEndpoint("");
-		config.setConnectionString("BlobEndpoint=" + ENDPOINT + ";SharedAccessSignature=sv=2024-08-04&ss=b&srt=sco"
-			+ "&sp=rwdlac&se=2030-01-01T00:00:00Z&sig=abc");
+		config.setConnectionString(FixedSecretSource.config("BlobEndpoint=" + ENDPOINT
+			+ ";SharedAccessSignature=sv=2024-08-04&ss=b&srt=sco&sp=rwdlac&se=2030-01-01T00:00:00Z&sig=abc"));
 		try (AzureBlobStore store = create(config)) {
 			assertNull(store.createDownloadUrl(_key, 2 * MIB, PDF, "a.pdf"));
 		}
@@ -276,7 +278,7 @@ public class TestAzureDirectDownload extends BasicTestCase {
 		config.setPrefix(PREFIX);
 		config.setEndpoint(ENDPOINT);
 		config.setAccountName(ACCOUNT);
-		config.setAccountKey(KEY);
+		config.setAccountKey(FixedSecretSource.config(KEY));
 		config.setDirectDownload(true);
 		return config;
 	}

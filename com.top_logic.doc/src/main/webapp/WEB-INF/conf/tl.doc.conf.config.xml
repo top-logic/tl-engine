@@ -10,13 +10,15 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.basic.module.ModuleSystem">
-			<instance class="com.top_logic.basic.module.ModuleSystem">
-				<modules>
-					<module key="com.top_logic.doc.ImportDocumentationModule$Module"
-						value="true"
-					/>
-				</modules>
+		<config service-class="com.top_logic.util.StartupHooks">
+			<instance class="com.top_logic.util.StartupHooks">
+				<hooks>
+					<hook id="documentation"
+						on-error="log-error"
+					>
+						<action class="com.top_logic.doc.ImportDocumentation"/>
+					</hook>
+				</hooks>
 			</instance>
 		</config>
 		<config service-class="com.top_logic.basic.translation.TranslationService">
@@ -94,6 +96,19 @@
 				<modules>
 					<module name="tl-doc" />
 				</modules>
+			</instance>
+		</config>
+		<!-- A documentation page is decided by the object holding it. -->
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="tl.doc:Root">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="tl.doc:Page">
+						<access-parent><container/></access-parent>
+					</class>
+				</security-config>
 			</instance>
 		</config>
 	</services>

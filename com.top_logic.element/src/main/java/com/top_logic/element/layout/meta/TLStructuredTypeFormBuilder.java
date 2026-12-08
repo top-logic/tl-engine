@@ -40,9 +40,7 @@ import com.top_logic.html.i18n.DefaultHtmlResKey;
 import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.model.utility.DefaultTreeOptionModel;
 import com.top_logic.layout.form.model.utility.OptionModel;
-import com.top_logic.layout.form.template.SelectionControlProvider;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
-import com.top_logic.layout.form.values.edit.annotation.ControlProvider;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
@@ -106,7 +104,8 @@ public class TLStructuredTypeFormBuilder
 		EditModel.ANNOTATIONS,
 	})
 	@DisplayInherited(DisplayStrategy.IGNORE)
-	public interface EditModel extends ClassConfig, Internationalized, FullQualifiedName, TypeRef {
+	public interface EditModel
+			extends ClassConfig, Internationalized, FullQualifiedName, TypeRef, ValueTypeModel {
 
 		/**
 		 * @see #hasSpecializations()
@@ -206,6 +205,16 @@ public class TLStructuredTypeFormBuilder
 		String getTypeSpec();
 
 		/**
+		 * The edited type itself, resolved from its {@link #getFullQualifiedName() qualified name}.
+		 */
+		@Override
+		@Name(RESOLVED_TYPE)
+		@InstanceFormat
+		@Hidden
+		@Derived(fun = ResolveQualifiedType.class, args = @Ref(FULL_QUALIFIED_NAME))
+		TLType getResolvedType();
+
+		/**
 		 * The owning module.
 		 */
 		@Name(MODULE)
@@ -296,7 +305,6 @@ public class TLStructuredTypeFormBuilder
 		@Options(fun = AllExtendableClassesDirect.class)
 		@ItemDisplay(ItemDisplayType.VALUE)
 		@OptionLabels(MetaResourceProvider.class)
-		@ControlProvider(SelectionControlProvider.class)
 		@DynamicMode(fun = ActiveIf.class, args = { @Ref(NO_INSTANCES) })
 		@Constraint(value = TypeHasNoConflictingAttributes.class, args = { @Ref(EDITED_TYPE) })
 		List<TLClass> getGeneralizationTypes();
@@ -309,7 +317,6 @@ public class TLStructuredTypeFormBuilder
 		@ItemDisplay(ItemDisplayType.VALUE)
 		@OptionLabels(MetaResourceProvider.class)
 		@DynamicMode(fun = HideImmutableIf.class, args = @Ref(CREATE))
-		@ControlProvider(SelectionControlProvider.class)
 		List<TLClass> getSpecializationTypes();
 
 		@Override
@@ -347,13 +354,26 @@ public class TLStructuredTypeFormBuilder
 
 			}
 
+			/**
+			 * {@link Filter} accepting the classes that can be used as generalization of the
+			 * edited type.
+			 */
 			public class IsExtendableType implements Filter<TLModelPart> {
 				private TLClass _edited;
 
+				/**
+				 * Creates an {@link IsExtendableType}.
+				 *
+				 * @param edited
+				 *        The type being edited, or <code>null</code> when creating a new type.
+				 */
 				public IsExtendableType(TLClass edited) {
 					_edited = edited;
 				}
 
+				/**
+				 * Creates an {@link IsExtendableType} for a new type.
+				 */
 				public IsExtendableType() {
 					this(null);
 				}

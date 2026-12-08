@@ -6,9 +6,12 @@
 package com.top_logic.layout.tree;
 
 import java.io.IOException;
+import java.util.EnumSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import java.util.Stack;
+import java.util.stream.Collectors;
 
 import com.top_logic.base.services.simpleajax.AJAXConstants;
 import com.top_logic.base.services.simpleajax.ClientAction;
@@ -25,6 +28,7 @@ import com.top_logic.layout.UpdateQueue;
 import com.top_logic.layout.View;
 import com.top_logic.layout.basic.AbstractControlBase;
 import com.top_logic.layout.tree.dnd.TreeDropTarget;
+import com.top_logic.layout.tree.dnd.TreeDropTarget.DropType;
 import com.top_logic.layout.tree.model.TLTreeModel;
 import com.top_logic.layout.tree.model.TreeUIModel;
 import com.top_logic.layout.tree.renderer.TreeContentRenderer;
@@ -44,8 +48,10 @@ import com.top_logic.mig.html.SelectionModel;
  */
 public abstract class TreeRenderer extends DefaultControlRenderer<TreeControl> {
 	
+	/** CSS class of the element containing the tree. */
 	public static final String TREE_CONTROL_CSS_CLASS = "treeBody";
     
+	/** CSS class of a selected tree node. */
 	public static final String TREE_NODE_SELECTED_CSS_CLASS = "treeSelected";
 	
 	/**
@@ -92,8 +98,8 @@ public abstract class TreeRenderer extends DefaultControlRenderer<TreeControl> {
 				out.endAttribute();
 			}
 
-			TreeDropTarget firstEnabledDropTarget = getFirstEnabledDropTarget(data.getDropTargets(), data);
-			if (firstEnabledDropTarget != null) {
+			Set<DropType> dropTypes = getEnabledDropTypes(data.getDropTargets(), data);
+			if (!dropTypes.isEmpty()) {
 				out.beginAttribute(ONDROP_ATTR);
 				out.append("return services.form.TreeControl.handleOnDrop(event, this);");
 				out.endAttribute();
@@ -107,7 +113,7 @@ public abstract class TreeRenderer extends DefaultControlRenderer<TreeControl> {
 				out.append("return services.form.TreeControl.handleOnDragLeave(event, this);");
 				out.endAttribute();
 
-				out.writeAttribute(TreeDropTarget.TL_DROPTYPE_ATTR, firstEnabledDropTarget.getDropType().name());
+				out.writeAttribute(TreeDropTarget.TL_DROPTYPE_ATTR, toAttributeValue(dropTypes));
 			}
 		} else {
 			treeControl.writeLegacyDragAndDropSupport(context, out);
@@ -115,14 +121,18 @@ public abstract class TreeRenderer extends DefaultControlRenderer<TreeControl> {
 
 	}
 
-	private TreeDropTarget getFirstEnabledDropTarget(List<TreeDropTarget> dropTargets, TreeData data) {
+	private Set<DropType> getEnabledDropTypes(List<TreeDropTarget> dropTargets, TreeData data) {
+		Set<DropType> result = EnumSet.noneOf(DropType.class);
 		for (TreeDropTarget dropTarget : dropTargets) {
 			if (dropTarget.dropEnabled(data)) {
-				return dropTarget;
+				result.add(dropTarget.getDropType());
 			}
 		}
+		return result;
+	}
 
-		return null;
+	private static String toAttributeValue(Set<DropType> dropTypes) {
+		return dropTypes.stream().map(DropType::name).collect(Collectors.joining(" "));
 	}
 
 	private void writeOnClick(TagWriter out, TreeControl treeControl) throws IOException {
@@ -312,12 +322,18 @@ public abstract class TreeRenderer extends DefaultControlRenderer<TreeControl> {
 		return tree.getNodeId(node);
 	}
     
+	/**
+	 * Writes the CSS class attribute of the current node.
+	 *
+	 * @see #writeNodeClassesContent(TagWriter, NodeContext)
+	 */
 	protected final void writeNodeClasses(TagWriter out, NodeContext nodeContext) throws IOException {
 		out.beginCssClasses();
 		writeNodeClassesContent(out, nodeContext);
 		out.endCssClasses();
 	}
 
+	/** Writes the CSS classes of the current node, inside the class attribute. */
 	protected void writeNodeClassesContent(TagWriter out, NodeContext nodeContext) throws IOException {
 		out.append(TreeControl.NODE_LABEL_CSS_CLASS);
 		out.append(TreeControl.TREE_NODE_CSS_CLASS);
@@ -340,6 +356,7 @@ public abstract class TreeRenderer extends DefaultControlRenderer<TreeControl> {
 		out.append(getTreeContentRenderer().getResourceProvider().getCssClass(node));
 	}
 
+    /** The name of the HTML element that is written for a tree node. */
     protected abstract String getNodeTag();
 	
 	/**
@@ -357,6 +374,10 @@ public abstract class TreeRenderer extends DefaultControlRenderer<TreeControl> {
 		getTreeContentRenderer().write(context, writer, nodeContext);
 	}
 	
+	/**
+	 * Writes additional attributes of the element of the current node, for example drag and drop
+	 * support.
+	 */
 	protected void writeNodeAttributes(DisplayContext context, TagWriter writer, NodeContext nodeContext)
 			throws IOException {
 		TreeData data = nodeContext.getTree().getData();

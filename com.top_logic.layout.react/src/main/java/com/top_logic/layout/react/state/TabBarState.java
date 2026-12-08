@@ -31,6 +31,12 @@ public interface TabBarState extends com.top_logic.layout.react.state.ControlSta
 		/** @see #getIcon() */
 		String ICON__PROP = "icon";
 
+		/** @see #isHidden() */
+		String HIDDEN__PROP = "hidden";
+
+		/** @see #getBadge() */
+		String BADGE__PROP = "badge";
+
 		/**
 		 * The ID of the tab.
 		 */
@@ -60,6 +66,33 @@ public interface TabBarState extends com.top_logic.layout.react.state.ControlSta
 		 * @see #getIcon()
 		 */
 		com.top_logic.layout.react.state.TabBarState.Tab setIcon(String value);
+
+		/**
+		 * Whether the tab is left out of the strip, e.g. because the current user may not see it
+		 * for the object displayed. A hidden tab is never the {@link TabBarState#getActiveTabId()}
+		 * while another tab is visible.
+		 */
+		boolean isHidden();
+
+		/**
+		 * @see #isHidden()
+		 */
+		com.top_logic.layout.react.state.TabBarState.Tab setHidden(boolean value);
+
+		/**
+		 * The badge of the tab, standing after its label as visible text of the tab. Absent: none.
+		 */
+		com.top_logic.layout.react.state.Badge getBadge();
+
+		/**
+		 * @see #getBadge()
+		 */
+		com.top_logic.layout.react.state.TabBarState.Tab setBadge(com.top_logic.layout.react.state.Badge value);
+
+		/**
+		 * Checks, whether {@link #getBadge()} has a value.
+		 */
+		boolean hasBadge();
 
 		/** Reads a new instance from the given reader. */
 		static com.top_logic.layout.react.state.TabBarState.Tab readTab(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
@@ -139,6 +172,9 @@ public interface TabBarState extends com.top_logic.layout.react.state.ControlSta
 
 	@Override
 	com.top_logic.layout.react.state.TabBarState setCssClass(String value);
+
+	@Override
+	com.top_logic.layout.react.state.TabBarState setFocus(int value);
 
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.TabBarState readTabBarState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

@@ -29,9 +29,10 @@ import com.nimbusds.oauth2.sdk.token.BearerAccessToken;
 import com.nimbusds.oauth2.sdk.util.URLUtils;
 
 import com.top_logic.base.accesscontrol.AuthorizationUtil;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.NamedConstant;
-import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.service.openapi.common.authentication.oauth.TokenStorage;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
@@ -104,7 +105,7 @@ public abstract class TokenBasedAuthenticator implements Authenticator {
 	}
 
 	private Person accountByName(String accountName) {
-		return ThreadContextManager.inSystemInteraction(TokenBasedAuthenticator.class,
+		return ThreadContext.inSystemContext(TokenBasedAuthenticator.class,
 			() -> Person.byName(accountName));
 	}
 
@@ -155,7 +156,7 @@ public abstract class TokenBasedAuthenticator implements Authenticator {
 		} catch (ParseException ex) {
 			Logger.error("Unable to parse response", ex, ClientCredentialsAuthenticator.class);
 			throw new AuthenticationFailure(
-				I18NConstants.AUTH_FAILED_ILLEGAL_TOKEN_VALIDATION_RESPONSE__MSG.fill(ex.getMessage()));
+				I18NConstants.AUTH_FAILED_ILLEGAL_TOKEN_VALIDATION_RESPONSE__MSG.fill(ExceptionUtil.reasonKey(ex)));
 		}
 	}
 
@@ -164,7 +165,8 @@ public abstract class TokenBasedAuthenticator implements Authenticator {
 		try {
 			return request.toHTTPRequest().send();
 		} catch (IOException ex) {
-			throw new AuthenticationFailure(I18NConstants.ERROR_TOKEN_INTROSPECTION_FAILED__MSG.fill(ex.getMessage()),
+			throw new AuthenticationFailure(I18NConstants.ERROR_TOKEN_INTROSPECTION_FAILED__MSG
+				.fill(ExceptionUtil.reasonKey(ex)),
 				ex);
 		}
 	}

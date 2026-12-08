@@ -27,6 +27,7 @@ import test.com.top_logic.layout.view.form.ItemFixture;
 import com.top_logic.basic.DefaultFileManager;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.io.FileUtilities;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.util.ResKey;
@@ -35,15 +36,20 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
+import com.top_logic.layout.react.control.identity.ProjectionMode;
+import com.top_logic.layout.react.scripting.ScriptingNodeView;
+import com.top_logic.layout.react.scripting.ScriptingSession;
+import com.top_logic.layout.react.scripting.ScriptingTreeProjector;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
-import com.top_logic.layout.view.ReloadableControl;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.tiles.ReactTileStackControl;
@@ -78,6 +84,9 @@ public class TestTileFrameDisposal extends BasicTestCase {
 
 	/** The parameter of a detail frame naming the object its form displays. */
 	private static final String ITEM = "item";
+
+	/** The id of the declaration of the detail frame. */
+	private static final String DETAIL = "detail";
 
 	private File _webapp;
 
@@ -148,6 +157,26 @@ public class TestTileFrameDisposal extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that the headless projection shows the active frame alone: the frame it covers is
+	 * rendered, but the user does not see it.
+	 */
+	public void testCoveredFrameIsNotObserved() {
+		_path.set(List.of(detail("first")));
+		ReactTileStackControl stack = stack();
+		assertEquals("The stack renders the covered frame and the active one.", 2, stack.displayedChildren().size());
+
+		ScriptingSession session = ScriptingSession.forRoot(_root);
+		String stackAddress = session.addressOf(stack);
+		ScriptingNodeView node = ScriptingTreeProjector.project(stack, stackAddress, ProjectionMode.AGENT);
+		assertEquals(1, node.children().size());
+		assertEquals(ScriptingTreeProjector.join(stackAddress, "frame[1]"), node.children().get(0).address());
+
+		ReactControl covered = stack.displayedChildren().stream()
+			.filter(frame -> frame != activeFrame()).findFirst().get();
+		assertNull("A control of the covered frame has no address.", session.addressOf(covered));
+	}
+
+	/**
 	 * Tests that replacing a frame by another one disposes every control of the replaced frame,
 	 * while the frame replacing it is displayed.
 	 */
@@ -192,7 +221,8 @@ public class TestTileFrameDisposal extends BasicTestCase {
 		int listeners = _path.listenerCount();
 		int vetoListeners = _path.vetoListenerCount();
 
-		_path.set(List.of(detail("first")));
+		TileFrame firstFrame = detail("first");
+		_path.set(List.of(firstFrame));
 		ReactControl first = activeFrame();
 		render();
 		assertTrue("The derived channel of a displayed frame follows the path.",
@@ -202,7 +232,8 @@ public class TestTileFrameDisposal extends BasicTestCase {
 		assertEquals("At depth 1, the frame shows the field inside its visible-if.", 2, fieldCount(first));
 
 		// A frame covered by a drill-down stays alive, and so does what it derives from the path.
-		_path.set(List.of(detail("first"), detail("second")));
+		_path.set(List.of(firstFrame, detail("second")));
+		assertFalse("The covered frame stays alive.", first.isDisposed());
 		assertEquals("The covered frame's derived channel follows the path: depth 2 hides the field.",
 			1, fieldCount(first));
 
@@ -218,8 +249,9 @@ public class TestTileFrameDisposal extends BasicTestCase {
 	 * derives its channel from the path again, and the channel of the replaced view is unsubscribed.
 	 */
 	public void testAReloadedFrameDerivesItsChannelsAnew() {
-		_path.set(List.of(detail("first")));
-		ReloadableControl frame = (ReloadableControl) activeFrame();
+		TileFrame firstFrame = detail("first");
+		_path.set(List.of(firstFrame));
+		ViewUnitControl frame = (ViewUnitControl) activeFrame();
 		render();
 		int listeners = _path.listenerCount();
 		int vetoListeners = _path.vetoListenerCount();
@@ -234,7 +266,8 @@ public class TestTileFrameDisposal extends BasicTestCase {
 		assertEquals("At depth 1, the reloaded frame shows the field inside its visible-if.", 2,
 			fieldCount(frame));
 
-		_path.set(List.of(detail("first"), detail("second")));
+		_path.set(List.of(firstFrame, detail("second")));
+		assertFalse("The reloaded frame stays alive below the drill-down.", frame.isDisposed());
 		assertEquals("The reloaded frame's derived channel follows the path: depth 2 hides the field.",
 			1, fieldCount(frame));
 	}
@@ -305,7 +338,7 @@ public class TestTileFrameDisposal extends BasicTestCase {
 	}
 
 	private TileFrame detail(String name) {
-		return new TileFrame(DETAIL_VIEW, ResKey.text(name), Map.of(ITEM, _items.newItem(name)));
+		return new TileFrame(DETAIL, DETAIL_VIEW, ResKey.text(name), Map.of(ITEM, _items.newItem(name)));
 	}
 
 	private ReactTileStackControl stack() {
@@ -350,7 +383,7 @@ public class TestTileFrameDisposal extends BasicTestCase {
 	 */
 	private static final class SubscriptionCountingChannel extends DefaultViewChannel {
 
-		private final List<ChannelListener> _listeners = new ArrayList<>();
+		private final List<Registration> _registrations = new ArrayList<>();
 
 		private final List<VetoListener> _vetoListeners = new ArrayList<>();
 
@@ -359,15 +392,10 @@ public class TestTileFrameDisposal extends BasicTestCase {
 		}
 
 		@Override
-		public void addListener(ChannelListener listener) {
-			_listeners.add(listener);
-			super.addListener(listener);
-		}
-
-		@Override
-		public void removeListener(ChannelListener listener) {
-			_listeners.remove(listener);
-			super.removeListener(listener);
+		public Registration addListener(ChannelListener listener) {
+			Registration registration = super.addListener(listener);
+			_registrations.add(registration);
+			return registration;
 		}
 
 		@Override
@@ -382,9 +410,15 @@ public class TestTileFrameDisposal extends BasicTestCase {
 			super.removeVetoListener(listener);
 		}
 
-		/** The number of listeners registered and not removed. */
+		/** The number of listener registrations that are still active. */
 		int listenerCount() {
-			return _listeners.size();
+			int result = 0;
+			for (Registration registration : _registrations) {
+				if (registration.isActive()) {
+					result++;
+				}
+			}
+			return result;
 		}
 
 		/** The number of veto listeners registered and not removed. */
@@ -424,7 +458,8 @@ public class TestTileFrameDisposal extends BasicTestCase {
 		return KBSetup.getSingleKBTest(TestTileFrameDisposal.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				TypeIndex.Module.INSTANCE, SearchBuilder.Module.INSTANCE, ModelService.Module.INSTANCE,
-				FieldControlService.Module.INSTANCE, SchedulerService.Module.INSTANCE));
+				FieldControlService.Module.INSTANCE, SchedulerService.Module.INSTANCE,
+				CommandCliqueService.Module.INSTANCE));
 	}
 
 }

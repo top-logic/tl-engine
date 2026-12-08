@@ -48,19 +48,19 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * Wrapper for {@link com.top_logic.knowledge.objects.KnowledgeObject KnowledgeObjects} of type
- * WebFolder.
+ * {@link WebFolder}.
  * 
  * <p>
- * A WebFolder is an object, which acts as a container for KnowledgeObjects. This container can hold
- * every KnowledgeObject in it. The associations between the folder (the parent) and the held
- * objects (the children) is a "{@link #CONTENTS_ASSOCIATION}" relation from the parent to the
- * child.
+ * A {@link WebFolder} is an object, which acts as a container for {@link KnowledgeObject}s. This
+ * container can hold every {@link KnowledgeObject} in it. The associations between the folder (the
+ * parent) and the held objects (the children) is a "{@link #CONTENTS_ASSOCIATION}" relation from
+ * the parent to the child.
  * </p>
  * 
  * <p>
  * If the type (the "{@link #LINK_NAME linkType}") of the association is empty, the held object will
- * be removed, when it's been removed from the WebFolder, otherwise the wrapper will only remove the
- * association. This behavior is similar to the soft links in Unix file systems.
+ * be removed, when it's been removed from the {@link WebFolder}, otherwise the wrapper will only
+ * remove the association. This behavior is similar to the soft links in Unix file systems.
  * </p>
  * 
  * <p>
@@ -168,7 +168,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	 */
 	public static final String LINK_NAME = "linkType";
 
-	/** Name of attribute to hold the folderType. */
+	/** Name of attribute to hold the folder type. */
 	public static final String FOLDER_TYPE = "folderType";
 
 	/** Description of the {@link WebFolder} */
@@ -193,10 +193,10 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
      * Construct an instance wrapped around the specified
      * {@link com.top_logic.knowledge.objects.KnowledgeObject}.
      *
-     * This CTor is only for the WrapperFactory! <b>DO NEVER USE THIS
-     * CONSTRUCTOR!</b> Use always the getInstance() method of the wrappers.
+     * This CTor is only for the {@link WrapperFactory}! <b>DO NEVER USE THIS
+     * CONSTRUCTOR!</b> Use always the {@code getInstance()} method of the wrappers.
      *  
-     * @param    ko        The KnowledgeObject, must never be <code>null</code>.
+     * @param    ko        The {@link KnowledgeObject}, must never be <code>null</code>.
      * 
      * @throws   NullPointerException  If the KO is <code>null</code>.
      */
@@ -398,7 +398,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
     }
     
     /** 
-     * Creates a new Subfolder in the receiver with name aName.
+     * Creates a new Subfolder in the receiver with name {@code aName}.
      * 
      * the new Subfolder is added as a child to the receiver
      */
@@ -427,7 +427,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	}
 
 	/**
-	 * Sets the type of the folder to aFolderType.
+	 * Sets the type of the folder to {@code aFolderType}.
 	 * 
 	 * @param aFolderType
 	 *        the type of the folder
@@ -476,17 +476,17 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
     /**
      * Creates a wrapper for a WebFolder with given ID.
      *
-     * @param    anID    The ID of the WebFolder.
+     * @param    anID    The ID of the {@link WebFolder}.
      */
 	public static WebFolder getInstance(TLID anID) {
 		return getInstance(PersistencyLayer.getKnowledgeBase(), anID);
     }
 
     /**
-     * Creates a wrapper for a WebFolder with given ID.
+     * Creates a wrapper for a {@link WebFolder} with given ID.
      *
      * @param    aBase    The knowledge base to be used for finding object.
-     * @param    anID     The ID of the WebFolder.
+     * @param    anID     The ID of the {@link WebFolder}.
      */
 	public static WebFolder getInstance(KnowledgeBase aBase, TLID anID) {
 		return (WebFolder) WrapperFactory.getWrapper(anID, OBJECT_NAME, aBase);
@@ -593,7 +593,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	}
 
 	@Override
-	protected Modification notifyUpcomingDeletion() {
+	public Modification notifyUpcomingDeletion() {
 		Modification result = super.notifyUpcomingDeletion();
 
 		Set<? extends TLObject> content = getOwnedContent();
@@ -632,7 +632,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	 * 
 	 * @return never NULL
 	 */
-	private static Set<? extends TLObject> getOwners(AbstractWrapper contents) {
+	private static Set<? extends TLObject> getOwners(Wrapper contents) {
 		if (contents == null) {
 			return Collections.emptySet();
 		} else {

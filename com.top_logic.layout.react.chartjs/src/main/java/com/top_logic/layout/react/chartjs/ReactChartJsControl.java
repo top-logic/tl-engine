@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.react.chartjs;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -15,8 +16,8 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.command.ViewCommand;
+import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -37,8 +38,6 @@ public class ReactChartJsControl extends ReactControl {
 
 	private static final String INTERACTIONS = "interactions";
 
-	private static final String THEME_COLORS = "themeColors";
-
 	private static final String ZOOM_ENABLED = "zoomEnabled";
 
 	private static final String ERROR = "error";
@@ -54,6 +53,9 @@ public class ReactChartJsControl extends ReactControl {
 	private final Map<String, QueryExecutor> _tooltips;
 
 	private final ResKey _noDataMessage;
+
+	/** The values of the inputs the chart was last evaluated with. */
+	private Object[] _inputValues = new Object[0];
 
 	/** Atomic snapshot of per-render metadata, handler and tooltip references. */
 	private volatile ChartDataSnapshot _snapshot = ChartDataSnapshot.EMPTY;
@@ -85,7 +87,8 @@ public class ReactChartJsControl extends ReactControl {
 	 * @param handlers
 	 *        Named click handler configurations keyed by name.
 	 * @param tooltips
-	 *        Named tooltip expressions keyed by name.
+	 *        Named tooltip expressions keyed by name, each taking the input values followed by the
+	 *        metadata object of the data point.
 	 * @param zoomEnabled
 	 *        Whether zoom/pan interaction is enabled.
 	 * @param cssClass
@@ -109,8 +112,6 @@ public class ReactChartJsControl extends ReactControl {
 		putState(ZOOM_ENABLED, zoomEnabled);
 		setCssClass(cssClass);
 
-		putState(THEME_COLORS, Icons.getChartThemeColors());
-
 		evaluateAndSetChartData(initialInputValues);
 	}
 
@@ -126,6 +127,7 @@ public class ReactChartJsControl extends ReactControl {
 	}
 
 	private void evaluateAndSetChartData(Object[] inputValues) {
+		_inputValues = inputValues;
 		try {
 			Object rawConfig = _dataFun.execute(inputValues);
 
@@ -159,7 +161,7 @@ public class ReactChartJsControl extends ReactControl {
 	 *        {@code zone} ("datapoint" or "legend").
 	 */
 	@ReactCommandHandler("elementClick")
-	HandlerResult handleElementClick(Map<String, Object> arguments) {
+	void handleElementClick(Map<String, Object> arguments) {
 		int datasetIndex = ((Number) arguments.get("datasetIndex")).intValue();
 		int index = ((Number) arguments.get("index")).intValue();
 		String zone = (String) arguments.get("zone");
@@ -168,29 +170,28 @@ public class ReactChartJsControl extends ReactControl {
 
 		ChartDataSnapshot snapshot = _snapshot;
 		if (datasetIndex < 0 || datasetIndex >= snapshot._handlerRefs.size()) {
-			return HandlerResult.DEFAULT_RESULT;
+			return;
 		}
 
 		Map<String, String> dsHandlers = snapshot._handlerRefs.get(datasetIndex);
 		String handlerName = dsHandlers.get(handlerKey);
 		if (handlerName == null) {
-			return HandlerResult.DEFAULT_RESULT;
+			return;
 		}
 
 		ClickHandlerConfig handlerConfig = _handlers.get(handlerName);
 		if (handlerConfig == null) {
-			return HandlerResult.DEFAULT_RESULT;
+			return;
 		}
 
 		Object targetObject = resolveMetadata(snapshot, datasetIndex, index);
 
 		try {
-			ViewCommand command = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY
-				.getInstance(handlerConfig.getAction());
-			return command.execute(getReactContext(), targetObject);
+			ViewCommand command = ViewCommands.instantiate(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+				handlerConfig.getAction(), handlerConfig.getAs());
+			command.execute(getReactContext(), targetObject);
 		} catch (RuntimeException ex) {
 			putState(ERROR, ex.getMessage());
-			return HandlerResult.DEFAULT_RESULT;
 		}
 	}
 
@@ -222,7 +223,9 @@ public class ReactChartJsControl extends ReactControl {
 
 		Object targetObject = resolveMetadata(snapshot, datasetIndex, index);
 
-		Object html = tooltipExpr.execute(targetObject);
+		Object[] values = Arrays.copyOf(_inputValues, _inputValues.length + 1);
+		values[_inputValues.length] = targetObject;
+		Object html = tooltipExpr.execute(values);
 		if (html != null) {
 			putState(TOOLTIP_CONTENT, Map.of(
 				"html", html.toString(),

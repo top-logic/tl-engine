@@ -5,10 +5,7 @@
  */
 package com.top_logic.element.structured.util;
 
-import static com.top_logic.basic.StringServices.debug;
 import static com.top_logic.basic.shared.collection.factory.CollectionFactoryShared.*;
-import static com.top_logic.basic.shared.string.StringServicesShared.isEmpty;
-import static com.top_logic.model.util.TLModelUtil.*;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -19,20 +16,14 @@ import java.util.List;
 import java.util.Set;
 
 import com.top_logic.basic.CollectionUtil;
-import com.top_logic.basic.Logger;
-import com.top_logic.element.config.annotation.ScopeRef;
-import com.top_logic.element.meta.schema.HolderType;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.element.model.ModelFactory;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLObject;
-import com.top_logic.model.TLScope;
-import com.top_logic.model.TLType;
-import com.top_logic.model.annotate.util.TLAnnotations;
+import com.top_logic.model.TLModule;
 
 /**
- * static Functions operating on  {@link StructuredElement} are found here.
+ * Static functions operating on {@link StructuredElement}s.
  * 
  * @author     <a href="mailto:kha@top-logic.com">kha</a>
  */
@@ -93,7 +84,7 @@ public abstract class StructuredElementUtil {
     /**
      * Compute the Common Set of {@link StructuredElement#getStructureContext()}. for elements.
      * 
-     * @return EMPTY_SET in case of empty or null elements the RootElement etc.
+     * @return EMPTY_SET in case of empty or null elements, the root element etc.
      *         the returned list may be immutable 
      */
     public static Set<StructuredElement> commonStructureContexts(Collection<StructuredElement> elements) {
@@ -121,105 +112,46 @@ public abstract class StructuredElementUtil {
     }
 
 	/**
-	 * Resolve the type in the given parent element.
+	 * Resolve the type of a child of the given parent element.
 	 * 
 	 * @param parent
 	 *        The parent under which the child would be. Is not allowed to be null.
 	 * @param childType
-	 *        The name of the type that the child would have.
+	 *        The name of the type that the child would have, a type in the module of the given
+	 *        parent.
 	 * @return The resolved type.
 	 */
 	public static TLClass resolveChildType(StructuredElement parent, String childType) {
 		ModelFactory factory = DynamicModelService.getFactoryFor(parent.getStructureName());
-		return factory.getNodeType(parent, childType);
+		return factory.getNodeType(childType);
 	}
 
 	/**
-	 * Find all concrete sub-classes of the given abstract class that are valid for instantiation in
-	 * the context of the given object.
+	 * Find all concrete sub-classes of the given class that can be instantiated.
 	 * 
 	 * <p>
-	 * This search respects context local classes (that are only valid within their contexts).
+	 * Only types defined in a {@link TLModule} are offered. A type defined in the scope of some
+	 * object is only instantiated, where an application explicitly configures it.
 	 * </p>
 	 * 
-	 * @param self
-	 *        The context object.
 	 * @param type
-	 *        The abstract base class.
-	 * @return All concrete subclasses of the given class that can be instantiated in the given
-	 *         context.
+	 *        The base class.
+	 * @return All concrete subclasses of the given class (including the class itself, if it is
+	 *         concrete) that are defined in a {@link TLModule}.
 	 */
-	public static Set<TLClass> getSubclassesForInstantiation(TLObject self, TLClass type) {
+	public static Set<TLClass> getSubclassesForInstantiation(TLClass type) {
 		Set<TLClass> result = set();
-		collectPotentialInstantiationTypes(result, self, type);
+		collectPotentialInstantiationTypes(result, type);
 		return result;
 	}
 
-	private static void collectPotentialInstantiationTypes(Set<TLClass> result, TLObject self, TLClass type) {
-		TLClass localSubtype = getLocalSubtype(self, type);
-		if (localSubtype != null) {
-			result.add(localSubtype);
-			return;
-		}
-		if (!type.isAbstract()) {
+	private static void collectPotentialInstantiationTypes(Set<TLClass> result, TLClass type) {
+		if (!type.isAbstract() && type.getScope() instanceof TLModule) {
 			result.add(type);
 		}
-		collectPotentialInstantiationSubTypes(result, self, type);
-	}
-
-	private static void collectPotentialInstantiationSubTypes(Set<TLClass> result, TLObject self, TLClass type) {
 		for (TLClass subtype : type.getSpecializations()) {
-			collectPotentialInstantiationTypes(result, self, subtype);
+			collectPotentialInstantiationTypes(result, subtype);
 		}
-	}
-
-	private static TLClass getLocalSubtype(TLObject self, TLClass globalSuperType) {
-		ScopeRef scopeRef = TLAnnotations.getAnnotation(globalSuperType, ScopeRef.class);
-		if (scopeRef == null) {
-			return null;
-		}
-		String scopeRefValue = scopeRef.getScopeRef();
-		if (isEmpty(scopeRefValue)) {
-			return null;
-		}
-		TLScope scope = HolderType.findScope(self, scopeRefValue);
-		if (scope == null) {
-			return null;
-		}
-		String createType = scopeRef.getCreateType();
-		TLType localType = scope.getType(createType);
-		if (localType == null) {
-			logError(createMessageNoLocalType(createType, scope));
-			return null;
-		}
-		if (!(localType instanceof TLClass)) {
-			String message = createMessageNotATLClass(localType, scope);
-			logError(message);
-			return null;
-		}
-		TLClass localClass = (TLClass) localType;
-		if (!isGeneralization(globalSuperType, localClass)) {
-			logError(createMessageNotASubtype(localClass, globalSuperType, scope));
-			return null;
-		}
-		return localClass;
-	}
-
-	private static String createMessageNoLocalType(String createType, TLScope scope) {
-		return "Found no local type of name '" + createType + " in scope '" + debug(scope) + "'.";
-	}
-
-	private static String createMessageNotASubtype(TLClass localClass, TLClass globalSuperType, TLScope scope) {
-		return "Local type " + qualifiedName(localClass) + " is not a subtype of what is supposed to be"
-			+ " its abstract global supertype " + qualifiedName(globalSuperType) + ". Resolved scope: " + debug(scope);
-	}
-
-	private static String createMessageNotATLClass(TLType localType, TLScope scope) {
-		return "Local type " + qualifiedName(localType) + " is not a TLClass. Resolved scope: " + debug(scope);
-	}
-
-	private static void logError(String message) {
-		Logger.error(message, StructuredElementUtil.class);
 	}
 
 	/**

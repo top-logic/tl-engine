@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>com.top-logic</groupId>
 		<artifactId>tl-parent-build</artifactId>
-		<version>8.0.0-SNAPSHOT</version>
+		<version>8.1.0-SNAPSHOT</version>
 
 		<relativePath>../tl-parent-build</relativePath>
 	</parent>
@@ -36,8 +36,12 @@
 		<!-- gwt-dev itself has an internal duplication in its class path. -->		
 		<skipDependencyCheck>true</skipDependencyCheck>
 
+		<!--
+			GWT does not support source levels above Java 17. The gwt-maven-plugin takes its "sourceLevel"
+			from this property.
+		-->
 		<maven.compiler.source>17</maven.compiler.source>
-		<maven.compiler.target>17</maven.compiler.target>
+		<maven.compiler.target>21</maven.compiler.target>
 
 		<!--
 			Number of workers each GWT compilation uses to compile its permutations (parameter "localWorkers"
@@ -185,7 +189,7 @@
 						<dependency>
 							<groupId>org.codehaus.plexus</groupId>
 							<artifactId>plexus-utils</artifactId>
-							<version>4.1.0</version>
+							<version>4.2.0</version>
 						</dependency>
 					</dependencies>
 				</plugin>

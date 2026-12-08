@@ -16,6 +16,7 @@ import junit.framework.Test;
 
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import software.amazon.awssdk.auth.credentials.AwsCredentials;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -23,7 +24,6 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
 import com.top_logic.basic.BufferingProtocol;
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.InstantiationContext;
@@ -35,6 +35,7 @@ import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.basic.config.constraint.check.ConstraintFailure;
 import com.top_logic.basic.config.customization.NoCustomizations;
 import com.top_logic.basic.config.order.DefaultOrderStrategy;
+import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.io.blob.BlobStore;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.layout.form.model.FieldMode;
@@ -62,12 +63,11 @@ public class TestS3BlobStoreConfig extends BasicTestCase {
 				+ " prefix='blobs/'"
 				+ " path-style-access='true'"
 				+ " access-key='admin'"
-				+ " secret-key='" + ConfigurationEncryption.encrypt(secret) + "'"
 				+ " server-side-encryption='sse-kms'"
 				+ " kms-key-id='my-key'"
 				+ " multipart-threshold='1MB'"
 				+ " part-size='6MB'"
-				+ "/>");
+				+ ">" + FixedSecretSource.element(S3BlobStore.Config.SECRET_KEY, secret) + "</store>");
 
 		assertEquals("s3", config.getName());
 		assertEquals("http://localhost:9000", config.getEndpoint());
@@ -76,7 +76,6 @@ public class TestS3BlobStoreConfig extends BasicTestCase {
 		assertEquals("blobs/", config.getPrefix());
 		assertTrue(config.getPathStyleAccess());
 		assertEquals("admin", config.getAccessKey());
-		assertEquals("The secret key is decrypted.", secret, config.getSecretKey());
 		assertEquals(ServerSideEncryptionMode.SSE_KMS, config.getServerSideEncryption());
 		assertEquals("my-key", config.getKmsKeyId());
 		assertEquals(1024L * 1024, config.getMultipartThreshold());
@@ -96,12 +95,13 @@ public class TestS3BlobStoreConfig extends BasicTestCase {
 		}
 	}
 
-	/** A plain text secret is given with the prefix for unencrypted values. */
-	public void testUnencryptedSecret() throws Exception {
+	/** The secret key is referenced by its secret name. */
+	public void testNamedSecret() throws Exception {
 		S3BlobStore.Config<?> config = parse(
 			"<store name='s3' class='" + S3BlobStore.class.getName() + "' bucket='data'"
-				+ " access-key='admin' secret-key='unencrypted:plain'/>");
-		assertEquals("plain", config.getSecretKey());
+				+ " access-key='admin'><secret-key name='tl_s3_secret'/></store>");
+		assertTrue(config.getSecretKey() instanceof NamedSecretSource.Config);
+		assertEquals(List.of(), failures(config));
 	}
 
 	/** Defaults of the optional settings. */
@@ -229,14 +229,10 @@ public class TestS3BlobStoreConfig extends BasicTestCase {
 			S3BlobStore.rangeHeader(Long.MAX_VALUE - 1, 1));
 	}
 
-	/** Access key and secret key must be given together. */
+	/** An access key without secret key is rejected. */
 	public void testIncompleteCredentials() throws Exception {
 		S3BlobStore.Config<?> config = newConfig();
 		config.setAccessKey("admin");
-		assertConfigError(config);
-
-		config.setAccessKey("");
-		config.setSecretKey("secret");
 		assertConfigError(config);
 	}
 
@@ -260,22 +256,25 @@ public class TestS3BlobStoreConfig extends BasicTestCase {
 
 		S3BlobStore.Config<?> config = parse(
 			"<store name='s3' class='" + S3BlobStore.class.getName() + "' bucket='data'"
-				+ " endpoint='' access-key='' secret-key='unencrypted:' kms-key-id='' public-endpoint=''/>");
+				+ " endpoint='' access-key='' kms-key-id='' public-endpoint=''/>");
 		assertEquals(List.of(), failures(config));
 	}
 
-	/** A secret key without access key and an access key without secret key are reported. */
+	/**
+	 * An access key without secret key is reported. A secret key without access key is not: the
+	 * store then uses the default credentials and does not read the secret.
+	 */
 	public void testCredentialsConstraint() throws Exception {
 		S3BlobStore.Config<?> config = parse(
-			"<store name='s3' class='" + S3BlobStore.class.getName() + "' bucket='data'"
-				+ " secret-key='unencrypted:secret'/>");
-		assertErrorAt(config, S3BlobStore.Config.ACCESS_KEY);
+			"<store name='s3' class='" + S3BlobStore.class.getName() + "' bucket='data'>"
+				+ FixedSecretSource.element(S3BlobStore.Config.SECRET_KEY, "secret") + "</store>");
+		assertEquals(List.of(), failures(config));
 
 		config = newConfig();
 		config.setAccessKey("admin");
 		assertErrorAt(config, S3BlobStore.Config.SECRET_KEY);
 
-		config.setSecretKey("secret");
+		config.setSecretKey(FixedSecretSource.config("secret"));
 		assertEquals(List.of(), failures(config));
 	}
 

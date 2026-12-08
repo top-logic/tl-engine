@@ -70,13 +70,10 @@ public class TestPDFUploadBatch extends BasicTestCase {
 			return; // No need to choke on this ...
 		}
 
-		try {
-			ThreadContext.pushSuperUser();
+		ThreadContext.withoutSecurityChecks(() -> {
 			Person ocrPerson = Person.byName(user);
 			assertNotNull(ocrPerson);
-		} finally {
-			ThreadContext.popSuperUser();
-		}
+		});
 
 		KnowledgeBase theKB = KBSetup.getKnowledgeBase();
 		File in = new File(ModuleLayoutConstants.SRC_TEST_DIR + "/test/com/top_logic/base/ocr/" + file);

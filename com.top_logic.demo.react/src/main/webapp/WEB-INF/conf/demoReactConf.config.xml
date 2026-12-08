@@ -13,6 +13,7 @@
 					<locale name="es"/>
 				</supported-locales>
 				<bundles>
+					<bundle name="demoReactMessages"/>
 					<bundle name="model.demo.react.messages"/>
 					<bundle name="model.demo.tickets.messages"/>
 					<bundle name="model.demo.charts.messages"/>
@@ -22,17 +23,86 @@
 					<bundle name="model.demo.filter.messages"/>
 					<bundle name="model.demo.calendar.messages"/>
 					<bundle name="model.demo.documents.messages"/>
+					<bundle name="model.demo.dnd.messages"/>
+					<bundle name="model.demo.temperature.messages"/>
+					<bundle name="model.demo.process.messages"/>
 				</bundles>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.util.sched.Scheduler">
+			<instance class="com.top_logic.util.sched.Scheduler">
+				<!--
+					Demo tasks for the scheduler administration (Administration > System > Scheduler),
+					each showing one situation: a run long enough to be stopped, a run failing with an
+					exception, a run reporting warnings, a task that is inactive by configuration, and a
+					task running once in the cluster under a cluster lock. They run daily at night or
+					by "Run now".
+				-->
+				<task class="com.top_logic.util.sched.task.impl.InstructableTestTask"
+					name="DemoLongRunningTask"
+					persistent="true"
+					working-time-max="90000"
+					working-time-min="60000"
+				>
+					<schedules>
+						<daily time-of-day="03:00"/>
+					</schedules>
+				</task>
+				<task class="com.top_logic.util.sched.task.impl.InstructableTestTask"
+					name="DemoFailingTask"
+					persistent="true"
+					rate-throw-runtime-exception="1"
+					working-time-max="2000"
+					working-time-min="1000"
+				>
+					<schedules>
+						<daily time-of-day="03:10"/>
+					</schedules>
+				</task>
+				<task class="com.top_logic.util.sched.task.impl.InstructableTestTask"
+					name="DemoWarningTask"
+					persistent="true"
+					rate-gui-warnings="0.8"
+					working-time-max="2000"
+					working-time-min="1000"
+					write-log-file="true"
+				>
+					<schedules>
+						<daily time-of-day="03:20"/>
+					</schedules>
+				</task>
+				<task class="com.top_logic.util.sched.task.impl.InstructableTestTask"
+					enabled="false"
+					name="DemoInactiveTask"
+					persistent="true"
+				>
+					<schedules>
+						<periodically interval="3600000"/>
+					</schedules>
+				</task>
+				<task class="com.top_logic.util.sched.task.impl.InstructableTestTask"
+					name="DemoClusterTask"
+					node-local="false"
+					persistent="true"
+					working-time-max="30000"
+					working-time-min="30000"
+				>
+					<schedules>
+						<daily time-of-day="03:30"/>
+					</schedules>
+				</task>
 			</instance>
 		</config>
 		<!--
 			The roles of this application: the administrator role that may open the administration
-			area, granted in security.xml; the account reader and user roles that the role rules below
-			give to the members of the "users" group; the project member and project administrator
+			area, granted the operation "Administration" on the security root below; the account reader and user roles that the role rules below
+			give to the members of the "user" group; the project member and project administrator
 			roles that the role rules below give to the members and the administrators of a project,
-			on that project only; and the chart reader role
-			that makes the sales and purchases of the chart demo visible to a visitor without an
-			account, granted by a role rule below as well.
+			on that project only; the project manager role that a role rule below gives to the members
+			of the "user" group on the security root; the chart reader role that
+			makes the sales and purchases of the chart demo visible to a visitor without an account,
+			granted by a role rule below as well; and the ticket watcher and project path viewer
+			roles of the ticket-watcher scenario, see the grants and role rules below.
 		-->
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
@@ -42,21 +112,112 @@
 					<role name="demo.react.User"/>
 					<role name="demo.react.ProjectMember"/>
 					<role name="demo.react.ProjectAdmin"/>
+					<role name="demo.react.ProjectManager"/>
 					<role name="demo.react.ChartReader"/>
+					<role name="demo.react.TicketWatcher"/>
+					<role name="demo.react.ProjectPathViewer"/>
+					<role name="demo.react.BaselineReviewer"/>
+					<role name="demo.react.EstimateReader"/>
 				</roles>
 			</instance>
 		</config>
-		<!--
-			The migration scripts of this application. A database that stores no version of a module
-			listed in the minimum modules counts as being in the initial version of that module, so
-			that all migration scripts of the application module are applied to a database that
-			stores no version of it yet.
-		-->
-		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
-			<instance minimum-modules="tl, tl-element, tl-model-search, tl-monitoring, tl-contact, tl-model-wysiwyg, tl-demo-react">
-				<modules>
-					<module name="tl-demo-react"/>
-				</modules>
+		<config service-class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
+			<instance class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
+				<group name="Approve" type="write"/>
+				<group name="ShowPlanning" type="read"/>
+				<group name="ArrangeCockpit" type="write"/>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
+			<instance class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
+				<scripts>
+					<!--
+						A member of a project approves a milestone of it, although only an
+						administrator may write Milestone#approved (see the security-config).
+					-->
+					<privileged-script name="approveMilestone"
+						command-group="Approve"
+						security-object="$milestone.container()"
+					>
+						<parameters>
+							<parameter name="milestone"/>
+						</parameters>
+						<implementation>{
+							$milestone.set(`tl.demo.projectManagement:Milestone#approved`, true);
+							$milestone;
+						}</implementation>
+					</privileged-script>
+					<!--
+						Approves several milestones at once, which may belong to different projects: the
+						caller must hold "Approve" on the project of every milestone.
+					-->
+					<privileged-script name="approveMilestones"
+						command-group="Approve"
+						security-object="$milestones.map(m -> $m.container())"
+					>
+						<parameters>
+							<parameter name="milestones"/>
+						</parameters>
+						<implementation>{
+							$milestones.foreach(m -> $m.set(`tl.demo.projectManagement:Milestone#approved`, true));
+							$milestones;
+						}</implementation>
+					</privileged-script>
+					<!--
+						The comment views enter the attachments of a comment as a list of files and store
+						them through this function. A file matches an attachment holding the same content
+						under the same name; each attachment matches one file at most, so a file that is
+						attached twice stays two attachments.
+					-->
+					<configured-script name="demoTicketsStoreAttachments">
+						<label>
+							<en>Store attachments</en>
+							<de>Anhänge speichern</de>
+						</label>
+						<description>
+							<en><![CDATA[<p>Makes the attachments of a comment hold the given files, in their order: an attachment whose file is still in the list is kept, a new file becomes a new attachment, and an attachment whose file is no longer in the list is deleted.</p>]]></en>
+							<de><![CDATA[<p>Lässt die Anhänge eines Kommentars die gegebenen Dateien in deren Reihenfolge halten: Ein Anhang, dessen Datei noch in der Liste steht, bleibt erhalten, eine neue Datei wird zu einem neuen Anhang, und ein Anhang, dessen Datei nicht mehr in der Liste steht, wird gelöscht.</p>]]></de>
+						</description>
+						<parameters>
+							<parameter name="comment"
+								mandatory="true"
+								type="demo.tickets:Comment"
+							>
+								<description>
+									<en>The comment whose attachments are stored.</en>
+									<de>Der Kommentar, dessen Anhänge gespeichert werden.</de>
+								</description>
+							</parameter>
+							<parameter name="files"
+								multiple="true"
+								type="tl.core:Binary"
+							>
+								<description>
+									<en>The files the attachments hold afterwards, in their order.</en>
+									<de>Die Dateien, die die Anhänge danach halten, in ihrer Reihenfolge.</de>
+								</description>
+							</parameter>
+						</parameters>
+						<implementation><![CDATA[{
+  matched = $files.reduce(
+    [[], $comment.get(`demo.tickets:Comment#attachments`)],
+    state -> file -> {
+      match = $state[1]
+        .filter(a -> {
+          data = $a.get(`demo.tickets:Attachment#data`);
+          $data == $file && label($data) == label($file);
+        })
+        .firstElement();
+      $match == null
+        ? [concat($state[0], new(`demo.tickets:Attachment`)..set(`demo.tickets:Attachment#data`, $file)), $state[1]]
+        : [concat($state[0], $match), $state[1].filter(a -> $a != $match)];
+    });
+  $matched[1].delete();
+  $comment.set(`demo.tickets:Comment#attachments`, $matched[0]);
+  $comment;
+}]]></implementation>
+					</configured-script>
+				</scripts>
 			</instance>
 		</config>
 		<config service-class="com.top_logic.util.model.ModelService">
@@ -71,22 +232,55 @@
 					<declaration file="/WEB-INF/model/demo.filter.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.calendar.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.documents.model.xml"/>
+					<declaration file="/WEB-INF/model/demo.dnd.model.xml"/>
+					<declaration file="/WEB-INF/model/demo.temperature.model.xml"/>
+					<declaration file="/WEB-INF/model/demo.process.model.xml"/>
 				</declarations>
 			</instance>
 		</config>
 		<!--
-			Every newly created account joins the "users" group. The administration hub shows the
-			default-group flag on that group.
+			A temperature is labeled with its value in the unit it is displayed in. The storage of the
+			attribute attaches that unit when it reads the value.
 		-->
-		<config service-class="com.top_logic.base.services.InitialGroupManager">
-			<instance default-group="users">
-				<groups>
-					<group name="users"/>
-				</groups>
+		<config service-class="com.top_logic.layout.provider.LabelProviderService">
+			<instance>
+				<label-providers>
+					<provider
+						implementation="com.top_logic.demo.react.temperature.TemperatureLabelProvider"
+						kind="CODE"
+						type="com.top_logic.demo.react.temperature.Temperature"
+					/>
+				</label-providers>
 			</instance>
 		</config>
 		<!--
-			Every member of the "users" group reads every account and every group, so that the
+			The database of this application was created before it had migrations of its own, and
+			before "tl-security-auth-pac4j", "tl-security-passkey" and "tl-layout-view" became migration
+			modules. The minimum modules make the migrations of these modules run on such a database
+			instead of being skipped as migrations of a module new to the application.
+		-->
+		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
+			<instance minimum-modules="tl-security-auth-pac4j, tl-security-passkey, tl-layout-view, tl-demo-react">
+				<modules>
+					<module name="tl-demo-react"/>
+				</modules>
+			</instance>
+		</config>
+		<!--
+			A user who cannot edit an object because someone else is editing it is told who that is
+			(e.g. the form of the sensor locking demo opened read-only).
+		-->
+		<config service-class="com.top_logic.base.locking.token.TokenService">
+			<instance report-lock-owner-details="true"/>
+		</config>
+		<!--
+			Every newly created account joins the "user" group defined by the engine (the
+			administration hub shows the default-group flag on that group). Its members see and edit
+			the data of all demos: they read, write, create and delete the objects of the demo
+			modules, create projects in the project management and work in the projects listing them
+			as members or administrators, see the grants and role rules below.
+			
+			Every member of the "user" group reads every account and every group, so that the
 			deputy settings can offer the other accounts and show who stands in for whom. This is a
 			decision of this demo; a real application decides for itself whether and which accounts
 			a user may see. The engine grants an account read access to its own account only.
@@ -130,22 +324,60 @@
 						
 						A project administrator - an account listed in the administrators of a project -
 						reads, writes, creates and deletes everything in that project, deletes the
-						project, and decides who its members and administrators are.
+						project, and decides who its members and administrators are. The budget of a
+						project is a matter of its administrators alone: a project member neither reads
+						nor writes it. Approving a milestone is theirs as well: a project member reads
+						whether a milestone is approved, but neither approves a milestone nor withdraws
+						the approval, also not when creating it. A milestone being created is decided
+						like an existing one, against the project it is created in.
 						
 						A project whose members and administrators do not list the account is not
 						visible to it at all. Creating a project is decided against the security root,
-						where these roles are held by no one, so only a super user creates projects.
+						where a project manager - every member of the "user" group, by the role rule
+						below - holds the role granted the creation. The "New Project" dialog presets
+						its creator as the administrator of the project, so the creator sees and
+						administers the project once it is created, while the projects of others stay
+						invisible to the creator. Whoever creates a project decides on all of its
+						attributes, including the budget and the administrators: the rights of a project
+						are given by its members and administrators, which a project being created does
+						not have yet.
 						
-						A user - every member of the "users" group - reads the contributors, which
-						belong to no project, and the tickets of the ticket demo.
+						A user - every member of the "user" group - reads the person contacts, which
+						belong to no project and are the assignees of the project tickets.
 						
 						The views follow these rights: for an account that is a member of P1 but not
-						of P2, the project list shows P1 only; "New Project" is not offered at all;
-						"Delete" of P1 is offered but disabled with the reason; "New Milestone", "New
+						of P2 and has not created a project, the project list shows P1 only; "New
+						Project" is offered and creates a project the account administers;
+						"Delete" is not offered, neither without a selection nor once P1 is selected,
+						since the account administers no project at all, whereas for an account
+						administering another project it is offered but disabled; "New Milestone", "New
 						Note" and the deletion of a milestone work in P1; a save that changes the
-						members or the administrators of P1 is refused. An administrator of P1
-						deletes P1 and changes its members. The ticket demo shows its tickets, but
-						neither creates nor deletes one.
+						members or the administrators of P1 is refused. In the cockpit of P1, the
+						budget field is missing, and editing the project offers the name and the
+						description but shows the members and the administrators read-only; the budget
+						column of the project list stays empty for P1. An administrator of P1 deletes
+						P1, changes its members, and reads and edits its budget. "Approved" of a
+						milestone of P1 is read-only for a member administering no project, disabled for
+						a member administering another project and editable for an administrator, both
+						in the "New Milestone" dialog and when editing the milestone; a member creates a
+						milestone that is not approved.
+
+						A member or an administrator of P1 approves a milestone of P1 with the "Approve"
+						command of the milestone list (the privileged script approveMilestone), a ticket
+						watcher cannot. The "Approve" command of the tree demo approves all selected
+						milestones (the privileged script approveMilestones): selecting milestones of P1
+						and P2 disables it for an account that is a member of P1 only.
+
+						The "Planning" tile of the project cockpit needs the operation "ShowPlanning" on
+						the project, which only its administrators hold: a member of the project who
+						administers another project sees the "no access" placeholder in its place; a
+						member who administers no project is not offered the tile at all. The "Approvals" tile needs the same
+						operation, and is not displayed at all to a member.
+
+						The arrangement of the tiles of the project cockpit is stored at the project, the
+						same for all its users. Changing it needs the operation "ArrangeCockpit" on the
+						project, which only its administrators hold, and only they write the attributes
+						holding it: a member of the project is offered no editing of the cockpit layout.
 					-->
 					<module name="tl.demo.projectManagement">
 						<grant
@@ -169,10 +401,57 @@
 							roles="demo.react.ProjectAdmin"
 						/>
 					</module>
-					<class name="tl.demo.projectManagement:ProjectScope">
+					<class name="tl.demo.projectManagement:ProjectScope"
+						discover-attributes="name"
+					>
+						<operations>
+							<operation name="Approve"/>
+							<operation name="ShowPlanning"/>
+							<operation name="ArrangeCockpit"/>
+						</operations>
 						<grant
 							inherit="true"
 							operation="Write"
+							roles="demo.react.ProjectMember"
+						/>
+						<grant
+							operation="Approve"
+							roles="demo.react.ProjectMember, demo.react.ProjectAdmin"
+						/>
+						<grant
+							operation="ShowPlanning"
+							roles="demo.react.ProjectAdmin"
+						/>
+						<grant
+							operation="ArrangeCockpit"
+							roles="demo.react.ProjectAdmin"
+						/>
+						<!--
+							A project is created without a container, so its creation is decided on the
+							security root, where every user is a project manager. The administrators of a
+							project hold their role on the project only, so the module grant to them does not
+							apply here.
+						-->
+						<revoke
+							inherit="true"
+							operation="Create"
+							roles="demo.react.ProjectAdmin"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.ProjectManager"
+						/>
+					</class>
+					<!--
+						The deliverables of a project are of one of three kinds. A project administrator
+						creates every kind, by the module grant above; a project member creates
+						specifications only. The deliverables take the project roles by the role rules
+						below, so they decide for themselves rather than through the project.
+					-->
+					<class name="tl.demo.projectManagement:Specification">
+						<grant
+							operation="Create"
 							roles="demo.react.ProjectMember"
 						/>
 					</class>
@@ -188,25 +467,438 @@
 							roles="demo.react.ProjectAdmin"
 						/>
 					</part>
+					<part name="tl.demo.projectManagement:ProjectScope#cockpitOrder">
+						<grant
+							operation="Write"
+							roles="demo.react.ProjectAdmin"
+						/>
+					</part>
+					<part name="tl.demo.projectManagement:ProjectScope#cockpitHidden">
+						<grant
+							operation="Write"
+							roles="demo.react.ProjectAdmin"
+						/>
+					</part>
+					<part name="tl.demo.projectManagement:ProjectScope#budget">
+						<grant
+							operation="Read"
+							roles="demo.react.ProjectAdmin"
+						/>
+						<grant
+							operation="Write"
+							roles="demo.react.ProjectAdmin"
+						/>
+					</part>
+					<!--
+						The baseline scenario, showing the access to historic versions: a baseline of a
+						project refers to its deliverables in the versions they had when the baseline was
+						created (Baseline#deliverables is a historic reference), and names reviewers. A
+						reviewer of a baseline - a baseline reviewer, by the role rules below - reads the
+						baseline and exactly the versions of the deliverables the baseline refers to: not
+						the current deliverables, not their other versions, and nothing else of the
+						project. A member of the project reads every version of a deliverable, since its
+						role is computed on the current data.
+
+						The sections of a deliverable follow it: a baseline reviewer reads the sections
+						the approved version of the deliverable had.
+
+						The estimate of a deliverable is read by the project and by the estimate readers
+						only. A deliverable names the readers of its estimate, but they become estimate
+						readers on the versions approved by a baseline only, and only as far as they read
+						that baseline: a reviewer of a baseline reads the estimate of an approved version,
+						if that version names the reviewer as reader of the estimate.
+					-->
+					<class name="tl.demo.projectManagement:Baseline">
+						<grant
+							operation="Read"
+							roles="demo.react.BaselineReviewer"
+						/>
+					</class>
+					<class name="tl.demo.projectManagement:Deliverable">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.BaselineReviewer"
+						/>
+					</class>
+					<class name="tl.demo.projectManagement:Section">
+						<grant
+							operation="Read"
+							roles="demo.react.BaselineReviewer"
+						/>
+					</class>
+					<part name="tl.demo.projectManagement:Deliverable#estimate">
+						<grant
+							operation="Read"
+							roles="demo.react.ProjectMember, demo.react.ProjectAdmin, demo.react.EstimateReader"
+						/>
+						<grant
+							operation="Write"
+							roles="demo.react.ProjectAdmin"
+						/>
+					</part>
 					<class name="tl.demo.projectManagement:Milestone"
-						access-parent="container"
-						access-reference="tl.demo.projectManagement:ProjectScope#milestones"
-					/>
-					<class name="tl.demo.projectManagement:Note"
-						access-parent="container"
-						access-reference="tl.demo.projectManagement:ProjectScope#notes"
-					/>
-					<class name="tl.demo.projectManagement:Contributor">
+						discover-attributes="name"
+					>
+						<access-parent>
+							<container reference="tl.demo.projectManagement:ProjectScope#milestones"/>
+						</access-parent>
+						<!-- The container decides alone: the grants of the module do not apply. -->
+						<revoke operation="Read"/>
+						<revoke operation="Write"/>
+						<revoke operation="Create"/>
+						<revoke operation="Delete"/>
+					</class>
+					<part name="tl.demo.projectManagement:Milestone#approved">
+						<grant
+							operation="Write"
+							roles="demo.react.ProjectAdmin"
+						/>
+					</part>
+					<class name="tl.demo.projectManagement:Note">
+						<access-parent>
+							<container reference="tl.demo.projectManagement:ProjectScope#notes"/>
+						</access-parent>
+						<!-- The container decides alone: the grants of the module do not apply. -->
+						<revoke operation="Read"/>
+						<revoke operation="Write"/>
+						<revoke operation="Create"/>
+						<revoke operation="Delete"/>
+					</class>
+					<!--
+						The ticket-watcher scenario, showing the Discover right: an account whose person
+						is listed in the watchers of a ticket - a ticket watcher, by the role rules below -
+						reads that ticket, and nothing else of its project. To show the ticket in the tree
+						demo, it must see the path to the ticket: the project and the milestone, with
+						their labels.
+						
+						For that, a ticket watcher is a project path viewer on the project containing
+						the ticket. A project path viewer reads the milestones of the project and the
+						tickets of its milestones. Reading an attribute of an object implies discovering
+						the object, so the project and its milestones appear in the tree with their
+						labels. The name is the discover attribute of a project and of a milestone (see
+						their class entries above), so the project path viewer reads it as well, and a
+						table or a form shows which object a discovered row is. No other attribute of the
+						project or a milestone is readable for it: not its description, its budget, its
+						members. The tickets of a milestone are filtered: the watcher
+						discovers the ticket it watches, not the other tickets of the milestone, and not
+						the projects in which it watches no ticket.
+						
+						The grant on an attribute replaces the grant on its type for this attribute, so
+						the project members and administrators, who read these attributes through the
+						module grant, are listed here as well. The roles on a milestone are the roles on
+						its project, its access parent, so the grant on the tickets of a milestone names
+						the project path viewer, which a ticket watcher holds on the project.
+					-->
+					<class name="tl.demo.projectManagement:Ticket">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.TicketWatcher"
+						/>
+					</class>
+					<part name="tl.demo.projectManagement:ProjectScope#milestones">
+						<grant
+							operation="Read"
+							roles="demo.react.ProjectMember, demo.react.ProjectAdmin, demo.react.ProjectPathViewer"
+						/>
+					</part>
+					<part name="tl.demo.projectManagement:Milestone#tickets">
+						<grant
+							operation="Read"
+							roles="demo.react.ProjectMember, demo.react.ProjectAdmin, demo.react.ProjectPathViewer"
+						/>
+					</part>
+					<class name="Contacts:PersonContact">
 						<grant
 							inherit="true"
 							operation="Read"
 							roles="demo.react.User"
 						/>
 					</class>
+					<!--
+						A user - every member of the "user" group, by the role rules below - reads, edits,
+						creates and deletes the objects of the demo modules. An object without a
+						container is created on the security root, on which a user holds the role. The
+						parts of a composition that delegate to the object holding them (see the access
+						parents below) are created, edited and deleted by writing that object; the other
+						parts decide for themselves and are created in their container, on which a user
+						holds the role as well.
+					-->
+					<module name="demo.calendar">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="demo.charts">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="demo.dnd">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="demo.documents">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="demo.filter">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="demo.process">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="demo.react">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
 					<module name="demo.tickets">
 						<grant
 							inherit="true"
 							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="test.constraints">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="test.flowchart">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
+					<!--
+						A user - every member of the "user" group, by the role rules below - reads the
+						workflows of the process engine, so that the start dialog offers the released
+						workflows the user is an actor of, and the task list and the process views show
+						the workflow, its nodes and lanes. The workflows are edited by an administrator
+						only. Which processes a user starts and which tasks a user finishes is decided by
+						the lanes of the workflow; the process executions and their tokens are read and
+						written by every user, since finishing a task changes the process execution
+						holding it.
+					-->
+					<module name="tl.bpe.bpml">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+					</module>
+					<module name="tl.bpe.execution">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+					</module>
+					<!--
+						A user - every member of the "user" group, by the role rules below - reads, edits,
+						creates and deletes the sites and the sensors of the temperature demo. A site is
+						created on the security root, a sensor in its site; the user holds the role on
+						both.
+					-->
+					<module name="demo.temperature">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
 							roles="demo.react.User"
 						/>
 					</module>
@@ -216,6 +908,74 @@
 							operation="Read"
 							roles="demo.react.ChartReader"
 						/>
+					</class>
+					<!--
+						The administrator role manages the invitations and approves the registrations
+						of the self-service ("Invitations" and "Registrations" in Administration >
+						Access control, "Approve" in "People"): both are secured below the security
+						root, on which an administrator holds the role.
+					-->
+					<module name="tl.security.selfservice">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.Administrator"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.Administrator"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.Administrator"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.Administrator"
+						/>
+					</module>
+					<!--
+						A user - every member of the "user" group, by the role rule on the security
+						root below - reads the units and currencies, but does not change them.
+					-->
+					<module name="tl.units">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+					</module>
+					<!-- The administrator role opens the administration area. -->
+					<singleton name="SecurityStructure#ROOT">
+						<grant
+							operation="Administration"
+							roles="demo.react.Administrator"
+						/>
+					</singleton>
+					<!--
+						Composition parts decided by the object holding them. The nodes of the drag and
+						drop demo and the parts and usages of the flowchart demo are not listed: they
+						exist inside a composition as well as without a container (the root nodes of
+						the tree, the parts and usages not held by a product), and decide for themselves
+						by the role rules below.
+					-->
+					<class name="demo.process:Rejection">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.react:DemoPart">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="test.constraints:ConstraintTestItem">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="test.flowchart:FlowNode">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="test.flowchart:Location">
+						<access-parent><container/></access-parent>
 					</class>
 				</security-config>
 			</instance>
@@ -229,14 +989,14 @@
 							meta-element="tl.accounts:Person"
 							role="demo.react.AccountReader"
 						>
-							<group-with-name name="users"/>
+							<group-with-name name="user"/>
 						</rule>
 						<rule id="GroupsReadableByUsers"
 							inherit="true"
 							meta-element="tl.accounts:Group"
 							role="demo.react.AccountReader"
 						>
-							<group-with-name name="users"/>
+							<group-with-name name="user"/>
 						</rule>
 						<!--
 							An account listed in the members of a project is a project member, and an
@@ -244,6 +1004,16 @@
 							project and, by inheritance, on its tickets. The milestones and notes of the
 							project need no role of their own, since the project decides their access.
 						-->
+						<!--
+							Every member of the "user" group is a project manager on the security root,
+							the context in which a project is created.
+						-->
+						<singleton-rule id="ProjectManagersOnRoot"
+							role="demo.react.ProjectManager"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="user"/>
+						</singleton-rule>
 						<rule id="MembersOfProject"
 							inherit="true"
 							meta-element="tl.demo.projectManagement:ProjectScope"
@@ -288,37 +1058,381 @@
 								/>
 							</path>
 						</inheritance-rule>
-						<!--
-							Every member of the "users" group is a user on the contributors and on every
-							object of the ticket demo.
-						-->
-						<rule id="ContributorsOfUsers"
+						<inheritance-rule id="MembersOnDeliverables"
 							inherit="true"
-							meta-element="tl.demo.projectManagement:Contributor"
+							meta-element="tl.demo.projectManagement:Deliverable"
+							role="demo.react.ProjectMember"
+							source-role="demo.react.ProjectMember"
+						>
+							<path>
+								<step
+									attribute="tl.demo.projectManagement:ProjectScope#deliverables"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule id="AdminsOnDeliverables"
+							inherit="true"
+							meta-element="tl.demo.projectManagement:Deliverable"
+							role="demo.react.ProjectAdmin"
+							source-role="demo.react.ProjectAdmin"
+						>
+							<path>
+								<step
+									attribute="tl.demo.projectManagement:ProjectScope#deliverables"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<!--
+							The baseline scenario, see the grants above. The baselines of a project take the
+							project roles like its deliverables. An account listed in the reviewers of a
+							baseline is a baseline reviewer on that baseline. The last rule navigates the
+							historic reference Baseline#deliverables backwards: from a version of a
+							deliverable it leads to the baselines referring to exactly this version, whose
+							reviewers become baseline reviewers on the version. From a current deliverable
+							it leads nowhere.
+						-->
+						<inheritance-rule id="MembersOnBaselines"
+							meta-element="tl.demo.projectManagement:Baseline"
+							role="demo.react.ProjectMember"
+							source-role="demo.react.ProjectMember"
+						>
+							<path>
+								<step
+									attribute="tl.demo.projectManagement:ProjectScope#baselines"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule id="AdminsOnBaselines"
+							meta-element="tl.demo.projectManagement:Baseline"
+							role="demo.react.ProjectAdmin"
+							source-role="demo.react.ProjectAdmin"
+						>
+							<path>
+								<step
+									attribute="tl.demo.projectManagement:ProjectScope#baselines"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<rule id="ReviewersOfBaselines"
+							meta-element="tl.demo.projectManagement:Baseline"
+							role="demo.react.BaselineReviewer"
+						>
+							<path>
+								<step attribute="tl.demo.projectManagement:Baseline#reviewers"/>
+							</path>
+						</rule>
+						<inheritance-rule id="ReviewersOnBaselinedDeliverables"
+							inherit="true"
+							meta-element="tl.demo.projectManagement:Deliverable"
+							role="demo.react.BaselineReviewer"
+							source-role="demo.react.BaselineReviewer"
+						>
+							<path>
+								<step
+									attribute="tl.demo.projectManagement:Baseline#deliverables"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<!--
+							The sections of a deliverable take the project roles from the current
+							deliverable. The baseline reviewer is inherited with history="historic": the path
+							is navigated in the checked version of the section, so it leads to the version of
+							the deliverable the section belonged to at that time, on which the reviewers of
+							the baselines of exactly that version are baseline reviewers. Moving or deleting
+							the section later on does not change that.
+						-->
+						<inheritance-rule id="MembersOnSections"
+							meta-element="tl.demo.projectManagement:Section"
+							role="demo.react.ProjectMember"
+							source-role="demo.react.ProjectMember"
+						>
+							<path>
+								<step
+									attribute="tl.demo.projectManagement:Deliverable#sections"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule id="AdminsOnSections"
+							meta-element="tl.demo.projectManagement:Section"
+							role="demo.react.ProjectAdmin"
+							source-role="demo.react.ProjectAdmin"
+						>
+							<path>
+								<step
+									attribute="tl.demo.projectManagement:Deliverable#sections"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule id="ReviewersOnBaselinedSections"
+							history="historic"
+							meta-element="tl.demo.projectManagement:Section"
+							role="demo.react.BaselineReviewer"
+							source-role="demo.react.BaselineReviewer"
+						>
+							<path>
+								<step
+									attribute="tl.demo.projectManagement:Deliverable#sections"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<!--
+							The readers of the estimate, with history="anchored": the rule grants nothing on
+							a current deliverable. On a version a baseline refers to (anchors), the path is
+							navigated in that version, and the readers found become estimate readers as far
+							as they read the reference of the baseline to the version. Changing the readers
+							of the estimate later on does not change the approved version.
+						-->
+						<rule id="EstimateReadersOfBaselinedDeliverables"
+							anchors="tl.demo.projectManagement:Baseline#deliverables"
+							history="anchored"
+							inherit="true"
+							meta-element="tl.demo.projectManagement:Deliverable"
+							role="demo.react.EstimateReader"
+						>
+							<path>
+								<step attribute="tl.demo.projectManagement:Deliverable#estimateReaders"/>
+							</path>
+						</rule>
+						<!--
+							The ticket-watcher scenario, see the grants above: an account listed in the
+							watchers of a ticket is a ticket watcher on that ticket, and a ticket watcher on
+							a ticket of a project is a project path viewer on that project. The project
+							path viewer is passed on to nothing below the project: it would make the other
+							tickets of the project discoverable.
+						-->
+						<rule id="WatchersOfTickets"
+							inherit="true"
+							meta-element="tl.demo.projectManagement:Ticket"
+							role="demo.react.TicketWatcher"
+						>
+							<path>
+								<step attribute="tl.demo.projectManagement:Ticket#watchers"/>
+							</path>
+						</rule>
+						<inheritance-rule id="PathViewersOfProjects"
+							inherit="true"
+							meta-element="tl.demo.projectManagement:ProjectScope"
+							role="demo.react.ProjectPathViewer"
+							source-role="demo.react.TicketWatcher"
+						>
+							<path>
+								<step attribute="tl.demo.projectManagement:ProjectScope#tickets"/>
+							</path>
+						</inheritance-rule>
+						<!--
+							Every member of the "user" group is a user on the security root, from which
+							the units and currencies inherit their roles.
+						-->
+						<singleton-rule id="UsersOnRoot"
+							role="demo.react.User"
+							target="SecurityStructure#ROOT"
+						>
+							<group-with-name name="user"/>
+						</singleton-rule>
+						<!--
+							Every member of the "user" group is a user on the person contacts and on every
+							object of the demo modules that decides for itself: the objects without a
+							container and the composition parts without an access parent.
+						-->
+						<rule id="PersonContactsOfUsers"
+							inherit="true"
+							meta-element="Contacts:PersonContact"
 							role="demo.react.User"
 						>
-							<group-with-name name="users"/>
+							<group-with-name name="user"/>
 						</rule>
 						<rule id="TicketsOfUsers"
 							inherit="true"
 							meta-element="demo.tickets:Ticket"
 							role="demo.react.User"
 						>
-							<group-with-name name="users"/>
+							<group-with-name name="user"/>
 						</rule>
 						<rule id="CommentsOfUsers"
 							inherit="true"
 							meta-element="demo.tickets:Comment"
 							role="demo.react.User"
 						>
-							<group-with-name name="users"/>
+							<group-with-name name="user"/>
 						</rule>
 						<rule id="AttachmentsOfUsers"
 							inherit="true"
 							meta-element="demo.tickets:Attachment"
 							role="demo.react.User"
 						>
-							<group-with-name name="users"/>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="KeywordsOfUsers"
+							inherit="true"
+							meta-element="demo.tickets:Keyword"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="KeywordCatalogsOfUsers"
+							inherit="true"
+							meta-element="demo.tickets:KeywordCatalog"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="AppointmentCategoriesOfUsers"
+							inherit="true"
+							meta-element="demo.calendar:AppointmentCategory"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="AppointmentsOfUsers"
+							inherit="true"
+							meta-element="demo.calendar:Appointment"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="ChartCategoriesOfUsers"
+							inherit="true"
+							meta-element="demo.charts:Kategorie"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="ChartTransactionsOfUsers"
+							inherit="true"
+							meta-element="demo.charts:Transaktion"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="DndNodesOfUsers"
+							inherit="true"
+							meta-element="demo.dnd:Node"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="DndNotesOfUsers"
+							inherit="true"
+							meta-element="demo.dnd:Note"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="DocumentsOfUsers"
+							inherit="true"
+							meta-element="demo.documents:Document"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="LongRangesOfUsers"
+							inherit="true"
+							meta-element="demo.filter:LongRange"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<!--
+							Every member of the "user" group is a user on the workflows and on the
+							process executions, the leave requests of the process demo among them. The
+							parts of a workflow (its processes, nodes, lanes, ...) and the tokens of a
+							process execution are decided by the object holding them.
+						-->
+						<rule id="WorkflowsOfUsers"
+							inherit="true"
+							meta-element="tl.bpe.bpml:Collaboration"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="WorkflowAnnotationAssociationsOfUsers"
+							inherit="true"
+							meta-element="tl.bpe.bpml:AnnotationAssociation"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="ProcessExecutionsOfUsers"
+							inherit="true"
+							meta-element="tl.bpe.execution:ProcessExecution"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="DemosOfUsers"
+							inherit="true"
+							meta-element="demo.react:Demo"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="SymbolsOfUsers"
+							inherit="true"
+							meta-element="demo.react:Symbol"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="CatalogItemsOfUsers"
+							inherit="true"
+							meta-element="demo.react:CatalogItem"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="ConstraintTestTypesOfUsers"
+							inherit="true"
+							meta-element="test.constraints:ConstraintTestType"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="FlowchartProductsOfUsers"
+							inherit="true"
+							meta-element="test.flowchart:Product"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="FlowchartPartsOfUsers"
+							inherit="true"
+							meta-element="test.flowchart:Part"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="FlowchartUsagesOfUsers"
+							inherit="true"
+							meta-element="test.flowchart:Usage"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<!--
+							Every member of the "user" group is a user on the sites and the sensors of the
+							temperature demo.
+						-->
+						<rule id="TemperatureSitesOfUsers"
+							inherit="true"
+							meta-element="demo.temperature:DemoSite"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="TemperatureSensorsOfUsers"
+							inherit="true"
+							meta-element="demo.temperature:DemoSensor"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
 						</rule>
 						<rule id="ChartsReadableByAnonymous"
 							inherit="true"
@@ -336,14 +1450,18 @@
 			listed here is offered as a link; following it reveals the views below in order and
 			hands each of them the values its bindings compute.
 			
-			The frames a target pushes carry the same channel values and the same labels as the
-			frames the user's own drill-down pushes, so a target leading into a drill-down the user
+			The frames a target pushes carry the same channel values as the frames the user's own
+			drill-down pushes, and both are named by the label the project drill-down declares for
+			the frame view (projects.view.xml), so a target leading into a drill-down the user
 			already has leaves it untouched.
 			
-			Each view is looked for within the view shown before it, and a view that the drill-down
-			reaches by pushing a frame is named as its own step: the milestone list sits behind the
-			Milestones tile of the project cockpit, so it is a frame after the cockpit frame, and
-			its label is the one that tile pushes with.
+			Each view is looked for within the view shown before it, and a frame the drill-down
+			reaches by pushing it is named as its own step by the id of its <frame> declaration
+			(frame="..."), following the nesting of the declarations: the milestone list sits behind
+			the Milestones tile of the project cockpit, so it is the frame milestones after the frame
+			project. The bindings of such a step name the parameters of the frame; a further binding
+			(the milestone of the milestone list) is written into the frame view, where it selects the
+			row.
 		-->
 		<config service-class="com.top_logic.layout.view.navigation.DisplayTargetService">
 			<instance>
@@ -353,29 +1471,28 @@
 							<bind channel="project"/>
 						</show>
 					</target>
+					<target type="tl.demo.projectManagement:Baseline">
+						<show view="baselines.view.xml">
+							<bind channel="baseline"/>
+						</show>
+					</target>
 					<target type="tl.demo.projectManagement:Milestone">
 						<show view="projects/overview.view.xml">
 							<bind
 								channel="project"
-								expr="m -> $m.container()"
+								expr="$object.container()"
 							/>
 						</show>
-						<show
-							label-expr="m -> $m.container().get(`tl.demo.projectManagement:ProjectScope#name`)"
-							view="projects/milestones.view.xml"
-						>
+						<show frame="project">
 							<bind
 								channel="project"
-								expr="m -> $m.container()"
+								expr="$object.container()"
 							/>
 						</show>
-						<show
-							label-expr="m -> #('Milestones'@en, 'Meilensteine'@de)"
-							view="projects/milestone-list.view.xml"
-						>
+						<show frame="milestones">
 							<bind
 								channel="project"
-								expr="m -> $m.container()"
+								expr="$object.container()"
 							/>
 							<bind channel="milestone"/>
 						</show>
@@ -384,53 +1501,41 @@
 						<show view="projects/overview.view.xml">
 							<bind
 								channel="project"
-								expr="t -> $t.container()"
+								expr="$object.container()"
 							/>
 						</show>
-						<show
-							label-expr="t -> $t.container().get(`tl.demo.projectManagement:ProjectScope#name`)"
-							view="projects/milestones.view.xml"
-						>
+						<show frame="project">
 							<bind
 								channel="project"
-								expr="t -> $t.container()"
+								expr="$object.container()"
 							/>
 						</show>
-						<show
-							label-expr="t -> #('Milestones'@en, 'Meilensteine'@de)"
-							view="projects/milestone-list.view.xml"
-						>
+						<show frame="milestones">
 							<bind
 								channel="project"
-								expr="t -> $t.get(`tl.demo.projectManagement:Ticket#milestone`).container()"
+								expr="$object.get(`tl.demo.projectManagement:Ticket#milestone`).container()"
 							/>
 							<bind
 								channel="milestone"
-								expr="t -> $t.get(`tl.demo.projectManagement:Ticket#milestone`)"
+								expr="$object.get(`tl.demo.projectManagement:Ticket#milestone`)"
 							/>
 						</show>
-						<show
-							label-expr="t -> $t.get(`tl.demo.projectManagement:Ticket#milestone`).get(`tl.demo.projectManagement:Milestone#name`)"
-							view="projects/tickets.view.xml"
-						>
+						<show frame="milestone">
 							<bind
 								channel="milestone"
-								expr="t -> $t.get(`tl.demo.projectManagement:Ticket#milestone`)"
+								expr="$object.get(`tl.demo.projectManagement:Ticket#milestone`)"
 							/>
 						</show>
-						<show
-							label-expr="t -> $t.get(`tl.demo.projectManagement:Ticket#title`)"
-							view="projects/ticket-detail.view.xml"
-						>
+						<show frame="ticket">
 							<bind channel="ticket"/>
 						</show>
 					</target>
-					<target type="tl.demo.projectManagement:Contributor">
+					<target type="Contacts:PersonContact">
 						<show
 							dialog="true"
-							view="projects/contributor-dialog.view.xml"
+							view="projects/contact-dialog.view.xml"
 						>
-							<bind channel="contributor"/>
+							<bind channel="contact"/>
 						</show>
 					</target>
 					<target type="tl.accounts:Person">
@@ -438,8 +1543,8 @@
 							<bind channel="selectedPerson"/>
 						</show>
 						<show
-							label-expr="p -> $p.get(`tl.accounts:Person#name`)"
-							view="demo/tiles-demo/person-detail.view.xml"
+							frame="person"
+							label-expr="$object.get(`tl.accounts:Person#name`)"
 						>
 							<bind channel="person"/>
 						</show>
@@ -519,12 +1624,61 @@
 			<instance class="com.top_logic.layout.react.resource.ClientResources">
 				<resources>
 					<stylesheet name="tl-demo-react-css"
-						requires="tl-react-controls-css"
+						requires="tl-design-system-components"
 						resource="/style/tl-demo-react.css"
 					/>
 				</resources>
 			</instance>
 		</config>
+		<!--
+			REST endpoints of the demo, served below <context>/api/. The operation /request-info shows
+			how the server sees a request, e.g. whether the forwarding headers of a reverse proxy
+			(Forwarded, X-Forwarded-*) are applied.
+		-->
+		<config service-class="com.top_logic.service.openapi.server.OpenApiServer">
+			<instance class="com.top_logic.service.openapi.server.OpenApiServer"
+				base-url="/api"
+			>
+				<information
+					title="TL-Demo-React OpenAPI Server"
+					version="1.0"
+				/>
+				<paths>
+					<PathItem path="/request-info">
+						<operations>
+							<operation
+								method="GET"
+								summary="Describes the request as the server sees it."
+							>
+								<description><![CDATA[Produces a JSON object with the scheme, server name, server port, client address and URL of the request, as the server sees them.
+
+Behind a reverse proxy that sends forwarding headers (Forwarded, X-Forwarded-*), the values describe the request the client sent to the proxy, provided the servlet container applies these headers. A GET request to "http://localhost:8080/tl-demo-react/api/request-info" e.g. delivers the result:
+
+{
+  "scheme": "http",
+  "serverName": "localhost",
+  "serverPort": 8080,
+  "remoteAddr": "127.0.0.1",
+  "url": "http://localhost:8080/tl-demo-react/api/request-info"
+}]]></description>
+								<implementation transaction="false">
+									<operation><![CDATA[{
+  "scheme": requestScheme(),
+  "serverName": requestServerName(),
+  "serverPort": requestServerPort(),
+  "remoteAddr": requestRemoteAddr(),
+  "url": requestUrl()
+}]]></operation>
+								</implementation>
+							</operation>
+						</operations>
+					</PathItem>
+				</paths>
+			</instance>
+		</config>
+		<!--
+			TL-Script functions of this application, shared by the views calling them.
+		-->
 	</services>
 
 	<configs>
@@ -576,6 +1730,14 @@
 				<entry-point
 					anonymous="true"
 					view="browse.view.xml"
+				/>
+				<!--
+					The page a ticket link (TicketLinkServlet) answers a link with that leads to no
+					ticket: shown to every visitor, with or without an account.
+				-->
+				<entry-point
+					anonymous="true"
+					view="ticket-link-error.view.xml"
 				/>
 			</entry-points>
 		</config>

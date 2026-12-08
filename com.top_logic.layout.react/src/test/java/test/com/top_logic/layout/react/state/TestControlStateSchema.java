@@ -27,17 +27,33 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.DisplayDimension;
+import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.SimpleSelectFieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.accordion.AccordionSection;
+import com.top_logic.layout.react.control.accordion.ReactAccordionControl;
 import com.top_logic.layout.react.control.button.ButtonAppearance;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.button.ButtonSize;
 import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.react.control.button.KeyStroke;
+import com.top_logic.layout.react.control.common.BadgeDisplay;
+import com.top_logic.layout.react.control.common.BadgeRole;
+import com.top_logic.layout.react.control.common.LinkKind;
+import com.top_logic.layout.react.control.common.ReactAlertControl;
+import com.top_logic.layout.react.control.common.ReactAvatarControl;
+import com.top_logic.layout.react.control.common.ReactLinkControl;
+import com.top_logic.layout.react.control.common.ReactProgressControl;
+import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.common.TextAppearance;
+import com.top_logic.layout.react.control.common.TextOverflow;
+import com.top_logic.layout.react.control.common.TextTone;
+import com.top_logic.layout.react.control.common.TextVariant;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.form.InputType;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
@@ -47,11 +63,23 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactNumberInputControl;
 import com.top_logic.layout.react.control.form.ReactPasswordInputControl;
 import com.top_logic.layout.react.control.form.ReactSelectFormFieldControl;
+import com.top_logic.layout.react.control.form.ReactSliderControl;
+import com.top_logic.layout.react.control.form.SliderRange;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
+import com.top_logic.layout.react.control.layout.LabelPosition;
+import com.top_logic.layout.react.control.layout.ReactCardControl;
+import com.top_logic.layout.react.control.layout.ReactCardControl.CardPadding;
+import com.top_logic.layout.react.control.layout.ReactCardControl.CardVariant;
+import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
+import com.top_logic.layout.react.control.nav.ReactAppBarControl;
+import com.top_logic.layout.react.control.nav.ReactAppBarControl.AppBarVariant;
+import com.top_logic.layout.react.control.nav.ReactBreadcrumbControl;
+import com.top_logic.layout.react.control.nav.ReactBreadcrumbControl.BreadcrumbEntry;
 import com.top_logic.layout.react.control.overlay.ReactDialogControl;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
+import com.top_logic.layout.react.control.overlay.ReactPopoverControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
@@ -61,24 +89,37 @@ import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.react.control.tabbar.TabDefinition;
 import com.top_logic.layout.react.control.toggle.ReactToggleButtonControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.AccordionState;
+import com.top_logic.layout.react.state.AlertState;
+import com.top_logic.layout.react.state.AppBarState;
+import com.top_logic.layout.react.state.AvatarState;
+import com.top_logic.layout.react.state.Badge;
+import com.top_logic.layout.react.state.BreadcrumbState;
 import com.top_logic.layout.react.state.ButtonState;
+import com.top_logic.layout.react.state.CardState;
 import com.top_logic.layout.react.state.CheckboxState;
 import com.top_logic.layout.react.state.ChildControl;
 import com.top_logic.layout.react.state.DatePickerState;
 import com.top_logic.layout.react.state.DialogState;
 import com.top_logic.layout.react.state.DropdownSelectState;
+import com.top_logic.layout.react.state.FormFieldState;
+import com.top_logic.layout.react.state.LinkState;
 import com.top_logic.layout.react.state.MenuState;
 import com.top_logic.layout.react.state.NumberInputState;
 import com.top_logic.layout.react.state.PasswordInputState;
+import com.top_logic.layout.react.state.PopoverState;
+import com.top_logic.layout.react.state.ProgressState;
 import com.top_logic.layout.react.state.SelectState;
+import com.top_logic.layout.react.state.SliderState;
 import com.top_logic.layout.react.state.SnackbarState;
 import com.top_logic.layout.react.state.TabBarState;
 import com.top_logic.layout.react.state.TextInputState;
+import com.top_logic.layout.react.state.TextState;
 import com.top_logic.layout.react.state.ToggleButtonState;
 import com.top_logic.layout.react.state.WindowState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.model.annotate.ui.BooleanPresentation;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 
@@ -108,7 +149,7 @@ public class TestControlStateSchema extends TestCase {
 	private static final class RecordingButton extends ReactButtonControl {
 
 		RecordingButton(ReactContext context) {
-			super(context, "Label", ctx -> HandlerResult.DEFAULT_RESULT);
+			super(context, "Label", ctx -> {});
 		}
 
 		@Override
@@ -136,13 +177,14 @@ public class TestControlStateSchema extends TestCase {
 		/** Puts every field key the base class offers setters for. */
 		void putFieldKeys() {
 			setPlaceholder("placeholder");
-			setSubmitListener(value -> HandlerResult.DEFAULT_RESULT);
+			setSubmitListener(value -> {});
 			setEditable(false);
 			setMandatory(true);
 			setHasError(true);
 			setHasWarnings(true);
 			setErrorMessage("error");
 			setHidden(true);
+			requestFocus();
 			setCssClass("css");
 		}
 	}
@@ -159,6 +201,7 @@ public class TestControlStateSchema extends TestCase {
 		RecordingButton button = new RecordingButton(createContext());
 		button.setDisabled(true);
 		button.setActive(true);
+		button.setToggle(true);
 		button.setImage(null);
 		button.setTooltip("tooltip");
 		button.setKeyGesture(KeyStroke.ENTER);
@@ -170,7 +213,9 @@ public class TestControlStateSchema extends TestCase {
 		button.setNavigateUrl("https://example.com/");
 		button.setNavigateNewWindow(true);
 		button.setHidden(true);
+		button.requestFocus();
 		button.setCssClass("css");
+		button.setBadge(new BadgeDisplay("3", false, BadgeRole.ERROR, "3 new"));
 
 		assertEquals(properties(ButtonState.class), KEYS);
 	}
@@ -194,6 +239,43 @@ public class TestControlStateSchema extends TestCase {
 	 */
 	public void testButtonDisplayMode() {
 		assertSameNames(ButtonDisplayMode.values(), ButtonState.DisplayMode.values(), ButtonState.DisplayMode::valueOf);
+	}
+
+	/**
+	 * A button and an avatar without a badge send no badge at all; one whose badge is removed
+	 * sends {@code null}, which the client reads as absent.
+	 */
+	public void testNoBadgeIsAbsent() {
+		ReactButtonControl button = new ReactButtonControl(createContext(), "label", context -> {
+			// No action.
+		});
+		button.setBadge(null);
+		assertFalse(state(button).containsKey(ButtonState.BADGE__PROP));
+		button.setBadge(new BadgeDisplay("3", false, BadgeRole.BRAND, null));
+		assertEquals(Map.of(Badge.CONTENT__PROP, "3"), state(button).get(ButtonState.BADGE__PROP));
+		button.setBadge(null);
+		assertNull(state(button).get(ButtonState.BADGE__PROP));
+
+		ReactAvatarControl avatar = new ReactAvatarControl(createContext(), "Anna Meier");
+		avatar.setBadge(null);
+		assertFalse(state(avatar).containsKey(AvatarState.BADGE__PROP));
+	}
+
+	/**
+	 * The color roles of a badge are spelled as the schema spells them.
+	 */
+	public void testBadgeRole() {
+		assertSameNames(BadgeRole.values(), Badge.Role.values(), Badge.Role::valueOf);
+	}
+
+	/**
+	 * Every key of the state of a badge is declared in {@link Badge}.
+	 */
+	public void testBadgeKeys() {
+		Map<String, Object> dot = new BadgeDisplay(null, true, BadgeRole.WARNING, "New entries").toState();
+		assertDeclared(dot, Badge.class);
+		assertEquals(Set.of(Badge.DOT__PROP, Badge.ROLE__PROP, Badge.LABEL__PROP), dot.keySet());
+		assertEquals(Map.of(Badge.CONTENT__PROP, "7"), new BadgeDisplay("7", false, BadgeRole.BRAND, null).toState());
 	}
 
 	/**
@@ -249,6 +331,15 @@ public class TestControlStateSchema extends TestCase {
 	}
 
 	/**
+	 * The directions the options of a group of radio buttons are laid out in are sent as the schema
+	 * spells them.
+	 */
+	public void testDropdownSelectOrientation() {
+		assertSameNames(Orientation.values(), DropdownSelectState.Orientation.values(),
+			DropdownSelectState.Orientation::valueOf);
+	}
+
+	/**
 	 * The kinds of a snackbar message are sent as the schema spells them.
 	 */
 	public void testSnackbarVariant() {
@@ -279,6 +370,7 @@ public class TestControlStateSchema extends TestCase {
 			new ReactPasswordInputControl(createContext(), new AbstractFieldModel("secret"));
 		putFieldKeys(control);
 		control.setDebounce(Long.valueOf(100));
+		control.setClearable(true);
 
 		assertDeclared(state(control), PasswordInputState.class);
 	}
@@ -290,6 +382,7 @@ public class TestControlStateSchema extends TestCase {
 		ReactNumberInputControl control = new ReactNumberInputControl(createContext(),
 			new AbstractFieldModel(Double.valueOf(12.5)), NumberFormat.getInstance(Locale.GERMAN));
 		putFieldKeys(control);
+		control.setClearable(true);
 
 		Map<?, ?> state = state(control);
 		assertDeclared(state, NumberInputState.class);
@@ -338,6 +431,56 @@ public class TestControlStateSchema extends TestCase {
 	}
 
 	/**
+	 * A group of radio buttons is drawn by its own component, and every key it sends - including the
+	 * direction its options are laid out in - is declared in {@link DropdownSelectState}.
+	 */
+	public void testChoiceGroupKeys() {
+		ReactDropdownSelectControl control = new ReactDropdownSelectControl(createContext(),
+			new SimpleSelectFieldModel(List.of("b"), List.of("a", "b"), false), String::valueOf, null, false,
+			SelectDisplay.RADIO, Orientation.HORIZONTAL);
+		putFieldKeys(control);
+
+		Map<?, ?> state = state(control);
+		assertEquals("TLChoiceGroup", control.getReactModule());
+		assertDeclared(state, DropdownSelectState.class);
+		assertEachDeclared(state.get(DropdownSelectState.OPTIONS__PROP), DropdownSelectState.Option.class);
+		assertEquals(DropdownSelectState.Display.RADIO.protocolName(), state.get(DropdownSelectState.DISPLAY__PROP));
+		assertEquals(DropdownSelectState.Orientation.HORIZONTAL.protocolName(),
+			state.get(DropdownSelectState.ORIENTATION__PROP));
+		assertTrue(state.containsKey(DropdownSelectState.EMPTY_OPTION_LABEL__PROP));
+	}
+
+	/**
+	 * The options of a group of radio buttons stand one below the other unless asked otherwise, and
+	 * that default is not sent.
+	 */
+	public void testChoiceGroupVerticalByDefault() {
+		ReactDropdownSelectControl control = new ReactDropdownSelectControl(createContext(),
+			new SimpleSelectFieldModel(List.of("b"), List.of("a", "b"), false), String::valueOf, null, false,
+			SelectDisplay.RADIO);
+
+		assertEquals(Orientation.VERTICAL, control.getOrientation());
+		assertFalse(state(control).containsKey(DropdownSelectState.ORIENTATION__PROP));
+	}
+
+	/**
+	 * A list that opens on demand offers an input to filter it by unless asked otherwise; that
+	 * default is not sent, and the request for no filter is declared in {@link DropdownSelectState}.
+	 */
+	public void testDropdownWithoutFilter() {
+		ReactDropdownSelectControl control = new ReactDropdownSelectControl(createContext(),
+			new SimpleSelectFieldModel(List.of("b"), List.of("a", "b"), false), String::valueOf, null, false);
+		assertTrue(control.hasFilter());
+		assertFalse(state(control).containsKey(DropdownSelectState.NO_FILTER__PROP));
+
+		control.setFilter(false);
+		Map<?, ?> state = state(control);
+		assertFalse(control.hasFilter());
+		assertDeclared(state, DropdownSelectState.class);
+		assertEquals(Boolean.TRUE, state.get(DropdownSelectState.NO_FILTER__PROP));
+	}
+
+	/**
 	 * Every key of a toggle button is declared in {@link ToggleButtonState}.
 	 */
 	public void testToggleButtonKeys() {
@@ -350,14 +493,44 @@ public class TestControlStateSchema extends TestCase {
 	public void testTabBarKeys() {
 		ReactTabBarControl control = new ReactTabBarControl(createContext(), null, List.of(
 			new TabDefinition("a", "A", this::toggle, null).withIcon("css:fas fa-home"),
-			new TabDefinition("b", "B", this::toggle, null)));
+			new TabDefinition("b", "B", this::toggle, null)
+				.withBadge(new BadgeDisplay("2", false, BadgeRole.INFO, null))));
 		// Creates the content of the active tab.
 		control.attach();
 
 		Map<?, ?> state = state(control);
 		assertDeclared(state, TabBarState.class);
 		assertEachDeclared(state.get(TabBarState.TABS__PROP), TabBarState.Tab.class);
+		assertDeclared((Map<?, ?>) ((Map<?, ?>) ((List<?>) state.get(TabBarState.TABS__PROP)).get(1))
+			.get(TabBarState.Tab.BADGE__PROP), Badge.class);
 		assertChild(state.get(TabBarState.ACTIVE_CONTENT__PROP));
+	}
+
+	/**
+	 * Every key of an accordion and of its sections is declared in {@link AccordionState}.
+	 */
+	public void testAccordionKeys() {
+		ReactAccordionControl control = new ReactAccordionControl(createContext(), null, List.of(
+			new AccordionSection("a", "A", this::toggle).withExpanded(true).withIcon("css:fas fa-home")
+				.withActions(toggle()),
+			new AccordionSection("b", "B", this::toggle).withHidden(true)), true);
+		// Creates the content of the expanded section.
+		control.attach();
+		control.setHidden(true);
+		control.requestFocus();
+		control.setCssClass("css");
+
+		Map<?, ?> state = state(control);
+		assertEquals(properties(AccordionState.class), state.keySet());
+		assertEachDeclared(state.get(AccordionState.SECTIONS__PROP), AccordionState.Section.class);
+		Map<?, ?> first = (Map<?, ?>) ((List<?>) state.get(AccordionState.SECTIONS__PROP)).get(0);
+		Map<?, ?> second = (Map<?, ?>) ((List<?>) state.get(AccordionState.SECTIONS__PROP)).get(1);
+		// A hidden section sends neither its header actions nor its content.
+		Set<Object> keys = new HashSet<>(first.keySet());
+		keys.addAll(second.keySet());
+		assertEquals(properties(AccordionState.Section.class), keys);
+		assertChild(first.get(AccordionState.Section.ACTIONS__PROP));
+		assertChild(first.get(AccordionState.Section.CONTENT__PROP));
 	}
 
 	/**
@@ -399,14 +572,54 @@ public class TestControlStateSchema extends TestCase {
 	}
 
 	/**
+	 * Every key of a popover is declared in {@link PopoverState}, and every property of
+	 * {@link PopoverState} is put by the control.
+	 */
+	public void testPopoverKeys() {
+		ReactPopoverControl control = new ReactPopoverControl(createContext(), toggle(), this::toggle,
+			PopoverState.Placement.TOP_END, PopoverState.Mode.HOVER);
+		control.open();
+		control.setLabel("Label");
+		control.setIcon(ThemeImage.cssIcon("fas fa-home"));
+		control.setHidden(false);
+		control.requestFocus();
+		control.setCssClass("css");
+
+		Map<?, ?> state = state(control);
+		assertEquals(properties(PopoverState.class), state.keySet());
+		assertChild(state.get(PopoverState.TRIGGER__PROP));
+		assertChild(state.get(PopoverState.CONTENT__PROP));
+		assertEquals("top-end", state.get(PopoverState.PLACEMENT__PROP));
+		assertEquals("hover", state.get(PopoverState.MODE__PROP));
+	}
+
+	/**
+	 * A popover whose trigger button shows label and icon puts no trigger content, and declares
+	 * every key it puts.
+	 */
+	public void testPopoverLabelIconKeys() {
+		ReactPopoverControl control = new ReactPopoverControl(createContext(), this::toggle,
+			PopoverState.Placement.BOTTOM_START, PopoverState.Mode.CLICK);
+		control.setLabel("Label");
+		control.setIcon(ThemeImage.cssIcon("fas fa-home"));
+
+		Map<?, ?> state = state(control);
+		assertDeclared(state, PopoverState.class);
+		assertFalse(state.containsKey(PopoverState.TRIGGER__PROP));
+		assertEquals("Label", state.get(PopoverState.LABEL__PROP));
+		assertEquals("css:fas fa-home", state.get(PopoverState.ICON__PROP));
+	}
+
+	/**
 	 * Every key of a menu and of its entries is declared in {@link MenuState}.
 	 */
 	public void testMenuKeys() {
 		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
 			MenuEntry.header("Header"),
-			MenuEntry.item("a", "A", "css:fas fa-home", ExecutableState.NOT_EXEC_DISABLED, "css", true),
+			MenuEntry.item("a", "A", "css:fas fa-home", ExecutableState.NOT_EXEC_DISABLED, "css", true, ButtonTone.DANGER),
+			MenuEntry.item("t", "T", null, ExecutableState.EXECUTABLE, null, true, true, ButtonTone.DEFAULT),
 			MenuEntry.separator()),
-			id -> HandlerResult.DEFAULT_RESULT, () -> {
+			id -> {}, () -> {
 				// Never closed.
 			});
 		control.open(3, 4);
@@ -414,9 +627,103 @@ public class TestControlStateSchema extends TestCase {
 		Map<?, ?> state = state(control);
 		assertDeclared(state, MenuState.class);
 		assertEachDeclared(state.get(MenuState.ITEMS__PROP), MenuState.Entry.class);
-		assertEquals(List.of("header", "item", "separator"),
+		assertEquals(List.of("header", "item", "item", "separator"),
 			((List<?>) state.get(MenuState.ITEMS__PROP)).stream()
 				.map(entry -> ((Map<?, ?>) entry).get(MenuState.Entry.TYPE__PROP)).toList());
+	}
+
+	/**
+	 * A page row sends its title, icon and value, the entries on the page name it; an entry of the first
+	 * level sends no {@code page}.
+	 */
+	public void testMenuPages() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.page("page:0", "Theme", "css:bi bi-palette", "Dark"),
+			MenuEntry.item("0:0", "Dark").onPage("page:0"),
+			MenuEntry.item("1:0", "About")),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		Map<?, ?> state = state(control);
+		assertEachDeclared(state.get(MenuState.ITEMS__PROP), MenuState.Entry.class);
+		List<?> items = (List<?>) state.get(MenuState.ITEMS__PROP);
+		Map<?, ?> page = (Map<?, ?>) items.get(0);
+		assertEquals("page", page.get(MenuState.Entry.TYPE__PROP));
+		assertEquals("Theme", page.get(MenuState.Entry.LABEL__PROP));
+		assertEquals("css:bi bi-palette", page.get(MenuState.Entry.ICON__PROP));
+		assertEquals("Dark", page.get(MenuState.Entry.VALUE__PROP));
+		assertFalse(page.containsKey(MenuState.Entry.PAGE__PROP));
+		assertEquals("page:0", ((Map<?, ?>) items.get(1)).get(MenuState.Entry.PAGE__PROP));
+		assertFalse(((Map<?, ?>) items.get(2)).containsKey(MenuState.Entry.PAGE__PROP));
+	}
+
+	/**
+	 * A destructive entry says so; an ordinary one sends no tone, since an absent tone means the
+	 * default.
+	 */
+	public void testMenuEntryTone() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.item("a", "Delete", null, ExecutableState.EXECUTABLE, null, false, ButtonTone.DANGER),
+			MenuEntry.item("b", "Edit", null, ExecutableState.EXECUTABLE, null, false)),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		List<?> items = (List<?>) state(control).get(MenuState.ITEMS__PROP);
+		assertEquals(ButtonTone.DANGER.getExternalName(), ((Map<?, ?>) items.get(0)).get(MenuState.Entry.TONE__PROP));
+		assertFalse(((Map<?, ?>) items.get(1)).containsKey(MenuState.Entry.TONE__PROP));
+	}
+
+	/**
+	 * A toggle entry sends {@code toggle} together with its position; an ordinary one sends no
+	 * {@code toggle}, since an absent flag means an ordinary item.
+	 */
+	public void testMenuEntryToggle() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.item("a", "Striped", null, ExecutableState.EXECUTABLE, null, true, true, ButtonTone.DEFAULT),
+			MenuEntry.item("b", "Edit", null, ExecutableState.EXECUTABLE, null, true)),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		List<?> items = (List<?>) state(control).get(MenuState.ITEMS__PROP);
+		Map<?, ?> toggle = (Map<?, ?>) items.get(0);
+		assertEquals(Boolean.TRUE, toggle.get(MenuState.Entry.TOGGLE__PROP));
+		assertEquals(Boolean.TRUE, toggle.get(MenuState.Entry.ACTIVE__PROP));
+		assertFalse(((Map<?, ?>) items.get(1)).containsKey(MenuState.Entry.TOGGLE__PROP));
+	}
+
+	/**
+	 * An entry with a tooltip sends it - for a disabled entry the reason it cannot be selected -,
+	 * an entry without one sends none.
+	 */
+	public void testMenuEntryTooltip() {
+		ReactMenuControl control = new ReactMenuControl(createContext(), null, List.of(
+			MenuEntry.item("a", "Delete", null, ExecutableState.NOT_EXEC_DISABLED, null, false, ButtonTone.DANGER,
+				"Not deleted here."),
+			MenuEntry.item("b", "Edit", null, ExecutableState.EXECUTABLE, null, false)),
+			id -> {}, () -> {
+				// Never closed.
+			});
+
+		List<?> items = (List<?>) state(control).get(MenuState.ITEMS__PROP);
+		assertEachDeclared(items, MenuState.Entry.class);
+		assertEquals("Not deleted here.", ((Map<?, ?>) items.get(0)).get(MenuState.Entry.TOOLTIP__PROP));
+		assertFalse(((Map<?, ?>) items.get(1)).containsKey(MenuState.Entry.TOOLTIP__PROP));
+	}
+
+	/**
+	 * A menu entry without a tone is rejected at construction.
+	 */
+	public void testMenuEntryRequiresTone() {
+		try {
+			new MenuEntry(MenuState.EntryType.ITEM, "a", "Delete", null, ExecutableState.EXECUTABLE, null, false,
+				false, null);
+			fail("A null tone must be rejected.");
+		} catch (NullPointerException ex) {
+			// Expected.
+		}
 	}
 
 	/**
@@ -431,6 +738,253 @@ public class TestControlStateSchema extends TestCase {
 		assertDeclared(state(control), SnackbarState.class);
 	}
 
+	/**
+	 * Every key of an alert and of its actions is declared in {@link AlertState}.
+	 */
+	public void testAlertKeys() {
+		ReactAlertControl control = new ReactAlertControl(createContext());
+		control.show(Variant.WARNING, "Title", "Message");
+		control.setClosable(true);
+		control.setActions(List.of(toggle()));
+		control.setCssClass("css");
+		control.requestFocus();
+
+		Map<?, ?> state = state(control);
+		assertDeclared(state, AlertState.class);
+		assertEquals(properties(AlertState.class), state.keySet());
+		for (Object action : (List<?>) state.get(AlertState.ACTIONS__PROP)) {
+			assertChild(action);
+		}
+	}
+
+	/**
+	 * Every key of the frame around a form field is declared in {@link FormFieldState}, and every
+	 * property of {@link FormFieldState} is put by some setter of the control.
+	 */
+	public void testFormFieldKeys() {
+		ReactContext context = createContext();
+		ReactFormFieldChromeControl control = new ReactFormFieldChromeControl(context, "Label", true, true,
+			"Error", "Help", LabelPosition.TOP, true, true,
+			new ReactTextInputControl(context, new AbstractFieldModel("text")));
+		control.setWarnings(List.of("Warning"));
+		control.setTooltip("<p>Tooltip</p>", null);
+		control.setTooltipText("Tooltip");
+		control.setHidden(false);
+		control.requestFocus();
+		control.setCssClass("css");
+		control.setResetAction(() -> {
+			// Nothing to reset.
+		});
+
+		Map<?, ?> state = state(control);
+		assertDeclared(state, FormFieldState.class);
+		assertEquals(properties(FormFieldState.class), state.keySet());
+		assertChild(state.get(FormFieldState.FIELD__PROP));
+		assertEquals(FormFieldState.LabelPosition.TOP.protocolName(), state.get(FormFieldState.LABEL_POSITION__PROP));
+	}
+
+	/**
+	 * The label positions are sent as the schema spells them.
+	 */
+	public void testFormFieldLabelPosition() {
+		assertSameNames(LabelPosition.values(), FormFieldState.LabelPosition.values(),
+			FormFieldState.LabelPosition::valueOf);
+	}
+
+	/**
+	 * Every key of a text is declared in {@link TextState}, and every property of
+	 * {@link TextState} is put by some setter of the control.
+	 */
+	public void testTextKeys() {
+		ReactTextControl control = new ReactTextControl(createContext(), "Text", "css");
+		control.setText("Text", "error");
+		control.setOverflow(TextOverflow.ELLIPSIS);
+		control.setVariant(TextVariant.HEADING_SM);
+		control.setTone(TextTone.SECONDARY);
+		control.setAppearance(TextAppearance.PILL);
+		control.setRole("alert");
+		control.setTooltip("<p>Tooltip</p>", null, false);
+		control.setHidden(false);
+		control.requestFocus();
+
+		Map<?, ?> state = state(control);
+		assertDeclared(state, TextState.class);
+		assertEquals(properties(TextState.class), state.keySet());
+	}
+
+	/**
+	 * The overflow modes of a text are sent as the schema spells them.
+	 */
+	public void testTextOverflow() {
+		assertSameNames(TextOverflow.values(), TextState.Overflow.values(), TextState.Overflow::valueOf);
+	}
+
+	/**
+	 * The typographic roles of a text are sent as the schema spells them.
+	 */
+	public void testTextVariant() {
+		assertSameNames(TextVariant.values(), TextState.Variant.values(), TextState.Variant::valueOf);
+	}
+
+	/**
+	 * The color roles of a text are sent as the schema spells them.
+	 */
+	public void testTextTone() {
+		assertSameNames(TextTone.values(), TextState.Tone.values(), TextState.Tone::valueOf);
+	}
+
+	/**
+	 * The shapes of a text are sent as the schema spells them.
+	 */
+	public void testTextAppearance() {
+		assertSameNames(TextAppearance.values(), TextState.Appearance.values(), TextState.Appearance::valueOf);
+	}
+
+	/**
+	 * Every key of a link is declared in {@link LinkState}, and every property of
+	 * {@link LinkState} is put by some setter of the control.
+	 */
+	public void testLinkKeys() {
+		ReactLinkControl control = new ReactLinkControl(createContext(), "Text", "info@top-logic.com");
+		control.setLink("Text", "info@top-logic.com", "Tooltip");
+		control.setKind(LinkKind.EMAIL);
+		control.setNewWindow(false);
+		control.setHidden(false);
+		control.requestFocus();
+		control.setCssClass("css");
+
+		Map<?, ?> state = state(control);
+		assertDeclared(state, LinkState.class);
+		assertEquals(properties(LinkState.class), state.keySet());
+	}
+
+	/**
+	 * The kinds of the address of a link are sent as the schema spells them.
+	 */
+	public void testLinkKind() {
+		assertSameNames(LinkKind.values(), LinkState.Kind.values(), LinkState.Kind::valueOf);
+	}
+
+	/**
+	 * Every key of a card and of its header actions is declared in {@link CardState}, and every
+	 * property of {@link CardState} is put by the control.
+	 */
+	public void testCardKeys() {
+		ReactCardControl control = new ReactCardControl(createContext(), "Title", CardVariant.ELEVATED,
+			CardPadding.COMPACT, List.of(toggle()), toggle());
+		control.setHidden(false);
+		control.requestFocus();
+		control.setCssClass("css");
+
+		Map<?, ?> state = state(control);
+		assertDeclared(state, CardState.class);
+		assertEquals(properties(CardState.class), state.keySet());
+		for (Object action : (List<?>) state.get(CardState.HEADER_ACTIONS__PROP)) {
+			assertChild(action);
+		}
+		assertChild(state.get(CardState.CHILD__PROP));
+	}
+
+	/**
+	 * The variants of a card are sent as the schema spells them.
+	 */
+	public void testCardVariant() {
+		assertSameNames(CardVariant.values(), CardState.Variant.values(), CardState.Variant::valueOf);
+	}
+
+	/**
+	 * The paddings of a card are sent as the schema spells them.
+	 */
+	public void testCardPadding() {
+		assertSameNames(CardPadding.values(), CardState.Padding.values(), CardState.Padding::valueOf);
+	}
+
+	/**
+	 * Every key of an app bar is declared in {@link AppBarState}, and every property of
+	 * {@link AppBarState} is put by the control.
+	 */
+	public void testAppBarKeys() {
+		ReactContext context = createContext();
+		ReactAppBarControl control = new ReactAppBarControl(context, "Title", AppBarVariant.ELEVATED, toggle(),
+			new ReactToolbarControl(context), List.of(toggle()), toggle());
+		control.setTitle("Other title");
+		control.setHidden(false);
+		control.requestFocus();
+		control.setCssClass("css");
+
+		Map<?, ?> state = state(control);
+		assertDeclared(state, AppBarState.class);
+		assertEquals(properties(AppBarState.class), state.keySet());
+		assertChild(state.get(AppBarState.LEADING__PROP));
+		assertChild(state.get(AppBarState.ACTIONS__PROP));
+		assertChild(state.get(AppBarState.TRAILING__PROP));
+		for (Object child : (List<?>) state.get(AppBarState.CHILDREN__PROP)) {
+			assertChild(child);
+		}
+	}
+
+	/**
+	 * The variants of an app bar are sent as the schema spells them.
+	 */
+	public void testAppBarVariant() {
+		assertSameNames(AppBarVariant.values(), AppBarState.Variant.values(), AppBarState.Variant::valueOf);
+	}
+
+	/**
+	 * Every key of a breadcrumb and of its items is declared in {@link BreadcrumbState}.
+	 */
+	public void testBreadcrumbKeys() {
+		ReactBreadcrumbControl control = new ReactBreadcrumbControl(createContext(),
+			List.of(new BreadcrumbEntry("a", "A"), new BreadcrumbEntry("b", "B")), id -> {
+				// Not navigated.
+			});
+		control.setHidden(false);
+		control.requestFocus();
+		control.setCssClass("css");
+
+		Map<?, ?> state = state(control);
+		assertDeclared(state, BreadcrumbState.class);
+		assertEquals(properties(BreadcrumbState.class), state.keySet());
+		assertEachDeclared(state.get(BreadcrumbState.ITEMS__PROP), BreadcrumbState.Item.class);
+	}
+
+	/**
+	 * Every key of a progress bar is declared in {@link ProgressState}, and every property of
+	 * {@link ProgressState} is put by the control.
+	 */
+	public void testProgressKeys() {
+		ReactProgressControl control = new ReactProgressControl(createContext(), null, null);
+		control.setProgress(Double.valueOf(0.5), "1 / 2");
+		control.setHidden(false);
+		control.requestFocus();
+		control.setCssClass("css");
+
+		Map<?, ?> state = state(control);
+		assertDeclared(state, ProgressState.class);
+		assertEquals(properties(ProgressState.class), state.keySet());
+	}
+
+	/**
+	 * Every key of a slider is declared in {@link SliderState}.
+	 */
+	public void testSliderKeys() {
+		ReactSliderControl control = new ReactSliderControl(createContext(),
+			new AbstractFieldModel(Double.valueOf(5)), NumberFormat.getInstance(Locale.GERMAN),
+			new SliderRange(0.0, 10.0, 0.5, null));
+		putFieldKeys(control);
+		control.setDebounce(Long.valueOf(100));
+		control.setFallbackValue(Double.valueOf(4));
+
+		Map<?, ?> state = state(control);
+		assertDeclared(state, SliderState.class);
+		assertTrue(state.containsKey(SliderState.MIN__PROP));
+		assertTrue(state.containsKey(SliderState.MAX__PROP));
+		assertTrue(state.containsKey(SliderState.STEP__PROP));
+		assertTrue(state.containsKey(SliderState.VALUE_LABEL__PROP));
+		assertTrue(state.containsKey(SliderState.DEBOUNCE_MS__PROP));
+		assertTrue(state.containsKey(SliderState.FALLBACK_VALUE__PROP));
+	}
+
 	private ReactToggleButtonControl toggle() {
 		return new ReactToggleButtonControl(createContext(), "Toggle", true, (context, active) -> !active);
 	}
@@ -438,8 +992,9 @@ public class TestControlStateSchema extends TestCase {
 	/** Puts the keys a field offers setters for. */
 	private static void putFieldKeys(ReactFormFieldControl control) {
 		control.setPlaceholder("placeholder");
-		control.setSubmitListener(value -> HandlerResult.DEFAULT_RESULT);
+		control.setSubmitListener(value -> {});
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 	}
 
@@ -517,12 +1072,14 @@ public class TestControlStateSchema extends TestCase {
 	 * The suite of tests.
 	 *
 	 * <p>
-	 * Several controls ask {@link Resources} for labels, which the services of the setup provide.
+	 * Several controls ask {@link Resources} for labels and {@link ThemeFactory} for icons, which the
+	 * services of the setup provide.
 	 * </p>
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(new TestSuite(TestControlStateSchema.class), ResourcesModule.Module.INSTANCE));
+			ServiceTestSetup.createSetup(new TestSuite(TestControlStateSchema.class), ResourcesModule.Module.INSTANCE,
+				ThemeFactory.Module.INSTANCE));
 	}
 
 }

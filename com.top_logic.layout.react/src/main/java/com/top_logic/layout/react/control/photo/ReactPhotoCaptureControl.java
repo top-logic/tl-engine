@@ -19,7 +19,8 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.upload.UploadSupport;
-import com.top_logic.tool.boundsec.HandlerResult;
+
+import de.haumacher.msgbuf.data.DataObject;
 
 /**
  * A React control that captures a photo from the user's camera and delivers the image data to the
@@ -41,8 +42,6 @@ public class ReactPhotoCaptureControl extends ReactControl implements UploadHand
 	/** State key for the current status. */
 	private static final String STATUS = "status";
 
-	/** State key for an error message. */
-	private static final String ERROR = "error";
 
 	private final BinaryDataValue _model;
 
@@ -60,7 +59,7 @@ public class ReactPhotoCaptureControl extends ReactControl implements UploadHand
 	}
 
 	@Override
-	public HandlerResult handleUpload(DisplayContext context, Collection<Part> parts) {
+	public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
 		putState(STATUS, "received");
 		try {
 			Part photoPart = parts.stream()
@@ -69,9 +68,9 @@ public class ReactPhotoCaptureControl extends ReactControl implements UploadHand
 				.orElse(null);
 
 			if (photoPart == null) {
-				putState(ERROR, "No photo data received.");
+				putState(UploadSupport.ERROR, "No photo data received.");
 				putState(STATUS, "idle");
-				return HandlerResult.DEFAULT_RESULT;
+				return null;
 			}
 
 			byte[] photoData = photoPart.getInputStream().readAllBytes();
@@ -88,14 +87,14 @@ public class ReactPhotoCaptureControl extends ReactControl implements UploadHand
 			BinaryData data = BinaryDataFactory.createBinaryData(photoData, contentType, fileName);
 			_model.setData(data);
 
-			putState(ERROR, null);
+			putState(UploadSupport.ERROR, null);
 			putState(STATUS, "idle");
 		} catch (IOException ex) {
 			Logger.error("Failed to process photo upload.", ex, ReactPhotoCaptureControl.class);
-			putState(ERROR, ex.getMessage());
+			putState(UploadSupport.ERROR, ex.getMessage());
 			putState(STATUS, "idle");
 		}
-		return HandlerResult.DEFAULT_RESULT;
+		return null;
 	}
 
 	private static String mimeToExtension(String contentType) {

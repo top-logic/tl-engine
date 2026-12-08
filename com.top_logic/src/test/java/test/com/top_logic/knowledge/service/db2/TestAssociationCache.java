@@ -5,15 +5,20 @@
  */
 package test.com.top_logic.knowledge.service.db2;
 
+import java.util.AbstractMap.SimpleImmutableEntry;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
 
+import test.com.top_logic.basic.ReflectionUtils;
 import test.com.top_logic.knowledge.wrap.SimpleWrapperFactoryTestScenario.EObj;
 
 import com.top_logic.basic.col.KeyValueBuffer;
@@ -27,6 +32,7 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.RefetchTimeout;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.db2.AbstractAssociationQuery;
 import com.top_logic.knowledge.service.db2.AssociationSetQuery;
 import com.top_logic.knowledge.service.db2.DeletedObjectAccess;
 import com.top_logic.knowledge.service.db2.OrderedLinkQuery;
@@ -37,8 +43,7 @@ import com.top_logic.model.TLObject;
 /**
  * {@link TestAssociationCache} tests association caches.
  * 
- * @see KnowledgeBase#resolveLinks(KnowledgeObject,
- *      com.top_logic.knowledge.service.db2.AbstractAssociationQuery)
+ * @see KnowledgeBase#resolveLinks(KnowledgeObject, com.top_logic.knowledge.service.db2.AbstractAssociationQuery)
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -840,6 +845,247 @@ public class TestAssociationCache extends AbstractDBKnowledgeBaseClusterTest {
 		result1.check();
 		result2.check();
 		result3.check();
+	}
+
+	/**
+	 * Tests that a query result for the former last revision, which arrives while a commit has
+	 * already published its association caches but not yet advanced the last revision, is merged
+	 * into the cache chain without extending its validity.
+	 */
+	public void testLateLookupDuringCommitPublication() throws Throwable {
+		Transaction createTx = begin();
+		KnowledgeObject base = kb().createKnowledgeObject(REFERENCE_TYPE_NAME);
+		setA1(base, "a1");
+		KnowledgeObject e1 = newE("e1");
+		e1.setAttributeValue(REFERENCE_MONO_CUR_LOCAL_NAME, base);
+		KnowledgeObject e2 = newE("e2");
+		commit(createTx);
+		updateSessionRevision();
+		UpdateChainLink createSession = getLastSessionRevision(kb());
+
+		AssociationSetQuery<TLObject> query =
+			AssociationQuery.createQuery("query", TLObject.class, E_NAME, REFERENCE_MONO_CUR_LOCAL_NAME);
+		long createRevision = kb().getSessionRevision();
+		assertEquals(createRevision, kb().getLastRevision());
+
+		AtomicReference<Throwable> problem = new AtomicReference<>();
+		Transaction tx = begin();
+		e2.setAttributeValue(REFERENCE_MONO_CUR_LOCAL_NAME, base);
+		// Installs the global cache for the current revision and a local cache of this transaction
+		// that is published with the commit.
+		assertEquals(set(e1.getWrapper(), e2.getWrapper()), kb().resolveLinks(base, query));
+		ReflectionUtils.setValue(kb(), TestRefetchLockHolder.COMMIT_PUBLISHED_HOOK, (Runnable) () -> {
+			// Runs after the association caches are published, before the commit revision
+			// becomes the last revision.
+			try {
+				inThread(() -> {
+					assertEquals(createRevision, kb().getSessionRevision());
+					assertEquals(createRevision, kb().getLastRevision());
+
+					// Simulates a reader without transaction whose query for the session
+					// revision completes only now.
+					Object cache = ReflectionUtils.executeMethod(base, "getAssociationCache",
+						new Class<?>[] { AbstractAssociationQuery.class }, new Object[] { query });
+					ReflectionUtils.executeMethod(cache, "update", new Class<?>[] { long.class, List.class },
+						new Object[] { createRevision, list(e1.getWrapper()) });
+
+					assertEquals(set(e1.getWrapper()), kb().resolveLinks(base, query));
+				});
+			} catch (Throwable ex) {
+				problem.set(ex);
+			}
+		});
+		try {
+			commit(tx);
+		} finally {
+			ReflectionUtils.setValue(kb(), TestRefetchLockHolder.COMMIT_PUBLISHED_HOOK, null);
+		}
+		if (problem.get() != null) {
+			throw problem.get();
+		}
+
+		updateSessionRevision();
+		assertEquals(set(e1.getWrapper(), e2.getWrapper()), kb().resolveLinks(base, query));
+		updateSessionRevision(createSession);
+		assertEquals(set(e1.getWrapper()), kb().resolveLinks(base, query));
+		updateSessionRevision();
+		assertEquals(set(e1.getWrapper(), e2.getWrapper()), kb().resolveLinks(base, query));
+	}
+
+	/**
+	 * Tests that a query result for the former last revision, which arrives while a commit has
+	 * already notified the global caches about the deletion of a link but not yet advanced the last
+	 * revision, is not used in the commit revision.
+	 *
+	 * <p>
+	 * The committing transaction has no local cache of the queried object, so the commit limits the
+	 * validity of the global cache only by notifying it about the changed links. A cache installed
+	 * after that notification contains the deleted link and must not be valid in the commit
+	 * revision.
+	 * </p>
+	 */
+	public void testLookupAfterLinkDeletionDuringCommit() throws Throwable {
+		Transaction createTx = begin();
+		KnowledgeObject b1 = newB("b1");
+		KnowledgeObject d1 = newD("d1");
+		KnowledgeObject d2 = newD("d2");
+		KnowledgeAssociation link1 = newAB(b1, d1);
+		KnowledgeAssociation link2 = newAB(b1, d2);
+		commit(createTx);
+		updateSessionRevision();
+		long createRevision = kb().getSessionRevision();
+		assertEquals(createRevision, kb().getLastRevision());
+
+		AssociationSetQuery<KnowledgeAssociation> query = AssociationQuery.createOutgoingQuery("ab", AB_NAME);
+
+		AtomicReference<Throwable> problem = new AtomicReference<>();
+		Transaction tx = begin();
+		// Deletes the link to d1, without navigating the links of b1 in this transaction.
+		d1.delete();
+		ReflectionUtils.setValue(kb(), TestRefetchLockHolder.COMMIT_PUBLISHED_HOOK, (Runnable) () -> {
+			// Runs after the global caches are notified about the deleted link, before the commit
+			// revision becomes the last revision.
+			try {
+				inThread(() -> {
+					assertEquals(createRevision, kb().getSessionRevision());
+					assertEquals(createRevision, kb().getLastRevision());
+
+					// A reader without transaction fills the cache for its session revision.
+					assertEquals(set(link1, link2), kb().resolveLinks(b1, query));
+				});
+			} catch (Throwable ex) {
+				problem.set(ex);
+			}
+		});
+		try {
+			commit(tx);
+		} finally {
+			ReflectionUtils.setValue(kb(), TestRefetchLockHolder.COMMIT_PUBLISHED_HOOK, null);
+		}
+		if (problem.get() != null) {
+			throw problem.get();
+		}
+
+		updateSessionRevision();
+		Set<KnowledgeAssociation> links = kb().resolveLinks(b1, query);
+		assertEquals("Deleted link must not be found in the revision of its deletion.", 1, links.size());
+		KnowledgeAssociation remaining = links.iterator().next();
+		assertTrue(remaining.isAlive());
+		assertEquals(d2, remaining.getDestinationObject());
+	}
+
+	/**
+	 * Tests that a cache entry filled for a revision older than all entries of the cache chain is
+	 * not used for later revisions in which the result has changed.
+	 */
+	public void testFillOlderThanChain() throws DataObjectException {
+		Transaction createTx = begin();
+		KnowledgeObject base = kb().createKnowledgeObject(REFERENCE_TYPE_NAME);
+		setA1(base, "a1");
+		KnowledgeObject e1 = newE("e1");
+		e1.setAttributeValue(REFERENCE_MONO_CUR_LOCAL_NAME, base);
+		KnowledgeObject e2 = newE("e2");
+		KnowledgeObject e3 = newE("e3");
+		commit(createTx);
+		UpdateChainLink createSession = getLastSessionRevision(kb());
+
+		Transaction addE2Tx = begin();
+		e2.setAttributeValue(REFERENCE_MONO_CUR_LOCAL_NAME, base);
+		commit(addE2Tx);
+		UpdateChainLink addE2Session = getLastSessionRevision(kb());
+
+		Transaction unrelatedTx = begin();
+		setA1(base, "a2");
+		commit(unrelatedTx);
+		UpdateChainLink unrelatedSession = getLastSessionRevision(kb());
+
+		Transaction addE3Tx = begin();
+		e3.setAttributeValue(REFERENCE_MONO_CUR_LOCAL_NAME, base);
+		commit(addE3Tx);
+
+		AssociationSetQuery<TLObject> query =
+			AssociationQuery.createQuery("query", TLObject.class, E_NAME, REFERENCE_MONO_CUR_LOCAL_NAME);
+
+		// Installs the head of the cache chain.
+		updateSessionRevision();
+		assertEquals(set(e1.getWrapper(), e2.getWrapper(), e3.getWrapper()), kb().resolveLinks(base, query));
+
+		// Fills an entry older than the head.
+		updateSessionRevision(createSession);
+		assertEquals(set(e1.getWrapper()), kb().resolveLinks(base, query));
+
+		// Revisions between the older entry and the head.
+		updateSessionRevision(unrelatedSession);
+		assertEquals(set(e1.getWrapper(), e2.getWrapper()), kb().resolveLinks(base, query));
+		updateSessionRevision(addE2Session);
+		assertEquals(set(e1.getWrapper(), e2.getWrapper()), kb().resolveLinks(base, query));
+		updateSessionRevision(createSession);
+		assertEquals(set(e1.getWrapper()), kb().resolveLinks(base, query));
+
+		updateSessionRevision();
+		assertEquals(set(e1.getWrapper(), e2.getWrapper(), e3.getWrapper()), kb().resolveLinks(base, query));
+	}
+
+	/**
+	 * Tests reads without transaction that run concurrently to commits changing the result of the
+	 * read association query.
+	 *
+	 * <p>
+	 * Each value read must be the value committed at the session revision of the reader.
+	 * </p>
+	 */
+	public void testConcurrentReadsDuringCommits() throws Throwable {
+		Transaction createTx = begin();
+		KnowledgeObject base = kb().createKnowledgeObject(REFERENCE_TYPE_NAME);
+		setA1(base, "a1");
+		KnowledgeObject e1 = newE("e1");
+		commit(createTx);
+		updateSessionRevision();
+
+		AssociationSetQuery<TLObject> query =
+			AssociationQuery.createQuery("query", TLObject.class, E_NAME, REFERENCE_MONO_CUR_LOCAL_NAME);
+
+		// Commit revision to the expected query result from that revision on.
+		ConcurrentSkipListMap<Long, Set<TLObject>> expected = new ConcurrentSkipListMap<>();
+		expected.put(kb().getSessionRevision(), set());
+
+		// Pairs of session revision and the value read in it.
+		List<Entry<Long, Object>> observed = Collections.synchronizedList(new ArrayList<>());
+		AtomicBoolean done = new AtomicBoolean();
+
+		TestFuture reader = inParallel(() -> {
+			while (!done.get()) {
+				updateSessionRevision();
+				long revision = kb().getSessionRevision();
+				Object value = kb().resolveLinks(base, query);
+				observed.add(new SimpleImmutableEntry<>(revision, value));
+			}
+		});
+
+		try {
+			long stop = System.currentTimeMillis() + 3000;
+			boolean linked = false;
+			while (System.currentTimeMillis() < stop) {
+				Transaction tx = begin();
+				linked = !linked;
+				e1.setAttributeValue(REFERENCE_MONO_CUR_LOCAL_NAME, linked ? base : null);
+				// Creates a local cache that is published with the commit.
+				kb().resolveLinks(base, query);
+				commit(tx);
+				expected.put(tx.getCommitRevision().getCommitNumber(), linked ? set(e1.getWrapper()) : set());
+			}
+		} finally {
+			done.set(true);
+		}
+		reader.check();
+
+		assertTrue("No concurrent reads.", observed.size() > 0);
+		synchronized (observed) {
+			for (Entry<Long, Object> read : observed) {
+				assertEquals("Value read in revision " + read.getKey(),
+					expected.floorEntry(read.getKey()).getValue(), read.getValue());
+			}
+		}
 	}
 
 	/**

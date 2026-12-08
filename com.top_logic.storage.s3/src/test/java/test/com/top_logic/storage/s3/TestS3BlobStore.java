@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 
 import junit.framework.Test;
 
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.io.blob.AbstractBlobStoreContractTest;
 
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -119,7 +120,7 @@ public class TestS3BlobStore extends AbstractBlobStoreContractTest {
 		config.setPrefix(prefix);
 		config.setPathStyleAccess(true);
 		config.setAccessKey(SeaweedFSSetup.ACCESS_KEY);
-		config.setSecretKey(SeaweedFSSetup.SECRET_KEY);
+		config.setSecretKey(FixedSecretSource.config(SeaweedFSSetup.SECRET_KEY));
 		return config;
 	}
 

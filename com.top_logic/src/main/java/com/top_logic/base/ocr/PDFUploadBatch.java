@@ -20,7 +20,6 @@ import com.top_logic.knowledge.objects.DCMetaData;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.Document;
 import com.top_logic.util.TLContext;
-import com.top_logic.util.sched.Scheduler;
 
 /**
  * After an Upload the given Documents can be sheduled for an OCR.
@@ -44,7 +43,7 @@ public abstract class PDFUploadBatch extends BatchImpl {
     protected TLContext ocrContext;
 
     /**
-	 * Create a COSUploadBatch with a given aThreadName.
+	 * Create a {@link PDFUploadBatch} with a given thread name.
 	 * 
 	 * @param threadName
 	 *        Must not be <code>null</code> or empty. Has to be unique.
@@ -95,7 +94,7 @@ public abstract class PDFUploadBatch extends BatchImpl {
 	}
 
     /** 
-     * Handle a single Upload, assuming a single aDocument. 
+     * Handle a single Upload, assuming a single {@code aDocument}. 
      *
      * @param aDocument a Document to Upload
      */
@@ -178,37 +177,30 @@ public abstract class PDFUploadBatch extends BatchImpl {
      * @return the created batch
      */
     public static synchronized PDFUploadBatch addUpload(Document aDocument, String aPersonName, boolean startBatch) {
-        PDFUploadBatch theBatch = null;
-        
-        try {
-            ThreadContext.pushSuperUser();
-            TLContext ocrContext; 
-            if (current != null && aPersonName.equals(current.ocrContext.getCurrentUserName())) {
-                ocrContext = current.ocrContext;
-            }
-            else { // must create new Context 
+		return ThreadContext.withoutSecurityChecks(() -> {
+			PDFUploadBatch theBatch = null;
+			TLContext ocrContext;
+			if (current != null && aPersonName.equals(current.ocrContext.getCurrentUserName())) {
+				ocrContext = current.ocrContext;
+			} else { // must create new Context
 				ocrContext = null;
             }
     
             boolean start = current == null || uploads.isEmpty() 
 				|| null == ocrContext; // must start with a different context.
-            uploads.addLast(aDocument);
-            if (start) {
+			uploads.addLast(aDocument);
+			if (start) {
 				if (ocrContext != null) {
 					theBatch = new InContextPDFUploadBatch(ocrContext);
 				} else {
 					theBatch = new InPersonPDFUploadBatch(aPersonName);
 				}
-            	if (startBatch) {
-            		Scheduler r = Scheduler.getSchedulerInstance();
+				if (startBatch) {
 					SchedulerService.getInstance().execute(theBatch);
-            	}
-            }
-        } finally {
-            ThreadContext.popSuperUser();
-        }
-        
-    	return theBatch;
+				}
+			}
+			return theBatch;
+		});
     }
     
     /** 

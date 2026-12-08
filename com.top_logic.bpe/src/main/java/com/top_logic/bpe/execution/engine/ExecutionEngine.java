@@ -15,13 +15,18 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.UnreachableAssertion;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.module.ManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.ServiceDependencies;
+import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.RuntimeCategory;
 import com.top_logic.bpe.BPEUtil;
-import com.top_logic.bpe.bpml.display.ConfigurableCondition;
-import com.top_logic.bpe.bpml.display.RuleCondition;
 import com.top_logic.bpe.bpml.display.RuleType;
-import com.top_logic.bpe.bpml.display.SequenceFlowRule;
 import com.top_logic.bpe.bpml.model.BoundaryEvent;
 import com.top_logic.bpe.bpml.model.Collaboration;
 import com.top_logic.bpe.bpml.model.Edge;
@@ -44,33 +49,62 @@ import com.top_logic.bpe.bpml.model.StartEvent;
 import com.top_logic.bpe.bpml.model.Task;
 import com.top_logic.bpe.bpml.model.TimerEventDefinition;
 import com.top_logic.bpe.execution.model.ProcessExecution;
+import com.top_logic.bpe.execution.model.TlBpeExecutionFactory;
 import com.top_logic.bpe.execution.model.Token;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.TLContext;
+import com.top_logic.util.model.ModelService;
 
 /**
+ * Service executing the automatic steps of {@link ProcessExecution}s.
+ * 
+ * <p>
+ * The engine evaluates queries against the knowledge base and model of the running application.
+ * Therefore, it lives as long as these services and is restarted together with them.
+ * </p>
+ * 
  * @author     <a href="mailto:fma@top-logic.com">fma</a>
  */
-public class ExecutionEngine {
+@ServiceDependencies({
+	PersistencyLayer.Module.class,
+	ModelService.Module.class,
+	SearchBuilder.Module.class,
+})
+@Label("Process execution engine")
+@ServiceCategory.Of(RuntimeCategory.class)
+public class ExecutionEngine extends ManagedClass {
 
-	private static ExecutionEngine INSTANCE = new ExecutionEngine();
-	private QueryExecutor _activeExecutions;
+	private final QueryExecutor _activeExecutions;
 
 	/**
-	 * The singleton {@link ExecutionEngine} instance.
+	 * The {@link ExecutionEngine} service of the running application.
 	 */
 	public static ExecutionEngine getInstance() {
-		return INSTANCE;
+		return Module.INSTANCE.getImplementationInstance();
 	}
 
-	private ExecutionEngine() {
+	/**
+	 * Creates a {@link ExecutionEngine} from configuration.
+	 * 
+	 * @param context
+	 *        The context for instantiating sub configurations.
+	 * @param config
+	 *        The configuration.
+	 */
+	@CalledByReflection
+	public ExecutionEngine(InstantiationContext context, ServiceConfiguration<ExecutionEngine> config) {
+		super(context, config);
+
 		try {
 			Expr expr = new SearchExpressionParser(
 				new StringReader(
@@ -235,7 +269,7 @@ public class ExecutionEngine {
 		// create new ProcessExecution
 		if (flowTarget instanceof StartEvent) {
 			StartEvent startEvent = (StartEvent) flowTarget;
-			ProcessExecution execution = ExecutionProcessCreateHandler.createProcessModel(startEvent);
+			ProcessExecution execution = createProcessModel(startEvent);
 			execution.setCollaboration(processExecution.getCollaboration());
 			execution.setProcess(startEvent.getProcess());
 			TLStructuredType tType = execution.tType();
@@ -389,27 +423,11 @@ public class ExecutionEngine {
 			if (edge == defaultFlow) {
 				continue;
 			}
-			if (edge instanceof SequenceFlow) {
-				SequenceFlow sf = (SequenceFlow) edge;
-				SequenceFlowRule rule = sf.getRule();
-				if (rule != null) {
-					Boolean allConditionsTrue = rule.getRuleConditions().stream()
-						.map(config -> (RuleCondition) new ConfigurableCondition(null,
-							(ConfigurableCondition.Config<?>) config)) // Cast
-						// to
-						// RuleCondition
-						.filter(condition -> condition.getRuleType() != RuleType.WARNING) // Ignore
-																							// warnings
-						.allMatch(condition -> condition.getTestCondition(processExecution)); // Check
-																								// all
-																								// non-warning
-																								// conditions
-					// If all conditions are true, return the target
-					if (allConditionsTrue) {
-						return edge.getTarget();
-					}
+			if (edge instanceof SequenceFlow sf && sf.getRule() != null) {
+				// The first edge whose blocking conditions all hold is taken, warnings are ignored.
+				if (FlowConditions.holds(edge, processExecution, RuleType.DEFAULT, RuleType.HIDDEN)) {
+					return edge.getTarget();
 				}
-
 			}
 		}
 		if (defaultFlow != null) {
@@ -423,7 +441,7 @@ public class ExecutionEngine {
 	 * of the evaluation is a {@link Boolean}, the boolean value of it is returned If the value is
 	 * not a {@link Boolean}, false is returned
 	 * 
-	 * @return the booleaValue of the evaluation of the rule
+	 * @return the boolean value of the evaluation of the rule
 	 */
 	public boolean calculateBoolean(SearchExpression rule, ProcessExecution processExecution) {
 		Object result = calculate(rule, processExecution);
@@ -611,8 +629,8 @@ public class ExecutionEngine {
 	 * inits the new created {@link ProcessExecution}
 	 * 
 	 * Creates a token for the first {@link Task}, i.e. the task after the start event. If more than
-	 * one start events exist, a context for the initialization of the ProcessExecution must be
-	 * provided. This is not covered here.
+	 * one start events exist, a context for the initialization of the {@link ProcessExecution} must
+	 * be provided. This is not covered here.
 	 */
 	public void init(ProcessExecution execution, StartEvent startEvent) {
 		// set token on start event
@@ -674,6 +692,28 @@ public class ExecutionEngine {
 	}
 
 	/**
+	 * Allocates an instance of the model type of the process being started at the given
+	 * {@link StartEvent}.
+	 *
+	 * @see #getModelType(StartEvent)
+	 */
+	public static ProcessExecution createProcessModel(StartEvent startEvent) {
+		return (ProcessExecution) ModelService.getInstance().getFactory().createObject(getModelType(startEvent));
+	}
+
+	/**
+	 * The model type to allocate for a {@link ProcessExecution} started at the given
+	 * {@link StartEvent}.
+	 */
+	public static TLClass getModelType(StartEvent startEvent) {
+		TLClass modelType = startEvent.getProcess().getParticipant().getModelType();
+		if (modelType == null) {
+			modelType = TlBpeExecutionFactory.getProcessExecutionType();
+		}
+		return modelType;
+	}
+
+	/**
 	 * The given stream filtered for {@link StartEvent}s that can be triggered manually.
 	 */
 	public static Stream<StartEvent> filterManual(Stream<StartEvent> startEvents) {
@@ -691,6 +731,27 @@ public class ExecutionEngine {
 		return nodes
 			.filter(n -> n instanceof StartEvent)
 			.map(n -> ((StartEvent) n));
+	}
+
+	/**
+	 * {@link TypedRuntimeModule} of the {@link ExecutionEngine}.
+	 */
+	public static final class Module extends TypedRuntimeModule<ExecutionEngine> {
+
+		/**
+		 * Singleton {@link ExecutionEngine.Module} instance.
+		 */
+		public static final ExecutionEngine.Module INSTANCE = new Module();
+
+		private Module() {
+			// Singleton constructor.
+		}
+
+		@Override
+		public Class<ExecutionEngine> getImplementation() {
+			return ExecutionEngine.class;
+		}
+
 	}
 
 }

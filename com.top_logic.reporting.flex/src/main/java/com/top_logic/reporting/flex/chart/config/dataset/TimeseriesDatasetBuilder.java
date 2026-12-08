@@ -38,7 +38,7 @@ import com.top_logic.reporting.flex.chart.config.util.ToStringText;
 import com.top_logic.reporting.flex.chart.config.util.ToStringText.NotSetText;
 
 /**
- * Dataset-builder for {@link TimeSeriesCollection}
+ * Dataset-builder for {@link TimeSeriesCollection}.
  * 
  * @author <a href="mailto:cca@top-logic.com>cca</a>
  */
@@ -146,12 +146,12 @@ public class TimeseriesDatasetBuilder extends AbstractDatasetBuilder<TimeSeriesC
 		int dateIndex = tree.getCriterionIndex(DateCriterion.class);
 		DateCriterion dateCriterion = (DateCriterion) tree.getCriterion(dateIndex + 1);
 		int classIndex = depth >= 2 ? (dateIndex == 0 ? 1 : 0) : -1;
-		Comparable<?>[] keys;
+		Object[] keys;
 		if (classIndex == -1) {
 			classIndex = depth;
-			keys = new Comparable[depth + 1];
+			keys = new Object[depth + 1];
 			Criterion criterion = tree.getCriterion(depth + 1);
-			Comparable<?> classificationKey;
+			Object classificationKey;
 			if (criterion instanceof FunctionCriterion) {
 				classificationKey = criterion.getLabel();
 			}
@@ -163,11 +163,11 @@ public class TimeseriesDatasetBuilder extends AbstractDatasetBuilder<TimeSeriesC
 			TimeSeries series = new TimeSeries(getUniqueName(classificationKey));
 			dataset.addSeries(series);
 		} else {
-			keys = new Comparable[depth];
+			keys = new Object[depth];
 
 			// Create series in sorted order to get a reasonable order in the legend.
-			List<List<Comparable<?>>> sortedKeysByLevel = CategoryDatasetBuilder.collectSortedKeysByLevel(tree, this);
-			for (Comparable<?> key : sortedKeysByLevel.get(classIndex)) {
+			List<List<Object>> sortedKeysByLevel = CategoryDatasetBuilder.collectSortedKeysByLevel(tree, this);
+			for (Object key : sortedKeysByLevel.get(classIndex)) {
 				TimeSeries series = new TimeSeries(getUniqueName(key));
 				dataset.addSeries(series);
 			}
@@ -188,7 +188,7 @@ public class TimeseriesDatasetBuilder extends AbstractDatasetBuilder<TimeSeriesC
 	}
 
 	/**
-	 * {@link DataKey}-implementation used for {@link TimeSeriesCollection}
+	 * {@link DataKey}-implementation used for {@link TimeSeriesCollection}.
 	 */
 	public static class TimeseriesDataKey extends AbstractDataKey<UniqueName, RegularTimePeriod> {
 
@@ -225,7 +225,7 @@ public class TimeseriesDatasetBuilder extends AbstractDatasetBuilder<TimeSeriesC
 		return new TimeseriesDataKey(seriesKey, period);
 	}
 
-	private void handle(TimeSeriesCollection dataset, Comparable<?>[] keys, ChartTree tree, ChartNode parent, int i,
+	private void handle(TimeSeriesCollection dataset, Object[] keys, ChartTree tree, ChartNode parent, int i,
 			int depth, int dateIndex, int classIndex, DateCriterion dateCriterion) {
 		if (i >= depth) {
 			double val = parent.getValue().doubleValue();
@@ -233,7 +233,7 @@ public class TimeseriesDatasetBuilder extends AbstractDatasetBuilder<TimeSeriesC
 
 			TimeSeries series = dataset.getSeries(key);
 			if (dateIndex >= 0 && dateIndex < keys.length) {
-				Comparable<?> dateKey = keys[dateIndex];
+				Object dateKey = keys[dateIndex];
 				if (!(dateKey instanceof NotSetText)) {
 					RegularTimePeriod period = getPeriod(dateKey, dateCriterion);
 					series.addOrUpdate(period, val);
@@ -253,7 +253,7 @@ public class TimeseriesDatasetBuilder extends AbstractDatasetBuilder<TimeSeriesC
 		}
 	}
 
-	private RegularTimePeriod getPeriod(Comparable<?> comparable, DateCriterion dateCriterion) {
+	private RegularTimePeriod getPeriod(Object comparable, DateCriterion dateCriterion) {
 		Class<? extends TimePeriod> timePeriod = getConfig().getPeriod().getTimePeriod();
 		return dateCriterion.getPeriod(comparable, timePeriod);
 	}

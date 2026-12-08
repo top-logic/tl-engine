@@ -1,104 +1,43 @@
-import { React, useTLState, rootClassName, tooltipProps } from 'tl-react-bridge';
-import type { TLCellProps } from 'tl-react-bridge';
-import { useImageSrc } from './imageSource';
-
-/** Derives up to two initials from a display name. */
-function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) {
-    return '?';
-  }
-  if (words.length === 1) {
-    return words[0].slice(0, 2).toUpperCase();
-  }
-  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
-}
+import { React, useTLState, useImageSrc, usePart, StateBadge, labelWithBadge } from 'tl-react-bridge';
+import type { TLCellProps, AvatarStateJson } from 'tl-react-bridge';
 
 /**
- * Maps a name to one of the eight category roles of the design system, 1 to 8. The same name gives
- * the same category everywhere; the category, not a color value, is what reaches the stylesheet.
- */
-export function categoryOf(name: string): number {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = (hash * 31 + name.charCodeAt(i)) | 0;
-  }
-  return 1 + (Math.abs(hash) % 8);
-}
-
-/**
- * The scale abbreviation of an external size name, which the CSS classes of the design system carry.
- * `medium` - and a missing size - is the step without a modifier.
- */
-const SIZE_CLASS: Record<string, string> = {
-  small: 'sm',
-  large: 'lg',
-  'x-large': 'xl',
-};
-
-/** The type class the initials of a size read in - set from outside, as the design system asks. */
-const TYPE_CLASS: Record<string, string> = {
-  small: 'tl-type-label-strong',
-  medium: 'tl-type-body-strong',
-  large: 'tl-type-heading-md',
-  'x-large': 'tl-type-heading-lg',
-};
-
-/**
- * Circular avatar for a person or object, `tl-avatar` of the design system. It shows the picture
- * of the one it represents; where there is none, initials on the category the display name maps
- * to; without a name, the neutral circle.
+ * Circular avatar for a person or object, `tl-avatar` of the design system, drawn through the part
+ * `Avatar`. It shows the picture of the one it represents; where there is none, initials on the
+ * category the display name maps to; without a name, the neutral circle.
  *
- * State:
- * - name: string | null
- * - size: "small" | "medium" | "large" | "x-large" - medium when absent
- * - url / hasData / dataRevision: the picture, see useImageSrc
+ * A badge of the avatar stands over its corner (tl-icon-badge), drawn through the part `Badge`. The
+ * avatar with its badge is then one image named by the name and the badge ({@link labelWithBadge},
+ * e.g. "Anna Meier, Open tickets: 3"); the circle and the badge inside are hidden from assistive
+ * technology.
+ *
+ * The state is described by AvatarStateJson.
  */
 const TLAvatar: React.FC<TLCellProps> = ({ controlId }) => {
-  const state = useTLState();
+  const state = useTLState<Partial<AvatarStateJson>>();
   const src = useImageSrc();
+  const Avatar = usePart('Avatar');
 
-  const name = state.name as string | null;
-  const size = (state.size as string) ?? 'medium';
-  const abbreviation = SIZE_CLASS[size];
-  const sizeClass = abbreviation ? `tl-avatar--${abbreviation}` : '';
-
-  if (src) {
-    return (
-      <span
-        id={controlId}
-        className={rootClassName(state, ['tl-avatar', sizeClass].filter(Boolean).join(' '))}
-        {...tooltipProps(name)}
-      >
-        <img className="tl-avatar__image" src={src} alt={name ?? ''} />
-      </span>
-    );
+  if (state.hidden === true) {
+    return null;
   }
 
-  if (!name) {
-    return (
-      <span
-        id={controlId}
-        className={rootClassName(state, ['tl-avatar', sizeClass].filter(Boolean).join(' '))}
-        aria-hidden="true"
-      />
-    );
+  const cssClass = typeof state.cssClass === 'string' ? state.cssClass : undefined;
+  const badge = state.badge;
+  if (!badge) {
+    return <Avatar id={controlId} name={state.name} src={src} size={state.size ?? 'medium'} className={cssClass} />;
   }
 
+  // The badge over the corner of the avatar: the element around the part places it (view-layer/parts.md).
   return (
     <span
       id={controlId}
-      className={rootClassName(
-        state,
-        ['tl-avatar', sizeClass, `tl-avatar--category-${categoryOf(name)}`, TYPE_CLASS[size] ?? TYPE_CLASS.medium]
-          .filter(Boolean)
-          .join(' ')
-      )}
+      className={cssClass ? 'tl-icon-badge ' + cssClass : 'tl-icon-badge'}
       role="img"
-      aria-label={name}
-      {...tooltipProps(name)}
+      aria-label={labelWithBadge(state.name ?? undefined, badge)}
     >
-      {initials(name)}
+      <Avatar name={state.name} src={src} size={state.size ?? 'medium'} aria-hidden={true} />
+      <span className="tl-icon-badge__count"><StateBadge badge={badge} alone={true} /></span>
     </span>
   );
 };

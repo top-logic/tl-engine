@@ -29,6 +29,7 @@ public interface TestDeFactoMonomorphicProperties extends ConfigurationItem {
 	 */
 	@Abstract
 	interface A extends ConfigurationItem {
+		/** Some integer value. */
 		int getX();
 	}
 
@@ -36,6 +37,7 @@ public interface TestDeFactoMonomorphicProperties extends ConfigurationItem {
 	 * The single concrete (instantiable) configuration that is {@link A}-like.
 	 */
 	interface B extends A {
+		/** Some string value. */
 		String getY();
 	}
 
@@ -59,6 +61,7 @@ public interface TestDeFactoMonomorphicProperties extends ConfigurationItem {
 	 * Functional interface of some configured instance.
 	 */
 	interface F {
+		/** Computes some string value. */
 		String foo();
 	}
 
@@ -72,6 +75,7 @@ public interface TestDeFactoMonomorphicProperties extends ConfigurationItem {
 		 */
 		public interface Config<I extends TestDeFactoMonomorphicProperties.Impl<?>>
 				extends PolymorphicConfiguration<I> {
+			/** The message returned by the function. */
 			String getMessage();
 		}
 
@@ -97,19 +101,37 @@ public interface TestDeFactoMonomorphicProperties extends ConfigurationItem {
 
 	/**
 	 * Optional configuration of implementation of {@link F}.
+	 *
+	 * <p>
+	 * The property is typed with the configuration of {@link Impl}: A property of type
+	 * {@link PolymorphicConfiguration PolymorphicConfiguration&lt;F&gt;} additionally accepts a TL-Script
+	 * implementation of {@link F} and therefore has more than one implementation option.
+	 * </p>
 	 */
-	PolymorphicConfiguration<F> getIOptional();
+	Impl.Config<?> getIOptional();
 
 	/**
 	 * Mandatory configuration of implementation of {@link F}.
+	 *
+	 * <p>
+	 * The property is typed with the configuration of {@link Impl}: A property of type
+	 * {@link PolymorphicConfiguration PolymorphicConfiguration&lt;F&gt;} additionally accepts a TL-Script
+	 * implementation of {@link F} and therefore has more than one implementation option.
+	 * </p>
 	 */
 	@Mandatory
-	PolymorphicConfiguration<F> getIMandatory();
+	Impl.Config<?> getIMandatory();
 
 	/**
 	 * List of implementations of {@link F}.
+	 *
+	 * <p>
+	 * The property is typed with the configuration of {@link Impl}: A property of type
+	 * {@link PolymorphicConfiguration PolymorphicConfiguration&lt;F&gt;} additionally accepts a TL-Script
+	 * implementation of {@link F} and therefore has more than one implementation option.
+	 * </p>
 	 */
-	List<PolymorphicConfiguration<F>> getIs();
+	List<Impl.Config<?>> getIs();
 
 	/**
 	 * Optional direct instance of {@link F}.

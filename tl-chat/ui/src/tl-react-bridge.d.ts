@@ -1,0 +1,392 @@
+declare module 'tl-react-bridge' {
+  import type * as ReactTypes from 'react'
+
+  export interface TLCellProps {
+    controlId: string
+    state: Record<string, unknown>
+    config?: Record<string, unknown>
+  }
+
+  export const React: typeof ReactTypes
+
+  export function register(
+    name: string,
+    component: ReactTypes.ComponentType<TLCellProps>,
+  ): void
+
+  /**
+   * Renders a child control the server put into this control's state.
+   *
+   * A container element's Java control serializes each child it displays as `{controlId, module,
+   * state}`; this component looks the module up, gives the child its own state store and SSE
+   * subscription, and renders it. That is what lets a chat element host arbitrary configured view
+   * elements - the steps of a `<presentation-pane>`, for one.
+   */
+  export const TLChild: ReactTypes.FC<{ control: unknown }>
+
+  /**
+   * Ends the view layer's fill chain for the children rendered inside: a child that fills resolves
+   * its height against the element around them, and nothing further out reacts to it.
+   */
+  export const FillBarrier: ReactTypes.FC<{ children?: ReactTypes.ReactNode }>
+
+  /**
+   * Opens a keyboard scope for its children on the dispatcher's stack of scopes: the innermost
+   * active scope binding a gesture handles it, the scopes around it only when none inside did.
+   */
+  export const KeyboardScopeProvider: ReactTypes.FC<{
+    active?: () => boolean
+    modal?: boolean
+    children?: ReactTypes.ReactNode
+  }>
+
+  /** Binds Escape to `onClose` in the enclosing keyboard scope. */
+  export const EscapeToClose: ReactTypes.FC<{ onClose: () => void }>
+
+  /**
+   * Opens a keyboard scope of its own while `active` is true, binding each gesture of `bindings`
+   * ("ESCAPE", "Ctrl+S") to its handler. Opened when it becomes active, the scope sits above every
+   * scope already open, so the innermost open overlay answers the gesture first. A handler that
+   * returns `false` declines and lets the scopes around it answer.
+   */
+  export function useStandaloneKeyboardScope(
+    active: boolean,
+    bindings: Record<string, () => boolean | void>,
+  ): void
+
+  export function useTLState(): Record<string, unknown>
+
+  /**
+   * Listens to the patches the window's event stream addresses to `controlId`, each one as it
+   * arrives. The id need not belong to a mounted control: the chat's frames travel under an id of
+   * their own (`openChatStream`).
+   */
+  export function subscribe(controlId: string, listener: (patch: Record<string, unknown>) => void): void
+
+  /** Whether the page is navigating away and must not talk to the server any more. */
+  export function isPageLeaving(): boolean
+
+  /**
+   * Whether the key belongs to an input method composition (for example for Japanese), including the
+   * Enter that ends it, which Safari reports after the end of the composition. A key handler leaves
+   * such a key to the input method; a React handler passes `event.nativeEvent`.
+   */
+  export function isCompositionKey(event: KeyboardEvent): boolean
+
+  /** Stops a listener `subscribe` added. */
+  export function unsubscribe(controlId: string, listener: (patch: Record<string, unknown>) => void): void
+
+  /**
+   * The class name of a control's root element: the given classes the component brings itself,
+   * followed by the `css-class` the view configured for this one element. Falsy entries are left out.
+   */
+  export function rootClassName(
+    state: Record<string, unknown>,
+    ...classes: (string | false | null | undefined)[]
+  ): string
+
+  /**
+   * The parsed answer of a command: `success`, and the fields of the msgbuf message the command's
+   * handler returned on the server (`ReactCommandAnswer`), read by the names both sides agree on.
+   */
+  export type CommandResponse = Record<string, unknown>
+
+  /** Options of a command sent through the function {@link useTLCommand} hands out. */
+  export interface CommandOptions {
+    /** Whether the pending debounced field values are sent before the command; absent: `true`. */
+    flushFields?: boolean
+    /**
+     * Whether an answer saying that the UI the command was sent from is outdated - the server no
+     * longer knows this page, or the addressed control is no longer displayed - is dropped silently;
+     * absent: `false`. For a command that only tidies up after something that is gone.
+     */
+    ignoreStaleUi?: boolean
+    /**
+     * Whether the command runs in the background; absent: `false`. A command the user does not wait
+     * for - a report, a query the user keeps typing beside, a tidy-up - never locks the page while
+     * it is processed.
+     */
+    background?: boolean
+  }
+
+  /** The {@link CommandOptions} of a background command. */
+  export const BACKGROUND_COMMAND: Readonly<CommandOptions>
+
+  /**
+   * The function that sends a command to the control the calling component renders, through the
+   * window's FIFO command channel. It resolves with the command's answer, or with `undefined` when
+   * the command failed or the page started leaving before its turn came; it never rejects.
+   */
+  export function useTLCommand(): (
+    command: string,
+    args?: Record<string, unknown>,
+    options?: CommandOptions,
+  ) => Promise<CommandResponse | undefined>
+
+  /**
+   * The function that uploads files to the control the calling component renders (`UploadHandler`
+   * on the server). It resolves with the answer of the upload, or with `undefined` when the upload
+   * failed or was not transmitted - a file larger than the control's `maxUploadSize` state is
+   * refused before it is sent; it never rejects.
+   */
+  export function useTLUpload(): (formData: FormData) => Promise<CommandResponse | undefined>
+
+  /**
+   * The URL of the data the control the calling component renders serves (`DataProvider` on the
+   * server), to which the caller appends `&key=…`.
+   */
+  export function useTLDataUrl(): string
+
+  /**
+   * The state of a badge: a count or short text, or a dot, in a color role, with the name a screen
+   * reader gives it where the content does not say it itself.
+   */
+  export interface BadgeJson {
+    /** What the badge shows: a count, the overflow `99+`, or a short text. Absent for a dot. */
+    content: string
+    /** Whether the badge is a dot marking the element without counting. */
+    dot: boolean
+    /** The color role. Absent means `'brand'`. */
+    role: BadgeJson.Role
+    /** The accessible name of a dot, or what a count counts. */
+    label: string
+  }
+
+  export namespace BadgeJson {
+    /** The color role of a badge. */
+    export type Role = 'brand' | 'error' | 'warning' | 'success' | 'info'
+  }
+
+  /**
+   * Draws the given badge through the part `Badge`, which a component library may replace.
+   *
+   * `alone`: the badge stands over the corner of an icon whose element is named by
+   * {@link labelWithBadge}, so the badge itself is hidden from assistive technology.
+   */
+  export const StateBadge: ReactTypes.FC<{ badge: Partial<BadgeJson>; alone: boolean }>
+
+  /** The accessible name of an element named by the given label and carrying the given badge. */
+  export function labelWithBadge(
+    label: string | undefined,
+    badge: Partial<BadgeJson> | null | undefined,
+  ): string | undefined
+
+  /** The encoded theme image of the "previous" arrow, e.g. of a back button. */
+  export const ICON_PREVIOUS: string
+
+  /** The encoded theme image of a close button. */
+  export const ICON_CLOSE: string
+
+  /**
+   * The texts of the given i18n keys in the language of the session, each falling back to the
+   * default given with it until the translations have arrived.
+   */
+  export function useI18N<K extends string>(keys: Record<K, string>): Record<K, string>
+
+  /** The props of the part `Button`, as far as this bundle draws buttons through it. */
+  export interface ButtonPartProps {
+    label?: string
+    image?: string
+    display: 'icon-only' | 'icon-label' | 'label-only'
+    appearance: 'primary' | 'secondary' | 'ghost' | 'link'
+    onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+  }
+
+  /** The props of the part `TextInput`, as far as this bundle draws text inputs through it. */
+  export interface TextInputPartProps {
+    value: string
+    type?: 'text' | 'search'
+    /** The icon inside the box ahead of the text, an encoded theme image. */
+    icon?: string
+    placeholder?: string
+    autoFocus?: boolean
+    className?: string
+    onChange?: (value: string) => void
+    onKeyDown?: (event: ReactTypes.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => void
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+  }
+
+  /** An entry of the part `Listbox`. */
+  export interface ListboxEntry {
+    /** The ID of the drawn entry, which `aria-activedescendant` of the controlling element names. */
+    id: string
+    label: string
+    /** The icon before the label, hidden from assistive technology. */
+    icon?: ReactTypes.ReactNode
+    /** The quiet second line below the label, the accessible description of the entry. */
+    description?: string
+  }
+
+  /**
+   * The props of the part `Listbox`: a list of entries floating at an element, one of which may be active, from
+   * which the user picks one. It never takes the focus: the element controlling it keeps it and names the active
+   * entry by `aria-activedescendant`.
+   */
+  export interface ListboxPartProps {
+    /** The ID of the list, which `aria-controls` of the controlling element names. */
+    id: string
+    anchor: Element | null
+    /** The side of the anchor the list prefers, moving to the other side where it does not fit; default below. */
+    placement?: PopoverPlacement
+    entries: readonly ListboxEntry[]
+    activeIndex?: number
+    onPick: (index: number) => void
+    onActivate?: (index: number) => void
+    /** Called for a press outside the list and its anchor. */
+    onDismiss?: () => void
+    className?: string
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+  }
+
+  /** The drawing of a part, which a component library may replace. */
+  export function usePart(name: 'Button'): ReactTypes.FC<ButtonPartProps>
+  export function usePart(name: 'TextInput'): ReactTypes.FC<TextInputPartProps>
+  export function usePart(name: 'Listbox'): ReactTypes.FC<ListboxPartProps>
+
+  /** Renders `children` into `container`, outside the element tree around it (React's `createPortal`). */
+  export function createPortal(children: ReactTypes.ReactNode, container: Element): ReactTypes.ReactPortal
+
+  /**
+   * The mark of a surface floating at an anchor: a modal surface around the anchor accepts the focus in it, and a
+   * press in it is no press outside the surface it was opened from.
+   */
+  export const anchoredOverlayProps: Record<string, string>
+
+  /**
+   * The mark of the element of a component that takes the focus when the server asks to focus the
+   * control, instead of the first form field of the control.
+   */
+  export const focusTargetProps: Record<string, string>
+
+  /** The first visible element in `container` that takes the focus, or `null`. */
+  export function firstFocusable(container: HTMLElement, fieldsOnly?: boolean): HTMLElement | null
+
+  /**
+   * The position of a floating surface at its anchor. With `hover`, the pointer resting on the anchor asks to open
+   * the surface and the pointer leaving anchor and surface asks to close it.
+   */
+  export function usePopover(options: {
+    open: boolean
+    anchor: PopoverAnchor | null
+    placement?: PopoverPlacement
+    hover?: { onOpenChange: (open: boolean) => void }
+  }): { setFloating: (el: HTMLElement | null) => void; style: ReactTypes.CSSProperties }
+
+  /**
+   * The shell of a floating surface: placed at its anchor, closed by Escape and a press outside, the focus moved
+   * into it when it opens and given back when it closes (closed with Escape: to the anchor).
+   */
+  export function usePopupSurface<T extends HTMLElement = HTMLDivElement>(options: {
+    open: boolean
+    anchor: PopoverAnchor | null
+    placement?: PopoverPlacement
+    onClose: () => void
+    initialFocus: 'first' | 'field' | 'container' | ((surface: HTMLElement) => HTMLElement | null)
+    trapFocus?: boolean
+    layoutKey?: unknown
+  }): { surfaceRef: ReactTypes.RefObject<T | null>; setRefs: (element: T | null) => void; style: ReactTypes.CSSProperties }
+
+  /** The encoded theme image of the "next" arrow, e.g. the chevron of a row opening a page of a menu. */
+  export const ICON_NEXT: string
+
+  /** The encoded theme image of a search, the magnifier. */
+  export const ICON_SEARCH: string
+
+  /** Draws an encoded theme image (`css:<classes>` or an image URL), hidden from assistive technology. */
+  export const ThemeIcon: ReactTypes.FC<{ encoded: string; className?: string }>
+
+  /** Where a floating surface stands: at an element, or at a point of the viewport. */
+  export type PopoverAnchor = Element | { x: number; y: number; height?: number }
+
+  /** The side of the anchor a floating surface stands on, and its alignment along that side. */
+  export type PopoverPlacement =
+    | 'top' | 'top-start' | 'top-end'
+    | 'bottom' | 'bottom-start' | 'bottom-end'
+    | 'left' | 'left-start' | 'left-end'
+    | 'right' | 'right-start' | 'right-end'
+
+  /**
+   * The one menu of the UI: a `tl-popover tl-menu` portaled to the body, placed at its anchor, closed on Escape and on
+   * a press outside, the focus on its first focusable element while open and back where it was (closed with Escape:
+   * on the anchor) afterwards. The arrows, Home and End move the focus over its entries.
+   */
+  export const Menu: ReactTypes.FC<{
+    open: boolean
+    anchor: PopoverAnchor | null
+    onClose: () => void
+    placement?: PopoverPlacement
+    id?: string
+    className?: string
+    style?: ReactTypes.CSSProperties
+    /** Called before the arrows move the focus; a key it handles it marks with `preventDefault`. */
+    onKeyDown?: (e: ReactTypes.KeyboardEvent) => void
+    layoutKey?: unknown
+    children: ReactTypes.ReactNode
+  }>
+
+  /**
+   * An entry of a menu: `current` marks the alternative in force, `checked` makes it a switch (menuitemcheckbox),
+   * `description` is a second line below the label and the entry's accessible description, `leading` stands before
+   * the label, `trailing` after it.
+   */
+  export const MenuItem: ReactTypes.FC<{
+    id?: string
+    icon?: string
+    label: string
+    description?: string
+    disabled?: boolean
+    current?: boolean | 'page'
+    checked?: boolean
+    danger?: boolean
+    className?: string
+    leading?: ReactTypes.ReactNode
+    labelClassName?: string
+    trailing?: ReactTypes.ReactNode
+    tooltip?: string
+    onSelect: () => void
+  }>
+
+  /** A heading between the entries of a menu. */
+  export const MenuHeader: ReactTypes.FC<{ label: string }>
+
+  /** The line between two sections of a menu. */
+  export const MenuSeparator: ReactTypes.FC
+
+  /** The pages of a menu, see {@link useMenuPages}. */
+  export interface MenuPages {
+    /** The ID of the page that shows, `null` on the first level. */
+    page: string | null
+    openPage: (pageId: string) => void
+    goBack: () => void
+    rowId: (pageId: string) => string
+    /** The properties of a row opening the given page, to spread on its MenuItem. */
+    rowProps: (pageId: string) => { id: string; className: string; onSelect: () => void }
+    /** The properties for the Menu. */
+    menuProps: {
+      id: string
+      style: ReactTypes.CSSProperties | undefined
+      onKeyDown: (e: ReactTypes.KeyboardEvent) => void
+      layoutKey: string | null
+    }
+    /** The content of the menu for the level shown; on a page with the way back titled `title`. */
+    level: (entries: ReactTypes.ReactNode, title?: string) => ReactTypes.ReactNode
+  }
+
+  /**
+   * The pages of a menu: a level behind a row of the first level, in the same menu at the same place. Opening a page
+   * focuses its entry in force, else its first entry; ArrowRight on a row opens its page; ArrowLeft, Escape and the way
+   * back go back, the focus on the row the page was opened from.
+   */
+  export function useMenuPages(options: {
+    open: boolean
+    id?: string
+    hasPage?: (pageId: string) => boolean
+  }): MenuPages
+
+  /** The trigger of a floating surface: a click toggles it, and it announces the kind of surface and its state. */
+  export function usePopupTrigger(
+    open: boolean,
+    setOpen: (open: boolean) => void,
+    kind: 'menu' | 'dialog',
+  ): { onClick: () => void; expanded: boolean; haspopup: 'menu' | 'dialog' }
+}

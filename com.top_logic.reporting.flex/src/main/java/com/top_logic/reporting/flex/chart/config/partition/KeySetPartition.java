@@ -81,9 +81,9 @@ public class KeySetPartition implements PartitionFunction, ConfiguredInstance<Ke
 				assert objects.size() == 1;
 				Object obj = CollectionUtil.getFirst(objects);
 				@SuppressWarnings({ "rawtypes", "unchecked" })
-				Map<Comparable<?>, Object> map = (Map) obj;
+				Map<Object, Object> map = (Map) obj;
 				List<Partition> result = new ArrayList<>();
-				for (Comparable<?> comp : map.keySet()) {
+				for (Object comp : map.keySet()) {
 					result.add(new Partition(aParent, comp, Collections.singletonList(map.get(comp))));
 				}
 				return result;
@@ -98,7 +98,7 @@ public class KeySetPartition implements PartitionFunction, ConfiguredInstance<Ke
 	/**
 	 * Factory method to create an initialized {@link Config}.
 	 * 
-	 * @return a new ConfigItem.
+	 * @return a new {@link Config}.
 	 */
 	public static Config item() {
 		Config item = TypedConfiguration.newConfigItem(Config.class);

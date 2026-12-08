@@ -5,8 +5,16 @@
  */
 package com.top_logic.table;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.util.Resources;
 import com.top_logic.table.filter.TextFilterState;
 
 /**
@@ -50,23 +58,52 @@ public interface TableView<R> {
 	 *
 	 * <p>
 	 * This is what a column selection UI offers; the choice it produces is applied through
-	 * {@link #setColumnOrder(List)}.
+	 * {@link #setColumnOrder(List)}, and {@link #resetToDefaults()} returns to the arrangement the
+	 * table is defined with.
 	 * </p>
 	 */
 	List<ColumnOption> columnOptions();
 
 	/**
-	 * The columns as the table was defined: those displayed without any personalization, in
-	 * declaration order.
+	 * The columns that currently do not exist for this table.
+	 *
+	 * @see #setAbsentColumns(Set)
+	 */
+	Set<String> absentColumns();
+
+	/**
+	 * Sets the columns that currently do not exist for this table, e.g. because a condition on
+	 * their existence does not hold at the moment.
 	 *
 	 * <p>
-	 * This is the arrangement a column selection UI restores when the user resets their
-	 * personalization, and the state a table starts from before anything is persisted. It does not
-	 * cover columns a table only offers - those stay hidden until the user selects them, exactly as
-	 * on a first visit.
+	 * An absent column is neither {@link #columns() displayed} nor {@link #columnOptions() offered}
+	 * by the column selection. It is not a user choice like a hidden column, so it is no part of
+	 * the {@link #state() personalization}: setting the absent columns persists nothing, and the
+	 * user's arrangement of an absent column - its place in the order, whether it is shown, its
+	 * width, whether it is frozen - is kept, so that it applies again as soon as the column exists
+	 * again. The commands working on the displayed columns ({@link #moveColumn(String, int)},
+	 * {@link #setColumnOrder(List)}, {@link #setFrozenColumnCount(int)}) leave the absent columns
+	 * where they are, and {@link #resetToDefaults()} does not make them appear.
 	 * </p>
+	 *
+	 * <p>
+	 * A sort, a column filter or a grouping by an absent column is kept in the state, but does not
+	 * take effect while the column is absent, since the user can neither see nor change it: the
+	 * rows are ordered by the remaining sort columns, filtered by the filters of the existing
+	 * columns, and grouped by the remaining grouping columns. The search examines the displayed
+	 * columns only. All of it takes effect again as soon as the column exists again.
+	 * </p>
+	 *
+	 * <p>
+	 * A change of the absent columns is reported to the {@link TableViewListener#columnsChanged()
+	 * listeners} as a change of the columns.
+	 * </p>
+	 *
+	 * @param columns
+	 *        The names of the absent columns, replacing the ones set before. An empty set lets all
+	 *        columns exist.
 	 */
-	List<String> defaultColumnOrder();
+	void setAbsentColumns(Set<String> columns);
 
 	// ---- data window ----
 
@@ -76,9 +113,109 @@ public interface TableView<R> {
 	int rowCount();
 
 	/**
+	 * The number of data rows the table is filtered to - by its column filters, its search and the
+	 * named filter applied.
+	 *
+	 * <p>
+	 * Unlike the {@link #rowCount() displayed rows}, this counts business objects: a group header
+	 * is not counted, a row inside a collapsed group is.
+	 * </p>
+	 *
+	 * @return The count, or {@link RowSource#UNKNOWN_COUNT} when the rows cannot be counted
+	 *         without loading them.
+	 *
+	 * @see RowSource#matchCount()
+	 */
+	default int matchCount() {
+		return RowSource.UNKNOWN_COUNT;
+	}
+
+	/**
+	 * The number of data rows of the table, regardless of what it is filtered by.
+	 *
+	 * @return The count, or {@link RowSource#UNKNOWN_COUNT} when the rows cannot be counted
+	 *         without loading them.
+	 *
+	 * @see RowSource#dataCount()
+	 */
+	default int dataCount() {
+		return RowSource.UNKNOWN_COUNT;
+	}
+
+	/**
+	 * The {@link Row#key() keys} of the data rows the table is filtered to, in sort order - the
+	 * rows {@link #matchCount()} counts, the members of a collapsed group included.
+	 *
+	 * <p>
+	 * This is the set a "select all" acts on.
+	 * </p>
+	 *
+	 * @see RowSource#matchingKeys()
+	 */
+	default List<Object> matchingKeys() {
+		List<Object> result = new ArrayList<>();
+		for (Row<R> row : rows(0, rowCount())) {
+			if (row.kind() == RowKind.DATA) {
+				result.add(row.key());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The given keys that belong to a {@link #matchingKeys() matching} row.
+	 *
+	 * @param keys
+	 *        The {@link Row#key() row keys} to check.
+	 * @return The matching keys among the given ones, in the order they are given.
+	 *
+	 * @see RowSource#matchingKeys(Collection)
+	 */
+	default Set<Object> matchingKeys(Collection<?> keys) {
+		Set<Object> matching = new HashSet<>(matchingKeys());
+		Set<Object> result = new LinkedHashSet<>();
+		for (Object key : keys) {
+			if (matching.contains(key)) {
+				result.add(key);
+			}
+		}
+		return result;
+	}
+
+	/**
 	 * The displayed rows in the half-open index range {@code [from, to)}.
 	 */
 	List<Row<R>> rows(int from, int to);
+
+	/**
+	 * All rows of this table in display order, the ones collapsed groups and tree nodes hide
+	 * included.
+	 *
+	 * @see RowSource#allRows()
+	 */
+	List<Row<R>> allRows();
+
+	/**
+	 * The tree the rows of this table form, {@code null} for a table whose rows form none.
+	 *
+	 * @see RowSource#hierarchy()
+	 */
+	default RowHierarchy<R> hierarchy() {
+		return null;
+	}
+
+	/**
+	 * The given row keys that belong to a data row of this table, whether that row is displayed or
+	 * hidden by a filter, a collapsed group or a collapsed tree node.
+	 *
+	 * @param keys
+	 *        The {@link Row#key() row keys} to check.
+	 * @return The keys among the given ones this table has a data row for, in the order they are
+	 *         given.
+	 *
+	 * @see RowSource#containedKeys(Collection)
+	 */
+	Set<Object> containedKeys(Collection<?> keys);
 
 	/**
 	 * The content of the given row's cell in the named column.
@@ -86,16 +223,161 @@ public interface TableView<R> {
 	CellContent cell(Row<R> row, String column);
 
 	/**
-	 * The filter of the named column, or {@code null} if the column is not filterable. Used
-	 * by a UI tier (together with {@link #columnMatchCounts} and the current
-	 * {@link #state()}) to build a filter editor.
+	 * The definition of the named column, or {@code null} if this table has no such column.
+	 *
+	 * <p>
+	 * A consumer that needs more of a column than its {@link #cell(Row, String) rendered content} -
+	 * the typed {@link Column#value(Object) value} an export writes, say - asks for the definition
+	 * here.
+	 * </p>
 	 */
-	ColumnFilter<?> columnFilter(String column);
+	Column<R, ?> column(String column);
 
 	/**
-	 * Facet counts for the named column, or {@link MatchCounts#NONE} if unavailable.
+	 * The text the header row of the given group shows for the value the group stands for.
+	 *
+	 * <p>
+	 * The value is written as the column the rows are grouped by at the group's level displays it.
+	 * A column that displays its values by a control rather than a text writes the value by its
+	 * label. A group of the rows that have {@link Column#isNoValue(Object) no value} in the grouping
+	 * column is written by the column's {@link Column#emptyGroupLabel() label of an empty group}.
+	 * The number of rows in the group, which the header shows next to the value, is not part of the
+	 * text.
+	 * </p>
+	 *
+	 * @param group
+	 *        The group of a {@link RowKind#GROUP_HEADER group header} row.
+	 * @return The text, empty if the group stands for no value of a grouping column.
+	 */
+	default String groupText(Group<R> group) {
+		List<Object> values = group.key().values();
+		List<String> grouping = state().getGrouping().columns();
+		int level = values.size() - 1;
+		if (level < 0 || level >= grouping.size()) {
+			return "";
+		}
+		Column<R, ?> groupColumn = column(grouping.get(level));
+		if (groupColumn == null) {
+			return "";
+		}
+		Object value = values.get(level);
+		if (Column.isNoValue(value)) {
+			return Resources.getInstance().getString(groupColumn.emptyGroupLabel());
+		}
+		CellContent content = renderGroupValue(groupColumn, value);
+		String text = "";
+		if (content instanceof CellContent.Text plain) {
+			text = plain.text();
+		} else if (content instanceof CellContent.Labeled labeled) {
+			text = labeled.text();
+		}
+		if ((text == null || text.isEmpty()) && value != null) {
+			// The column displays its values by a control rather than a text.
+			return MetaLabelProvider.INSTANCE.getLabel(value);
+		}
+		return text == null ? "" : text;
+	}
+
+	/**
+	 * Renders a group value through the renderer of the column it was taken from.
+	 *
+	 * @implNote The value is a group key value of this very column, hence of its value type.
+	 */
+	@SuppressWarnings("unchecked")
+	private static <R, V> CellContent renderGroupValue(Column<R, V> column, Object value) {
+		return column.renderer().render((V) value);
+	}
+
+	/**
+	 * The CSS class marking the given row as a whole, or {@code null} for none.
+	 *
+	 * <p>
+	 * A UI tier puts it on the row's element, so that a row can be highlighted by what its row
+	 * object is (e.g. by its state). The cells keep the column-level class
+	 * {@link Column#cssClass()} and their own {@link #cellCssClass(Row, String) cell class}.
+	 * </p>
+	 *
+	 * @see #cellCssClass(Row, String)
+	 */
+	default String rowCssClass(Row<R> row) {
+		return null;
+	}
+
+	/**
+	 * The CSS class marking the given row's cell in the named column, or {@code null} for none.
+	 *
+	 * <p>
+	 * A UI tier puts it on the cell's element, so that a single cell can be highlighted by the row
+	 * it is in, see {@link Column#cssClass(Object)}. It is added to the column-level class
+	 * {@link Column#cssClass()}, it does not replace it.
+	 * </p>
+	 *
+	 * @see #rowCssClass(Row)
+	 */
+	default String cellCssClass(Row<R> row, String column) {
+		return null;
+	}
+
+	/**
+	 * The color role of the given row as a whole, or {@code null} for none.
+	 *
+	 * <p>
+	 * A UI tier draws the row tinted in that role, so that a row can be marked by what its row
+	 * object is (e.g. by its state). The role is independent of the {@link #rowCssClass(Row) CSS
+	 * class}, which stays the application's own styling hook. A cell with a
+	 * {@link #cellColor(Row, String) role of its own} is drawn in its own role.
+	 * </p>
+	 *
+	 * @see #cellColor(Row, String)
+	 */
+	default ValueColor rowColor(Row<R> row) {
+		return null;
+	}
+
+	/**
+	 * The color role of the given row's cell in the named column, or {@code null} for none.
+	 *
+	 * <p>
+	 * A UI tier draws the cell tinted in that role, so that a single cell can be marked by the row
+	 * it is in, see {@link Column#color(Object)}. The role is independent of the
+	 * {@link #cellCssClass(Row, String) CSS class}, which stays the application's own styling
+	 * hook.
+	 * </p>
+	 *
+	 * @see #rowColor(Row)
+	 */
+	default ValueColor cellColor(Row<R> row, String column) {
+		return null;
+	}
+
+	/**
+	 * The {@link Column#filters() kinds of filter} of the named column, empty if the column is
+	 * unknown or not filterable. Used by a UI tier (together with
+	 * {@link #columnMatchCounts(String, String)} and the current {@link #state()}) to build a filter
+	 * editor.
+	 */
+	List<? extends ColumnFilter<?>> columnFilters(String column);
+
+	/**
+	 * Facet counts for the named column, as its active kind of filter buckets the values, or
+	 * {@link MatchCounts#NONE} if unavailable.
+	 *
+	 * @see RowSource#matchCounts(String)
 	 */
 	MatchCounts columnMatchCounts(String column);
+
+	/**
+	 * Facet counts for the named column, as the given kind of filter of it buckets the values, or
+	 * {@link MatchCounts#NONE} if unavailable.
+	 *
+	 * @param column
+	 *        The name of the column.
+	 * @param kind
+	 *        The {@link ColumnFilter#kind()}, {@code null} for the first filter of the column.
+	 *
+	 * @see RowSource#matchCounts(String, String)
+	 */
+	MatchCounts columnMatchCounts(String column, String kind);
 
 	// ---- named filters ----
 
@@ -142,6 +424,30 @@ public interface TableView<R> {
 	void applyNamedFilter(String id);
 
 	/**
+	 * The number of data rows the table would show after {@link #applyNamedFilter(String)
+	 * applying} the given {@link NamedFilter}.
+	 *
+	 * <p>
+	 * The count is of the rows the filter's criteria select on their own: the filter is counted as
+	 * applying it would set it - its column criteria replacing the live ones, a criterion for a
+	 * column this table does not have or does not filter by dropped, and its
+	 * {@link NamedFilter#search() search term} replacing the live one - so the column filters and
+	 * the search the table is currently filtered by do not change the result. Counting changes
+	 * nothing: the table goes on showing what it shows.
+	 * </p>
+	 *
+	 * @param filter
+	 *        The filter to count, usually one of the {@link #namedFilters() offered ones}.
+	 * @return The count, or {@link RowSource#UNKNOWN_COUNT} if the table's rows cannot be counted
+	 *         without loading them.
+	 *
+	 * @see NamedFilter#counted()
+	 */
+	default int matchCount(NamedFilter filter) {
+		return RowSource.UNKNOWN_COUNT;
+	}
+
+	/**
 	 * Whether this table keeps {@link NamedFilter}s of the user's own, so that
 	 * {@link #saveNamedFilter(String)} saves one and {@link #deleteNamedFilter(String)} deletes
 	 * one.
@@ -152,6 +458,19 @@ public interface TableView<R> {
 	 * </p>
 	 */
 	boolean savesNamedFilters();
+
+	/**
+	 * Whether this table keeps its state - the arrangement and the filters the user chose - so that
+	 * it survives the session.
+	 *
+	 * <p>
+	 * A UI asks this before offering choices about the table: a table without a place to keep them
+	 * would lose every choice at once.
+	 * </p>
+	 */
+	default boolean isPersonalized() {
+		return false;
+	}
 
 	/**
 	 * Saves the current column filters and search term as a {@link NamedFilter} of the user's own,
@@ -249,6 +568,21 @@ public interface TableView<R> {
 	 * Sets the number of leading frozen (fixed) columns.
 	 */
 	void setFrozenColumnCount(int count);
+
+	/**
+	 * Restores the arrangement the table is defined with, discarding the user's personalization of
+	 * it.
+	 *
+	 * <p>
+	 * The arrangement consists of the displayed columns and their order - columns the table only
+	 * offers are hidden again -, the column widths, the number of {@link #frozenColumnCount()
+	 * frozen} columns, the {@link #sort(SortSpec) sort} and the {@link #group(GroupSpec)
+	 * grouping}. The rows the user is looking at stay the same: the column filters, the
+	 * {@link #search(TextFilterState) search}, the {@link #select(Selection) selection} and the
+	 * {@link #setExpanded(Object, boolean) expansion} are kept.
+	 * </p>
+	 */
+	void resetToDefaults();
 
 	/**
 	 * Expands or collapses the row with the given {@link Row#key() key}.

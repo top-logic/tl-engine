@@ -2,18 +2,17 @@
 
 <!--
 	Dialog to add a classifier to the selected enumeration. The form edits a transient NewClassifier
-	model (bound to the model channel by the opening command): the classifier name. The primary command
+	model (bound to the model channel by the opening command): the classifier name and its label, filled
+	with the label derived from the name until another one is entered. The primary command
 	stores the form state, runs the ModelEditAction in CREATE_CLASSIFIER mode inside a transaction
 	(adding the classifier to the enumeration derived from the container channel), writes the new
-	classifier to the selection channel bound to the parent view, bumps the reload channel so the
-	diagram re-reads its module, and closes the dialog.
+	classifier to the selection channel bound to the parent view, and closes the dialog.
 -->
-<view>
+<view help="admin/model">
 	<channels>
 		<channel name="model"/>
 		<channel name="selection"/>
 		<channel name="container"/>
-		<channel name="reload"/>
 	</channels>
 	<window
 		resizable="false"
@@ -30,6 +29,7 @@
 			with-inset="true"
 		>
 			<field attribute="name"/>
+			<field attribute="label"/>
 			<commands>
 				<generic-command
 					image="css:bi bi-check-lg"
@@ -39,16 +39,23 @@
 						<en>Create</en>
 						<de>Anlegen</de>
 					</label>
-					<store-form-state/>
-					<with-transaction>
-						<action class="com.top_logic.dev.tools.model.ModelEditAction"
-							container="container"
-							mode="CREATE_CLASSIFIER"
-						/>
-					</with-transaction>
-					<write-channel name="selection"/>
-					<execute-script function="x -> now()"/>
-					<write-channel name="reload"/>
+					<store-form-state>
+						<with-result>
+							<with-transaction>
+								<commitMessage>
+									<en>Created classifier {0}.</en>
+									<de>Klassifikator {0} angelegt.</de>
+								</commitMessage>
+								<action class="com.top_logic.dev.tools.model.ModelEditAction"
+									container="container"
+									mode="CREATE_CLASSIFIER"
+								/>
+								<with-result>
+									<write-channel name="selection"/>
+								</with-result>
+							</with-transaction>
+						</with-result>
+					</store-form-state>
 					<close-dialog/>
 				</generic-command>
 			</commands>

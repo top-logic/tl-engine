@@ -6,6 +6,9 @@
 package test.com.top_logic.layout.view.element;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -15,50 +18,94 @@ import java.util.concurrent.atomic.AtomicReference;
 import junit.framework.Test;
 import junit.framework.TestCase;
 
-import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.KBSetup;
+import test.com.top_logic.layout.react.control.CommandFailures;
+import test.com.top_logic.layout.view.model.CommittedModelChanges;
+import test.com.top_logic.layout.view.model.CommittedModelChanges.ScopedReactContext;
 
+import com.top_logic.basic.AbortExecutionException;
+import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.ConfigurationDescriptor;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.format.DateStyle;
+import com.top_logic.basic.format.TimeFormatDefinition;
 import com.top_logic.basic.io.BinaryContent;
+import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.xml.TagWriter;
+import com.top_logic.element.config.annotation.ConfigType;
+import com.top_logic.element.meta.form.constraint.I18NConstants;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.SimpleSelectFieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.ScriptingModelKey;
+import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.NumberDisplay;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.layout.image.gallery.GalleryImage;
+import com.top_logic.layout.image.gallery.TransientGalleryImage;
+import com.top_logic.layout.react.control.form.ImageValues;
+import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.react.field.GalleryFieldControlProvider;
+import com.top_logic.layout.react.control.form.ReactBinaryFieldControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.form.ReactImageFieldControl;
 import com.top_logic.layout.react.control.form.ReactSliderControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
+import com.top_logic.layout.react.control.identity.ProjectionMode;
+import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
+import com.top_logic.layout.react.control.select.OptionOrder;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.DatePickerState.Precision;
+import com.top_logic.layout.react.state.DropdownSelectState;
+import com.top_logic.layout.react.state.FieldState;
+import com.top_logic.layout.react.state.FormFieldState;
+import com.top_logic.layout.react.state.TypingFieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.structure.OrientationAware.Orientation;
+import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.GenericViewCommand;
-import com.top_logic.layout.view.element.ValueInputElement;
+import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.element.PanelElement;
+import com.top_logic.layout.view.element.SubmitOn;
+import com.top_logic.layout.view.element.ValueInputElement;
 import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.BooleanControlProvider;
 import com.top_logic.layout.view.form.ChannelFieldBinding;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.NumberInputControlProvider;
 import com.top_logic.layout.view.form.SelectControlProvider;
+import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
@@ -68,13 +115,28 @@ import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.StorageMapping;
+import com.top_logic.model.annotate.DisplayAnnotations;
+import com.top_logic.model.annotate.ui.BinaryDisplay;
+import com.top_logic.model.annotate.ui.BinaryDisplay.BinaryPresentation;
 import com.top_logic.model.annotate.ui.BooleanPresentation;
+import com.top_logic.model.annotate.ui.ClassificationDisplay;
+import com.top_logic.model.annotate.ui.ClassificationDisplay.ClassificationPresentation;
+import com.top_logic.model.annotate.ui.Format;
+import com.top_logic.model.annotate.ui.FormatBase;
+import com.top_logic.model.annotate.ui.ReferenceDisplay;
+import com.top_logic.model.annotate.ui.ReferencePresentation;
 import com.top_logic.model.annotate.util.AttributeSettings;
+import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.impl.TLModelImpl;
+import com.top_logic.model.search.expr.config.ExprFormat;
+import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.CompatibilityService;
+import com.top_logic.util.model.ModelService;
 
 /**
  * Tests for {@link ValueInputElement} - the {@code <value-input>} element binding a channel to an input
@@ -92,7 +154,8 @@ import com.top_logic.util.model.CompatibilityService;
  * <p>
  * Third, the submit hook: which controls report a submit of their own, that the submit a client
  * sends both stores the value and reports it, and that only a value the user produced counts as
- * committed.
+ * committed. The {@link ValueInputElement.Config#getSubmitOn() submit gesture} decides for a typed
+ * value whether Enter or every finished edit runs the command, and leaves a picked value alone.
  * </p>
  *
  * <p>
@@ -100,6 +163,12 @@ import com.top_logic.util.model.CompatibilityService;
  * </p>
  */
 public class TestValueInputElement extends TestCase {
+
+	/** {@link ConfigType} value marking a datatype as a time of day. */
+	private static final String CONFIG_TYPE_TIME = "TIME";
+
+	/** Name of the property {@link TimeFormatDefinition.Config#getStyle()}. */
+	private static final String TIME_STYLE = "style";
 
 	/** Name of the module the types under test live in. */
 	private static final String MODULE = "test.input";
@@ -152,6 +221,129 @@ public class TestValueInputElement extends TestCase {
 	 */
 	private static final String DEBOUNCE_MS = "debounceMs";
 
+	/** Position of the text input of the test view running its command on every finished edit. */
+	private static final int TEXT_ON_CHANGE = 8;
+
+	/** Position of the text input of the test view running its command on Enter. */
+	private static final int TEXT_ON_ENTER = 9;
+
+	/** Position of the checkbox of the test view stating that its command runs on every edit. */
+	private static final int FLAG_ON_CHANGE = 10;
+
+	/** Position of the checkbox of the test view stating no submit gesture. */
+	private static final int FLAG_ON_ENTER = 11;
+
+	/** Position of the labelled enumeration input of the test view whose value is mandatory. */
+	private static final int MANDATORY_CHOICE = 12;
+
+	/** Position of the labelled enumeration input of the test view whose value may be empty. */
+	private static final int OPTIONAL_CHOICE = 13;
+
+	/** Position of the enumeration input of the test view annotated to be displayed as radios. */
+	private static final int RADIO_CHOICE = 14;
+
+	/** Position of the enumeration input of the test view annotated with a control. */
+	private static final int ANNOTATED_CONTROL = 15;
+
+	/**
+	 * Position of the enumeration input of the test view naming a control of its own besides the
+	 * annotated one.
+	 */
+	private static final int NAMED_OVER_ANNOTATED = 16;
+
+	/** Position of the mandatory text input of the test view running its command on Enter. */
+	private static final int MANDATORY_TEXT_ON_ENTER = 17;
+
+	/**
+	 * Position of the mandatory text input of the test view running its command on every finished
+	 * edit.
+	 */
+	private static final int MANDATORY_TEXT_ON_CHANGE = 18;
+
+	/**
+	 * Position of the input of the test view choosing a text from the options its expression
+	 * computes.
+	 */
+	private static final int COMPUTED_OPTIONS = 19;
+
+	/**
+	 * Position of the input of the test view choosing a text from the options its expression
+	 * computes, offered sorted by their labels.
+	 */
+	private static final int COMPUTED_OPTIONS_BY_LABEL = 20;
+
+	/** Position of the input of the test view choosing a module from the instances of its type. */
+	private static final int MODULE_INSTANCES = 21;
+
+	/**
+	 * Position of the input of the test view choosing a text from the modules its expression
+	 * computes, observing the module type.
+	 */
+	private static final int OBSERVED_MODULE_OPTIONS = 22;
+
+	/**
+	 * Position of the input of the test view choosing a text from the modules its expression
+	 * computes, observing no type.
+	 */
+	private static final int UNOBSERVED_MODULE_OPTIONS = 23;
+
+	/** Position of the input of the test view whose inline label carries a tooltip. */
+	private static final int INLINE_LABEL_WITH_TOOLTIP = 24;
+
+	/** Position of the input of the test view labelled by a resource key with a tooltip. */
+	private static final int KEY_LABEL_WITH_TOOLTIP = 25;
+
+	/** Position of the input of the test view showing its label as placeholder. */
+	private static final int LABEL_AS_PLACEHOLDER = 28;
+
+	/**
+	 * Position of the input of the test view whose label position is placeholder, with a
+	 * placeholder of its own.
+	 */
+	private static final int LABEL_POSITION_PLACEHOLDER_WITH_PLACEHOLDER = 29;
+
+	/** The label of the inputs at {@link #LABEL_AS_PLACEHOLDER} and {@link #LABEL_POSITION_PLACEHOLDER_WITH_PLACEHOLDER}. */
+	private static final String SEARCH_TERM = "Search term";
+
+	/** The tooltip of the inline label of the input at {@link #INLINE_LABEL_WITH_TOOLTIP}. */
+	private static final String INLINE_TOOLTIP = "Words every shown row contains.";
+
+	/**
+	 * Position of the input of the test view choosing several texts in an order the user arranges,
+	 * running its command on every choice.
+	 */
+	private static final int ORDERED_CHOICE = 26;
+
+	/** Position of the input of the test view choosing several texts without an order. */
+	private static final int UNORDERED_CHOICE = 27;
+
+	/** The number of inputs in the test view. */
+	private static final int INPUT_COUNT = 30;
+
+	/** Name of the module a test creates to see it offered by an input displaying the modules. */
+	private static final String CREATED_MODULE = "test.input.created";
+
+	/** The enumeration the choice inputs of the test view choose from, part of the application model. */
+	private static final String CHANGE_TYPE = "tl.changelog:ChangeType";
+
+	/** The datatype of a file, part of the application model. */
+	private static final String BINARY_TYPE = "tl.core:Binary";
+
+	/** The channel the choice inputs of the test view write to. */
+	private static final String CHANGE = "change";
+
+	/** The channel the text inputs of the test view write to. */
+	private static final String TERM = "term";
+
+	/** The channel the checkboxes of the test view write to. */
+	private static final String FLAG = "flag";
+
+	/** The channel the inputs of the test view choosing several texts write to. */
+	private static final String PICKED = "picked";
+
+	/** The value a test enters in a text input. */
+	private static final String ENTERED = "DEMO-1";
+
 	/** The icon a search box carries, as the test view states it. */
 	private static final String SEARCH_ICON = "css:fa-solid fa-magnifying-glass";
 
@@ -163,6 +355,17 @@ public class TestValueInputElement extends TestCase {
 
 	private ReactContext _context;
 
+	private ViewContext _viewContext;
+
+	/** The channel the text inputs of the test view write to. */
+	private ViewChannel _term;
+
+	/** The channel the checkboxes of the test view write to. */
+	private ViewChannel _flag;
+
+	/** The channel the inputs of the test view choosing several texts write to. */
+	private ViewChannel _picked;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -171,10 +374,37 @@ public class TestValueInputElement extends TestCase {
 		_module = TLModelUtil.addModule(_model, MODULE);
 		_row = _model.addClass(_module, _module, "Row");
 		_context = new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+		_viewContext = new DefaultViewContext(new HeadlessReactContext());
+		_term = new DefaultViewChannel(TERM);
+		_viewContext.registerChannel(TERM, _term);
+		_flag = new DefaultViewChannel(FLAG);
+		_viewContext.registerChannel(FLAG, _flag);
+		_picked = new DefaultViewChannel(PICKED);
+		_viewContext.registerChannel(PICKED, _picked);
+		_viewContext.registerChannel(CHANGE, new DefaultViewChannel(CHANGE));
+		RecordingCommand.EXECUTED.clear();
+	}
+
+	/**
+	 * Runs the test in an interaction: an input resolves the type of its value in the application
+	 * model, which reads the knowledge base.
+	 */
+	@Override
+	protected void runTest() throws Throwable {
+		ThreadContext.<Void, Throwable, RuntimeException> inSystemContext(TestValueInputElement.class,
+			() -> {
+				super.runTest();
+				return null;
+			});
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
+		RecordingCommand.EXECUTED.clear();
+		_picked = null;
+		_flag = null;
+		_term = null;
+		_viewContext = null;
 		_context = null;
 		_row = null;
 		_module = null;
@@ -188,8 +418,8 @@ public class TestValueInputElement extends TestCase {
 	 * how the value is entered.
 	 */
 	public void testParseInputs() throws Exception {
-		List<PolymorphicConfiguration<? extends UIElement>> inputs = parseInputs();
-		assertEquals("Every input of the test view must be parsed.", 8, inputs.size());
+		List<UIElement.Config> inputs = parseInputs();
+		assertEquals("Every input of the test view must be parsed.", INPUT_COUNT, inputs.size());
 
 		ValueInputElement.Config text = config(inputs, 0);
 		assertEquals("term", text.getValue().getChannelName());
@@ -207,6 +437,10 @@ public class TestValueInputElement extends TestCase {
 			text.getOnSubmit() instanceof GenericViewCommand.Config);
 		assertEquals("The actions to run on the submitted value stand inside the element.",
 			2, ((GenericViewCommand.Config) text.getOnSubmit()).getActions().size());
+		assertEquals("Without a word, a typed value runs the command on Enter.", SubmitOn.ENTER, text.getSubmitOn());
+		assertEquals("A stated submit gesture must reach the configuration.",
+			SubmitOn.CHANGE, config(inputs, TEXT_ON_CHANGE).getSubmitOn());
+		assertEquals(SubmitOn.ENTER, config(inputs, TEXT_ON_ENTER).getSubmitOn());
 
 		assertEquals("tl.core:Boolean", config(inputs, 1).getType().qualifiedName());
 		assertEquals("tl.core:Date", config(inputs, 2).getType().qualifiedName());
@@ -231,7 +465,7 @@ public class TestValueInputElement extends TestCase {
 		assertTrue("Several owners are chosen at once.", owners.getMultiple());
 		assertNotNull("The options expression must reach the configuration.", owners.getOptions());
 		assertEquals("The options depend on one channel.", 1, owners.getInputs().size());
-		assertEquals("project", owners.getInputs().get(0).getChannelName());
+		assertEquals("project", owners.getInputs().get(0).getChannel().getChannelName());
 	}
 
 	/** A text is written in a text input, on a channel as in an attribute. */
@@ -247,6 +481,82 @@ public class TestValueInputElement extends TestCase {
 	/** A point in time is picked in a date picker, on a channel as in an attribute. */
 	public void testDateIsPickedInADatePicker() {
 		assertEnteredLike(datatype("Day", Kind.DATE, Date.class), Date.class, ReactDatePickerControl.class);
+	}
+
+	/** A time of day shown in a format writing seconds is edited with seconds. */
+	public void testATimeShownWithSecondsIsEditedInSeconds() {
+		assertEquals("A format writing seconds must give a field editing seconds.",
+			Precision.SECONDS, timePicker(timeOfDay("TimeSeconds"), timeFormat(DateStyle.MEDIUM)).getPrecision());
+	}
+
+	/** A time of day shown in a format without seconds is edited in minutes. */
+	public void testATimeShownWithoutSecondsIsEditedInMinutes() {
+		assertEquals("A format writing no seconds must give a field editing minutes.",
+			Precision.MINUTES, timePicker(timeOfDay("TimeMinutes"), timeFormat(DateStyle.SHORT)).getPrecision());
+	}
+
+	/**
+	 * A time of day without a format of its own is edited in the precision of the format its type
+	 * carries.
+	 *
+	 * <p>
+	 * The attribute settings of the type
+	 * ({@link com.top_logic.element.meta.AttributeSettings#getConfiguredTypeAnnotation(Class, TLType)},
+	 * reached through {@link TLType#getAnnotation(Class)}) give a datatype of {@link ConfigType}
+	 * {@value #CONFIG_TYPE_TIME} the {@code short-time} format, which writes no seconds, so a value
+	 * without a {@link Format} of its own is edited in minutes.
+	 * </p>
+	 */
+	public void testATimeWithoutFormatFollowsTheFormatOfItsType() throws ConfigurationException {
+		TLPrimitive type = timeOfDay("TimeDefault");
+		Format typeFormat = type.getAnnotation(Format.class);
+		assertNotNull("The attribute settings must give a time of day a format.", typeFormat);
+		Precision expected = ReactDatePickerControl.precision(ReactDatePickerControl.Kind.TIME,
+			(DateFormat) DisplayAnnotations.toFormat(typeFormat));
+
+		assertEquals("The format of the type must decide the precision.", Precision.MINUTES, expected);
+		assertEquals(expected, timePicker(type, null).getPrecision());
+	}
+
+	/**
+	 * A datatype of time-of-day values, marked as such by its {@link ConfigType}.
+	 *
+	 * @param name
+	 *        The name of the datatype within the test module.
+	 */
+	private TLPrimitive timeOfDay(String name) {
+		TLPrimitive type = datatype(name, Kind.DATE, Date.class);
+		ConfigType configType = TypedConfiguration.newConfigItem(ConfigType.class);
+		configType.setValue(CONFIG_TYPE_TIME);
+		type.setAnnotation(configType);
+		return type;
+	}
+
+	/**
+	 * The picker a value of the given time-of-day type is entered in on a channel, the value
+	 * declared with the given display format, or with none if it is {@code null}.
+	 */
+	private ReactDatePickerControl timePicker(TLPrimitive type, Format format) {
+		ValueInputElement.Config declared = TypedConfiguration.newConfigItem(ValueInputElement.Config.class);
+		if (format != null) {
+			declared.getAnnotations().add(format);
+		}
+		AbstractFieldModel field = new AbstractFieldModel(null);
+		FieldSpec spec = FieldControlService.fieldSpec(type, declared, LABEL, false, field);
+		assertEquals(ReactDatePickerControl.Kind.TIME, spec.getDateKind());
+
+		ReactControl control = FieldControlRegistry.getInstance().createControl(_context, spec, field);
+		assertEquals(ReactDatePickerControl.class, control.getClass());
+		return (ReactDatePickerControl) control;
+	}
+
+	/** A {@link Format} annotation showing a time of day in the given style. */
+	private static Format timeFormat(DateStyle style) {
+		TimeFormatDefinition.Config definition = TypedConfiguration.newConfigItem(TimeFormatDefinition.Config.class);
+		definition.update(definition.descriptor().getProperty(TIME_STYLE), style);
+		Format format = TypedConfiguration.newConfigItem(Format.class);
+		format.update(format.descriptor().getProperty(FormatBase.DEFINITION), definition);
+		return format;
 	}
 
 	/**
@@ -374,21 +684,21 @@ public class TestValueInputElement extends TestCase {
 		AbstractFieldModel field = new AbstractFieldModel(null);
 		ReactTextInputControl control = new ReactTextInputControl(_context, field);
 		AtomicReference<Object> submitted = new AtomicReference<>();
-		HandlerResult refusal = HandlerResult.notExecutable(ExecutableState.NO_EXEC_NO_MODEL);
+		TopLogicException refusal = CommandErrors.notExecutable(ExecutableState.NO_EXEC_NO_MODEL);
 		control.setSubmitListener(value -> {
 			submitted.set(value);
-			return refusal;
+			throw refusal;
 		});
 
 		assertEquals("The client is told to submit on Enter.",
 			Boolean.TRUE, control.scriptingScalarState().get(SUBMIT_ON_ENTER));
 
-		HandlerResult result =
-			control.executeCommand(ReactFormFieldControl.SUBMIT_COMMAND, Map.of("value", "DEMO-1"));
+		TopLogicException result = CommandFailures.outcome(() -> control.executeCommand(ReactFormFieldControl.SUBMIT_COMMAND, Map.of("value", "DEMO-1")));
 
 		assertEquals("The submitted value reaches the field.", "DEMO-1", field.getValue());
 		assertEquals("...and is reported as submitted.", "DEMO-1", submitted.get());
-		assertSame("What the submit triggered is the result of the submit.", refusal, result);
+		assertSame("The failure of what the submit triggered is the failure of the submit.", refusal,
+			result);
 	}
 
 	/** Without a listener nothing is reported, and the client is not asked to submit at all. */
@@ -526,6 +836,802 @@ public class TestValueInputElement extends TestCase {
 			"Search", projection.get(PLACEHOLDER));
 	}
 
+	/**
+	 * A text input running its command on every finished edit asks the client for the commits of
+	 * its edits, not for submits on Enter.
+	 */
+	public void testATextSubmittedOnChangeAsksForCommits() throws Exception {
+		Map<String, Object> state = input(TEXT_ON_CHANGE).scriptingScalarState();
+
+		assertEquals("The client must report each finished edit.",
+			Boolean.TRUE, state.get(TypingFieldState.COMMIT_EDITS__PROP));
+		assertFalse("Enter is no gesture of its own here, it finishes an edit like leaving the input does.",
+			Boolean.TRUE.equals(state.get(FieldState.SUBMIT_ON_ENTER__PROP)));
+	}
+
+	/**
+	 * A finished edit of a text input running its command on every finished edit runs the command
+	 * over the entered value, which has reached the channel before, and what the command returns is
+	 * the result of the commit.
+	 */
+	public void testAFinishedEditRunsTheCommand() throws Exception {
+		ReactFormFieldControl control = input(TEXT_ON_CHANGE);
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", ENTERED));
+		assertEquals("The entered value reaches the channel while the edit is still going on.",
+			ENTERED, _term.get());
+		assertEquals("A value still being edited runs no command.", List.of(), RecordingCommand.EXECUTED);
+
+		TopLogicException result = CommandFailures.outcome(() -> control.executeCommand(ReactFormFieldControl.COMMIT_COMMAND, Map.of()));
+
+		assertEquals("The finished edit runs the command over the entered value.",
+			List.of(ENTERED), RecordingCommand.EXECUTED);
+		assertSame("The failure of the command is the failure of the commit.", RecordingCommand.FAILURE, result);
+	}
+
+	/**
+	 * Enter in a text input running its command on every finished edit is no submit: the client
+	 * reports it as the commit of the edit, and a submit on its own stores the value only.
+	 */
+	public void testASubmitRunsNoCommandOnChange() throws Exception {
+		ReactFormFieldControl control = input(TEXT_ON_CHANGE);
+
+		control.executeCommand(ReactFormFieldControl.SUBMIT_COMMAND, Map.of("value", ENTERED));
+
+		assertEquals("The value is stored.", ENTERED, _term.get());
+		assertEquals("...but no command runs on a submit.", List.of(), RecordingCommand.EXECUTED);
+	}
+
+	/**
+	 * A text input running its command on Enter asks the client for submits, not for the commits
+	 * of its edits.
+	 */
+	public void testATextSubmittedOnEnterAsksForSubmits() throws Exception {
+		Map<String, Object> state = input(TEXT_ON_ENTER).scriptingScalarState();
+
+		assertEquals("The client must submit on Enter.",
+			Boolean.TRUE, state.get(FieldState.SUBMIT_ON_ENTER__PROP));
+		assertFalse("Leaving the input after an edit runs nothing, so the client need not report it.",
+			Boolean.TRUE.equals(state.get(TypingFieldState.COMMIT_EDITS__PROP)));
+	}
+
+	/**
+	 * In a text input running its command on Enter, the submit runs the command and a finished
+	 * edit does not.
+	 */
+	public void testOnlyEnterRunsTheCommandOnEnter() throws Exception {
+		ReactFormFieldControl control = input(TEXT_ON_ENTER);
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", "typed"));
+		control.executeCommand(ReactFormFieldControl.COMMIT_COMMAND, Map.of());
+		assertEquals("The typed value reaches the channel when the input is left.",
+			"typed", _term.get());
+		assertEquals("...but leaving the input runs no command.", List.of(), RecordingCommand.EXECUTED);
+
+		TopLogicException result = CommandFailures.outcome(() -> control.executeCommand(ReactFormFieldControl.SUBMIT_COMMAND, Map.of("value", ENTERED)));
+
+		assertEquals("Enter runs the command over the submitted value.", List.of(ENTERED), RecordingCommand.EXECUTED);
+		assertSame("The failure of the command is the failure of the submit.", RecordingCommand.FAILURE, result);
+	}
+
+	/**
+	 * A picked value runs the command with every choice, whatever submit gesture the input states.
+	 */
+	public void testAPickedValueIgnoresTheSubmitGesture() throws Exception {
+		for (int index : new int[] { FLAG_ON_CHANGE, FLAG_ON_ENTER }) {
+			_flag.set(null);
+			RecordingCommand.EXECUTED.clear();
+			ReactFormFieldControl control = input(index);
+
+			Map<String, Object> state = control.scriptingScalarState();
+			assertFalse("A choice is no edit to report: " + index,
+				Boolean.TRUE.equals(state.get(TypingFieldState.COMMIT_EDITS__PROP)));
+			assertFalse("A choice has no Enter to submit with: " + index,
+				Boolean.TRUE.equals(state.get(FieldState.SUBMIT_ON_ENTER__PROP)));
+
+			control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", Boolean.TRUE));
+
+			assertEquals("The choice reaches the channel: " + index,
+				Boolean.TRUE, _flag.get());
+			assertEquals("...and runs the command: " + index, List.of(Boolean.TRUE), RecordingCommand.EXECUTED);
+		}
+	}
+
+	/**
+	 * An input declares its value in the words of an attribute: whether it is mandatory, and the
+	 * annotations shaping its display.
+	 */
+	public void testParseValueDeclaration() throws Exception {
+		List<UIElement.Config> inputs = parseInputs();
+
+		assertTrue("A stated mandatory flag must reach the configuration.",
+			config(inputs, MANDATORY_CHOICE).getMandatory());
+		assertFalse("A value may be empty unless stated otherwise.",
+			config(inputs, OPTIONAL_CHOICE).getMandatory());
+
+		ClassificationDisplay radio = config(inputs, RADIO_CHOICE).getAnnotation(ClassificationDisplay.class);
+		assertNotNull("A stated display annotation must reach the configuration.", radio);
+		assertEquals(ClassificationPresentation.RADIO, radio.getValue());
+		assertNull("An input without annotations states none.",
+			config(inputs, OPTIONAL_CHOICE).getAnnotation(ClassificationDisplay.class));
+
+		TLInputControl annotated = config(inputs, ANNOTATED_CONTROL).getAnnotation(TLInputControl.class);
+		assertNotNull("A stated control annotation must reach the configuration.", annotated);
+		assertTrue("The annotation names a select control: " + annotated.getImpl(),
+			annotated.getImpl() instanceof SelectControlProvider.Config);
+		assertEquals(SelectDisplay.SEGMENTED, ((SelectControlProvider.Config) annotated.getImpl()).getDisplay());
+		assertNull("An annotated control is no control named by the input.",
+			config(inputs, ANNOTATED_CONTROL).getInputControl());
+	}
+
+	/**
+	 * A mandatory choice tells its select control and its label that it may not be empty, which
+	 * is what makes the client offer no empty choice and mark the label as required.
+	 */
+	public void testAMandatoryChoiceIsMarkedRequired() throws Exception {
+		ReactFormFieldChromeControl chrome = chrome(MANDATORY_CHOICE);
+		assertEquals("The label of a mandatory value is marked as required.",
+			Boolean.TRUE, chrome.scriptingScalarState().get(FormFieldState.REQUIRED__PROP));
+
+		ReactFormFieldControl field = field(chrome);
+		assertTrue("The field model of a mandatory value is mandatory.", field.getFieldModel().isMandatory());
+		assertEquals("The client must learn that the selection may not be emptied.",
+			Boolean.TRUE, field.scriptingScalarState().get(FieldState.MANDATORY__PROP));
+	}
+
+	/** A choice that does not say it is mandatory may be emptied. */
+	public void testAnOptionalChoiceIsNotRequired() throws Exception {
+		ReactFormFieldChromeControl chrome = chrome(OPTIONAL_CHOICE);
+		assertFalse("The label of an optional value is not marked as required.",
+			Boolean.TRUE.equals(chrome.scriptingScalarState().get(FormFieldState.REQUIRED__PROP)));
+
+		ReactFormFieldControl field = field(chrome);
+		assertFalse(field.getFieldModel().isMandatory());
+		assertFalse("The client must offer the empty choice.",
+			Boolean.TRUE.equals(field.scriptingScalarState().get(FieldState.MANDATORY__PROP)));
+	}
+
+	/**
+	 * The tooltip nested in an inline label explains the input: as tooltip of the label and as its
+	 * help.
+	 */
+	public void testTheTooltipOfAnInlineLabelExplainsTheInput() throws Exception {
+		assertExplained(chrome(INLINE_LABEL_WITH_TOOLTIP), INLINE_TOOLTIP);
+	}
+
+	/**
+	 * The tooltip resource of a label key explains the input: as tooltip of the label and as its
+	 * help.
+	 */
+	public void testTheTooltipOfALabelKeyExplainsTheInput() throws Exception {
+		String tooltip = Resources.getInstance().getString(
+			com.top_logic.layout.view.I18NConstants.TABLE_EXPORT_EXCEL.tooltip());
+		assertExplained(chrome(KEY_LABEL_WITH_TOOLTIP), tooltip);
+	}
+
+	/**
+	 * An input with the label position {@code placeholder} hides its label beside the input and
+	 * shows it as placeholder in the empty input; the label still names the input.
+	 */
+	public void testLabelAsPlaceholder() throws Exception {
+		ReactFormFieldChromeControl chrome = chrome(LABEL_AS_PLACEHOLDER);
+		Map<String, Object> state = chrome.scriptingScalarState();
+		assertEquals("The label is not shown beside the input.",
+			com.top_logic.layout.react.control.layout.LabelPosition.HIDDEN.getExternalName(),
+			state.get(FormFieldState.LABEL_POSITION__PROP));
+		assertEquals("The label still names the input.", SEARCH_TERM, state.get(FormFieldState.LABEL__PROP));
+		assertEquals("The label is shown in the empty input.",
+			SEARCH_TERM, field(chrome).scriptingScalarState().get(FieldState.PLACEHOLDER__PROP));
+	}
+
+	/** A placeholder configured for the input takes precedence over the label. */
+	public void testExplicitPlaceholderWinsOverLabel() throws Exception {
+		ReactFormFieldChromeControl chrome = chrome(LABEL_POSITION_PLACEHOLDER_WITH_PLACEHOLDER);
+		assertEquals("Words", field(chrome).scriptingScalarState().get(FieldState.PLACEHOLDER__PROP));
+	}
+
+	/** A label without a tooltip explains nothing. */
+	public void testALabelWithoutTooltipExplainsNothing() throws Exception {
+		assertExplained(chrome(OPTIONAL_CHOICE), null);
+	}
+
+	private static void assertExplained(ReactFormFieldChromeControl chrome, String explanation) {
+		Map<String, Object> state = chrome.scriptingScalarState();
+		assertEquals("The explanation of the label is the tooltip of the label.",
+			explanation, state.get(FormFieldState.TOOLTIP_TEXT__PROP));
+		assertEquals("The explanation of the label is the help of the input.",
+			explanation, state.get(FormFieldState.HELP_TEXT__PROP));
+	}
+
+	/**
+	 * A choice annotated to be displayed as radio buttons is displayed exactly as a field of an
+	 * attribute carrying the same annotation; without the annotation, it stays a list that opens
+	 * on demand.
+	 */
+	public void testAnAnnotatedChoiceIsDisplayedLikeTheAttribute() throws Exception {
+		ReactDropdownSelectControl input = select(input(RADIO_CHOICE));
+
+		TLType type = TLModelUtil.findType(CHANGE_TYPE);
+		TLStructuredTypePart part = _model.addClassProperty(_row, "radio", type);
+		part.setAnnotation(ClassificationDisplay.display(ClassificationPresentation.RADIO));
+		SimpleSelectFieldModel field = new SimpleSelectFieldModel(null, AttributeOptions.optionsFor(type), false);
+		ReactDropdownSelectControl attribute =
+			select(FieldControlService.getInstance().createFieldControl(_context, part, field));
+
+		assertEquals(SelectDisplay.RADIO, input.getDisplay());
+		assertEquals("The input is displayed as the attribute is.", attribute.getDisplay(), input.getDisplay());
+		assertEquals(attribute.getOrientation(), input.getOrientation());
+		assertEquals(attribute.getClass(), input.getClass());
+
+		assertEquals("Without an annotation, the options are offered in a list that opens on demand.",
+			SelectDisplay.DROPDOWN, select(field(chrome(OPTIONAL_CHOICE))).getDisplay());
+	}
+
+	/**
+	 * The options an expression computes are offered in the order it computes them, not sorted by
+	 * their labels.
+	 */
+	public void testComputedOptionsAreOfferedInTheirOrder() throws Exception {
+		assertEquals(List.of("No day", "Monday", "Tuesday"), offeredLabels(COMPUTED_OPTIONS));
+	}
+
+	/**
+	 * The options an expression computes are offered sorted by their labels where the input states
+	 * {@link OptionOrder#BY_LABEL}.
+	 */
+	public void testComputedOptionsAreSortedByLabelOnRequest() throws Exception {
+		assertEquals(List.of("Monday", "No day", "Tuesday"), offeredLabels(COMPUTED_OPTIONS_BY_LABEL));
+	}
+
+	/**
+	 * An input of several values stating {@link ValueInputElement.Config#getOrdered() ordered} lets
+	 * the user arrange the chosen values; one that does not shows them in the order of the options.
+	 */
+	public void testAnOrderedChoiceOffersArrangingItsValues() throws Exception {
+		assertTrue("Several values form a list in their order: " + config(parseInputs(), ORDERED_CHOICE),
+			config(parseInputs(), ORDERED_CHOICE).getOrdered());
+		assertFalse(config(parseInputs(), UNORDERED_CHOICE).getOrdered());
+
+		assertEquals("The chips of an ordered input are dragged.", Boolean.TRUE,
+			clientState(select(input(ORDERED_CHOICE))).get(DropdownSelectState.CUSTOM_ORDER__PROP));
+		assertEquals("Without an order, the chips stand in the order of the options.", Boolean.FALSE,
+			clientState(select(input(UNORDERED_CHOICE))).get(DropdownSelectState.CUSTOM_ORDER__PROP));
+	}
+
+	/**
+	 * Arranging the chosen values of an {@link ValueInputElement.Config#getOrdered() ordered} input
+	 * puts them on the channel as a list in the arranged order, and runs the command of the input
+	 * over it.
+	 */
+	public void testArrangedValuesReachTheChannelInTheirOrder() throws Exception {
+		ReactDropdownSelectControl control = select(input(ORDERED_CHOICE));
+		String a = offeredId(control, "A");
+		String b = offeredId(control, "B");
+		String c = offeredId(control, "C");
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED,
+			Map.of(FieldValueArguments.VALUE, List.of(a, b, c)));
+		assertEquals(List.of("A", "B", "C"), _picked.get());
+
+		RecordingCommand.EXECUTED.clear();
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED,
+			Map.of(FieldValueArguments.VALUE, List.of(c, a, b)));
+
+		assertEquals("The channel holds the values in the order the user arranged.",
+			List.of("C", "A", "B"), _picked.get());
+		assertEquals("Arranging the values is a choice of the user and runs the command over it.",
+			List.of(List.of("C", "A", "B")), RecordingCommand.EXECUTED);
+		assertEquals("The chips are shown in the arranged order.",
+			List.of("C", "A", "B"), chosenLabels(control));
+	}
+
+	/** An order of the values of an input holding a single value is a configuration error. */
+	public void testAnOrderOfASingleValueIsAnError() throws Exception {
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestValueInputElement.class);
+		ConfigurationReader reader = new ConfigurationReader(context, Collections.singletonMap(
+			ValueInputElement.Config.TAG_NAME,
+			TypedConfiguration.getConfigurationDescriptor(ValueInputElement.Config.class)));
+		reader.setSource(CharacterContents.newContent(
+			"<" + ValueInputElement.Config.TAG_NAME + " " + ValueInputElement.Config.VALUE + "='" + PICKED + "' "
+				+ ValueInputElement.Config.ORDERED + "='true'/>",
+			"test-ordered-single.view.xml"));
+		ValueInputElement.Config config = (ValueInputElement.Config) reader.read();
+		context.checkErrors();
+
+		try {
+			context.getInstance(config);
+			context.checkErrors();
+			fail("An ordered single value must be reported.");
+		} catch (ConfigurationException | AbortExecutionException ex) {
+			// Expected: the element reports the error to its instantiation context.
+		}
+	}
+
+	/** The option id of the option with the given label, as the client is handed it. */
+	private static String offeredId(ReactDropdownSelectControl control, String label) {
+		control.executeCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
+		for (Object option : (List<?>) control.scriptingScalarState(ProjectionMode.AGENT)
+			.get(DropdownSelectState.OPTIONS__PROP)) {
+			Map<?, ?> descriptor = (Map<?, ?>) option;
+			if (label.equals(descriptor.get(DropdownSelectState.Option.LABEL__PROP))) {
+				return (String) descriptor.get(ScriptingModelKey.ID);
+			}
+		}
+		throw new AssertionError("No option labelled '" + label + "' is offered.");
+	}
+
+	/** The labels of the chosen values the given select control shows, in the order shown. */
+	private static List<String> chosenLabels(ReactDropdownSelectControl control) {
+		List<String> labels = new ArrayList<>();
+		for (Object value : (List<?>) clientState(control).get(DropdownSelectState.VALUE__PROP)) {
+			labels.add((String) ((Map<?, ?>) value).get(DropdownSelectState.Option.LABEL__PROP));
+		}
+		return labels;
+	}
+
+	/**
+	 * The labels of the options the select input at the given position hands to its client, in the
+	 * order handed over.
+	 */
+	private List<String> offeredLabels(int position) throws Exception {
+		return offeredLabels(input(position));
+	}
+
+	/**
+	 * The labels of the options the given select input hands to its client, in the order handed
+	 * over.
+	 */
+	private static List<String> offeredLabels(ReactControl input) {
+		Map<?, ?> state = clientState(select(input));
+
+		assertEquals("The chips are handed their options.", Boolean.TRUE,
+			state.get(DropdownSelectState.OPTIONS_LOADED__PROP));
+		List<String> labels = new ArrayList<>();
+		for (Object option : (List<?>) state.get(DropdownSelectState.OPTIONS__PROP)) {
+			labels.add((String) ((Map<?, ?>) option).get(DropdownSelectState.Option.LABEL__PROP));
+		}
+		return labels;
+	}
+
+	/**
+	 * An annotation the input does not state is taken from the type; one it states wins over the
+	 * type.
+	 */
+	public void testTheDeclarationFallsBackToTheType() {
+		TLEnumeration status = enumeration("Fallback");
+		status.setAnnotation(ClassificationDisplay.display(ClassificationPresentation.RADIO_INLINE));
+		SimpleSelectFieldModel field = choice(status, false);
+		ValueInputElement.Config declared = TypedConfiguration.newConfigItem(ValueInputElement.Config.class);
+
+		FieldSpec fromType = FieldControlService.fieldSpec(status, declared, LABEL, false, field);
+		assertEquals("The input says nothing, so the type decides.", SelectDisplay.RADIO, fromType.getSelectDisplay());
+		assertEquals(Orientation.HORIZONTAL, fromType.getSelectOrientation());
+
+		declared.getAnnotations().add(ClassificationDisplay.display(ClassificationPresentation.DROP_DOWN));
+		FieldSpec fromInput = FieldControlService.fieldSpec(status, declared, LABEL, false, field);
+		assertEquals("The annotation of the input wins over the one of the type.",
+			SelectDisplay.DROPDOWN, fromInput.getSelectDisplay());
+	}
+
+	/**
+	 * A control annotation of the input selects the control; a control the input names itself wins
+	 * over the annotation.
+	 */
+	public void testAControlAnnotationOfTheInputSelectsTheControl() throws Exception {
+		assertEquals("The annotated control edits the value.",
+			SelectDisplay.SEGMENTED, select(input(ANNOTATED_CONTROL)).getDisplay());
+		assertEquals("The control named by the input wins over the annotated one.",
+			SelectDisplay.CHIPS, select(input(NAMED_OVER_ANNOTATED)).getDisplay());
+	}
+
+	/**
+	 * The control annotation is resolved from the declaration of the value, falling back to the
+	 * type, behind a control named by the display - the order the resolution of an attribute
+	 * follows.
+	 */
+	public void testTheControlAnnotationIsResolvedInOrder() {
+		TLEnumeration status = enumeration("Controlled");
+		SimpleSelectFieldModel field = choice(status, false);
+		ValueInputElement.Config declared = TypedConfiguration.newConfigItem(ValueInputElement.Config.class);
+		FieldSpec spec = FieldControlService.fieldSpec(status, declared, LABEL, false, field);
+		FieldControlService service = controlService();
+
+		assertEquals("Without an annotation, the type leads to a list that opens on demand.",
+			SelectDisplay.DROPDOWN,
+			select(service.createFieldControl(_context, status, declared, spec, field, null)).getDisplay());
+
+		status.setAnnotation(inputControl(SelectDisplay.CHIPS));
+		assertEquals("The control annotated at the type applies where the input states none.",
+			SelectDisplay.CHIPS,
+			select(service.createFieldControl(_context, status, declared, spec, field, null)).getDisplay());
+
+		declared.getAnnotations().add(inputControl(SelectDisplay.SEGMENTED));
+		assertEquals("The control annotated at the input wins over the type.",
+			SelectDisplay.SEGMENTED,
+			select(service.createFieldControl(_context, status, declared, spec, field, null)).getDisplay());
+
+		assertEquals("A control named by the display wins over every annotation.",
+			SelectDisplay.RADIO,
+			select(service.createFieldControl(_context, status, declared, spec, field,
+				selectDisplay(SelectDisplay.RADIO))).getDisplay());
+	}
+
+	/**
+	 * A binary value whose input asks for an image drop field is edited in an image field, holding
+	 * one image or several as the input states; without that annotation it is a file field.
+	 */
+	public void testAnImageDropFieldOfTheInputEditsImages() {
+		TLType binary = TLModelUtil.findType(BINARY_TYPE);
+		FieldControlService service = controlService();
+
+		ValueInputElement.Config plain = TypedConfiguration.newConfigItem(ValueInputElement.Config.class);
+		AbstractFieldModel file = new AbstractFieldModel(null);
+		assertEquals("Without an annotation, a single file is edited in a file field.",
+			ReactBinaryFieldControl.class,
+			service.createFieldControl(_context, binary, plain,
+				FieldControlService.fieldSpec(binary, plain, LABEL, false, file), file, null).getClass());
+
+		ValueInputElement.Config declared = TypedConfiguration.newConfigItem(ValueInputElement.Config.class);
+		declared.getAnnotations().add(BinaryDisplay.display(BinaryPresentation.IMAGE_UPLOAD));
+
+		AbstractFieldModel single = new AbstractFieldModel(null);
+		ReactControl image = service.createFieldControl(_context, binary, declared,
+			FieldControlService.fieldSpec(binary, declared, LABEL, false, single), single, null);
+		assertEquals(ReactImageFieldControl.class, image.getClass());
+		assertFalse(((ReactImageFieldControl) image).isMultiple());
+
+		AbstractFieldModel several = new AbstractFieldModel(List.of());
+		ReactControl images = service.createFieldControl(_context, binary, declared,
+			FieldControlService.fieldSpec(binary, declared, LABEL, true, several), several, null);
+		assertEquals(ReactImageFieldControl.class, images.getClass());
+		assertTrue(((ReactImageFieldControl) images).isMultiple());
+	}
+
+	/**
+	 * The images of a gallery are edited in an image field, as an attribute and as an input of the
+	 * gallery type alike: a preview per image, an uploaded file becoming a gallery image.
+	 */
+	public void testAGalleryIsEditedInAnImageField() {
+		TLType gallery = TLModelUtil.findType(GalleryFieldControlProvider.GALLERY_IMAGE_TYPE);
+		BinaryData file = BinaryDataFactory.createBinaryData("a".getBytes(StandardCharsets.UTF_8), "image/png", "a.png");
+
+		TLStructuredTypePart part = _model.addClassProperty(_row, "gallery", gallery);
+		part.setMultiple(true);
+		part.setOrdered(true);
+		AbstractFieldModel images = new AbstractFieldModel(List.of(new TransientGalleryImage(file)));
+		ReactControl attribute = FieldControlService.getInstance().createFieldControl(_context, part, images);
+		assertEquals(ReactImageFieldControl.class, attribute.getClass());
+		ReactImageFieldControl field = (ReactImageFieldControl) attribute;
+		assertTrue(field.isMultiple());
+		assertTrue("The images of an ordered gallery are arranged by the user.", field.isOrdered());
+		assertEquals("A gallery offers images.",
+			GalleryFieldControlProvider.IMAGE_TYPES, attribute.scriptingScalarState().get(UploadSupport.ACCEPT));
+		assertSame("The preview is the image of the gallery image.", file, field.getDownloadData("0"));
+
+		ValueInputElement.Config declared = TypedConfiguration.newConfigItem(ValueInputElement.Config.class);
+		AbstractFieldModel several = new AbstractFieldModel(List.of());
+		ReactControl input = FieldControlService.getInstance().createFieldControl(_context, gallery, declared,
+			FieldControlService.fieldSpec(gallery, declared, LABEL, true, several).setOrdered(true), several, null);
+		assertEquals(ReactImageFieldControl.class, input.getClass());
+		assertTrue(((ReactImageFieldControl) input).isMultiple());
+	}
+
+	/**
+	 * Only a gallery - several images in an order of their own - is edited in an image field: a
+	 * single gallery image and a set of them without order are references to existing images, as
+	 * their storage keeps them, and are chosen from options.
+	 */
+	public void testOnlyAGalleryIsEditedInAnImageField() {
+		TLType gallery = TLModelUtil.findType(GalleryFieldControlProvider.GALLERY_IMAGE_TYPE);
+		FieldControlService service = FieldControlService.getInstance();
+
+		TLStructuredTypePart ordered = _model.addClassProperty(_row, "ordered", gallery);
+		ordered.setMultiple(true);
+		ordered.setOrdered(true);
+		assertEquals("A gallery is displayed by its images.",
+			ReactImageFieldControl.class, service.createDisplayControl(_context, ordered, List.of()).getClass());
+
+		TLStructuredTypePart single = _model.addClassProperty(_row, "single", gallery);
+		assertEquals("A single gallery image is a reference, displayed as an option.",
+			ReactDropdownSelectControl.class, service.createDisplayControl(_context, single, null).getClass());
+		assertFalse(service.createFieldControl(_context, single,
+			new AbstractFieldModel(null)) instanceof ReactImageFieldControl);
+
+		TLStructuredTypePart unordered = _model.addClassProperty(_row, "unordered", gallery);
+		unordered.setMultiple(true);
+		assertEquals("A set of gallery images is a reference, displayed as options.",
+			ReactDropdownSelectControl.class, service.createDisplayControl(_context, unordered, List.of()).getClass());
+		assertFalse(service.createFieldControl(_context, unordered,
+			new AbstractFieldModel(List.of())) instanceof ReactImageFieldControl);
+
+		ValueInputElement.Config declared = TypedConfiguration.newConfigItem(ValueInputElement.Config.class);
+		AbstractFieldModel several = new AbstractFieldModel(List.of());
+		assertFalse("An input of gallery images without order is no gallery.",
+			service.createFieldControl(_context, gallery, declared,
+				FieldControlService.fieldSpec(gallery, declared, LABEL, true, several), several,
+				null) instanceof ReactImageFieldControl);
+	}
+
+	/**
+	 * The gallery images a field holds are shown by their images, an uploaded file becomes a gallery
+	 * image of its own.
+	 */
+	public void testGalleryImagesAreShownByTheirImages() {
+		BinaryData file = BinaryDataFactory.createBinaryData("a".getBytes(StandardCharsets.UTF_8), "image/png", "a.png");
+
+		assertSame(file, ImageValues.GALLERY.imageOf(new TransientGalleryImage(file)));
+		assertNull("A file is no gallery image.", ImageValues.GALLERY.imageOf(file));
+		Object created = ImageValues.GALLERY.valueOf(file);
+		assertTrue(created instanceof GalleryImage);
+		assertSame(file, ((GalleryImage) created).getImage());
+	}
+
+	/**
+	 * A mandatory text input that is submitted empty reports the missing value and runs no
+	 * command, while the empty value still reaches the channel; a given value runs the command.
+	 */
+	public void testAMandatoryTextRefusesAnEmptySubmit() throws Exception {
+		ReactFormFieldControl control = input(MANDATORY_TEXT_ON_ENTER);
+		AbstractFieldModel field = (AbstractFieldModel) control.getFieldModel();
+
+		assertTrue(field.isMandatory());
+		assertFalse("An input that appears empty does not complain before it is touched.", field.hasError());
+		assertHasError(control, false);
+
+		TopLogicException empty = CommandFailures.outcome(() -> control.executeCommand(ReactFormFieldControl.SUBMIT_COMMAND, Map.of("value", "")));
+
+		assertNull("The empty value reaches the channel like any other, as no value.", _term.get());
+		assertMissing(field);
+		assertHasError(control, true);
+		assertNull("An empty mandatory value is reported at the field alone; the submit itself succeeds.",
+			empty);
+		assertEquals("No command runs on an empty mandatory value.", List.of(), RecordingCommand.EXECUTED);
+
+		TopLogicException result = CommandFailures.outcome(() -> control.executeCommand(ReactFormFieldControl.SUBMIT_COMMAND, Map.of("value", ENTERED)));
+
+		assertFalse("A given value is no longer missing.", field.hasError());
+		assertHasError(control, false);
+		assertEquals("A given value runs the command.", List.of(ENTERED), RecordingCommand.EXECUTED);
+		assertSame(RecordingCommand.FAILURE, result);
+	}
+
+	/**
+	 * A mandatory text input that is emptied while editing reports the missing value at once, and
+	 * finishing the edit runs no command.
+	 */
+	public void testAMandatoryTextRefusesAnEmptyCommit() throws Exception {
+		ReactFormFieldControl control = input(MANDATORY_TEXT_ON_CHANGE);
+		AbstractFieldModel field = (AbstractFieldModel) control.getFieldModel();
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", ENTERED));
+		assertFalse(field.hasError());
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", ""));
+
+		assertNull("The emptied value reaches the channel, as no value.", _term.get());
+		assertMissing(field);
+
+		TopLogicException empty = CommandFailures.outcome(() -> control.executeCommand(ReactFormFieldControl.COMMIT_COMMAND, Map.of()));
+		assertNull("An empty mandatory value is reported at the field alone; the commit itself succeeds.",
+			empty);
+		assertEquals("No command runs on an empty mandatory value.", List.of(), RecordingCommand.EXECUTED);
+
+		control.executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of("value", ENTERED));
+		TopLogicException result = CommandFailures.outcome(() -> control.executeCommand(ReactFormFieldControl.COMMIT_COMMAND, Map.of()));
+
+		assertFalse(field.hasError());
+		assertEquals("A given value runs the command.", List.of(ENTERED), RecordingCommand.EXECUTED);
+		assertSame(RecordingCommand.FAILURE, result);
+	}
+
+	/** A text input that may be empty runs its command on the empty value and reports nothing. */
+	public void testAnOptionalTextSubmitsAnEmptyValue() throws Exception {
+		ReactFormFieldControl control = input(TEXT_ON_ENTER);
+		AbstractFieldModel field = (AbstractFieldModel) control.getFieldModel();
+
+		TopLogicException result = CommandFailures.outcome(() -> control.executeCommand(ReactFormFieldControl.SUBMIT_COMMAND, Map.of("value", "")));
+
+		assertFalse(field.isMandatory());
+		assertFalse("An empty value may be given.", field.hasError());
+		assertHasError(control, false);
+		assertEquals("The empty value runs the command.", Collections.singletonList(null), RecordingCommand.EXECUTED);
+		assertSame(RecordingCommand.FAILURE, result);
+	}
+
+	/** Checks that the given field reports its value as missing. */
+	private static void assertMissing(AbstractFieldModel field) {
+		assertTrue("An emptied mandatory value is reported.", field.hasError());
+		assertEquals(I18NConstants.ERROR_MANDATORY_FIELD_EMPTY, field.getError());
+	}
+
+	/** Checks whether the client is told about an error of the given control. */
+	private static void assertHasError(ReactFormFieldControl control, boolean expected) {
+		assertEquals("The client must learn whether the field has an error.",
+			expected, Boolean.TRUE.equals(control.scriptingScalarState().get(FieldState.HAS_ERROR__PROP)));
+	}
+
+	/** A control annotation naming a select control offering its options in the given shape. */
+	private static TLInputControl inputControl(SelectDisplay display) {
+		TLInputControl annotation = TypedConfiguration.newConfigItem(TLInputControl.class);
+		annotation.setImpl(selectDisplay(display));
+		return annotation;
+	}
+
+	/**
+	 * The input control built by the {@code <value-input>} at the given position of the test view.
+	 */
+	private ReactFormFieldControl input(int index) throws Exception {
+		IReactControl control = element(index);
+		assertTrue("An input without a label is the field control itself, but is " + control,
+			control instanceof ReactFormFieldControl);
+		return (ReactFormFieldControl) control;
+	}
+
+	/**
+	 * The label around the input control built by the labelled {@code <value-input>} at the given
+	 * position of the test view.
+	 */
+	private ReactFormFieldChromeControl chrome(int index) throws Exception {
+		IReactControl control = element(index);
+		assertTrue("An input with a label is wrapped in a chrome, but is " + control,
+			control instanceof ReactFormFieldChromeControl);
+		return (ReactFormFieldChromeControl) control;
+	}
+
+	/** The input control the given chrome labels. */
+	private static ReactFormFieldControl field(ReactFormFieldChromeControl chrome) {
+		List<ReactControl> children = chrome.displayedChildren();
+		assertEquals("The chrome labels exactly one field: " + children, 1, children.size());
+		assertTrue("The chrome labels a field control, but labels " + children.get(0),
+			children.get(0) instanceof ReactFormFieldControl);
+		return (ReactFormFieldControl) children.get(0);
+	}
+
+	/**
+	 * The control built by the {@code <value-input>} at the given position of the test view.
+	 */
+	private IReactControl element(int index) throws Exception {
+		ValueInputElement.Config config = config(parseInputs(), index);
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestValueInputElement.class);
+		UIElement element = context.getInstance(config);
+		context.checkErrors();
+
+		return element.createControl(_viewContext);
+	}
+
+	/**
+	 * An input choosing an instance of a class offers an instance created while the input is
+	 * displayed, and no longer offers it once it is deleted.
+	 */
+	public void testTheInstancesOfAClassFollowTheModel() throws Exception {
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		ReactFormFieldControl input = observedInput(scope, MODULE_INSTANCES);
+		input.attach();
+		assertFalse("The module does not exist yet.", offeredLabels(input).contains(CREATED_MODULE));
+
+		TLModule module = CommittedModelChanges.createModule(scope, CREATED_MODULE);
+		assertTrue("A created instance is offered at once: " + offeredLabels(input),
+			offeredLabels(input).contains(CREATED_MODULE));
+
+		CommittedModelChanges.deleteModule(scope, module);
+		assertFalse("A deleted instance is no longer offered.", offeredLabels(input).contains(CREATED_MODULE));
+	}
+
+	/**
+	 * An input that is not displayed does not follow the model, and catches up with what happened
+	 * meanwhile as soon as it is displayed again.
+	 */
+	public void testAHiddenInputCatchesUpWhenDisplayedAgain() throws Exception {
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		ReactFormFieldControl input = observedInput(scope, MODULE_INSTANCES);
+		input.attach();
+		input.detach();
+
+		TLModule module = CommittedModelChanges.createModule(scope, CREATED_MODULE);
+		try {
+			assertFalse("A hidden input offers what it offered when it was left.",
+				offeredLabels(input).contains(CREATED_MODULE));
+
+			input.attach();
+			assertTrue("The input displayed again offers the instance created while it was hidden.",
+				offeredLabels(input).contains(CREATED_MODULE));
+		} finally {
+			CommittedModelChanges.deleteModule(scope, module);
+		}
+	}
+
+	/**
+	 * An options expression computing its options from objects of a type it observes computes them
+	 * again when such an object is created; without the type observed, it does not.
+	 */
+	public void testAnOptionsExpressionFollowsTheObservedTypes() throws Exception {
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		ReactFormFieldControl observed = observedInput(scope, OBSERVED_MODULE_OPTIONS);
+		ReactFormFieldControl unobserved = observedInput(scope, UNOBSERVED_MODULE_OPTIONS);
+		observed.attach();
+		unobserved.attach();
+
+		TLModule module = CommittedModelChanges.createModule(scope, CREATED_MODULE);
+		try {
+			assertTrue("An object of an observed type computes the options again: " + offeredLabels(observed),
+				offeredLabels(observed).contains(CREATED_MODULE));
+			assertFalse("An object of a type nobody observes changes no options.",
+				offeredLabels(unobserved).contains(CREATED_MODULE));
+		} finally {
+			CommittedModelChanges.deleteModule(scope, module);
+		}
+	}
+
+	/**
+	 * The input control built by the {@code <value-input>} at the given position of the test view
+	 * in a window observing the model in the given scope.
+	 */
+	private ReactFormFieldControl observedInput(ModelScope scope, int index) throws Exception {
+		ViewContext context = new DefaultViewContext(new ScopedReactContext(scope));
+		context.registerChannel(TERM, new DefaultViewChannel(TERM));
+		ValueInputElement.Config config = config(parseInputs(), index);
+		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestValueInputElement.class);
+		UIElement element = instantiation.getInstance(config);
+		instantiation.checkErrors();
+
+		IReactControl control = element.createControl(context);
+		assertTrue("An input without a label is the field control itself, but is " + control,
+			control instanceof ReactFormFieldControl);
+		return (ReactFormFieldControl) control;
+	}
+
+	/**
+	 * {@link ViewCommand} recording the inputs it is run on, the submit command of the inputs of the
+	 * test view testing the submit gesture.
+	 */
+	public static class RecordingCommand implements ViewCommand {
+
+		/** The inputs the command was run on, in the order of the runs. */
+		static final List<Object> EXECUTED = new ArrayList<>();
+
+		/** The failure of every run, distinguishable from the outcome of a run of no command. */
+		static final TopLogicException FAILURE = CommandErrors.notExecutable(ExecutableState.NO_EXEC_NO_MODEL);
+
+		/**
+		 * Configuration for {@link RecordingCommand}.
+		 */
+		public interface Config extends ViewCommand.Config {
+
+			@Override
+			@ClassDefault(RecordingCommand.class)
+			Class<? extends ViewCommand> getImplementationClass();
+		}
+
+		/**
+		 * Creates a {@link RecordingCommand} from configuration.
+		 */
+		@CalledByReflection
+		public RecordingCommand(InstantiationContext context, Config config) {
+			// Nothing to configure.
+		}
+
+		@Override
+		public void execute(ReactContext context, Object input) {
+			EXECUTED.add(input);
+			throw FAILURE;
+		}
+	}
+
+	/**
+	 * React context of a test that displays no persistent object, and therefore has no
+	 * {@link ModelScope} to observe one in.
+	 */
+	private static final class HeadlessReactContext extends DefaultReactContext {
+
+		HeadlessReactContext() {
+			super("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+		}
+
+		@Override
+		public ModelScope getModelScope() {
+			return null;
+		}
+	}
+
 	/** A text field described as a search box: an icon, a clear button and a delay of its own. */
 	private FieldSpec searchSpec(AbstractFieldModel field) {
 		TLType type = datatype("Term", Kind.STRING, String.class);
@@ -559,7 +1665,7 @@ public class TestValueInputElement extends TestCase {
 	 * An input names the control the value is entered in, in the shape a {@code <field>} names it.
 	 */
 	public void testParseInputControl() throws Exception {
-		List<PolymorphicConfiguration<? extends UIElement>> inputs = parseInputs();
+		List<UIElement.Config> inputs = parseInputs();
 
 		SelectControlProvider.Config chosen = inputControl(inputs, 5, SelectControlProvider.Config.class);
 		assertEquals(SelectControlProvider.class, chosen.getImplementationClass());
@@ -570,9 +1676,9 @@ public class TestValueInputElement extends TestCase {
 			inputControl(inputs, 6, NumberInputControlProvider.Config.class);
 		assertEquals(NumberDisplay.SLIDER, dragged.getDisplay());
 		assertEquals("The bounds of the range must reach the configuration.",
-			Double.valueOf(0.0), dragged.getMin());
-		assertEquals(Double.valueOf(10.0), dragged.getMax());
-		assertEquals(Double.valueOf(1.0), dragged.getStep());
+			Double.valueOf(0.0), evaluated(dragged.getMin()));
+		assertEquals(Double.valueOf(10.0), evaluated(dragged.getMax()));
+		assertEquals(Double.valueOf(1.0), evaluated(dragged.getStep()));
 
 		BooleanControlProvider.Config flipped =
 			inputControl(inputs, 7, BooleanControlProvider.Config.class);
@@ -609,6 +1715,132 @@ public class TestValueInputElement extends TestCase {
 
 		assertEquals("A selection is offered in a list that opens on demand unless stated otherwise.",
 			SelectDisplay.DROPDOWN, ((ReactDropdownSelectControl) control).getDisplay());
+	}
+
+	/**
+	 * An enumeration displayed as radio buttons by its {@link ClassificationDisplay} is offered as
+	 * a group of radio buttons, one below the other.
+	 */
+	public void testAnEnumerationAnnotatedAsRadioIsARadioGroup() {
+		TLEnumeration status = enumeration("Radio");
+		status.setAnnotation(ClassificationDisplay.display(ClassificationPresentation.RADIO));
+
+		ReactDropdownSelectControl control = select(entered(status, choice(status, false), null));
+
+		assertEquals(SelectDisplay.RADIO, control.getDisplay());
+		assertEquals(Orientation.VERTICAL, control.getOrientation());
+	}
+
+	/**
+	 * The annotation at an attribute wins over the one of its type: inline radio buttons stand side
+	 * by side although the type asks for a list.
+	 */
+	public void testAnAttributeAnnotatedAsInlineRadioOverridesItsType() {
+		TLEnumeration status = enumeration("Inline");
+		status.setAnnotation(ClassificationDisplay.display(ClassificationPresentation.DROP_DOWN));
+		TLStructuredTypePart part = _model.addClassProperty(_row, "inline", status);
+		part.setAnnotation(ClassificationDisplay.display(ClassificationPresentation.RADIO_INLINE));
+
+		SimpleSelectFieldModel field = choice(status, false);
+		FieldSpec spec = FieldControlService.fieldSpec(status, part, LABEL, false, field);
+		ReactDropdownSelectControl control =
+			select(controlService().createFieldControl(_context, status, spec, field, null));
+
+		assertEquals(SelectDisplay.RADIO, control.getDisplay());
+		assertEquals(Orientation.HORIZONTAL, control.getOrientation());
+	}
+
+	/** A checklist is the group of buttons, a checkbox for each option of a multi-valued field. */
+	public void testAChecklistIsARadioGroup() {
+		TLEnumeration status = enumeration("Checklist");
+		status.setAnnotation(ClassificationDisplay.display(ClassificationPresentation.CHECKLIST));
+
+		ReactDropdownSelectControl control = select(entered(status, choice(status, true), null));
+
+		assertEquals(SelectDisplay.RADIO, control.getDisplay());
+		assertEquals(Orientation.VERTICAL, control.getOrientation());
+	}
+
+	/**
+	 * A reference to objects of a class displayed as inline radio buttons by its
+	 * {@link ReferenceDisplay} is offered as radio buttons side by side; a presentation without
+	 * radio buttons stays a list that opens on demand.
+	 */
+	public void testAReferenceAnnotatedAsRadioIsARadioGroup() {
+		TLClass target = _model.addClass(_module, _module, "Target");
+		target.setAnnotation(ReferenceDisplay.display(ReferencePresentation.RADIO_INLINE));
+		SimpleSelectFieldModel field = new SimpleSelectFieldModel(null, List.of("a", "b"), false);
+
+		ReactDropdownSelectControl inline = select(entered(target, field, null));
+		assertEquals(SelectDisplay.RADIO, inline.getDisplay());
+		assertEquals(Orientation.HORIZONTAL, inline.getOrientation());
+
+		target.setAnnotation(ReferenceDisplay.display(ReferencePresentation.TABLE));
+		assertEquals(SelectDisplay.DROPDOWN, select(entered(target, field, null)).getDisplay());
+	}
+
+	/** A control named by the input overrides the display the model annotation asks for. */
+	public void testTheNamedControlOverridesTheAnnotation() {
+		TLEnumeration status = enumeration("Overridden");
+		status.setAnnotation(ClassificationDisplay.display(ClassificationPresentation.RADIO_INLINE));
+		SimpleSelectFieldModel field = choice(status, false);
+
+		assertEquals(SelectDisplay.SEGMENTED,
+			select(entered(status, field, selectDisplay(SelectDisplay.SEGMENTED))).getDisplay());
+		assertEquals(SelectDisplay.DROPDOWN,
+			select(entered(status, field, selectDisplay(SelectDisplay.DROPDOWN))).getDisplay());
+	}
+
+	/**
+	 * A table cell offers the options in a list that opens on demand although the annotation asks
+	 * for radio buttons; a display named for the control still wins.
+	 */
+	public void testACellIsADropdownWhateverTheAnnotationSays() {
+		TLEnumeration status = enumeration("Cell");
+		status.setAnnotation(ClassificationDisplay.display(ClassificationPresentation.RADIO_INLINE));
+		SimpleSelectFieldModel field = choice(status, false);
+
+		FieldSpec cell = FieldControlService.cellSpec(FieldControlService.fieldSpec(status, status, null, false, field));
+		assertEquals(SelectDisplay.DROPDOWN,
+			select(controlService().createFieldControl(_context, status, cell, field, null)).getDisplay());
+
+		FieldSpec named = FieldControlService.cellSpec(FieldControlService.fieldSpec(status, status, null, false, field));
+		assertEquals(SelectDisplay.RADIO,
+			select(controlService().createFieldControl(_context, status, named, field,
+				selectDisplay(SelectDisplay.RADIO))).getDisplay());
+	}
+
+	/** An enumeration of the given name with two classifiers. */
+	private TLEnumeration enumeration(String name) {
+		TLEnumeration result = _model.addEnumeration(_module, _module, name);
+		TLModelUtil.addClassifier(result, "open");
+		TLModelUtil.addClassifier(result, "closed");
+		return result;
+	}
+
+	/** A field choosing from the classifiers of the given enumeration. */
+	private static SimpleSelectFieldModel choice(TLEnumeration enumeration, boolean multiple) {
+		return new SimpleSelectFieldModel(multiple ? List.of() : null, AttributeOptions.optionsFor(enumeration),
+			multiple);
+	}
+
+	/**
+	 * The state of the given control as the client parses it.
+	 */
+	private static Map<?, ?> clientState(ReactControl control) {
+		String json = control.stateAsJSON();
+		try {
+			return (Map<?, ?>) JSON.fromString(json);
+		} catch (JSON.ParseException ex) {
+			throw new AssertionError("Not the JSON state of a control: " + json, ex);
+		}
+	}
+
+	/** The given control as the select control a choice is made on. */
+	private static ReactDropdownSelectControl select(ReactControl control) {
+		assertTrue("A selection is made on a select control, but is made on " + control.getClass(),
+			control instanceof ReactDropdownSelectControl);
+		return (ReactDropdownSelectControl) control;
 	}
 
 	/** A number is dragged along a track where the input names a slider. */
@@ -648,16 +1880,28 @@ public class TestValueInputElement extends TestCase {
 		return config;
 	}
 
+	/** The number the given constant expression computes. */
+	private static Double evaluated(Expr expr) {
+		return Double.valueOf(((Number) QueryExecutor.compile(expr).execute()).doubleValue());
+	}
+
+	/** The given TL-Script expression. */
+	private static Expr script(String source) {
+		try {
+			return ExprFormat.INSTANCE.getValue(NumberInputControlProvider.Config.MIN, source);
+		} catch (ConfigurationException ex) {
+			throw new AssertionError("Not a TL-Script expression: " + source, ex);
+		}
+	}
+
 	/** A number control dragging its value along a track of a small range. */
 	private static PolymorphicConfiguration<? extends ReactFieldControlProvider> sliderDisplay() {
 		NumberInputControlProvider.Config config =
 			TypedConfiguration.newConfigItem(NumberInputControlProvider.Config.class);
 		config.update(config.descriptor().getProperty(NumberInputControlProvider.Config.DISPLAY),
 			NumberDisplay.SLIDER);
-		config.update(config.descriptor().getProperty(NumberInputControlProvider.Config.MIN),
-			Double.valueOf(0.0));
-		config.update(config.descriptor().getProperty(NumberInputControlProvider.Config.MAX),
-			Double.valueOf(10.0));
+		config.update(config.descriptor().getProperty(NumberInputControlProvider.Config.MIN), script("0.0"));
+		config.update(config.descriptor().getProperty(NumberInputControlProvider.Config.MAX), script("10.0"));
 		return config;
 	}
 
@@ -683,7 +1927,7 @@ public class TestValueInputElement extends TestCase {
 
 	/** The control configuration the input at the given position names. */
 	private static <C extends PolymorphicConfiguration<? extends ReactFieldControlProvider>> C inputControl(
-			List<PolymorphicConfiguration<? extends UIElement>> inputs, int index, Class<C> expected) {
+			List<UIElement.Config> inputs, int index, Class<C> expected) {
 		PolymorphicConfiguration<? extends ReactFieldControlProvider> control =
 			config(inputs, index).getInputControl();
 		assertNotNull("Input " + index + " must name a control.", control);
@@ -772,7 +2016,7 @@ public class TestValueInputElement extends TestCase {
 	}
 
 	/** The {@code <value-input>} configurations of the test view. */
-	private List<PolymorphicConfiguration<? extends UIElement>> parseInputs() throws Exception {
+	private List<UIElement.Config> parseInputs() throws Exception {
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestValueInputElement.class);
 
 		Map<String, ConfigurationDescriptor> descriptors = Collections.singletonMap(
@@ -790,20 +2034,22 @@ public class TestValueInputElement extends TestCase {
 	}
 
 	/** The {@code <value-input>} configuration at the given position. */
-	private static ValueInputElement.Config config(List<PolymorphicConfiguration<? extends UIElement>> inputs, int index) {
+	private static ValueInputElement.Config config(List<UIElement.Config> inputs, int index) {
 		PolymorphicConfiguration<? extends UIElement> entry = inputs.get(index);
 		assertTrue("Entry " + index + " must be an input, but is " + entry, entry instanceof ValueInputElement.Config);
 		return (ValueInputElement.Config) entry;
 	}
 
 	/**
-	 * Test suite requiring the {@link TypeIndex} module for resolving the element tags, and the
-	 * services a model part consults while answering for an annotation.
+	 * Test suite requiring the {@link TypeIndex} module for resolving the element tags, the services
+	 * a model part consults while answering for an annotation, and the model and the
+	 * {@link FieldControlService} an input resolves its type and its control with.
 	 */
 	public static Test suite() {
-		return ModuleLicenceTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestValueInputElement.class,
-				TypeIndex.Module.INSTANCE, CompatibilityService.Module.INSTANCE,
-				AttributeSettings.Module.INSTANCE));
+		return KBSetup.getSingleKBTest(TestValueInputElement.class,
+			ServiceTestSetup.createStarterFactoryForModules(
+				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE,
+				CompatibilityService.Module.INSTANCE, AttributeSettings.Module.INSTANCE,
+				ModelService.Module.INSTANCE, FieldControlService.Module.INSTANCE));
 	}
 }

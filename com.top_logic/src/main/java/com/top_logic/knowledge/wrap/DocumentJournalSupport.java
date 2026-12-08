@@ -16,12 +16,11 @@ import com.top_logic.knowledge.journal.MessageJournalAttributeEntryImpl;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.tool.boundsec.BoundObject;
-import com.top_logic.tool.boundsec.wrap.AbstractBoundWrapper;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 
 /**
- * Helper to journal Document events
+ * Helper to journal Document events.
  * 
  * @author    <a href="mailto:kbu@top-logic.com>Karsten Buch</a>
  */
@@ -59,8 +58,8 @@ public class DocumentJournalSupport {
             if (aJournallable == null) {
                 ContainerWrapper theContainer = WebFolder.getContainer(aDoc);
 
-                if (theContainer instanceof AbstractBoundWrapper) {
-					for (BoundObject secParent : ((AbstractBoundWrapper) theContainer).getSecurityParents()) {
+				if (theContainer instanceof BoundObject boundContainer) {
+					for (BoundObject secParent : boundContainer.getSecurityParents()) {
 						internalJournalDocument(aDoc, secParent, aType, aVersion);
 					}
 				} else {
@@ -78,7 +77,7 @@ public class DocumentJournalSupport {
 	private static void internalJournalDocument(Document aDoc, Object aJournallable, String aType, String aVersion) {
 		if (aJournallable instanceof Wrapper) {
 			String theDocName = aDoc.getName();
-			String theMOName = ((Wrapper) aJournallable).tHandle().tTable().getName();
+			String theMOName = ((Wrapper) aJournallable).tTable().getName();
 			if (aJournallable instanceof Journallable && JournalManager.getInstance().isToJournal(theMOName)) {
 				JournalEntry theEntry =
 					new JournalEntryImpl(KBUtils.getWrappedObjectName(((Wrapper) aJournallable)), theMOName, 1);

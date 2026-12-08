@@ -1,10 +1,16 @@
-import { React, useTLState, useTLCommand, CMD_VALUE_CHANGED, rootClassName, useFieldLabelProps } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, CMD_VALUE_CHANGED, rootClassName, useFieldLabelProps, OptionValues, optionTooltipProps, useScrollStrip } from 'tl-react-bridge';
 import type { TLCellProps, DropdownSelectStateJson } from 'tl-react-bridge';
-import { ARG_OPTION, CMD_GOTO, OptionContent, ReadonlyValues } from './selectOptions';
+import { ARG_OPTION, CMD_GOTO, OptionContent, optionRoleAttr } from './selectOptions';
 import type { OptionDescriptor } from './selectOptions';
 import { fieldStateAttrs, showsValueOnly } from './form/fieldState';
+import { radioArrowTarget } from './radioGroupKey';
 
 const { useCallback, useMemo, useRef } = React;
+
+/** The selected segment to keep in view; in a field taking several values, the first one. */
+function selectedSegment(bar: HTMLElement): Element | null {
+  return bar.querySelector('[aria-checked="true"], [aria-pressed="true"]');
+}
 
 /**
  * A select field whose options are the segments of one bar, the selected one filled.
@@ -19,7 +25,16 @@ const { useCallback, useMemo, useRef } = React;
  * state (see fieldStateAttrs). The label stands in a `tl-segmented__label`, which ends in an ellipsis
  * where the segment is too narrow. A read-only field shows its values in `tl-select__values`, as the
  * dropdown does; a disabled field renders the bar with every segment an inactive button (native
- * `disabled`, see showsValueOnly).
+ * `disabled`, see showsValueOnly). Every segment offers the explanation of its option as tooltip
+ * (see optionTooltipProps), which the server answers; it takes the place of the full text of a label
+ * cut off by the ellipsis.
+ *
+ * A touch-only device shows no tooltip before a tap, and a tap chooses the segment. There the
+ * segments keep their full labels and the bar scrolls sideways in its frame instead (choice.css).
+ * The bar is a scroll strip as the tab strip is (useScrollStrip): it keeps the selected segment in
+ * view, and each segment that gets the focus or a tap (iOS Safari gives a tapped button no
+ * focus). Where the bar does not scroll, this changes nothing.
+ * The bar sits in the content of a form and leaves the mouse wheel to it.
  *
  * The server hands this control the complete option list as soon as it is displayed - there is no
  * moment at which it could ask for it.
@@ -49,6 +64,12 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
     () => options.findIndex((o) => selectedIds.has(o.value)),
     [options, selectedIds]
   );
+
+  // A field taking several values reveals its first selected segment only when the bar appears: a
+  // reveal on each change would scroll away from the segment just pressed.
+  const strip = useScrollStrip({
+    revealKey: multiSelect ? undefined : selectedIndex, target: selectedSegment, wheel: false,
+  });
 
   const send = useCallback(
     (selection: OptionDescriptor[]) => {
@@ -89,19 +110,11 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (multiSelect || disabled || options.length === 0) return;
-      let step = 0;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-        step = 1;
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-        step = -1;
-      } else {
-        return;
-      }
-      e.preventDefault();
-      e.stopPropagation();
-      const from = selectedIndex < 0 ? (step > 0 ? -1 : 0) : selectedIndex;
-      const next = (from + step + options.length) % options.length;
-      segmentRefs.current[next]?.focus();
+      const next = radioArrowTarget(e, selectedIndex, options.length);
+      if (next === null) return;
+      // Without scrolling: the bar reveals the focused segment by itself, a focus scrolling into view
+      // would scroll every ancestor as well.
+      segmentRefs.current[next]?.focus({ preventScroll: true });
       send([options[next]]);
     },
     [multiSelect, disabled, options, selectedIndex, send]
@@ -109,7 +122,7 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
 
   if (showsValueOnly(state)) {
     return (
-      <ReadonlyValues id={controlId} className={rootClassName(state)} value={value} onGoto={goto} />
+      <OptionValues id={controlId} className={rootClassName(state)} value={value} onGoto={goto} />
     );
   }
 
@@ -119,12 +132,14 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
 
   return (
     <div
+      ref={strip.listRef}
       id={controlId}
       {...labelProps}
       role={multiSelect ? 'group' : 'radiogroup'}
       className={rootClassName(state, 'tl-segmented')}
       {...fieldStateAttrs(state, !multiSelect)}
       onKeyDown={handleKeyDown}
+      onFocus={(e) => strip.reveal(e.target, true)}
     >
       {options.map((option, index) => {
         const selected = selectedIds.has(option.value);
@@ -140,8 +155,14 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
             aria-pressed={multiSelect ? selected : undefined}
             tabIndex={multiSelect || index === tabStop ? 0 : -1}
             className="tl-segmented__segment tl-type-label"
+            data-tl-role={optionRoleAttr(option)}
             disabled={disabled}
-            onClick={() => choose(option)}
+            onClick={(e) => {
+              // iOS Safari gives a tapped button no focus, so the focus reveal does not apply there.
+              strip.reveal(e.currentTarget, true);
+              choose(option);
+            }}
+            {...optionTooltipProps(option)}
           >
             <OptionContent option={option} labelClassName="tl-segmented__label" />
           </button>

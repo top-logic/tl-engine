@@ -15,6 +15,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.configedit.ConfigTagName;
+import com.top_logic.layout.view.ViewElement;
 import com.top_logic.util.Resources;
 
 /**
@@ -36,11 +37,11 @@ public class ConfigDesignTreeNode extends DesignTreeNode {
 	 *
 	 * @param config
 	 *        The configuration this node represents.
-	 * @param sourceFile
-	 *        The .view.xml file this config originates from.
+	 * @param source
+	 *        The view this config originates from.
 	 */
-	public ConfigDesignTreeNode(ConfigurationItem config, String sourceFile) {
-		super(sourceFile);
+	public ConfigDesignTreeNode(ConfigurationItem config, DesignSource source) {
+		super(source);
 		_config = config;
 
 		for (PropertyDescriptor property : config.descriptor().getProperties()) {
@@ -78,6 +79,10 @@ public class ConfigDesignTreeNode extends DesignTreeNode {
 
 	@Override
 	public String getLabel() {
+		if (isViewFileRoot()) {
+			// A view read from a source of its own is named by that source.
+			return getSource().getLabel();
+		}
 		ConfigurationDescriptor descriptor = _config.descriptor();
 		for (String propName : LABEL_PROPERTIES) {
 			PropertyDescriptor property = descriptor.getProperty(propName);
@@ -91,6 +96,17 @@ public class ConfigDesignTreeNode extends DesignTreeNode {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Whether this node is the view of a {@link DesignSource} - a file or a stored view - not part
+	 * of the view of its parent.
+	 */
+	public boolean isViewFileRoot() {
+		DesignSource source = getSource();
+		DesignTreeNode parent = getParent();
+		return _config instanceof ViewElement.Config && source != null
+			&& (parent == null || !source.equals(parent.getSource()));
 	}
 
 	/**

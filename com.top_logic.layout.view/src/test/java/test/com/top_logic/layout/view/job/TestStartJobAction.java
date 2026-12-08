@@ -10,25 +10,36 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
 
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.layout.view.command.ArgumentsProbe;
 
 import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.sched.SchedulerService;
+import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.layout.view.command.WithResultActions;
+import com.top_logic.layout.view.command.ActionArguments;
+import com.top_logic.layout.view.command.ActionStep;
+import com.top_logic.layout.view.command.ArgumentsViewAction;
+import com.top_logic.layout.view.command.ViewActions;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.InterruptibleViewAction;
 import com.top_logic.layout.view.command.ViewAction;
@@ -62,6 +73,15 @@ public class TestStartJobAction extends AbstractJobTest {
 
 	/** What the actions beside the job logged. */
 	private final List<String> _log = Collections.synchronizedList(new ArrayList<>());
+
+	/** The name under which the on-cancel actions of these tests see what a job got done. */
+	private static final String REPORT = "report";
+
+	/** What a cancelled job of these tests got done. */
+	private static final String PARTIAL = "2 of 3 files";
+
+	/** An action recording the scope it is created in and the arguments it runs with. */
+	private static final String PROBE = "<action class='" + ArgumentsProbe.class.getName() + "'/>";
 
 	/**
 	 * Tests that the channel holds the running job before the command suspends, so what displays it
@@ -157,11 +177,17 @@ public class TestStartJobAction extends AbstractJobTest {
 	}
 
 	/**
-	 * Tests that a completed job continues the command with its result, and that the last state
+	 * Tests that a completed job runs its follow-up actions with its result, and that the last state
 	 * carries the result as well.
 	 */
 	public void testACompletedJobContinuesTheCommandWithItsResult() throws Exception {
-		run(List.of(job(body((job, arguments) -> "produced"), false, List.of()), record("after")));
+		List<Object> seen = Collections.synchronizedList(new ArrayList<>());
+		ViewAction followUp = (context, value) -> {
+			seen.add(value);
+			return value;
+		};
+		run(List.of(new ActionStep(job(body((job, arguments) -> "produced"), false, List.of()), null,
+			WithResultActions.RESULT, List.of(followUp, record("after")))));
 
 		JobState last = awaitFinished();
 
@@ -169,20 +195,21 @@ public class TestStartJobAction extends AbstractJobTest {
 		assertEquals("produced", last.result());
 		assertNotNull("A finished job says when it finished.", last.finishedAt());
 		assertEquals(List.of("after"), _log);
-		assertEquals("The result of the job is the value the command continues with.",
+		assertEquals("The follow-up actions see the result of the job.", List.of("produced"), seen);
+		assertEquals("The result of the job is the completion value of the command.",
 			List.of("produced"), _completions);
 	}
 
 	/**
-	 * Tests that the values the job is started with are the input channels followed by the value of
-	 * the command.
+	 * Tests that the values the job is started with are the arguments of the chain followed by the
+	 * values of the input channels.
 	 */
 	public void testTheJobIsStartedWithTheInputsAndTheValueOfTheCommand() throws Exception {
 		_context.resolveChannel(new ChannelRef(CONTEXT)).set("the context");
 		AtomicReference<List<Object>> seen = new AtomicReference<>();
 
-		StartJobAction action = new StartJobAction(new ChannelRef(JOB), List.of(new ChannelRef(CONTEXT)),
-			List.of(), false, 0, body((job, arguments) -> {
+		StartJobAction action = new StartJobAction(new ChannelRef(JOB), ARGUMENTS,
+			List.of(new InputRef(new ChannelRef(CONTEXT))), List.of(), false, 0, body((job, arguments) -> {
 				seen.set(arguments);
 				return null;
 			}));
@@ -190,19 +217,19 @@ public class TestStartJobAction extends AbstractJobTest {
 
 		awaitFinished();
 
-		assertEquals(List.of("the context", INPUT), seen.get());
+		assertEquals(List.of(INPUT, "the context"), seen.get());
 	}
 
 	/**
-	 * Tests that a job written as a TL-Script function is called with the monitor of the job first,
-	 * then the inputs, then the value of the command.
+	 * Tests that a job written as a TL-Script function is called with the arguments of the chain,
+	 * then the inputs, then the monitor of the job.
 	 */
-	public void testAScriptJobIsCalledWithTheMonitorFirst() throws Exception {
+	public void testAScriptJobIsCalledWithTheMonitorLast() throws Exception {
 		_context.resolveChannel(new ChannelRef(CONTEXT)).set("the context");
 		AtomicReference<List<Object>> seen = new AtomicReference<>();
 
-		StartJobAction action = new StartJobAction(new ChannelRef(JOB), List.of(new ChannelRef(CONTEXT)),
-			List.of(), false, 0, new ScriptJobBody(script(arguments -> {
+		StartJobAction action = new StartJobAction(new ChannelRef(JOB), ARGUMENTS,
+			List.of(new InputRef(new ChannelRef(CONTEXT))), List.of(), false, 0, new ScriptJobBody(script(arguments -> {
 				seen.set(arguments);
 				return "produced";
 			})));
@@ -212,10 +239,10 @@ public class TestStartJobAction extends AbstractJobTest {
 
 		List<Object> arguments = seen.get();
 		assertEquals(3, arguments.size());
-		assertSame("The monitor of the job leads the arguments of the function.",
-			last.control(), arguments.get(0));
+		assertEquals(INPUT, arguments.get(0));
 		assertEquals("the context", arguments.get(1));
-		assertEquals(INPUT, arguments.get(2));
+		assertSame("The monitor of the job follows the arguments of the function.",
+			last.control(), arguments.get(2));
 		assertEquals("produced", last.result());
 	}
 
@@ -317,18 +344,21 @@ public class TestStartJobAction extends AbstractJobTest {
 	}
 
 	/**
-	 * Tests that cancelling a job interrupts what it waits for, ends it as cancelled and ends the
-	 * command.
+	 * Tests that cancelling a job ends a wait it declared as interruptible at once, ends the job as
+	 * cancelled and ends the command, and that the thread of the job carries no interrupt out of
+	 * the wait.
 	 */
-	public void testCancellingInterruptsWhatTheJobWaitsFor() throws Exception {
+	public void testCancellingEndsAnInterruptibleWaitOfTheJob() throws Exception {
 		CountDownLatch started = new CountDownLatch(1);
-		CountDownLatch interrupted = new CountDownLatch(1);
+		CountDownLatch woken = new CountDownLatch(1);
+		AtomicBoolean interruptedAfterwards = new AtomicBoolean(true);
 		run(List.of(compensate("read"), job(body((job, arguments) -> {
 			started.countDown();
 			try {
-				Thread.sleep(TIMEOUT);
-			} catch (InterruptedException ex) {
-				interrupted.countDown();
+				CancelScope.sleep(LONG_WAIT);
+			} catch (AbortExecutionException ex) {
+				interruptedAfterwards.set(Thread.currentThread().isInterrupted());
+				woken.countDown();
 				throw ex;
 			}
 			return "done";
@@ -340,7 +370,8 @@ public class TestStartJobAction extends AbstractJobTest {
 
 		JobState last = awaitFinished();
 
-		assertTrue("The job is woken from what it waits for.", interrupted.await(TIMEOUT, TimeUnit.MILLISECONDS));
+		assertTrue("The job is woken from its wait.", woken.await(TIMEOUT, TimeUnit.MILLISECONDS));
+		assertFalse("The interrupt that ended the wait is taken back.", interruptedAfterwards.get());
 		assertEquals(JobStatus.CANCELLED, last.status());
 		assertNull(last.error());
 		assertFalse("A finished job is no longer offered to be cancelled.", last.isCancelable());
@@ -349,17 +380,95 @@ public class TestStartJobAction extends AbstractJobTest {
 	}
 
 	/**
-	 * Tests that cancelling a job whose work is a script ends it as cancelled: the abort reaches the
-	 * outside as the failure of the expression it was raised in, and the request to stop decides how
-	 * the job ended all the same.
+	 * Tests that cancelling a job never interrupts work it did not declare as an interruptible wait
+	 * - such as access to the database - and that the job ends as cancelled at its next report.
+	 */
+	public void testCancellingInterruptsNoOtherWorkOfTheJob() throws Exception {
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch cancelled = new CountDownLatch(1);
+		AtomicReference<Object> interrupted = new AtomicReference<>();
+		AtomicReference<Throwable> reported = new AtomicReference<>();
+		start(body((job, arguments) -> {
+			started.countDown();
+			try {
+				cancelled.await(TIMEOUT, TimeUnit.MILLISECONDS);
+				interrupted.set(Boolean.valueOf(Thread.currentThread().isInterrupted()));
+			} catch (InterruptedException ex) {
+				interrupted.set(ex);
+			}
+			try {
+				job.message(ResKey.text("still working"));
+			} catch (RuntimeException ex) {
+				reported.set(ex);
+				throw ex;
+			}
+			return "done";
+		}), true, List.of());
+
+		assertTrue(started.await(TIMEOUT, TimeUnit.MILLISECONDS));
+		current().control().cancel();
+		cancelled.countDown();
+
+		JobState last = awaitFinished();
+
+		assertEquals("The thread of a cancelled job is never interrupted outside an interruptible wait.",
+			Boolean.FALSE, interrupted.get());
+		assertTrue("The next report of the cancelled job ends it: " + reported.get(),
+			reported.get() instanceof AbortExecutionException);
+		assertEquals(JobStatus.CANCELLED, last.status());
+		assertNull(last.error());
+	}
+
+	/**
+	 * Tests that a job cancelled before its body got to run ends as cancelled without running it.
+	 */
+	public void testAJobCancelledBeforeItRunsDoesNotRunItsBody() throws Exception {
+		CountDownLatch blocker = new CountDownLatch(1);
+		AtomicBoolean ran = new AtomicBoolean();
+		// Occupies every thread of the scheduler, so the job is cancelled before a thread takes it.
+		int threads = SchedulerService.getInstance().getConfig().getCorePoolSize();
+		CountDownLatch occupied = new CountDownLatch(threads);
+		for (int n = 0; n < threads; n++) {
+			SchedulerService.getInstance().execute(() -> {
+				occupied.countDown();
+				awaitQuietly(blocker);
+			});
+		}
+		try {
+			assertTrue(occupied.await(TIMEOUT, TimeUnit.MILLISECONDS));
+			start(body((job, arguments) -> {
+				ran.set(true);
+				return "done";
+			}), true, List.of());
+			current().control().cancel();
+		} finally {
+			blocker.countDown();
+		}
+
+		JobState last = awaitFinished();
+
+		assertEquals(JobStatus.CANCELLED, last.status());
+		assertFalse("The body of a job cancelled before it ran is not run.", ran.get());
+	}
+
+	/**
+	 * Tests that cancelling a job whose work is a script sleeping ends the sleep at once and the
+	 * job as cancelled: the abort reaches the outside as the failure of the expression it was raised
+	 * in, and the request to stop decides how the job ended all the same.
 	 */
 	public void testCancellingAScriptJobEndsItAsCancelled() throws Exception {
+		CountDownLatch started = new CountDownLatch(1);
+		ScriptJobBody script =
+			new ScriptJobBody(compile("x -> job -> { sleep(" + LONG_WAIT + "); $job.jobProgress(1, 2); 'done' }"));
 		run(List.of(compensate("read"),
-			job(new ScriptJobBody(compile("job -> x -> { sleep(10000); $job.jobProgress(1, 2); 'done' }")),
-				true, List.of()),
+			job(body((job, arguments) -> {
+				started.countDown();
+				return script.run(job, arguments);
+			}), true, List.of()),
 			record("after")));
 
 		assertEquals("The channel holds the running script job.", JobStatus.RUNNING, current().status());
+		assertTrue("The job must start.", started.await(TIMEOUT, TimeUnit.MILLISECONDS));
 		current().control().cancel();
 
 		JobState last = awaitFinished();
@@ -446,9 +555,10 @@ public class TestStartJobAction extends AbstractJobTest {
 	}
 
 	/**
-	 * Tests that a result the job still produces after it was cancelled is discarded.
+	 * Tests that what the body still returns after the job was cancelled stays as the result of the
+	 * cancelled job.
 	 */
-	public void testAResultProducedAfterTheCancellationIsDiscarded() throws Exception {
+	public void testAResultReturnedAfterTheCancellationIsKept() throws Exception {
 		CountDownLatch started = new CountDownLatch(1);
 		CountDownLatch cancelled = new CountDownLatch(1);
 		start(body((job, arguments) -> {
@@ -464,7 +574,128 @@ public class TestStartJobAction extends AbstractJobTest {
 		JobState last = awaitFinished();
 
 		assertEquals(JobStatus.CANCELLED, last.status());
-		assertNull("The result of a cancelled job is discarded.", last.result());
+		assertEquals("What the body returned is what the cancelled job got done.", "too late", last.result());
+	}
+
+	/**
+	 * Tests that a cancelled job with on-cancel actions runs them with what it got done, under the
+	 * name given for it, and goes on with the chain instead of aborting the command: the
+	 * compensations of the actions before the job do not run.
+	 */
+	public void testACancelledJobRunsItsOnCancelActions() throws Exception {
+		List<Object> seen = Collections.synchronizedList(new ArrayList<>());
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch cancelled = new CountDownLatch(1);
+		run(List.of(compensate("read"),
+			job(partial(started, cancelled), List.of(probe("with-result", WithResultActions.RESULT, seen)),
+				List.of(probe("on-cancel", REPORT, seen))),
+			record("after")));
+
+		assertTrue(started.await(TIMEOUT, TimeUnit.MILLISECONDS));
+		current().control().cancel();
+		cancelled.countDown();
+
+		JobState last = awaitFinished();
+
+		assertEquals(JobStatus.CANCELLED, last.status());
+		assertEquals(PARTIAL, last.result());
+		assertEquals("The on-cancel actions see what the job got done.", List.of("on-cancel", PARTIAL), seen);
+		assertEquals("The chain goes on, nothing is compensated.", List.of("after"), _log);
+		assertEquals(1, _completions.size());
+		assertNotNull("The command is not aborted.", _completions.get(0));
+	}
+
+	/**
+	 * Tests that a cancelled job without on-cancel actions aborts the command, although its state
+	 * shows what it got done.
+	 */
+	public void testACancelledJobWithoutOnCancelActionsAbortsTheCommand() throws Exception {
+		List<Object> seen = Collections.synchronizedList(new ArrayList<>());
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch cancelled = new CountDownLatch(1);
+		run(List.of(compensate("read"),
+			job(partial(started, cancelled), List.of(probe("with-result", WithResultActions.RESULT, seen)), null),
+			record("after")));
+
+		assertTrue(started.await(TIMEOUT, TimeUnit.MILLISECONDS));
+		current().control().cancel();
+		cancelled.countDown();
+
+		JobState last = awaitFinished();
+
+		assertEquals(JobStatus.CANCELLED, last.status());
+		assertEquals(PARTIAL, last.result());
+		assertEquals(List.of(), seen);
+		assertEquals(List.of("read compensated"), _log);
+		assertEquals(Collections.singletonList(null), _completions);
+	}
+
+	/**
+	 * Tests that a completed job runs its with-result actions, not its on-cancel actions, and goes
+	 * on with the chain.
+	 */
+	public void testACompletedJobRunsItsWithResultActions() throws Exception {
+		List<Object> seen = Collections.synchronizedList(new ArrayList<>());
+		run(List.of(compensate("read"),
+			job(body((job, arguments) -> "produced"), List.of(probe("with-result", WithResultActions.RESULT, seen)),
+				List.of(probe("on-cancel", WithResultActions.RESULT, seen))),
+			record("after")));
+
+		JobState last = awaitFinished();
+
+		assertEquals(JobStatus.COMPLETED, last.status());
+		assertEquals(List.of("with-result", "produced"), seen);
+		assertEquals(List.of("after"), _log);
+		assertEquals(1, _completions.size());
+		assertNotNull(_completions.get(0));
+	}
+
+	/**
+	 * Tests that a failed job aborts the command even when it has on-cancel actions.
+	 */
+	public void testAFailedJobAbortsTheCommandDespiteOnCancelActions() throws Exception {
+		List<Object> seen = Collections.synchronizedList(new ArrayList<>());
+		run(List.of(compensate("read"),
+			job(body((job, arguments) -> {
+				throw new TopLogicException(ResKey.text("broken"));
+			}), List.of(probe("with-result", WithResultActions.RESULT, seen)),
+				List.of(probe("on-cancel", WithResultActions.RESULT, seen))),
+			record("after")));
+
+		JobState last = awaitFinished();
+
+		assertEquals(JobStatus.FAILED, last.status());
+		assertEquals(List.of(), seen);
+		assertEquals(List.of("read compensated"), _log);
+		assertEquals(Collections.singletonList(null), _completions);
+	}
+
+	/**
+	 * Tests that the configured with-result and on-cancel actions see the result under the name
+	 * given with {@code as}, in addition to the arguments of the chain.
+	 */
+	public void testTheConfiguredFollowUpsSeeTheResultUnderItsName() throws Exception {
+		ArgumentsProbe.reset();
+		try {
+			DefaultInstantiationContext context = new DefaultInstantiationContext(TestStartJobAction.class);
+			ConfigurationReader reader = new ConfigurationReader(context, Collections.singletonMap(
+				StartJobAction.Config.TAG_NAME,
+				TypedConfiguration.getConfigurationDescriptor(StartJobAction.Config.class)));
+			reader.setSource(CharacterContents.newContent(
+				"<start-job job='" + JOB + "' cancelable='true' function='null'>"
+					+ "<with-result as='imported'>" + PROBE + "</with-result>"
+					+ "<on-cancel as='" + REPORT + "'>" + PROBE + "</on-cancel>"
+					+ "</start-job>"));
+			StartJobAction.Config config = (StartJobAction.Config) reader.read();
+			List<ViewAction> actions = ViewActions.instantiate(context, List.of(config), ARGUMENTS);
+			context.checkErrors();
+
+			assertEquals(1, actions.size());
+			assertEquals(List.of(ARGUMENT, "imported"), ArgumentsProbe.SCOPES.get(0).names());
+			assertEquals(List.of(ARGUMENT, REPORT), ArgumentsProbe.SCOPES.get(1).names());
+		} finally {
+			ArgumentsProbe.reset();
+		}
 	}
 
 	/**
@@ -502,7 +733,7 @@ public class TestStartJobAction extends AbstractJobTest {
 		StartJobAction.Config config = TypedConfiguration.newConfigItem(StartJobAction.Config.class);
 		update(config, StartJobAction.Config.JOB, new ChannelRef(JOB));
 		if (function) {
-			update(config, StartJobAction.Config.FUNCTION, expr("job -> x -> null"));
+			update(config, StartJobAction.Config.FUNCTION, expr("x -> job -> null"));
 		}
 		if (body) {
 			PolymorphicConfiguration<JobBody> bodyConfig =
@@ -535,6 +766,44 @@ public class TestStartJobAction extends AbstractJobTest {
 			result.add(Integer.valueOf(state.currentPhase()));
 		}
 		return result;
+	}
+
+	/**
+	 * A job body that waits for the cancel, then catches it and returns {@link #PARTIAL}, as a body
+	 * returning the part of its work it got done.
+	 */
+	private static JobBody partial(CountDownLatch started, CountDownLatch cancelled) {
+		return (job, arguments) -> {
+			started.countDown();
+			awaitQuietly(cancelled);
+			try {
+				job.checkCancelled();
+				return "everything";
+			} catch (AbortExecutionException ex) {
+				return PARTIAL;
+			}
+		};
+	}
+
+	/** An action starting the given work as a cancelable job with the given follow-up actions. */
+	private StartJobAction job(JobBody body, List<ViewAction> withResult, List<ViewAction> onCancel) {
+		return new StartJobAction(new ChannelRef(JOB), ARGUMENTS, List.of(), List.of(), true, 0, body,
+			WithResultActions.RESULT, withResult, REPORT, onCancel);
+	}
+
+	/**
+	 * An action recording its name and the argument of the given name, as a follow-up action of a
+	 * job.
+	 */
+	private static ViewAction probe(String name, String argument, List<Object> seen) {
+		return new ArgumentsViewAction() {
+			@Override
+			public void execute(ReactContext context, ActionArguments arguments, Continuation continuation) {
+				seen.add(name);
+				seen.add(arguments.get(argument));
+				continuation.resume(arguments.value());
+			}
+		};
 	}
 
 	/** An action that logs its name and hands the value of the command on. */

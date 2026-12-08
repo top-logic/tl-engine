@@ -11,10 +11,11 @@
 					<stores>
 						<store name="azure"
 							class="com.top_logic.storage.azure.AzureBlobStore"
-							connection-string="%AZURE_BLOB_CONNECTION_SECRET%"
 							container="%AZURE_BLOB_CONTAINER%"
 							prefix="%AZURE_BLOB_PREFIX%"
-						/>
+						>
+							<connection-string name="tl_azure_blob_connection_string"/>
+						</store>
 					</stores>
 				</instance>
 			</config>
@@ -25,10 +26,14 @@
 							class="com.top_logic.storage.azure.AzureBlobStore"
 							endpoint="%AZURE_BLOB_ENDPOINT%"
 							account-name="%AZURE_BLOB_ACCOUNT_NAME%"
-							account-key="%AZURE_BLOB_ACCOUNT_SECRET%"
 							container="%AZURE_BLOB_CONTAINER%"
 							prefix="%AZURE_BLOB_PREFIX%"
-						/>
+						>
+							<account-key name="tl_azure_blob_account_key"/>
+						</store>
+
+			The connection string and the account key are secrets: the store references them by their secret
+			name instead of containing them.
 
 			To make it the store for binary attributes that name no store, the application additionally sets
 			default-store="azure" on the instance.

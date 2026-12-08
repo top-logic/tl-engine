@@ -15,6 +15,8 @@ import junit.framework.TestCase;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.layout.view.command.ActionArguments;
+import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -61,6 +63,11 @@ public abstract class AbstractJobTest extends TestCase {
 
 	/** How long a test waits for a job before it counts as hanging. */
 	protected static final long TIMEOUT = 20_000;
+
+	/**
+	 * A wait longer than {@link #TIMEOUT}, so that a job that is not woken from it fails the test.
+	 */
+	protected static final long LONG_WAIT = 3 * TIMEOUT;
 
 	/** The view the job runs in. */
 	protected ViewContext _context;
@@ -125,12 +132,12 @@ public abstract class AbstractJobTest extends TestCase {
 
 	/** An action starting the given work as a job on the {@link #JOB} channel. */
 	protected StartJobAction job(JobBody body, boolean cancelable, List<JobPhase> phases) {
-		return new StartJobAction(new ChannelRef(JOB), List.of(), phases, cancelable, 0, body);
+		return new StartJobAction(new ChannelRef(JOB), ARGUMENTS, List.of(), phases, cancelable, 0, body);
 	}
 
 	/** Runs the given actions as one command over the channels of this test. */
 	protected void run(List<ViewAction> actions) {
-		ViewActionChain.run(_context, actions, INPUT, value -> {
+		ViewActionChain.run(_context, actions, args(INPUT), value -> {
 			_completions.add(value);
 			_settled.countDown();
 		});
@@ -170,8 +177,8 @@ public abstract class AbstractJobTest extends TestCase {
 	}
 
 	/**
-	 * Waits for the given latch, ignoring the interrupt a cancellation sends, so that a body ends
-	 * by what it does rather than by being woken.
+	 * Waits for the given latch, ignoring an interrupt, so that a body ends by what it does rather
+	 * than by being woken.
 	 */
 	protected static void awaitQuietly(CountDownLatch latch) {
 		long end = System.currentTimeMillis() + TIMEOUT;
@@ -181,7 +188,7 @@ public abstract class AbstractJobTest extends TestCase {
 					return;
 				}
 			} catch (InterruptedException ex) {
-				// The job was cancelled; this body reports what it produces all the same.
+				// This body reports what it produces all the same.
 			}
 		}
 	}
@@ -257,4 +264,14 @@ public abstract class AbstractJobTest extends TestCase {
 		}
 	}
 
+	/** Name of the single argument of the chains of the tests. */
+	protected static final String ARGUMENT = "input";
+
+	/** The scope of the chains of the tests. */
+	protected static final ActionScope ARGUMENTS = ActionScope.single(ARGUMENT);
+
+	/** The given value as the single argument of a chain. */
+	protected static ActionArguments args(Object value) {
+		return ActionArguments.of(ARGUMENT, value);
+	}
 }

@@ -11,11 +11,14 @@ import java.util.List;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Subtypes;
+import com.top_logic.basic.config.annotation.Subtypes.Subtype;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.layout.react.control.IReactControl;
@@ -23,6 +26,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactColumnsControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl.StackGap;
 import com.top_logic.layout.view.ChildGroup;
+import com.top_logic.layout.view.ContainerElement;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 
@@ -61,6 +65,7 @@ public class ColumnsElement implements UIElement {
 	 * Configuration for {@link ColumnsElement}.
 	 */
 	@TagName("columns")
+	@TypeIcon("css:bi bi-layout-split")
 	public interface Config extends UIElement.Config {
 
 		/** Configuration name for {@link #getBreakpoint()}. */
@@ -101,11 +106,17 @@ public class ColumnsElement implements UIElement {
 		 * <p>
 		 * At least one column is needed.
 		 * </p>
+		 *
+		 * @implNote Keyed by {@link UIElement.Config#ID} so that a same-path overlay can address
+		 *           an element. Restricted to {@code <column>} entries, since the entry type only
+		 *           binds the instance type to {@link UIElement}.
 		 */
+		@Key(UIElement.Config.ID)
 		@Name(COLUMNS)
+		@Subtypes({ @Subtype(tag = ColumnElement.Config.TAG_NAME, type = ColumnElement.Config.class) })
 		@DefaultContainer
 		@TreeProperty
-		List<PolymorphicConfiguration<? extends ColumnElement>> getColumns();
+		List<ColumnElement.Config> getColumns();
 	}
 
 	private final String _breakpoint;
@@ -115,6 +126,12 @@ public class ColumnsElement implements UIElement {
 	private final List<ColumnElement> _columns;
 
 	/**
+	 * The {@link ContainerElement#childSegment(String, int) personalization segments} of the
+	 * {@link #_columns}, in the same order.
+	 */
+	private final List<String> _columnSegments;
+
+	/**
 	 * Creates a new {@link ColumnsElement} from configuration.
 	 */
 	@CalledByReflection
@@ -122,9 +139,11 @@ public class ColumnsElement implements UIElement {
 		_breakpoint = config.getBreakpoint();
 		_gap = config.getGap();
 		_columns = new ArrayList<>();
-		for (PolymorphicConfiguration<? extends ColumnElement> columnConfig : config.getColumns()) {
-			ColumnElement column = context.getInstance(columnConfig);
+		_columnSegments = new ArrayList<>();
+		for (ColumnElement.Config columnConfig : config.getColumns()) {
+			ColumnElement column = (ColumnElement) context.getInstance(columnConfig);
 			if (column != null) {
+				_columnSegments.add(ContainerElement.childSegment(columnConfig.getId(), _columns.size()));
 				_columns.add(column);
 			}
 		}
@@ -146,10 +165,11 @@ public class ColumnsElement implements UIElement {
 		List<ReactControl> columnControls = new ArrayList<>(_columns.size());
 		for (int n = 0, cnt = _columns.size(); n < cnt; n++) {
 			ColumnElement column = _columns.get(n);
-			ViewContext columnContext = context.withChildSlotPath(Integer.toString(n));
+			ViewContext columnContext =
+				context.childContext(_columnSegments.get(n)).withChildSlotPath(Integer.toString(n));
 
 			weights.add(Integer.valueOf(column.getWeight()));
-			columnControls.add((ReactControl) column.createControl(columnContext));
+			columnControls.add((ReactControl) columnContext.createControl(column));
 		}
 
 		return new ReactColumnsControl(context, _breakpoint, _gap, weights, columnControls);

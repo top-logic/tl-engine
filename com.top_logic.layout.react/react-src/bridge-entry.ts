@@ -2,8 +2,10 @@
 export { register, replace, getComponent } from './bridge/registry';
 export { registerRootWrapper, DEFAULT_ROOT_WRAPPER_ORDER } from './bridge/root-wrapper';
 export type { RootWrapper, RootWrapperOptions } from './bridge/root-wrapper';
-export { connect, subscribe, unsubscribe } from './bridge/sse-client';
+export { connect, expectEvents, subscribe, unsubscribe } from './bridge/sse-client';
 export {
+  MOUNT_ATTRIBUTE,
+  findMountPoint,
   mount,
   mountField,
   unmount,
@@ -11,42 +13,150 @@ export {
   isMountedControl,
   useTLState,
   useTLCommand,
+  useGuardedCommand,
   useTLUpload,
   useTLDataUrl,
   useTLFieldValue,
-  useTLSubmitOnEnter,
+  useTLTypingField,
   createChildContext,
   TLControlContext,
   KeyboardScopeProvider,
   useKeyboardBinding,
   useStandaloneKeyboardScope,
   useFocusTrap,
+  EscapeToClose,
   VALUE_DEBOUNCE_MS,
 } from './bridge/tl-react-bridge';
-export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, firstFocusable } from './bridge/focus-trap';
+export type { TLTypingField, TLTypingFieldOptions } from './bridge/tl-react-bridge';
+// Whether a key belongs to an input method composition, including the Enter that ends it, which
+// Safari reports after the end of the composition: a control's own key handler leaves such a key alone.
+export { isCompositionKey } from './bridge/keyboard-dispatcher';
+export { useUncontrolledFieldSync } from './bridge/uncontrolled-field';
+export type { UncontrolledFieldSync, UncontrolledFieldSyncOptions } from './bridge/uncontrolled-field';
+export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable } from './bridge/focus-trap';
+export { FOCUS_TARGET_ATTR, focusTargetProps, useFocusEntry } from './bridge/focus-request';
 export { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, TOOLTIP_WHEN_CLIPPED, tooltipProps } from './bridge/tooltip-host';
-export { CMD_SUBMIT, CMD_VALUE_CHANGED } from './bridge/command-channel';
+export { BACKGROUND_COMMAND, BACKGROUND_REPORT, CMD_COMMIT, CMD_SUBMIT, CMD_VALUE_CHANGED, registerPendingFlush, unregisterPendingFlush } from './bridge/command-channel';
+export type { CommandOptions, CommandResponse } from './bridge/command-channel';
+export { pushLocalStep } from './bridge/route-sync';
+export { isPageLeaving, leavePage, onPageLeave, reloadForStaleUi } from './bridge/page-leave';
 export { FieldLabelContext, fieldLabel, fieldInputId, useFieldLabelProps, focusFieldInput } from './bridge/field-label';
 export type { FieldLabel, FieldLabelProps } from './bridge/field-label';
-export { writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragTypeAccepted, dropPositionAt } from './bridge/drag-drop';
-export type { TLDragPayload, TLDropPosition, TLRunningDrag, TLDragStart } from './bridge/drag-drop';
+export { FieldExplanation, explanationTooltip, EXPLANATION_ICON } from './bridge/field-explanation';
+export type { FieldExplanationProps } from './bridge/field-explanation';
+export { FormLayoutContext, useFormLayout } from './bridge/form-layout';
+export type { FormLayout } from './bridge/form-layout';
+export { useTabList } from './bridge/tab-list';
+export type { TabProps, PanelProps, TabListOptions } from './bridge/tab-list';
+export { TabStrip, SCROLL_START_KEY, SCROLL_END_KEY } from './bridge/TabStrip';
+export type { TabStripProps } from './bridge/TabStrip';
+export { useScrollStrip, useWheelScroll, wheelScrollDelta, stripOverflow, revealScrollStart, pageScrollStart, isRightToLeft, EDGE_START, EDGE_END, NO_INSETS, PAGE_FRACTION, WHEEL_LINE_WIDTH } from './bridge/scroll-strip';
+export type { StripEdge, StripGeometry, StripExtent, StripInsets, StripOverflow, ScrollStrip, ScrollStripOptions, WheelInput } from './bridge/scroll-strip';
+export { Menu, MenuItem, MenuHeader, MenuSeparator, useEscapeClose, useRovingMenu, useMenuPages, menuItemClassName } from './bridge/menu';
+export type { MenuProps, MenuPagesOptions, MenuPages } from './bridge/menu';
+export { ButtonDefaults, useButtonDefaults, menuItemProps } from './bridge/button-defaults';
+export type { ButtonAppearance, ButtonDefaultsValue } from './bridge/button-defaults';
+export { registerPart, replacePart, usePart, buttonPartAttributes, buttonLinkAttributes } from './bridge/parts';
+export { badgePartProps, badgeName, labelWithBadge } from './bridge/parts';
+export { StateBadge } from './bridge/StateBadge';
+export type {
+  PartProps,
+  PartName,
+  PartComponent,
+  PartAttributes,
+  PartRef,
+  ButtonPartProps,
+  ButtonDisplay,
+  MenuTriggerPartProps,
+  MenuTriggerPopup,
+  DisclosureTogglePartProps,
+  DisclosureDirection,
+  CheckboxPartProps,
+  CheckboxDisplay,
+  FieldValidation,
+  TextInputPartProps,
+  TextInputType,
+  TextInputMode,
+  FieldValuePartProps,
+  ChipPartProps,
+  ColorRole,
+  BadgePartProps,
+  AvatarPartProps,
+  AvatarSize,
+  DividerPartProps,
+  DividerOrientation,
+  DividerLabelPosition,
+  DividerInset,
+  SkeletonPartProps,
+  SkeletonShape,
+  ProgressBarPartProps,
+  SpinnerPartProps,
+  SpinnerSize,
+  ListboxPartProps,
+  ListboxEntry,
+  CopyButtonPartProps,
+} from './bridge/parts';
+export {
+  useSuggestions, applySuggestion, CMD_SUGGEST, ARG_SUGGEST_TEXT, ARG_SUGGEST_CARET, SUGGEST_DEBOUNCE_MS,
+} from './bridge/suggestions';
+export type { Suggestions, SuggestionsOptions, SuggestionsAnswer, ComboboxAttributes } from './bridge/suggestions';
+export { OptionValues, OPTION_TOOLTIP_PREFIX, optionTooltipProps } from './bridge/option-values';
+export type { OptionDescriptor } from './bridge/option-values';
+export { writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, kindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, boundaryAt, DROP_MODE_ORDERED, DROP_MODE_ONTO, DROP_MODE_CONTROL, DROP_ARG_X, DROP_ARG_Y, putDropPoint } from './bridge/drag-drop';
+export type { TLDragPayload, TLDropZone, TLDropMarker, TLZoneSplit, TLRunningDrag, TLDragStart, TLDropPoint } from './bridge/drag-drop';
+export { DropHint, NO_DRAG_IMAGE } from './bridge/drop-hint';
+export type { DropVerdict, HintAnchor } from './bridge/drop-hint';
 export { startPointerDrag, DRAG_SHIELD_CLASS } from './bridge/pointer-drag';
+export {
+  ACTIVATABLE_CLASS, ACTIVATION_ACTION_CLASS, ActivationButton, ActivationOpenButton, activationProps,
+  endsTextSelection,
+} from './bridge/activatable';
+export type {
+  ActivationAction, ActivationButtonProps, ActivationMode, ActivationOpenButtonProps, ActivationProps,
+} from './bridge/activatable';
+export { INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, operableSelector } from './bridge/interactive';
+export { ATTR_LONG_PRESS, LONG_PRESS_EVENT } from './bridge/touch-drag';
 export type { PointerDragOptions } from './bridge/pointer-drag';
 export { useCloseOnOutsidePress, pressClosedSurface } from './bridge/outside-press';
 export type { InsideRef } from './bridge/outside-press';
-export { useListReorder } from './bridge/list-reorder';
+export { usePopover } from './bridge/popover';
+export type { PopoverAnchor, PopoverOptions, PopoverPlacement, PopoverHover } from './bridge/popover';
+export { usePopupSurface } from './bridge/popup-surface';
+export type { PopupSurface, PopupSurfaceOptions, PopupInitialFocus } from './bridge/popup-surface';
+export { usePopupTrigger } from './bridge/popup-trigger';
+export type { PopupTrigger, PopupKind } from './bridge/popup-trigger';
+export { DisplayClassProvider, useDisplayClass } from './bridge/display-class';
+export type { DisplayClass } from './bridge/display-class';
+export { SurfaceProvider, useSurface, cardSurfaceClass, insetClass, paintedLevel, panelSurface } from './bridge/surface';
+export type { Surface, SurfaceLevel, InsetKind } from './bridge/surface';
+export { separatorMove, separatorStep, movedSize } from './bridge/separator';
+export type { SeparatorMove, SeparatorOrientation } from './bridge/separator';
+// A popover surface needs both its own ref and the hook's setFloating on one element; controls
+// must not import floating-ui themselves (it would bundle a second React), so the merge comes from here.
+export { useMergeRefs } from '@floating-ui/react';
+export { useListReorder, reorderState } from './bridge/list-reorder';
 export type {
   ListReorder,
   ListReorderOptions,
   ReorderAxis,
   ReorderContainerProps,
+  ReorderDirection,
   ReorderDropTarget,
   ReorderHandleProps,
   ReorderItemProps,
   ReorderItemState,
   ReorderSide,
+  ReorderStep,
+  ReorderZoneProps,
 } from './bridge/list-reorder';
 export type { TLCellProps } from './bridge/types';
+export { useImageSrc } from './bridge/image-source';
+export { useUpload } from './bridge/upload';
+export type { UploadState, UploadPart } from './bridge/upload';
+export { downloadBlob } from './bridge/download-blob';
+export { avatarInitials } from './bridge/avatar';
+export { categoryOf } from './bridge/category';
+export { textOn } from './bridge/text-on';
 // The state contract of the replaceable components, generated from state.proto: one message per
 // component (e.g. ButtonStateJson for TLButton), read with useTLState<Partial<ButtonStateJson>>().
 export type {
@@ -54,31 +164,68 @@ export type {
   FieldStateJson,
   TypingFieldStateJson,
   ChildControlJson,
+  BadgeJson,
   ButtonStateJson,
   ToggleButtonStateJson,
   CheckboxStateJson,
   TextInputStateJson,
+  SuggestionEntryJson,
   PasswordInputStateJson,
   NumberInputStateJson,
   DatePickerStateJson,
   SelectStateJson,
   DropdownSelectStateJson,
   TabBarStateJson,
+  AccordionStateJson,
   WindowStateJson,
   DialogStateJson,
+  PopoverStateJson,
   MenuStateJson,
   SnackbarStateJson,
+  AlertStateJson,
+  FormFieldStateJson,
+  TextStateJson,
+  LinkStateJson,
+  CardStateJson,
+  AppBarStateJson,
+  BreadcrumbStateJson,
+  ProgressStateJson,
+  DividerStateJson,
+  ImageSourceStateJson,
+  AvatarStateJson,
+  SliderStateJson,
+  FloatingActionStateJson,
+  DataListStateJson,
+  SideRailStateJson,
+  SideRailSectionsStateJson,
 } from './state/control-state';
 export { useI18N } from './bridge/i18n';
-export { scrollToAnchor } from './bridge/scroll';
-export { rootClassName } from './bridge/css';
+export { useCopyToClipboard, COPIED_DISPLAY_MS } from './bridge/clipboard';
+export type { CopyToClipboard, CopyOutcome } from './bridge/clipboard';
+export { scrollToAnchor, scrollingAncestor } from './bridge/scroll';
+export { resolveAddress, isScriptAddress, opensPage } from './bridge/address';
+export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-mode';
+export type { ThemeMode } from './bridge/theme-mode';
+export { rootClassName, stateAttr } from './bridge/css';
+export { tokenPx, tokenMs, useTokenPx, useTokenSwitch } from './bridge/token-px';
+export { useElementWidth, useElementHeight } from './bridge/element-size';
+export { isEditorTarget } from './bridge/editor-target';
+export { filterOptions, labelMatches } from './bridge/filter-options';
+export { useFocusAfterRemove } from './bridge/focus-after-remove';
+export type { FocusAfterRemove } from './bridge/focus-after-remove';
+export * from './bridge/icons';
 export { useKeyedTransition, TRANSITION_FALLBACK_MS } from './bridge/transition';
 export type { KeyedTransitionOptions } from './bridge/transition';
-export { FILL_CLASS, useFill, useFillHost, FillProvider, FillBarrier } from './bridge/fill';
+export { FILL_CLASS, useFill, useFillHost, FillProvider, FillBarrier, FillGate, FlowRegion, useFlowRegion, useFlowHeight } from './bridge/fill';
 export type { FillHost } from './bridge/fill';
 export { default as TLChild } from './bridge/TLChild';
 export { ThemeIcon } from './bridge/ThemeIcon';
 export type { ChildDescriptor } from './bridge/TLChild';
+export { useChildContexts, useChildStates, useChildCommand } from './bridge/child-states';
+export { useFloatingFrame, FloatingFrame, FloatingRail, useFloatingAnchor, FLOATING_RAIL_CLASS } from './bridge/floating-anchor';
+export type { FloatingEdge, FloatingFrameHost, FloatingAnchor } from './bridge/floating-anchor';
+export { registerTransientOverlay, useTransientOverlay, useTransientOverlayRects, clearance, useOverlayClearance } from './bridge/transient-overlay';
+export type { ClearanceBox } from './bridge/transient-overlay';
 
 // Re-export React so that control bundles use the SAME React instance.
 //
@@ -100,14 +247,30 @@ export { React, ReactDOM };
 export const createPortal = ReactDOM.createPortal;
 export const flushSync = ReactDOM.flushSync;
 
+// Re-export the automatic JSX runtime of the same React instance. A module that bundles a library
+// compiled with the automatic runtime (e.g. Material UI, whose prebuilt code calls
+// `jsx(type, props, key)` from 'react/jsx-runtime') aliases 'react/jsx-runtime' to a shim
+// re-exporting these:
+//
+//   export { jsx, jsxs, Fragment } from 'tl-react-bridge';
+//
+// `React.createElement` is no substitute: it reads its third argument as children, so a keyed
+// `jsx` call would replace the children passed in the props.
+export { jsx, jsxs, Fragment } from 'react/jsx-runtime';
+
 // Expose bridge functions on window so that server-generated inline scripts
-// (e.g. TLReact.mount(...) from ReactControl) and GWT-compiled code
-// (e.g. ReactBridge.subscribe()) can call them.
+// (e.g. TLReact.mount(...) from ReactControl), FunctionCall events of the server
+// (e.g. TLReact.webAuthnSignal(...) from ReactWebAuthnControl), GWT-compiled code
+// (e.g. ReactBridge.subscribe()) and a page hosting React controls among its own
+// (TLReact.dispatchKeydown(...) from a classic page's host script) can call them.
 import { mount, mountField, discoverAndMount } from './bridge/tl-react-bridge';
 import { subscribe as sseSubscribe, unsubscribe as sseUnsubscribe } from './bridge/sse-client';
 import { scrollToAnchor } from './bridge/scroll';
+import { webAuthnSignal } from './bridge/webauthn-signals';
+import { dispatchKeydown } from './bridge/keyboard-dispatcher';
 (window as any).TLReact = {
   mount, mountField, discoverAndMount, subscribe: sseSubscribe, unsubscribe: sseUnsubscribe, scrollToAnchor,
+  webAuthnSignal, dispatchKeydown,
 };
 
 // Initialize window self-close notification for multi-window support.
@@ -126,6 +289,14 @@ if (document.readyState === 'loading') {
   initTooltipHost();
 }
 
+// Initialize the busy overlay locking the page while commands take longer than the page's delay.
+import { initBusyOverlay } from './bridge/busy-overlay';
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', () => initBusyOverlay(), { once: true });
+} else {
+  initBusyOverlay();
+}
+
 // Install the single document-level keyboard-gesture dispatcher.
 import { initKeyboardDispatcher } from './bridge/keyboard-dispatcher';
 initKeyboardDispatcher();
@@ -142,3 +313,8 @@ initFocusTrap();
 // with which the open surfaces close themselves on an outside press.
 import { initOutsidePress } from './bridge/outside-press';
 initOutsidePress();
+export {
+  useTableViewPreferences,
+  resetTableViewPreferencesForTest,
+} from './bridge/table-view-preferences';
+export type { TableViewPreferences } from './bridge/table-view-preferences';

@@ -18,6 +18,7 @@ import java.util.Map;
 import com.top_logic.basic.Protocol;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.AbstractConfigurationReader;
+import com.top_logic.basic.config.CommaSeparatedListValueProvider;
 import com.top_logic.basic.config.ConfigBuilder;
 import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -30,6 +31,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.Content;
@@ -105,20 +107,31 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 			throws IOException, ConfigurationException {
 		_currentSource = source;
 		_input = toReader(source);
-		return nextItem(_rootDescriptor, currentResult);
+		return nextItem(_rootDescriptor, null, currentResult);
 	}
 
-	private ConfigBuilder nextItem(ConfigurationDescriptor expectedDescriptor, ConfigurationItem baseItem)
+	/**
+	 * Reads the next item.
+	 *
+	 * @param expectedDescriptor
+	 *        The type of the item, if no other type is given in the input.
+	 * @param owningProperty
+	 *        The property whose value is read, <code>null</code> for the root item.
+	 * @param baseItem
+	 *        The item whose values are updated, may be <code>null</code>.
+	 */
+	private ConfigBuilder nextItem(ConfigurationDescriptor expectedDescriptor, PropertyDescriptor owningProperty,
+			ConfigurationItem baseItem)
 			throws IOException, ConfigurationException {
 		if (_schemaAware) {
-			return readPolymorphicInlineItem(expectedDescriptor, baseItem);
+			return readPolymorphicInlineItem(expectedDescriptor, owningProperty, baseItem);
 		} else {
 			JsonToken currentState = _input.peek();
 			switch (currentState) {
 				case BEGIN_ARRAY:
-					return readPolymorphicArrayItem(expectedDescriptor, baseItem);
+					return readPolymorphicArrayItem(expectedDescriptor, owningProperty, baseItem);
 				case BEGIN_OBJECT:
-					return readMonomorphicItem(expectedDescriptor, baseItem);
+					return readMonomorphicItem(expectedDescriptor, owningProperty, baseItem);
 				default:
 					throw new IOException(
 						"Unexpected input state " + currentState + " when reading item" + inSourceAtPath() + ".");
@@ -126,7 +139,8 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 		}
 	}
 
-	private ConfigBuilder readPolymorphicInlineItem(ConfigurationDescriptor staticType, ConfigurationItem baseItem)
+	private ConfigBuilder readPolymorphicInlineItem(ConfigurationDescriptor staticType,
+			PropertyDescriptor owningProperty, ConfigurationItem baseItem)
 			throws IOException, ConfigurationException {
 		_input.beginObject();
 
@@ -141,13 +155,13 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 
 				String typeName = _input.nextString();
 
-				result = createBuilder(staticType, typeName);
+				result = createBuilder(staticType, owningProperty, typeName);
 			} else {
-				result = TypedConfiguration.createConfigBuilder(staticType);
+				result = createUntypedBuilder(staticType, owningProperty, baseItem);
 			}
 		} else {
 			firstProperty = null;
-			result = TypedConfiguration.createConfigBuilder(staticType);
+			result = createUntypedBuilder(staticType, owningProperty, baseItem);
 		}
 
 		readProperties(result, baseItem, firstProperty);
@@ -156,16 +170,18 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 		return result;
 	}
 
-	private ConfigBuilder readPolymorphicArrayItem(ConfigurationDescriptor staticType, ConfigurationItem baseItem)
+	private ConfigBuilder readPolymorphicArrayItem(ConfigurationDescriptor staticType,
+			PropertyDescriptor owningProperty, ConfigurationItem baseItem)
 			throws IOException, ConfigurationException {
 		_input.beginArray();
-		ConfigBuilder result = createBuilder(staticType, _input.nextString());
+		ConfigBuilder result = createBuilder(staticType, owningProperty, _input.nextString());
 		readObject(result, baseItem);
 		_input.endArray();
 		return result;
 	}
 
-	private ConfigBuilder createBuilder(ConfigurationDescriptor staticType, String typeName)
+	private ConfigBuilder createBuilder(ConfigurationDescriptor staticType, PropertyDescriptor owningProperty,
+			String typeName)
 			throws ConfigurationException, IOException {
 		Class<?> polymorphicType =
 			ConfigUtil.getClassForNameMandatory(Object.class, "polymorphicTypeDefinition", typeName);
@@ -182,7 +198,7 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 						"Configured implementation type '" + polymorphicType + "' is not a sub type of the expected type '"
 							+ expectedConfigType + "'" + inSourceAtPath() + ".");
 				}
-				result = createBuilderForImplementationClass(staticType, polymorphicType);
+				result = createBuilderForImplementationClass(staticType, owningProperty, polymorphicType);
 			} else {
 				throw new IOException("Polymorphic item definition, but polymorphic type '" + polymorphicType
 					+ "' is not a configuration" + inSourceAtPath() + ".");
@@ -297,6 +313,11 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 
 	private void updatePlainValue(ConfigBuilder result, PropertyDescriptor property)
 			throws IOException, ConfigurationException {
+		if (_input.peek() == JsonToken.BEGIN_ARRAY
+			&& property.getValueProvider() instanceof CommaSeparatedListValueProvider<?> listFormat) {
+			result.update(property, readFormattedList(property, listFormat));
+			return;
+		}
 		Object propertyValue;
 		switch(_input.peek()) {
 			case BEGIN_ARRAY:
@@ -329,6 +350,34 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 				throw new UnreachableAssertion("Unknown token '" + _input.peek() + "'" + inSourceAtPath()+".");
 		}
 		result.update(property, propertyValue);
+	}
+
+	/**
+	 * Reads a list in a format of separated elements from a JSON array, each element with the
+	 * element format of the list format.
+	 */
+	private List<Object> readFormattedList(PropertyDescriptor property, CommaSeparatedListValueProvider<?> listFormat)
+			throws IOException, ConfigurationException {
+		List<Object> elements = new ArrayList<>();
+		_input.beginArray();
+		while (_input.hasNext()) {
+			String serializedElement;
+			switch (_input.peek()) {
+				case STRING:
+				case NUMBER:
+					serializedElement = _input.nextString();
+					break;
+				case BOOLEAN:
+					serializedElement = Boolean.toString(_input.nextBoolean());
+					break;
+				default:
+					throw new IOException("Unexpected token '" + _input.peek() + "' in the list of property '"
+						+ property + "'" + inSourceAtPath() + ".");
+			}
+			elements.add(listFormat.getElementValue(property.getPropertyName(), serializedElement));
+		}
+		_input.endArray();
+		return elements;
 	}
 
 	private void updateMapValue(ConfigBuilder result, PropertyDescriptor property, Map<?, ?> currentValue)
@@ -424,7 +473,7 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 		} else {
 			configForUpdate = null;
 		}
-		ConfigurationItem nextItem = nextItem(property.getDefaultDescriptor(), configForUpdate);
+		ConfigurationItem nextItem = nextItem(property.getDefaultDescriptor(), property, configForUpdate);
 		if (nextItem == null) {
 			return null;
 		}
@@ -441,9 +490,9 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 	}
 
 	private ConfigBuilder createBuilderForImplementationClass(ConfigurationDescriptor expectedDescriptor,
-			Class<?> implementationClass) throws ConfigurationException {
-		ConfigBuilder result =
-			TypedConfiguration.createConfigBuilderForImplementationClass(implementationClass, expectedDescriptor);
+			PropertyDescriptor owningProperty, Class<?> implementationClass) throws ConfigurationException {
+		ConfigBuilder result = TypedConfiguration.createConfigBuilderForImplementationClass(implementationClass,
+			expectedDescriptor, owningProperty);
 
 		// install implementation class as it was set explicit
 		result.update(classProperty(result.descriptor()), implementationClass);
@@ -455,11 +504,32 @@ public class JsonConfigurationReader extends AbstractConfigurationReader {
 		return staticType.getProperty(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME);
 	}
 
-	private ConfigBuilder readMonomorphicItem(ConfigurationDescriptor descriptor, ConfigurationItem baseItem)
+	private ConfigBuilder readMonomorphicItem(ConfigurationDescriptor descriptor, PropertyDescriptor owningProperty,
+			ConfigurationItem baseItem)
 			throws IOException, ConfigurationException {
-		ConfigBuilder result = TypedConfiguration.createConfigBuilder(descriptor);
+		ConfigBuilder result = createUntypedBuilder(descriptor, owningProperty, baseItem);
 		readObject(result, baseItem);
 		return result;
+	}
+
+	/**
+	 * Creates the builder for an object without type annotation.
+	 *
+	 * <p>
+	 * If the owning property accepts a script implementation in object form, the object is read
+	 * into the builder of the {@link ScriptImplementations#createScriptBuilder(PropertyDescriptor,
+	 * ConfigurationDescriptor) script provider}, unless it updates an item of another type.
+	 * </p>
+	 */
+	private ConfigBuilder createUntypedBuilder(ConfigurationDescriptor staticType, PropertyDescriptor owningProperty,
+			ConfigurationItem baseItem) throws ConfigurationException {
+		if (owningProperty != null) {
+			ConfigBuilder scriptBuilder = ScriptImplementations.createScriptBuilder(owningProperty, staticType);
+			if (scriptBuilder != null && (baseItem == null || baseItem.descriptor() == scriptBuilder.descriptor())) {
+				return scriptBuilder;
+			}
+		}
+		return TypedConfiguration.createConfigBuilder(staticType);
 	}
 
 	private String inSourceAtPath() {

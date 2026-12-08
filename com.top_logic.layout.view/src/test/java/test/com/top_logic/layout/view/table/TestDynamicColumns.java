@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.table;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -17,7 +18,14 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.view.table.ColumnDeclarations;
+import com.top_logic.layout.view.table.ColumnExport;
+import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnResolution;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.layout.view.table.ColumnType;
@@ -27,13 +35,24 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
+import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.table.Column;
+import com.top_logic.table.ColumnFilter;
+import com.top_logic.table.FilterState;
+import com.top_logic.table.filter.OptionsFilterState;
+import com.top_logic.table.filter.RegexpOptionsFilter;
+import com.top_logic.table.filter.TextColumnFilter;
+import com.top_logic.table.filter.TextFilterState;
 
 /**
  * Test for the {@code <dynamic-columns>} of a table: one column per object of a computed set, and
  * what each of those columns shows, is named and labelled after, and lets the user edit.
  */
 public class TestDynamicColumns extends TestCase {
+
+	/** The pattern of the declared filter, matching the cell values of the row {@code match}. */
+	private static final String ROW_PATTERN = "^match/";
 
 	/** The module holding the test model. */
 	private static final String MODULE = "test.dynamicColumns";
@@ -139,7 +158,24 @@ public class TestDynamicColumns extends TestCase {
 		Columns edited = set("first");
 		edited.setUpdate(column -> (row, value) -> fail("The column is read-only."));
 
-		assertNull(resolve(new DynamicColumns("milestones", 0, true, scope -> edited), edited).get(0).editing());
+		assertNull(resolve(new DynamicColumns("milestones", true, ColumnExport.DEFAULT, scope -> edited), edited)
+			.get(0).editing());
+	}
+
+	/**
+	 * A column the set does not show from the start is only offered: exactly the columns it rejects
+	 * start out hidden.
+	 */
+	public void testVisibilityIsDecidedPerColumnObject() {
+		Columns partlyVisible = set("first", "second", "third");
+		partlyVisible.setVisible(column -> !column.equals("second"));
+
+		List<ColumnSetup> columns = resolve(declaration(), partlyVisible);
+
+		assertEquals("Only the rejected column starts out hidden.", List.of("milestones.second"),
+			List.copyOf(ColumnDeclarations.hiddenByDefault(columns)));
+		assertEquals("A set that says nothing about visibility shows all its columns.", List.of(),
+			List.copyOf(ColumnDeclarations.hiddenByDefault(resolve(declaration(), set("first", "second")))));
 	}
 
 	/**
@@ -159,21 +195,105 @@ public class TestDynamicColumns extends TestCase {
 	}
 
 	/**
-	 * The display width the declaration states is the width of every column it contributes.
+	 * Every column is displayed as wide as the set says for the object it stands for.
 	 */
-	public void testWidthIsSharedByEveryColumn() {
+	public void testWidthIsDecidedPerColumnObject() {
+		Columns sized = set("name", "start", "end");
+		sized.setWidth(column -> column.equals("name") ? 260 : 130);
+
+		List<ColumnSetup> columns = resolve(declaration(), sized);
+
+		assertEquals(List.of("milestones.name", "milestones.start", "milestones.end"), names(columns));
+		assertEquals(List.of(260, 130, 130), columns.stream().map(ColumnSetup::width).toList());
+		assertEquals("Columns keep the width their type derives unless the set states one.",
+			0, resolve(declaration(), set("first")).get(0).width());
+	}
+
+	/**
+	 * Whether the columns sort is decided for all of them by the declaration, and they sort by
+	 * default.
+	 */
+	public void testSortableIsSharedByEveryColumn() {
 		for (ColumnSetup setup : resolve(declaration(), set("first", "second"))) {
-			assertEquals(120, setup.width());
+			assertTrue("Columns sort by default.", setup.sortable());
 		}
 
-		assertEquals("Columns keep the width their type derives unless the declaration states one.",
-			0, resolve(new DynamicColumns("milestones", 0, false, scope -> set("first")), set("first"))
-				.get(0).width());
+		DynamicColumns unsortable = new DynamicColumns("milestones", false, ColumnExport.DEFAULT, false,
+			scope -> set("first"), List.of());
+		for (ColumnSetup setup : resolve(unsortable, set("first", "second"))) {
+			assertFalse(setup.sortable());
+		}
+	}
+
+	/**
+	 * Columns declared not to be sortable cannot order their values by a comparator.
+	 */
+	public void testUnsortableColumnsWithAComparatorAreReported() {
+		DynamicColumns.Config config = TypedConfiguration.newConfigItem(DynamicColumns.Config.class);
+		set(config, DynamicColumns.Config.NAME, "milestones");
+		set(config, DynamicColumns.Config.COLUMNS, TypedConfiguration.newConfigItem(Expr.Null.class));
+		set(config, DynamicColumns.Config.SORTABLE, false);
+		set(config, DynamicColumns.Config.COMPARATOR, TypedConfiguration.newConfigItem(Expr.Null.class));
+
+		BufferingProtocol log = new BufferingProtocol();
+		new DefaultInstantiationContext(log).getInstance(config);
+
+		assertFalse("The columns are reported.", log.getErrors().isEmpty());
+		assertTrue("The report names the option: " + log.getErrors(),
+			log.getErrors().get(0).contains(DynamicColumns.Config.SORTABLE));
+	}
+
+	/**
+	 * A filter the declaration states is the filter of every column it contributes, matching the
+	 * text of the cell value of each of them.
+	 */
+	public void testDeclaredFilterIsSharedByEveryColumn() {
+		RegexpOptionsFilter.Config filterConfig = TypedConfiguration.newConfigItem(RegexpOptionsFilter.Config.class);
+		RegexpOptionsFilter.PatternConfig pattern =
+			TypedConfiguration.newConfigItem(RegexpOptionsFilter.PatternConfig.class);
+		set(pattern, RegexpOptionsFilter.PatternConfig.REGEXP, ROW_PATTERN);
+		filterConfig.getPatterns().add(pattern);
+
+		DynamicColumns.Config config = TypedConfiguration.newConfigItem(DynamicColumns.Config.class);
+		set(config, DynamicColumns.Config.NAME, "milestones");
+		set(config, DynamicColumns.Config.COLUMNS, TypedConfiguration.newConfigItem(Expr.Null.class));
+		set(config, DynamicColumns.Config.FILTER, filterConfig);
+		BufferingProtocol log = new BufferingProtocol();
+		DynamicColumns declaration = new DefaultInstantiationContext(log).getInstance(config);
+		assertTrue(log.getErrors().toString(), log.getErrors().isEmpty());
+
+		OptionsFilterState state = new OptionsFilterState(Set.of(ROW_PATTERN));
+		for (ColumnSetup setup : resolve(declaration, set("first", "second"))) {
+			Column<Object, ?> column = setup.buildColumn();
+			assertEquals("The declared filter matches the row of " + setup.name(), List.of("match"),
+				matching(column, state, "match", "other"));
+		}
+	}
+
+	/** Columns whose declaration states no filter filter by the one their type derives. */
+	public void testTypeDerivedFilterWithoutDeclaration() {
+		for (ColumnSetup setup : resolve(declaration(), set("first", "second"))) {
+			Column<Object, ?> column = setup.buildColumn();
+			assertTrue("The label column text-filters: " + column.filters(),
+				column.filter(ColumnFilter.KIND_TEXT).get() instanceof TextColumnFilter);
+			assertEquals(List.of("match"), matching(column, TextFilterState.contains("match/"), "match", "other"));
+		}
+	}
+
+	/** The given rows the given column's filter of the kind of the given state lets pass. */
+	private static <V> List<Object> matching(Column<Object, V> column, FilterState state, Object... rows) {
+		String kind = state instanceof TextFilterState ? ColumnFilter.KIND_TEXT : null;
+		Predicate<V> predicate = column.filter(kind).get().predicate(state);
+		return Arrays.stream(rows).filter(row -> predicate.test(column.value(row))).toList();
+	}
+
+	private static void set(ConfigurationItem config, String property, Object value) {
+		config.update(config.descriptor().getProperty(property), value);
 	}
 
 	/** The columns the given declaration contributes for the given set, in display order. */
 	private static List<ColumnSetup> resolve(DynamicColumns declaration, DynamicColumnSet set) {
-		return declaration.columns(set, new ColumnResolution(null, null));
+		return declaration.columns(set, new ColumnResolution(List.of(), null));
 	}
 
 	/** The names of the given columns, in display order. */
@@ -181,9 +301,9 @@ public class TestDynamicColumns extends TestCase {
 		return columns.stream().map(ColumnSetup::name).toList();
 	}
 
-	/** A declaration naming its columns after {@code milestones} and displaying them 120px wide. */
+	/** A declaration naming its columns after {@code milestones}. */
 	private static DynamicColumns declaration() {
-		return new DynamicColumns("milestones", 120, false, scope -> {
+		return new DynamicColumns("milestones", false, ColumnExport.DEFAULT, scope -> {
 			throw new AssertionError("The columns are the ones the test hands over.");
 		});
 	}
@@ -208,6 +328,10 @@ public class TestDynamicColumns extends TestCase {
 		private Function<Object, Predicate<Object>> _canUpdate = column -> null;
 
 		private Function<Object, Function<List<Object>, Object>> _aggregate = column -> null;
+
+		private Predicate<Object> _visible;
+
+		private Function<Object, Integer> _width;
 
 		/**
 		 * Creates a {@link Columns} standing for the given objects, all of them holding values of
@@ -236,6 +360,26 @@ public class TestDynamicColumns extends TestCase {
 		/** @see #aggregate(Object) */
 		void setAggregate(Function<Object, Function<List<Object>, Object>> aggregate) {
 			_aggregate = aggregate;
+		}
+
+		/** @see #width(Object) */
+		void setWidth(Function<Object, Integer> width) {
+			_width = width;
+		}
+
+		@Override
+		public int width(Object column) {
+			return _width == null ? DynamicColumnSet.super.width(column) : _width.apply(column);
+		}
+
+		/** @see #visible(Object) */
+		void setVisible(Predicate<Object> visible) {
+			_visible = visible;
+		}
+
+		@Override
+		public boolean visible(Object column) {
+			return _visible == null ? DynamicColumnSet.super.visible(column) : _visible.test(column);
 		}
 
 		@Override
@@ -281,11 +425,13 @@ public class TestDynamicColumns extends TestCase {
 	}
 
 	/**
-	 * Test suite requiring the {@link AttributeSettings} the test model is built with.
+	 * Test suite requiring the {@link AttributeSettings} the test model is built with, and the
+	 * {@link ColumnProviderService} the columns are built by.
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestDynamicColumns.class, AttributeSettings.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestDynamicColumns.class, AttributeSettings.Module.INSTANCE,
+				ColumnProviderService.Module.INSTANCE));
 	}
 
 }

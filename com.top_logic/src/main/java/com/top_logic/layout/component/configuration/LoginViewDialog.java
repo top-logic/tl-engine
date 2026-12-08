@@ -12,15 +12,15 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import com.top_logic.base.accesscontrol.Login;
+import com.top_logic.base.accesscontrol.Login.AccountLockedException;
 import com.top_logic.base.accesscontrol.Login.InMaintenanceModeException;
 import com.top_logic.base.accesscontrol.Login.LoginHookFailedException;
-import com.top_logic.base.accesscontrol.LoginFailure;
 import com.top_logic.base.accesscontrol.LoginFailuresModule;
+import com.top_logic.base.accesscontrol.RetryDeniedException;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.administration.MaintenanceWindowManager;
 import com.top_logic.base.security.util.Password;
@@ -214,86 +214,119 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 		PasswordField passwordField = (PasswordField) fc.getField(PASSWORD_FIELD);
 		String userName = userField.getAsString();
 		char[] decryptedPassword = passwordField.getDecryptedPassword().toCharArray();
-		LoginFailuresModule<?> loginFailures = LoginFailuresModule.Module.INSTANCE.getImplementationInstance();
-		
-		// Separate failed login counter per client address to prevent denial of service attacks
-		// preventing a user from logging in (by iteratively trying to authenticate with wrong
-		// credentials).
-		String userKey = userName.toLowerCase() + '@' + context.asRequest().getRemoteAddr();
-
-		LoginFailure failure = loginFailures.getFailureFor(userKey);
-		if (failure != null && !failure.allowRetry()) {
-			long retryTimeout = TimeUnit.MILLISECONDS.toSeconds(failure.retryTimeout());
-			return loginDenied(userName, I18NConstants.ERROR_TOO_MANY_LOGIN_ATTEMPS__TIMEOUT.fill(retryTimeout));
-		}
+		LoginFailuresModule<?> loginFailures = LoginFailuresModule.getInstance();
+		String userKey = LoginFailuresModule.accountKey(userName, context.asRequest());
 
 		try {
 			boolean success;
 			try {
+				loginFailures.checkRetry(userKey, I18NConstants.ERROR_TOO_MANY_LOGIN_ATTEMPS__TIMEOUT);
 				success = Login.getInstance().checkUserPassword(userName, decryptedPassword, context.asRequest(),
 					context.asResponse());
+			} catch (RetryDeniedException ex) {
+				return loginDenied(userName, ex.getErrorKey());
 			} catch (InMaintenanceModeException ex) {
-				return loginDenied(userName, Login.getMaintenanceMessage(userName));
+				return loginRefused(Login.getMaintenanceMessage(userName));
 			} catch (LoginHookFailedException ex) {
 				return loginDenied(userName, ex.getErrorKey());
+			} catch (AccountLockedException ex) {
+				return loginRefused(ex.getReason());
 			}
 
-			if (!success) {
-				loginFailures.notifyLoginFailed(userKey);
+			if (!loginFailures.recordAttempt(userKey, success)) {
 				return loginDenied(userName, ResKey.NONE);
-			} else {
-				loginFailures.notifyLoginSuccessed(userKey);
 			}
 			Person user = Person.byName(userName);
 			boolean withPasswordChange = !Login.isPasswordValidAndNotExpired(decryptedPassword, user);
 
+			// The dialogs following the password check hold the account for a limited time only.
+			LoginDeadline deadline = LoginDeadline.secondFactor();
 			Password mfaSecret = user.getMFASecret();
 			if (mfaSecret == null) {
 				if (user.getMFARequirement() == MfaRequirement.REQUIRED) {
-					Command loginAndReload = ctx -> loginAndReload(ctx, user, withPasswordChange);
+					Command loginAndReload = ctx -> loginAndReload(ctx, user, withPasswordChange, deadline);
 					return EnableMultiFactorAuthenticationDialog.informMFARequired(context, user, Command.DO_NOTHING,
-						loginAndReload);
+						loginAndReload, deadline);
 				} else {
-					return loginAndReload(context, user, withPasswordChange);
+					return loginAndReload(context, user, withPasswordChange, deadline);
 				}
 			}
 
-			Command loginAndReload = ctx -> loginAndReload(ctx, user, withPasswordChange);
-			return new CheckOTPDialog(loginAndReload, user, mfaSecret).open(context);
+			Command loginAndReload = ctx -> loginAndReload(ctx, user, withPasswordChange, deadline);
+			return new CheckOTPDialog(loginAndReload, user, mfaSecret).setDeadline(deadline).open(context);
 		} finally {
 			Arrays.fill(decryptedPassword, (char) 0);
 		}
 	}
 
-	private HandlerResult loginAndReload(DisplayContext context, Person user, boolean withPasswordChange) {
+	private HandlerResult loginAndReload(DisplayContext context, Person user, boolean withPasswordChange,
+			LoginDeadline deadline) {
 		if (!withPasswordChange) {
 			return loginAndReload(context, user);
 		}
 
 		// Force password change
 		Command loginAndReload = ctx -> loginAndReload(ctx, user);
-		return new ChangePasswordDialog(user, loginAndReload).open(context);
+		return new ChangePasswordDialog(user, loginAndReload).setDeadline(deadline).open(context);
 	}
 
 	private HandlerResult loginAndReload(DisplayContext context, Person user) {
-		loginUserAndReload(context, user);
+		HandlerResult result = loginUserAndReload(context, user);
+		if (!result.isSuccess()) {
+			return result;
+		}
 		getDiscardClosure().executeCommand(context);
 		return HandlerResult.DEFAULT_RESULT;
 	}
 
 	/**
 	 * Logs in the given user in a new session and reloads the application.
+	 *
+	 * <p>
+	 * Checks {@link Login#checkMayLogIn(Person) whether the user may log in} before the current
+	 * (anonymous) session is ended: the dialogs that end in this login (e.g. the check of a second
+	 * factor) can complete long after the authentication, so the account may have been locked or
+	 * maintenance mode activated in between. A refused login keeps the current session.
+	 * </p>
+	 *
+	 * @return {@link HandlerResult#DEFAULT_RESULT} after the login, or an error result with the
+	 *         reason to show the user, if the user may not log in.
 	 */
-	public static void loginUserAndReload(DisplayContext context, Person user) {
+	public static HandlerResult loginUserAndReload(DisplayContext context, Person user) {
+		String userName = user.getName();
+		try {
+			Login.getInstance().checkMayLogIn(user);
+		} catch (InMaintenanceModeException ex) {
+			return loginRefused(Login.getMaintenanceMessage(userName));
+		} catch (AccountLockedException ex) {
+			return loginRefused(ex.getReason());
+		}
+
 		HttpServletRequest request = context.asRequest();
 		SessionService service = SessionService.getInstance();
 		// Remove session for anonymous
 		service.invalidateSession(request.getSession());
 		service.loginUser(request, context.asResponse(), user);
 		MainLayout.addFullReload(context);
+		return HandlerResult.DEFAULT_RESULT;
 	}
 
-	private HandlerResult loginDenied(String user, ResKey detail) {
+	/**
+	 * Error result for a user who may not log in at all, e.g. because the account is locked or the
+	 * system is in maintenance mode: the reason is the headline of the message, since it is all the
+	 * user needs to know.
+	 */
+	private static HandlerResult loginRefused(ResKey reason) {
+		HandlerResult error = HandlerResult.error(reason);
+		error.setErrorTitle(reason);
+		return error;
+	}
+
+	/**
+	 * Error result for a failed authentication: the headline names the failed login, the given
+	 * detail (if any) explains it.
+	 */
+	private static HandlerResult loginDenied(String user, ResKey detail) {
 		ResKey message = com.top_logic.base.accesscontrol.I18NConstants.ERROR_AUTHENTICATE.fill(user);
 		HandlerResult error;
 		if (detail == ResKey.NONE) {

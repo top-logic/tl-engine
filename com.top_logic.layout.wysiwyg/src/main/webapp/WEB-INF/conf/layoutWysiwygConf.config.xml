@@ -32,7 +32,6 @@
 			<instance class="com.top_logic.layout.scripting.recorder.ref.ModelResolver">
 				<schemes>
 					<scheme class="com.top_logic.layout.wysiwyg.ui.scripting.StructuredTextNamingScheme" priority="preferred"/>
-					<scheme class="com.top_logic.layout.wysiwyg.ui.scripting.I18NStructuredTextNamingScheme" priority="preferred"/>
 				</schemes>
 			</instance>
 		</config>
@@ -349,7 +348,7 @@
 						<feature-ref name="links" />
 						<feature-ref name="paragraph" />
 					</feature-set>
-					<!-- @see com.top_logic.layout.wysiwyg.ui.MacroControlProvider -->
+					<!-- @see com.top_logic.layout.wysiwyg.ui.StructuredTextConfigService#FEATURE_SET_MACRO -->
 					<feature-set name="macro" base="html">
 						<feature-ref name="sourceCode" />
 					</feature-set>
@@ -363,38 +362,6 @@
 		            <renderer kind="CODE" type="com.top_logic.layout.wysiwyg.ui.StructuredText" implementation="com.top_logic.layout.wysiwyg.ui.HTMLRenderer"/>
 		            <renderer kind="CODE" type="com.top_logic.layout.wysiwyg.ui.i18n.I18NStructuredText" implementation="com.top_logic.layout.wysiwyg.ui.i18n.I18NHTMLRenderer"/>
 				</renderers>
-				<label-providers>
-					<provider kind="CODE" type="com.top_logic.layout.wysiwyg.ui.StructuredText" implementation="com.top_logic.layout.wysiwyg.ui.StructuredTextLabelProvider"/>
-					<provider kind="CODE" type="com.top_logic.layout.wysiwyg.ui.i18n.I18NStructuredText" implementation="com.top_logic.layout.wysiwyg.ui.i18n.I18NStructuredTextLabelProvider"/>
-				</label-providers>
-				<pdf-renderers>
-					<pdf-renderer kind="CODE" type="com.top_logic.layout.wysiwyg.ui.StructuredText" implementation="com.top_logic.layout.wysiwyg.ui.StructuredTextPDFRenderer"/>
-					<pdf-renderer kind="CODE" type="com.top_logic.layout.wysiwyg.ui.i18n.I18NStructuredText" implementation="com.top_logic.layout.wysiwyg.ui.i18n.I18NStructuredTextPDFRenderer"/>
-				</pdf-renderers>
-			</instance>
-		</config>
-
-		<config service-class="com.top_logic.base.office.excel.handler.POITypeProvider">
-			<instance>
-				<type-handlers>
-					<type-handler class="com.top_logic.layout.wysiwyg.ui.excel.StructuredTextExcelHandler"/>
-				</type-handlers>
-			</instance>
-		</config>
-
-		<config service-class="com.top_logic.model.search.expr.config.SearchBuilder">
-			<instance>
-				<methods>
-					<method class="com.top_logic.layout.wysiwyg.ui.tlscript.I18NTranslate$Builder"
-						name="translate"
-					/>
-					<method class="com.top_logic.layout.wysiwyg.ui.tlscript.I18NInternationalize$Builder"
-						name="internationalize"
-					/>
-					<method class="com.top_logic.layout.wysiwyg.ui.tlscript.I18NLocalize$Builder"
-						name="localize"
-					/>
-				</methods>
 			</instance>
 		</config>
 
@@ -402,6 +369,11 @@
 	
 	<configs>
 		<config config:interface="com.top_logic.layout.form.values.edit.EditorFactory$Config">
+			<annotation-controls>
+				<annotation-control annotation="com.top_logic.layout.form.values.edit.annotation.Html">
+					<impl class="com.top_logic.layout.wysiwyg.ui.HtmlEditorProvider"/>
+				</annotation-control>
+			</annotation-controls>
 			<customizations>
 				<type name="com.top_logic.html.i18n.HtmlResKey">
 					<annotations>

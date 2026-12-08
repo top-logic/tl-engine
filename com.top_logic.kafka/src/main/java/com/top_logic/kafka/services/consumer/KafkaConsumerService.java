@@ -20,9 +20,12 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
+import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.InterfacesCategory;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.kafka.services.common.TopicChecker;
 
@@ -32,7 +35,11 @@ import com.top_logic.kafka.services.common.TopicChecker;
  * @author <a href=mailto:wta@top-logic.com>wta</a>
  */
 @Label("Kafka consumers")
-@ServiceDependencies(ThreadContextManager.Module.class)
+@ServiceDependencies({
+	ThreadContextManager.Module.class,
+	SecretStoreService.Module.class
+})
+@ServiceCategory.Of(InterfacesCategory.class)
 public class KafkaConsumerService extends ConfiguredManagedClass<KafkaConsumerService.Config> {
 	
 	/**
@@ -189,6 +196,8 @@ public class KafkaConsumerService extends ConfiguredManagedClass<KafkaConsumerSe
     }
 
 	/**
+	 * Looks up a {@link ConsumerDispatcher} by its name.
+	 * 
 	 * @param name
 	 *        the name of the {@link ConsumerDispatcher} to lookup
 	 * @return the {@link ConsumerDispatcher} registered with this service under the given name or

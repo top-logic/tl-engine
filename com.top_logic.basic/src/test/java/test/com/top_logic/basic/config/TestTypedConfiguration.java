@@ -13,24 +13,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import javax.xml.stream.XMLStreamException;
 
 import junit.framework.Test;
 
 import test.com.top_logic.basic.BasicTestCase;
-import test.com.top_logic.basic.ExpectedFailure;
 import test.com.top_logic.basic.config.TypedConfigurationSzenario.A;
 import test.com.top_logic.basic.config.TypedConfigurationSzenario.A.Config;
 import test.com.top_logic.basic.config.TypedConfigurationSzenario.EConfig;
 import test.com.top_logic.basic.config.TypedConfigurationSzenario.TestEnum;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.ConfigurationError;
-import com.top_logic.basic.col.ListBuilder;
 import com.top_logic.basic.col.MapBuilder;
 import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.ConfigBuilder;
@@ -49,7 +44,6 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.DerivedRef;
-import com.top_logic.basic.config.annotation.Encrypted;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.InstanceFormat;
@@ -180,39 +174,6 @@ public class TestTypedConfiguration extends AbstractTypedConfigurationTestCase {
 		}
 	}
 	
-	public static interface EncryptedConfig extends TestConfig {
-
-		String ENCRYPTED_STRING_NAME = "encrypted-string";
-
-		@Name(ENCRYPTED_STRING_NAME)
-		@Encrypted
-		String getEncryptedString();
-
-		void setEncryptedString(String s);
-
-		@Encrypted
-		@Override
-		String getStringWithoutDefault();
-
-		@Encrypted
-		@Override
-		List<String> getCommaSeparatedList();
-	}
-	
-	public interface InheritedEncryptedConfig extends EncryptedConfig {
-
-		// inherits encrypted attributes.
-
-		/* Redeclare encrypted attribute */
-		@Override
-		String getStringWithoutDefault();
-
-		/* Do not redeclare encrypted attribute */
-//		@Override
-//		String getEncryptedString();
-
-	}
-
 	TestConfig configItem;
 	
 	@Override
@@ -229,117 +190,6 @@ public class TestTypedConfiguration extends AbstractTypedConfigurationTestCase {
 		super.tearDown();
 	}
 	
-	public void testDecodeEncodedString() throws ConfigurationException {
-		testDecodeEncodedString("encrypted");
-	}
-
-	public void testDecodeInheritedEncodedString() throws ConfigurationException {
-		testDecodeEncodedString("inherited-encrypted");
-	}
-
-	private void testDecodeEncodedString(String rootTag)
-			throws ConfigurationException {
-		String plaintext = "Some test text";
-		String encrypted = ConfigurationEncryption.encrypt(plaintext);
-		testDecodeString(rootTag, encrypted, plaintext);
-		testDecodeString(rootTag, "", "");
-		initFailureTest();
-		try {
-			testDecodeString(rootTag, "UNENCRYPTED VALUE", "");
-			fail("Must not be able to decode unencoded values.");
-		} catch (ConfigurationException ex) {
-			// expected.
-		} catch (ExpectedFailure ex) {
-			// expected.
-		} finally {
-			initDefaultTest();
-		}
-		testDecodeString(rootTag, "unencrypted: Bla blub ", " Bla blub ");
-	}
-
-	private void testDecodeString(String rootTag, String encrypted, String decrypted) throws ConfigurationException {
-		EncryptedConfig readItem =
-			read("<" + rootTag +
-				" " + EncryptedConfig.ENCRYPTED_STRING_NAME + "='" + encrypted + "'" +
-				" " + EncryptedConfig.STRING_WITHOUT_DEFAULT_PROPERTY_NAME + "='" + encrypted + "'" +
-				"/>");
-		assertEquals(decrypted, readItem.getEncryptedString());
-		assertEquals(decrypted, readItem.getStringWithoutDefault());
-	}
-
-	public void testEncryptedString() throws XMLStreamException, ConfigurationException {
-		testEncryptedString(EncryptedConfig.class);
-	}
-
-	public void testInheritedEncryptedString() throws XMLStreamException, ConfigurationException {
-		testEncryptedString(InheritedEncryptedConfig.class);
-	}
-
-	private void testEncryptedString(Class<? extends EncryptedConfig> configInterface)
-			throws XMLStreamException, ConfigurationException {
-		testEncodedString(configInterface, EncryptedConfig.ENCRYPTED_STRING_NAME, "someString", "someString", "Some other String",
-			"Some other String");
-	}
-
-	public void testEncrypedNonString() throws XMLStreamException, ConfigurationException {
-		testEncryptedNonString(EncryptedConfig.class);
-	}
-
-	public void testInheritedEncrypedNonString() throws XMLStreamException, ConfigurationException {
-		testEncryptedNonString(InheritedEncryptedConfig.class);
-	}
-
-	private void testEncryptedNonString(Class<? extends EncryptedConfig> configInterface)
-			throws XMLStreamException, ConfigurationException {
-		List<String> value = new ListBuilder<String>().add("list1").add("list2").add("list3").toList();
-		String serializedString = CommaSeparatedStrings.INSTANCE.getSpecification(value);
-		List<String> otherValue = new ListBuilder<String>().add("first").add("second").add("third").toList();
-		String otherSerializedString = CommaSeparatedStrings.INSTANCE.getSpecification(otherValue);
-		testEncodedString(configInterface, TestConfig.COMMA_SEPARATED_LIST_PROPERTY_NAME, value, serializedString,
-			otherValue, otherSerializedString);
-	}
-
-	public void testOverrideEncrypted() throws XMLStreamException, ConfigurationException {
-		testOverrideEncrypted(EncryptedConfig.class);
-	}
-
-	public void testOverrideInheritedEncrypted() throws XMLStreamException, ConfigurationException {
-		testOverrideEncrypted(InheritedEncryptedConfig.class);
-	}
-
-	private void testOverrideEncrypted(Class<? extends EncryptedConfig> configInterface)
-			throws XMLStreamException, ConfigurationException {
-		testEncodedString(configInterface, TestConfig.STRING_WITHOUT_DEFAULT_PROPERTY_NAME, "someString", "someString", "Some other String",
-			"Some other String");
-	}
-
-	private void testEncodedString(Class<? extends EncryptedConfig> configInterface, String propertyName, Object value,
-			String serializedValue, Object otherValue, String otherSerializedValue)
-			throws XMLStreamException, ConfigurationException {
-		PropertyDescriptor property =
-			TypedConfiguration.getConfigurationDescriptor(configInterface).getProperty(propertyName);
-		EncryptedConfig config = newConfigItem(EncryptedConfig.class);
-		config.update(property, value);
-		assertEquals("Setting programmatically occurs unencrypted.", value, config.value(property));
-
-		ConfigurationItem configRestored = throughXML(config);
-		assertTrue(configRestored instanceof EncryptedConfig);
-		assertEquals("WritingReading must not modify encryption.", value, configRestored.value(property));
-
-		String serializedXML = toXML(config);
-		assertFalse("Serializing does not encrypt value", serializedXML.contains(serializedValue));
-
-		String newEncrypted = ConfigurationEncryption.encrypt(otherSerializedValue);
-		Pattern findEncryptedValue = Pattern.compile(propertyName + "\\s*=\\s*\"[^\"]*\"");
-		Matcher matcher = findEncryptedValue.matcher(serializedXML);
-		assertTrue("No value for property encryptedString found.", matcher.find());
-
-		String modifiedSerialization = matcher.replaceAll(propertyName + "=\"" + newEncrypted + '"');
-		ConfigurationItem modifiedConfig = fromXML(modifiedSerialization);
-		assertTrue(modifiedConfig instanceof EncryptedConfig);
-		assertEquals("Encrypted values must be decrypted", otherValue, modifiedConfig.value(property));
-	}
-
 	public void testFillConfiguration() throws ConfigurationException {
 		Map<String, String> values = new HashMap<>();
 		values.put(TestConfig.STRING_WITHOUT_DEFAULT_PROPERTY_NAME, "value1");
@@ -1129,9 +979,6 @@ public class TestTypedConfiguration extends AbstractTypedConfigurationTestCase {
 		MapBuilder<String, ConfigurationDescriptor> descriptors = new MapBuilder<>();
 		descriptors.put("config", TypedConfiguration.getConfigurationDescriptor(TestConfig.class));
 		descriptors.put("collection", TypedConfiguration.getConfigurationDescriptor(CollectionConfig.class));
-		descriptors.put("encrypted", TypedConfiguration.getConfigurationDescriptor(EncryptedConfig.class));
-		descriptors.put("inherited-encrypted",
-			TypedConfiguration.getConfigurationDescriptor(InheritedEncryptedConfig.class));
 		return descriptors.toMap();
 	}
 

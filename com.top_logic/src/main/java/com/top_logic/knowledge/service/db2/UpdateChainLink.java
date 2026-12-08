@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
+import com.top_logic.basic.util.ResourceCleaner;
 import com.top_logic.knowledge.service.UpdateEvent;
 
 
@@ -39,6 +40,9 @@ public class UpdateChainLink {
 		this.changeEvent = changeEvent;
 	}
 	
+	/**
+	 * The next link in the chain, <code>null</code> if this is the most recent update.
+	 */
 	public synchronized UpdateChainLink getNextUpdate() {
 		return nextUpdate;
 	}
@@ -50,14 +54,25 @@ public class UpdateChainLink {
 		this.nextUpdate = update;
 	}
 	
+	/**
+	 * The {@link UpdateEvent} of this link, <code>null</code> if this link has no event.
+	 */
 	public UpdateEvent getUpdateEvent() {
 		return changeEvent;
 	}
 	
+	/**
+	 * The revision of this link.
+	 */
 	public long getRevision() {
 		return revision;
 	}
 
+	/**
+	 * Whether this link has an {@link UpdateEvent}.
+	 *
+	 * @see #getUpdateEvent()
+	 */
 	public boolean hasEvent() {
 		return changeEvent != null;
 	}
@@ -69,19 +84,17 @@ public class UpdateChainLink {
 	void registerForCleanup(CleanupOldValues cleanupAction) {
 		synchronized (this) {
 			if (_cleanupActions == null) {
-				_cleanupActions = new ArrayList<>();
+				List<CleanupOldValues> cleanupActions = new ArrayList<>();
+				_cleanupActions = cleanupActions;
+				ResourceCleaner.register(this, () -> cleanup(cleanupActions));
 			}
 			_cleanupActions.add(cleanupAction);
 		}
 		
 	}
 
-	@Override
-	protected void finalize() throws Throwable {
-		if (_cleanupActions == null) {
-			return;
-		}
-		for (CleanupOldValues action : _cleanupActions) {
+	private static void cleanup(List<CleanupOldValues> cleanupActions) {
+		for (CleanupOldValues action : cleanupActions) {
 			action.cleanup();
 		}
 	}

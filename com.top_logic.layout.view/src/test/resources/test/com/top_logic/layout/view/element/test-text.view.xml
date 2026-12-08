@@ -7,12 +7,16 @@
 			appearance="pill"
 			label="Styled"
 			tone="on-color"
-			variant="headline"
+			variant="heading-lg"
 		/>
 		<text
 			label="Truncated"
 			overflow="ellipsis"
 			tone="error"
+		/>
+		<text
+			label="Unnamed"
+			tone="placeholder"
 		/>
 	</stack>
 </view>

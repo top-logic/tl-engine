@@ -5,12 +5,12 @@
     <relativePath>../tl-parent-core/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>tl-addons-loginmessages</artifactId>
 	<name>${project.artifactId}</name>
-	<description>TopLogic module providing funtionality to configure message being displayed upon user login.</description>
+	<description>Classic UI of the messages displayed upon user login: the login hook showing them and the administration of the messages.</description>
  	<url>https://github.com/top-logic/tl-engine/</url>
  
   <dependencies>
@@ -25,6 +25,10 @@
       <artifactId>tl-core</artifactId>
       <type>test-jar</type>
       <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-addons-loginmessages-core</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>

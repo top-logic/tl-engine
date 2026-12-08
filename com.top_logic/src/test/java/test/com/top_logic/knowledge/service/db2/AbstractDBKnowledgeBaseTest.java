@@ -528,7 +528,7 @@ public abstract class AbstractDBKnowledgeBaseTest extends AbstractKnowledgeBaseT
 	}
 
 	protected static ObjectBranchId getObjectID(Wrapper b1) {
-		return new ObjectBranchId(b1.tHandle().getBranchContext(), b1.tTable(), KBUtils.getWrappedObjectName(b1));
+		return new ObjectBranchId(b1.tId().getBranchContext(), b1.tTable(), KBUtils.getWrappedObjectName(b1));
 	}
 
 	protected static Test runOneTest(Class<? extends AbstractDBKnowledgeBaseTest> testClass,

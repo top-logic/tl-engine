@@ -58,7 +58,6 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
-import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassProperty;
@@ -96,7 +95,6 @@ import com.top_logic.model.search.expr.supplier.SearchExpressionNow;
 import com.top_logic.model.search.expr.supplier.SearchExpressionToday;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Resources;
-import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
@@ -108,12 +106,6 @@ import com.top_logic.util.model.ModelService;
  */
 @SuppressWarnings("javadoc")
 public class TestSearchExpression extends AbstractSearchExpressionTest {
-
-	@Override
-	protected void setUp() throws Exception {
-		super.setUp();
-		TLContext.getContext().setCurrentPerson(PersonManager.getManager().getRoot());
-	}
 
 	public void testKBSearchWithTransientObjects() {
 		with("TestSearchExpression-testKBSearchTransient.scenario.xml",
@@ -394,6 +386,122 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		Object inMemoryResult = asSet(execute(search(
 			"all -> $all.filter(x -> $x.get(" + attr + ") " + op + ")"), all));
 		assertEquals("In-memory result for '" + attr + " " + op + "'.", expected, inMemoryResult);
+	}
+
+	/**
+	 * Filters over objects of which some have no value in the tested database columns, and with
+	 * script arguments that are <code>null</code>.
+	 *
+	 * <p>
+	 * In TL-Script, an order comparison with a <code>null</code> operand yields <code>null</code>,
+	 * which counts as <code>false</code> in a boolean context, and the negation of
+	 * <code>null</code> is <code>true</code>. The database-delegated filter must produce exactly
+	 * the result of the in-memory evaluation, although SQL treats a comparison with
+	 * <code>NULL</code> as unknown and the negation of unknown as unknown.
+	 * </p>
+	 */
+	public void testKBNullSemantics() {
+		with("TestSearchExpression-testKBNullSemantics.scenario.xml",
+			scenario -> {
+				TLObject c0 = scenario.getObject("c0"); // long = 100
+				TLObject c1 = scenario.getObject("c1"); // long = 200
+				TLObject c2 = scenario.getObject("c2"); // long not set
+				assertNotNull(c0);
+				assertNotNull(c1);
+				assertNotNull(c2);
+				List<TLObject> all = list(c0, c1, c2);
+
+				String l = "$x.get(`TestSearchExpression:WithDatabaseColumns#long`)";
+
+				// Outer variable compared with a column.
+				for (Object v : new Object[] { null, 150 }) {
+					assertFilterConsistent(all, "$v >= " + l, v);
+					assertFilterConsistent(all, "$v <= " + l, v);
+					assertFilterConsistent(all, l + " < $v", v);
+					assertFilterConsistent(all, "$v >= " + l + " && $v <= " + l, v);
+					assertFilterConsistent(all, "!($v >= " + l + ")", v);
+					assertFilterConsistent(all, "!($v >= " + l + ") && " + l + " > 0", v);
+					assertFilterConsistent(all, "!($v >= " + l + " && " + l + " > 0)", v);
+					assertFilterConsistent(all, "$v >= " + l + " || " + l + " > 150", v);
+					assertFilterConsistent(all, "($v >= " + l + ") == false", v);
+					assertFilterConsistent(all, "false == ($v >= " + l + ")", v);
+					assertFilterConsistent(all, "($v >= " + l + ") == null", v);
+					assertFilterConsistent(all, "!(($v >= " + l + ") == false)", v);
+					assertFilterConsistent(all, l + " == $v", v);
+					assertFilterConsistent(all, "!(" + l + " == $v)", v);
+				}
+				assertEquals(set(), assertFilterConsistent(all, "$v >= " + l, null));
+				assertEquals(set(c0, c1, c2), assertFilterConsistent(all, "!($v >= " + l + ")", null));
+				assertEquals(set(c0), assertFilterConsistent(all, "$v >= " + l, 150));
+
+				// Boolean outer variable.
+				for (Object v : new Object[] { null, true, false }) {
+					assertFilterConsistent(all, "$v", v);
+					assertFilterConsistent(all, "!$v", v);
+					assertFilterConsistent(all, "$v && " + l + " > 150", v);
+					assertFilterConsistent(all, "$v || " + l + " > 150", v);
+					assertFilterConsistent(all, "!$v && " + l + " > 150", v);
+					assertFilterConsistent(all, "!($v && " + l + " > 150)", v);
+					assertFilterConsistent(all, "!($v || " + l + " > 150)", v);
+					assertFilterConsistent(all, "(" + l + " > 150) == $v", v);
+					assertFilterConsistent(all, "!((" + l + " > 150) == $v)", v);
+				}
+				assertEquals(set(), assertFilterConsistent(all, "$v && " + l + " > 0", null));
+				assertEquals(set(c0, c1, c2), assertFilterConsistent(all, "!$v", null));
+
+				// Negated comparisons with a column that is not set in some rows.
+				assertEquals(set(c0, c2), assertFilterConsistent(all, "!(" + l + " >= 150)"));
+				assertEquals(set(c1, c2), assertFilterConsistent(all, "!(" + l + " < 150)"));
+				assertEquals(set(c0, c2), assertFilterConsistent(all, l + " < 150 || !(" + l + " >= 150)"));
+				assertEquals(set(c0, c1), assertFilterConsistent(all, "!(!(" + l + " >= 0))"));
+				assertEquals(set(c2), assertFilterConsistent(all, "!(" + l + " >= 0 || " + l + " < 0)"));
+				assertEquals(set(c1, c2), assertFilterConsistent(all, "!(" + l + " == 100)"));
+				assertEquals(set(c0, c1), assertFilterConsistent(all, "!(" + l + " == null)"));
+				assertEquals(set(c0, c1), assertFilterConsistent(all, l + " != null"));
+				assertEquals(set(c0, c2),
+					assertFilterConsistent(all, "!(" + l + " > 150 && $x.get(`TestSearchExpression:WithDatabaseColumns#int`) > 0)"));
+
+				// Comparison results used as values.
+				assertEquals(set(c0), assertFilterConsistent(all, "(" + l + " >= 150) == false"));
+				assertEquals(set(c2), assertFilterConsistent(all, "(" + l + " >= 150) == null"));
+				assertEquals(set(c1, c2), assertFilterConsistent(all, "!((" + l + " >= 150) == false)"));
+				assertEquals(set(c0, c1), assertFilterConsistent(all, "(" + l + " >= 0 && true) == (" + l + " >= 0)"));
+			});
+	}
+
+	/**
+	 * Asserts that the given filter predicate over the variable {@code x} yields the same result
+	 * when delegated to the database (rooted in {@code all(...)}) and when evaluated in memory
+	 * (rooted in the given list).
+	 *
+	 * @return The common result.
+	 */
+	private Set<?> assertFilterConsistent(List<TLObject> all, String predicate) throws ParseException {
+		Set<?> kbResult = asSet(execute(search(
+			"all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> " + predicate + ")")));
+		Set<?> inMemoryResult = asSet(execute(search(
+			"all -> $all.filter(x -> " + predicate + ")"), all));
+		assertEquals("Database-delegated vs. in-memory result for '" + predicate + "'.", inMemoryResult, kbResult);
+		return kbResult;
+	}
+
+	/**
+	 * Asserts that the given filter predicate over the variable {@code x} and the outer variable
+	 * {@code v} yields the same result when delegated to the database (rooted in {@code all(...)})
+	 * and when evaluated in memory (rooted in the given list).
+	 *
+	 * @param v
+	 *        The value of the outer variable {@code v}, may be <code>null</code>.
+	 * @return The common result.
+	 */
+	private Set<?> assertFilterConsistent(List<TLObject> all, String predicate, Object v) throws ParseException {
+		Set<?> kbResult = asSet(QueryExecutor.compile(search(
+			"v -> all(`TestSearchExpression:WithDatabaseColumns`).filter(x -> " + predicate + ")")).execute(v));
+		Set<?> inMemoryResult = asSet(execute(search(
+			"all -> v -> $all.filter(x -> " + predicate + ")"), all, v));
+		assertEquals("Database-delegated vs. in-memory result for '" + predicate + "' with v = " + v + ".",
+			inMemoryResult, kbResult);
+		return kbResult;
 	}
 
 	public void testSimpleSearch() {
@@ -1366,6 +1474,54 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		assertEquals(list("A", "B", "C"), execute(search("list('A','B','C').sort(desc(desc(comparator(x -> $x))))")));
 	}
 
+	/**
+	 * Persistent objects are sorted and compared by label.
+	 */
+	public void testSortPersistentObjects() throws ParseException {
+		TLObject b = newObject("TestSearchExpression:A", "b");
+		TLObject c = newObject("TestSearchExpression:A", "c");
+		TLObject a = newObject("TestSearchExpression:A", "a");
+
+		assertEquals(list(a, b, c), execute(search("x -> sort($x)"), list(b, c, a)));
+		assertEquals(list(c, b, a), execute(search("x -> $x.sort(desc(comparator(y -> $y)))"), list(b, a, c)));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x < $y"), a, b));
+		assertEquals(Boolean.FALSE, execute(search("x -> y -> $x > $y"), a, b));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x <= $y"), a, a));
+	}
+
+	/**
+	 * Transient objects are sorted and compared by label, objects with equal labels keep their
+	 * order.
+	 */
+	public void testSortTransientObjects() throws ParseException {
+		SearchExpression create = search(
+			"n -> {o = new(`TestSearchExpression:A`, transient: true); $o.set(`TestSearchExpression:A#name`, $n); $o;}");
+		TLObject b = (TLObject) execute(create, "b");
+		TLObject c = (TLObject) execute(create, "c");
+		TLObject a = (TLObject) execute(create, "a");
+		assertTrue(a.tTransient());
+
+		assertEquals(list(a, b, c), execute(search("x -> sort($x)"), list(c, a, b)));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x < $y"), a, c));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x > $y"), c, b));
+
+		TLObject persistentB = newObject("TestSearchExpression:A", "b");
+		assertEquals(list(a, b, persistentB, c), execute(search("x -> sort($x)"), list(b, c, persistentB, a)));
+		assertEquals(list(a, persistentB, b, c), execute(search("x -> sort($x)"), list(persistentB, c, b, a)));
+	}
+
+	/**
+	 * Classifiers are sorted and compared within their enumeration.
+	 */
+	public void testSortClassifiers() throws ParseException {
+		Object a = execute(search("`TestSearchExpression:MyEnum#A`"));
+		Object b = execute(search("`TestSearchExpression:MyEnum#B`"));
+		Object c = execute(search("`TestSearchExpression:MyEnum#C`"));
+
+		assertEquals(list(a, b, c), execute(search("x -> sort($x)"), list(c, a, b)));
+		assertEquals(Boolean.TRUE, execute(search("x -> y -> $x < $y"), a, b));
+	}
+
 	public void testRecursion() {
 		with("TestSearchExpression-testRecursion.scenario.xml",
 			scenario -> {
@@ -1696,6 +1852,60 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 				execute(search("`TestSearchExpression:C`")))));
 	}
 
+	/**
+	 * A deleted object read through TL-Script counts as a missing value: it is an instance of no
+	 * type, its attributes read as empty values, and it has no referrers.
+	 */
+	public void testDeletedObjectAsMissingValue() throws ParseException {
+		TLObject deleted = newObject("TestSearchExpression:A", "a1");
+		TLObject valid = newObject("TestSearchExpression:A", "a2");
+		try (Transaction tx =
+			kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			deleted.tUpdateByName("others", Collections.singleton(valid));
+			valid.tUpdateByName("other", deleted);
+			tx.commit();
+		}
+
+		SearchExpression instanceOf = search("x -> $x.instanceOf(`TestSearchExpression:A`)");
+		SearchExpression dynamicInstanceOf = search("x -> t -> $x.instanceOf($t)");
+		SearchExpression getName = search("x -> $x.get(`TestSearchExpression:A#name`)");
+		SearchExpression dynamicGet = search("x -> p -> $x.get($p)");
+		SearchExpression atName = search("x -> $x[\"name\"]");
+		SearchExpression getOthers = search("x -> $x.get(`TestSearchExpression:A#others`)");
+		SearchExpression referers = search("x -> $x.referers(`TestSearchExpression:A#other`)");
+		SearchExpression dynamicReferers = search("x -> r -> $x.referers($r)");
+		Object typeA = execute(search("`TestSearchExpression:A`"));
+		Object nameAttr = execute(search("`TestSearchExpression:A#name`"));
+		Object otherRef = execute(search("`TestSearchExpression:A#other`"));
+
+		// A valid object answers with its type, values and referrers.
+		assertTrue(SearchExpression.asBoolean(execute(instanceOf, deleted)));
+		assertEquals("a1", execute(getName, deleted));
+		assertEquals(Collections.singleton(valid), asSet(execute(getOthers, deleted)));
+		assertEquals(Collections.singleton(valid), asSet(execute(referers, deleted)));
+
+		delete(deleted);
+		assertFalse(deleted.tValid());
+
+		assertFalse(SearchExpression.asBoolean(execute(instanceOf, deleted)));
+		assertFalse(SearchExpression.asBoolean(execute(dynamicInstanceOf, deleted, typeA)));
+		assertNull(execute(getName, deleted));
+		assertNull(execute(dynamicGet, deleted, nameAttr));
+		assertNull(execute(atName, deleted));
+		Object others = execute(getOthers, deleted);
+		assertTrue(others instanceof Collection<?>);
+		assertTrue(((Collection<?>) others).isEmpty());
+		assertEquals(Collections.emptySet(), asSet(execute(referers, deleted)));
+		assertEquals(Collections.emptySet(), asSet(execute(dynamicReferers, deleted, otherRef)));
+
+		// The valid object is unaffected.
+		assertTrue(SearchExpression.asBoolean(execute(instanceOf, valid)));
+		assertTrue(SearchExpression.asBoolean(execute(dynamicInstanceOf, valid, typeA)));
+		assertEquals("a2", execute(getName, valid));
+		assertEquals("a2", execute(dynamicGet, valid, nameAttr));
+		assertEquals("a2", execute(atName, valid));
+	}
+
 	public void testBulkDelete() throws ParseException {
 		List<?> search = (List<?>) execute(search(
 			"list('a1', 'a2').map(n -> new(`TestSearchExpression:A`)..set(`TestSearchExpression:A#name`, $n))"));
@@ -1953,6 +2163,24 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		assertEquals("A5", value(a5, "name"));
 		TLObject a3x = (TLObject) list2.get(4);
 		assertEquals(a3, a3x);
+	}
+
+	/**
+	 * Test for Ticket #29766: Adding to an empty multi-reference of a transient object.
+	 */
+	public void testAddToEmptyTransient() throws ParseException {
+		TLObject a = (TLObject) executeCompiled(search("new(`TestSearchExpression:A`, transient: true)"));
+		assertTrue(a.tTransient());
+
+		executeCompiled(search(
+			"a -> $a.add(`TestSearchExpression:A#others`, new(`TestSearchExpression:A`, transient: true))"),
+			a);
+		assertEquals(1, ((Collection<?>) value(a, "others")).size());
+
+		executeCompiled(search(
+			"a -> $a.add(`TestSearchExpression:A#list`, new(`TestSearchExpression:A`, transient: true))"),
+			a);
+		assertEquals(1, ((Collection<?>) value(a, "list")).size());
 	}
 
 	public void testAssign() throws ParseException {
@@ -3081,8 +3309,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 
 	public static Test suite() {
 		return suite(TestSearchExpression.class,
-			SafeHTML.Module.INSTANCE,
-			PersonManager.Module.INSTANCE);
+			SafeHTML.Module.INSTANCE);
 	}
 
 }

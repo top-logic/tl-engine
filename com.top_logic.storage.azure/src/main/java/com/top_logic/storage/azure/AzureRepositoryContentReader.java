@@ -54,12 +54,13 @@ import com.top_logic.knowledge.service.migration.processors.RepositoryContentRea
  * <pre>
  * &lt;config config:interface="com.top_logic.knowledge.service.migration.processors.DocumentRepositoryConfig"&gt;
  *    &lt;reader class="com.top_logic.storage.azure.AzureRepositoryContentReader"
- *       connection-string="%AZURE_BLOB_CONNECTION_SECRET%"
  *       container-name="..."
  *       directory-name="..."
  *       path="repository"
  *       attic="attic"
- *    /&gt;
+ *    &gt;
+ *       &lt;connection-string name="blob_connect"/&gt;
+ *    &lt;/reader&gt;
  * &lt;/config&gt;
  * </pre>
  *

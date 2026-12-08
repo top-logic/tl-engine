@@ -7,15 +7,20 @@ package com.top_logic.basic.html;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedPolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.ListBinding;
+import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.exception.I18NException;
 import com.top_logic.basic.module.ManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.UICategory;
 
 /**
  * Utility to check HTML input to only contain safe contents.
@@ -23,6 +28,7 @@ import com.top_logic.basic.module.TypedRuntimeModule;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 @Label("HTML safety check")
+@ServiceCategory.Of(UICategory.class)
 public class SafeHTML extends ManagedClass {
 
 	/** Name of a script tag */
@@ -36,6 +42,20 @@ public class SafeHTML extends ManagedClass {
 	 * the UI only for editing them in the HTML editor, not for executing them).
 	 */
 	public static final String TEXT_TLSSCRIPT_TYPE = "text/tlscript";
+
+	/**
+	 * Names of the elements whose content the HTML parser of a browser reads as raw text up to the
+	 * end tag of the element.
+	 *
+	 * <p>
+	 * The browser ignores the closing slash of an empty-element tag of such an element, for example
+	 * <code>&lt;style/&gt;</code>. An HTML output must therefore write the end tag of such an element
+	 * also when it is empty.
+	 * </p>
+	 */
+	@FrameworkInternal
+	public static final Set<String> RAW_TEXT_ELEMENTS =
+		Set.of("style", "script", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "noscript");
 
 	/**
 	 * Configuration for {@link SafeHTML} specifying which attribute names, tag names and attribute
@@ -65,10 +85,33 @@ public class SafeHTML extends ManagedClass {
 		boolean isDisabled();
 
 		/**
+		 * Configuration tag name for each attribute name prefix.
+		 */
+		public static final String PREFIX = "prefix";
+
+		/** Property name of {@link #getAllowedAttributePrefixes()}. */
+		public static final String ALLOWED_ATTRIBUTE_PREFIXES = "allowed-attribute-prefixes";
+
+		/**
 		 * {@link List} of allowed attributes.
+		 *
+		 * @see #getAllowedAttributePrefixes()
 		 */
 		@ListBinding(tag = ATTRIBUTE, attribute = NAME)
 		List<String> getAllowedAttributes();
+
+		/**
+		 * Prefixes of allowed attribute names.
+		 *
+		 * <p>
+		 * An attribute whose name starts with one of these prefixes is allowed in addition to the
+		 * {@link #getAllowedAttributes() allowed attributes}, e.g. every custom data attribute with
+		 * the prefix <code>data-</code>.
+		 * </p>
+		 */
+		@Name(ALLOWED_ATTRIBUTE_PREFIXES)
+		@ListBinding(tag = PREFIX, attribute = NAME)
+		List<String> getAllowedAttributePrefixes();
 
 		/**
 		 * {@link List} of allowed tags.
@@ -80,7 +123,7 @@ public class SafeHTML extends ManagedClass {
 		 * {@link Map} of {@link AttributeChecker}'s.
 		 */
 		@Key(NamedPolymorphicConfiguration.NAME_ATTRIBUTE)
-		Map<String, NamedPolymorphicConfiguration<AttributeChecker>> getAttributeCheckers();
+		Map<String, NamedPolymorphicConfiguration<? extends AttributeChecker>> getAttributeCheckers();
 	}
 
 	static final HTMLChecker NO_CHECK = new HTMLChecker() {

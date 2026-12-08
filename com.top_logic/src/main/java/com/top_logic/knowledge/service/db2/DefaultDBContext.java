@@ -52,6 +52,7 @@ import com.top_logic.knowledge.journal.JournalLine;
 import com.top_logic.knowledge.journal.JournalManager;
 import com.top_logic.knowledge.journal.Journallable;
 import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.service.AfterCommitAction;
 import com.top_logic.knowledge.service.Committable;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -65,6 +66,7 @@ import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.service.event.CommitVetoException;
 import com.top_logic.knowledge.service.event.Modification;
+import com.top_logic.knowledge.service.event.PendingChanges;
 import com.top_logic.knowledge.service.merge.ChangedDeleted;
 import com.top_logic.knowledge.service.merge.ConcurrentChange;
 import com.top_logic.knowledge.service.merge.ConcurrentCreation;
@@ -154,6 +156,13 @@ public class DefaultDBContext extends DBContext {
 
     /** A List of objects to be deleted on commit. */
 	private IdentityHashSet<Committable> committablesDeleted;
+
+	/**
+	 * Actions to execute after the current transaction has been committed successfully.
+	 *
+	 * @see #afterCommit(AfterCommitAction)
+	 */
+	private List<AfterCommitAction> _afterCommitActions = new ArrayList<>();
 
 	/**
 	 * Changed persistent {@link DBKnowledgeItem}s indexed by their object key.
@@ -734,6 +743,9 @@ public class DefaultDBContext extends DBContext {
 		// ensure that no commit is successful when a merge conflict has occurred.
 		checkMergeConflict();
 
+		Revision result;
+		UpdateEvent committedChanges;
+		List<AfterCommitAction> afterCommitActions;
 		try {
 			if (commitTransaction.hasError()) {
 				ResKey error = commitTransaction.getError();
@@ -748,7 +760,6 @@ public class DefaultDBContext extends DBContext {
 	        	return null;
 	        }
 	        
-			Revision result;
 	        if (hasChanges()) {
 				executeCallbackModifications();
 		        PooledConnection commitConnection = internalGetConnection();
@@ -796,20 +807,13 @@ public class DefaultDBContext extends DBContext {
 					commitCommitables();
 					dbCommit(commitConnection);
 
-					checkLongRunningSuccess();
-					// mark commit as successful by sending non null link.
+					// The database transaction is committed. From here on, the transaction counts
+					// as successful: Nothing is rolled back, neither the in-memory objects nor the
+					// committables. The non null link announces the commit as successful.
 					link = new UpdateChainLink(updateEvent);
+					committedChanges = link.getUpdateEvent();
 
-					// Make sure that search operations from within commit
-					// handlers do no longer consider objects in the local
-					// context. See Ticket #940.
-					dropContext(true);
-
-					localCommit(removedObjects, changedObjects, newObjects, link);
-
-			        journal(journalLine);
-
-					kb.updateCaches(link.getUpdateEvent());
+					publishCommit(commitNumber, removedObjects, changedObjects, newObjects, link, journalLine);
 				} catch (Throwable t) {
 					commitError = t;
 					throw t;
@@ -821,7 +825,8 @@ public class DefaultDBContext extends DBContext {
 							// commitError is currently thrown
 							commitError.addSuppressed(t);
 						} else {
-							throw t;
+							// The database transaction is committed, see publishCommit().
+							logPublicationFailure(commitNumber, "announcing the commit", t);
 						}
 					}
 				}
@@ -835,15 +840,17 @@ public class DefaultDBContext extends DBContext {
 				
 				// A noop commit does not create a revision.
 	        	result = null;
+				committedChanges = null;
 	        }
 	        
+			afterCommitActions = _afterCommitActions;
+
 	        // Safety: Call cleanup, even if no changes in context.
 	        cleanup();
 			
 			// The transaction count must only be dropped, if commit returns normally.
 			// Otherwise, rollback that is called after a failed commit would deny execution.
 	    	innermostTransaction = null;
-			return result;
 		} catch (KnowledgeBaseException | KnowledgeBaseRuntimeException | I18NRuntimeException | Error ex) {
 			doRollback(ex);
 			throw ex;
@@ -851,6 +858,84 @@ public class DefaultDBContext extends DBContext {
 			doRollback(ex);
 			throw new KnowledgeBaseException("Database operation failed.", ex);
         }
+
+		// The transaction is completely finished, actions may start transactions of their own.
+		AfterCommitAction.executeAll(afterCommitActions, committedChanges);
+		return result;
+	}
+
+	/**
+	 * Publishes a transaction whose database transaction has been committed to the local
+	 * {@link KnowledgeBase} state.
+	 *
+	 * <p>
+	 * Since the changes are already persistent, a failure of a publication step must not roll back
+	 * the transaction. Each step is executed independently of the success of the others; a failure
+	 * is logged and does not affect the result of the commit.
+	 * </p>
+	 *
+	 * @param commitNumber
+	 *        The commit number of the committed revision.
+	 * @param removedObjects
+	 *        The objects deleted in the transaction.
+	 * @param changedObjects
+	 *        The objects changed in the transaction.
+	 * @param newObjects
+	 *        The objects created in the transaction.
+	 * @param link
+	 *        The {@link UpdateChainLink} describing the committed revision.
+	 * @param journalLine
+	 *        The journal entry for the transaction, <code>null</code> if journaling is not active.
+	 */
+	private void publishCommit(long commitNumber, ArrayList<DBKnowledgeItem> removedObjects,
+			ArrayList<DBKnowledgeItem> changedObjects, ArrayList<DBKnowledgeItem> newObjects, UpdateChainLink link,
+			JournalLine journalLine) {
+		try {
+			checkLongRunningSuccess();
+		} catch (Throwable ex) {
+			logPublicationFailure(commitNumber, "checking the commit duration", ex);
+		}
+
+		try {
+			// Make sure that search operations from within commit handlers do no longer consider
+			// objects in the local context. See Ticket #940.
+			dropContext(true);
+		} catch (Throwable ex) {
+			logPublicationFailure(commitNumber, "closing the transaction context", ex);
+		}
+
+		try {
+			localCommit(removedObjects, changedObjects, newObjects, link);
+		} catch (Throwable ex) {
+			logPublicationFailure(commitNumber, "publishing the changed objects and caches", ex);
+		}
+
+		try {
+			journal(journalLine);
+		} catch (Throwable ex) {
+			logPublicationFailure(commitNumber, "writing the journal", ex);
+		}
+
+		try {
+			kb.updateCaches(link.getUpdateEvent());
+			kb.commitPublished();
+		} catch (Throwable ex) {
+			logPublicationFailure(commitNumber, "updating the association caches", ex);
+		}
+	}
+
+	private static void logPublicationFailure(long commitNumber, String step, Throwable ex) {
+		Logger.error("Failed " + step + " after the database commit of revision " + commitNumber
+			+ ". The changes are persistent, the local state of the knowledge base may be inconsistent with them.",
+			ex, DefaultDBContext.class);
+	}
+
+	@Override
+	public void afterCommit(AfterCommitAction action) {
+		if (innermostTransaction == null) {
+			throw new IllegalStateException("No transaction active to register an after-commit action for.");
+		}
+		_afterCommitActions.add(action);
 	}
 
 	private void doRollback(Throwable ex) {
@@ -939,10 +1024,11 @@ public class DefaultDBContext extends DBContext {
 	}
 
 	private void executeCallbackModifications() throws KnowledgeBaseException {
-		Map<ObjectKey, DBKnowledgeItem> createdObjects = unmodifyableCopy(newObjectsById);
-		Map<ObjectKey, DBKnowledgeItem> updatedObjects = unmodifyableCopy(changedObjectsById);
-		Map<ObjectKey, DBKnowledgeItem> removedObjects = Collections.unmodifiableMap(removedObjectsById);
-		List<Modification> modifications = kb.fireKBChangeEvent(this, createdObjects, updatedObjects, removedObjects);
+		PendingChanges changes = new DBPendingChanges(
+			unmodifyableCopy(newObjectsById),
+			unmodifyableCopy(changedObjectsById),
+			unmodifyableCopy(removedObjectsById));
+		List<Modification> modifications = kb.fireKBChangeEvent(this, changes);
 		if (modifications.isEmpty()) {
 			return;
 		}
@@ -1103,7 +1189,6 @@ public class DefaultDBContext extends DBContext {
 		try {
 			publishKBCaches();
 			publishAssociationCaches();
-			completeCommitable();
 		} finally {
 			HistoryUtils.updateSessionAndInteractionRevision(kb, currentContext, currentRev);
 		}
@@ -1231,15 +1316,6 @@ public class DefaultDBContext extends DBContext {
 		kb.fireEventVeto(this, event);
 	}
 
-	/** 
-     * Trigger complete() method on all commitables
-     */
-    private void completeCommitable() {
-		for (Committable committable : committables) {
-			committable.complete(this);
-        }
-	}
-
     /**
      * Prepare all the Commitables so that the later commit() should succeed.
      */
@@ -1315,6 +1391,7 @@ public class DefaultDBContext extends DBContext {
 		
 		this.committables = cleanupCommittables(this.committables);
 		this.committablesDeleted = cleanupCommittablesDeleted(this.committablesDeleted);
+		this._afterCommitActions = new ArrayList<>();
 		this.changedObjectsById = cleanupChangedObjectsById(this.changedObjectsById);
 		this.newObjectsById = cleanupNewObjectsById(this.newObjectsById);
 		this.removedObjectsById = cleanupRemovedObjectsById(this.removedObjectsById);

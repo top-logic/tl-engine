@@ -16,10 +16,10 @@ import com.top_logic.basic.config.CommaSeparatedSetValueProvider;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationValueProvider;
-import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.CommandGroupType;
+import com.top_logic.util.TLContext;
 
 /**
  * Default implementation of {@link com.top_logic.tool.boundsec.BoundCommandGroup}.
@@ -39,6 +39,9 @@ public class SimpleBoundCommandGroup implements BoundCommandGroup {
 
 	/** {@link BoundCommandGroup#getID()} of the {@link BoundCommandGroup} {@link #READ} */
 	public static final String READ_NAME = "Read";
+
+	/** Name of {@link #DISCOVER}. */
+	public static final String DISCOVER_NAME = "Discover";
 
 	/** {@link BoundCommandGroup#getID()} of the {@link BoundCommandGroup} {@link #WRITE} */
 	public static final String WRITE_NAME = "Write";
@@ -118,6 +121,17 @@ public class SimpleBoundCommandGroup implements BoundCommandGroup {
 	/** Built-in default {@link BoundCommandGroup} for {@link CommandGroupType#DELETE} commands. */
 	public static final BoundCommandGroup DELETE = new SimpleBoundCommandGroup(DELETE_NAME, CommandGroupType.DELETE);
 
+	/**
+	 * Operation making an object visible: it appears in references, enumerations and option lists
+	 * and shows its label, without making any of its attributes readable.
+	 *
+	 * <p>
+	 * Every other right on an object or one of its attributes implies this operation, see
+	 * {@link com.top_logic.model.security.ModelAccessRights#isDiscoverAllowed(Person, com.top_logic.model.TLObject)}.
+	 * </p>
+	 */
+	public static final BoundCommandGroup DISCOVER = new SimpleBoundCommandGroup(DISCOVER_NAME, CommandGroupType.READ);
+
 	/** Built-in {@link BoundCommandGroup} for commands exporting objects. */
 	public static final BoundCommandGroup EXPORT = new SimpleBoundCommandGroup(EXPORT_NAME, CommandGroupType.READ);
 
@@ -155,7 +169,7 @@ public class SimpleBoundCommandGroup implements BoundCommandGroup {
     public static final Set<BoundCommandGroup> READWRITECREATE_SET = 
         new HashSet<>(Arrays.asList(new BoundCommandGroup[] {READ, WRITE, CREATE}));
     
-	/** Set of {@value #READ}, {@link #WRITE}, {@link #CREATE} and {@link #DELETE}. */
+	/** Set of {@link #READ}, {@link #WRITE}, {@link #CREATE} and {@link #DELETE}. */
     public static final Set<BoundCommandGroup> READWRITECREATEDEL_SET = 
         new HashSet<>(Arrays.asList(new BoundCommandGroup[] {READ, WRITE, CREATE, DELETE}));
 
@@ -241,8 +255,10 @@ public class SimpleBoundCommandGroup implements BoundCommandGroup {
 	 * This method checks the {@link Person#isRestrictedUser() restricted user state} of the given
 	 * person and determines, whether the given person has rights on the given
 	 * {@link BoundCommandGroup}, actually it checks whether the given group 'contains' a
-	 * {@link CommandGroupType#WRITE write} or a {@link CommandGroupType#DELETE delete} command.
-	 * 
+	 * {@link CommandGroupType#WRITE write} or a {@link CommandGroupType#DELETE delete} command. A
+	 * person with {@link TLContext#hasAdministrativeRights(Person) administrative rights} is not
+	 * restricted.
+	 *
 	 * @param person
 	 *        the {@link Person}whose rights must be checked, must not be <code>null</code>.
 	 * @param group
@@ -251,7 +267,7 @@ public class SimpleBoundCommandGroup implements BoundCommandGroup {
 	 *         command group} <code>group</code>
 	 */
 	public static boolean isAllowedCommandGroup(Person person, BoundCommandGroup group) {
-		if (ThreadContext.isAdmin()) {
+		if (TLContext.hasAdministrativeRights(person)) {
 			return true;
 		}
 		if (!person.isRestrictedUser().booleanValue()) {

@@ -11,14 +11,18 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ScriptingControl;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.routing.RouteChangeListener;
@@ -28,8 +32,8 @@ import com.top_logic.layout.react.routing.RoutePattern;
 import com.top_logic.layout.react.routing.RouteSegment;
 import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.react.routing.RoutingParticipant;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.error.TopLogicException;
 
 
 /**
@@ -49,7 +53,7 @@ import com.top_logic.tool.execution.ExecutableState;
  * <li>{@code items} - serialized item list</li>
  * <li>{@code activeItemId} - the currently selected navigation item ID</li>
  * <li>{@code collapsed} - whether the desktop rail is collapsed (persisted user preference)</li>
- * <li>{@code drawerOpen} - whether the mobile off-canvas drawer is currently shown
+ * <li>{@code drawerOpen} - whether the drawer of the navigation is currently shown (only while the app shell is compact)
  * (transient, always starts {@code false} on page load)</li>
  * <li>{@code activeContent} - the active item's content as a child control descriptor</li>
  * <li>{@code headerContent} - optional header slot child control descriptor (expanded mode)</li>
@@ -122,6 +126,11 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 
 	private boolean _drawerOpen;
 
+	/**
+	 * The hamburger button opening the drawer, told whenever the drawer opens or closes; {@code null} without one.
+	 */
+	private DrawerToggleControl _drawerToggle;
+
 	private final List<RouteChangeListener> _routeChangeListeners = new ArrayList<>();
 
 	/**
@@ -131,7 +140,8 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *        The navigation item list.
 	 * @param initialActiveItemId
 	 *        The initially active navigation item ID, or {@code null} to default to the first
-	 *        navigation item.
+	 *        navigation item. See {@link #initialActiveItemId(List, String)} for the choice when
+	 *        the user does not see the given item.
 	 * @param initialCollapsed
 	 *        The initial collapsed state (pre-loaded by the caller).
 	 * @param initialGroupStates
@@ -173,7 +183,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		_groupStates = new HashMap<>(groupStates);
 
 		// Determine initial active item.
-		_activeItemId = initialActiveItemId != null ? initialActiveItemId : findFirstNavItemId(items);
+		_activeItemId = initialActiveItemId(items, initialActiveItemId);
 
 		putState(ITEMS, serializeItems(_items));
 		putState(ACTIVE_ITEM_ID, _activeItemId);
@@ -208,6 +218,19 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		_drawerToggleContribution = contribution;
 		if (contribution != null) {
 			putState(DRAWER_TOGGLE_CONTRIBUTION, contribution);
+		}
+	}
+
+	/**
+	 * Registers the button that opens the drawer, so it can report the drawer's state.
+	 */
+	void setDrawerToggle(DrawerToggleControl toggle) {
+		_drawerToggle = toggle;
+	}
+
+	private void updateDrawerToggle() {
+		if (_drawerToggle != null) {
+			_drawerToggle.setOpen(_drawerOpen);
 		}
 	}
 
@@ -318,32 +341,62 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 
 	/**
 	 * Reports the route of the selected item to the {@link RouteChangeListener}s.
+	 *
+	 * <p>
+	 * An item without a route is reported as well, with an empty segment: the address bar has to
+	 * leave the item selected before, whose segment no longer describes the display.
+	 * </p>
 	 */
 	private void notifyRouteListeners() {
 		NavigationItem newItem = findNavItem(_activeItemId, _items);
-		if (newItem != null && newItem.getRoute() != null) {
-			RoutePattern pattern = RoutePattern.compile(newItem.getRoute(), newItem.getId());
-			RouteSegment segment = new RouteSegment(pattern.produce(Map.of()));
-			for (RouteChangeListener listener : new ArrayList<>(_routeChangeListeners)) {
-				listener.onRouteChange(this, segment);
-			}
+		if (newItem == null) {
+			return;
+		}
+		RouteSegment segment = activeRouteSegment();
+		RouteSegment reported = segment != null ? segment : new RouteSegment("");
+		for (RouteChangeListener listener : new ArrayList<>(_routeChangeListeners)) {
+			listener.onRouteChange(this, reported);
 		}
 	}
 
 	/**
-	 * Updates the badge on a navigation item.
+	 * Updates the badge of the entry of a navigation or command item.
 	 *
 	 * @param itemId
-	 *        The ID of the navigation item to update.
+	 *        The ID of the item to update, also of an item within a group.
 	 * @param badge
-	 *        The new badge text, or {@code null} to remove the badge.
+	 *        The new badge, or {@code null} to remove the badge.
 	 */
-	public void updateBadge(String itemId, String badge) {
-		NavigationItem navItem = findNavItem(itemId, _items);
-		if (navItem == null) {
+	public void updateBadge(String itemId, BadgeDisplay badge) {
+		SidebarItem item = findItem(itemId);
+		if (item == null || Objects.equals(item.getBadge(), badge)) {
 			return;
 		}
-		navItem.setBadge(badge);
+		item.setBadge(badge);
+		refreshItems();
+	}
+
+	/**
+	 * Draws the item with the given ID, or leaves it out.
+	 *
+	 * <p>
+	 * The item stays part of the sidebar: an open navigation item that is withheld stays open and
+	 * keeps displaying its content.
+	 * </p>
+	 *
+	 * @param itemId
+	 *        The ID of the item, also of an item within a group.
+	 * @param withheld
+	 *        Whether the item is left out.
+	 *
+	 * @see SidebarItem#setWithheld(boolean)
+	 */
+	public void setItemWithheld(String itemId, boolean withheld) {
+		SidebarItem item = findItem(itemId);
+		if (item == null || item.isWithheld() == withheld) {
+			return;
+		}
+		item.setWithheld(withheld);
 		refreshItems();
 	}
 
@@ -353,7 +406,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *
 	 * <p>
 	 * To be called after an item's state was changed through its setters
-	 * ({@link NavigationItem#setBadge(String)}, {@link CommandItem#setHidden(boolean)},
+	 * ({@link SidebarItem#setBadge(BadgeDisplay)}, {@link CommandItem#setHidden(boolean)},
 	 * {@link CommandItem#setDisabled(boolean)}): the items are held as objects and serialized as a
 	 * whole, so a change to one of them reaches the display only with the list it is part of.
 	 * </p>
@@ -367,10 +420,10 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * {@link #handleToggleGroup(ToggleGroupArguments)} to every {@link GroupItem} it names.
 	 *
 	 * <p>
-	 * A group nested in a group is as much a group as one at the top, so the descent follows
-	 * {@link GroupItem#getChildren()} all the way down: the state the user last chose is applied
-	 * wherever the group sits, and the sidebar comes back as it was left rather than snapping the
-	 * inner groups back to their configured default.
+	 * A group nested in a group or a section is as much a group as one at the top, so the descent
+	 * follows {@link ContainerItem#getChildren()} all the way down: the state the user last chose
+	 * is applied wherever the group sits, and the sidebar comes back as it was left rather than
+	 * snapping the inner groups back to their configured default.
 	 * </p>
 	 *
 	 * @param items
@@ -386,7 +439,9 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 				if (tracked != null) {
 					itemMap.put(GroupItem.EXPANDED, tracked);
 				}
-				itemMap.put(GroupItem.CHILDREN, serializeItems(((GroupItem) item).getChildren()));
+			}
+			if (item instanceof ContainerItem) {
+				itemMap.put(ContainerItem.CHILDREN, serializeItems(((ContainerItem) item).getChildren()));
 			}
 			itemList.add(itemMap);
 		}
@@ -394,7 +449,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	}
 
 	/**
-	 * Finds a sidebar item by ID, searching recursively into groups.
+	 * Finds a sidebar item by ID, searching recursively into groups and sections.
 	 *
 	 * @param itemId
 	 *        The item ID to search for.
@@ -409,8 +464,8 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			if (item.getId().equals(itemId)) {
 				return item;
 			}
-			if (item instanceof GroupItem) {
-				SidebarItem found = findItemRecursive(itemId, ((GroupItem) item).getChildren());
+			if (item instanceof ContainerItem) {
+				SidebarItem found = findItemRecursive(itemId, ((ContainerItem) item).getChildren());
 				if (found != null) {
 					return found;
 				}
@@ -436,8 +491,8 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			if (item instanceof NavigationItem && item.getId().equals(itemId)) {
 				return (NavigationItem) item;
 			}
-			if (item instanceof GroupItem) {
-				NavigationItem found = findNavItem(itemId, ((GroupItem) item).getChildren());
+			if (item instanceof ContainerItem) {
+				NavigationItem found = findNavItem(itemId, ((ContainerItem) item).getChildren());
 				if (found != null) {
 					return found;
 				}
@@ -451,8 +506,104 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			if (item instanceof CommandItem && item.getId().equals(itemId)) {
 				return (CommandItem) item;
 			}
-			if (item instanceof GroupItem) {
-				CommandItem found = findCommandItem(itemId, ((GroupItem) item).getChildren());
+			if (item instanceof ContainerItem) {
+				CommandItem found = findCommandItem(itemId, ((ContainerItem) item).getChildren());
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The ID of the selected navigation item, {@code null} for a sidebar without navigation item.
+	 */
+	public String getActiveItemId() {
+		return _activeItemId;
+	}
+
+	/**
+	 * The navigation item a sidebar opens with.
+	 *
+	 * <p>
+	 * The configured item, as long as the user sees it: it is among the items (an item the user may
+	 * never see is not built at all) and neither it nor a group or section enclosing it is
+	 * {@link SidebarItem#isWithheld() withheld}. Otherwise, and without a configured item, the first
+	 * navigation item the user sees, in the order the items are listed, descending into groups and
+	 * sections; an item {@link NavigationItem#isHidden() hidden} from the sidebar is skipped there.
+	 * Only when the user sees no navigation item at all, the configured item stays, or the first
+	 * navigation item without one.
+	 * </p>
+	 *
+	 * <p>
+	 * This decides the start only. An item that is open when its entry is withheld later stays open,
+	 * see {@link #setItemWithheld(String, boolean)}.
+	 * </p>
+	 *
+	 * @param items
+	 *        The items of the sidebar.
+	 * @param configured
+	 *        The ID of the configured start item, {@code null} for none.
+	 * @return The ID of the item to open, {@code null} for a sidebar without navigation item.
+	 */
+	static String initialActiveItemId(List<SidebarItem> items, String configured) {
+		if (configured != null && findShownNavItem(configured, items) != null) {
+			return configured;
+		}
+		String firstShown = findFirstShownNavItemId(items);
+		if (firstShown != null) {
+			return firstShown;
+		}
+		return configured != null ? configured : findFirstNavItemId(items);
+	}
+
+	/**
+	 * Whether the navigation item with the given ID is not drawn: it or a group or section enclosing
+	 * it is {@link SidebarItem#isWithheld() withheld}.
+	 *
+	 * @return {@code false} for an ID that names no navigation item.
+	 */
+	private boolean isWithheld(String itemId) {
+		return findNavItem(itemId, _items) != null && findShownNavItem(itemId, _items) == null;
+	}
+
+	/**
+	 * The navigation item with the given ID, if neither it nor a container enclosing it is
+	 * {@link SidebarItem#isWithheld() withheld}.
+	 */
+	private static NavigationItem findShownNavItem(String itemId, List<SidebarItem> items) {
+		for (SidebarItem item : items) {
+			if (item.isWithheld()) {
+				continue;
+			}
+			if (item instanceof NavigationItem && item.getId().equals(itemId)) {
+				return (NavigationItem) item;
+			}
+			if (item instanceof ContainerItem) {
+				NavigationItem found = findShownNavItem(itemId, ((ContainerItem) item).getChildren());
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The ID of the first navigation item the user sees: neither {@link NavigationItem#isHidden()
+	 * hidden} nor {@link SidebarItem#isWithheld() withheld}, in no withheld container.
+	 */
+	private static String findFirstShownNavItemId(List<SidebarItem> items) {
+		for (SidebarItem item : items) {
+			if (item.isWithheld()) {
+				continue;
+			}
+			if (item instanceof NavigationItem && !((NavigationItem) item).isHidden()) {
+				return item.getId();
+			}
+			if (item instanceof ContainerItem) {
+				String found = findFirstShownNavItemId(((ContainerItem) item).getChildren());
 				if (found != null) {
 					return found;
 				}
@@ -466,8 +617,8 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			if (item instanceof NavigationItem) {
 				return item.getId();
 			}
-			if (item instanceof GroupItem) {
-				String found = findFirstNavItemId(((GroupItem) item).getChildren());
+			if (item instanceof ContainerItem) {
+				String found = findFirstNavItemId(((ContainerItem) item).getChildren());
 				if (found != null) {
 					return found;
 				}
@@ -493,8 +644,8 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 					routes.add(RoutePattern.compile(route, item.getId()));
 				}
 			}
-			if (item instanceof GroupItem) {
-				collectRoutes(routes, ((GroupItem) item).getChildren());
+			if (item instanceof ContainerItem) {
+				collectRoutes(routes, ((ContainerItem) item).getChildren());
 			}
 		}
 	}
@@ -515,6 +666,21 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		revealChild(match.itemId());
 	}
 
+	/**
+	 * A route is accepted while its item is not {@link #isWithheld(String) withheld}.
+	 *
+	 * <p>
+	 * The routes of withheld items stay {@link #declaredRoutes() declared}, because the item may be
+	 * shown again later and its route then has to work; whether it opens is decided when the URL is
+	 * taken up. A URL naming a withheld item is treated like one naming nothing: the sidebar keeps the
+	 * item it shows, and the address bar is corrected to it.
+	 * </p>
+	 */
+	@Override
+	public boolean acceptsRoute(RouteMatch match) {
+		return !isWithheld(match.itemId());
+	}
+
 	@Override
 	public RouteSegment activeRouteSegment() {
 		NavigationItem activeItem = findNavItem(_activeItemId, _items);
@@ -523,6 +689,43 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			return new RouteSegment(pattern.produce(Map.of()));
 		}
 		return null;
+	}
+
+	/**
+	 * The label of the selected item, where the item has a route.
+	 *
+	 * <p>
+	 * An item without a route names no page: the URL ends above it, and so does the title, which is
+	 * left to the participants around this sidebar.
+	 * </p>
+	 */
+	@Override
+	public ResKey activeRouteLabel() {
+		NavigationItem activeItem = findNavItem(_activeItemId, _items);
+		if (activeItem == null || activeItem.getRoute() == null) {
+			return null;
+		}
+		String label = activeItem.getLabel();
+		return label == null || label.isEmpty() ? null : ResKey.text(label);
+	}
+
+	/**
+	 * The content of a selected item without a route has no URL.
+	 */
+	@Override
+	public boolean routesContent() {
+		NavigationItem activeItem = findNavItem(_activeItemId, _items);
+		return activeItem == null || activeItem.getRoute() != null;
+	}
+
+	/**
+	 * The content of a selected item with a route that is declared the
+	 * {@link NavigationItem#isFinalTitle() final title} does not rename the page.
+	 */
+	@Override
+	public boolean titlesContent() {
+		NavigationItem activeItem = findNavItem(_activeItemId, _items);
+		return activeItem == null || activeItem.getRoute() == null || !activeItem.isFinalTitle();
 	}
 
 	@Override
@@ -548,9 +751,23 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * sidebar as the item it displays: nothing here is being left, so nothing is asked, and the
 	 * participant the URL does concern keeps its say.
 	 * </p>
+	 *
+	 * <p>
+	 * An item that is {@link #isWithheld(String) withheld} is not opened: the user does not see it,
+	 * so neither the select command nor a display the application asks for (e.g.
+	 * {@code <show-view>}) takes the user there, and the sidebar keeps the item it shows. A URL
+	 * naming such an item does not get here, see {@link #acceptsRoute(RouteMatch)}. An open item
+	 * whose entry is withheld stays open.
+	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         With {@link I18NConstants#ERROR_NAVIGATION_NOT_AVAILABLE} for a withheld item.
 	 */
 	@Override
 	public void revealChild(String key) {
+		if (!key.equals(_activeItemId) && isWithheld(key)) {
+			throw new TopLogicException(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
+		}
 		if (!key.equals(_activeItemId)) {
 			NavigationItem currentItem = findNavItem(_activeItemId, _items);
 			if (currentItem != null) {
@@ -569,21 +786,20 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *
 	 * <p>
 	 * Only an item the sidebar actually offers can be navigated to: a {@link NavigationItem#isHidden()
-	 * hidden} item is not displayed, so selecting it is refused instead of switching to a view the
-	 * user interface does not present.
+	 * hidden} item and a {@link #isWithheld(String) withheld} one are not displayed, so selecting
+	 * them is refused instead of switching to a view the user interface does not present.
 	 * </p>
 	 */
 	@ReactCommandHandler(SELECT_ITEM_COMMAND)
-	HandlerResult handleSelectItem(SelectItemArguments args) {
+	void handleSelectItem(SelectItemArguments args) {
 		String itemId = args.getItemId();
 
 		NavigationItem targetItem = findNavItem(itemId, _items);
 		if (targetItem != null && targetItem.isHidden()) {
-			return HandlerResult.error(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
+			throw new TopLogicException(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
 		}
 
 		revealChild(itemId);
-		return HandlerResult.DEFAULT_RESULT;
 	}
 
 	/**
@@ -600,19 +816,20 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * </p>
 	 */
 	@ReactCommandHandler(EXECUTE_COMMAND_COMMAND)
-	HandlerResult handleExecuteCommand(ReactContext context, ExecuteCommandArguments args) {
+	void handleExecuteCommand(ReactContext context, ExecuteCommandArguments args) {
 		String itemId = args.getItemId();
 		CommandItem cmdItem = findCommandItem(itemId, _items);
 		if (cmdItem != null) {
 			ExecutableState state = cmdItem.getExecutableState();
 			if (!state.isExecutable()) {
-				return HandlerResult.notExecutable(state);
+				throw CommandErrors.notExecutable(state);
 			}
-			HandlerResult result = cmdItem.getAction().execute(context);
-			closeDrawerIfOpen();
-			return result;
+			try {
+				cmdItem.getAction().execute(context);
+			} finally {
+				closeDrawerIfOpen();
+			}
 		}
-		return HandlerResult.DEFAULT_RESULT;
 	}
 
 	/**
@@ -628,6 +845,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		if (_drawerOpen) {
 			_drawerOpen = false;
 			putState(DRAWER_OPEN, Boolean.valueOf(_drawerOpen));
+			updateDrawerToggle();
 		}
 	}
 
@@ -659,7 +877,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * Toggles the mobile drawer's open state (transient — not persisted).
 	 *
 	 * <p>
-	 * Triggered by the hamburger button in the app bar or by a click on the drawer backdrop.
+	 * Triggered by the hamburger button in the app bar, by Escape in the drawer or by a click on its scrim.
 	 * Independent of {@link #toggleCollapse()}, so the desktop rail preference is preserved across
 	 * mobile drawer interactions. Always defaults to {@code false} on a fresh page load.
 	 * </p>
@@ -667,6 +885,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	public void toggleDrawer() {
 		_drawerOpen = !_drawerOpen;
 		putState(DRAWER_OPEN, Boolean.valueOf(_drawerOpen));
+		updateDrawerToggle();
 	}
 
 	/**

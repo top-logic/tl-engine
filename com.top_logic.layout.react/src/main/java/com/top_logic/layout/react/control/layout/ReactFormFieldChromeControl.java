@@ -9,11 +9,16 @@ import java.util.stream.Collectors;
 
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.TooltipProvider;
+import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.state.FormFieldState;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 
 /**
@@ -22,63 +27,36 @@ import com.top_logic.util.Resources;
  * component.
  *
  * <p>
- * State:
+ * The state is described by {@link FormFieldState}.
  * </p>
- * <ul>
- * <li>{@code label} - the field label text</li>
- * <li>{@code required} - whether the field is required</li>
- * <li>{@code error} - error message, or {@code null}</li>
- * <li>{@code errorIcon} - encoded theme icon displayed in front of the error message</li>
- * <li>{@code warningIcon} - encoded theme icon displayed in front of each warning message</li>
- * <li>{@code helpText} - help/description text, or {@code null}</li>
- * <li>{@value #TOOLTIP_TEXT} - plain text offered as the label's tooltip, or {@code null}; the
- * rich tooltip set by {@link #setTooltip(String, String, boolean)} takes precedence over it</li>
- * <li>{@code dirty} - whether the field has been modified</li>
- * <li>{@code labelPosition} - a {@link LabelPosition}, or {@code null} (inherit from layout)</li>
- * <li>{@code fullLine} - whether the field spans the full grid row</li>
- * <li>{@code visible} - whether the field is visible</li>
- * <li>{@code field} - the child field control descriptor</li>
- * </ul>
  */
 public class ReactFormFieldChromeControl extends ReactControl implements TooltipProvider {
 
 	private static final String REACT_MODULE = "TLFormField";
 
-	private static final String LABEL = "label";
-
-	private static final String REQUIRED = "required";
-
-	private static final String ERROR = "error";
-
-	private static final String ERROR_ICON = "errorIcon";
-
-	private static final String WARNINGS = "warnings";
-
-	private static final String WARNING_ICON = "warningIcon";
-
-	private static final String HELP_TEXT = "helpText";
-
-	private static final String DIRTY = "dirty";
-
-	private static final String LABEL_POSITION = "labelPosition";
-
-	private static final String FULL_LINE = "fullLine";
-
-	private static final String VISIBLE = "visible";
-
-	private static final String FIELD = "field";
-
-	private static final String HAS_TOOLTIP = "hasTooltip";
-
-	private static final String TOOLTIP_TEXT = "tooltipText";
-
 	/** Key expected by {@link #getTooltipContent(String)}. */
 	private static final String TOOLTIP_KEY = "tooltip";
+
+	/**
+	 * Command removing the value entered in the field, so that its inherited value applies again.
+	 *
+	 * @see #setResetAction(Runnable)
+	 */
+	public static final String RESET_COMMAND = "resetValue";
+
+	/** What {@link #RESET_COMMAND} does, {@code null} while the field offers no reset. */
+	private Runnable _resetAction;
 
 	private ReactControl _field;
 
 	/** Detaches {@link #followField()}'s listener, or {@code null} while no field carries one. */
 	private Runnable _fieldBinding;
+
+	/**
+	 * The model whose validation is drawn, as {@link #setFieldModel(FieldModel) given}, or
+	 * {@code null} for the one of the {@link #setField(ReactControl) field control}.
+	 */
+	private FieldModel _fieldModel;
 
 	private String _agentName;
 
@@ -87,6 +65,12 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	private String _tooltipCaption;
 
 	private boolean _tooltipInteractive;
+
+	/** The class {@link #setCssClass(String) configured} for this field, {@code null} for none. */
+	private String _configuredCssClass;
+
+	/** The class {@link #setStateCssClass(String) marking the state} of the value, {@code null} for none. */
+	private String _stateCssClass;
 
 	/**
 	 * Creates a form field chrome wrapper.
@@ -149,18 +133,92 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 			boolean fullLine, boolean visible, ReactControl field) {
 		super(context, null, REACT_MODULE);
 		_field = field;
-		putState(ERROR_ICON, Icons.VALIDATION_ERROR.resolve().toEncodedForm());
-		putState(WARNING_ICON, Icons.VALIDATION_WARNING.resolve().toEncodedForm());
+		putState(FormFieldState.ERROR_ICON__PROP, ReactImages.encode(context, Icons.VALIDATION_ERROR));
+		putState(FormFieldState.WARNING_ICON__PROP, ReactImages.encode(context, Icons.VALIDATION_WARNING));
 		setLabel(label);
 		setRequired(required);
 		setDirty(dirty);
 		setError(error);
 		setHelpText(helpText);
 		setLabelPosition(labelPosition);
-		putState(FULL_LINE, fullLine);
+		putState(FormFieldState.FULL_LINE__PROP, fullLine);
+		putState(FormFieldState.COMPACT__PROP, false);
 		setVisible(visible);
-		putState(FIELD, field);
+		putState(FormFieldState.FIELD__PROP, field);
 		followField();
+	}
+
+	/**
+	 * Offers an action beside the field that removes the value entered in it, so that the value the
+	 * field inherits applies again.
+	 *
+	 * <p>
+	 * The action is one for all kinds of input: it also serves an input that has no empty state of
+	 * its own to return to, such as a checkbox or a slider.
+	 * </p>
+	 *
+	 * @param action
+	 *        What resetting the field does, {@code null} to offer no reset.
+	 */
+	public void setResetAction(Runnable action) {
+		_resetAction = action;
+		putState(FormFieldState.RESET_LABEL__PROP,
+			action == null ? null : Resources.getInstance().getString(I18NConstants.RESET_TO_INHERITED));
+	}
+
+	/**
+	 * Handles {@link #RESET_COMMAND}: runs the {@link #setResetAction(Runnable) reset action}, if
+	 * one is offered.
+	 */
+	@ReactCommandHandler(RESET_COMMAND)
+	void handleReset() {
+		Runnable action = _resetAction;
+		if (action != null) {
+			action.run();
+		}
+	}
+
+	/**
+	 * Sets the CSS class configured for this field.
+	 *
+	 * <p>
+	 * The configured class stands beside the class {@link #setStateCssClass(String) marking the
+	 * state} of the displayed value, so that neither replaces the other.
+	 * </p>
+	 */
+	@Override
+	public void setCssClass(String cssClass) {
+		_configuredCssClass = cssClass;
+		updateCssClass();
+	}
+
+	/**
+	 * Sets a CSS class marking the state of the displayed value, e.g. whether it is entered
+	 * explicitly or computed as fallback.
+	 *
+	 * <p>
+	 * The class is put on the field container beside the {@link #setCssClass(String) configured}
+	 * one.
+	 * </p>
+	 *
+	 * @param cssClass
+	 *        The class, or {@code null} for none.
+	 */
+	public void setStateCssClass(String cssClass) {
+		_stateCssClass = cssClass;
+		updateCssClass();
+	}
+
+	private void updateCssClass() {
+		String combined;
+		if (_configuredCssClass == null) {
+			combined = _stateCssClass;
+		} else if (_stateCssClass == null) {
+			combined = _configuredCssClass;
+		} else {
+			combined = _configuredCssClass + ' ' + _stateCssClass;
+		}
+		super.setCssClass(combined);
 	}
 
 	/**
@@ -181,16 +239,15 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 * would change what they display. A field without a {@link FieldModel} - a bare control wrapped
 	 * for its label alone - is left as its caller set it.
 	 * </p>
+	 *
+	 * @see #setFieldModel(FieldModel)
 	 */
 	private void followField() {
 		if (_fieldBinding != null) {
 			_fieldBinding.run();
 			_fieldBinding = null;
 		}
-		if (!(_field instanceof ReactFormFieldControl fieldControl)) {
-			return;
-		}
-		FieldModel model = fieldControl.getFieldModel();
+		FieldModel model = followedModel();
 		if (model == null) {
 			return;
 		}
@@ -218,6 +275,38 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 		showValidation(model);
 	}
 
+	/**
+	 * The model whose error and warnings are drawn: the one {@link #setFieldModel(FieldModel)
+	 * given}, else the one of a {@link ReactFormFieldControl} in the field, else none.
+	 */
+	private FieldModel followedModel() {
+		if (_fieldModel != null) {
+			return _fieldModel;
+		}
+		if (_field instanceof ReactFormFieldControl fieldControl) {
+			return fieldControl.getFieldModel();
+		}
+		return null;
+	}
+
+	/**
+	 * Sets the model whose error and warnings this field draws.
+	 *
+	 * <p>
+	 * Needed for a field control that edits a {@link FieldModel} without being a
+	 * {@link ReactFormFieldControl}, e.g. a control composed of a preview and a button opening an
+	 * editor: the chrome cannot find the model of such a control on its own. Without a model given
+	 * here, the chrome follows the model of a {@link ReactFormFieldControl} in its field.
+	 * </p>
+	 *
+	 * @param model
+	 *        The model of the field, {@code null} for the one of the field control.
+	 */
+	public void setFieldModel(FieldModel model) {
+		_fieldModel = model;
+		followField();
+	}
+
 	/** Draws the given field's error and warnings, or clears them. */
 	private void showValidation(FieldModel model) {
 		Resources resources = Resources.getInstance();
@@ -243,7 +332,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The new label text.
 	 */
 	public void setLabel(String label) {
-		putState(LABEL, label);
+		putState(FormFieldState.LABEL__PROP, label);
 	}
 
 	/**
@@ -253,14 +342,14 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The new {@link LabelPosition}, or {@code null} to inherit from the enclosing layout.
 	 */
 	public void setLabelPosition(LabelPosition labelPosition) {
-		putState(LABEL_POSITION, labelPosition == null ? null : labelPosition.getExternalName());
+		putState(FormFieldState.LABEL_POSITION__PROP, labelPosition == null ? null : labelPosition.getExternalName());
 	}
 
 	/**
 	 * Updates whether this field spans the full grid row.
 	 */
 	public void setFullLine(boolean fullLine) {
-		putState(FULL_LINE, fullLine);
+		putState(FormFieldState.FULL_LINE__PROP, fullLine);
 	}
 
 	/**
@@ -270,7 +359,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The new help text, or {@code null} to clear.
 	 */
 	public void setHelpText(String helpText) {
-		putState(HELP_TEXT, helpText);
+		putState(FormFieldState.HELP_TEXT__PROP, helpText);
 	}
 
 	/**
@@ -280,7 +369,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The error message, or {@code null} to clear.
 	 */
 	public void setError(String error) {
-		putState(ERROR, error);
+		putState(FormFieldState.ERROR__PROP, error);
 	}
 
 	/**
@@ -290,7 +379,25 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The warning messages, or {@code null} to clear.
 	 */
 	public void setWarnings(java.util.List<String> warnings) {
-		putState(WARNINGS, warnings);
+		putState(FormFieldState.WARNINGS__PROP, warnings);
+	}
+
+	/**
+	 * Sets whether the field takes no room beside or below its input.
+	 *
+	 * <p>
+	 * A compact field keeps the size of its input, so that it fits where the input alone would fit,
+	 * e.g. into a cell of a table: the label names the input for assistive technology only, the
+	 * marks for a required and a modified field and the help are left out, and the error or the
+	 * warnings show as a marker at the corner of the field that opens them on a press and shows
+	 * them as tooltip. See {@link FormFieldState#isCompact()}.
+	 * </p>
+	 *
+	 * @param compact
+	 *        Whether the field is displayed compact.
+	 */
+	public void setCompact(boolean compact) {
+		putState(FormFieldState.COMPACT__PROP, compact);
 	}
 
 	/**
@@ -300,7 +407,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        Whether the field has been modified.
 	 */
 	public void setDirty(boolean dirty) {
-		putState(DIRTY, dirty);
+		putState(FormFieldState.DIRTY__PROP, dirty);
 	}
 
 	/**
@@ -310,7 +417,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        Whether the field is visible.
 	 */
 	public void setVisible(boolean visible) {
-		putState(VISIBLE, visible);
+		putState(FormFieldState.VISIBLE__PROP, visible);
 	}
 
 	/**
@@ -319,7 +426,35 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 * @see #setVisible(boolean)
 	 */
 	public boolean isVisible() {
-		return !Boolean.FALSE.equals(getState(VISIBLE));
+		return !Boolean.FALSE.equals(getState(FormFieldState.VISIBLE__PROP));
+	}
+
+	/**
+	 * An {@link #isVisible() invisible} field is not seen, see {@link #setVisible(boolean)}.
+	 */
+	@Override
+	public boolean scriptingVisible() {
+		return isVisible() && super.scriptingVisible();
+	}
+
+	/**
+	 * The {@link #RESET_COMMAND} is offered while a {@link #setResetAction(Runnable) reset action}
+	 * is set and the field takes input: a read-only field shows no reset button.
+	 */
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (RESET_COMMAND.equals(command)) {
+			if (_resetAction == null) {
+				return ExecutableState.NOT_EXEC_HIDDEN;
+			}
+			if (_field != null) {
+				ExecutableState fieldState = _field.scriptingCommandState(ReactFormFieldControl.CMD_VALUE_CHANGED);
+				if (!fieldState.isExecutable()) {
+					return fieldState;
+				}
+			}
+		}
+		return super.scriptingCommandState(command);
 	}
 
 	/**
@@ -329,7 +464,16 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        Whether the field is required.
 	 */
 	public void setRequired(boolean required) {
-		putState(REQUIRED, required);
+		putState(FormFieldState.REQUIRED__PROP, required);
+	}
+
+	/**
+	 * The control of the input this chrome frames.
+	 *
+	 * @see #setField(ReactControl)
+	 */
+	public ReactControl getField() {
+		return _field;
 	}
 
 	/**
@@ -343,7 +487,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 			_field.cleanupTree();
 		}
 		_field = field;
-		putState(FIELD, field);
+		putState(FormFieldState.FIELD__PROP, field);
 		followField();
 	}
 
@@ -375,7 +519,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 		_tooltipHtml = (html == null || html.isEmpty()) ? null : html;
 		_tooltipCaption = caption;
 		_tooltipInteractive = interactive;
-		putState(HAS_TOOLTIP, _tooltipHtml != null);
+		putState(FormFieldState.HAS_TOOLTIP__PROP, _tooltipHtml != null);
 	}
 
 	/**
@@ -392,7 +536,7 @@ public class ReactFormFieldChromeControl extends ReactControl implements Tooltip
 	 *        The description of the field, or {@code null} to clear.
 	 */
 	public void setTooltipText(String text) {
-		putState(TOOLTIP_TEXT, (text == null || text.isEmpty()) ? null : text);
+		putState(FormFieldState.TOOLTIP_TEXT__PROP, (text == null || text.isEmpty()) ? null : text);
 	}
 
 	@Override

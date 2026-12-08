@@ -514,11 +514,6 @@
 					kind="forwards"
 					type="tl.units:AbstractUnit"
 				/>
-				<reference name="comments"
-					kind="forwards"
-					multiple="true"
-					type="tl.comments:Comment"
-				/>
 				<property name="date"
 					type="tl.core:Date"
 				/>
@@ -1173,33 +1168,44 @@
 				<generalization type="BNotUnderAChild"/>
 				<generalization type="CChild"/>
 			</generalizations>
-			<types>
-				<interface name="DemoTypes.C">
-					<annotations>
-						<instance-presentation icon="theme:DEMO_CS"/>
-						<legacy-qualified-name qualified-name="DemoTypes.C"/>
-					</annotations>
-					<generalizations>
-						<generalization type="DemoTypes.C.All"/>
-					</generalizations>
-				</interface>
-				<class name="C">
-					<annotations>
-						<table name="DemoTypesC"/>
-					</annotations>
-					<generalizations>
-						<generalization
-							scope="this"
-							type="DemoTypes.C"
-						/>
-						<generalization type="C"/>
-					</generalizations>
-				</class>
-			</types>
+			<annotations>
+				<object-initializers>
+					<initializer class="com.top_logic.demo.model.types.util.LocalTypesInitializer"
+						referenced-type="C"
+						type-reference="childType"
+					>
+						<types>
+							<type name="DemoTypes.C"
+								abstract="true"
+								generalizations="DemoTypes:DemoTypes.C.All"
+							>
+								<annotations>
+									<instance-presentation icon="theme:DEMO_CS"/>
+									<legacy-qualified-name qualified-name="DemoTypes.C"/>
+								</annotations>
+							</type>
+							<type name="C"
+								generalizations="DemoTypes.C, DemoTypes:C"
+							>
+								<annotations>
+									<table name="DemoTypesC"/>
+								</annotations>
+							</type>
+						</types>
+					</initializer>
+				</object-initializers>
+			</annotations>
 			<attributes>
 				<reference name="children"
 					override="true"
 					type="AChild"
+				>
+					<annotations>
+						<visibility value="hidden"/>
+					</annotations>
+				</reference>
+				<reference name="childType"
+					type="tl.model:TLClass"
 				>
 					<annotations>
 						<visibility value="hidden"/>
@@ -1384,10 +1390,6 @@
 			<annotations>
 				<table name="DemoTypesC"/>
 				<implementation-binding class-name="com.top_logic.demo.model.types.wrap.CImpl"/>
-				<create-scope
-					create-type="C"
-					scope-ref="A"
-				/>
 			</annotations>
 			<attributes>
 				<reference name="children"
@@ -1996,23 +1998,6 @@
 									<chain>
 										<config-reference name="parent"/>
 										<get-value attribute="complexUnit"/>
-									</chain>
-								</expression-evaluation>
-							</derived-storage>
-						</storage-algorithm>
-					</annotations>
-				</property>
-				<property name="comments"
-					multiple="true"
-					type="tl.comments:Comment"
-				>
-					<annotations>
-						<storage-algorithm>
-							<derived-storage>
-								<expression-evaluation>
-									<chain>
-										<config-reference name="parent"/>
-										<get-value attribute="comments"/>
 									</chain>
 								</expression-evaluation>
 							</derived-storage>

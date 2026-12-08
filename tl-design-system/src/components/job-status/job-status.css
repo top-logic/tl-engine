@@ -1,0 +1,48 @@
+/* JobStatus — Spec 2026-10-19 Welle 5b §7: was ein langer Auftrag meldet. Kopf mit Zustand, Laufzeit und Abbrechen
+   (solange er läuft) oder Schließen (wenn er geendet hat);
+   darunter die Live-Zeile (nur sie trägt role="status"), die Schritte als tl-steps--vertical, der Balken (Part
+   ProgressBar), die Meldung und der Fehler als eigene Zeile mit role="alert", darunter die Einzelprobleme als Liste
+   wie in der Snackbar. */
+
+.tl-job-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tl-space-xs);
+}
+.tl-job-status[hidden] { display: none; }
+
+.tl-job-status__header {
+  display: flex;
+  align-items: center;
+  gap: var(--tl-space-sm);
+}
+
+.tl-job-status__elapsed {
+  color: var(--tl-text-secondary);
+}
+
+.tl-job-status__cancel {
+  margin-inline-start: auto;
+}
+
+.tl-job-status__close {
+  display: flex;
+  margin-inline-start: auto;
+}
+
+.tl-job-status__message {
+  color: var(--tl-text-secondary);
+}
+
+.tl-job-status__error {
+  color: var(--tl-status-error-text);
+}
+
+.tl-job-status__details {
+  margin: var(--tl-space-2xs) 0 0;
+  padding-inline-start: var(--tl-space-lg);
+}
+
+.tl-job-status__details > li + li {
+  margin-top: var(--tl-space-2xs);
+}

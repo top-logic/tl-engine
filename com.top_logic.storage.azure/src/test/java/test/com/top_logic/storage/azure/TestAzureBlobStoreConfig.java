@@ -16,9 +16,9 @@ import junit.framework.Test;
 
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.basic.BufferingProtocol;
-import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.InstantiationContext;
@@ -30,6 +30,7 @@ import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.basic.config.constraint.check.ConstraintFailure;
 import com.top_logic.basic.config.customization.NoCustomizations;
 import com.top_logic.basic.config.order.DefaultOrderStrategy;
+import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.io.blob.BlobStore;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.storage.azure.AzureBlobStore;
@@ -56,17 +57,15 @@ public class TestAzureBlobStoreConfig extends BasicTestCase {
 			"<store name='azure' class='" + AzureBlobStore.class.getName() + "'"
 				+ " endpoint='" + ENDPOINT + "'"
 				+ " account-name='" + ACCOUNT + "'"
-				+ " account-key='" + ConfigurationEncryption.encrypt(KEY) + "'"
 				+ " container='data'"
 				+ " prefix='blobs/'"
 				+ " single-upload-threshold='1MB'"
 				+ " block-size='4MB'"
-				+ "/>");
+				+ ">" + FixedSecretSource.element(AzureBlobStore.Config.ACCOUNT_KEY, KEY) + "</store>");
 
 		assertEquals("azure", config.getName());
 		assertEquals(ENDPOINT, config.getEndpoint());
 		assertEquals(ACCOUNT, config.getAccountName());
-		assertEquals("The account key is decrypted.", KEY, config.getAccountKey());
 		assertEquals("data", config.getContainer());
 		assertEquals("blobs/", config.getPrefix());
 		assertEquals(1024L * 1024, config.getSingleUploadThreshold());
@@ -80,13 +79,13 @@ public class TestAzureBlobStoreConfig extends BasicTestCase {
 		}
 	}
 
-	/** The account is given by an encrypted connection string. */
+	/** The account is given by a connection string. */
 	public void testConnectionString() throws Exception {
 		String connectionString = connectionString();
 		AzureBlobStore.Config<?> config = parse(
-			"<store name='azure' class='" + AzureBlobStore.class.getName() + "' container='data'"
-				+ " connection-string='" + ConfigurationEncryption.encrypt(connectionString) + "'/>");
-		assertEquals("The connection string is decrypted.", connectionString, config.getConnectionString());
+			"<store name='azure' class='" + AzureBlobStore.class.getName() + "' container='data'>"
+				+ FixedSecretSource.element(AzureBlobStore.Config.CONNECTION_STRING, connectionString)
+				+ "</store>");
 
 		try (AzureBlobStore store = create(config)) {
 			assertEquals(ENDPOINT, store.getAccount().getAccountUrl());
@@ -99,31 +98,33 @@ public class TestAzureBlobStoreConfig extends BasicTestCase {
 	public void testConnectionStringWithSas() throws Exception {
 		AzureBlobStore.Config<?> config = newConfig();
 		config.setAccountName("");
-		config.setAccountKey("");
+		config.setAccountKey(null);
 		config.setEndpoint("");
-		config.setConnectionString("BlobEndpoint=" + ENDPOINT + ";SharedAccessSignature=sv=2024-08-04&ss=b&srt=sco"
-			+ "&sp=rwdlac&se=2030-01-01T00:00:00Z&sig=abc");
+		config.setConnectionString(FixedSecretSource.config("BlobEndpoint=" + ENDPOINT
+			+ ";SharedAccessSignature=sv=2024-08-04&ss=b&srt=sco&sp=rwdlac&se=2030-01-01T00:00:00Z&sig=abc"));
 		try (AzureBlobStore store = create(config)) {
 			assertEquals(ENDPOINT, store.getAccount().getAccountUrl());
 			assertNull(store.getAccount().getCredential());
 		}
 	}
 
-	/** A plain text key is given with the prefix for unencrypted values. */
-	public void testUnencryptedSecret() throws Exception {
+	/** The account key is referenced by its secret name. */
+	public void testNamedSecret() throws Exception {
 		AzureBlobStore.Config<?> config = parse(
 			"<store name='azure' class='" + AzureBlobStore.class.getName() + "' container='data'"
-				+ " account-name='" + ACCOUNT + "' account-key='unencrypted:" + KEY + "'/>");
-		assertEquals(KEY, config.getAccountKey());
+				+ " account-name='" + ACCOUNT + "'><account-key name='tl_azure_blob_account_key'/></store>");
+		assertTrue(config.getAccountKey() instanceof NamedSecretSource.Config);
+		assertEquals(List.of(), failures(config));
 	}
 
 	/** Defaults of the optional settings. */
 	public void testDefaults() throws Exception {
 		AzureBlobStore.Config<?> config = parse(
 			"<store name='azure' class='" + AzureBlobStore.class.getName() + "' container='data'"
-				+ " account-name='" + ACCOUNT + "' account-key='unencrypted:" + KEY + "'/>");
+				+ " account-name='" + ACCOUNT + "'>"
+				+ FixedSecretSource.element(AzureBlobStore.Config.ACCOUNT_KEY, KEY) + "</store>");
 
-		assertEquals("", config.getConnectionString());
+		assertNull(config.getConnectionString());
 		assertEquals("", config.getEndpoint());
 		assertEquals("", config.getPrefix());
 		assertEquals(AzureBlobStore.DEFAULT_SINGLE_UPLOAD_THRESHOLD, config.getSingleUploadThreshold());
@@ -204,7 +205,7 @@ public class TestAzureBlobStoreConfig extends BasicTestCase {
 	/** Without connection string, account name and account key are required. */
 	public void testMissingCredentials() throws Exception {
 		AzureBlobStore.Config<?> config = newConfig();
-		config.setAccountKey("");
+		config.setAccountKey(null);
 		assertConfigError(config);
 
 		config = newConfig();
@@ -215,7 +216,7 @@ public class TestAzureBlobStoreConfig extends BasicTestCase {
 	/** A connection string and account settings are not given together. */
 	public void testConnectionStringAndAccount() throws Exception {
 		AzureBlobStore.Config<?> config = newConfig();
-		config.setConnectionString(connectionString());
+		config.setConnectionString(FixedSecretSource.config(connectionString()));
 		assertConfigError(config);
 	}
 
@@ -223,9 +224,9 @@ public class TestAzureBlobStoreConfig extends BasicTestCase {
 	public void testInvalidConnectionString() throws Exception {
 		AzureBlobStore.Config<?> config = newConfig();
 		config.setAccountName("");
-		config.setAccountKey("");
+		config.setAccountKey(null);
 		config.setEndpoint("");
-		config.setConnectionString("no connection string");
+		config.setConnectionString(FixedSecretSource.config("no connection string"));
 		assertConfigError(config);
 	}
 
@@ -253,15 +254,15 @@ public class TestAzureBlobStoreConfig extends BasicTestCase {
 		assertEquals(List.of(), failures(newConfig()));
 
 		AzureBlobStore.Config<?> config = parse("<store name='azure' class='" + AzureBlobStore.class.getName() + "'"
-			+ " container='data' connection-string='unencrypted:" + connectionString() + "'"
-			+ " endpoint='' account-name='' account-key='unencrypted:' public-endpoint=''/>");
+			+ " container='data' endpoint='' account-name='' public-endpoint=''>"
+			+ FixedSecretSource.element(AzureBlobStore.Config.CONNECTION_STRING, connectionString()) + "</store>");
 		assertEquals(List.of(), failures(config));
 	}
 
 	/** Missing account settings are reported at account name and account key. */
 	public void testMissingCredentialsConstraint() throws Exception {
 		AzureBlobStore.Config<?> config = parse("<store name='azure' class='" + AzureBlobStore.class.getName() + "'"
-			+ " container='data' connection-string='unencrypted:' account-name='' account-key='unencrypted:'/>");
+			+ " container='data' account-name=''/>");
 		Set<String> faulty = new HashSet<>();
 		for (ConstraintFailure failure : failures(config)) {
 			assertFalse(failure.isWarning());
@@ -270,7 +271,7 @@ public class TestAzureBlobStoreConfig extends BasicTestCase {
 		assertEquals(Set.of(AzureBlobStore.Config.ACCOUNT_NAME, AzureBlobStore.Config.ACCOUNT_KEY), faulty);
 
 		config = newConfig();
-		config.setAccountKey("");
+		config.setAccountKey(null);
 		assertErrorAt(config, AzureBlobStore.Config.ACCOUNT_KEY);
 	}
 
@@ -279,15 +280,15 @@ public class TestAzureBlobStoreConfig extends BasicTestCase {
 		AzureBlobStore.Config<?> config = newConfig();
 		config.setEndpoint("");
 		config.setAccountName("");
-		config.setConnectionString(connectionString());
+		config.setConnectionString(FixedSecretSource.config(connectionString()));
 		assertErrorAt(config, AzureBlobStore.Config.CONNECTION_STRING);
 	}
 
 	/** Sizes and lifetimes outside the limits are reported. */
 	public void testBoundsConstraints() throws Exception {
 		AzureBlobStore.Config<?> config = parse("<store name='azure' class='" + AzureBlobStore.class.getName() + "'"
-			+ " container='data' account-name='" + ACCOUNT + "' account-key='unencrypted:" + KEY + "'"
-			+ " block-size='32kB'/>");
+			+ " container='data' account-name='" + ACCOUNT + "' block-size='32kB'>"
+			+ FixedSecretSource.element(AzureBlobStore.Config.ACCOUNT_KEY, KEY) + "</store>");
 		assertErrorAt(config, AzureBlobStore.Config.BLOCK_SIZE);
 
 		config = newConfig();
@@ -353,7 +354,7 @@ public class TestAzureBlobStoreConfig extends BasicTestCase {
 		config.setContainer("data");
 		config.setEndpoint(ENDPOINT);
 		config.setAccountName(ACCOUNT);
-		config.setAccountKey(KEY);
+		config.setAccountKey(FixedSecretSource.config(KEY));
 		return config;
 	}
 

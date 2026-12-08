@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>com.top-logic</groupId>
 		<artifactId>tl-parent-build</artifactId>
-		<version>8.0.0-SNAPSHOT</version>
+		<version>8.1.0-SNAPSHOT</version>
 
 		<relativePath>../tl-parent-build</relativePath>
 	</parent>
@@ -123,6 +123,7 @@
 				<executions>
 					<execution>
 						<id>resolve-engine-components</id>
+						<phase>test-compile</phase>
 						<goals>
 							<goal>resolve</goal>
 						</goals>
@@ -130,6 +131,7 @@
 					
 					<execution>
 						<id>mark-as-toplogic-component</id>
+						<phase>generate-resources</phase>
 						<goals>
 							<goal>touch</goal>
 						</goals>
@@ -140,6 +142,7 @@
 					
 					<execution>
 						<id>mark-tests-as-toplogic-component</id>
+						<phase>generate-resources</phase>
 						<goals>
 							<goal>touch</goal>
 						</goals>
@@ -173,7 +176,7 @@
 					<dependency>
 						<groupId>com.top-logic</groupId>
 						<artifactId>tl-build-processor</artifactId>
-						<version>8.0.0-SNAPSHOT</version>
+						<version>8.1.0-SNAPSHOT</version>
 						<classifier>jar-with-dependencies</classifier>
 					</dependency>
 				</dependencies>
@@ -250,6 +253,15 @@
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
 					<skipTests>${skipTests}</skipTests>
+
+					<!--
+						The application renders images (charts, diagrams, office and PDF documents) on a
+						server without a display, so its tests do the same: without the headless mode a
+						test drawing an image tries to reach the display named by DISPLAY and fails
+						where that display is not reachable.
+					-->
+					<argLine>-Djava.awt.headless=true</argLine>
+
 					<dependenciesToScan>
 						<dependency>com.top-logic:tl-basic</dependency>
 					</dependenciesToScan>

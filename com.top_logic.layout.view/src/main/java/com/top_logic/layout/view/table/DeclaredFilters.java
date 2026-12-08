@@ -6,21 +6,21 @@
 package com.top_logic.layout.view.table;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 import com.top_logic.basic.Log;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
+import com.top_logic.table.ColumnFilterState;
 import com.top_logic.table.FilterInput;
 import com.top_logic.table.FilterState;
 import com.top_logic.table.NamedFilter;
-import com.top_logic.table.NegatedFilterState;
 import com.top_logic.table.filter.BooleanFilterState;
 import com.top_logic.table.filter.OptionsFilterState;
 import com.top_logic.table.filter.RangeFilterState;
@@ -61,7 +61,9 @@ import com.top_logic.table.filter.TextFilterState;
  *
  * <p>
  * A criterion selecting nothing is no error but no criterion either: an input nothing is selected in
- * leaves its column unfiltered. A declaration all of whose criteria select nothing is withheld -
+ * leaves its column unfiltered. A {@link DeclaredFilters.Criterion.Value value} selects nothing if it
+ * is {@code null} or an empty collection, on every kind of column; a
+ * {@link DeclaredFilters.Criterion.State state} if it is {@link FilterState#isEmpty() empty}. A declaration all of whose criteria select nothing is withheld -
  * nothing is left of what it says - and offered again as soon as its inputs select something. A
  * declaration that names no criterion at all is a different thing: it says "no filter", is offered
  * as such, and is the active one exactly while no column of the table is filtered.
@@ -97,7 +99,8 @@ public class DeclaredFilters {
 		 *        The {@link Column#name() name} of the column the value applies to.
 		 * @param value
 		 *        The selected value, evaluated by the declaring tier and handed to the column's
-		 *        {@link ColumnFilter#stateFor(Object)}.
+		 *        {@link ColumnFilter#stateFor(Object)}. {@code null} or an empty collection selects
+		 *        nothing.
 		 * @param inverted
 		 *        Whether the column accepts exactly the rows the value does not select.
 		 */
@@ -144,9 +147,21 @@ public class DeclaredFilters {
 	 *        The name to display.
 	 * @param criteria
 	 *        What is selected per column.
+	 * @param cssClass
+	 *        The {@link NamedFilter#cssClass() CSS class} of the resulting filter, or {@code null}.
+	 * @param counted
+	 *        Whether the resulting filter is {@link NamedFilter#counted() counted}.
 	 */
-	public record Declaration(String id, ResKey label, List<Criterion> criteria) {
-		// Pure data carrier.
+	public record Declaration(String id, ResKey label, List<Criterion> criteria, String cssClass,
+			boolean counted) {
+
+		/**
+		 * Creates a {@link Declaration} without presentation of its own: no CSS class, and not
+		 * counted.
+		 */
+		public Declaration(String id, ResKey label, List<Criterion> criteria) {
+			this(id, label, criteria, null, false);
+		}
 	}
 
 	/**
@@ -165,6 +180,28 @@ public class DeclaredFilters {
 	 */
 	public static List<NamedFilter> resolve(Log log, String table, List<Declaration> declarations,
 			List<? extends Column<?, ?>> columns) {
+		return resolve(log, table, declarations, columns, Set.of());
+	}
+
+	/**
+	 * Materializes the given declarations over the given columns, some of the table's columns
+	 * being withheld from the current user.
+	 *
+	 * <p>
+	 * A declaration with a criterion on a withheld column is not offered, and that is no
+	 * declaration error: the column exists, the current user may only not see it (see
+	 * {@link ColumnDeclarations#withheld(java.util.Collection, List)}). Filtering by values the user may not
+	 * read would reveal them, and offering the declaration without that criterion would change what
+	 * it says.
+	 * </p>
+	 *
+	 * @param withheld
+	 *        The names of the table's columns withheld from the current user.
+	 *
+	 * @see #resolve(Log, String, List, List)
+	 */
+	public static List<NamedFilter> resolve(Log log, String table, List<Declaration> declarations,
+			List<? extends Column<?, ?>> columns, Set<String> withheld) {
 		Map<String, Column<?, ?>> columnsByName = new LinkedHashMap<>();
 		for (Column<?, ?> column : columns) {
 			columnsByName.put(column.name(), column);
@@ -179,6 +216,9 @@ public class DeclaredFilters {
 					+ "'. Only the first one is offered.");
 				continue;
 			}
+			if (refersTo(declaration, withheld)) {
+				continue;
+			}
 			Map<String, FilterState> filters = resolveCriteria(log, table, declaration, columnsByName);
 			if (filters == null) {
 				continue;
@@ -191,9 +231,25 @@ public class DeclaredFilters {
 				// offered as such.
 				continue;
 			}
-			result.add(NamedFilter.declared(id, declaration.label(), filters, null));
+			result.add(NamedFilter.declared(id, declaration.label(), filters, null,
+				declaration.cssClass(), declaration.counted()));
 		}
 		return result;
+	}
+
+	/**
+	 * Whether a criterion of the given declaration is on one of the given columns.
+	 */
+	private static boolean refersTo(Declaration declaration, Set<String> columns) {
+		if (columns.isEmpty()) {
+			return false;
+		}
+		for (Criterion criterion : declaration.criteria()) {
+			if (columns.contains(criterion.column())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -211,12 +267,17 @@ public class DeclaredFilters {
 					+ " the table has no such column. Its columns are: " + columnsByName.keySet() + ".");
 				return null;
 			}
-			Optional<? extends ColumnFilter<?>> optionalFilter = column.filter();
-			if (optionalFilter.isEmpty()) {
+			List<? extends ColumnFilter<?>> kinds = column.filters();
+			if (kinds.isEmpty()) {
 				log.error(problem(table, declaration, columnName) + " that column cannot be filtered.");
 				return null;
 			}
-			ColumnFilter<?> filter = optionalFilter.get();
+			if (selectsNothing(criterion)) {
+				// No value is no criterion, whatever kind of column it addresses: an input nothing
+				// is selected in leaves the column unfiltered.
+				continue;
+			}
+			ColumnFilter<?> filter = kindFor(kinds, criterion);
 
 			FilterState declared = declared(log, table, declaration, filter, criterion);
 			if (declared == null) {
@@ -227,11 +288,6 @@ public class DeclaredFilters {
 				// a criterion selecting what is displayed elsewhere selects nothing while nothing is
 				// displayed there.
 				continue;
-			}
-			if (criterion.inverted() && !filter.supportsInversion()) {
-				log.error(problem(table, declaration, columnName)
-					+ " the filter of that column cannot be inverted.");
-				return null;
 			}
 			FilterState normalized = normalize(filter, declared);
 			Set<Object> unknown = unselected(declared, normalized);
@@ -245,9 +301,39 @@ public class DeclaredFilters {
 					+ describe(criterion) + ".");
 				return null;
 			}
-			filters.put(columnName, criterion.inverted() ? new NegatedFilterState(normalized) : normalized);
+			filters.put(columnName, ColumnFilterState.of(kinds, filter.kind(), normalized, criterion.inverted()));
 		}
 		return filters;
+	}
+
+	/**
+	 * Whether the given criterion is a {@link Criterion.Value} naming no value: {@code null} or an
+	 * empty collection.
+	 */
+	private static boolean selectsNothing(Criterion criterion) {
+		if (!(criterion instanceof Criterion.Value declared)) {
+			return false;
+		}
+		Object value = declared.value();
+		return value == null || (value instanceof Collection<?> values && values.isEmpty());
+	}
+
+	/**
+	 * The kind of filter of a column the given criterion is expressed in: the first one a declared
+	 * state {@link #fits(FilterInput, FilterState) fits}, or that {@link ColumnFilter#stateFor(Object)
+	 * expresses} a declared value. If none does, the first kind, which then reports the mismatch.
+	 */
+	private static ColumnFilter<?> kindFor(List<? extends ColumnFilter<?>> kinds, Criterion criterion) {
+		for (ColumnFilter<?> kind : kinds) {
+			if (criterion instanceof Criterion.State state) {
+				if (fits(kind.input(), state.state())) {
+					return kind;
+				}
+			} else if (kind.stateFor(((Criterion.Value) criterion).value()) != null) {
+				return kind;
+			}
+		}
+		return kinds.get(0);
 	}
 
 	/**

@@ -91,6 +91,7 @@ import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.annotate.TLSortOrder;
 import com.top_logic.model.cache.TLModelCacheService;
 import com.top_logic.model.impl.generated.TlModelFactory;
+import com.top_logic.model.impl.util.TLStructuredTypeColumns;
 import com.top_logic.model.v5.transform.ModelLayout;
 import com.top_logic.model.visit.DefaultTLModelVisitor;
 import com.top_logic.util.error.TopLogicException;
@@ -793,6 +794,69 @@ public class TLModelUtil {
 	}
 
 	/**
+	 * Adds a new unidirectional, navigable reference to the given class, implemented by a private
+	 * association (the form a {@code <reference>} without {@code kind="backwards"} gets in a model
+	 * definition).
+	 *
+	 * <p>
+	 * The reference is neither composite nor aggregate and holds a single optional value; adjust
+	 * cardinality and further properties on the returned reference.
+	 * </p>
+	 *
+	 * @param owner
+	 *        The class to add the reference to.
+	 * @param name
+	 *        The name of the new reference.
+	 * @param targetType
+	 *        The type of the referenced objects (a class or an enumeration).
+	 * @return The newly created reference.
+	 *
+	 * @see #addForwardReferenceEnd(TLClass, String, TLType, boolean)
+	 */
+	public static TLReference addForwardReference(TLClass owner, String name, TLType targetType) {
+		return addReference(owner, name, addForwardReferenceEnd(owner, name, targetType, false));
+	}
+
+	/**
+	 * Adds the private association implementing a forward reference of the given class, without
+	 * creating the {@link TLReference} itself.
+	 *
+	 * <p>
+	 * The association is named {@link TLStructuredTypeColumns#syntheticAssociationName(String, String)}
+	 * and has two ends: the source end {@link TLStructuredTypeColumns#SELF_ASSOCIATION_END_NAME}
+	 * pointing to the owner (multiple unless composite, aggregate if composite) and the navigable
+	 * destination end named like the reference pointing to the target type. The caller creates the
+	 * reference with {@link #addReference(TLClass, String, TLAssociationEnd)} on the returned end,
+	 * after adjusting the end's further properties.
+	 * </p>
+	 *
+	 * @param owner
+	 *        The class to add the reference to.
+	 * @param name
+	 *        The name of the reference.
+	 * @param targetType
+	 *        The type of the referenced objects (a class or an enumeration).
+	 * @param composite
+	 *        Whether the reference is a composition (the owner contains the referenced objects).
+	 * @return The destination end the reference is implemented by.
+	 */
+	public static TLAssociationEnd addForwardReferenceEnd(TLClass owner, String name, TLType targetType,
+			boolean composite) {
+		TLAssociation association = addAssociation(owner.getModule(), owner.getScope(),
+			TLStructuredTypeColumns.syntheticAssociationName(owner.getName(), name));
+
+		TLAssociationEnd sourceEnd = addEnd(association, TLStructuredTypeColumns.SELF_ASSOCIATION_END_NAME, owner);
+		sourceEnd.setMultiple(!composite);
+		sourceEnd.setAggregate(composite);
+
+		TLAssociationEnd destEnd = addEnd(association, name, targetType);
+		destEnd.setComposite(composite);
+		destEnd.setAggregate(false);
+		destEnd.setNavigate(true);
+		return destEnd;
+	}
+
+	/**
 	 * Adds a new {@link TLClassProperty property} to the given class.
 	 * 
 	 * @param type
@@ -901,17 +965,119 @@ public class TLModelUtil {
 	 * The value representing "no value" for the given part, depending on its multiplicity.
 	 *
 	 * <p>
-	 * For a single-valued part this is <code>null</code>. For a multiple part it is an empty
-	 * collection of the same kind that the storage returns for a non-empty value: an empty list for
-	 * an {@link TLStructuredTypePart#isOrdered() ordered} part, an empty set otherwise. The
-	 * collection type is determined by {@link TLStructuredTypePart#isOrdered()} alone; a
-	 * (non-ordered) {@link TLStructuredTypePart#isBag() bag} is returned as a set, just as the
-	 * storage does.
+	 * For a single-valued part whose type is a {@link TLPrimitive} with a
+	 * {@link TLPrimitive#getStorageMapping() storage mapping}, this is the value the mapping
+	 * produces for an empty storage value, see {@link StorageMapping#getBusinessObject(Object)}
+	 * (e.g. {@link Boolean#FALSE} for a boolean). For any other single-valued part it is
+	 * <code>null</code>. For a multiple part it is an empty collection of the same kind that the
+	 * storage returns for a non-empty value: an empty list for an
+	 * {@link TLStructuredTypePart#isOrdered() ordered} part, an empty set otherwise. The collection
+	 * type is determined by {@link TLStructuredTypePart#isOrdered()} alone; a (non-ordered)
+	 * {@link TLStructuredTypePart#isBag() bag} is returned as a set, just as the storage does.
 	 * </p>
 	 */
 	public static Object getEmptyValue(TLStructuredTypePart part) {
 		if (part.isMultiple()) {
 			return part.isOrdered() ? Collections.emptyList() : Collections.emptySet();
+		}
+		StorageMapping<?> mapping = getPrimitiveStorageMapping(part);
+		if (mapping != null) {
+			return mapping.getBusinessObject(null);
+		}
+		return null;
+	}
+
+	/**
+	 * Normalizes a value to be stored in the given part the same way the persistency layer does.
+	 *
+	 * <p>
+	 * If the type of the given part is a {@link TLPrimitive} with a
+	 * {@link TLPrimitive#getStorageMapping() storage mapping}, the value is checked with
+	 * {@link StorageMapping#isCompatible(Object)} and converted with
+	 * {@link StorageMapping#normalizeValue(Object)}, so that it has the form it would have after
+	 * storing and loading it from a persistent object (e.g. an {@link Integer} for a long
+	 * attribute becomes a {@link Long}). For a {@link TLStructuredTypePart#isMultiple() multiple}
+	 * part, each element of the given collection is checked and converted; the result is a
+	 * modifiable list for an {@link TLStructuredTypePart#isOrdered() ordered} part and for a
+	 * {@link TLStructuredTypePart#isBag() bag}, and a modifiable set otherwise. A <code>null</code> value of a multiple part is returned
+	 * unchanged.
+	 * </p>
+	 *
+	 * <p>
+	 * For any other part, the value is returned unchanged.
+	 * </p>
+	 *
+	 * @param part
+	 *        The part the value is stored in.
+	 * @param value
+	 *        The value to store. For a multiple part a {@link Collection} or <code>null</code>.
+	 * @return The normalized value.
+	 * @throws IllegalArgumentException
+	 *         If the storage mapping of the part's type cannot convert the value (or one of its
+	 *         elements).
+	 */
+	public static Object normalizeValue(TLStructuredTypePart part, Object value) {
+		StorageMapping<?> mapping = getPrimitiveStorageMapping(part);
+		if (mapping == null) {
+			return value;
+		}
+		if (part.isMultiple()) {
+			if (value == null) {
+				return null;
+			}
+			Collection<Object> result = part.isOrdered() || part.isBag() ? new ArrayList<>() : new HashSet<>();
+			for (Object element : (Collection<?>) value) {
+				result.add(normalizeSingleValue(part, mapping, element));
+			}
+			return result;
+		}
+		return normalizeSingleValue(part, mapping, value);
+	}
+
+	/**
+	 * Whether the given part value contains the given value.
+	 *
+	 * <p>
+	 * A {@link Collection} value (the value of a {@link TLStructuredTypePart#isMultiple() multiple}
+	 * part) contains the value, if it is one of its elements. Any other value contains the given
+	 * value, if both are equal. Nothing contains <code>null</code>.
+	 * </p>
+	 *
+	 * @param partValue
+	 *        The value of a part, as returned by {@link TLObject#tValue(TLStructuredTypePart)}.
+	 * @param value
+	 *        The value to look up.
+	 *
+	 * @see TLObject#tContains(TLStructuredTypePart, Object)
+	 */
+	public static boolean containsValue(Object partValue, Object value) {
+		if (value == null) {
+			return false;
+		}
+		if (partValue instanceof Collection<?> collection) {
+			return collection.contains(value);
+		}
+		return value.equals(partValue);
+	}
+
+	private static Object normalizeSingleValue(TLStructuredTypePart part, StorageMapping<?> mapping, Object value) {
+		if (!mapping.isCompatible(value)) {
+			throw new IllegalArgumentException("Value '" + value + "'"
+				+ (value != null ? " (" + value.getClass().getName() + ")" : "") + " can not be converted by '"
+				+ mapping.getClass().getName() + "' to value of type '" + mapping.getApplicationType().getName()
+				+ "' for attribute " + part);
+		}
+		return mapping.normalizeValue(value);
+	}
+
+	/**
+	 * The {@link TLPrimitive#getStorageMapping() storage mapping} of the given part's type, or
+	 * <code>null</code> if the type is no {@link TLPrimitive} or has no storage mapping.
+	 */
+	private static StorageMapping<?> getPrimitiveStorageMapping(TLStructuredTypePart part) {
+		TLType type = part.getType();
+		if (type instanceof TLPrimitive primitive) {
+			return primitive.getStorageMapping();
 		}
 		return null;
 	}
@@ -1323,6 +1489,48 @@ public class TLModelUtil {
 		List<TLClassPart> result = list(parts.values());
 		Collections.sort(result, TLStructuredTypePartComparator.INSTANCE);
 		return result;
+	}
+
+	/**
+	 * All {@link TLClassPart}s of the given {@link TLClass} including the inherited ones, the
+	 * inherited ones first.
+	 *
+	 * <p>
+	 * The parts of a generalization come before the parts of its specializations, starting with the
+	 * root of the type hierarchy; each type contributes its own parts in declaration order. A part
+	 * declared in several types appears once, at the position of its first declaration, as the
+	 * declaration of the most specific type (the overriding part). As in {@link TLClass#getAllParts()},
+	 * parts with a {@link TLSortOrder} are ordered by it.
+	 * </p>
+	 *
+	 * <p>
+	 * This is the order in which a form lists the attributes of an object: what all objects of a
+	 * hierarchy have in common comes first.
+	 * </p>
+	 *
+	 * @param tlClass
+	 *        The {@link TLClass} to find {@link TLClassPart}s of.
+	 * @return The list of all {@link TLClassPart}s of the given class.
+	 */
+	public static List<TLClassPart> getAllPartsInheritedFirst(TLClass tlClass) {
+		LinkedHashMap<String, TLClassPart> parts = linkedMap();
+		addPartsInheritedFirst(parts, new HashSet<>(), tlClass);
+		List<TLClassPart> result = list(parts.values());
+		Collections.sort(result, TLStructuredTypePartComparator.INSTANCE);
+		return result;
+	}
+
+	private static void addPartsInheritedFirst(Map<String, TLClassPart> parts, Set<TLClass> seen, TLClass type) {
+		if (!seen.add(type)) {
+			return;
+		}
+		for (TLClass generalization : type.getGeneralizations()) {
+			addPartsInheritedFirst(parts, seen, generalization);
+		}
+		for (TLClassPart part : type.getLocalClassParts()) {
+			// An existing key keeps its position and takes the overriding part.
+			parts.put(part.getName(), part);
+		}
 	}
 
 	/**
@@ -1745,8 +1953,8 @@ public class TLModelUtil {
 	}
 
 	/**
-	 * Fully qualified name of the {@link TLType} with the given typeName in the module with the
-	 * given module name defined within the given global scope.
+	 * Fully qualified name of the {@link TLType} with the given {@code typeName} in the module with
+	 * the given module name defined within the given global scope.
 	 */
 	public static String qualifiedName(String moduleName, String scopeName, String typeName) {
 		StringBuilder buffer = new StringBuilder();
@@ -1763,8 +1971,8 @@ public class TLModelUtil {
 	}
 
 	/**
-	 * Fully qualified name of the globally defined {@link TLType} with the given typeName in the
-	 * module with the given module name.
+	 * Fully qualified name of the globally defined {@link TLType} with the given {@code typeName}
+	 * in the module with the given module name.
 	 */
 	public static String qualifiedName(String moduleName, String typeName) {
 		StringBuilder buffer = new StringBuilder();
@@ -1918,7 +2126,7 @@ public class TLModelUtil {
 	 * @param ignoreMissingValueType
 	 *        When <code>true</code>, activate a special hack that treats objects without type as
 	 *        assignment compatible to all object types. This is necessary when a new
-	 *        StructuredElement is created, to break through a cyclic dependency that occurs when
+	 *        object is created, to break through a cyclic dependency that occurs when
 	 *        creating instances of local types (for example "DemoTypes:C"). Without this hack,
 	 *        initializing the <code>parent</code> reference of a new node would require the type of
 	 *        the node being created to be set, but resolving this type (a local type defined within

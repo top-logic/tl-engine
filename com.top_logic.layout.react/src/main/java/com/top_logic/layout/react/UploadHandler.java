@@ -10,8 +10,10 @@ import java.util.Collection;
 import jakarta.servlet.http.Part;
 
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.servlet.ReactServlet;
-import com.top_logic.tool.boundsec.HandlerResult;
+
+import de.haumacher.msgbuf.data.DataObject;
 
 /**
  * Interface for React controls that accept multipart file uploads.
@@ -31,8 +33,33 @@ public interface UploadHandler {
 	 *        The display context.
 	 * @param parts
 	 *        The multipart parts from the request.
-	 * @return The result of handling the upload.
+	 * @return The reply to the upload, a msgbuf message whose fields are written into the answer of
+	 *         the upload request (e.g. the identifiers of the received files), <code>null</code> for
+	 *         none, see {@link com.top_logic.layout.react.control.ReactCommandAnswer}.
+	 * @throws RuntimeException
+	 *         The failure of the upload, a {@link com.top_logic.util.error.TopLogicException} for a
+	 *         failure the user can act on. It is shown in the window of the control.
 	 */
-	HandlerResult handleUpload(DisplayContext context, Collection<Part> parts);
+	DataObject handleUpload(DisplayContext context, Collection<Part> parts);
+
+	/**
+	 * The maximum size in bytes of one file this control accepts, <code>0</code> if it accepts
+	 * files of any size.
+	 *
+	 * <p>
+	 * The {@link ReactServlet} refuses an upload holding a larger file before it reaches
+	 * {@link #handleUpload(DisplayContext, Collection)}. The limit applies to each file on its own:
+	 * several files uploaded at once each may have this size.
+	 * </p>
+	 *
+	 * <p>
+	 * By default the application-wide {@link UploadSupport#maxUploadSize() limit}. A control with a
+	 * limit of its own reports the {@link UploadSupport#effectiveMaxUploadSize(long) smaller} of
+	 * both and publishes it to its client under {@link UploadSupport#MAX_UPLOAD_SIZE}.
+	 * </p>
+	 */
+	default long maxUploadSize() {
+		return UploadSupport.maxUploadSize();
+	}
 
 }

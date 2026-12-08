@@ -41,6 +41,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey FORM_NO_MODEL;
 
 	/**
+	 * @en The object is shown read-only.
+	 */
+	public static ResKey FORM_SHOWN_READ_ONLY;
+
+	/**
+	 * @en The value was not saved.
+	 */
+	public static ResKey CELL_VALUE_NOT_SAVED;
+
+	/**
 	 * @en No configuration to edit.
 	 */
 	public static ResKey CONFIG_FORM_NO_MODEL;
@@ -61,6 +71,39 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey COMPOSITION_TABLE_ADD;
 
 	/**
+	 * @en Delete selected
+	 */
+	public static ResKey TABLE_REMOVE_SELECTED_ROWS;
+
+	/**
+	 * @en Save row
+	 * @tooltip Saves the changes of the edited row.
+	 */
+	public static ResKey TABLE_SAVE_ROW;
+
+	/**
+	 * @en Discard row
+	 * @tooltip Discards the changes of the edited row.
+	 */
+	public static ResKey TABLE_DISCARD_ROW;
+
+	/**
+	 * @en Delete {0}?
+	 */
+	public static ResKey1 TABLE_DELETE_ROWS__ROWS;
+
+	/**
+	 * @en Deleted {0} rows of a table.
+	 */
+	public static ResKey1 TABLE_ROWS_DELETED__ROWS;
+
+	/**
+	 * @en Export to Excel
+	 * @tooltip Saves the displayed rows and columns of the table as Excel file.
+	 */
+	public static ResKey TABLE_EXPORT_EXCEL;
+
+	/**
 	 * @en {0} / {1}
 	 */
 	public static ResKey2 EMBEDDED_COLUMN_LABEL__PREFIX_COLUMN;
@@ -76,6 +119,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_SAVE_VIEW_FAILED__PATH;
 
 	/**
+	 * @en View "{0}" cannot be displayed.
+	 */
+	public static ResKey1 ERROR_DISPLAYING_VIEW__PATH;
+
+	/**
 	 * @en View "{0}" was not saved, because it could not be loaded again afterwards. Correct the
 	 *     reported settings and save again. {1}
 	 */
@@ -85,6 +133,22 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en This view could not be loaded.
 	 */
 	public static ResKey ERROR_VIEW_NOT_LOADED;
+
+	/**
+	 * @en This view could not be displayed.
+	 */
+	public static ResKey ERROR_VIEW_NOT_DISPLAYED;
+
+	/**
+	 * @en Occurred at {0}.
+	 */
+	public static ResKey1 ERROR_VIEW_NOT_DISPLAYED_TIME__TIME;
+
+	/**
+	 * @en Try again
+	 * @tooltip Builds the view anew.
+	 */
+	public static ResKey VIEW_RETRY;
 
 	/**
 	 * @en Add element...
@@ -115,6 +179,51 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Element type
 	 */
 	public static ResKey DESIGNER_ADD_DIALOG_TYPE;
+
+	/**
+	 * @en Opens the view "{0}" in the designer.
+	 */
+	public static ResKey1 DESIGNER_VIEW_LINK__PATH;
+
+	/**
+	 * @en Invalid view: {0}
+	 */
+	public static ResKey1 DESIGNER_INVALID_VIEW__PATH;
+
+	/**
+	 * @en The referenced view "{0}" cannot be loaded: {1}
+	 */
+	public static ResKey2 DESIGNER_INVALID_VIEW__PATH_DETAILS;
+
+	/**
+	 * @en The view "{0}" cannot be opened in the designer: {1}
+	 */
+	public static ResKey2 ERROR_OPEN_VIEW_FAILED__PATH_DETAILS;
+
+	/**
+	 * @en {1} of {0}
+	 */
+	public static ResKey2 DESIGNER_STORED_VIEW__OBJECT_ATTRIBUTE;
+
+	/**
+	 * @en The value of "{0}" is no view configuration.
+	 */
+	public static ResKey1 ERROR_NOT_A_STORED_VIEW__ATTRIBUTE;
+
+	/**
+	 * @en Saved the view "{0}" in the View Designer.
+	 */
+	public static ResKey1 DESIGNER_SAVED_STORED_VIEW__VIEW;
+
+	/**
+	 * @en The attribute "{0}" stores no view configuration.
+	 */
+	public static ResKey1 ERROR_NO_VIEW_ATTRIBUTE__ATTRIBUTE;
+
+	/**
+	 * @en The view of "{0}" cannot be edited: the value is no object.
+	 */
+	public static ResKey1 ERROR_NO_OBJECT_TO_DESIGN__ATTRIBUTE;
 
 	/**
 	 * @en Edit Layout
@@ -150,6 +259,39 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en This target does not accept the dragged objects.
 	 */
 	public static ResKey ERROR_DROP_REFUSED;
+
+	/**
+	 * @en The entry "{0}" contains a comma. The values of this field are stored separated by commas,
+	 *     so a single value cannot contain one.
+	 */
+	public static ResKey1 ERROR_ENTRY_CONTAINS_SEPARATOR__TEXT;
+
+	/**
+	 * @en The text is no view configuration: {0}
+	 */
+	public static ResKey1 ERROR_NO_VIEW_DEFINITION__PROBLEM;
+
+	/**
+	 * @en Saved: {0}.
+	 */
+	public static ResKey1 DESIGNER_SAVED__VIEWS;
+
+	/**
+	 * @en There are no changes to save.
+	 */
+	public static ResKey DESIGNER_NOTHING_TO_SAVE;
+
+	/**
+	 * @en "{0}" is no color role. A script computing a color role yields one of the names {1}, or
+	 *     nothing for no role.
+	 */
+	public static ResKey2 ERROR_UNKNOWN_COLOR_ROLE__VALUE_ROLES;
+
+	/**
+	 * @en The query parameter "{0}" is reserved for the name of the browser tab and cannot be bound
+	 *     to a channel, at {1}.
+	 */
+	public static ResKey2 ERROR_RESERVED_QUERY_PARAM__NAME_LOCATION;
 
 	static {
 		initConstants(I18NConstants.class);

@@ -101,12 +101,16 @@ import com.top_logic.util.Resources;
 public class SearchChartBuilder implements JFreeChartBuilder<Dataset>,
 		InteractiveBuilder<JFreeChartBuilder<?>, ChartContextObserver> {
 
+	/** Name of the form group containing the chart configuration. */
 	public static final String CONFIG_GROUP = "configGroup";
 
+	/** Name of the field for selecting the type of chart. */
 	public static final String CHART_TYPE_FIELD = "chartType";
 
+	/** Name of the form group containing the color settings. */
 	public static final String COLORS_GROUP = "colors";
 
+	/** Name of the form group containing the view settings. */
 	public static final String VIEW_GROUP = "view";
 
 	private static final String COLOR_COLUMN = "color";
@@ -176,6 +180,8 @@ public class SearchChartBuilder implements JFreeChartBuilder<Dataset>,
 	}
 
 	/**
+	 * Sets the {@link JFreeChartBuilder} to use when generating a chart.
+	 *
 	 * @param builder
 	 *        setter for the {@link JFreeChartBuilder} to use when generating a chart
 	 */
@@ -434,13 +440,13 @@ public class SearchChartBuilder implements JFreeChartBuilder<Dataset>,
 
 			@Override
 			public void onChartDataCreated(Dataset dataSet, ChartTree chartTree) {
-				Set<Comparable<?>> keys;
+				Set<Object> keys;
 				if (dataSet instanceof SeriesDataset) {
 					keys = new HashSet<>();
 					SeriesDataset series = (SeriesDataset) dataSet;
 					int count = series.getSeriesCount();
 					for (int n = 0; n < count; n++) {
-						Comparable<?> key = series.getSeriesKey(n);
+						Object key = series.getSeriesKey(n);
 						if (key instanceof UniqueName) {
 							key = ((UniqueName) key).getKey();
 						}
@@ -454,19 +460,19 @@ public class SearchChartBuilder implements JFreeChartBuilder<Dataset>,
 				if (!allRows.containsAll(keys)) {
 					colorFieldProvider.getColorContext().reset();
 
-					List<Comparable<?>> colored = new ArrayList<>(keys);
-					Collections.sort((List) colored, KeyCompare.INSTANCE);
+					List<Object> colored = new ArrayList<>(keys);
+					Collections.sort(colored, KeyCompare.INSTANCE);
 					formTable.setRowObjects(colored);
 				}
 			}
 
-			private Set<Comparable<?>> getKeysInLevel(int colorLevel, ChartTree tree) {
-				Set<Comparable<?>> result = new HashSet<>();
+			private Set<Object> getKeysInLevel(int colorLevel, ChartTree tree) {
+				Set<Object> result = new HashSet<>();
 				collectKeysInLevel(colorLevel, tree.getRoot(), result);
 				return result;
 			}
 
-			private void collectKeysInLevel(int colorLevel, ChartNode node, Set<Comparable<?>> result) {
+			private void collectKeysInLevel(int colorLevel, ChartNode node, Set<Object> result) {
 				if (node.isLeaf()) {
 					result.add(node.getKey());
 				}

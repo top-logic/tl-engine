@@ -42,7 +42,7 @@ import com.top_logic.mig.html.layout.CommandRegistry;
 public class CompareTreeTableComponent extends TreeTableComponent {
 
 	/**
-	 * Configuration of {@link CompareTreeTableComponent}
+	 * Configuration of {@link CompareTreeTableComponent}.
 	 */
 	public interface Config extends TreeTableComponent.Config {
 
@@ -61,7 +61,7 @@ public class CompareTreeTableComponent extends TreeTableComponent {
 
 		@ItemDefault(DefaultTreeTableBuilder.class)
 		@Override
-		PolymorphicConfiguration<TreeBuilder<DefaultTreeTableNode>> getTreeBuilder();
+		PolymorphicConfiguration<? extends TreeBuilder<DefaultTreeTableNode>> getTreeBuilder();
 
 		/**
 		 * {@link TreeCompareConfigurationProvider}, that is basically used to create the tree table

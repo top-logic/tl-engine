@@ -2,10 +2,19 @@
 
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
+		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
+			<instance>
+				<modules>
+					<module name="tl-layout-view" />
+				</modules>
+			</instance>
+		</config>
+
 		<!--
 			The login model holds the transient form objects of the login views (credentials,
-			password change, one-time password, forgotten password, password reset), the admin
-			model the transient form objects of the administration views. They are handled by the
+			password change, one-time password, forgotten password, password reset, account
+			creation from an invitation), the admin model the transient form objects of the
+			administration views. They are handled by the
 			view code only and never on behalf of a user through the access check, so they carry no
 			access definition on purpose.
 		-->
@@ -18,7 +27,66 @@
 					<module name="tl.admin"
 						internal="true"
 					/>
+					<!--
+						The administration of the application (WEB-INF/views/admin/admin.view.xml) is
+						shown to the users holding the operation "Administration" on the security root:
+						<access-control operation="Administration"/>. Without a grant, only the
+						technical super user (root) holds it; an application grants it to its
+						administrator roles with a <grant operation="Administration" roles="..."/> in
+						this entry.
+					-->
+					<singleton name="SecurityStructure#ROOT">
+						<operations>
+							<operation name="Administration"/>
+						</operations>
+					</singleton>
 				</security-config>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.layout.react.resource.ClientResources">
+			<instance class="com.top_logic.layout.react.resource.ClientResources">
+				<resources>
+					<stylesheet name="tl-view-designer-css"
+						layer="tl"
+						requires="tl-design-system-components"
+						resource="/style/tlViewDesigner.css"
+					/>
+				</resources>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
+			<instance class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
+				<group name="Administration"
+					type="write"
+				/>
+			</instance>
+		</config>
+		<!-- The views, commands, forms and privileged scripts checking an operation. -->
+		<config service-class="com.top_logic.element.boundsec.manager.coverage.SecurityCoverageCheck">
+			<instance>
+				<operation-uses>
+					<provider class="com.top_logic.layout.view.security.OperationUseIndex"/>
+				</operation-uses>
+			</instance>
+		</config>
+		<!--
+			The entries of a documentation (the developer documentation, the help), and the
+			permissions offered for a new access token.
+		-->
+		<config service-class="com.top_logic.layout.provider.LabelProviderService">
+			<instance>
+				<label-providers>
+					<provider
+						implementation="com.top_logic.layout.view.docs.DocResourceProvider"
+						kind="CODE"
+						type="com.top_logic.basic.docs.DocNode"
+					/>
+					<provider
+						implementation="com.top_logic.layout.view.accesstoken.AccessTokenPermissionResourceProvider"
+						kind="CODE"
+						type="com.top_logic.element.accesstoken.AccessTokenPermissions$PermissionConfig"
+					/>
+				</label-providers>
 			</instance>
 		</config>
 		<config service-class="com.top_logic.basic.module.ModuleSystem">
@@ -30,13 +98,63 @@
 					<module key="com.top_logic.layout.view.table.ColumnProviderService$Module"
 						value="true"
 					/>
-					<module key="com.top_logic.layout.view.security.SecurityScopeService$Module"
-						value="true"
-					/>
 					<module key="com.top_logic.layout.view.navigation.DisplayTargetService$Module"
 						value="true"
 					/>
+					<module key="com.top_logic.layout.view.command.CommandCliqueService$Module"
+						value="true"
+					/>
 				</modules>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.layout.view.command.CommandCliqueService">
+			<instance class="com.top_logic.layout.view.command.CommandCliqueService">
+				<cliques>
+					<!--
+						The order of the entries is the order of the command groups in a toolbar.
+						An application adds a clique or relabels one by an entry of the same name.
+					-->
+					<clique name="create"/>
+					<clique name="edit"/>
+					<clique name="delete"/>
+					<clique name="commit"/>
+					<clique name="navigate"/>
+					<clique name="view"
+						display="menu"
+					>
+						<label>
+							<en>View</en>
+							<de>Ansicht</de>
+						</label>
+					</clique>
+					<clique name="export"
+						display="menu"
+					>
+						<label>
+							<en>Export</en>
+							<de>Export</de>
+						</label>
+					</clique>
+					<clique name="dashboardTiles"
+						display="menu"
+						icon="css:bi bi-plus-lg"
+					>
+						<label>
+							<en>Add tile</en>
+							<de>Kachel hinzufügen</de>
+						</label>
+					</clique>
+					<clique name="more"
+						display="menu"
+						icon="css:bi bi-list"
+					>
+						<label>
+							<en>More</en>
+							<de>Mehr</de>
+						</label>
+					</clique>
+				</cliques>
 			</instance>
 		</config>
 
@@ -62,6 +180,9 @@
 					</provider>
 					<provider type="tl.model.i18n:I18NString">
 						<impl class="com.top_logic.layout.view.form.I18NStringControlProvider"/>
+					</provider>
+					<provider type="tl.imagegallery:GalleryImage">
+						<impl class="com.top_logic.layout.react.field.GalleryFieldControlProvider"/>
 					</provider>
 					<provider type="tl.util:Color">
 						<impl class="com.top_logic.layout.view.form.ColorInputControlProvider"/>
@@ -101,43 +222,6 @@
 		</config>
 
 		<!--
-			Security scope for the reusable account / group / role administration views
-			(WEB-INF/views/admin/admin.view.xml). Defined here in the framework so any app
-			that includes this module inherits it and can gate an Administration entry with
-			<access-control scope="administration"/> out of the box. With no roles assigned,
-			the scope is visible only to the technical super user (root); other users are
-			granted via the security administration UI. Apps may add further scopes by
-			extending this service's <scopes> list.
-		-->
-		<config service-class="com.top_logic.layout.view.security.SecurityScopeService">
-			<instance class="com.top_logic.layout.view.security.SecurityScopeService">
-				<scopes>
-					<scope id="administration">
-						<label>
-							<en>Administration</en>
-							<de>Administration</de>
-						</label>
-					</scope>
-				</scopes>
-			</instance>
-		</config>
-
-		<!--
-			The application's security.xml grants roles on view security scopes. A scope is
-			available as a security object only after the SecurityScopeService has materialized
-			it, therefore the access configuration import runs after that service.
-		-->
-		<config service-class="com.top_logic.tool.boundsec.config.AccessConfigurationSetupService">
-			<instance class="com.top_logic.tool.boundsec.config.AccessConfigurationSetupService">
-				<dependencies>
-					<dependency key="com.top_logic.layout.view.security.SecurityScopeService$Module"
-						value="true"
-					/>
-				</dependencies>
-			</instance>
-		</config>
-
-		<!--
 			Where the application displays its business objects: per model type, the views to
 			show and the values their channels receive. An application declares its own targets
 			by extending this service's <targets> list; a type without a target is not offered
@@ -146,6 +230,30 @@
 		<config service-class="com.top_logic.layout.view.navigation.DisplayTargetService">
 			<instance class="com.top_logic.layout.view.navigation.DisplayTargetService">
 				<targets/>
+			</instance>
+		</config>
+
+		<!--
+			The latest commits of the logged-in user, restricted to what the user may see
+			(views/recent-changes.view.xml). The change log is not filtered by access rights, so
+			changeLog() runs without security checks, and changeSetRestrict() removes the changes the
+			user may not see, marking such a commit as incomplete. The check is the right to read the
+			own account, which every user holds (role PersonalProfile).
+		-->
+		<config service-class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
+			<instance class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
+				<scripts>
+					<privileged-script name="changeLogOfCurrentUser"
+						command-group="Read"
+						security-object="currentUser()"
+					>
+						<parameters>
+							<parameter name="maxEntries"/>
+						</parameters>
+						<implementation>changeLog(null, $maxEntries, true, null, null, currentUser())
+							.map(cs -> changeSetRestrict($cs, currentUser()))</implementation>
+					</privileged-script>
+				</scripts>
 			</instance>
 		</config>
 	</services>
@@ -166,6 +274,46 @@
 		</config>
 
 		<!--
+			The steps of the login between the authentication of an account and the start of its
+			session, in the order they run (LoginFlow). The list is keyed by the step name, so a
+			feature module adds its own step through a configuration fragment of its own, placed with
+			config:position before or after a step named here.
+		-->
+		<config config:interface="com.top_logic.layout.view.login.LoginStepsConfig">
+			<steps>
+				<change-password-step name="change-password"/>
+				<second-factor-step name="second-factor"/>
+			</steps>
+		</config>
+
+		<!--
+			The second-factor methods of the login. The list is keyed by the method name, so a
+			feature module adds its own method through a configuration fragment of its own.
+		-->
+		<config config:interface="com.top_logic.layout.view.login.SecondFactorsConfig">
+			<methods>
+				<method name="totp"
+					class="com.top_logic.layout.view.login.TotpSecondFactor"
+					image="css:bi bi-phone"
+				>
+					<label>
+						<en>Code from an authenticator app</en>
+						<de>Code aus einer Authenticator-App</de>
+					</label>
+				</method>
+			</methods>
+		</config>
+
+		<!--
+			The factors <verify-identity> offers besides the password and the external sign-ins. The
+			list is keyed by the factor name, so a feature module adds its own factor through a
+			configuration fragment of its own.
+		-->
+		<config config:interface="com.top_logic.layout.view.login.IdentityFactorsConfig">
+			<factors/>
+		</config>
+
+		<!--
 			The views a URL may name as the contents of a browser tab, contributed by this module.
 			The list is keyed by the view, so the entry points of an application merge with these.
 		-->
@@ -181,6 +329,16 @@
 					view="unknown-account.view.xml"
 				/>
 			</entry-points>
+			<dialog-title-views>
+				<!--
+					A dialog covers the help button of the app bar, so a dialog whose content names a
+					help page offers the button in its own title bar.
+				-->
+				<dialog-title-view
+					requires="help"
+					view="help-button.view.xml"
+				/>
+			</dialog-title-views>
 		</config>
 	</configs>
 </application>

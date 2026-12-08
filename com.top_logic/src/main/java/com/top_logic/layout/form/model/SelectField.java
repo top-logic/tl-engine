@@ -109,10 +109,18 @@ public class SelectField extends AbstractFormField implements TableDataOwner, Op
 	 *   value       CDATA          #IMPLIED
 	 *   >
   	 */
+
+	/** Global configuration options for {@link SelectField}s. */
 	public interface Config extends ConfigurationItem {
 		
+		/** Default value of the separator between multiple selected options in a textual input. */
 		public static final String DEFAULT_MULTI_SELECTION_SEPARATOR = ";";
+		/** Name of the attribute configuring the separator between multiple selected options. */
 		public static final String MULTI_SELECTION_SEPARATOR_ATTRIBUTE = "multi-selection-separator";
+		/**
+		 * Name of the attribute configuring the format of the separator between multiple selected
+		 * options.
+		 */
 		public static final String MULTI_SELECTION_SEPARATOR_FORMAT_ATTRIBUTE = "multi-selection-separator-format";
 
 		/**
@@ -175,6 +183,12 @@ public class SelectField extends AbstractFormField implements TableDataOwner, Op
 	 */
 	public static final Property<ContextMenuProvider> OPTION_CONTEXT_MENU =
 		TypedAnnotatable.property(ContextMenuProvider.class, "optionContextMenu");
+
+	/**
+	 * @see SelectFieldUtils#setMaskUndiscoverable(FormField, boolean)
+	 */
+	public static final Property<Boolean> MASK_UNDISCOVERABLE =
+		TypedAnnotatable.property(Boolean.class, "maskUndiscoverable", Boolean.FALSE);
 
 	/**
 	 * @see SelectFieldUtils#setMultiSelectionTextInputEnabled(FormField, boolean)
@@ -326,12 +340,18 @@ public class SelectField extends AbstractFormField implements TableDataOwner, Op
 		optionsBasedSelectionConstraint = new OptionsBasedSelectionConstraint(this);
 	}
 
+	/** Adds the constraint that only options of this field may be selected. */
 	public final void enableOptionsBasedSelectionConstraint() {
 		if (!getConstraints().contains(optionsBasedSelectionConstraint)) {
 			addConstraint(optionsBasedSelectionConstraint);
 		}
 	}
 
+	/**
+	 * Removes the constraint that only options of this field may be selected.
+	 *
+	 * @see #enableOptionsBasedSelectionConstraint()
+	 */
 	public final void disableOptionsBasedSelectionConstraint() {
 		if (getConstraints().contains(optionsBasedSelectionConstraint)) {
 			removeConstraint(optionsBasedSelectionConstraint);
@@ -381,7 +401,7 @@ public class SelectField extends AbstractFormField implements TableDataOwner, Op
 	}
 
     /**
-     * Call #setFixedOptions() with a {@link SetFilter} based on toFix.
+     * Calls {@link #setFixedOptions(Filter)} with a {@link SetFilter} based on the given options.
      * 
      * @param toFix may be null or empty indicating no (more) fixed options.
      */
@@ -888,13 +908,67 @@ public class SelectField extends AbstractFormField implements TableDataOwner, Op
 		for (String rawOption : rawOptions) {
 			String trimmedRawOption = rawOption.trim();
 			if (!StringServices.isEmpty(trimmedRawOption)) {
-				List singleSelection = parseSingleSelection(trimmedRawOption);
-				if (!selection.contains(singleSelection.get(0))) {
-					selection.addAll(singleSelection);
+				Object option = parseSelectionEntry(trimmedRawOption, selection);
+				if (!selection.contains(option)) {
+					selection.add(option);
 				}
 			}
 		}
 		return selection;
+	}
+
+	/**
+	 * Parses one entry of a textual multiple selection.
+	 *
+	 * <p>
+	 * Several selected elements may have the same label, e.g. two persons of the same name, or
+	 * several objects the user may not discover, which are all shown by the same placeholder (see
+	 * {@link SelectFieldUtils#setMaskUndiscoverable(FormField, boolean)}). Each entry with such a
+	 * label stands for the next of these elements that is not yet part of the parsed selection, so
+	 * that writing the selection as text and parsing it back keeps all of them.
+	 * </p>
+	 *
+	 * @param entry
+	 *        The text of the entry.
+	 * @param parsed
+	 *        The elements parsed from the previous entries.
+	 * @return The element the entry stands for.
+	 */
+	private Object parseSelectionEntry(String entry, List<?> parsed) throws CheckException {
+		List<?> matches = getMatchingOptions(entry, true);
+		if (matches.size() > 1) {
+			Object next = nextSelectedWithLabel(entry, matches, parsed);
+			if (next != null) {
+				return next;
+			}
+		}
+		return parseSingleSelection(entry).get(0);
+	}
+
+	/**
+	 * The first of the given matches that is currently selected, is not yet parsed, and has
+	 * exactly the given label, if all matches are selected elements with this label.
+	 */
+	private Object nextSelectedWithLabel(String label, List<?> matches, List<?> parsed) {
+		Set<?> currentSelection = getSelectionSet();
+		LabelProvider optionLabels = getOptionLabelProvider();
+		String normalizedLabel = normalizeForMatch(label);
+		Object result = null;
+		for (Object match : matches) {
+			if (!currentSelection.contains(match)
+				|| !normalizedLabel.equals(normalizeForMatch(StringServices.nonNull(optionLabels.getLabel(match))))) {
+				// A real ambiguity between different options.
+				return null;
+			}
+			if (result == null && !parsed.contains(match)) {
+				result = match;
+			}
+		}
+		if (result == null) {
+			// The entry repeats an element that is already parsed.
+			return matches.get(0);
+		}
+		return result;
 	}
 
 	private List parseSingleSelection(String toMatch) throws CheckException {
@@ -1119,18 +1193,18 @@ public class SelectField extends AbstractFormField implements TableDataOwner, Op
 	}
 
     /**
-     * This method returns the customOrder.
+     * Whether the options are displayed in a custom order.
      * 
-     * @return    Returns the customOrder.
+     * @return    Whether a custom order is used.
      */
     public boolean hasCustomOrder() {
         return (this.customOrder);
     }
 
     /**
-     * This method sets the customOrder.
+     * Setter for {@link #hasCustomOrder()}.
      *
-     * @param    aCustomOrder    The customOrder to set.
+     * @param    aCustomOrder    Whether a custom order is used.
      */
     public void setCustomOrder(boolean aCustomOrder) {
         this.customOrder = aCustomOrder;
@@ -1146,9 +1220,9 @@ public class SelectField extends AbstractFormField implements TableDataOwner, Op
 	 * </p>
 	 * 
 	 * <p>
-	 * If tryPerfect is <code>true</code>, the result is narrowed down to the matching options whose
-	 * label equals the given 'toMatch' (a perfect match). If no perfect match was found the normal
-	 * matches are returned.
+	 * If {@code tryPerfect} is <code>true</code>, the result is narrowed down to the matching
+	 * options whose label equals the given {@code toMatch} (a perfect match). If no perfect match
+	 * was found the normal matches are returned.
 	 * </p>
 	 * 
 	 * @param toMatch
@@ -1336,10 +1410,12 @@ public class SelectField extends AbstractFormField implements TableDataOwner, Op
 		return result;
 	}
 
+	/** The {@link ConfigKey} for storing personal settings of this field. */
 	public ConfigKey getConfigKey() {
 		return ConfigKey.field(getConfigNameMapping(), this);
 	}
 
+	/** The {@link Mapping} computing the name of this field used in {@link #getConfigKey()}. */
 	public Mapping<FormMember, String> getConfigNameMapping() {
 		Mapping<FormMember, String> customNameMapping = get(CONFIG_NAME_MAPPING);
 		if (customNameMapping != null) {
@@ -1348,6 +1424,7 @@ public class SelectField extends AbstractFormField implements TableDataOwner, Op
 		return QUALIFIED_NAME_MAPPING;
 	}
 
+	/** Setter for {@link #getConfigNameMapping()}. */
 	public void setConfigNameMapping(Mapping<FormMember, String> nameMapping) {
 		set(CONFIG_NAME_MAPPING, nameMapping);
 	}

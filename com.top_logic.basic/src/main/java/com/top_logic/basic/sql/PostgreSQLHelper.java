@@ -14,6 +14,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.sql.Statement;
 import java.sql.Time;
 import java.sql.Timestamp;
@@ -26,6 +27,7 @@ import org.postgresql.jdbc.AutoSave;
 import org.postgresql.jdbc.PgConnection;
 import org.postgresql.util.PGTime;
 import org.postgresql.util.PGTimestamp;
+import org.postgresql.util.PSQLState;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
@@ -33,7 +35,7 @@ import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 
 /**
- * {@link DBHelper} for the PostgreSQL database engine.
+ * {@link DBHelper} for the <i>PostgreSQL</i> database engine.
  *
  * @author <a href="mailto:sfo@top-logic.com">Sven Förster</a>
  */
@@ -132,19 +134,67 @@ public class PostgreSQLHelper extends DBHelper {
 
 	@Override
 	protected void internalCheck(Statement statement) throws SQLException {
-		AutoSave autosave = getAutosaveMode(statement.getConnection());
-
-		if (autosave == AutoSave.NEVER) {
-			Logger.error("PostgreSQL connection does not use autosave mode.", PostgreSQLHelper.class);
+		if (!Driver.autosaveAlways(statement.getConnection())) {
+			Logger.info("PostgreSQL connection does not use autosave mode 'always', statements that may fail"
+				+ " are protected by explicit savepoints.", PostgreSQLHelper.class);
 		}
 
 		checkCaseInsensitiveCollationSupport(statement);
 	}
 
 	/**
+	 * Sets a savepoint, unless the driver already protects each statement.
+	 *
+	 * <p>
+	 * In <i>PostgreSQL</i>, a failing statement aborts the whole transaction: all following
+	 * statements fail and the commit acts as rollback. With the driver option
+	 * <code>autosave=always</code>, the driver sets a savepoint before each statement and rolls
+	 * back to it on failure, an additional savepoint is not necessary. With
+	 * <code>autosave=never</code> or <code>autosave=conservative</code> (which only rolls back
+	 * for failures of cached statements), a statement whose failure is tolerated must be protected
+	 * by an explicit savepoint.
+	 * </p>
+	 *
+	 * <p>
+	 * Each savepoint creates a sub-transaction on the server. Therefore, only code that tolerates a
+	 * failing statement should set one.
+	 * </p>
+	 *
+	 * @return The new savepoint, or <code>null</code> if none is required, because the driver
+	 *         protects each statement or the connection is in auto-commit mode.
+	 */
+	@Override
+	public Savepoint setSavepoint(Connection connection) throws SQLException {
+		if (connection.getAutoCommit()) {
+			// Each statement is its own transaction, there is nothing to protect.
+			return null;
+		}
+		if (Driver.autosaveAlways(connection)) {
+			return null;
+		}
+		return connection.setSavepoint();
+	}
+
+	@Override
+	public void rollback(Connection connection, Savepoint savePoint) throws SQLException {
+		if (savePoint == null) {
+			return;
+		}
+		connection.rollback(savePoint);
+	}
+
+	@Override
+	public void releaseSavepoint(Connection connection, Savepoint savePoint) throws SQLException {
+		if (savePoint == null) {
+			return;
+		}
+		connection.releaseSavepoint(savePoint);
+	}
+
+	/**
 	 * Verifies that the server can provide the case-insensitive collation used for non-binary string
-	 * columns: a nondeterministic ICU collation requires PostgreSQL 12+ built with ICU support. Logs
-	 * an error otherwise.
+	 * columns: a nondeterministic ICU collation requires <i>PostgreSQL</i> 12+ built with ICU
+	 * support. Logs an error otherwise.
 	 */
 	private void checkCaseInsensitiveCollationSupport(Statement statement) throws SQLException {
 		try (ResultSet result = statement.executeQuery("SELECT current_setting('server_version_num')")) {
@@ -170,12 +220,6 @@ public class PostgreSQLHelper extends DBHelper {
 					+ CI_COLLATION + "\" for non-binary string columns cannot be created.", PostgreSQLHelper.class);
 			}
 		}
-	}
-
-	private AutoSave getAutosaveMode(Connection connection) throws SQLException {
-		PgConnection pgConnection = connection.unwrap(PgConnection.class);
-
-		return pgConnection.getAutosave();
 	}
 
 	@Override
@@ -297,6 +341,16 @@ public class PostgreSQLHelper extends DBHelper {
 
 
 	@Override
+	public boolean supportsAnalyzeTable() {
+		return true;
+	}
+
+	@Override
+	public void analyzeTable(Statement stmt, String tableName) throws SQLException {
+		stmt.execute("ANALYZE " + tableRef(tableName));
+	}
+
+	@Override
 	public String columnRef(String columnName) {
 		StringBuilder b = new StringBuilder(columnName.length() + 2);
 
@@ -322,13 +376,13 @@ public class PostgreSQLHelper extends DBHelper {
 	protected void setTimeFromJava(PreparedStatement pstm, Object val, int col) throws SQLException {
 		Time time;
 
-		if (val instanceof PGTime) {
+		if (Driver.isDriverTime(val)) {
 			time = (Time) val;
 		} else if (val instanceof Time) {
-			time = new PGTime(((Time) val).getTime());
+			time = Driver.newTime(((Time) val).getTime());
 		} else if (val instanceof java.util.Date) {
 			long timeStamp = ((java.util.Date) val).getTime();
-			time = new PGTime(timeStamp);
+			time = Driver.newTime(timeStamp);
 		} else {
 			throw new SQLException("Dont know how to convert a " + val.getClass() + " to a "
 				+ Time.class.getName());
@@ -340,7 +394,7 @@ public class PostgreSQLHelper extends DBHelper {
 	@Override
 	protected void setTimestampFromJava(PreparedStatement pstm, Object val, int col) throws SQLException {
 		Timestamp timeStamp;
-		if (val instanceof PGTimestamp) {
+		if (Driver.isDriverTimestamp(val)) {
 			timeStamp = (Timestamp) val;
 		} else if (val instanceof Timestamp) {
 			/**
@@ -350,7 +404,7 @@ public class PostgreSQLHelper extends DBHelper {
 			 * Using a PGTimestamp sets the local variable oid which apparently results in the
 			 * correct behavior when setTimestamp is invoked on the PgPreparedStatement.
 			 */
-			timeStamp = new PGTimestamp(((Timestamp) val).getTime());
+			timeStamp = Driver.newTimestamp(((Timestamp) val).getTime());
 		} else if (val instanceof java.util.Date) {
 			/**
 			 * Facing error with type Timestamp: column type is timestamp without time zone but
@@ -359,7 +413,7 @@ public class PostgreSQLHelper extends DBHelper {
 			 * Using a PGTimestamp sets the local variable oid which apparently results in the
 			 * correct behavior when setTimestamp is invoked on the PgPreparedStatement.
 			 */
-			timeStamp = new PGTimestamp(((java.util.Date) val).getTime());
+			timeStamp = Driver.newTimestamp(((java.util.Date) val).getTime());
 		} else {
 			throw new SQLException("Dont know how to convert a " + val.getClass() + " to a "
 				+ Timestamp.class.getName());
@@ -446,6 +500,14 @@ public class PostgreSQLHelper extends DBHelper {
 		buffer.append(" COLLATE \"C\"");
 	}
 
+	/**
+	 * <i>PostgreSQL</i> drops a primary key by the name of its constraint.
+	 */
+	@Override
+	public String dropPrimaryKey(String tableName, String constraintName) {
+		return alterTable(tableName) + "DROP CONSTRAINT " + columnRef(constraintName);
+	}
+
 	@Override
 	public void appendDropIndex(Appendable sql, String idxName, String tableName) throws IOException {
 		sql.append("DROP INDEX ");
@@ -458,19 +520,16 @@ public class PostgreSQLHelper extends DBHelper {
 	 */
 	@Override
 	public boolean canRetry(SQLException sqlX) {
-		String sqlState = sqlX.getSQLState();
-
-		if (sqlState != null
-			&& ("08003".equals(sqlState) // connection_does_not_exist
-				|| "40P01".equals(sqlState))) // deadlock detected
+		if (Driver.canRetry(sqlX.getSQLState())) {
 			return true;
+		}
 
 		return super.canRetry(sqlX);
 	}
 
 	@Override
 	public void appendChangeColumnName(Appendable result, String tableName, DBType sqlType, String columnName, String newName,
-			long size, int precision, boolean mandatory, boolean binary, Object defaultValue) throws IOException {
+			long size, int precision, boolean mandatory, boolean binary) throws IOException {
 		result.append(alterTable(tableName));
 		result.append("RENAME COLUMN ");
 		result.append(columnRef(columnName));
@@ -480,23 +539,75 @@ public class PostgreSQLHelper extends DBHelper {
 
 	@Override
 	public void appendChangeColumnType(Appendable result, String tableName, DBType sqlType, String columnName, String newName,
-			long size, int precision, boolean mandatory, boolean binary, Object defaultValue) throws IOException {
+			long size, int precision, boolean mandatory, boolean binary) throws IOException {
 		result.append(alterTable(tableName));
 		result.append("ALTER COLUMN ");
 		result.append(columnRef(columnName));
 		result.append(" TYPE ");
 		internalAppendDBType(result, sqlType, size, precision, mandatory, binary, binary, newName);
-		appendDefaultValue(result, sqlType, defaultValue);
 	}
 
 	@Override
 	public void appendChangeMandatory(Appendable result, String tableName, DBType sqlType, String columnName, String newName,
-			long size, int precision, boolean mandatory, boolean binary, Object defaultValue) throws IOException {
+			long size, int precision, boolean mandatory, boolean binary) throws IOException {
 		result.append(alterTable(tableName));
 		result.append("ALTER COLUMN ");
 		result.append(columnRef(columnName));
-		result.append(" SET");
-		appendMandatory(result, mandatory);
+		result.append(mandatory ? " SET NOT NULL" : " DROP NOT NULL");
+	}
+
+	/**
+	 * Access to the classes of the <i>PostgreSQL</i> JDBC driver.
+	 * 
+	 * <p>
+	 * The driver is an optional dependency that is only available in an application using
+	 * <i>PostgreSQL</i>. The bytecode verifier loads a class, when a value of this class is used as
+	 * a value of its JDBC super type (e.g. a {@link PGTime} as {@link Time}). Using the driver
+	 * classes this way directly in {@link PostgreSQLHelper} prevents loading the helper without the
+	 * driver (e.g. when the options for the SQL dialect are computed). This class is only loaded
+	 * when the driver is actually used.
+	 * </p>
+	 */
+	private static final class Driver {
+
+		static boolean canRetry(String sqlState) {
+			return PSQLState.CONNECTION_DOES_NOT_EXIST.getState().equals(sqlState)
+				|| PSQLState.DEADLOCK_DETECTED.getState().equals(sqlState);
+		}
+
+		/**
+		 * Whether the driver rolls back to a savepoint after each failing statement.
+		 *
+		 * <p>
+		 * {@link AutoSave#CONSERVATIVE} only rolls back for failures of cached statements, not for
+		 * a failure such as a missing table.
+		 * </p>
+		 */
+		static boolean autosaveAlways(Connection connection) throws SQLException {
+			return connection.unwrap(PgConnection.class).getAutosave() == AutoSave.ALWAYS;
+		}
+
+		static boolean isDriverTime(Object value) {
+			return value instanceof PGTime;
+		}
+
+		static Time newTime(long time) {
+			return new PGTime(time);
+		}
+
+		static boolean isDriverTimestamp(Object value) {
+			return value instanceof PGTimestamp;
+		}
+
+		static Timestamp newTimestamp(long time) {
+			return new PGTimestamp(time);
+		}
+
+	}
+
+	@Override
+	public boolean supportsTransactionalDDL() {
+		return true;
 	}
 
 }

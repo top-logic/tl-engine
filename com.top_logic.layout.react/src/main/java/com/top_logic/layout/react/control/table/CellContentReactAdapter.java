@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.react.control.table;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
@@ -23,10 +24,24 @@ import com.top_logic.table.CellContent;
  * {@link FieldModel} renders as an interactive {@link ReactCheckboxControl}; other field types
  * currently render their value read-only. A {@link com.top_logic.table.CellContent.Raw} cell whose
  * payload is a {@link CellControlFactory} renders whatever control the factory builds (the escape
- * hatch for bespoke cells such as typed field inputs or action buttons).
+ * hatch for bespoke cells such as typed field inputs or action buttons). A
+ * {@link com.top_logic.table.CellContent.Placeholder} renders as a text the design system sets
+ * apart from a value.
  * </p>
  */
 public final class CellContentReactAdapter {
+
+	/**
+	 * CSS class of the design system setting a {@link com.top_logic.table.CellContent.Placeholder}
+	 * apart from a value.
+	 */
+	private static final String NO_VALUE_CLASS = "tl-table__no-value";
+
+	/**
+	 * Type class of a {@link com.top_logic.table.CellContent.Placeholder}: it is no value, so it is
+	 * not set in the strong type of the row it stands in, e.g. a group header.
+	 */
+	private static final String NO_VALUE_TYPE_CLASS = "tl-type-body";
 
 	private CellContentReactAdapter() {
 		// Utility class.
@@ -36,11 +51,28 @@ public final class CellContentReactAdapter {
 	 * Creates a cell control for the given content.
 	 */
 	public static ReactControl toControl(ReactContext context, CellContent content) {
+		return toControl(context, content, null);
+	}
+
+	/**
+	 * Creates a cell control for the given content, its text drawn in the given type class.
+	 *
+	 * @param typeClass
+	 *        The type class of the design system (e.g. {@code tl-type-body-strong}) a text cell
+	 *        carries beside its own CSS class, or {@code null} for the type of the table. A cell
+	 *        that is no text - a checkbox, a control built by a {@link CellControlFactory} - keeps
+	 *        its own type.
+	 */
+	public static ReactControl toControl(ReactContext context, CellContent content, String typeClass) {
 		if (content instanceof CellContent.Text text) {
-			return new ReactTextControl(context, text.text());
+			return new ReactTextControl(context, text.text(), typeClass);
 		}
 		if (content instanceof CellContent.Labeled labeled) {
-			return new ReactTextControl(context, labeled.text(), labeled.cssClass());
+			return new ReactTextControl(context, labeled.text(), joinClasses(labeled.cssClass(), typeClass));
+		}
+		if (content instanceof CellContent.Placeholder placeholder) {
+			return new ReactTextControl(context, placeholder.text(),
+				joinClasses(NO_VALUE_CLASS, NO_VALUE_TYPE_CLASS));
 		}
 		if (content instanceof CellContent.Editable editable) {
 			FieldModel field = editable.field();
@@ -49,16 +81,26 @@ public final class CellContentReactAdapter {
 			}
 			// Non-boolean inline editors are not wired yet; show the value read-only.
 			Object value = field.getValue();
-			return new ReactTextControl(context, value == null ? "" : String.valueOf(value));
+			return new ReactTextControl(context, value == null ? "" : String.valueOf(value), typeClass);
 		}
 		if (content instanceof CellContent.Raw raw) {
 			Object payload = raw.payload();
 			if (payload instanceof CellControlFactory factory) {
 				return factory.create(context);
 			}
-			return new ReactTextControl(context, payload == null ? "" : String.valueOf(payload));
+			return new ReactTextControl(context, payload == null ? "" : String.valueOf(payload), typeClass);
 		}
-		return new ReactTextControl(context, "");
+		return new ReactTextControl(context, "", typeClass);
+	}
+
+	private static String joinClasses(String cssClass, String typeClass) {
+		if (StringServices.isEmpty(cssClass)) {
+			return typeClass;
+		}
+		if (StringServices.isEmpty(typeClass)) {
+			return cssClass;
+		}
+		return cssClass + " " + typeClass;
 	}
 
 }

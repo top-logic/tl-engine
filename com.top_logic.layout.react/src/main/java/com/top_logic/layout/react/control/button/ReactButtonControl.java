@@ -9,12 +9,15 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.ReactImages;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.RecordedCommand;
+import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.state.ButtonState;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * A {@link ReactControl} that renders a button via the {@code TLButton} React component.
@@ -26,8 +29,9 @@ import com.top_logic.tool.execution.ExecutableState;
  *
  * <p>
  * When constructed with a {@link CommandModel}, the button automatically reads the label, the
- * disabled state, and the {@link CommandModel#isActive() active} state from the model, listens for
- * state changes, and removes its listener during cleanup.
+ * tooltip, the image, the disabled state, and the {@link CommandModel#isActive() active} state from
+ * the model, listens for state changes, and removes its listener during cleanup. The {@link CommandModel#getTone() tone}
+ * is taken once, at construction: it is what the command does and does not change.
  * </p>
  */
 public class ReactButtonControl extends ReactControl {
@@ -37,6 +41,13 @@ public class ReactButtonControl extends ReactControl {
 	private CommandModel _model;
 
 	private Runnable _modelChangeHandler;
+
+	/**
+	 * The display mode asked for a button backed by a {@link CommandModel}: the command's own, else
+	 * the {@link #setDefaultDisplayMode(ButtonDisplayMode) default of its container}; {@code null}
+	 * for none.
+	 */
+	private ButtonDisplayMode _requestedDisplay;
 
 	/**
 	 * Creates a new {@link ReactButtonControl} with a simple action.
@@ -85,12 +96,17 @@ public class ReactButtonControl extends ReactControl {
 		setLabel(model.getLabel());
 		setDisabled(!model.isExecutable());
 		setActive(model.isActive());
+		setToggle(model.isToggle());
 		setHidden(!model.isVisible());
 		setImage(model.getImage());
 		setTooltip(model.getTooltip());
+		setBadge(model.getBadge());
 		setKeyGesture(model.getKeyGesture());
-		setDisplayMode(offered(model, model.getDisplayMode(), true));
+		_requestedDisplay = model.getDisplayMode();
+		setDisplayMode(offered(model, _requestedDisplay, true));
 		setCssClasses(model.getCssClasses());
+		// Fixed per command: handleModelChange() does not pull it again.
+		setTone(model.getTone());
 		model.addStateChangeListener(_modelChangeHandler);
 	}
 
@@ -111,6 +127,7 @@ public class ReactButtonControl extends ReactControl {
 		if (containerDefault == null || _model == null || _model.getDisplayMode() != null) {
 			return;
 		}
+		_requestedDisplay = containerDefault;
 		setDisplayMode(offered(_model, containerDefault, false));
 	}
 
@@ -175,6 +192,15 @@ public class ReactButtonControl extends ReactControl {
 	}
 
 	/**
+	 * Makes the button a toggle, which reports whether it is pressed or not.
+	 *
+	 * @see CommandModel#isToggle()
+	 */
+	public void setToggle(boolean toggle) {
+		putState(ButtonState.TOGGLE__PROP, toggle ? Boolean.TRUE : null);
+	}
+
+	/**
 	 * Whether the button is currently marked as {@link #setActive(boolean) active}.
 	 */
 	public boolean isActive() {
@@ -196,6 +222,21 @@ public class ReactButtonControl extends ReactControl {
 	 */
 	public void setTooltip(String tooltip) {
 		putState(ButtonState.TOOLTIP__PROP, (tooltip == null || tooltip.isEmpty()) ? null : tooltip);
+	}
+
+	/**
+	 * Sets the badge of the button, {@code null} for none.
+	 *
+	 * <p>
+	 * A button that never had a badge sends no {@link ButtonState#BADGE__PROP} at all; a badge
+	 * removed later is sent as {@code null}, which the client reads as absent.
+	 * </p>
+	 */
+	public void setBadge(BadgeDisplay badge) {
+		if (badge == null && getState(ButtonState.BADGE__PROP) == null) {
+			return;
+		}
+		putState(ButtonState.BADGE__PROP, badge == null ? null : badge.toState());
 	}
 
 	/**
@@ -288,14 +329,14 @@ public class ReactButtonControl extends ReactControl {
 
 	private void putImageState(ThemeImage image) {
 		if (image != null) {
-			putState(ButtonState.IMAGE__PROP, image.resolve().toEncodedForm());
+			putState(ButtonState.IMAGE__PROP, ReactImages.encode(getReactContext(), image));
 		} else {
 			putState(ButtonState.IMAGE__PROP, null);
 		}
 	}
 
 	/** The {@link ReactCommandHandler} sent when the button is clicked. */
-	private static final String CMD_CLICK = "click";
+	public static final String CMD_CLICK = "click";
 
 	/**
 	 * Handles the click command from the React client.
@@ -316,16 +357,19 @@ public class ReactButtonControl extends ReactControl {
 	 * its rules do not grant execution.
 	 * </p>
 	 *
-	 * @return The result of the button's action, or a {@link HandlerResult#notExecutable(ExecutableState)
-	 *         refusal} if the button is not offered.
+	 * @throws TopLogicException
+	 *         The {@link CommandErrors#notExecutable(ExecutableState) refusal}, if the button is not
+	 *         offered, or the failure of the button's action.
 	 */
 	@ReactCommandHandler(CMD_CLICK)
-	HandlerResult handleClick(ReactContext context) {
+	void handleClick(ReactContext context) {
 		ExecutableState offered = getOfferedState();
 		if (!offered.isExecutable()) {
-			return HandlerResult.notExecutable(offered);
+			throw CommandErrors.notExecutable(offered);
 		}
-		return _action.execute(context);
+		// The rendered button carries the ID of this control, so a follow-up menu of the command
+		// can be placed at it.
+		CommandTrigger.runTriggeredBy(getID(), () -> _action.execute(context));
 	}
 
 	/**
@@ -356,6 +400,18 @@ public class ReactButtonControl extends ReactControl {
 	}
 
 	/**
+	 * The {@link #CMD_CLICK} is executable while the button is offered, see
+	 * {@link #getOfferedState()}.
+	 */
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (CMD_CLICK.equals(command)) {
+			return getOfferedState();
+		}
+		return super.scriptingCommandState(command);
+	}
+
+	/**
 	 * Records a click as a {@link ClickCommand}, so it renders as <em>Press button 'Label'</em> (by
 	 * the button's label-derived target name).
 	 */
@@ -382,6 +438,15 @@ public class ReactButtonControl extends ReactControl {
 		setActive(_model.isActive());
 		setHidden(!_model.isVisible());
 		setTooltip(_model.getTooltip());
+		setBadge(_model.getBadge());
+
+		ThemeImage image = _model.getImage();
+		boolean hadImage = getState(ButtonState.IMAGE__PROP) != null;
+		setImage(image);
+		if (hadImage != (image != null)) {
+			// The display mode a button can render depends on whether it has an image.
+			setDisplayMode(offered(_model, _requestedDisplay, false));
+		}
 	}
 
 

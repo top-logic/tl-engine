@@ -27,7 +27,9 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.InterfacesCategory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.contact.business.PersonContact;
 import com.top_logic.contact.external.ExternalContact;
@@ -47,6 +49,7 @@ import com.top_logic.util.Resources;
  * @author <a href="mailto:fsc@top-logic.com">fsc</a>
  */
 @Label("Mail helper")
+@ServiceCategory.Of(InterfacesCategory.class)
 public class MailHelper extends ConfiguredManagedClass<ConfiguredManagedClass.Config<MailHelper>> {
 
     /** Attribute - subject of the e-mail */
@@ -244,16 +247,18 @@ public class MailHelper extends ConfiguredManagedClass<ConfiguredManagedClass.Co
     }
     
     /** 
-     * Add email address to a receiver set of strings if not empty (after trimming).
-     * 
+     * Add the trimmed email address to a receiver set of strings, if it is valid.
+     *
      * @param anAddress the email address.
      * @param aRcvSet   the email address set. Must no be <code>null</code>
-     * 
+     *
      * @return true when email was added (even when supressed as duplicate)
+     *
+     * @see #checkAddressFormat(String)
      */
     protected boolean addAddress(String anAddress, Set<String> aRcvSet) {
         if (this.checkAddressFormat(anAddress)) {
-            aRcvSet.add(anAddress);
+            aRcvSet.add(anAddress.trim());
             return true;
         }
         return false; // was not added
@@ -287,15 +292,14 @@ public class MailHelper extends ConfiguredManagedClass<ConfiguredManagedClass.Co
     }
     
     /**
-     * This method returns whether the given e-mail address is valid.
+     * Whether the given e-mail address is valid.
      * 
-     * @param  anAddress A e-mail address.
-     * @return Returns <code>true</code> if the e-mail address is valid,
-     *         <code>false</code> otherwise.
+     * @param  anAddress An e-mail address, may be <code>null</code>.
+     * @return Whether the address is accepted by
+     *         {@link MailAddressFormat#checkEMailAddress(String)}.
      */
     public final boolean checkAddressFormat(String anAddress) {
-        return ! StringServices.isEmpty(anAddress)
-               && MailAddressFormat.MAIL_ADDRESS_PATTERN.matcher(anAddress).matches();
+        return MailAddressFormat.checkEMailAddress(anAddress);
     }
     
     /** 
@@ -340,6 +344,18 @@ public class MailHelper extends ConfiguredManagedClass<ConfiguredManagedClass.Co
 		return new ArrayList<>(theRcvSet);
     }
 
+    /**
+     * Extracts the plain e-mail address from the given {@link Address}.
+     * 
+     * <p>
+     * An address formatted like {@code "Name <name@example.com>"} is reduced to the part between
+     * the angle brackets, whitespace is removed.
+     * </p>
+     * 
+     * @param anAddress
+     *        The address to extract the e-mail address from.
+     * @return The plain e-mail address.
+     */
     public static String extractEmailAddress(Address anAddress) {
         String theString = anAddress.toString();
         
@@ -361,7 +377,7 @@ public class MailHelper extends ConfiguredManagedClass<ConfiguredManagedClass.Co
     }
     
     /**
-     * The SendMailResult provides information about the send process of a mail 
+     * The {@link SendMailResult} provides information about the send process of a mail.
      * 
      * @author    <a href=mailto:fsc@top-logic.com>fsc</a>
      */

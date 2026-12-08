@@ -7,14 +7,15 @@ package com.top_logic.layout.view.command;
 
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.button.UploadCommandModel;
+import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * {@link ViewCommandModel} for an {@link UploadCommand}: runs the command's action chain once per
@@ -32,6 +33,11 @@ import com.top_logic.tool.execution.ExecutableState;
  * and the reason the chain gave - and the remaining files are processed regardless, see
  * {@link CommandErrors}.
  * </p>
+ *
+ * <p>
+ * Like every {@link ViewCommandModel}, the model runs the actions in the context it was created
+ * with, wherever its button is shown.
+ * </p>
  */
 public class ViewUploadCommandModel extends ViewCommandModel implements UploadCommandModel {
 
@@ -39,10 +45,36 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 
 	/**
 	 * Creates a new {@link ViewUploadCommandModel}.
+	 *
+	 * @param context
+	 *        The context the actions run in.
 	 */
-	public ViewUploadCommandModel(UploadCommand command, UploadCommand.Config config, ViewChannel inputChannel,
-			ViewExecutabilityRule rule) {
-		super(command, config, inputChannel, rule);
+	public ViewUploadCommandModel(ViewContext context, UploadCommand command, UploadCommand.Config config,
+			ViewChannel inputChannel, ViewExecutabilityRule rule) {
+		this(context, command, config, inputChannel == null ? List.of() : List.of(inputChannel), rule);
+	}
+
+	/**
+	 * Creates a new {@link ViewUploadCommandModel} for a command reading the given input channels.
+	 *
+	 * <p>
+	 * The uploaded file is the value the trigger supplies: the actions run with each file in turn.
+	 * The rules decide before any file exists, over the arguments with the file being {@code null}.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context the actions run in.
+	 * @param inputChannels
+	 *        The channels of the {@link UploadCommand.Config#getInputs() inputs}, in their order.
+	 * @param rule
+	 *        The rule of the command, built by
+	 *        {@link ViewExecutabilityRules#build(ViewCommand.Config, String, ViewContext)}, so that
+	 *        its configured rules decide over the {@link UploadCommand.Config#ruleScope(ActionScope)
+	 *        inputs}.
+	 */
+	public ViewUploadCommandModel(ViewContext context, UploadCommand command, UploadCommand.Config config,
+			List<ViewChannel> inputChannels, ViewExecutabilityRule rule) {
+		super(context, command, config, inputChannels, command.getArguments().getTrigger(), rule, null);
 		_uploadCommand = command;
 	}
 
@@ -60,22 +92,28 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 	 * {@inheritDoc}
 	 *
 	 * <p>
-	 * Like {@link #perform(ReactContext)}, the rules decide once more over the current
-	 * {@link #resolveInput() input} before the first file is processed.
+	 * Before the first file is processed, the rules decide once more over the same arguments as for
+	 * the {@link #getExecutableState() state of the button}: the current values of the inputs, no
+	 * file yet.
 	 * </p>
 	 *
-	 * @return The refusal, if the rules reject the current input, the default result otherwise:
-	 *         the files are processed one after the other, and a file whose processing fails is
-	 *         reported on its own.
+	 * <p>
+	 * The files are processed one after the other, and a file whose processing fails is reported
+	 * on its own. The actions run in {@link #getContext() the context the model was created with},
+	 * not in the given one, which is also where failures are reported.
+	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         The {@link CommandErrors#notExecutable(ExecutableState) refusal}, if the rules reject
+	 *         the current input.
 	 */
 	@Override
-	public HandlerResult uploadFiles(ReactContext context, List<BinaryData> files) {
+	public void uploadFiles(ReactContext context, List<BinaryData> files) {
 		ExecutableState state = executability(resolveInput());
 		if (!state.isExecutable()) {
-			return HandlerResult.notExecutable(state);
+			throw CommandErrors.notExecutable(state);
 		}
-		processFile(context, files, 0);
-		return HandlerResult.DEFAULT_RESULT;
+		processFile(getContext(), files, 0);
 	}
 
 	private void processFile(ReactContext context, List<BinaryData> files, int index) {
@@ -86,19 +124,16 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 		try {
 			// onComplete advances to the next file once this file's chain settles (success or
 			// abort), so a suspended <confirm> dialog resolves before the next file is processed.
-			ViewActionChain.run(context, _uploadCommand.getActions(), file,
-				result -> processFile(context, files, index + 1));
+			ViewActionChain.run(context, _uploadCommand.getActions(),
+				_uploadCommand.getArguments().arguments(file, inputValues()), _uploadCommand.getChainTone(),
+				result -> processFile(context, files, index + 1), null);
 		} catch (RuntimeException ex) {
-			HandlerResult result =
-				CommandErrors.failure(ex, "Upload of '" + file.getName() + "'", ViewUploadCommandModel.class);
+			CommandErrors.log(ex, "Upload of '" + file.getName() + "'", ViewUploadCommandModel.class);
 
 			// The summary names the file that could not be uploaded, the reason the chain gave is
 			// listed below it as detail.
-			ResKey reason = result.getErrorTitle();
-			result.setErrorTitle(I18NConstants.ERROR_UPLOAD_FAILED__FILE.fill(file.getName()));
-			result.setErrorMessage(reason);
-
-			CommandErrors.show(context.getErrorSink(), result);
+			CommandErrors.show(context.getErrorSink(),
+				CommandErrors.error(I18NConstants.ERROR_UPLOAD_FAILED__FILE.fill(file.getName()), List.of(ExceptionUtil.reasonKey(ex))));
 
 			processFile(context, files, index + 1);
 		}

@@ -6,10 +6,39 @@
  * The state contract between the server-side controls and the React components rendering them.
  *
  * Each message describes the state object a control sends to its component: the property names,
- * their types and their meaning. A component library replacing a TopLogic component (see
+ * their types and their meaning. A component library replacing a TopLogic control (see
  * "replace" of 'tl-react-bridge') renders the state described here.
  *
- * The message of a replaceable component, by the component name it is registered under:
+ * The message of a control a component library replaces as a whole with "replace", by the
+ * component name it is registered under:
+ *
+ *   TLDatePicker      - DatePickerState
+ *   TLSelect          - SelectState
+ *   TLDropdownSelect  - DropdownSelectState
+ *   TLSegmentedChoice - DropdownSelectState
+ *   TLChoiceGroup     - DropdownSelectState
+ *   TLTabBar          - TabBarState
+ *   TLAccordion       - AccordionState
+ *   TLWindow          - WindowState
+ *   TLDialog          - DialogState
+ *   TLPopover         - PopoverState
+ *   TLMenu            - MenuState
+ *   TLSnackbar        - SnackbarState
+ *   TLAlert           - AlertState
+ *   TLFormField       - FormFieldState
+ *   TLText            - TextState
+ *   TLCard            - CardState
+ *   TLAppBar          - AppBarState
+ *   TLBreadcrumb      - BreadcrumbState
+ *   TLSlider          - SliderState
+ *   TLFloatingAction  - FloatingActionState
+ *   TLDataList        - DataListState
+ *   TLSideRail        - SideRailState
+ *   TLSideRailSections - SideRailSectionsState
+ *
+ * The message of an atomic control, which draws its look through the parts of 'tl-react-bridge'
+ * (see "replacePart" and the developer article view-layer/parts). A component library replaces
+ * these parts, not the controls:
  *
  *   TLButton          - ButtonState
  *   TLToggleButton    - ToggleButtonState
@@ -17,16 +46,11 @@
  *   TLTextInput       - TextInputState
  *   TLPasswordInput   - PasswordInputState
  *   TLNumberInput     - NumberInputState
- *   TLDatePicker      - DatePickerState
- *   TLSelect          - SelectState
- *   TLDropdownSelect  - DropdownSelectState
  *   TLOptionChips     - DropdownSelectState
- *   TLSegmentedChoice - DropdownSelectState
- *   TLTabBar          - TabBarState
- *   TLWindow          - WindowState
- *   TLDialog          - DialogState
- *   TLMenu            - MenuState
- *   TLSnackbar        - SnackbarState
+ *   TLProgress        - ProgressState
+ *   TLDivider         - DividerState
+ *   TLLink            - LinkState
+ *   TLAvatar          - AvatarState
  *
  * The state is a JSON object: a property that is absent has its documented default. A property
  * holding a control of its own (the content of a window, for instance) holds a ChildControl, which
@@ -52,6 +76,18 @@ export interface ControlStateJson {
 	 * the component brings itself.
 	 */
 	cssClass: string;
+
+	/**
+	 * The number of the last request to move the keyboard focus into the control, absent while
+	 * there was none. Each request has a number of its own, so that the client answers a request
+	 * once, also when the same control is asked twice in a row.
+	 *
+	 * <p>
+	 * The client focuses the element of the component that is marked as focus target, otherwise
+	 * the first form field in the component, otherwise its first focusable element.
+	 * </p>
+	 */
+	focus: number;
 }
 
 /**
@@ -120,6 +156,12 @@ export interface FieldStateJson extends ControlStateJson {
 	 * Whether pressing Enter in the field sends the submit command with the value typed.
 	 */
 	submitOnEnter: boolean;
+
+	/**
+	 * Whether the field is displayed in little room, a table cell for instance: the height of a
+	 * single line of text, with spacing reduced to what keeps its parts apart.
+	 */
+	compact: boolean;
 }
 
 /**
@@ -145,8 +187,15 @@ export interface ButtonStateJson extends ControlStateJson {
 	active: boolean;
 
 	/**
+	 * Whether the button is a toggle: it reports to assistive technology whether it is pressed -
+	 * {@link ButtonStateJson.active} - or not, e.g. a button opening and closing a panel. Absent for a button that
+	 * is no toggle, which reports pressed only while it is {@link ButtonStateJson.active}.
+	 */
+	toggle: boolean;
+
+	/**
 	 * The icon of the button, the encoded form of a theme image (e.g. `css:fas fa-edit` for
-	 * an icon font class, or the path of an image file).
+	 * an icon font class, or the URL of an image file).
 	 */
 	image: string;
 
@@ -167,7 +216,9 @@ export interface ButtonStateJson extends ControlStateJson {
 
 	/**
 	 * How the button is drawn. Absent means `'default'`: the standard appearance, or
-	 * the appearance its container suggests.
+	 * the appearance its container suggests, read with `useButtonDefaults` of
+	 * 'tl-react-bridge'. Inside a menu the container wins: the button is an entry of the menu and
+	 * carries the role and the tabindex `menuItemProps` of 'tl-react-bridge' gives it.
 	 */
 	appearance: ButtonStateJson.Appearance;
 
@@ -197,6 +248,12 @@ export interface ButtonStateJson extends ControlStateJson {
 	 * The keyboard gesture that triggers the button (e.g. `ENTER`, `Ctrl+S`).
 	 */
 	keyGesture: string;
+
+	/**
+	 * The badge of the button. Absent: none. Beside a visible label it is visible text of the
+	 * button; at a button showing its icon alone it is part of the accessible name.
+	 */
+	badge?: BadgeJson;
 }
 
 export namespace ButtonStateJson {
@@ -299,7 +356,8 @@ export namespace CheckboxStateJson {
 	 * The component draws `'checkbox'` and `'switch'`; the control does not send
 	 * `'checkbox'`, an absent display means a box that is ticked. `'select'` and
 	 * `'radio'` are presentations of a boolean offered as a choice between labelled values,
-	 * which is a component of its own; they are never sent to this component.
+	 * which is a field choosing one object ({@link DropdownSelectStateJson}); they are never sent to
+	 * this component.
 	 */
 	export type Display =
 		/**
@@ -352,6 +410,73 @@ export interface ChildControlJson {
 }
 
 /**
+ * A small marker at the corner of an element - a button, a tab, a navigation entry, an avatar - that
+ * counts or marks something waiting there, drawn through the part `Badge` of
+ * 'tl-react-bridge'.
+ *
+ * A state property holding a badge is absent where the element shows none; an update removing the
+ * badge of an element sends it as `null`, which means the same. A badge shows either
+ * the {@link BadgeJson.content}, or - where {@link BadgeJson.dot} is set - a dot without content.
+ *
+ * The badge belongs to the accessible name of its element. Its own name is the {@link BadgeJson.label} of a
+ * dot, and the {@link BadgeJson.content} of a count, after the {@link BadgeJson.label} where there is one ("New
+ * entries: 3"). Beside a visible label (a button, a tab) a plain count is visible text read with
+ * the label, a dot or a count with a label an image of that name; an element without visible text
+ * (an icon-only button, an avatar) is named by its label followed by the name of its badge
+ * ("Inbox, 3"), and the badge itself is hidden from assistive technology.
+ */
+export interface BadgeJson {
+	/**
+	 * What the badge shows: a count of at most two digits, the overflow `99+`, or a short
+	 * text. Absent for a {@link BadgeJson.dot}.
+	 */
+	content: string;
+
+	/**
+	 * Whether the badge is a dot marking the element without counting.
+	 */
+	dot: boolean;
+
+	/**
+	 * The color role. Absent means `'brand'`.
+	 */
+	role: BadgeJson.Role;
+
+	/**
+	 * The accessible name of a dot, or what a count counts, read before the count ("New entries:
+	 * 3"). Absent: the content alone names a count; a dot stays unnamed.
+	 */
+	label: string;
+}
+
+export namespace BadgeJson {
+	/**
+	 * The color role of a badge.
+	 */
+	export type Role =
+		/**
+		 * The color of the brand.
+		 */
+		| 'brand'
+		/**
+		 * Something failed.
+		 */
+		| 'error'
+		/**
+		 * Something calls for attention before it fails.
+		 */
+		| 'warning'
+		/**
+		 * Something went well.
+		 */
+		| 'success'
+		/**
+		 * Something to know.
+		 */
+		| 'info';
+}
+
+/**
  * State of a toggle button, the component `TLToggleButton`.
  *
  * A click sends the command `click` to the server.
@@ -385,9 +510,25 @@ export interface TypingFieldStateJson extends FieldStateJson {
 	sendValueOnBlur: boolean;
 
 	/**
-	 * Whether the field sends the command `commit` when it loses focus.
+	 * Whether a finished edit sends the command `commit`: leaving the field after a change,
+	 * and Enter in a single-line input, once per edit. A value still held back is sent first.
 	 */
-	commitOnBlur: boolean;
+	commitEdits: boolean;
+}
+
+/**
+ * State properties of a field whose value the user empties by deleting what is typed: a text - in
+ * a single line or in a text area -, a password or a number.
+ */
+export interface ClearableFieldStateJson extends TypingFieldStateJson {
+	/**
+	 * Whether the input offers a button that empties it at once, while it holds a value - for a
+	 * search field, for instance. Absent: the input is emptied by deleting what it holds.
+	 *
+	 * A field whose value cannot be deleted that way - a date, a time of day, a selection - needs
+	 * no such flag: it offers the button whenever it is not {@link FieldStateJson.mandatory}.
+	 */
+	clearable: boolean;
 }
 
 /**
@@ -395,7 +536,7 @@ export interface TypingFieldStateJson extends FieldStateJson {
  *
  * The {@link FieldStateJson.value} is the text, a string.
  */
-export interface TextInputStateJson extends TypingFieldStateJson {
+export interface TextInputStateJson extends ClearableFieldStateJson {
 	/**
 	 * The kind of value the field edits. Absent: plain text.
 	 */
@@ -407,11 +548,6 @@ export interface TextInputStateJson extends TypingFieldStateJson {
 	icon: string;
 
 	/**
-	 * Whether the input offers a button that empties it, while it holds a value.
-	 */
-	clearable: boolean;
-
-	/**
 	 * Whether the field is a text area of several lines, see {@link TextInputStateJson.rows}.
 	 */
 	multiline: boolean;
@@ -420,6 +556,41 @@ export interface TextInputStateJson extends TypingFieldStateJson {
 	 * The number of visible rows of a {@link TextInputStateJson.multiline} field.
 	 */
 	rows: number;
+
+	/**
+	 * Whether the text of a {@link TextInputStateJson.multiline} field is shown as it is written: in a font of fixed
+	 * width, each line without wrapping it, a line wider than the field scrolling horizontally. This
+	 * holds for the text area and for the value of a field that is not editable.
+	 */
+	preformatted: boolean;
+
+	/**
+	 * Whether the field offers suggestions while the user types. Absent: the field offers none.
+	 *
+	 * The field asks for them with the command `suggest`, giving the text typed as argument
+	 * `text` and the caret position in it as argument `caret`; the answer arrives in
+	 * {@link TextInputStateJson.suggestions}. Asking never changes the value of the field; a suggestion the user
+	 * picks is entered like any other text.
+	 */
+	offersSuggestions: boolean;
+
+	/**
+	 * The suggestions computed for the text {@link TextInputStateJson.suggestionsText} with the caret at
+	 * {@link TextInputStateJson.suggestionsCaret}, in the order they are offered. The list is shown as it is, without
+	 * filtering it further.
+	 */
+	suggestions: SuggestionEntryJson[];
+
+	/**
+	 * The text the {@link TextInputStateJson.suggestions} were computed for. A client that has been typed into since
+	 * it asked ignores suggestions computed for another text or caret position.
+	 */
+	suggestionsText: string;
+
+	/**
+	 * The caret position in {@link TextInputStateJson.suggestionsText} the {@link TextInputStateJson.suggestions} were computed for.
+	 */
+	suggestionsCaret: number;
 }
 
 export namespace TextInputStateJson {
@@ -450,11 +621,43 @@ export namespace TextInputStateJson {
 }
 
 /**
+ * A suggestion offered for a text being typed: a replacement for a range of that text.
+ *
+ * Picking the suggestion replaces the characters {@link SuggestionEntryJson.from} (inclusive) to {@link SuggestionEntryJson.to}
+ * (exclusive) of the text it was computed for by {@link SuggestionEntryJson.text}, and puts the caret behind the
+ * inserted text. With {@link SuggestionEntryJson.from} equal to {@link SuggestionEntryJson.to}, the suggestion inserts its text at that
+ * position.
+ */
+export interface SuggestionEntryJson {
+	/**
+	 * What the list of suggestions shows for this suggestion.
+	 */
+	label: string;
+
+	/**
+	 * The text replacing the range {@link SuggestionEntryJson.from} to {@link SuggestionEntryJson.to}.
+	 */
+	text: string;
+
+	/**
+	 * The position of the first character replaced, a character offset in the text the suggestion
+	 * was computed for.
+	 */
+	from: number;
+
+	/**
+	 * The position behind the last character replaced, a character offset in the text the
+	 * suggestion was computed for.
+	 */
+	to: number;
+}
+
+/**
  * State of a password field, the component `TLPasswordInput`.
  *
  * The {@link FieldStateJson.value} is the password typed, a string.
  */
-export interface PasswordInputStateJson extends TypingFieldStateJson {}
+export interface PasswordInputStateJson extends ClearableFieldStateJson {}
 
 /**
  * State of a number field, the component `TLNumberInput`.
@@ -462,11 +665,18 @@ export interface PasswordInputStateJson extends TypingFieldStateJson {}
  * The {@link FieldStateJson.value} is the number written in the format of the field, a string; the text typed
  * is sent back as it is and parsed by the server.
  */
-export interface NumberInputStateJson extends TypingFieldStateJson {
+export interface NumberInputStateJson extends ClearableFieldStateJson {
 	/**
 	 * The on-screen keyboard the input asks for.
 	 */
 	inputMode: NumberInputStateJson.InputMode;
+
+	/**
+	 * The unit the number is measured in, shown after the value (e.g. `min` for
+	 * `120 min`): beside the input while it is edited, after the text where it is read only.
+	 * It is display only: not typed, not part of the {@link FieldStateJson.value}. Absent: no unit.
+	 */
+	unit: string;
 }
 
 export namespace NumberInputStateJson {
@@ -492,13 +702,29 @@ export namespace NumberInputStateJson {
  * State of a field for a date, a time of day, or both, the component `TLDatePicker`.
  *
  * The {@link FieldStateJson.value} is the ISO form of the value for the HTML input of the {@link DatePickerStateJson.inputType}, a
- * string (e.g. `2026-06-01`, `14:30`, `2026-06-01T14:30`).
+ * string (e.g. `2026-06-01`, `14:30`, `2026-06-01T14:30`). A time of day is
+ * written with its seconds when the field has the {@link DatePickerStateJson.precision} of seconds (e.g.
+ * `14:30:15`, `2026-06-01T14:30:15`).
+ *
+ * A value typed segment by segment is held back until the field is left or Enter is pressed
+ * ({@link TypingFieldStateJson.sendValueOnBlur}); a value chosen in a picker is sent at once.
+ *
+ * The input is emptied segment by segment only, so a field that is not {@link FieldStateJson.mandatory} offers a
+ * button that empties it at once while it is editable and holds a value.
  */
-export interface DatePickerStateJson extends FieldStateJson {
+export interface DatePickerStateJson extends TypingFieldStateJson {
 	/**
 	 * The part of a point in time the field edits.
 	 */
 	inputType: DatePickerStateJson.InputType;
+
+	/**
+	 * The smallest unit of a time of day the field edits, the one its display format writes.
+	 *
+	 * A field with the precision of seconds lets the seconds be entered and writes them in the ISO
+	 * {@link FieldStateJson.value}. A date without a time of day has the precision of minutes.
+	 */
+	precision: DatePickerStateJson.Precision;
 
 	/**
 	 * The value written in the display format of the current user, shown while the field is not
@@ -524,6 +750,19 @@ export namespace DatePickerStateJson {
 		 * A date with a time of day.
 		 */
 		| 'datetime-local';
+
+	/**
+	 * The smallest unit of a time of day a field edits.
+	 */
+	export type Precision =
+		/**
+		 * A time of day is edited in hours and minutes.
+		 */
+		| 'minutes'
+		/**
+		 * A time of day is edited in hours, minutes and seconds.
+		 */
+		| 'seconds';
 }
 
 /**
@@ -559,8 +798,9 @@ export namespace SelectStateJson {
 
 /**
  * State of a field choosing one or more objects, the components `TLDropdownSelect` (a list
- * that opens on demand), `TLOptionChips` (every option a toggle of its own) and
- * `TLSegmentedChoice` (the options as the segments of one bar).
+ * that opens on demand), `TLOptionChips` (every option a toggle of its own),
+ * `TLSegmentedChoice` (the options as the segments of one bar) and `TLChoiceGroup`
+ * (a radio button or a checkbox for every option).
  *
  * The {@link FieldStateJson.value} is the list of the chosen objects, each an {@link DropdownSelectStateJson.Option} (also for a field
  * choosing one object). A change is sent as the command `valueChanged` with the list of the
@@ -572,6 +812,12 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	 * opens on demand.
 	 */
 	display: DropdownSelectStateJson.Display;
+
+	/**
+	 * The direction the options are laid out in. Only the shape `'radio'` reads it.
+	 * Absent means `'vertical'`, the options one below the other.
+	 */
+	orientation: DropdownSelectStateJson.Orientation;
 
 	/**
 	 * The objects that can be chosen, valid while {@link DropdownSelectStateJson.optionsLoaded} is set. A list that opens
@@ -596,7 +842,24 @@ export interface DropdownSelectStateJson extends FieldStateJson {
 	multiSelect: boolean;
 
 	/**
-	 * The label of the choice of no object.
+	 * Whether the list that opens on demand offers no input to filter its options by; absent means
+	 * it does. Without the input, typing the beginning of a label moves to the option it starts.
+	 * Only the shape `'dropdown'` reads it.
+	 */
+	noFilter: boolean;
+
+	/**
+	 * Whether the user may enter a text that is no option: the text becomes the value, or a value
+	 * created from it, and is sent with the command `enterText` as argument `text`.
+	 * A text matching the label of an option or of a value entered before, ignoring case, chooses
+	 * that one instead. Absent means the user only chooses among the options. Only the shape
+	 * `'dropdown'` reads it.
+	 */
+	freeEntry: boolean;
+
+	/**
+	 * The label of the choice of no object: the option of its own a group of radio buttons offers
+	 * for it, the text the other shapes show while nothing is chosen.
 	 */
 	emptyOptionLabel: string;
 }
@@ -620,7 +883,28 @@ export namespace DropdownSelectStateJson {
 		/**
 		 * The options as the segments of one bar.
 		 */
-		| 'segmented';
+		| 'segmented'
+		/**
+		 * A radio button for every option, or a checkbox for every option of a field choosing
+		 * several objects.
+		 */
+		| 'radio';
+
+	/**
+	 * The direction the options of a group of radio buttons or checkboxes are laid out in.
+	 *
+	 * The control does not send `'vertical'`: an absent orientation means the options stand
+	 * one below the other.
+	 */
+	export type Orientation =
+		/**
+		 * The options side by side, wrapping onto further lines where the room ends.
+		 */
+		| 'horizontal'
+		/**
+		 * The options one below the other.
+		 */
+		| 'vertical';
 
 	/**
 	 * An object that can be chosen.
@@ -699,6 +983,87 @@ export namespace TabBarStateJson {
 		 * The icon of the tab, the encoded form of a theme image.
 		 */
 		icon: string;
+
+		/**
+		 * Whether the tab is left out of the strip, e.g. because the current user may not see it
+		 * for the object displayed. A hidden tab is never the {@link TabBarStateJson.activeTabId}
+		 * while another tab is visible.
+		 */
+		hidden: boolean;
+
+		/**
+		 * The badge of the tab, standing after its label as visible text of the tab. Absent: none.
+		 */
+		badge?: BadgeJson;
+	}
+}
+
+/**
+ * State of an accordion: a stack of sections, each with a header and a body that is expanded or
+ * collapsed independently, the component `TLAccordion`.
+ *
+ * A click on the header of a section sends the command `toggleSection` to the server with the
+ * arguments `sectionId` (the {@link AccordionStateJson.Section.id} of the section) and `expanded` (whether
+ * the section is to be expanded). The server answers with the resulting {@link AccordionStateJson.sections}: in an
+ * {@link AccordionStateJson.exclusive} accordion, expanding a section collapses all others.
+ */
+export interface AccordionStateJson extends ControlStateJson {
+	/**
+	 * The sections, in the order from top to bottom.
+	 */
+	sections: AccordionStateJson.Section[];
+
+	/**
+	 * Whether at most one section is expanded at a time. Expanding a section of an exclusive
+	 * accordion collapses the section expanded before. All sections may be collapsed.
+	 */
+	exclusive: boolean;
+}
+
+export namespace AccordionStateJson {
+	/**
+	 * A section of the accordion.
+	 */
+	export interface Section {
+		/**
+		 * The ID of the section, unique within the accordion.
+		 */
+		id: string;
+
+		/**
+		 * The label displayed in the header of the section.
+		 */
+		label: string;
+
+		/**
+		 * The icon displayed in the header of the section before the {@link AccordionStateJson.Section.label}, the encoded form
+		 * of a theme image. Absent for a section without an icon.
+		 */
+		icon: string;
+
+		/**
+		 * Whether the body of the section is displayed.
+		 */
+		expanded: boolean;
+
+		/**
+		 * Whether the section is left out of the accordion, header included, e.g. because the
+		 * current user may not see it for the object displayed.
+		 */
+		hidden: boolean;
+
+		/**
+		 * The actions displayed at the end of the header of the section, a toolbar for instance.
+		 * Absent for a section without actions.
+		 */
+		actions?: ChildControlJson;
+
+		/**
+		 * The body of the section. Absent until the section is expanded for the first time; from
+		 * then on it stays present when the section is collapsed, so that the component can keep it
+		 * mounted (with its local state) and only hide it.
+		 */
+		content?: ChildControlJson;
 	}
 }
 
@@ -715,19 +1080,31 @@ export interface WindowStateJson extends ControlStateJson {
 	title: string;
 
 	/**
-	 * The width of the window, a CSS length (e.g. `32rem`, `640px`).
+	 * The width of the window, a CSS length (e.g. `32rem`, `640px`) or a percentage of
+	 * the width of the browser window (e.g. `80%`).
 	 */
 	width: string;
 
 	/**
-	 * The height of the window, a CSS length. Absent: the height of the content.
+	 * The height of the window, a CSS length or a percentage of the height of the browser window
+	 * (e.g. `75%`). Absent: the height of the content.
 	 */
 	height: string;
 
 	/**
-	 * The least height of the window, a CSS length. Absent: none.
+	 * The width in pixels the user gave the window when last resizing it. Absent: none remembered.
+	 *
+	 * Together with {@link WindowStateJson.customHeight}, the remembered size replaces the configured
+	 * {@link WindowStateJson.width} and the automatic height, but only while it fits into the browser window: the
+	 * client decides this, as only it knows the size of the browser window.
 	 */
-	minHeight: string;
+	customWidth: number;
+
+	/**
+	 * The height in pixels the user gave the window when last resizing it. Absent: none
+	 * remembered.
+	 */
+	customHeight: number;
 
 	/**
 	 * Whether the user can resize the window by dragging its edges.
@@ -788,6 +1165,141 @@ export interface DialogStateJson extends ControlStateJson {
 }
 
 /**
+ * State of a non-modal surface of arbitrary content anchored to the trigger that opens it, the
+ * component `TLPopover`.
+ *
+ * The component renders a trigger button in place and, while the popover is {@link PopoverStateJson.open}, the
+ * {@link PopoverStateJson.content} on a surface portaled to the document body and placed at the trigger as
+ * {@link PopoverStateJson.placement} says. The trigger button shows the {@link PopoverStateJson.trigger} content if there is one,
+ * else the {@link PopoverStateJson.icon} alone (with the {@link PopoverStateJson.label} as its accessible name) or the
+ * {@link PopoverStateJson.label}. The surface is a dialog labelled by the trigger.
+ *
+ * The client asks for the popover to open with the command `open` and for it to close with
+ * the command `close`, both without arguments. It sends `close` on Escape, on a press
+ * outside of trigger and surface, and on a click on the trigger of an open popover in mode
+ * `click`. In mode `hover`, it sends `open` after the pointer has rested on the
+ * trigger for a moment or when the trigger receives the keyboard focus, and `close` after the
+ * pointer has left trigger and surface for a moment or when the focus leaves both. The server may
+ * open and close the popover on its own as well.
+ */
+export interface PopoverStateJson extends ControlStateJson {
+	/**
+	 * Whether the surface is shown.
+	 */
+	open: boolean;
+
+	/**
+	 * Where the surface stands at the trigger. Absent: `bottom-start`.
+	 */
+	placement: PopoverStateJson.Placement;
+
+	/**
+	 * The gesture opening the popover. Absent: `click`.
+	 */
+	mode: PopoverStateJson.Mode;
+
+	/**
+	 * The label of the trigger button, its accessible name when it shows an {@link PopoverStateJson.icon} alone or
+	 * {@link PopoverStateJson.trigger} content, and with it the name of the surface. Absent: none.
+	 */
+	label: string;
+
+	/**
+	 * The icon of the trigger button, the encoded form of a theme image. Absent: none.
+	 */
+	icon: string;
+
+	/**
+	 * Content shown inside the trigger button instead of {@link PopoverStateJson.label} and {@link PopoverStateJson.icon}: text, an
+	 * icon, a badge. The trigger button is the interactive element, so the content holds no
+	 * interactive controls of its own. Absent: the trigger button shows {@link PopoverStateJson.label} and
+	 * {@link PopoverStateJson.icon}.
+	 */
+	trigger?: ChildControlJson;
+
+	/**
+	 * The content of the surface. Present while the popover is {@link PopoverStateJson.open}: the content is created
+	 * when the popover opens for the first time and kept on the server while it is closed, so that
+	 * it shows what the user left there when it opens again.
+	 */
+	content?: ChildControlJson;
+}
+
+export namespace PopoverStateJson {
+	/**
+	 * The side of the trigger the surface stands on, and its alignment along that side: `start`
+	 * and `end` align the surface with the start or end edge of the trigger, no alignment
+	 * centers it. A surface that does not fit on its side flips to the opposite one.
+	 */
+	export type Placement =
+		/**
+		 * Above the trigger, centered.
+		 */
+		| 'top'
+		/**
+		 * Above the trigger, aligned with its start edge.
+		 */
+		| 'top-start'
+		/**
+		 * Above the trigger, aligned with its end edge.
+		 */
+		| 'top-end'
+		/**
+		 * Below the trigger, centered.
+		 */
+		| 'bottom'
+		/**
+		 * Below the trigger, aligned with its start edge.
+		 */
+		| 'bottom-start'
+		/**
+		 * Below the trigger, aligned with its end edge.
+		 */
+		| 'bottom-end'
+		/**
+		 * Left of the trigger, centered.
+		 */
+		| 'left'
+		/**
+		 * Left of the trigger, aligned with its top edge.
+		 */
+		| 'left-start'
+		/**
+		 * Left of the trigger, aligned with its bottom edge.
+		 */
+		| 'left-end'
+		/**
+		 * Right of the trigger, centered.
+		 */
+		| 'right'
+		/**
+		 * Right of the trigger, aligned with its top edge.
+		 */
+		| 'right-start'
+		/**
+		 * Right of the trigger, aligned with its bottom edge.
+		 */
+		| 'right-end';
+
+	/**
+	 * The gesture opening the popover.
+	 */
+	export type Mode =
+		/**
+		 * A click on the trigger opens the popover and a further click closes it. Opening moves the
+		 * keyboard focus into the surface, closing returns it to the trigger.
+		 */
+		| 'click'
+		/**
+		 * Resting the pointer on the trigger opens the popover, and it stays open while the pointer
+		 * moves on into the surface. Opening by the pointer leaves the keyboard focus where it is;
+		 * opening by the keyboard focus on the trigger moves it into the surface. A click on the
+		 * trigger opens the popover, too.
+		 */
+		| 'hover';
+}
+
+/**
  * State of a popup menu, the component `TLMenu`.
  *
  * Choosing an item sends the command `selectItem` with the {@link MenuStateJson.Entry.id} as argument
@@ -837,7 +1349,12 @@ export namespace MenuStateJson {
 		/**
 		 * A caption naming the entries that follow it; it can neither be chosen nor focused.
 		 */
-		| 'header';
+		| 'header'
+		/**
+		 * A row opening a page of the menu: the label of the {@link MenuStateJson.Entry} is the title, its value the
+		 * choice in force on the page.
+		 */
+		| 'page';
 
 	/**
 	 * An entry of the menu.
@@ -849,17 +1366,17 @@ export namespace MenuStateJson {
 		type: MenuStateJson.EntryType;
 
 		/**
-		 * The ID of an item.
+		 * The ID of an item or a page.
 		 */
 		id: string;
 
 		/**
-		 * The label of an item or a header.
+		 * The label of an item, a header or a page.
 		 */
 		label: string;
 
 		/**
-		 * The icon of an item, the encoded form of a theme image.
+		 * The icon of an item or a page, the encoded form of a theme image.
 		 */
 		icon: string;
 
@@ -869,15 +1386,47 @@ export namespace MenuStateJson {
 		disabled: boolean;
 
 		/**
+		 * The text explaining the item: for a disabled item the reason it cannot be chosen,
+		 * otherwise the description of its command. Absent where there is nothing to explain.
+		 */
+		tooltip: string;
+
+		/**
 		 * Whether the effect of the item's command is currently in force, marking the item as the
 		 * chosen one among its alternatives.
 		 */
 		active: boolean;
 
 		/**
+		 * Whether the item switches a setting on and off: shown as a switch whose {@link MenuStateJson.Entry.active} tells
+		 * whether the setting is on. Absent: an ordinary item, {@link MenuStateJson.Entry.active} marking the choice in
+		 * force.
+		 */
+		toggle: boolean;
+
+		/**
 		 * Additional CSS classes of the item, separated by spaces.
 		 */
 		cssClasses: string;
+
+		/**
+		 * The kind of action the item stands for. Absent means `default`, an ordinary action;
+		 * `danger` marks an item whose command destroys or discards what the user has.
+		 */
+		tone: ButtonStateJson.Tone;
+
+		/**
+		 * The {@link MenuStateJson.Entry.id} of the page the entry belongs to, set on the
+		 * headers, separators and items shown on that page. Absent: the entry belongs to the first
+		 * level of the menu.
+		 */
+		page: string;
+
+		/**
+		 * The choice in force on a page, the label of its chosen
+		 * alternative. Absent where nothing is chosen.
+		 */
+		value: string;
 	}
 }
 
@@ -886,6 +1435,10 @@ export namespace MenuStateJson {
  *
  * Dismissing the message sends the command `dismiss` with the {@link SnackbarStateJson.generation} of the
  * message as argument `generation`.
+ *
+ * While the message is shown, the component reports the element it occupies with
+ * `useTransientOverlay` of 'tl-react-bridge', so that floating actions (see
+	 * {@link FloatingActionStateJson}) move out of its way.
  */
 export interface SnackbarStateJson extends ControlStateJson {
 	/**
@@ -941,4 +1494,1213 @@ export namespace SnackbarStateJson {
 		 * The report of an error.
 		 */
 		| 'error';
+}
+
+/**
+ * State of a highlighted message standing in the content of a page, the component `TLAlert`.
+ *
+ * A hidden alert (see {@link ControlStateJson.hidden}) renders nothing. Dismissing the alert sends the
+ * command `dismiss` with the {@link AlertStateJson.generation} of the content dismissed as argument
+ * `generation`.
+ */
+export interface AlertStateJson extends ControlStateJson {
+	/**
+	 * The kind of the message, selecting its color and its icon. Absent: an information.
+	 */
+	variant: SnackbarStateJson.Variant;
+
+	/**
+	 * The heading of the message, plain text. Absent: no heading.
+	 */
+	title: string;
+
+	/**
+	 * The message, plain text.
+	 */
+	message: string;
+
+	/**
+	 * The icon of the message, the encoded form of a theme image matching the {@link AlertStateJson.variant}.
+	 */
+	icon: string;
+
+	/**
+	 * Whether the user can dismiss the message.
+	 */
+	closable: boolean;
+
+	/**
+	 * The buttons offering what to do about the message, in display order.
+	 */
+	actions: ChildControlJson[];
+
+	/**
+	 * The number of the content shown, counting the contents this control has shown. A dismiss
+	 * reporting another number refers to a content that is no longer shown.
+	 */
+	generation: number;
+}
+
+/**
+ * State of a floating action button, the component `TLFloatingAction`: one or more actions
+ * floating over a corner of the frame they stand in, staying in place while the content beneath
+ * them scrolls.
+ *
+ * The frame is the body of the panel or of the window the control is placed in, which offers a
+ * layer for it through `useFloatingAnchor` of 'tl-react-bridge'; outside of such a frame,
+ * the corner of the browser window. A transient overlay the actions would cover - a snackbar
+ * reported through `useTransientOverlay` of 'tl-react-bridge' - moves them aside, read with
+ * `useTransientOverlayRects`.
+ *
+ * Each action is a button ({@link FloatingActionStateJson.actions}): its label, icon, tooltip, display mode, whether it is
+ * disabled and whether it is hidden are the state of that button ({@link ButtonStateJson}), which
+ * follows the executability and visibility of its command. The component renders the actions with
+ * TLChild. A component drawing them with components of its own reads their current states with
+ * `useChildStates` of 'tl-react-bridge' and presses an action by sending the command
+ * `click` to it with `useChildCommand`.
+ *
+ * The actions not hidden decide on the presentation:
+ *
+ * - none: nothing is rendered;
+ * - one: a round button with the icon of the action, also with its label when the display mode of
+ *   the action asks for the label (an extended floating action button);
+ * - several: a speed dial, a round button ({@link FloatingActionStateJson.triggerImage}, named by {@link FloatingActionStateJson.triggerLabel})
+ *   that shows the actions as small round buttons beside it, their labels as tooltips. The dial
+ *   marks the trigger with `aria-expanded`; it closes on Escape, on a press outside of it and
+ *   after an action was pressed.
+ *
+ * The component sends no command of its own.
+ */
+export interface FloatingActionStateJson extends ControlStateJson {
+	/**
+	 * The actions, button controls with the state of a {@link ButtonStateJson}, in the order they are
+	 * offered: in a speed dial, the first stands next to the trigger.
+	 */
+	actions: ChildControlJson[];
+
+	/**
+	 * The corner the actions float over. Absent: `'bottom-end'`.
+	 */
+	position: FloatingActionStateJson.Position;
+
+	/**
+	 * The icon of the button opening a speed dial, the encoded form of a theme image.
+	 */
+	triggerImage: string;
+
+	/**
+	 * The label of the button opening a speed dial: its accessible name and its tooltip.
+	 */
+	triggerLabel: string;
+}
+
+export namespace FloatingActionStateJson {
+	/**
+	 * The corner of the frame the actions float over. Start and end follow the direction of the
+	 * text: the end is the right corner in a left-to-right text.
+	 *
+	 * The control does not send `'bottom-end'`: an absent position means the default.
+	 */
+	export type Position =
+		/**
+		 * The bottom corner at the end of the line, the default.
+		 */
+		| 'bottom-end'
+		/**
+		 * The bottom corner at the start of the line.
+		 */
+		| 'bottom-start'
+		/**
+		 * The top corner at the end of the line.
+		 */
+		| 'top-end'
+		/**
+		 * The top corner at the start of the line.
+		 */
+		| 'top-start';
+}
+
+/**
+ * State of the frame around a form field, the component `TLFormField`: the label, the
+ * marks for a required and a modified field, the error and warning messages and the help text,
+ * around the control of the input itself ({@link FormFieldStateJson.field}).
+ *
+ * The frame is not a field of its own: the value, its editability and its validation belong to the
+ * embedded {@link FormFieldStateJson.field}. A label that names its input states this to the input through
+ * `FieldLabelContext` of 'tl-react-bridge'. Messages, help and the mark for a required
+ * field belong to editing: the component omits them inside a read-only form layout. Whether the
+ * form layout around the field is read-only, and the label position it resolved for fields that
+ * state none ({@link FormFieldStateJson.labelPosition}), are read with `useFormLayout` of 'tl-react-bridge'.
+ * The component sends no commands.
+ */
+export interface FormFieldStateJson extends ControlStateJson {
+	/**
+	 * The label of the field, plain text. Absent or empty: no label, and the input is not named by
+	 * one.
+	 */
+	label: string;
+
+	/**
+	 * Whether a value is required, marked next to the label.
+	 */
+	required: boolean;
+
+	/**
+	 * The message describing why the value of the {@link FormFieldStateJson.field} is invalid. Absent: no error.
+	 */
+	error: string;
+
+	/**
+	 * The icon shown in front of the {@link FormFieldStateJson.error} message, the encoded form of a theme image.
+	 */
+	errorIcon: string;
+
+	/**
+	 * The messages describing why the value of the {@link FormFieldStateJson.field} is questionable, shown while
+	 * there is no {@link FormFieldStateJson.error}. Absent: no warnings.
+	 */
+	warnings: string[];
+
+	/**
+	 * The icon shown in front of each of the {@link FormFieldStateJson.warnings}, the encoded form of a theme image.
+	 */
+	warningIcon: string;
+
+	/**
+	 * A text explaining the field, plain text, shown on demand below the input. Absent: no help.
+	 */
+	helpText: string;
+
+	/**
+	 * A description of the field, plain text, offered as the tooltip of its label. Absent: none.
+	 * A rich tooltip ({@link FormFieldStateJson.hasTooltip}) takes precedence.
+	 */
+	tooltipText: string;
+
+	/**
+	 * Whether the server offers a rich tooltip for the label, HTML fetched from the control under
+	 * the key `tooltip` (the attribute `data-tooltip` with the value
+	 * `key:tooltip`). Takes precedence over {@link FormFieldStateJson.tooltipText}.
+	 */
+	hasTooltip: boolean;
+
+	/**
+	 * Whether the value of the field has been modified and not yet saved.
+	 */
+	dirty: boolean;
+
+	/**
+	 * Where the label stands relative to the input. Absent: the position the enclosing form layout
+	 * gives its fields.
+	 */
+	labelPosition: FormFieldStateJson.LabelPosition;
+
+	/**
+	 * Whether the field spans the full row of a form layout of several columns.
+	 */
+	fullLine: boolean;
+
+	/**
+	 * Whether the field is shown. Absent: shown. A field not shown keeps its {@link FormFieldStateJson.field}
+	 * mounted, so that the field control keeps receiving its updates.
+	 */
+	visible: boolean;
+
+	/**
+	 * The control of the input.
+	 */
+	field?: ChildControlJson;
+
+	/**
+	 * The label of the action that removes the value entered in the {@link FormFieldStateJson.field}, so that the
+	 * value the field inherits applies again. The action sends the command `resetValue`.
+	 * Absent: the field offers no such action, because it inherits no value or has none entered.
+	 */
+	resetLabel: string;
+
+	/**
+	 * Whether the field takes no room beside or below its input, e.g. as the editor in a cell of a
+	 * table, whose row height and column width stay as they are.
+	 *
+	 * A compact field shows no label, whatever the {@link FormFieldStateJson.labelPosition}: the label text still
+	 * names the input for assistive technology. It shows neither the mark for a required field, nor
+	 * the mark for a modified one, nor the help. Instead of message lines below the input, a marker
+	 * at the top end corner of the field stands for the {@link FormFieldStateJson.error}, or else the
+	 * {@link FormFieldStateJson.warnings}: pressing it opens a popover with the messages, hovering it shows them as
+	 * tooltip. The messages still describe the input. The action of {@link FormFieldStateJson.resetLabel} stays
+	 * beside the input.
+	 */
+	compact: boolean;
+}
+
+export namespace FormFieldStateJson {
+	/**
+	 * Where the label of a field stands relative to its input.
+	 */
+	export type LabelPosition =
+		/**
+		 * The label beside the input.
+		 */
+		| 'side'
+		/**
+		 * The label above the input.
+		 */
+		| 'top'
+		/**
+		 * The label after the input, e.g. trailing a checkbox.
+		 */
+		| 'after'
+		/**
+		 * No visible label; the input spans the full width of the field. The label text still names
+		 * the input for assistive technology.
+		 */
+		| 'hidden'
+		/**
+		 * `'side'` or `'top'`, chosen from the width available. A position of a form
+		 * layout, which resolves it for the fields it contains; a field is not given it.
+		 */
+		| 'auto';
+}
+
+/**
+ * State of a read-only text, the component `TLText`.
+ *
+ * How the text is drawn is stated as roles rather than as font and color values: a typographic
+ * role ({@link TextStateJson.variant}), a color role ({@link TextStateJson.tone}) and the shape it takes
+ * ({@link TextStateJson.appearance}). The component sends no commands.
+ */
+export interface TextStateJson extends ControlStateJson {
+	/**
+	 * The text, plain text. Absent: empty. An empty text is never drawn as a pill.
+	 */
+	text: string;
+
+	/**
+	 * How text longer than the available width is displayed. Absent means `'wrap'`,
+	 * wrapped onto several lines.
+	 */
+	overflow: TextStateJson.Overflow;
+
+	/**
+	 * The typographic role of the text. Absent means `'body'`, running text.
+	 */
+	variant: TextStateJson.Variant;
+
+	/**
+	 * The color role of the text. Absent means `'primary'`, the color text is read in.
+	 */
+	tone: TextStateJson.Tone;
+
+	/**
+	 * The shape the text is drawn in. Absent means `'text'`, plain text.
+	 */
+	appearance: TextStateJson.Appearance;
+
+	/**
+	 * The ARIA role of the element (e.g. `alert` for a message announced when it appears).
+	 * Absent: none.
+	 */
+	role: string;
+
+	/**
+	 * The color role the displayed value carries in the model (the external name of a value color:
+	 * neutral, brand, error, …, category-8). A text with a color role is drawn as a pill of that
+	 * role. Absent: none.
+	 */
+	colorRole: string;
+
+	/**
+	 * Whether the server offers a rich tooltip for the text, HTML fetched from the control under
+	 * the key `tooltip` (the attribute `data-tooltip` with the value
+	 * `key:tooltip`).
+	 */
+	hasTooltip: boolean;
+}
+
+export namespace TextStateJson {
+	/**
+	 * How text longer than the available width is displayed.
+	 */
+	export type Overflow =
+		/**
+		 * Wrapped onto several lines.
+		 */
+		| 'wrap'
+		/**
+		 * Kept on a single line, the overflow truncated with an ellipsis.
+		 */
+		| 'ellipsis';
+
+	/**
+	 * What a text is for, its typographic role.
+	 */
+	export type Variant =
+		/**
+		 * Running text, the size a page is read at.
+		 */
+		| 'body'
+		/**
+		 * The largest text on a page, for the one statement a page is built around, e.g. a key figure.
+		 */
+		| 'display'
+		/**
+		 * The heading a page is introduced with, the largest of the three heading levels.
+		 */
+		| 'heading-lg'
+		/**
+		 * The heading of a section within a page, the middle of the three heading levels.
+		 */
+		| 'heading-md'
+		/**
+		 * The heading of a group within a section, the smallest of the three heading levels.
+		 */
+		| 'heading-sm'
+		/**
+		 * Running text that stands out from the text around it.
+		 */
+		| 'body-strong'
+		/**
+		 * Small text: the name of a value, a hint, a date, an attribution.
+		 */
+		| 'label'
+		/**
+		 * Small text that stands out from the text around it.
+		 */
+		| 'label-strong'
+		/**
+		 * A small line above a heading, set with wide letter spacing.
+		 */
+		| 'overline'
+		/**
+		 * Program code or other text set in a fixed-width font.
+		 */
+		| 'code';
+
+	/**
+	 * What the color of a text means, its color role.
+	 */
+	export type Tone =
+		/**
+		 * The color text is read in.
+		 */
+		| 'primary'
+		/**
+		 * Text of lesser weight than what stands beside it.
+		 */
+		| 'secondary'
+		/**
+		 * An explanation of the value or the field it accompanies.
+		 */
+		| 'helper'
+		/**
+		 * Text that stands in for a value not yet there: a name not given, a list without entries.
+		 */
+		| 'placeholder'
+		/**
+		 * An outcome that went well.
+		 */
+		| 'success'
+		/**
+		 * A condition the reader should act on before it becomes a failure.
+		 */
+		| 'warning'
+		/**
+		 * A failure.
+		 */
+		| 'error'
+		/**
+		 * Text on a filled surface, which brings its own background color.
+		 */
+		| 'on-color';
+
+	/**
+	 * The shape a text is drawn in.
+	 */
+	export type Appearance =
+		/**
+		 * Plain text, drawn as a pill when the text carries a color role of its own.
+		 */
+		| 'text'
+		/**
+		 * A pill, whether or not the text carries a color role: a badge, a status, a tag. Its color
+		 * is the color role of the text, or the color of its tone for a text without one.
+		 */
+		| 'pill';
+}
+
+/**
+ * State of a text shown as a link opening an address - a web page, an e-mail to write, a number to
+ * call - the component `TLLink`.
+ *
+ * The component draws the link with the part `FieldValue`. It computes the address the link
+ * opens from the {@link LinkStateJson.address} and its {@link LinkStateJson.kind}, as a read-only text field of that kind
+ * does. The component sends no commands.
+ */
+export interface LinkStateJson extends ControlStateJson {
+	/**
+	 * The shown text, plain text. Absent or empty: the {@link LinkStateJson.address} is shown.
+	 */
+	text: string;
+
+	/**
+	 * The address the link opens, as the {@link LinkStateJson.kind} writes it: a web address, an e-mail address
+	 * or a telephone number without a scheme. Absent or empty: the text is shown without a link.
+	 */
+	address: string;
+
+	/**
+	 * What the {@link LinkStateJson.address} is. Absent means `'url'`, a web address.
+	 */
+	kind: LinkStateJson.Kind;
+
+	/**
+	 * Whether the link opens its address in the window of the page instead of a window of its own.
+	 * Absent: a window of its own.
+	 */
+	sameWindow: boolean;
+
+	/**
+	 * The tooltip of the link, plain text. Absent or empty: none.
+	 */
+	tooltip: string;
+}
+
+export namespace LinkStateJson {
+	/**
+	 * What an address is, deciding the link it becomes.
+	 */
+	export type Kind =
+		/**
+		 * A web address, the link is the address itself.
+		 */
+		| 'url'
+		/**
+		 * An e-mail address, the link writes an e-mail to it (`mailto:`).
+		 */
+		| 'email'
+		/**
+		 * A telephone number, the link calls it (`tel:`), the number without its spaces.
+		 */
+		| 'tel';
+}
+
+/**
+ * State of a card: a container grouping its content visually, with an optional header, the
+ * component `TLCard`.
+ *
+ * A card has no behaviour of its own (no minimizing, maximizing or popping out); it sends no
+ * commands.
+ */
+export interface CardStateJson extends ControlStateJson {
+	/**
+	 * The title shown in the header, plain text. Absent: no title. The header is shown while there
+	 * is a title or {@link CardStateJson.headerActions}.
+	 */
+	title: string;
+
+	/**
+	 * How the card sets itself off. Absent means `'outlined'`, a thin border.
+	 */
+	variant: CardStateJson.Variant;
+
+	/**
+	 * The space around the content. Absent means `'default'`, the standard space.
+	 */
+	padding: CardStateJson.Padding;
+
+	/**
+	 * The buttons in the header, in display order. Absent: none.
+	 */
+	headerActions: ChildControlJson[];
+
+	/**
+	 * The content of the card.
+	 */
+	child?: ChildControlJson;
+}
+
+export namespace CardStateJson {
+	/**
+	 * How a card sets itself off from its surroundings.
+	 */
+	export type Variant =
+		/**
+		 * A thin border.
+		 */
+		| 'outlined'
+		/**
+		 * A drop shadow.
+		 */
+		| 'elevated';
+
+	/**
+	 * The space between the edge of a card and its content.
+	 */
+	export type Padding =
+		/**
+		 * The standard space.
+		 */
+		| 'default'
+		/**
+		 * A reduced space.
+		 */
+		| 'compact'
+		/**
+		 * No space.
+		 */
+		| 'none';
+}
+
+/**
+ * State of the bar at the top of an application, the component `TLAppBar`: a control
+ * opening it, the title, inline content, the commands placed in it and a control closing it, in
+ * this order.
+ *
+ * The component suggests the appearance `ghost` to the buttons of its {@link AppBarStateJson.actions}
+ * through `ButtonDefaults` of 'tl-react-bridge' (see {@link ButtonStateJson.appearance}). It sends
+ * no commands.
+ */
+export interface AppBarStateJson extends ControlStateJson {
+	/**
+	 * The text naming the application, plain text. Absent: empty.
+	 */
+	title: string;
+
+	/**
+	 * How the bar sets itself off. Absent means `'flat'`, a flat bar.
+	 */
+	variant: AppBarStateJson.Variant;
+
+	/**
+	 * The control opening the bar, ahead of the title (e.g. a button opening the navigation).
+	 * Absent: none.
+	 */
+	leading?: ChildControlJson;
+
+	/**
+	 * Inline content between the title and the {@link AppBarStateJson.actions}, in display order. Absent: none.
+	 */
+	children: ChildControlJson[];
+
+	/**
+	 * The toolbar of the commands placed in the bar. It renders nothing while it holds no command,
+	 * and folds the commands that do not fit into its overflow menu. Absent: none.
+	 */
+	actions?: ChildControlJson;
+
+	/**
+	 * The control closing the bar, after the {@link AppBarStateJson.actions}. Absent: none.
+	 */
+	trailing?: ChildControlJson;
+}
+
+export namespace AppBarStateJson {
+	/**
+	 * How the bar sets itself off from the content below it.
+	 */
+	export type Variant =
+		/**
+		 * A flat bar without a shadow.
+		 */
+		| 'flat'
+		/**
+		 * A bar raised above the content by a drop shadow.
+		 */
+		| 'elevated';
+}
+
+/**
+ * State of a navigation trail showing the current location in a hierarchy, the component
+ * `TLBreadcrumb`.
+ *
+ * Every item before the last one leads back to its place: a click on it sends the command
+ * `navigate` with the {@link BreadcrumbStateJson.Item.id} of the item as argument `itemId`. The last item
+ * is the current location and leads nowhere.
+ */
+export interface BreadcrumbStateJson extends ControlStateJson {
+	/**
+	 * The places from the outermost to the current location, which is the last item. Absent: none.
+	 */
+	items: BreadcrumbStateJson.Item[];
+}
+
+export namespace BreadcrumbStateJson {
+	/**
+	 * A place in the trail.
+	 */
+	export interface Item {
+		/**
+		 * The ID of the item, by which the client names it to the server.
+		 */
+		id: string;
+
+		/**
+		 * The label of the item, plain text.
+		 */
+		label: string;
+	}
+}
+
+/**
+ * State of a bar displaying a fraction, with an optional label beside it, the component
+ * `TLProgress`.
+ *
+ * The component sends no commands.
+ */
+export interface ProgressStateJson extends ControlStateJson {
+	/**
+	 * The filled part of the track, a number between 0 and 1. Absent or `null`: the
+	 * indeterminate bar, which says that something is going on without saying how far it has come.
+	 */
+	fraction: number;
+
+	/**
+	 * The text beside the bar, plain text (e.g. `3 / 4`). Absent: the bar stands alone.
+	 */
+	label: string;
+}
+
+/**
+ * State of a line separating the content before it from the content after it, the component
+ * `TLDivider`, drawn by the part `Divider`.
+ *
+ * The component sends no commands.
+ */
+export interface DividerStateJson extends ControlStateJson {
+	/**
+	 * The direction of the line. Absent: `horizontal`.
+	 */
+	orientation: DividerStateJson.Orientation;
+
+	/**
+	 * A short text shown in the line, plain text; only a horizontal line carries one. Absent: a
+	 * plain line.
+	 */
+	label: string;
+
+	/**
+	 * Where the {@link DividerStateJson.label} stands in the line. Absent: `center`.
+	 */
+	labelPosition: DividerStateJson.LabelPosition;
+
+	/**
+	 * Where the line begins. Absent: `none`, the whole width.
+	 */
+	inset: DividerStateJson.Inset;
+}
+
+export namespace DividerStateJson {
+	/**
+	 * The direction of a divider.
+	 */
+	export type Orientation =
+		/**
+		 * A line across, between content stacked one above the other.
+		 */
+		| 'horizontal'
+		/**
+		 * A line standing in a row and stretching to its height.
+		 */
+		| 'vertical';
+
+	/**
+	 * Where the text of a divider stands in its line.
+	 */
+	export type LabelPosition =
+		/**
+		 * At the start of the line.
+		 */
+		| 'start'
+		/**
+		 * In the middle, with a line on either side.
+		 */
+		| 'center'
+		/**
+		 * At the end of the line.
+		 */
+		| 'end';
+
+	/**
+	 * Where a divider begins.
+	 */
+	export type Inset =
+		/**
+		 * The line spans the whole width.
+		 */
+		| 'none'
+		/**
+		 * The line is shortened at its start by the indent of an entry of a list.
+		 */
+		| 'start';
+}
+
+/**
+ * State properties of a control displaying a picture.
+ *
+ * The client only ever loads an address: either the {@link ImageSourceStateJson.url} naming the picture, or - while
+ * {@link ImageSourceStateJson.hasData} is set - the address of the data endpoint of the control itself, which serves the
+ * picture. The client appends the {@link ImageSourceStateJson.dataRevision} to the latter, so that a picture which was
+ * replaced is loaded again instead of being taken from the browser cache.
+ */
+export interface ImageSourceStateJson extends ControlStateJson {
+	/**
+	 * The address the picture is loaded from. Absent or `null`: no picture, unless
+	 * {@link ImageSourceStateJson.hasData} is set.
+	 */
+	url: string;
+
+	/**
+	 * Whether the control serves the picture itself from its data endpoint. The {@link ImageSourceStateJson.url} is
+	 * then absent.
+	 */
+	hasData: boolean;
+
+	/**
+	 * How often the picture the control serves was replaced, the revision the client appends to the
+	 * address of the data endpoint. Absent: 0.
+	 */
+	dataRevision: number;
+}
+
+/**
+ * State of a circular avatar for a person or object, the component `TLAvatar`.
+ *
+ * The circle shows the picture of the one it represents. Where there is none, it shows the
+ * initials of the {@link AvatarStateJson.name} on one of the eight category roles of the design system, which the
+ * client derives from the name; without a name, the neutral circle. The component sends no
+ * commands.
+ */
+export interface AvatarStateJson extends ImageSourceStateJson {
+	/**
+	 * The display name of the one the avatar represents, plain text, the source of the initials,
+	 * the category and the accessible name. Absent or `null`: the neutral circle.
+	 */
+	name: string;
+
+	/**
+	 * The diameter of the circle. Absent means `'medium'`.
+	 */
+	size: AvatarStateJson.Size;
+
+	/**
+	 * The badge at the corner of the avatar. The avatar with its badge is one image named by the
+	 * {@link AvatarStateJson.name} and the badge ("Anna Meier, Open tickets: 3"). Absent: none.
+	 */
+	badge?: BadgeJson;
+}
+
+export namespace AvatarStateJson {
+	/**
+	 * The diameter of an avatar, chosen by where the avatar stands, independent of the density.
+	 */
+	export type Size =
+		/**
+		 * An avatar in a table cell or a row.
+		 */
+		| 'small'
+		/**
+		 * The rule: beside text, in lists and in comment headers.
+		 */
+		| 'medium'
+		/**
+		 * An avatar in the header of a detail view.
+		 */
+		| 'large'
+		/**
+		 * A profile page: the picture is the content.
+		 */
+		| 'x-large';
+}
+
+/**
+ * State of a number field set by dragging a handle along a track, the component
+ * `TLSlider`.
+ *
+ * The {@link FieldStateJson.value} is the number itself, or `null` for a field holding no value; the
+ * handle of an empty field stands at the {@link SliderStateJson.min} and no text is shown. A change is sent as
+ * the command `valueChanged` with the number the handle stands on as argument
+ * `value`, once the handle comes to rest.
+ */
+export interface SliderStateJson extends FieldStateJson {
+	/**
+	 * The smallest value the handle can stand on. Absent: 0.
+	 */
+	min: number;
+
+	/**
+	 * The largest value the handle can stand on. Absent: 100.
+	 */
+	max: number;
+
+	/**
+	 * The distance between two values the handle can stand on. Absent: 1.
+	 */
+	step: number;
+
+	/**
+	 * The value written in the format of the field, plain text, shown beside the handle and as the
+	 * whole display of a field that is not editable. Absent: no text.
+	 */
+	valueLabel: string;
+
+	/**
+	 * The smallest value written in the format of the field, plain text. The client reserves the
+	 * width of the wider of the two bound texts for the value text, so the track keeps its length
+	 * while the value changes. Absent: no text.
+	 */
+	minLabel: string;
+
+	/**
+	 * The largest value written in the format of the field, plain text. See {@link SliderStateJson.minLabel}.
+	 * Absent: no text.
+	 */
+	maxLabel: string;
+
+	/**
+	 * How long a value is held back after the handle last moved before it is sent, in
+	 * milliseconds; releasing the handle sends it at once. Absent: the default of the component.
+	 */
+	debounceMs: number;
+
+	/**
+	 * The value the field inherits while it holds none. The handle then stands at this value,
+	 * drawn as inherited, and the text beside it is the {@link FieldStateJson.placeholder}. Absent: the field
+	 * inherits no value, and an empty field puts its handle at the lower bound.
+	 */
+	fallbackValue: number;
+}
+
+/**
+ * State of a selectable, groupable, searchable list of objects in the style of a contact or
+ * message list, the component `TLDataList` (design system: tl-list).
+ *
+ * A click on a row sends the command `select` with the {@link DataListStateJson.Row.id} of the row as argument
+ * `id`; an empty `id` clears the selection. The trigger of the row commands sends the
+ * command `rowMenu` with the {@link DataListStateJson.Row.id} as argument `id` and the client
+ * coordinates of the click as arguments `x` and `y`; the server opens the menu.
+ * Searching, collapsing and the drawer stay on the client.
+ */
+export interface DataListStateJson extends ControlStateJson {
+	/**
+	 * The rows in display order.
+	 */
+	rows: DataListStateJson.Row[];
+
+	/**
+	 * The {@link DataListStateJson.Row.id} of the selected row. Empty: none.
+	 */
+	selectedId: string;
+
+	/**
+	 * The title in the header of the list, plain text. Empty: no title.
+	 */
+	title: string;
+
+	/**
+	 * The text of an empty list, plain text. Empty: a general text of the component.
+	 */
+	emptyText: string;
+
+	/**
+	 * Whether the list shows a search field filtering the rows by the text of their lines.
+	 */
+	search: boolean;
+
+	/**
+	 * The command buttons of the list, in display order. Absent: none.
+	 */
+	buttons: ChildControlJson[];
+
+	/**
+	 * Whether there are commands per row that the trigger of a row opens.
+	 */
+	hasRowMenu: boolean;
+
+	/**
+	 * When the trigger of the row commands is shown. Absent means `'hover'`.
+	 */
+	rowActions: DataListStateJson.RowActions;
+}
+
+export namespace DataListStateJson {
+	/**
+	 * How prominently a {@link DataListStateJson.Line} is shown.
+	 */
+	export type Emphasis =
+		/**
+		 * The prominent line.
+		 */
+		| 'primary'
+		/**
+		 * A muted secondary line.
+		 */
+		| 'secondary';
+
+	/**
+	 * When the trigger of the row commands is shown.
+	 */
+	export type RowActions =
+		/**
+		 * Revealed when the pointer is over the row or something in it has the keyboard focus.
+		 */
+		| 'hover'
+		/**
+		 * Always visible.
+		 */
+		| 'always'
+		/**
+		 * Never rendered.
+		 */
+		| 'none';
+
+	/**
+	 * A line of text of a {@link DataListStateJson.Row}.
+	 */
+	export interface Line {
+		/**
+		 * The text of the line, plain text. A line after the first one whose text is empty is not
+		 * drawn.
+		 */
+		text: string;
+
+		/**
+		 * How prominently the line is shown. Absent: the first line of a row is
+		 * `'primary'`, every further line `'secondary'`.
+		 */
+		emphasis: DataListStateJson.Emphasis;
+	}
+
+	/**
+	 * What stands in front of the lines of a {@link DataListStateJson.Row}: an icon, or an avatar showing a picture or
+	 * the initials of a name.
+	 */
+	export interface Leading {
+		/**
+		 * The display name the avatar stands for, plain text: the source of its initials, its category
+		 * and its accessible name. Empty: none.
+		 */
+		name: string;
+
+		/**
+		 * An icon drawn instead of an avatar, the encoded form of an icon-font image. Empty: no icon.
+		 */
+		icon: string;
+
+		/**
+		 * The picture of the avatar, the address of an image (a path or a `data` URI). Empty: the
+		 * avatar shows the initials of the {@link DataListStateJson.Leading.name}.
+		 */
+		image: string;
+	}
+
+	/**
+	 * What stands after the lines of a {@link DataListStateJson.Row}: metadata text, a badge, or the content of a
+	 * template.
+	 */
+	export interface Trailing {
+		/**
+		 * The text, plain text. Ignored with a {@link DataListStateJson.Trailing.control}.
+		 */
+		text: string;
+
+		/**
+		 * Whether the {@link DataListStateJson.Trailing.text} is drawn as a badge (a count or a short status) instead of
+		 * metadata text.
+		 */
+		badge: boolean;
+
+		/**
+		 * The content of the template the application configured for the row, drawn instead of the
+		 * {@link DataListStateJson.Trailing.text}. Absent: the {@link DataListStateJson.Trailing.text} is drawn.
+		 */
+		control?: ChildControlJson;
+	}
+
+	/**
+	 * An entry of the list.
+	 */
+	export interface Row {
+		/**
+		 * The ID of the row, by which the client names it to the server.
+		 */
+		id: string;
+
+		/**
+		 * The lines of the row, top to bottom.
+		 */
+		lines: DataListStateJson.Line[];
+
+		/**
+		 * The heading of the group the row belongs to. Groups stand in the order of their first row.
+		 * Absent: the row belongs to the group without heading.
+		 */
+		group: string;
+
+		/**
+		 * What stands in front of the lines. Absent: nothing.
+		 */
+		leading?: DataListStateJson.Leading;
+
+		/**
+		 * What stands after the lines. Absent: nothing.
+		 */
+		trailing?: DataListStateJson.Trailing;
+
+		/**
+		 * Additional CSS classes of the row element, separated by spaces, computed by the
+		 * application. Absent: none.
+		 */
+		cssClass: string;
+	}
+}
+
+/**
+ * State of a side rail: a collapsible column beside another element, with sections, the component
+ * `TLSideRail`.
+ *
+ * The rail shows a strip with the icon of every {@link SideRailStateJson.Section} and, while it is {@link SideRailStateJson.open}, a
+ * column with the sections stacked ({@link SideRailStateJson.body}). A click on an icon of the strip sends the command
+ * `showSection` with the argument `name` (the {@link SideRailStateJson.Section.name}): it opens the rail
+ * with the section expanded, or closes the rail when that section is already shown in it.
+ *
+ * Where the area the rail measures itself against (its nearest positioned ancestor) is narrower than
+ * {@link SideRailStateJson.drawerBelow} rem, the rail shows only its strip and renders the {@link SideRailStateJson.drawer} in place of
+ * the column; it reports this with the command `setDrawer` and the argument `drawer`
+ * (boolean). While it is a drawer, {@link SideRailStateJson.open} says whether the drawer is open.
+ *
+ * Dragging the inner edge of a {@link SideRailStateJson.resizable} column sends the command `setWidth` with the
+ * argument `width`, the new width in pixels.
+ */
+export interface SideRailStateJson extends ControlStateJson {
+	/**
+	 * The side of its neighbour the rail stands on. Absent means `'left'`.
+	 */
+	side: SideRailStateJson.Side;
+
+	/**
+	 * Whether the strip of section icons is shown. A rail without strip shows nothing while it is
+	 * closed.
+	 */
+	strip: boolean;
+
+	/**
+	 * Whether the rail is open: its column, or - while it is a drawer - its drawer.
+	 */
+	open: boolean;
+
+	/**
+	 * The width of the area the rail stands in, in rem, below which it is a drawer. Zero: never.
+	 */
+	drawerBelow: number;
+
+	/**
+	 * The sections, top to bottom, without their content.
+	 */
+	sections: SideRailStateJson.Section[];
+
+	/**
+	 * The column with the sections and their content, rendered while the rail is open and not a
+	 * drawer.
+	 */
+	body?: ChildControlJson;
+
+	/**
+	 * The drawer showing the {@link SideRailStateJson.body}, rendered in place of the column while the rail is a
+	 * drawer.
+	 */
+	drawer?: ChildControlJson;
+
+	/**
+	 * Whether the column has a width of its own, which the user changes by dragging its inner edge.
+	 * Otherwise the column fills the area of the rail, e.g. the pane of a split panel, whose size the
+	 * split panel decides.
+	 */
+	resizable: boolean;
+
+	/**
+	 * The width of a {@link SideRailStateJson.resizable} column in pixels.
+	 */
+	width: number;
+
+	/**
+	 * The width in pixels an expanded section asks for while it is shown, taking precedence over
+	 * {@link SideRailStateJson.width}. Zero: none.
+	 */
+	sectionWidth: number;
+}
+
+export namespace SideRailStateJson {
+	/**
+	 * The side of its neighbour the rail stands on.
+	 */
+	export type Side =
+		/**
+		 * The rail stands at the start (left in a left-to-right page); its column opens towards the end.
+		 */
+		| 'left'
+		/**
+		 * The rail stands at the end; its column opens towards the start.
+		 */
+		| 'right';
+
+	/**
+	 * A section of the rail, as the strip and the column show it.
+	 */
+	export interface Section {
+		/**
+		 * The name of the section, unique within the rail.
+		 */
+		name: string;
+
+		/**
+		 * The label of the section, in its header and as the name of its strip icon.
+		 */
+		label: string;
+
+		/**
+		 * The icon on the strip, the encoded form of a theme image. Absent: a generic glyph.
+		 */
+		icon: string;
+
+		/**
+		 * Whether the body of the section is expanded in the column.
+		 */
+		expanded: boolean;
+
+		/**
+		 * Whether the section is left out of the rail, strip icon and header included.
+		 */
+		hidden: boolean;
+
+		/**
+		 * The badge of the section, on its strip icon and in its header. Absent: none.
+		 */
+		badge?: BadgeJson;
+
+		/**
+		 * Whether the section has no header: it is always expanded, for content that brings a title
+		 * bar of its own.
+		 */
+		headless: boolean;
+
+		/**
+		 * The content of the section. Present in {@link SideRailSectionsStateJson.sections} only.
+		 */
+		content?: ChildControlJson;
+	}
+}
+
+/**
+ * State of the column of a side rail: the sections stacked, each with a header and its content, the
+ * component `TLSideRailSections`.
+ *
+ * A click on the header of a section sends the command `toggleSection` with the argument
+ * `name` (the name of the {@link SideRailStateJson.Section}). The content of a collapsed section stays
+ * mounted and hidden, so that it keeps what the user did there and keeps reporting its badge.
+ */
+export interface SideRailSectionsStateJson extends ControlStateJson {
+	/**
+	 * The sections, top to bottom, with their content.
+	 */
+	sections: SideRailStateJson.Section[];
 }

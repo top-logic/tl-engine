@@ -18,6 +18,8 @@ import com.top_logic.knowledge.wrap.person.Person;
 public interface AuthenticationDevice extends SecurityDevice {
 
 	/**
+	 * Checks the given credentials against this device.
+	 *
 	 * @param login
 	 *        The credentials holding the user and password.
 	 * @return true if authentication succeeded, false otherwise
@@ -66,6 +68,41 @@ public interface AuthenticationDevice extends SecurityDevice {
 	 * </p>
 	 */
 	public boolean isPasswordChangeRequested(Person account, char[] password);
+
+	/**
+	 * Whether this device holds a password of its own for the given account.
+	 *
+	 * <p>
+	 * Code that gives an account an initial password once uses this to keep a password the user
+	 * has already set. A device that checks the password against an external directory or identity
+	 * provider holds none of its own and answers <code>false</code>.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account to test.
+	 * @return Whether a password for the account is stored by this device.
+	 */
+	default boolean hasPassword(Person account) {
+		return false;
+	}
+
+	/**
+	 * Whether the given account can confirm its identity with a password at this device.
+	 *
+	 * <p>
+	 * A device that stores the passwords itself must {@link #hasPassword(Person) hold one for the
+	 * account}. A device that checks the password elsewhere (e.g. in an LDAP directory) and therefore
+	 * does not {@link #allowPwdChange() let the password be changed} counts as a password, since this
+	 * application cannot tell whether the directory knows the account.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account to test.
+	 * @return Whether a password entered for the account can be checked by this device.
+	 */
+	default boolean hasPasswordLogin(Person account) {
+		return hasPassword(account) || !allowPwdChange();
+	}
 
 	/**
 	 * {@link MfaRequirement} for accounts with this {@link AuthenticationDevice}.

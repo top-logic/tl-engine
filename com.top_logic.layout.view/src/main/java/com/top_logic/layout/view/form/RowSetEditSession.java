@@ -1,0 +1,1986 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.layout.view.form;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.meta.form.validation.FormValidationModel;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.LabelComparator;
+import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.FieldModelListener;
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.view.command.I18NConstants;
+import com.top_logic.layout.view.security.ModelAccessPolicy;
+import com.top_logic.layout.view.table.CellEditing;
+import com.top_logic.layout.view.table.ColumnSetup;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.form.ConstraintValidationListener;
+import com.top_logic.model.form.OverlayLookup;
+import com.top_logic.model.form.ValidationResult;
+import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.util.TLContext;
+import com.top_logic.util.error.TopLogicException;
+
+/**
+ * The editing of a set of row objects within the edit session of a form.
+ *
+ * <p>
+ * When {@link #start() started}, the session wraps every existing row object in a buffer of its
+ * {@link #level() level} - a {@link TLObjectOverlay} - and buffers the row list in a
+ * {@link CompositionFieldModel}. Rows are added as new objects of the level and removed from the
+ * list, and the cells of the rows are edited through field models created once per row and column.
+ * Nothing below the rows is copied: a composition of a row is edited on a level of its own, by a
+ * {@link #isNested() nested} session.
+ * </p>
+ *
+ * <p>
+ * A session of a form registers itself as {@link FormParticipant} of the
+ * {@link RowSetOwner#form() form}: the form validates it, and on save the session stores its
+ * buffers with {@link BufferSave} - changed rows, new rows, and the changes within their
+ * compositions - and applies the remove semantics of the {@link RowSetBinding} to the rows taken
+ * out of the row set. A nested session, the one of a dialog for instance, does not take part in the
+ * save: {@link #commit()} writes its rows into the editing buffer of the owner, and a session ended
+ * without commit leaves the owner as it was.
+ * </p>
+ *
+ * <p>
+ * The rows belong to a {@link RowSetOwner}: the object of the form, or a row of a row set the form
+ * edits. The membership semantics of the row set (which objects are the rows, what adding and
+ * removing means, what is written back on commit) come from the {@link RowSetBinding}.
+ * </p>
+ *
+ * <p>
+ * A display that computes its rows when it shows them - the rows of a tree - lets the running
+ * session {@link #adoptRows(Collection) adopt} the rows it shows instead of having the session read
+ * all of them at start.
+ * </p>
+ *
+ * <p>
+ * The session lives independently of what displays it: a display observes it through a
+ * {@link Listener} and may be created and disposed while the session runs. The session ends with
+ * {@link #end()}.
+ * </p>
+ */
+public class RowSetEditSession implements FormParticipant {
+
+	/**
+	 * Observer of a {@link RowSetEditSession}, typically the display of its rows.
+	 */
+	public interface Listener {
+
+		/**
+		 * Called after a row was added to or removed from the row set.
+		 *
+		 * @param session
+		 *        The session whose row set changed, see {@link RowSetEditSession#currentRows()}.
+		 */
+		void onRowsChanged(RowSetEditSession session);
+
+		/**
+		 * Called after the validation state of the row set as a whole changed, see
+		 * {@link RowSetEditSession#fieldModel()}, and when the session ends.
+		 *
+		 * @param session
+		 *        The session whose validation state changed.
+		 */
+		void onRowSetValidationChanged(RowSetEditSession session);
+
+		/**
+		 * Called after the value of an attribute of a row was changed through its cell.
+		 *
+		 * @param session
+		 *        The session the row belongs to.
+		 * @param row
+		 *        The row whose value changed.
+		 * @param part
+		 *        The attribute whose value changed.
+		 */
+		default void onRowValueChanged(RowSetEditSession session, TLObject row, TLStructuredTypePart part) {
+			// No reaction by default.
+		}
+
+		/**
+		 * Called after values of a row were changed without passing its cells: a dialog editing
+		 * the parts of another row wrote its changes into the buffer of a part that is a row of
+		 * this session as well.
+		 *
+		 * <p>
+		 * The field models of the cells of the row already show the new values.
+		 * </p>
+		 *
+		 * @param session
+		 *        The session the row belongs to.
+		 * @param row
+		 *        The row whose values changed.
+		 * @param parts
+		 *        The attributes whose values changed.
+		 */
+		default void onRowChanged(RowSetEditSession session, TLObject row, Collection<TLStructuredTypePart> parts) {
+			// No reaction by default.
+		}
+
+		/**
+		 * Called after a value was written into a buffer of the session: a row, an
+		 * {@link RowSetEditSession#editObject(TLObject) object edited with the rows}, or the editing
+		 * buffer of the {@link RowSetEditSession#owner() owner} of a session taking part in the save
+		 * of the form - whoever wrote it: a cell, a field of the form, a script, or the commit of a
+		 * dialog.
+		 *
+		 * @param session
+		 *        The session the buffer belongs to.
+		 * @param buffer
+		 *        The buffer whose value changed.
+		 * @param part
+		 *        The attribute whose value changed.
+		 */
+		default void onValueWritten(RowSetEditSession session, TLObject buffer, TLStructuredTypePart part) {
+			// No reaction by default.
+		}
+
+	}
+
+	private final RowSetOwner _owner;
+
+	/**
+	 * Shows the changes a dialog committed into the buffer of a row, see
+	 * {@link #onBufferChanged(TLObject, Collection)}.
+	 */
+	private final EditLevel.Listener _levelListener = this::onBufferChanged;
+
+	/**
+	 * Follows a value written to the overlay of a row, see
+	 * {@link #onRowValueWritten(TLObjectOverlay, TLStructuredTypePart, Object, Object)}.
+	 */
+	private final TLObjectOverlay.ValueChangeListener _rowListener = this::onRowValueWritten;
+
+	/**
+	 * Follows a value written to an {@link #editObject(TLObject) object edited with the rows}, see
+	 * {@link #onEditedValueWritten(TLObjectOverlay, TLStructuredTypePart, Object, Object)}.
+	 */
+	private final TLObjectOverlay.ValueChangeListener _editedListener = this::onEditedValueWritten;
+
+	private final RowSetBinding _binding;
+
+	/**
+	 * The level the owner is edited in, for a session committed into it; {@code null} for a
+	 * session taking part in the save of the form.
+	 */
+	private final EditLevel _parentLevel;
+
+	/** The level holding the buffers of the rows while the session runs. */
+	private EditLevel _level;
+
+	private final List<Listener> _listeners = new CopyOnWriteArrayList<>();
+
+	private boolean _editable = true;
+
+	private CompositionFieldModel _fieldModel;
+
+	private final List<CompositionRowModel> _rowModels = new ArrayList<>();
+
+	/**
+	 * The persistent objects of the rows read at session start or adopted later, for orphan
+	 * detection on save.
+	 */
+	private List<TLObject> _originalPersistentObjects;
+
+	/**
+	 * The stored objects of the rows removed in this session, see
+	 * {@link #adoptRows(Collection)}.
+	 */
+	private final Set<TLObject> _removedObjects = new HashSet<>();
+
+	/**
+	 * The new objects of the new rows removed in this session, see {@link #isRemoved(TLObject)}.
+	 */
+	private final Set<TLObject> _removedNewObjects = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/**
+	 * The buffers of the objects edited with the rows that are no rows, see
+	 * {@link #editObject(TLObject)}: buffers of the {@link #level()}, and the editing buffer of the
+	 * owner.
+	 */
+	private final Set<TLObjectOverlay> _editedObjects = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/**
+	 * The editing buffer of the owner while a session taking part in the save of the form runs,
+	 * whose value changes are announced to the {@link Listener}s like those of the buffers of the
+	 * session, see
+	 * {@link Listener#onValueWritten(RowSetEditSession, TLObject, TLStructuredTypePart)}.
+	 */
+	private TLObjectOverlay _observedOwner;
+
+	/**
+	 * The persistent object each new row was stored as by the last save, see
+	 * {@link #savedObject(TLObject)}.
+	 */
+	private final Map<TLObject, TLObject> _savedObjects = new IdentityHashMap<>();
+
+	/** Validation listeners registered by this session, for cleanup on end. */
+	private final List<ConstraintValidationListener> _validationListeners = new ArrayList<>();
+
+	/** The validation model on which the listeners were registered, for correct cleanup. */
+	private FormValidationModel _validationModel;
+
+	/**
+	 * The labels of the columns whose cells are edited, by column name, naming the cells in
+	 * {@link #visibleErrors()}.
+	 */
+	private final Map<String, ResKey> _columnLabels = new HashMap<>();
+
+	/**
+	 * Creates a {@link RowSetEditSession}.
+	 *
+	 * @param owner
+	 *        The object holding the rows and the form the editing takes part in.
+	 * @param binding
+	 *        The row-set semantics, {@link RowSetBinding#resolve(TLObject) resolved} against the
+	 *        owner.
+	 */
+	public RowSetEditSession(RowSetOwner owner, RowSetBinding binding) {
+		this(owner, binding, null);
+	}
+
+	/**
+	 * Creates a {@link RowSetEditSession} that edits the rows of an owner on a level of its own on
+	 * top of the level the owner is edited in, a dialog for instance.
+	 *
+	 * <p>
+	 * Such a session does not take part in the save of the form. Its changes reach the owner only
+	 * when the session is {@link #commit() committed}; a session {@link #end() ended} otherwise
+	 * leaves the owner as it was.
+	 * </p>
+	 *
+	 * @param owner
+	 *        The object holding the rows, a buffer of the given level, and the form the editing
+	 *        takes place in.
+	 * @param binding
+	 *        The row-set semantics, {@link RowSetBinding#resolve(TLObject) resolved} against the
+	 *        owner. Its {@link RowSetBinding#getBoundPart() bound attribute} receives the rows on
+	 *        commit.
+	 * @param parentLevel
+	 *        The level the owner is edited in; {@code null} for a session taking part in the save of
+	 *        the form.
+	 */
+	public RowSetEditSession(RowSetOwner owner, RowSetBinding binding, EditLevel parentLevel) {
+		_owner = owner;
+		_binding = binding;
+		_parentLevel = parentLevel;
+	}
+
+	/**
+	 * Whether this session edits its rows on top of the level its owner is edited in, and commits
+	 * into it, instead of taking part in the save of the form.
+	 */
+	public boolean isNested() {
+		return _parentLevel != null;
+	}
+
+	/**
+	 * The level holding the buffers of the rows, {@code null} while the session is not running.
+	 */
+	public EditLevel level() {
+		return _level;
+	}
+
+	/**
+	 * The object holding the rows and the form the editing takes part in.
+	 */
+	public RowSetOwner owner() {
+		return _owner;
+	}
+
+	/**
+	 * The row-set semantics of this session.
+	 */
+	public RowSetBinding binding() {
+		return _binding;
+	}
+
+	/**
+	 * Adds an observer of this session.
+	 */
+	public void addListener(Listener listener) {
+		_listeners.add(listener);
+	}
+
+	/**
+	 * Removes an observer added by {@link #addListener(Listener)}.
+	 */
+	public void removeListener(Listener listener) {
+		_listeners.remove(listener);
+	}
+
+	/**
+	 * The edit of the given row: the overlays of the form, and the changes of the values of the
+	 * row, entered in its cells or written by others - by the commit of a dialog editing the parts
+	 * of another row, say.
+	 *
+	 * <p>
+	 * A change of another row is not announced.
+	 * </p>
+	 *
+	 * @param row
+	 *        The row object (the overlay it is edited in).
+	 */
+	public AttributeChanges rowChanges(TLObject row) {
+		return new AttributeChanges() {
+			@Override
+			public OverlayLookup overlays() {
+				return _validationModel;
+			}
+
+			@Override
+			public Runnable observe(FormControl.FieldChangeListener listener) {
+				Listener rowListener = new Listener() {
+					@Override
+					public void onRowsChanged(RowSetEditSession session) {
+						// Not a value change.
+					}
+
+					@Override
+					public void onRowSetValidationChanged(RowSetEditSession session) {
+						// Not a value change.
+					}
+
+					@Override
+					public void onRowValueChanged(RowSetEditSession session, TLObject changedRow,
+							TLStructuredTypePart part) {
+						if (changedRow == row) {
+							listener.onFieldChanged(part);
+						}
+					}
+
+					@Override
+					public void onRowChanged(RowSetEditSession session, TLObject changedRow,
+							Collection<TLStructuredTypePart> parts) {
+						if (changedRow == row) {
+							for (TLStructuredTypePart part : parts) {
+								listener.onFieldChanged(part);
+							}
+						}
+					}
+				};
+				addListener(rowListener);
+				return () -> removeListener(rowListener);
+			}
+		};
+	}
+
+	/**
+	 * The overlays of the form the session takes part in, {@code null} while the session is not
+	 * {@link #isRunning() running}.
+	 *
+	 * <p>
+	 * A computation reading the rows in a {@link com.top_logic.model.form.TracingScope} over these
+	 * overlays sees them as they are edited: a stored object that is a row - or an
+	 * {@link #editObject(TLObject) object edited with the rows} - is read through its buffer, so is
+	 * the new object of a new row.
+	 * </p>
+	 */
+	public OverlayLookup overlays() {
+		return _validationModel;
+	}
+
+	/**
+	 * Whether the rows may be changed: rows added and removed, and their cells edited.
+	 *
+	 * <p>
+	 * A session that may not change its rows still collects them for display.
+	 * </p>
+	 */
+	public boolean isEditable() {
+		return _editable;
+	}
+
+	/**
+	 * Sets whether the rows may be {@link #isEditable() changed}.
+	 */
+	public void setEditable(boolean editable) {
+		_editable = editable;
+	}
+
+	/**
+	 * Whether the session is {@link #start() started} and neither {@link #end() ended} nor
+	 * {@link #cancel() cancelled}.
+	 */
+	public boolean isRunning() {
+		return _fieldModel != null;
+	}
+
+	/**
+	 * The field model holding the edited row list, or {@code null} while the session is not
+	 * {@link #isRunning() running}.
+	 */
+	public CompositionFieldModel fieldModel() {
+		return _fieldModel;
+	}
+
+	/**
+	 * The current rows: overlays of the existing rows and the transient new rows, empty while the
+	 * session is not {@link #isRunning() running}.
+	 */
+	public List<TLObject> currentRows() {
+		return _fieldModel == null ? List.of() : _fieldModel.getCurrentList();
+	}
+
+	/**
+	 * Starts editing the rows the owner holds.
+	 *
+	 * <p>
+	 * A session that is not {@link #isNested() nested} reads the stored rows of the owner and takes
+	 * part in the edit session of the form; it requires the {@link RowSetOwner#object() editing
+	 * buffer} of the owner, i.e. a form in edit mode. A nested session reads the rows the editing
+	 * buffer of the owner holds.
+	 * </p>
+	 *
+	 * <p>
+	 * Each row is edited through a buffer of the session's {@link #level() level}; nothing below
+	 * the rows is copied.
+	 * </p>
+	 */
+	public void start() {
+		end();
+		_savedObjects.clear();
+
+		_level = isNested() ? _parentLevel.nested() : new EditLevel();
+		_level.addListener(_levelListener);
+		List<TLObject> rows;
+		if (isNested()) {
+			rows = _binding.readRows(_owner.object());
+		} else {
+			// Read the persistent row objects.
+			rows = _binding.readRows(_owner.base());
+			_originalPersistentObjects = new ArrayList<>();
+		}
+
+		// Create a buffer for each existing row object.
+		List<TLObjectOverlay> overlayList = new ArrayList<>();
+		for (TLObject row : rows) {
+			overlayList.add((TLObjectOverlay) _level.buffer(row));
+		}
+
+		if (!isNested()) {
+			// Publish the overlay list to the owner through the binding.
+			_binding.updateMembership(_owner.object(), new ArrayList<>(overlayList));
+		}
+
+		_validationModel = _owner.validationModel();
+		_fieldModel = new CompositionFieldModel(new ArrayList<>(overlayList));
+		for (TLObjectOverlay rowOverlay : overlayList) {
+			registerRow(rowOverlay);
+		}
+
+		if (!isNested()) {
+			_owner.join(this);
+			// What is computed over the buffers of the session may read the owner as well, which
+			// the form edits in its own buffer.
+			if (_owner.object() instanceof TLObjectOverlay ownerOverlay) {
+				_observedOwner = ownerOverlay;
+				ownerOverlay.addValueChangeListener(_editedListener);
+			}
+		}
+
+		// Reflect constraints of the bound attribute itself in the field model and display.
+		wireRowSetValidation();
+	}
+
+	/**
+	 * Takes the given stored objects as rows into the running session, as if the session had read
+	 * them at its {@link #start()}.
+	 *
+	 * <p>
+	 * This is for a display that computes its rows when it shows them - the rows of a tree, which
+	 * are computed when their parent is opened -, so that the session does not have to read all
+	 * rows when it starts. The objects must be members of the row set the {@link #binding()}
+	 * defines: an {@link AttributeRowSetBinding} writes all rows of the session into its attribute
+	 * on save.
+	 * </p>
+	 *
+	 * <p>
+	 * An adopted row is an original row, no change of the membership of the row set: the session
+	 * does not become {@link #isDirty() dirty} by adopting it, nothing is published to the owner,
+	 * and the {@link Listener}s are not notified - the display adopting rows shows them already. It
+	 * is edited, validated, removed and saved like a row read at start.
+	 * </p>
+	 *
+	 * @param storedRows
+	 *        The objects to take as rows: persistent objects or, for a {@link #isNested() nested}
+	 *        session, objects as the editing buffer of the owner holds them.
+	 * @return The rows the given objects are edited through (their buffers), in the order of the
+	 *         given objects. An object that is a row of the session already contributes its
+	 *         existing row. An object removed from the row set in this session is left out, so is
+	 *         an object that is part of a removed row the binding
+	 *         {@link RowSetBinding.RemoveMode#DELETE deletes}.
+	 * @throws IllegalStateException
+	 *         If the session is not {@link #isRunning() running}.
+	 * @see #findRow(TLObject)
+	 */
+	public List<TLObject> adoptRows(Collection<? extends TLObject> storedRows) {
+		if (_fieldModel == null) {
+			throw new IllegalStateException("Rows are adopted only by a running session.");
+		}
+		List<TLObject> result = new ArrayList<>(storedRows.size());
+		List<TLObjectOverlay> adopted = new ArrayList<>();
+		for (TLObject storedRow : storedRows) {
+			TLObject existing = findRow(storedRow);
+			if (existing != null) {
+				result.add(existing);
+			} else if (!isRemoved(storedRow)) {
+				TLObjectOverlay rowOverlay = (TLObjectOverlay) _level.buffer(storedRow);
+				// Registered at once, so that the object is found as row when given again.
+				registerRow(rowOverlay);
+				adopted.add(rowOverlay);
+				result.add(rowOverlay);
+			}
+		}
+		// The rows are in the order of their models, see removeRows().
+		_fieldModel.addOriginalRows(adopted);
+		return result;
+	}
+
+	/**
+	 * Takes the given stored object as row into the running session, see
+	 * {@link #adoptRows(Collection)}.
+	 *
+	 * @param storedRow
+	 *        The object to take as row.
+	 * @return The row the given object is edited through, its existing row if it is a row of the
+	 *         session already, {@code null} if it was removed from the row set in this session.
+	 * @throws IllegalStateException
+	 *         If the session is not {@link #isRunning() running}.
+	 */
+	public TLObject adoptRow(TLObject storedRow) {
+		List<TLObject> rows = adoptRows(List.of(storedRow));
+		return rows.isEmpty() ? null : rows.get(0);
+	}
+
+	/**
+	 * The row the given stored object is edited through in this session.
+	 *
+	 * @param storedRow
+	 *        A stored object.
+	 * @return The row (buffer) of the object, {@code null} if the object is no row of the session:
+	 *         neither read at start nor adopted, removed, or the session is not
+	 *         {@link #isRunning() running}.
+	 */
+	public TLObject findRow(TLObject storedRow) {
+		if (_fieldModel == null) {
+			return null;
+		}
+		CompositionRowModel rowModel = findRowModel(_level.current(storedRow));
+		return rowModel == null ? null : rowModel.getRowObject();
+	}
+
+	/**
+	 * Whether the given object was removed from the row set in this session, itself or as part of a
+	 * removed row whose removal deletes it.
+	 *
+	 * @param object
+	 *        A stored object, the new object of a row added in this session, or a buffer of the
+	 *        session standing for one of them.
+	 * @return Whether the object is no row of the session because a row was removed; {@code false}
+	 *         while the session is not {@link #isRunning() running}.
+	 */
+	public boolean isRemoved(TLObject object) {
+		if (_level == null || (_removedObjects.isEmpty() && _removedNewObjects.isEmpty())) {
+			return false;
+		}
+		TLObject current = _level.current(baseObject(object));
+		TLObject base = current instanceof TLObjectOverlay overlay && _level.owns(overlay)
+			? overlay.getBase()
+			: current;
+		if (base == null) {
+			return false;
+		}
+		if (_removedNewObjects.contains(base) || _removedObjects.contains(base)) {
+			return true;
+		}
+		return _binding.getRemoveMode() == RowSetBinding.RemoveMode.DELETE
+			&& isPartOf(base, _removedObjects, _removedNewObjects);
+	}
+
+	/**
+	 * The buffer through which the given object is edited in this session: its row, when it is a
+	 * row of the session, and otherwise a buffer edited with the rows and stored with them on save.
+	 *
+	 * <p>
+	 * This is for an object the editing of the rows writes into without it being a row - the object
+	 * holding the top-level rows of a tree, say, whose composition receives a new top-level row. The
+	 * object of the form itself is edited through the editing buffer of the form, which the form
+	 * stores; any other object gets a buffer of the session's {@link #level()}, which the session
+	 * stores with its rows. Such a buffer is read through the {@link #overlays()} like a row, takes
+	 * part in the checks of the rows and makes the session {@link #isDirty() dirty} when it is
+	 * changed, but is no row: it is no member of the row set.
+	 * </p>
+	 *
+	 * @param object
+	 *        The stored object to edit, or a buffer of the session, which is returned as it is.
+	 * @return The buffer to read and write the values of the object through, {@code null} for an
+	 *         object that was {@link #isRemoved(TLObject) removed}.
+	 * @throws IllegalStateException
+	 *         If the session is not {@link #isRunning() running}.
+	 */
+	public TLObject editObject(TLObject object) {
+		if (_fieldModel == null) {
+			throw new IllegalStateException("Objects are edited only in a running session.");
+		}
+		if (isRemoved(object)) {
+			return null;
+		}
+		TLObject row = findRow(baseObject(object));
+		if (row != null) {
+			return row;
+		}
+		TLObject ownerBuffer = _owner.object();
+		if (!isNested() && ownerBuffer instanceof TLObjectOverlay ownerOverlay
+			&& (object == ownerOverlay || baseObject(object) == ownerOverlay.getBase())) {
+			// Observed since the start, see start().
+			_editedObjects.add(ownerOverlay);
+			return ownerOverlay;
+		}
+		TLObject buffer = _level.buffer(object);
+		if (buffer instanceof TLObjectOverlay overlay && _editedObjects.add(overlay)) {
+			overlay.addValueChangeListener(_editedListener);
+			if (_validationModel != null) {
+				_validationModel.addOverlay(overlay, overlay.getBase());
+			}
+		}
+		return buffer;
+	}
+
+	/**
+	 * The object the given buffer of the session's level stands for, any other object itself.
+	 */
+	private TLObject baseObject(TLObject object) {
+		return object instanceof TLObjectOverlay overlay && _level != null && _level.owns(overlay)
+			? overlay.getBase()
+			: object;
+	}
+
+	/**
+	 * Whether the given buffer is one of the {@link #editObject(TLObject) objects edited with the
+	 * rows} that the session stores itself: a buffer of its level, not the editing buffer of the
+	 * owner, which the form stores.
+	 */
+	private boolean isOwnEditedObject(TLObjectOverlay buffer) {
+		return _level != null && _level.owns(buffer);
+	}
+
+	/**
+	 * Makes the given buffer of an existing object a row the session holds from the start: it gets
+	 * a row model, is observed, tracked by the {@link #fieldModel()} for dirty state, and registered
+	 * with the validation, so that the constraints of its attributes (mandatory, range) are
+	 * evaluated.
+	 *
+	 * <p>
+	 * The row is not appended to the rows of the {@link #fieldModel()}: the caller does that for
+	 * all rows it registers at once.
+	 * </p>
+	 */
+	private void registerRow(TLObjectOverlay rowOverlay) {
+		_rowModels.add(CompositionRowModel.forExisting(rowOverlay));
+		rowOverlay.addValueChangeListener(_rowListener);
+		_fieldModel.addRowOverlay(rowOverlay);
+		if (_validationModel != null) {
+			_validationModel.addOverlay(rowOverlay, rowOverlay.getBase());
+		}
+		if (!isNested()) {
+			_originalPersistentObjects.add(rowOverlay.getBase());
+		}
+	}
+
+	/**
+	 * Reflects constraints of the bound attribute itself (e.g. a required minimum number of
+	 * entries) in the row-set {@link #fieldModel()} and notifies the listeners to display them.
+	 *
+	 * <p>
+	 * Without this wiring, such a constraint would only block saving without any visible location
+	 * of the problem: the bound attribute is displayed as a table and has no regular field chrome
+	 * showing validation errors.
+	 * </p>
+	 */
+	private void wireRowSetValidation() {
+		FormValidationModel validationModel = _validationModel;
+		TLObject owner = _owner.object();
+		TLStructuredTypePart boundPart = _binding.getBoundPart();
+		if (validationModel == null || owner == null || _fieldModel == null || boundPart == null) {
+			return;
+		}
+
+		_fieldModel.applyValidationResult(validationModel.getValidation(owner, boundPart));
+
+		ConstraintValidationListener listener = (changedOverlay, attr, result) -> {
+			if (changedOverlay == owner && attr.equals(boundPart)) {
+				_fieldModel.applyValidationResult(result);
+			}
+		};
+		validationModel.addConstraintValidationListener(listener);
+		_validationListeners.add(listener);
+
+		_fieldModel.addListener(new FieldModelListener() {
+			@Override
+			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+				// Value changes are reported through Listener.onRowsChanged().
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel source, boolean editable) {
+				// Not displayed.
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel source) {
+				fireValidationChanged();
+				_owner.fireValidityChanged();
+			}
+		});
+
+		fireValidationChanged();
+	}
+
+	/**
+	 * Ends the session: discards all its state - validation listeners, row overlays, the field
+	 * model - and withdraws its participation in the form.
+	 *
+	 * <p>
+	 * The field models of the cells are {@link BoundFieldModel#dispose() disposed}, also after the
+	 * form {@link #cancel() cancelled} the session: a cell editing a composition of a row closes its
+	 * open dialog.
+	 * </p>
+	 */
+	public void end() {
+		// Remove validation listeners and row overlays from the model they were registered on
+		// (which may differ from the current model after the form set up a fresh edit session).
+		if (_validationModel != null) {
+			for (ConstraintValidationListener listener : _validationListeners) {
+				_validationModel.removeConstraintValidationListener(listener);
+			}
+			for (CompositionRowModel row : _rowModels) {
+				_validationModel.removeOverlay(row.getRowObject());
+			}
+			for (TLObjectOverlay edited : _editedObjects) {
+				if (isOwnEditedObject(edited)) {
+					_validationModel.removeOverlay(edited);
+				}
+			}
+			_validationModel = null;
+		}
+		_validationListeners.clear();
+
+		if (_fieldModel != null) {
+			_owner.leave(this);
+			_fieldModel = null;
+		}
+		for (CompositionRowModel row : _rowModels) {
+			disposeCells(row);
+			stopObserving(row);
+		}
+		_rowModels.clear();
+		for (TLObjectOverlay edited : _editedObjects) {
+			edited.removeValueChangeListener(_editedListener);
+		}
+		_editedObjects.clear();
+		if (_observedOwner != null) {
+			_observedOwner.removeValueChangeListener(_editedListener);
+			_observedOwner = null;
+		}
+		_originalPersistentObjects = null;
+		_removedObjects.clear();
+		_removedNewObjects.clear();
+		if (_level != null) {
+			_level.removeListener(_levelListener);
+		}
+		_level = null;
+
+		// Clear any displayed row-set error (the field model is now gone).
+		fireValidationChanged();
+	}
+
+	private void stopObserving(CompositionRowModel row) {
+		row.getRowOverlay().removeValueChangeListener(_rowListener);
+	}
+
+	/**
+	 * Follows a value written to the overlay of a row, by the cell of the row or by code such as an
+	 * {@link com.top_logic.model.annotate.AttributeValueListener}.
+	 *
+	 * <p>
+	 * A cell showing the attribute shows the value and announces the change itself (see
+	 * {@link AttributeFieldModel}); for an attribute without a cell, the change is announced here.
+	 * The {@link com.top_logic.model.annotate.AttributeValueListener}s of the attribute are called
+	 * through the {@link RowSetOwner#valueListenerDispatch() dispatch} of the owner.
+	 * </p>
+	 */
+	private void onRowValueWritten(TLObjectOverlay row, TLStructuredTypePart part, Object oldValue,
+			Object newValue) {
+		if (!displays(row, part)) {
+			_owner.updateDirtyState();
+			FormValidationModel validationModel = _validationModel;
+			if (validationModel != null) {
+				validationModel.onValueChanged(row, part);
+			}
+			for (Listener listener : new ArrayList<>(_listeners)) {
+				listener.onRowChanged(this, row, List.of(part));
+			}
+		}
+		_owner.valueListenerDispatch().valueChanged(row, part, oldValue, newValue);
+		fireValueWritten(row, part);
+	}
+
+	/**
+	 * Follows a value written to an {@link #editObject(TLObject) object edited with the rows}.
+	 *
+	 * <p>
+	 * A buffer of the session's level is treated like a row without cells: the form's dirty state
+	 * and the checks of the attribute follow, and the
+	 * {@link com.top_logic.model.annotate.AttributeValueListener}s of the attribute are called. The
+	 * editing buffer of the owner is followed by its form, which does all that itself. Either way
+	 * the {@link Listener}s learn about the value written.
+	 * </p>
+	 */
+	private void onEditedValueWritten(TLObjectOverlay buffer, TLStructuredTypePart part, Object oldValue,
+			Object newValue) {
+		if (isOwnEditedObject(buffer)) {
+			_owner.updateDirtyState();
+			FormValidationModel validationModel = _validationModel;
+			if (validationModel != null) {
+				validationModel.onValueChanged(buffer, part);
+			}
+			_owner.valueListenerDispatch().valueChanged(buffer, part, oldValue, newValue);
+		}
+		fireValueWritten(buffer, part);
+	}
+
+	private void fireValueWritten(TLObject buffer, TLStructuredTypePart part) {
+		for (Listener listener : new ArrayList<>(_listeners)) {
+			listener.onValueWritten(this, buffer, part);
+		}
+	}
+
+	/**
+	 * Whether a cell of a row of this session shows the given attribute of the given row.
+	 */
+	@Override
+	public boolean displays(TLObject object, TLStructuredTypePart part) {
+		CompositionRowModel row = findRowModel(object);
+		if (row == null) {
+			return false;
+		}
+		for (BoundFieldModel cell : row.getColumnModels().values()) {
+			if (cell instanceof AttributeFieldModel attributeCell && attributeCell.getObject() == object
+				&& attributeCell.getPart().getDefinition() == part.getDefinition()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Releases the field models of the cells of the given row; cells displayed again get new ones.
+	 */
+	private static void disposeCells(CompositionRowModel row) {
+		for (BoundFieldModel cell : row.getColumnModels().values()) {
+			cell.dispose();
+		}
+		row.getColumnModels().clear();
+	}
+
+	/**
+	 * Confirms a {@link #isNested() nested} session: writes the rows into the bound attribute of the
+	 * owner, transfers the buffers of the rows into the level the owner is edited in, and ends the
+	 * session.
+	 *
+	 * <p>
+	 * A row that was not changed stands for itself: its buffer is dropped.
+	 * </p>
+	 */
+	public void commit() {
+		if (!isNested()) {
+			throw new IllegalStateException("Only a nested session is committed, a session of a form is saved.");
+		}
+		if (_fieldModel == null) {
+			return;
+		}
+		List<TLObject> rows = new ArrayList<>();
+		for (TLObject row : _fieldModel.getCurrentList()) {
+			rows.add(isUnchanged(row) ? ((TLObjectOverlay) row).getBase() : row);
+		}
+		TLStructuredTypePart part = _binding.getBoundPart();
+		Object value = part.isMultiple() ? rows : (rows.isEmpty() ? null : rows.get(0));
+		// The values were changed in the session, committing transfers them.
+		_owner.valueListenerDispatch().suspended(() -> {
+			_level.commit(_owner.object(), part, value);
+			return null;
+		});
+		end();
+	}
+
+	/**
+	 * Whether the given row is the buffer of this session over an existing object that holds no
+	 * change, which stands for the object it buffers. The buffer of a new row is the row.
+	 */
+	private boolean isUnchanged(TLObject row) {
+		return row instanceof TLObjectOverlay overlay && _level.owns(overlay) && !EditLevel.isNew(overlay)
+			&& overlay.getChangedParts().isEmpty();
+	}
+
+	// -- FormParticipant --
+
+	@Override
+	public boolean validate() {
+		if (_fieldModel == null) {
+			return true;
+		}
+
+		boolean valid = !_fieldModel.hasError();
+		for (CompositionRowModel row : _rowModels) {
+			for (BoundFieldModel colModel : row.getColumnModels().values()) {
+				if (colModel.hasError()) {
+					valid = false;
+				}
+			}
+		}
+		return valid;
+	}
+
+	/**
+	 * The errors the rows show that make {@link #validate()} fail: the errors of the cells, each
+	 * named by its row and its column, and an error of the row set as a whole - a violated
+	 * constraint of the {@link RowSetBinding#getBoundPart() bound attribute} - named by that
+	 * attribute.
+	 *
+	 * <p>
+	 * A row is named by its label, a row without a label by its position in the row set.
+	 * </p>
+	 */
+	@Override
+	public List<ResKey> visibleErrors() {
+		if (_fieldModel == null) {
+			return List.of();
+		}
+		return errors(false);
+	}
+
+	/**
+	 * The errors of the rows, as {@link #visibleErrors()}.
+	 *
+	 * @param attributes
+	 *        Whether to add the errors of attributes of a row that no cell shows, each named by its
+	 *        row and the attribute.
+	 */
+	private List<ResKey> errors(boolean attributes) {
+		List<ResKey> result = new ArrayList<>();
+		ResKey rowSetError = _fieldModel.getError();
+		if (rowSetError != null) {
+			TLStructuredTypePart boundPart = _binding.getBoundPart();
+			result.add(boundPart == null ? rowSetError
+				: I18NConstants.ERROR_FORM_FIELD__LABEL_MESSAGE.fill(MetaLabelProvider.INSTANCE.getLabel(boundPart),
+					rowSetError));
+		}
+		for (int n = 0, cnt = _rowModels.size(); n < cnt; n++) {
+			CompositionRowModel rowModel = _rowModels.get(n);
+			TLObject row = rowModel.getRowObject();
+			Object rowLabel = null;
+			for (Map.Entry<String, BoundFieldModel> cell : rowModel.getColumnModels().entrySet()) {
+				ResKey error = cell.getValue().getError();
+				if (error != null) {
+					rowLabel = rowLabel != null ? rowLabel : rowLabel(row, n);
+					result.add(I18NConstants.ERROR_FORM_CELL__ROW_COLUMN_MESSAGE.fill(rowLabel,
+						columnLabel(cell.getKey()), error));
+				}
+			}
+			if (attributes && _validationModel != null) {
+				for (TLStructuredTypePart part : row.tType().getAllParts()) {
+					ValidationResult validation = _validationModel.getValidation(row, part);
+					if (validation.isValid() || showsError(rowModel, part)) {
+						continue;
+					}
+					rowLabel = rowLabel != null ? rowLabel : rowLabel(row, n);
+					result.add(I18NConstants.ERROR_FORM_CELL__ROW_COLUMN_MESSAGE.fill(rowLabel,
+						MetaLabelProvider.INSTANCE.getLabel(part), validation.getErrors().get(0)));
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Whether a cell of the given row shows an error of the given attribute.
+	 */
+	private static boolean showsError(CompositionRowModel rowModel, TLStructuredTypePart part) {
+		for (BoundFieldModel cell : rowModel.getColumnModels().values()) {
+			if (cell instanceof AttributeFieldModel attributeCell && attributeCell.getObject() == rowModel.getRowObject()
+				&& attributeCell.getPart() == part && attributeCell.getError() != null) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The name of a row in a message: its label, or its position for a row without a label.
+	 *
+	 * @param row
+	 *        The row object (the overlay it is edited in).
+	 * @param index
+	 *        The index of the row in the row set, counted from 0.
+	 */
+	private static Object rowLabel(TLObject row, int index) {
+		String label = MetaLabelProvider.INSTANCE.getLabel(row);
+		if (label == null || label.isBlank()) {
+			return I18NConstants.FORM_ROW__POSITION.fill(index + 1);
+		}
+		return label;
+	}
+
+	/**
+	 * The label of the column with the given name, as its header shows it.
+	 */
+	private ResKey columnLabel(String columnName) {
+		ResKey label = _columnLabels.get(columnName);
+		return label != null ? label : ResKey.text(columnName);
+	}
+
+	/**
+	 * Checks the write right of every changed row and the right to create every added row.
+	 *
+	 * <p>
+	 * A row added to the rows of a persistent owner is created when the form is saved: the user
+	 * needs the right to create an object of its type in the context of the owner and, for rows of
+	 * an attribute of the owner, the right to write that attribute. Rows of a transient owner
+	 * become persistent together with it, where that creation is checked.
+	 * </p>
+	 */
+	@Override
+	public void checkApplyState() {
+		if (_fieldModel == null) {
+			return;
+		}
+		for (CompositionRowModel row : _rowModels) {
+			TLObjectOverlay overlay = row.getRowOverlay();
+			// The values of a new row are not checked attribute by attribute, its creation is.
+			if (!row.isNew() && overlay.isDirty()) {
+				overlay.checkApply();
+			}
+		}
+		for (TLObjectOverlay edited : _editedObjects) {
+			if (isOwnEditedObject(edited) && edited.isDirty()) {
+				edited.checkApply();
+			}
+		}
+		if (!_owner.isTransient()) {
+			checkCreateRights();
+		}
+	}
+
+	private void checkCreateRights() {
+		for (TLObject row : _fieldModel.getCurrentList()) {
+			if (!EditLevel.isNew(row)) {
+				continue;
+			}
+			TLClass type = (TLClass) row.tType();
+			if (!isCreateAllowed(type)) {
+				throw new TopLogicException(
+					com.top_logic.element.model.copy.I18NConstants.ERROR_PERSIST_PERMISSION_DENIED__TYPE.fill(type));
+			}
+		}
+	}
+
+	/**
+	 * Whether the current user may create a row of the given type in the owner of this session.
+	 *
+	 * <p>
+	 * A row of a bound reference is created in the reference of the owner, a row of a binding
+	 * without bound attribute independent of a context.
+	 * </p>
+	 */
+	private boolean isCreateAllowed(TLClass type) {
+		TLObject parent = _owner.base();
+		TLStructuredTypePart part = parent != null ? _binding.getBoundPart() : null;
+		ModelAccessRights rights = ModelAccessRights.getInstance();
+		Person user = TLContext.currentUser();
+		return part == null
+			? rights.isAllowedCreate(user, type, (TLObject) null)
+			: rights.isAllowedCreate(user, parent, part, type);
+	}
+
+	/**
+	 * Whether the current user may choose the given type for a new row.
+	 *
+	 * <p>
+	 * In a persistent owner, the user must be allowed to create the type there, as the save checks
+	 * it. The rows of a transient owner become persistent together with the owner, where that
+	 * creation is checked; until then, a type is offered when its creation is offered to the user
+	 * at all.
+	 * </p>
+	 */
+	private boolean isCreateOffered(TLClass type) {
+		if (_owner.isTransient()) {
+			return ModelAccessPolicy.isOffered(SimpleBoundCommandGroup.CREATE, type);
+		}
+		return isCreateAllowed(type);
+	}
+
+	/**
+	 * Transfers the rows of a transient owner to the owner.
+	 *
+	 * <p>
+	 * The rows of a persistent owner are already stored by {@link #persist(Transaction)}.
+	 * </p>
+	 */
+	@Override
+	public void applyState() {
+		if (_fieldModel == null || !_owner.isTransient()) {
+			return;
+		}
+		// A transient owner keeps transient row objects: the buffers of the rows are transferred
+		// into them, and the current row list is written into the editing buffer of the owner, so
+		// applying it transfers the rows to the owner. The whole transient tree becomes persistent
+		// in one piece when the owner is made persistent (e.g. by a create dialog's or a new-entry
+		// form's submit chain).
+		@SuppressWarnings("unchecked")
+		List<TLObject> rows = (List<TLObject>) EditLevel.applyToNewObjects(_fieldModel.getCurrentList());
+		List<TLObject> bases = new ArrayList<>();
+		for (TLObject row : rows) {
+			if (row instanceof TLObjectOverlay overlay) {
+				// The overlay of a stored row of a transient owner.
+				overlay.apply();
+				bases.add(overlay.getBase());
+			} else {
+				bases.add(row);
+			}
+		}
+		_binding.updateMembership(_owner.object(), bases);
+		for (TLObjectOverlay edited : _editedObjects) {
+			if (!isOwnEditedObject(edited)) {
+				// The editing buffer of the owner holds the new rows as the transient objects the
+				// owner takes along.
+				for (TLStructuredTypePart part : edited.getChangedParts()) {
+					Object value = edited.tValue(part);
+					Object applied = EditLevel.applyToNewObjects(value);
+					if (applied != value) {
+						edited.tUpdate(part, applied);
+					}
+				}
+			}
+		}
+	}
+
+	@Override
+	public void persist(Transaction tx) {
+		if (_fieldModel == null) {
+			return;
+		}
+		if (_owner.isTransient()) {
+			// Rows of a transient owner are not persisted individually - they are transferred to
+			// the owner by applyState() and become persistent together with it.
+			return;
+		}
+
+		// Store the buffers of the rows - changed rows, new rows, and the changes within their
+		// compositions - and build the persisted row list.
+		TLStructuredTypePart boundPart = _binding.getBoundPart();
+		List<TLObject> currentList = _fieldModel.getCurrentList();
+		List<TLObject> buffers = new ArrayList<>(currentList);
+		List<TLObjectOverlay> holders = new ArrayList<>();
+		for (TLObjectOverlay edited : _editedObjects) {
+			if (isOwnEditedObject(edited)) {
+				buffers.add(edited);
+			} else {
+				// The editing buffer of the owner, stored by the form: the buffers and new objects of
+				// this session it holds must be the stored objects when the form stores it.
+				holders.add(edited);
+			}
+		}
+		List<TLObject> persistedList = BufferSave.save(buffers, _owner.base(),
+			boundPart instanceof TLReference reference ? reference : null, holders)
+			.subList(0, currentList.size());
+
+		for (int n = 0; n < currentList.size(); n++) {
+			TLObject row = currentList.get(n);
+			if (EditLevel.isNew(row)) {
+				_savedObjects.put(baseObject(row), persistedList.get(n));
+			}
+		}
+
+		// Write the row set back and apply the binding's remove semantics to orphaned objects.
+		_binding.commit(_owner.object(), persistedList, _originalPersistentObjects);
+	}
+
+	/**
+	 * The persistent object the given new object of a row was stored as when the form was saved
+	 * last.
+	 *
+	 * <p>
+	 * A display keyed by the new objects of the rows takes up the stored objects with it - the
+	 * selected new row stays selected after the save. The answer is kept after the session
+	 * {@link #end() ended}, until it is {@link #start() started} again.
+	 * </p>
+	 *
+	 * @param newObject
+	 *        The new object of a row of this session, or its buffer.
+	 * @return The persistent object, {@code null} if the object was not stored as a row by the last
+	 *         save.
+	 */
+	public TLObject savedObject(TLObject newObject) {
+		TLObject base = newObject instanceof TLObjectOverlay overlay ? overlay.getBase() : newObject;
+		return _savedObjects.get(base);
+	}
+
+	@Override
+	public void cancel() {
+		// The rows are kept until the session ends, which releases what their cells hold.
+		_fieldModel = null;
+	}
+
+	@Override
+	public void revealAll() {
+		if (_fieldModel != null) {
+			_fieldModel.setRevealed(true);
+		}
+		for (CompositionRowModel row : _rowModels) {
+			for (BoundFieldModel colModel : row.getColumnModels().values()) {
+				colModel.setRevealed(true);
+			}
+		}
+	}
+
+	@Override
+	public boolean isDirty() {
+		if (_fieldModel == null) {
+			return false;
+		}
+		if (_fieldModel.isDirty()) {
+			return true;
+		}
+		for (TLObjectOverlay edited : _editedObjects) {
+			if (isOwnEditedObject(edited) && edited.isDirty()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// -- Validation --
+
+	/**
+	 * Re-runs the checks of all attributes of the given row.
+	 */
+	private void revalidate(TLObject row) {
+		for (TLStructuredTypePart part : row.tType().getAllParts()) {
+			_validationModel.onValueChanged(row, part);
+		}
+	}
+
+	/**
+	 * Checks the rows and reveals what is wrong with them.
+	 *
+	 * <p>
+	 * The rows are valid when no attribute of a row and no cell reports an error, and the row set
+	 * as a whole satisfies the constraints of the bound attribute.
+	 * </p>
+	 *
+	 * @return Whether the rows are valid.
+	 *
+	 * @see #checkErrors()
+	 */
+	public boolean checkValid() {
+		return checkErrors().isEmpty();
+	}
+
+	/**
+	 * Checks the rows, reveals what is wrong with them and tells what it is.
+	 *
+	 * <p>
+	 * Lists the {@link #visibleErrors() errors the rows show} after revealing them, and the errors
+	 * of attributes of a row that no cell shows, each named by its row and the attribute.
+	 * </p>
+	 *
+	 * @return The errors, each naming where it is; empty if the rows are valid, see
+	 *         {@link #checkValid()}.
+	 */
+	public List<ResKey> checkErrors() {
+		if (_fieldModel == null) {
+			return List.of();
+		}
+		if (_validationModel != null) {
+			for (TLObject row : _fieldModel.getCurrentList()) {
+				revalidate(row);
+			}
+		}
+		revealAll();
+		return errors(true);
+	}
+
+	/**
+	 * Checks the given row and reveals what is wrong with it.
+	 *
+	 * <p>
+	 * Like {@link #checkErrors()} for a single row: the checks of all attributes of the row run
+	 * again, and the cells of the row show their errors - also the errors of cells the user has not
+	 * touched yet, e.g. an empty mandatory cell of a new row.
+	 * </p>
+	 *
+	 * @param row
+	 *        The row object (the overlay it is edited in).
+	 * @return The errors the cells of the row show, each named by its column; empty if the row is
+	 *         valid, is no row of the session (any more), or the session is not
+	 *         {@link #isRunning() running}.
+	 */
+	public List<ResKey> checkRowErrors(TLObject row) {
+		if (_fieldModel == null) {
+			return List.of();
+		}
+		CompositionRowModel rowModel = findRowModel(row);
+		if (rowModel == null) {
+			return List.of();
+		}
+		if (_validationModel != null) {
+			revalidate(row);
+		}
+		List<ResKey> result = new ArrayList<>();
+		for (Map.Entry<String, BoundFieldModel> cell : rowModel.getColumnModels().entrySet()) {
+			BoundFieldModel cellModel = cell.getValue();
+			cellModel.setRevealed(true);
+			ResKey error = cellModel.getError();
+			if (error != null) {
+				result.add(I18NConstants.ERROR_FORM_FIELD__LABEL_MESSAGE.fill(columnLabel(cell.getKey()), error));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Whether the given row holds changes that are not saved: a new row, or a row whose buffer -
+	 * or a buffer of this session reachable from it through its compositions - changed a value.
+	 *
+	 * @param row
+	 *        The row object (the overlay it is edited in).
+	 * @return {@code false} for an object that is no row of this session.
+	 */
+	public boolean isRowDirty(TLObject row) {
+		CompositionRowModel rowModel = findRowModel(row);
+		if (rowModel == null) {
+			return false;
+		}
+		return rowModel.isNew() || rowModel.getRowOverlay().isDirty();
+	}
+
+	/**
+	 * Saves the given row on its own, in a transaction of its own: the values of its buffer, the
+	 * changes within its compositions, and for a new row its creation.
+	 *
+	 * <p>
+	 * This is for a session whose rows are saved one by one - those of a table editing its rows
+	 * without a form, see {@link RowSetOwner#ofTable(Runnable, Runnable)} -, so the row set itself
+	 * is not written: a binding over a computed row set has no attribute to write it to.
+	 * </p>
+	 *
+	 * <p>
+	 * The row is {@link #checkRowErrors(TLObject) checked} first, then the right to write its
+	 * changes or to create it. A refusal stores nothing and leaves the buffers as they are, so the
+	 * user can correct the row. The buffers are left as they are after the save as well; a
+	 * display showing the stored values starts the session anew.
+	 * </p>
+	 *
+	 * @param row
+	 *        The row object (the overlay it is edited in).
+	 * @return The stored object of the row: the created object for a new row.
+	 * @throws TopLogicException
+	 *         If the row has errors, or the user may not write its changes or create it.
+	 */
+	public TLObject saveRow(TLObject row) throws TopLogicException {
+		CompositionRowModel rowModel = findRowModel(row);
+		if (rowModel == null) {
+			throw new IllegalArgumentException("Not a row of this session: " + row);
+		}
+		List<ResKey> errors = checkRowErrors(row);
+		if (!errors.isEmpty()) {
+			throw ValidationErrors.refusal(I18NConstants.ERROR_ROW_HAS_VALIDATION_ERRORS, errors);
+		}
+		TLObjectOverlay overlay = rowModel.getRowOverlay();
+		if (rowModel.isNew()) {
+			TLClass type = (TLClass) overlay.tType();
+			if (!isCreateAllowed(type)) {
+				throw new TopLogicException(
+					com.top_logic.element.model.copy.I18NConstants.ERROR_PERSIST_PERMISSION_DENIED__TYPE.fill(type));
+			}
+		} else {
+			overlay.checkApply();
+		}
+
+		// Storing transfers the values, which is no change the listeners react to.
+		TLObject stored = _owner.valueListenerDispatch().suspended(() -> {
+			TLObject base = overlay.getBase();
+			Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(
+				com.top_logic.layout.form.component.I18NConstants.UPDATED__MODEL
+					.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
+			try {
+				TLObject result = BufferSave.save(List.of(row)).get(0);
+				tx.commit();
+				return result;
+			} finally {
+				tx.rollback();
+			}
+		});
+		if (rowModel.isNew()) {
+			_savedObjects.put(baseObject(row), stored);
+		}
+		return stored;
+	}
+
+	// -- Row Manipulation --
+
+	/**
+	 * The types the user may choose from for a new row, sorted by their labels.
+	 *
+	 * <p>
+	 * These are the {@link RowSetBinding#getCreateTypes() create types} of the binding the current
+	 * user may create in the owner of this session. Empty while the session's rows may not be
+	 * changed, or when the binding offers no row creation.
+	 * </p>
+	 */
+	public List<TLClass> createTypes() {
+		return createTypes(_binding.getCreateTypes());
+	}
+
+	/**
+	 * The ones of the given types the user may choose from for a new row, sorted by their labels.
+	 *
+	 * <p>
+	 * These are the types the current user may create in the owner of this session; empty while the
+	 * session's rows may not be changed.
+	 * </p>
+	 *
+	 * @param candidates
+	 *        Concrete types a new row could be created as.
+	 * @see #createTypes()
+	 */
+	public List<TLClass> createTypes(Collection<TLClass> candidates) {
+		if (!_editable) {
+			return List.of();
+		}
+		List<TLClass> result = new ArrayList<>();
+		for (TLClass type : candidates) {
+			if (isCreateOffered(type)) {
+				result.add(type);
+			}
+		}
+		result.sort(LabelComparator.newCachingInstance(MetaLabelProvider.INSTANCE));
+		return result;
+	}
+
+	/**
+	 * Adds a new row of the only {@link #createTypes() type offered for new rows}, optionally
+	 * initialized by the given function.
+	 *
+	 * @param initializer
+	 *        Initializes attribute values of the created transient object before it is added to the
+	 *        list, or {@code null} for an empty row.
+	 * @return The buffer of the new row (an overlay over its transient object),
+	 *         or {@code null} if the session is not running, its
+	 *         rows may not be changed, or not exactly one type is offered for new rows.
+	 * @see #addRow(TLClass, Consumer)
+	 */
+	public TLObject addRow(Consumer<TLObject> initializer) {
+		List<TLClass> createTypes = createTypes();
+		if (createTypes.size() != 1) {
+			return null;
+		}
+		return addRow(createTypes.get(0), initializer);
+	}
+
+	/**
+	 * Adds a new row of the given type to the row set, optionally initialized by the given function.
+	 *
+	 * <p>
+	 * Creates a transient object of the given type and appends it to the current list. Publishes the
+	 * membership change and notifies the listeners. The object of a row bound to an attribute of the
+	 * owner is created within the owner; the object of a row of a query has no container.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the new row, one of the {@link #createTypes() types offered for new rows}.
+	 * @param initializer
+	 *        Initializes attribute values of the created transient object before it is added to the
+	 *        list, or {@code null} for an empty row.
+	 * @return The buffer of the new row, an overlay over the created transient object (see
+	 *         {@link EditLevel#create(TLClass, TLObject)}), or {@code null} if the session is not
+	 *         running, its rows may not be changed, or the given type is not offered for new rows.
+	 */
+	public TLObject addRow(TLClass type, Consumer<TLObject> initializer) {
+		if (_fieldModel == null || !createTypes().contains(type)) {
+			return null;
+		}
+
+		// A row of an attribute of the owner is created within the owner, so that it navigates to its
+		// owner (e.g. in an options expression) before it is stored. A row of a query belongs to no
+		// object of the form and is created without a container, as it is stored.
+		TLObject container = _binding.getBoundPart() == null ? null : isNested() ? _owner.object() : _owner.base();
+		return createRow(type, container, initializer);
+	}
+
+	/**
+	 * Adds a new row of the given type to the row set, created within the given object, optionally
+	 * initialized by the given function.
+	 *
+	 * <p>
+	 * Unlike {@link #addRow(TLClass, Consumer)}, the type is not one of the
+	 * {@link RowSetBinding#getCreateTypes() create types} of the binding but chosen by the caller,
+	 * from the {@link #createTypes(Collection) types the user may create}: the type of a child of
+	 * a row in a tree, say, which depends on the row. The row is a member of the row set like any
+	 * other new row; where it belongs to - the composition of another row, say - is up to the
+	 * caller, who writes it there.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the new row, a concrete type the user may create.
+	 * @param container
+	 *        The object the new object is created within, deciding its defaults and its
+	 *        {@link TLObject#tContainer() container} until it is stored: typically the buffer of the
+	 *        object whose composition it becomes a part of.
+	 * @param initializer
+	 *        Initializes attribute values of the created transient object before it is added to the
+	 *        list, or {@code null} for an empty row.
+	 * @return The buffer of the new row, or {@code null} if the session is not running, its rows may
+	 *         not be changed, or the user may not create the type.
+	 */
+	public TLObject addRow(TLClass type, TLObject container, Consumer<TLObject> initializer) {
+		if (_fieldModel == null || createTypes(List.of(type)).isEmpty()) {
+			return null;
+		}
+		return createRow(type, container, initializer);
+	}
+
+	private TLObject createRow(TLClass type, TLObject container, Consumer<TLObject> initializer) {
+		TLObjectOverlay row = _level.create(type, container);
+		TLObject transientObject = row.getBase();
+		if (initializer != null) {
+			// The initial values are values of the new object, not changes of the row.
+			initializer.accept(transientObject);
+		}
+
+		// Register with validation model so constraints are evaluated.
+		if (_validationModel != null) {
+			_validationModel.addOverlay(row, transientObject);
+		}
+
+		_rowModels.add(CompositionRowModel.forNew(row));
+		row.addValueChangeListener(_rowListener);
+
+		// Replace the list instead of mutating it in place, so dirty tracking (comparison against
+		// the initial snapshot) and value-change events observe the membership change.
+		List<TLObject> currentList = new ArrayList<>(_fieldModel.getCurrentList());
+		currentList.add(row);
+		_fieldModel.setValue(currentList);
+
+		membershipChanged(currentList);
+		return row;
+	}
+
+	/**
+	 * Removes the given row from the row set. The binding's remove semantics are applied on commit,
+	 * not here.
+	 *
+	 * @param rowObject
+	 *        The row object (the overlay it is edited in) to remove.
+	 */
+	public void removeRow(TLObject rowObject) {
+		removeRows(List.of(rowObject));
+	}
+
+	/**
+	 * Removes the given rows from the row set, with a single change of its membership. The
+	 * binding's remove semantics are applied on commit, not here.
+	 *
+	 * <p>
+	 * When the binding {@link RowSetBinding.RemoveMode#DELETE deletes} removed rows, the rows that
+	 * are parts of a removed row (through its compositions, at any depth) are removed with it:
+	 * they are deleted together with their container, so changes made to them are dropped rather
+	 * than stored into objects the same save deletes.
+	 * </p>
+	 *
+	 * @param rowObjects
+	 *        The row objects (the overlays they are edited in) to remove; objects that are no rows are
+	 *        skipped.
+	 */
+	public void removeRows(Collection<? extends TLObject> rowObjects) {
+		if (_fieldModel == null || !_editable) {
+			return;
+		}
+		if (_binding.getRemoveMode() == RowSetBinding.RemoveMode.DELETE) {
+			rowObjects = withContainedRows(rowObjects);
+		}
+
+		// Replace the list instead of mutating it in place, so dirty tracking (comparison against
+		// the initial snapshot) and value-change events observe the membership change.
+		List<TLObject> currentList = new ArrayList<>(_fieldModel.getCurrentList());
+		List<TLObject> removedRows = new ArrayList<>();
+		List<CompositionRowModel> removedModels = new ArrayList<>();
+		for (TLObject rowObject : rowObjects) {
+			int rowIndex = currentList.indexOf(rowObject);
+			if (rowIndex < 0) {
+				continue;
+			}
+			currentList.remove(rowIndex);
+			removedRows.add(rowObject);
+			// The row models are in the order of the rows.
+			removedModels.add(rowIndex < _rowModels.size() ? _rowModels.remove(rowIndex) : null);
+		}
+		if (removedRows.isEmpty()) {
+			return;
+		}
+		_fieldModel.setValue(currentList);
+		for (CompositionRowModel removedModel : removedModels) {
+			dropRowModel(removedModel);
+		}
+		Set<TLObject> removedNew = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (TLObject removedRow : removedRows) {
+			TLObject stored = storedObject(removedRow);
+			if (stored != null) {
+				_removedObjects.add(stored);
+			} else {
+				TLObject newObject = baseObject(removedRow);
+				_removedNewObjects.add(newObject);
+				removedNew.add(newObject);
+				removedNew.add(removedRow);
+			}
+		}
+		if (!removedNew.isEmpty()) {
+			dropFromBuffers(removedNew);
+		}
+		membershipChanged(currentList);
+	}
+
+	/**
+	 * Takes the given new objects and their buffers out of the references of the buffers of this
+	 * session, so that a removed new row is not created on save as a part of another row.
+	 *
+	 * @param removed
+	 *        The new objects of removed rows and their buffers.
+	 */
+	private void dropFromBuffers(Set<TLObject> removed) {
+		List<TLObject> buffers = new ArrayList<>(_fieldModel.getCurrentList());
+		buffers.addAll(_editedObjects);
+		for (TLObject buffer : buffers) {
+			if (!(buffer instanceof TLObjectOverlay overlay)) {
+				continue;
+			}
+			for (TLStructuredTypePart part : overlay.getChangedParts()) {
+				if (!(part instanceof TLReference)) {
+					continue;
+				}
+				Object value = overlay.tValue(part);
+				if (value instanceof Collection<?> collection) {
+					List<Object> kept = new ArrayList<>(collection.size());
+					for (Object element : collection) {
+						if (!removed.contains(element)) {
+							kept.add(element);
+						}
+					}
+					if (kept.size() < collection.size()) {
+						overlay.tUpdate(part, collection instanceof Set<?> ? new LinkedHashSet<>(kept) : kept);
+					}
+				} else if (value != null && removed.contains(value)) {
+					overlay.tUpdate(part, null);
+				}
+			}
+		}
+	}
+
+	/**
+	 * The given rows and the current rows that are parts of one of them, in the order of the rows.
+	 *
+	 * <p>
+	 * Containment is decided by the stored objects the rows edit: a row is part of a removed row
+	 * when the object the removed row edits is one of the containers of the object it edits.
+	 * </p>
+	 */
+	private List<TLObject> withContainedRows(Collection<? extends TLObject> rowObjects) {
+		Set<TLObject> removedObjects = new HashSet<>();
+		Set<TLObject> removedNewObjects = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (TLObject row : rowObjects) {
+			TLObject stored = storedObject(row);
+			if (stored != null) {
+				removedObjects.add(stored);
+			} else {
+				removedNewObjects.add(baseObject(row));
+			}
+		}
+		List<TLObject> result = new ArrayList<>(rowObjects);
+		for (TLObject row : _fieldModel.getCurrentList()) {
+			if (result.contains(row)) {
+				continue;
+			}
+			if (isPartOf(baseObject(row), removedObjects, removedNewObjects)) {
+				result.add(row);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The stored object the given row edits, {@code null} for a new row.
+	 */
+	private static TLObject storedObject(TLObject row) {
+		TLObject base = row instanceof TLObjectOverlay overlay ? overlay.getBase() : row;
+		return base == null || base.tTransient() ? null : base;
+	}
+
+	/**
+	 * Whether one of the containers of the given object, at any depth, is one of the given stored
+	 * objects or new objects.
+	 *
+	 * <p>
+	 * The container of a new object is the object it was created within, which may be the buffer
+	 * of a row: such a container stands for the object it buffers.
+	 * </p>
+	 */
+	private boolean isPartOf(TLObject object, Set<TLObject> storedContainers, Set<TLObject> newContainers) {
+		if (storedContainers.isEmpty() && newContainers.isEmpty()) {
+			return false;
+		}
+		for (TLObject container = object.tContainer(); container != null; container = container.tContainer()) {
+			TLObject base = container instanceof TLObjectOverlay overlay ? overlay.getBase() : container;
+			if (newContainers.contains(base) || (!base.tTransient() && storedContainers.contains(base))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Releases the model of a removed row and unregisters the row from the validation.
+	 *
+	 * @param removedRow
+	 *        The model of the row, {@code null} for none.
+	 */
+	private void dropRowModel(CompositionRowModel removedRow) {
+		if (removedRow == null) {
+			return;
+		}
+		// A removed row takes no part in the save, nor do edits within its cells.
+		disposeCells(removedRow);
+		stopObserving(removedRow);
+		TLObjectOverlay removedOverlay = removedRow.getRowOverlay();
+		_fieldModel.removeRowOverlay(removedOverlay);
+		if (_validationModel != null) {
+			_validationModel.removeOverlay(removedOverlay);
+		}
+	}
+
+	/**
+	 * Publishes a changed row list to the owner, the validation and the form's dirty state, and
+	 * notifies the listeners.
+	 */
+	private void membershipChanged(List<TLObject> currentList) {
+		if (!isNested()) {
+			_binding.updateMembership(_owner.object(), currentList);
+		}
+
+		// Notify the validation model that the bound attribute changed, so that constraints on the
+		// attribute (e.g. min count) are re-evaluated.
+		TLObject owner = _owner.object();
+		TLStructuredTypePart boundPart = _binding.getBoundPart();
+		if (_validationModel != null && owner != null && boundPart != null) {
+			_validationModel.onValueChanged(owner, boundPart);
+		}
+
+		_owner.updateDirtyState();
+
+		for (Listener listener : _listeners) {
+			listener.onRowsChanged(this);
+		}
+	}
+
+	private void fireValidationChanged() {
+		for (Listener listener : _listeners) {
+			listener.onRowSetValidationChanged(this);
+		}
+	}
+
+	// -- Cell Model Support --
+
+	/**
+	 * The field model holding the edited value of a cell: created by the column's
+	 * {@link CellEditing} once per row and column, and wired for validation and dirty tracking.
+	 *
+	 * @param row
+	 *        The row object (the overlay it is edited in).
+	 * @param column
+	 *        The column whose cell is edited.
+	 * @return The field model of the cell, or {@code null} if the cell cannot be edited (the rows
+	 *         may not be changed, the column offers no edit on this row, or the row is not part of
+	 *         the session).
+	 */
+	public BoundFieldModel cellModel(TLObject row, ColumnSetup column) {
+		CellEditing editing = column.editing();
+		if (!_editable || editing == null || !editing.canEdit(row)) {
+			return null;
+		}
+		CompositionRowModel rowModel = findRowModel(row);
+		if (rowModel == null) {
+			return null;
+		}
+		String columnName = column.name();
+		_columnLabels.put(columnName, column.label());
+		BoundFieldModel cellFieldModel = rowModel.getColumnModel(columnName);
+		if (cellFieldModel == null) {
+			cellFieldModel = editing.createModel(row, _owner, _level);
+			cellFieldModel.setEditable(true);
+			rowModel.putColumnModel(columnName, cellFieldModel);
+
+			wireCell(cellFieldModel, row);
+			editing.followRow(row, cellFieldModel, rowChanges(row));
+		}
+		return cellFieldModel;
+	}
+
+	/**
+	 * Wires a freshly created cell model into the form: the validation of the attribute it edits,
+	 * dirty propagation and the live re-evaluation of constraints.
+	 *
+	 * <p>
+	 * Constraints are declared on attributes, so a cell holding a value no attribute holds has none
+	 * to show.
+	 * </p>
+	 */
+	private void wireCell(BoundFieldModel cellFieldModel, TLObject row) {
+		TLStructuredTypePart part =
+			cellFieldModel instanceof AttributeFieldModel attributeModel ? attributeModel.getPart() : null;
+		if (part != null) {
+			wireCellValidation(cellFieldModel, row, part);
+		}
+		addCellListener(cellFieldModel, row, part);
+	}
+
+	/**
+	 * Wires a {@link ConstraintValidationListener} that propagates validation results from the
+	 * {@link FormValidationModel} to the cell's field model.
+	 */
+	private void wireCellValidation(BoundFieldModel model, TLObject rowObject, TLStructuredTypePart part) {
+		FormValidationModel validationModel = _validationModel;
+		if (validationModel == null) {
+			return;
+		}
+
+		// Apply initial validation state.
+		model.applyValidationResult(validationModel.getValidation(rowObject, part));
+
+		// Listen for future changes on this specific (object, attribute).
+		ConstraintValidationListener listener = (overlay, attr, result) -> {
+			if (overlay == rowObject && attr.equals(part)) {
+				model.applyValidationResult(result);
+			}
+		};
+		validationModel.addConstraintValidationListener(listener);
+		_validationListeners.add(listener);
+	}
+
+	/**
+	 * Adds a listener to a cell field model that propagates dirty state, reveals the field after
+	 * user interaction, and triggers live constraint re-evaluation via the
+	 * {@link FormValidationModel}.
+	 *
+	 * @param cellFieldModel
+	 *        The field model holding the cell's edited value.
+	 * @param rowObject
+	 *        The row the cell belongs to.
+	 * @param part
+	 *        The attribute the cell writes to, or {@code null} for a cell holding a value no
+	 *        attribute holds - there is then no constraint to re-evaluate.
+	 */
+	private void addCellListener(BoundFieldModel cellFieldModel, TLObject rowObject, TLStructuredTypePart part) {
+		cellFieldModel.addListener(new FieldModelListener() {
+			@Override
+			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+				_owner.updateDirtyState();
+
+				// Reveal validation errors after user interaction.
+				cellFieldModel.setRevealed(true);
+
+				// Trigger live constraint re-evaluation.
+				FormValidationModel validationModel = _validationModel;
+				if (validationModel != null && part != null) {
+					validationModel.onValueChanged(rowObject, part);
+				}
+
+				if (part != null) {
+					for (Listener listener : _listeners) {
+						listener.onRowValueChanged(RowSetEditSession.this, rowObject, part);
+					}
+				}
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel source, boolean editable) {
+				// No-op.
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel source) {
+				// The cell's displayed validation changed, so commands gated on visible errors
+				// must re-evaluate - after the new result was applied, not while it is computed.
+				_owner.fireValidityChanged();
+			}
+		});
+	}
+
+	/**
+	 * Makes the row whose buffer took the changes of a committed dialog show them: its cells read
+	 * the values again, its constraints are evaluated again, and the {@link Listener}s learn about
+	 * the change.
+	 */
+	private void onBufferChanged(TLObject buffer, Collection<TLStructuredTypePart> parts) {
+		CompositionRowModel rowModel = findRowModel(buffer);
+		if (rowModel == null) {
+			return;
+		}
+		rowModel.refreshColumnModels();
+		FormValidationModel validationModel = _validationModel;
+		if (validationModel != null) {
+			for (TLStructuredTypePart part : parts) {
+				validationModel.onValueChanged(buffer, part);
+			}
+		}
+		for (Listener listener : new ArrayList<>(_listeners)) {
+			listener.onRowChanged(this, buffer, parts);
+		}
+	}
+
+	/**
+	 * The row model tracking the given row object, or {@code null} if unknown.
+	 */
+	public CompositionRowModel findRowModel(TLObject rowObject) {
+		for (CompositionRowModel row : _rowModels) {
+			if (row.getRowObject() == rowObject) {
+				return row;
+			}
+		}
+		return null;
+	}
+
+}

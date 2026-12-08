@@ -6,11 +6,10 @@
 package com.top_logic.knowledge.wrap;
 
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.service.KnowledgeBase;
 
 /** 
- * This class wraps address-KnowledgeObjects.
+ * This class wraps address knowledge objects.
  * 
  *
  * @author    Holger Borchart
@@ -20,6 +19,7 @@ public class Address extends AbstractWrapper {
     /** type of KO for this Wrapper */
 	public    static final String OBJECT_NAME 			= "Address";
     
+	/** Name of the attribute holding the type of the address. */
 	protected static final String ASSOCIATION_ATTRIBUTE	= "type";
 	
 	/** Street of address. */
@@ -49,7 +49,7 @@ public class Address extends AbstractWrapper {
 	
 	/**
 	 * Public constructor for this Address-Wrapper.
-	 * @param ko a wrapped KnowledgeObject
+	 * @param ko a wrapped {@link KnowledgeObject}
 	 */
 	public Address(KnowledgeObject ko) {
 		super(ko);
@@ -104,7 +104,7 @@ public class Address extends AbstractWrapper {
 	/**
 	 * Get the single wrapper for the given knowledge object.
 	 *
-	 * @param aKO the KnowledgeObject, never null.
+	 * @param aKO the {@link KnowledgeObject}, never null.
 	 * @return the wrapper
 	 */
 	public static Address getInstance(KnowledgeObject aKO) {
@@ -191,7 +191,7 @@ public class Address extends AbstractWrapper {
 	}
 	
 	/**
-	* Get-method for attribute eMail.
+	* Get-method for attribute {@code eMail}.
 	*/
 	public String getEMail() {
 		return tGetDataString(E_MAIL);
@@ -280,21 +280,5 @@ public class Address extends AbstractWrapper {
 	public void setEMail(String anEMail) {
 		this.tSetData(E_MAIL, anEMail);
 	}
-    
-    @Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		buffer.add(getStreet1());
-		buffer.add(getStreet2());
-		buffer.add(getZip());
-		buffer.add(getCity());
-		buffer.add(getCountry());
-		buffer.add(getState());
-		buffer.add(getTelephone1());
-		buffer.add(getTelephone2());
-		buffer.add(getMobile());
-		buffer.add(getFax1());
-		buffer.add(getFax2());
-		buffer.add(getEMail());
-    }
-    
+
 }

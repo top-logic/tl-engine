@@ -8,9 +8,15 @@ package com.top_logic.service.openapi.server.parameter;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -23,20 +29,24 @@ import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.Ref;
+import com.top_logic.basic.config.constraint.algorithm.GenericValueDependency;
+import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.json.JSON.ParseException;
-import com.top_logic.layout.codeedit.control.CodeEditorControl;
-import com.top_logic.layout.codeedit.control.EditorControlConfig;
-import com.top_logic.layout.codeedit.editor.DefaultCodeEditor;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.model.FieldMode;
+import com.top_logic.layout.form.values.edit.annotation.Code;
+import com.top_logic.layout.form.values.edit.annotation.CodeLanguage;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
-import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
 import com.top_logic.service.openapi.common.document.Described;
 import com.top_logic.service.openapi.common.document.ParameterLocation;
+import com.top_logic.service.openapi.server.schema.JsonSchemaCompiler;
+import com.top_logic.service.openapi.server.schema.JsonSchemaValidator;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Concrete request parameter, i.e. a {@link RequestParameter} that holds the own implementation.
@@ -53,6 +63,7 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 	 */
 	@DisplayOrder({
 		ParameterConfiguration.NAME_ATTRIBUTE,
+		ParameterConfiguration.VARIABLE_NAME,
 		ParameterConfiguration.DESCRIPTION,
 		ParameterConfiguration.FORMAT,
 		ParameterConfiguration.REQUIRED,
@@ -61,6 +72,19 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 		ParameterConfiguration.MULTIPLE,
 	})
 	public interface ParameterConfiguration extends Described, NamedConfigMandatory {
+
+		/** @see com.top_logic.basic.reflect.DefaultMethodInvoker */
+		Lookup LOOKUP = MethodHandles.lookup();
+
+		/**
+		 * Regular expression that a TL-Script variable name must match.
+		 */
+		String SCRIPT_IDENTIFIER_PATTERN = "[A-Za-z_][A-Za-z0-9_]*";
+
+		/**
+		 * @see #getVariableName()
+		 */
+		String VARIABLE_NAME = "variable-name";
 
 		/**
 		 * @see #getRequired()
@@ -95,6 +119,42 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 		String getDescription();
 
 		/**
+		 * The name of the TL-Script variable that holds the value of this parameter in the
+		 * operation script.
+		 * 
+		 * <p>
+		 * The {@link #getName()} is the name of the parameter in the HTTP request (e.g. the name of
+		 * a header or a query parameter). If no variable name is given, the value is accessible in
+		 * the operation script under the parameter name. A variable name must be given if the
+		 * parameter name is not a valid TL-Script variable name, e.g. for a header
+		 * <code>X-Gitea-Event</code>. A TL-Script variable name starts with a letter or an
+		 * underscore and contains only letters, digits, and underscores.
+		 * </p>
+		 */
+		@Name(VARIABLE_NAME)
+		@Nullable
+		@Constraint(value = ValidVariableName.class, args = @Ref(NAME_ATTRIBUTE))
+		String getVariableName();
+
+		/**
+		 * Setter for {@link #getVariableName()}.
+		 */
+		void setVariableName(String value);
+
+		/**
+		 * The name of the TL-Script variable that holds the value of this parameter.
+		 * 
+		 * @return The {@link #getVariableName()}, if given, the {@link #getName()} otherwise.
+		 */
+		default String effectiveVariableName() {
+			String variableName = getVariableName();
+			if (variableName == null || variableName.isEmpty()) {
+				return getName();
+			}
+			return variableName;
+		}
+
+		/**
 		 * Determines whether this parameter is mandatory.
 		 */
 		@Name(REQUIRED)
@@ -122,8 +182,7 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 		 * <code>https://spec.openapis.org/oas/v3.0.3#schema-object</code>.
 		 */
 		@DynamicMode(fun = ParameterConfiguration.VisibleOnObjectParam.class, args = @Ref(FORMAT))
-		@EditorControlConfig(language = CodeEditorControl.MODE_JSON, prettyPrinting = true)
-		@PropertyEditor(DefaultCodeEditor.class)
+		@Code(language = CodeLanguage.JSON)
 		@Name(SCHEMA)
 		@Nullable
 		String getSchema();
@@ -138,8 +197,7 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 		 * {@link #getSchema()}.
 		 */
 		@DynamicMode(fun = ParameterConfiguration.VisibleOnObjectParam.class, args = @Ref(FORMAT))
-		@EditorControlConfig(language = CodeEditorControl.MODE_JSON, prettyPrinting = true)
-		@PropertyEditor(DefaultCodeEditor.class)
+		@Code(language = CodeLanguage.JSON)
 		@Name(EXAMPLE)
 		@Nullable
 		String getExample();
@@ -178,6 +236,102 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 
 		}
 
+		/**
+		 * {@link GenericValueDependency} checking that a {@link ParameterConfiguration} is
+		 * accessible as TL-Script variable.
+		 * 
+		 * <p>
+		 * An explicitly given {@link ParameterConfiguration#getVariableName() variable name} must be
+		 * a valid TL-Script variable name. Without an explicit variable name, the
+		 * {@link ParameterConfiguration#getName() parameter name} must be one.
+		 * </p>
+		 * 
+		 * @see ParameterConfiguration#SCRIPT_IDENTIFIER_PATTERN
+		 */
+		class ValidVariableName extends GenericValueDependency<String, String> {
+
+			private static final Pattern SCRIPT_IDENTIFIER = Pattern.compile(SCRIPT_IDENTIFIER_PATTERN);
+
+			/**
+			 * Creates a {@link ValidVariableName}.
+			 */
+			public ValidVariableName() {
+				super(String.class, String.class);
+			}
+
+			@Override
+			protected void checkValue(PropertyModel<String> variableName, PropertyModel<String> name) {
+				String explicitName = variableName.getValue();
+				if (explicitName != null && !explicitName.isEmpty()) {
+					if (!isScriptIdentifier(explicitName)) {
+						variableName.setProblemDescription(
+							I18NConstants.ERROR_INVALID_VARIABLE_NAME__NAME.fill(explicitName));
+					}
+					return;
+				}
+
+				String parameterName = name.getValue();
+				if (parameterName != null && !parameterName.isEmpty() && !isScriptIdentifier(parameterName)) {
+					variableName.setProblemDescription(
+						I18NConstants.ERROR_VARIABLE_NAME_REQUIRED__NAME.fill(parameterName));
+				}
+			}
+
+			/**
+			 * The parameter name is valid on its own, only the variable name is at fault.
+			 */
+			@Override
+			public boolean isChecked(int index) {
+				return index == 0;
+			}
+
+			/**
+			 * Whether the given name is a valid TL-Script variable name.
+			 */
+			public static boolean isScriptIdentifier(String name) {
+				return SCRIPT_IDENTIFIER.matcher(name).matches();
+			}
+
+			/**
+			 * A valid TL-Script variable name derived from the given parameter name.
+			 *
+			 * <p>
+			 * Each character that is not allowed in a TL-Script variable name is replaced by an
+			 * underscore, e.g. <code>X-Gitea-Event</code> results in <code>X_Gitea_Event</code>. If
+			 * the result starts with a digit, an underscore is prepended. A name that is already a
+			 * valid TL-Script variable name is returned unchanged.
+			 * </p>
+			 *
+			 * @param name
+			 *        The parameter name.
+			 * @return A valid TL-Script variable name.
+			 */
+			public static String toScriptIdentifier(String name) {
+				StringBuilder result = new StringBuilder(name.length() + 1);
+				for (int n = 0, cnt = name.length(); n < cnt; n++) {
+					char ch = name.charAt(n);
+					if (isIdentifierChar(ch)) {
+						result.append(ch);
+					} else {
+						result.append('_');
+					}
+				}
+				if (result.length() == 0 || isDigit(result.charAt(0))) {
+					result.insert(0, '_');
+				}
+				return result.toString();
+			}
+
+			private static boolean isIdentifierChar(char ch) {
+				return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || isDigit(ch) || ch == '_';
+			}
+
+			private static boolean isDigit(char ch) {
+				return ch >= '0' && ch <= '9';
+			}
+
+		}
+
 	}
 
 	/**
@@ -203,6 +357,14 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 			return annotation.value();
 		}
 
+		/**
+		 * The names of the TL-Script variables that this parameter binds around the operation
+		 * script.
+		 */
+		default List<String> scriptVariableNames() {
+			return Collections.singletonList(effectiveVariableName());
+		}
+
 		@Override
 		default ConcreteRequestParameter.Config<? extends ConcreteRequestParameter<?>> resolveParameter(
 				Map<String, ReferencedParameter> globalParams) {
@@ -210,6 +372,18 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 		}
 
 	}
+
+	/**
+	 * The maximum number of schema violations reported for a single value.
+	 */
+	private static final int MAX_REPORTED_VIOLATIONS = 10;
+
+	/**
+	 * The validator for values of this parameter, <code>null</code> if values are not validated.
+	 * 
+	 * @see #compileSchemas(JsonSchemaCompiler)
+	 */
+	private JsonSchemaValidator _schemaValidator;
 
 	/**
 	 * Creates a {@link ConcreteRequestParameter} from configuration.
@@ -225,10 +399,86 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 	}
 
 	/**
+	 * Compiles the schemas that values of this parameter are validated against.
+	 * 
+	 * <p>
+	 * Each {@link ParameterFormat#OBJECT} value of this parameter, whose configuration declares a
+	 * {@link ParameterConfiguration#getSchema() schema}, is validated against that schema when it is
+	 * parsed from a request. Values are validated only after this method has been called.
+	 * </p>
+	 *
+	 * @param compiler
+	 *        The compiler resolving references to the global schemas of the server.
+	 * @throws TopLogicException
+	 *         If a schema of this parameter cannot be compiled.
+	 */
+	public void compileSchemas(JsonSchemaCompiler compiler) throws TopLogicException {
+		_schemaValidator = compileSchema(compiler, getConfig());
+	}
+
+	/**
+	 * Compiles the schema of the given parameter.
+	 *
+	 * @param compiler
+	 *        The compiler resolving references to the global schemas of the server.
+	 * @param parameter
+	 *        The parameter whose schema is compiled.
+	 * @return The validator for values of the given parameter, <code>null</code> if values of the
+	 *         given parameter are not validated, because it is not a {@link ParameterFormat#OBJECT}
+	 *         parameter or declares no schema.
+	 * @throws TopLogicException
+	 *         If the schema cannot be compiled.
+	 */
+	protected static JsonSchemaValidator compileSchema(JsonSchemaCompiler compiler,
+			ParameterConfiguration parameter) throws TopLogicException {
+		if (parameter.getFormat() != ParameterFormat.OBJECT) {
+			return null;
+		}
+		String schema = parameter.getSchema();
+		if (!JsonSchemaCompiler.isSchema(schema)) {
+			return null;
+		}
+		return compiler.compile(schema);
+	}
+
+	/**
 	 * The names of parameters that will be filled in {@link #parse(Map, HttpServletRequest, Map)}.
+	 * 
+	 * @see Config#scriptVariableNames()
 	 */
 	public List<String> getScriptParameterNames() {
-		return Collections.singletonList(getName());
+		return getConfig().scriptVariableNames();
+	}
+
+	/**
+	 * The name of the TL-Script variable holding the value of this parameter.
+	 * 
+	 * @see ParameterConfiguration#effectiveVariableName()
+	 */
+	public String getVariableName() {
+		return getConfig().effectiveVariableName();
+	}
+
+	/**
+	 * The script variable names that are bound by more than one of the given parameters.
+	 * 
+	 * @param parameters
+	 *        The parameters that are bound together around one operation script.
+	 * @return The clashing variable names in the order of their first occurrence, empty if all
+	 *         variable names are unique.
+	 */
+	public static Set<String> clashingVariableNames(
+			Collection<? extends Config<?>> parameters) {
+		Set<String> seen = new HashSet<>();
+		Set<String> clashes = new LinkedHashSet<>();
+		for (Config<?> parameter : parameters) {
+			for (String variableName : parameter.scriptVariableNames()) {
+				if (!seen.add(variableName)) {
+					clashes.add(variableName);
+				}
+			}
+		}
+		return clashes;
 	}
 
 	/**
@@ -251,7 +501,7 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 
 			return;
 		}
-		parameters.put(getName(), value);
+		parameters.put(getVariableName(), value);
 	}
 
 	/**
@@ -264,8 +514,50 @@ public abstract class ConcreteRequestParameter<C extends ConcreteRequestParamete
 	 * Parses a parameters raw value.
 	 */
 	protected final Object parse(String rawValue) throws InvalidValueException {
-		return parse(rawValue, getConfig().getFormat(), getConfig().getName());
+		return parse(rawValue, getConfig().getFormat(), getConfig().getName(), _schemaValidator);
+	}
 
+	/**
+	 * Parses the given raw value according to the given {@link ParameterFormat} and validates it
+	 * against a schema.
+	 *
+	 * @param rawValue
+	 *        See {@link #parse(String, ParameterFormat, String)}.
+	 * @param format
+	 *        See {@link #parse(String, ParameterFormat, String)}.
+	 * @param parameterName
+	 *        See {@link #parse(String, ParameterFormat, String)}.
+	 * @param schemaValidator
+	 *        The validator checking a non-empty raw value, <code>null</code> to skip validation.
+	 * @return See {@link #parse(String, ParameterFormat, String)}.
+	 * @throws InvalidValueException
+	 *         When the value can not be parsed by the given format, or does not match the schema.
+	 */
+	protected static Object parse(String rawValue, ParameterFormat format, String parameterName,
+			JsonSchemaValidator schemaValidator) throws InvalidValueException {
+		Object result = parse(rawValue, format, parameterName);
+		if (schemaValidator != null && !rawValue.isEmpty()) {
+			checkSchema(rawValue, parameterName, schemaValidator);
+		}
+		return result;
+	}
+
+	private static void checkSchema(String rawValue, String parameterName, JsonSchemaValidator schemaValidator)
+			throws InvalidValueException {
+		List<String> violations = schemaValidator.validate(rawValue);
+		if (violations.isEmpty()) {
+			return;
+		}
+		StringBuilder message = new StringBuilder();
+		message.append("Value of parameter '").append(parameterName).append("' does not match its schema: ");
+		message.append(violations.stream()
+			.limit(MAX_REPORTED_VIOLATIONS)
+			.collect(Collectors.joining("; ")));
+		int omitted = violations.size() - MAX_REPORTED_VIOLATIONS;
+		if (omitted > 0) {
+			message.append("; ... (").append(omitted).append(" more)");
+		}
+		throw new InvalidValueException(message.toString());
 	}
 
 	/**

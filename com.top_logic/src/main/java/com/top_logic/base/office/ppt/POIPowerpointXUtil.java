@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 
 import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 
 import org.apache.poi.sl.usermodel.PictureData.PictureType;
@@ -60,6 +59,7 @@ import com.top_logic.basic.config.Decision;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.StreamUtilities;
+import com.top_logic.layout.image.util.ImageUtils;
 import com.top_logic.tool.export.ExportUtil;
 import com.top_logic.util.Utils;
 
@@ -83,8 +83,8 @@ public class POIPowerpointXUtil {
 	public static final String PREFIX_SLIDECONTENT = "SLIDECONTENT_";
 
 	/**
-	 * Table token to create a table from a single shape with a PptXTable value. TODO implement
-	 * shape-based to handle pictures
+	 * Table token to create a table from a single shape with a {@link PptXTable} value. TODO
+	 * implement shape-based to handle pictures
 	 */
 	public static final String PREFIX_AUTOTABLE      = "AUTOTABLE_";
 
@@ -562,6 +562,8 @@ public class POIPowerpointXUtil {
 	}
 	
 	/**
+	 * The title of the given sheet, if it is a slide, otherwise <code>null</code>.
+	 *
 	 * @param aSheet
 	 *        the sheet
 	 * @return the trimmed title or <code>null</code>
@@ -1115,14 +1117,13 @@ public class POIPowerpointXUtil {
 		}
 
 		try {
-			ImageInputStream theIOS = getImageInputStream(image);
-			Iterator<ImageReader> theIter  = ImageIO.getImageReaders(theIOS);
-			
-			if (theIter.hasNext()) {
-				ImageReader theReader = theIter.next();
-				theReader.setInput(theIOS);
-				
-				float aspectRatio = theReader.getAspectRatio(0);
+			Dimension imageSize;
+			try (ImageInputStream theIOS = getImageInputStream(image)) {
+				imageSize = ImageUtils.getImageSize(theIOS);
+			}
+
+			if (imageSize != null) {
+				float aspectRatio = (float) imageSize.width / imageSize.height;
 				
 				Dimension inputDim = getInputDimension(theCell, aBox);
 				Dimension outDim = Utils.getImageDimension(inputDim, aspectRatio);

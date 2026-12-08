@@ -16,9 +16,14 @@ import com.top_logic.layout.I18NConstantsBase;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * @en Creating view security scopes.
+	 * @en No access
 	 */
-	public static ResKey CREATING_SECURITY_SCOPES;
+	public static ResKey NO_ACCESS_TITLE;
+
+	/**
+	 * @en You may not see this content.
+	 */
+	public static ResKey ERROR_NO_ACCESS;
 
 	/**
 	 * @en You may not view this object.

@@ -9,6 +9,7 @@ import com.top_logic.layout.Flavor;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.TooltipProvider;
 import com.top_logic.layout.react.control.ReactCommandHandler;
@@ -16,8 +17,11 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactValueColor;
 import com.top_logic.layout.react.navigation.ObjectNavigator;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.annotate.ui.ValueColorProvider;
 import com.top_logic.model.listen.ObservedObjects;
-import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * A cell control that displays a business object using a {@link ResourceProvider}.
@@ -25,7 +29,14 @@ import com.top_logic.tool.boundsec.HandlerResult;
  * <p>
  * Resolves label, icon, CSS class, tooltip, and link availability from the provider and sends them
  * as flat state to the {@code TLResourceCell} React component, together with the
- * {@link ReactValueColor#ROLE color role} the displayed value carries in the model.
+ * {@link ReactValueColor#ROLE color role} of the displayed value.
+ * </p>
+ *
+ * <p>
+ * The color role is the provider's if the {@link ResourceProvider} is also a
+ * {@link ValueColorProvider}: the role is then its {@link ValueColorProvider#colorOf(Object)
+ * color} of the value, and a value it answers no color for is displayed without one. Otherwise
+ * the role is the color the value carries in the model, see {@link ReactValueColor#roleOf(Object)}.
  * </p>
  *
  * <p>
@@ -50,9 +61,10 @@ public class ReactResourceCellControl extends ReactControl implements TooltipPro
 		 *        The current view display context.
 		 * @param target
 		 *        The business object to navigate to.
-		 * @return The handler result.
+		 * @throws TopLogicException
+		 *         If the navigation fails in a way the user can act on.
 		 */
-		HandlerResult handleGoto(ReactContext context, Object target);
+		void handleGoto(ReactContext context, Object target);
 	}
 
 	// -- State keys --
@@ -94,6 +106,16 @@ public class ReactResourceCellControl extends ReactControl implements TooltipPro
 	private Object _rowObject;
 
 	private String _tooltipHtml;
+
+	/**
+	 * The CSS class the {@link #_provider} gave the displayed value, {@code null} for none.
+	 *
+	 * <p>
+	 * Only this class is taken back when the value is resolved again, so a class another party set
+	 * on the control stays.
+	 * </p>
+	 */
+	private String _resolvedCssClass;
 
 	private GotoListener _gotoListener;
 
@@ -188,18 +210,21 @@ public class ReactResourceCellControl extends ReactControl implements TooltipPro
 			putState(LABEL, label != null ? label : "");
 		}
 
-		if (_useImage && value != null) {
+		if (_useImage) {
 			resolveIcon(value);
 		}
 
-		putState(ReactValueColor.ROLE, ReactValueColor.roleOf(value));
+		putState(ReactValueColor.ROLE, roleOf(value));
+
+		String cssClass = value != null ? _provider.getCssClass(value) : null;
+		if (cssClass != null) {
+			setCssClass(cssClass);
+		} else if (_resolvedCssClass != null) {
+			setCssClass(null);
+		}
+		_resolvedCssClass = cssClass;
 
 		if (value != null) {
-			String cssClass = _provider.getCssClass(value);
-			if (cssClass != null) {
-				setCssClass(cssClass);
-			}
-
 			String tooltip = _provider.getTooltip(value);
 			_tooltipHtml = (tooltip == null || tooltip.isEmpty()) ? null : tooltip;
 		} else {
@@ -208,6 +233,18 @@ public class ReactResourceCellControl extends ReactControl implements TooltipPro
 		putState(HAS_TOOLTIP, _tooltipHtml != null);
 
 		updateLinkState();
+	}
+
+	/**
+	 * The external name of the color role the given value is displayed with, or <code>null</code>
+	 * for none.
+	 */
+	private String roleOf(Object value) {
+		if (_provider instanceof ValueColorProvider colors) {
+			ValueColor color = colors.colorOf(value);
+			return color == null ? null : color.getExternalName();
+		}
+		return ReactValueColor.roleOf(value);
 	}
 
 	/**
@@ -249,23 +286,36 @@ public class ReactResourceCellControl extends ReactControl implements TooltipPro
 		return new TooltipContent(_tooltipHtml, null, true);
 	}
 
+	/**
+	 * Sends the icon of the given value, taking back an icon sent for an earlier value that the
+	 * given one does not have.
+	 */
 	private void resolveIcon(Object value) {
-		ThemeImage image = _provider.getImage(value, Flavor.DEFAULT);
-		if (image == null) {
-			return;
+		String iconCss = null;
+		String iconSrc = null;
+		ThemeImage image = value == null ? null : _provider.getImage(value, Flavor.DEFAULT);
+		ThemeImage resolved = image == null ? null : image.resolve();
+		if (resolved != null && resolved != ThemeImage.none()) {
+			String encoded = ReactImages.encode(getReactContext(), resolved);
+			if (encoded.startsWith(CSS_PREFIX)) {
+				iconCss = encoded.substring(CSS_PREFIX.length());
+			} else if (encoded.startsWith(COLORED_CSS_PREFIX)) {
+				iconCss = encoded.substring(COLORED_CSS_PREFIX.length());
+			} else {
+				// The URL of an image file.
+				iconSrc = encoded;
+			}
 		}
-		ThemeImage resolved = image.resolve();
-		if (resolved == ThemeImage.none()) {
-			return;
-		}
-		String encoded = resolved.toEncodedForm();
-		if (encoded.startsWith(CSS_PREFIX)) {
-			putState(ICON_CSS, encoded.substring(CSS_PREFIX.length()));
-		} else if (encoded.startsWith(COLORED_CSS_PREFIX)) {
-			putState(ICON_CSS, encoded.substring(COLORED_CSS_PREFIX.length()));
-		} else {
-			// Resource image path.
-			putState(ICON_SRC, encoded);
+		putIconState(ICON_CSS, iconCss);
+		putIconState(ICON_SRC, iconSrc);
+	}
+
+	/**
+	 * Sends the given part of the icon, or takes back the one sent before where there is none.
+	 */
+	private void putIconState(String key, String value) {
+		if (value != null || getState(key) != null) {
+			putState(key, value);
 		}
 	}
 
@@ -273,20 +323,31 @@ public class ReactResourceCellControl extends ReactControl implements TooltipPro
 	 * Follows the link of the displayed value: to where the {@link GotoListener} leads if one is
 	 * set, and otherwise to the place the application displays the value at.
 	 */
+	/**
+	 * The {@link #CMD_GOTO} is executable while the cell displays a link.
+	 */
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (CMD_GOTO.equals(command) && !hasLink()) {
+			return ExecutableState.NOT_EXEC_DISABLED;
+		}
+		return super.scriptingCommandState(command);
+	}
+
 	@ReactCommandHandler(CMD_GOTO)
-	HandlerResult handleGoto(ReactContext context) {
+	void handleGoto(ReactContext context) {
 		Object target = _rowObject;
 		if (target == null) {
-			return HandlerResult.DEFAULT_RESULT;
+			return;
 		}
 		GotoListener listener = _gotoListener;
 		if (listener != null) {
-			return listener.handleGoto(context, target);
+			listener.handleGoto(context, target);
+			return;
 		}
 		ObjectNavigator navigator = navigator();
 		if (navigator != null && navigator.canShow(target)) {
 			navigator.show(context, target);
 		}
-		return HandlerResult.DEFAULT_RESULT;
 	}
 }

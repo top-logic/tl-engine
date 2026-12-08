@@ -6,9 +6,12 @@
 package com.top_logic.layout.view;
 
 import java.io.IOException;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Function;
+import java.util.Map;
+import java.util.function.Consumer;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,18 +22,22 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
+import com.top_logic.gui.FaviconTag;
+import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.layout.react.dirty.StateHandler;
+import com.top_logic.layout.react.protocol.PageNavigationEvent;
+import com.top_logic.layout.react.protocol.RouteResumeEvent;
+import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.resource.ClientResources;
 import com.top_logic.layout.react.theme.UITheme;
 import com.top_logic.layout.react.theme.UIThemeService;
-import com.top_logic.knowledge.service.HistoryManager;
-import com.top_logic.knowledge.service.KnowledgeBase;
-import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.knowledge.service.db2.UpdateChainLink;
-import com.top_logic.knowledge.service.db2.UpdateChainView;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.DisplayContext;
@@ -46,16 +53,21 @@ import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl;
+import com.top_logic.layout.react.control.table.TableViewPreferences;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.protocol.RouteChangeEvent;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.layout.react.routing.RefusedNavigation;
+import com.top_logic.layout.react.routing.RouteEncoding;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowEntry;
+import com.top_logic.layout.react.window.WindowName;
+import com.top_logic.layout.react.window.WindowOptions;
 import com.top_logic.layout.view.login.PendingSessionAction;
 import com.top_logic.mig.html.HTMLConstants;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
@@ -71,16 +83,28 @@ import com.top_logic.util.TopLogicServlet;
  * </p>
  *
  * <p>
- * The servlet is mapped to {@code /view/*}. The URL structure is:
+ * The servlet is mapped to {@code /view/*}. The path below it is the address of the page, the
+ * window name of the browser tab travels in the query parameter {@link #WINDOW_PARAM}:
  * </p>
  * <ul>
- * <li>{@code /view/} - Serves the window-name bootstrap page</li>
- * <li>{@code /view/<windowName>/} - Renders the default view for the given tab</li>
- * <li>{@code /view/<windowName>/some.view.xml} - Renders a specific view for the given tab. Only
- * the default view and the views the application registers as {@link ViewConfig#getEntryPoints()}
- * can be named here; any other view file is answered with
+ * <li>A request without a valid {@link #WINDOW_PARAM} is answered with the window-name bootstrap
+ * page.</li>
+ * <li>{@code /view/?tl-window=<windowName>} - Renders the default view for the given tab</li>
+ * <li>{@code /view/<route>?tl-window=<windowName>} - Renders the default view and resolves the route
+ * inside it.</li>
+ * <li>{@code /view/some.view.xml?tl-window=<windowName>} - Renders a specific view for the given
+ * tab. Only the default view and the views the application registers as
+ * {@link ViewConfig#getEntryPoints()} can be named here; any other view file is answered with
  * {@link HttpServletResponse#SC_NOT_FOUND}.</li>
+ * <li>{@code /view/some.view.xml/<route>?tl-window=<windowName>} - Renders a specific view and
+ * resolves the route inside it.</li>
  * </ul>
+ *
+ * <p>
+ * The view file of an entry point other than the default view is part of every URL of its page:
+ * the {@link RouteManager#setPagePath(String) page path} the routes inside the page follow. The
+ * default view is addressed without one, by the routes alone.
+ * </p>
  *
  * <p>
  * <b>Login view:</b> An application that configures a {@link ViewConfig#getLoginView() login
@@ -96,9 +120,21 @@ import com.top_logic.util.TopLogicServlet;
  * <p>
  * <b>Tab identity:</b> Each browser tab is identified by a unique window name. The browser's
  * {@code window.name} property persists across page reloads (F5) but is empty in new or duplicated
- * tabs. On the first request without a window name, the servlet serves a small JavaScript bootstrap
- * page that checks or creates {@code window.name} and redirects to a URL that includes the window
- * name as the first path segment. This ensures that each tab gets its own independent subsession.
+ * tabs. On a request without a window name, the servlet serves a small JavaScript bootstrap page
+ * that checks or creates {@code window.name} and loads the same URL again with the window name
+ * added as the query parameter {@link #WINDOW_PARAM}. This ensures that each tab gets its own
+ * independent subsession. The window name is never part of the address the browser shows: the
+ * client removes the parameter from the address bar as soon as the page is loaded, so a link or a
+ * bookmark names the page alone.
+ * </p>
+ *
+ * <p>
+ * <b>Forwarded views:</b> Another servlet of the application answers a request with a view through
+ * {@link #forwardToView(HttpServletRequest, HttpServletResponse, String, int, Map)}. Such a request
+ * keeps the URL of the servlet it was sent to: it needs no cookie check and no bootstrap page, a
+ * visitor without a session is logged in anonymously and shown the page at once, and the page is
+ * rendered in a window whose name the server assigns. The page leaves the address bar and the
+ * history of the browser unchanged, see {@link #FIXED_URL_ATTR}.
  * </p>
  */
 public class ViewServlet extends TopLogicServlet {
@@ -114,6 +150,18 @@ public class ViewServlet extends TopLogicServlet {
 	 */
 	private static final String VIEW_FILE_SUFFIX = ".view.xml";
 
+	/** Separates the segments of the path of a URL. */
+	private static final char PATH_SEPARATOR = '/';
+
+	/** Separates the query string from the path of a URL. */
+	private static final char QUERY_START = '?';
+
+	/** Separates the parameters of a query string. */
+	private static final char QUERY_SEPARATOR = '&';
+
+	/** Separates the name of a query parameter from its value. */
+	private static final char QUERY_ASSIGN = '=';
+
 	/**
 	 * Attribute of the page body carrying the token of the rendered page, which the page reports
 	 * back when it is unloaded.
@@ -121,6 +169,146 @@ public class ViewServlet extends TopLogicServlet {
 	 * @see ReactWindowRegistry#issuePageLoad(String)
 	 */
 	private static final String PAGE_LOAD_ATTRIBUTE = "data-page-load";
+
+	/**
+	 * Attribute of the page body naming the {@link ViewConfig#getBusyDelay() delay} in milliseconds
+	 * after which a command the user waits for locks the page.
+	 *
+	 * <p>
+	 * Must match {@code BUSY_DELAY_ATTR} in {@code busy.ts} of the React bridge.
+	 * </p>
+	 */
+	public static final String BUSY_DELAY_ATTR = "data-busy-delay";
+
+	/**
+	 * Attribute of the page body marking a page whose URL is not one of the view application: the
+	 * page was {@link #forwardToView(HttpServletRequest, HttpServletResponse, String, int, Map)
+	 * forwarded to} by another servlet, whose URL the browser keeps showing.
+	 *
+	 * <p>
+	 * Such a page changes neither the address bar nor the history of the browser. Must match
+	 * {@code FIXED_URL_ATTR} in {@code route-sync.ts} of the React bridge.
+	 * </p>
+	 */
+	public static final String FIXED_URL_ATTR = "data-fixed-url";
+
+	/**
+	 * Request attribute carrying the {@link ForwardedView} a request was
+	 * {@link #forwardToView(HttpServletRequest, HttpServletResponse, String, int, Map) forwarded}
+	 * with.
+	 */
+	public static final String FORWARDED_VIEW_ATTRIBUTE = ViewServlet.class.getName() + ".forwardedView";
+
+	/**
+	 * The query parameter carrying the window name of the browser tab a page is requested for.
+	 *
+	 * <p>
+	 * The bootstrap page adds it to the URL it loads, and the client removes it from the address bar
+	 * right away. The name is reserved: no route may bind a query parameter of this name.
+	 * </p>
+	 *
+	 * <p>
+	 * Must match {@code WINDOW_PARAM} in {@code page-context.ts} of the React bridge.
+	 * </p>
+	 *
+	 * @see #windowName(String)
+	 */
+	public static final String WINDOW_PARAM = "tl-window";
+
+	/**
+	 * The view a request was forwarded to by
+	 * {@link ViewServlet#forwardToView(HttpServletRequest, HttpServletResponse, String, int, Map)}.
+	 *
+	 * @param viewFile
+	 *        The view file of an {@link ViewConfig.EntryPoint#isAnonymous() anonymous} entry point,
+	 *        relative to {@link ViewLoader#VIEW_BASE_PATH}.
+	 * @param status
+	 *        The HTTP status the page is answered with.
+	 * @param parameters
+	 *        The parameters the view receives as the query of its URL.
+	 */
+	private record ForwardedView(String viewFile, int status, Map<String, String> parameters) {
+
+		/**
+		 * The address of the page, as {@link PageAddress#parse(String)} reads it: the view file
+		 * followed by the parameters as query.
+		 */
+		String address() {
+			StringBuilder result = new StringBuilder();
+			for (String segment : viewFile.split(String.valueOf(PATH_SEPARATOR), -1)) {
+				if (result.length() > 0) {
+					result.append(PATH_SEPARATOR);
+				}
+				result.append(RouteEncoding.encodeSegment(segment));
+			}
+			RouteManager.appendQuery(result, parameters);
+			return result.toString();
+		}
+	}
+
+	/**
+	 * Answers the given request with a view of the view application, in this very response and
+	 * with the given HTTP status.
+	 *
+	 * <p>
+	 * Called by another servlet of the application to show a page of its own making - an error
+	 * page, say - instead of redirecting the browser elsewhere. The address bar keeps the URL the
+	 * request was sent to, so a reload asks the calling servlet again, which decides anew. The
+	 * page writes neither the address bar nor the history.
+	 * </p>
+	 *
+	 * <p>
+	 * Only an entry point declared {@link ViewConfig.EntryPoint#isAnonymous() anonymous} can be
+	 * shown this way: it is displayed in the session of the request, whether it belongs to an
+	 * account or not, and a visitor without a session is logged in anonymously, as on every first
+	 * visit of the view application.
+	 * </p>
+	 *
+	 * <p>
+	 * The request is {@link jakarta.servlet.RequestDispatcher#forward(jakarta.servlet.ServletRequest,
+	 * jakarta.servlet.ServletResponse) forwarded} to {@link #ROOT_PATH}, so the caller must not have
+	 * committed the response.
+	 * </p>
+	 *
+	 * @param request
+	 *        The request to answer.
+	 * @param response
+	 *        The response to the request.
+	 * @param viewFile
+	 *        The view file of the entry point, as the application's {@link ViewConfig} names it.
+	 * @param status
+	 *        The HTTP status of the response, e.g. {@link HttpServletResponse#SC_NOT_FOUND}.
+	 * @param parameters
+	 *        Values the view receives as the query of its URL, which its {@code query-bindings}
+	 *        write into its channels; in the order of the query.
+	 * @throws IllegalArgumentException
+	 *         If the given view is no anonymous entry point.
+	 */
+	public static void forwardToView(HttpServletRequest request, HttpServletResponse response, String viewFile,
+			int status, Map<String, String> parameters) throws ServletException, IOException {
+		ViewConfig config = ApplicationConfig.getInstance().getConfig(ViewConfig.class);
+		if (!isAnonymousEntryPoint(config, viewFile)) {
+			throw new IllegalArgumentException(
+				"View '" + viewFile + "' is no anonymous entry point of the view application.");
+		}
+		request.setAttribute(FORWARDED_VIEW_ATTRIBUTE,
+			new ForwardedView(viewFile, status, Collections.unmodifiableMap(new LinkedHashMap<>(parameters))));
+		request.getRequestDispatcher(ROOT_PATH).forward(request, response);
+	}
+
+	/**
+	 * The view the given request was forwarded to, or {@code null} for a request sent to this
+	 * servlet itself.
+	 */
+	private static ForwardedView forwardedView(HttpServletRequest request) {
+		return (ForwardedView) request.getAttribute(FORWARDED_VIEW_ATTRIBUTE);
+	}
+
+	@Override
+	protected boolean isCookieCheckRequired(HttpServletRequest request) {
+		// A forwarded request is answered with the page itself: the check's redirect would replace it.
+		return forwardedView(request) == null && super.isCookieCheckRequired(request);
+	}
 
 	@Override
 	protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -131,12 +319,29 @@ public class ViewServlet extends TopLogicServlet {
 			return;
 		}
 
-		String pathInfo = request.getPathInfo();
-		String windowName = extractWindowName(pathInfo);
+		ForwardedView forwarded = forwardedView(request);
+		String windowName;
+		if (forwarded != null) {
+			// The page is answered right away under the URL of the forwarding servlet, which cannot
+			// carry a window name: the page gets a window of its own.
+			windowName = WindowName.create();
+		} else {
+			windowName = windowName(request.getParameter(WINDOW_PARAM));
+			if (windowName == null) {
+				writeBootstrapPage(request, response);
+				return;
+			}
+		}
 
-		if (windowName == null) {
-			writeBootstrapPage(request, response);
-			return;
+		ReactWindowRegistry windowRegistry = ReactWindowRegistry.forSession(session);
+
+		// Collect the windows whose page was unloaded and did not come back within the grace period
+		// - before the subsession of this window is looked up, and sparing this window, whose page
+		// comes back with this request: otherwise a tab returning from another site after the grace
+		// period would be torn down after its subsession was installed for the page, and the page
+		// would be displayed in a subsession no later command finds.
+		try (Interaction interaction = windowRegistry.beginInteraction()) {
+			windowRegistry.sweepUnloadedWindows(windowName);
 		}
 
 		// Create or reuse the SubSession for this browser tab. On F5 (page reload) the
@@ -146,43 +351,64 @@ public class ViewServlet extends TopLogicServlet {
 		// MainLayout setup that is specific to the traditional layout engine.
 		TLSubSessionContext subSession = ensureSubSession(request, windowName);
 
-		// A login/logout initiated from the React UI swaps the underlying session here, on the
-		// reload request, rather than inside the command pipeline (see PendingSessionAction). This
-		// runs after the subsession context is installed, because the logout event fired by
+		// A logout initiated from the React UI swaps the underlying session here, on the reload
+		// request, rather than inside the command pipeline (see PendingSessionAction). This runs
+		// after the subsession context is installed, because the logout event fired by
 		// invalidateSession opens a knowledge-base transaction that requires a valid session
 		// context.
 		if (PendingSessionAction.apply(request, response)) {
 			return;
 		}
 
-		String routePath = extractRoutePath(rawPathInfo(request), windowName);
-		if (routePath == null) {
-			// Entered without naming a page, so the user's own choice of where to begin applies.
-			// A URL that does name one - a route, or the view file of an entry point - asks for that
-			// page and is never overridden.
-			routePath = StartPage.get();
+		String address;
+		if (forwarded != null) {
+			address = forwarded.address();
+			// Not sendError(): the container would answer with its error page instead of the view.
+			response.setStatus(forwarded.status());
 		} else {
-			String query = request.getQueryString();
-			if (query != null && !query.isEmpty()) {
-				// The query belongs to the route: it carries the values that refine what the named page
-				// shows - a filter term, a sorting - and the display takes them up together with the
-				// path. Raw, because a query travels percent-encoded and the routing decodes it.
-				routePath = routePath + '?' + query;
-			}
+			address = requestedAddress(request);
 		}
-
-		ReactWindowRegistry windowRegistry = ReactWindowRegistry.forSession(session);
-		// Rendering the page restarts the session's inactivity timeout. A reload renders the tree the
-		// window already holds, so the controls counting down to the end of the session are the ones
-		// created before this request and have to be told.
-		windowRegistry.noteActivity(session);
 
 		// Rendering the page attaches the window's tree, and that changes the display like any
 		// command does - on a reload, while the report of the page just unloaded detaches the same
 		// tree. The trees are therefore only touched within an interaction.
 		try (Interaction interaction = windowRegistry.beginInteraction()) {
-			displayWindow(request, response, subSession, windowRegistry, windowName, pathInfo, routePath);
+			// The page sees the current state of the knowledge base, including the commits other
+			// threads made since the window's last request: the session revision of a window that
+			// exists already only advances when its model events are synthesized, and a reloaded page
+			// renders the control tree the window keeps.
+			windowRegistry.synthesizeModelEvents(windowName);
+
+			displayWindow(request, response, subSession, windowRegistry, windowName, address);
+
+			// The client of the rendered page connects within seconds. One that never does - the tab
+			// was closed while the page loaded - leaves a window that is torn down like one whose
+			// client went away, which is what the heartbeat started here checks.
+			SSEUpdateQueue sseQueue = windowRegistry.getQueue(windowName);
+			TLSessionContext sessionContext = TLContextManager.getSession();
+			if (sseQueue != null && sessionContext != null) {
+				sseQueue.setWindowContext(windowName, sessionContext, windowRegistry);
+				sseQueue.expectClient(System.currentTimeMillis());
+			}
 		}
+	}
+
+	/**
+	 * The address of the page the given request asks for: the one its URL names, or the start page
+	 * of the user where it names none.
+	 *
+	 * @return The address - see {@link #pageAddress(String, String)}; {@code null} where neither the
+	 *         URL nor the user name a page.
+	 */
+	private static String requestedAddress(HttpServletRequest request) {
+		String address = pageAddress(rawPathInfo(request), request.getQueryString());
+		if (address == null) {
+			// Entered without naming a page, so the user's own choice of where to begin applies.
+			// A URL that does name one - a route, or the view file of an entry point - asks for that
+			// page and is never overridden.
+			return startPage();
+		}
+		return address;
 	}
 
 	/**
@@ -198,17 +424,21 @@ public class ViewServlet extends TopLogicServlet {
 	 *        The registry of the session's windows.
 	 * @param windowName
 	 *        The name of the window whose page is requested.
-	 * @param pathInfo
-	 *        The path of the request, naming the view to display.
-	 * @param routePath
-	 *        The route requested by the URL.
+	 * @param address
+	 *        The URL requested for the window, as the client shows it: the view file naming the page
+	 *        if any, the route inside it and the query, without leading slash; {@code null} where it
+	 *        names no page.
 	 */
 	private void displayWindow(HttpServletRequest request, HttpServletResponse response,
 			TLSubSessionContext subSession, ReactWindowRegistry windowRegistry, String windowName,
-			String pathInfo, String routePath) throws IOException {
-		// Collect the windows whose page was unloaded and did not come back within the grace period.
-		windowRegistry.sweepUnloadedWindows();
+			String address) throws IOException {
+		PageAddress page = PageAddress.parse(address);
+		// A page forwarded to from another servlet is shown under that servlet's URL.
+		boolean fixedUrl = forwardedView(request) != null;
 		SSEUpdateQueue sseQueue = windowRegistry.getOrCreateQueue(windowName);
+		// The page rendered now replaces the one the window displayed: the previous page's stream and
+		// poll end, and what is enqueued from here on waits for this page's client.
+		sseQueue.beginPage();
 		// Every window is represented by an entry, an ordinary browser tab as well: it holds the tree
 		// the window displays, which the registry detaches when the page is unloaded and disposes when
 		// the window is torn down.
@@ -229,7 +459,8 @@ public class ViewServlet extends TopLogicServlet {
 			// The provider and the model of a window never change, so a tree it already has always
 			// fits - unlike a view, which has to be the same one.
 			if (displayed != null && !rebuildRequested) {
-				renderAgain(request, response, displayed, sseQueue, routePath, false);
+				renderAgain(request, response, displayed, sseQueue, "", page.route(), false, fixedUrl,
+					address);
 				return;
 			}
 			if (displayed != null) {
@@ -241,7 +472,9 @@ public class ViewServlet extends TopLogicServlet {
 
 			ReactContext baseContext = new DefaultReactContext(
 				request.getContextPath(), windowName, sseQueue, windowRegistry);
-			wireRouteManager(baseContext, sseQueue, routePath, false);
+			// The window displays what its provider creates, not a view a URL may name: only the route
+			// is taken up.
+			wireRouteManager(baseContext, sseQueue, "", page.route(), false, fixedUrl);
 			ReactSnackbarControl snackbar = createWindowSnackbar(baseContext);
 			// The window's overlays report the results of their commands - a menu selection, say - to
 			// the window snackbar.
@@ -255,7 +488,7 @@ public class ViewServlet extends TopLogicServlet {
 				new ReactStackControl(displayContext, List.of(content, snackbar, menu, dialogs));
 			windowEntry.setRootControl(rootControl);
 			sseQueue.setRootControl(rootControl);
-			renderPage(request, response, rootControl, displayContext);
+			renderPage(request, response, rootControl, displayContext, address, false, null);
 			return;
 		}
 
@@ -263,12 +496,36 @@ public class ViewServlet extends TopLogicServlet {
 		// Which account the session belongs to decides what is displayed, so it is read where the
 		// session context is installed and handed to the decision as a value.
 		boolean anonymous = TLContext.isAnonymous();
-		ViewResolution resolution = resolveView(viewConfig, pathInfo, anonymous);
+		String viewFile = page.decodedViewFile();
+		ViewResolution resolution = resolveNamedView(viewConfig, viewFile, anonymous);
 		String viewPath = resolution.viewPath();
 		boolean loginView = resolution.loginView();
+		// The parameters of a forwarded page reach it as the query of its URL, which a held URL would
+		// withhold from the display.
+		boolean holdUrl = resolution.holdsUrl() && !fixedUrl;
 		if (viewPath == null) {
 			response.sendError(HttpServletResponse.SC_NOT_FOUND, "No such entry point.");
 			return;
+		}
+
+		String pagePath;
+		String url;
+		if (loginView) {
+			// The login view stands in for the page the URL names: the URL is held as the client
+			// shows it, view file included, so that the page reloaded after the login is the one the
+			// visitor asked for.
+			pagePath = "";
+			url = address;
+		} else if (viewFile == null || isDefaultView(viewConfig, viewFile)) {
+			// The default view is addressed by its routes alone, also where the URL names its file:
+			// the address bar is corrected to that form by what the display reports.
+			pagePath = "";
+			url = page.route();
+		} else {
+			// In the form the client shows and sends the URLs of the page, which is what the page
+			// path has to lead.
+			pagePath = page.viewFile();
+			url = address;
 		}
 
 		ViewElement view;
@@ -281,17 +538,31 @@ public class ViewServlet extends TopLogicServlet {
 			return;
 		}
 
-		// Reuse is correct only for the same view in the same language.
+		// Reuse is correct only for the same view in the same language for the same user.
 		Locale locale = Resources.getCurrentLocale();
+		Person user = subSession == null ? null : subSession.getPerson();
 		RenderedView rendered = RenderedView.lookup(subSession);
 		if (displayed != null && !rebuildRequested && rendered != null
-			&& rendered.matches(viewPath, view, locale)) {
-			renderAgain(request, response, displayed, sseQueue, routePath, loginView);
+			&& rendered.matches(viewPath, view, locale, user)) {
+			renderAgain(request, response, displayed, sseQueue, pagePath, url, holdUrl, fixedUrl, address);
 			return;
 		}
+		if (displayed != null && rendered != null) {
+			List<StateHandler> unsaved =
+				rendered.unsavedChangesLost(rebuildRequested, user, sseQueue.getDialogManager());
+			if (!unsaved.isEmpty()) {
+				Logger.info("Page load refused by unsaved changes of the displayed view for url '" + address
+					+ "'.", ViewServlet.class);
+				ChannelVetoException refusal = new ChannelVetoException(unsaved, () -> {
+					// The client loads the page again once the user has decided, see renderPage().
+				});
+				renderKept(request, response, displayed, sseQueue, address, refusal);
+				return;
+			}
+		}
 		if (displayed != null) {
-			// Another view, a view file edited in the meantime, a language the tree was not built in,
-			// or a rebuild asked for because what the tree was built from is gone: the old tree is
+			// Another view, a view file edited in the meantime, a language or a user the tree was not
+			// built for, or a rebuild asked for because what the tree was built from is gone: the old tree is
 			// never rendered again, so release the model listeners its controls hold.
 			displayed.detach();
 			displayed.cleanupTree();
@@ -299,7 +570,7 @@ public class ViewServlet extends TopLogicServlet {
 
 		ReactContext baseContext = new DefaultReactContext(
 			request.getContextPath(), windowName, sseQueue, windowRegistry);
-		wireRouteManager(baseContext, sseQueue, routePath, loginView);
+		wireRouteManager(baseContext, sseQueue, pagePath, url, holdUrl, fixedUrl);
 		ReactSnackbarControl snackbar = createWindowSnackbar(baseContext);
 		// The window's overlays report the results of their commands - a menu selection, say - to
 		// the window snackbar.
@@ -309,16 +580,15 @@ public class ViewServlet extends TopLogicServlet {
 		ReactContext displayContext = withWindowContextMenu(reportingContext, createWindowMenuOpener(menu));
 		ViewContext viewContext = new DefaultViewContext(displayContext, viewPath);
 
-		ReloadableControl content = new ReloadableControl(viewPath, viewContext,
-			(ReactControl) view.createControl(viewContext));
-		content.setViewSource(viewPath);
+		ViewUnitControl content = ViewUnitControl.forView(viewContext, viewPath, view);
 		ReactControl rootControl =
 			new ReactStackControl(displayContext, List.of(content, snackbar, menu, dialogs));
 		sseQueue.setRootControl(rootControl);
 		windowEntry.setRootControl(rootControl);
-		RenderedView.store(subSession, new RenderedView(viewPath, view, locale));
+		RenderedView.store(subSession,
+			new RenderedView(viewPath, view, locale, user, viewContext.getDirtyChannel()));
 
-		renderPage(request, response, rootControl, displayContext);
+		renderPage(request, response, rootControl, displayContext, address, false, null);
 	}
 
 	/**
@@ -326,28 +596,91 @@ public class ViewServlet extends TopLogicServlet {
 	 *
 	 * <p>
 	 * The rendered output carries the full state of every control and reuses their IDs, so the new
-	 * client addresses the same controls as the old one. Events still queued for the previous client
-	 * are dropped: they describe steps towards a state the rendering below already contains.
+	 * client addresses the same controls as the old one. The events queued for the previous client
+	 * are dropped already ({@link SSEUpdateQueue#beginPage()}): they describe steps towards a state
+	 * the rendering below contains.
 	 * </p>
 	 *
-	 * @param routePath
-	 *        The route requested by the URL, adopted by the tree while it is rendered (a deep link
-	 *        entered in an existing tab).
-	 * @param loginView
-	 *        Whether the tree is the application's login view, which keeps the requested route
-	 *        instead of taking it up - see
-	 *        {@link #wireRouteManager(ReactContext, SSEUpdateQueue, String, boolean)}.
+	 * @param pagePath
+	 *        The page path of the displayed page - see
+	 *        {@link #wireRouteManager(ReactContext, SSEUpdateQueue, String, String, boolean, boolean)}.
+	 * @param url
+	 *        The URL requested, adopted by the tree while it is rendered (a deep link entered in an
+	 *        existing tab).
+	 * @param holdUrl
+	 *        Whether the page keeps the requested URL instead of taking it up - the login view, and
+	 *        an entry point that {@link ViewConfig.EntryPoint#isHoldUrl() holds its URL}. See
+	 *        {@link #wireRouteManager(ReactContext, SSEUpdateQueue, String, String, boolean, boolean)}.
+	 * @param fixedUrl
+	 *        Whether the page is shown under a URL that is not its own - see
+	 *        {@link #wireRouteManager(ReactContext, SSEUpdateQueue, String, String, boolean, boolean)}.
+	 * @param address
+	 *        The URL requested for the window, as the client shows it - see
+	 *        {@link #renderPage(HttpServletRequest, HttpServletResponse, ReactControl, ReactContext, String, boolean, ChannelVetoException)}.
 	 */
 	private void renderAgain(HttpServletRequest request, HttpServletResponse response,
-			ReactControl rootControl, SSEUpdateQueue sseQueue, String routePath, boolean loginView)
+			ReactControl rootControl, SSEUpdateQueue sseQueue, String pagePath, String url,
+			boolean holdUrl, boolean fixedUrl, String address) throws IOException {
+		ReactContext context = rootControl.getReactContext();
+
+		// Decided against the URL the tree shows, before the requested one is handed to it.
+		RouteManager routeManager = context.getRouteManager();
+		boolean leavesPage =
+			routeManager != null && RefusedNavigation.leavesPage(routeManager, url == null ? "" : url);
+
+		sseQueue.setRootControl(rootControl);
+		wireRouteManager(context, sseQueue, pagePath, url, holdUrl, fixedUrl);
+
+		renderPage(request, response, rootControl, context, address, leavesPage, null);
+	}
+
+	/**
+	 * Renders a control tree the browser tab already holds into a freshly loaded page, although the
+	 * page asks for a tree of its own.
+	 *
+	 * <p>
+	 * The tree no longer fits the request - another view file is asked for, the view file was edited
+	 * or the language changed - but it holds unsaved changes, which replacing it would throw away.
+	 * The page is kept as it is, under the address it was shown with, and the user is asked about the
+	 * changes; once they decided, the client loads the requested address again, which then replaces
+	 * the tree.
+	 * </p>
+	 *
+	 * @param unsaved
+	 *        The refusal naming the unsaved changes, see
+	 *        {@link RenderedView#unsavedChangesLost(boolean, Person, com.top_logic.layout.react.control.overlay.DialogManager)}.
+	 */
+	private void renderKept(HttpServletRequest request, HttpServletResponse response,
+			ReactControl rootControl, SSEUpdateQueue sseQueue, String address, ChannelVetoException unsaved)
 			throws IOException {
 		ReactContext context = rootControl.getReactContext();
 
-		sseQueue.discardPendingEvents();
 		sseQueue.setRootControl(rootControl);
-		wireRouteManager(context, sseQueue, routePath, loginView);
+		RouteManager routeManager = context.getRouteManager();
+		if (routeManager != null) {
+			sseQueue.setRouteManager(routeManager);
+		}
 
-		renderPage(request, response, rootControl, context);
+		renderPage(request, response, rootControl, context, address, false, unsaved);
+	}
+
+	/**
+	 * The title the pages of the given window are named after, following the label of the
+	 * displayed page in the title of the browser tab.
+	 *
+	 * <p>
+	 * A window opened with a {@link WindowOptions#getTitle() title} of its own - a help window, a
+	 * tool side-window - is that title; any other window is the application.
+	 * </p>
+	 */
+	private static ResKey applicationTitle(ReactContext context) {
+		ReactWindowRegistry registry = context.getWindowRegistry();
+		WindowEntry window = registry == null ? null : registry.getWindow(context.getWindowName());
+		String title = window == null ? null : window.getOptions().getTitle();
+		if (StringServices.isEmpty(title)) {
+			return com.top_logic.layout.I18NConstants.APPLICATION_TITLE;
+		}
+		return ResKey.text(title);
 	}
 
 	/**
@@ -387,7 +720,7 @@ public class ViewServlet extends TopLogicServlet {
 	private static ReactMenuControl createWindowMenu(ReactContext context) {
 		return new ReactMenuControl(context, null, List.of(),
 			// The select handler is installed per open() by the ContextMenuOpener.
-			itemId -> HandlerResult.DEFAULT_RESULT,
+			itemId -> {},
 			() -> {
 				// The close handler is installed per open() by the ContextMenuOpener.
 			});
@@ -400,7 +733,7 @@ public class ViewServlet extends TopLogicServlet {
 		return new ContextMenuOpener(new ContextMenuOpener.MenuRenderer() {
 			@Override
 			public void show(int x, int y, List<ReactMenuControl.MenuEntry> items,
-					Function<String, HandlerResult> selectHandler, Runnable closeHandler) {
+					Consumer<String> selectHandler, Runnable closeHandler) {
 				menu.updateItems(items);
 				menu.setSelectHandler(selectHandler);
 				menu.setCloseHandler(closeHandler);
@@ -408,8 +741,23 @@ public class ViewServlet extends TopLogicServlet {
 			}
 
 			@Override
+			public void show(String anchorId, List<ReactMenuControl.MenuEntry> items,
+					Consumer<String> selectHandler, Runnable closeHandler) {
+				menu.updateItems(items);
+				menu.setSelectHandler(selectHandler);
+				menu.setCloseHandler(closeHandler);
+				menu.setAnchorId(anchorId);
+				menu.open();
+			}
+
+			@Override
 			public void hide() {
 				menu.close();
+			}
+
+			@Override
+			public void update(List<ReactMenuControl.MenuEntry> items) {
+				menu.updateItems(items);
 			}
 		});
 	}
@@ -451,11 +799,7 @@ public class ViewServlet extends TopLogicServlet {
 			subSession.setSessionContext(sessionContext);
 			subSession = sessionContext.setIfAbsent(windowName, subSession);
 			subSession.setPerson(sessionContext.getOriginalUser());
-
-			KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
-			HistoryManager hm = kb.getHistoryManager();
-			UpdateChainLink lastKBRevision = ((UpdateChainView) kb.getUpdateChain()).current();
-			subSession.updateSessionRevision(hm, lastKBRevision);
+			HistoryUtils.moveToCurrentRevision(subSession);
 		}
 
 		// Install on the current thread so that TLContext.getContext() is available during
@@ -467,81 +811,116 @@ public class ViewServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * Extracts the window name from the first path segment.
+	 * The window name the given value of the query parameter {@link #WINDOW_PARAM} names.
 	 *
 	 * <p>
-	 * Window names start with {@code v} followed by alphanumeric characters (generated client-side).
-	 * If the first path segment contains a dot, it is interpreted as a view file name rather than a
-	 * window name.
+	 * Only a name of the form the window names are created in is one, see {@link WindowName}.
 	 * </p>
 	 *
-	 * @return the window name, or {@code null} if no valid window name is present.
+	 * @param parameter
+	 *        The value of {@link #WINDOW_PARAM}, {@code null} for a request without the parameter.
+	 * @return The window name, or {@code null} where the value is no window name.
 	 */
-	private String extractWindowName(String pathInfo) {
-		if (pathInfo == null || pathInfo.length() <= 1) {
+	public static String windowName(String parameter) {
+		if (!WindowName.isValid(parameter)) {
 			return null;
 		}
-		// Remove leading slash.
-		String path = pathInfo.substring(1);
-		int slashIdx = path.indexOf('/');
-		String firstSegment = slashIdx >= 0 ? path.substring(0, slashIdx) : path;
-
-		if (firstSegment.isEmpty() || firstSegment.indexOf('.') >= 0) {
-			// Contains a dot -> view file name, not a window name.
-			return null;
-		}
-		if (firstSegment.charAt(0) != 'v') {
-			// Window names start with 'v'.
-			return null;
-		}
-
-		return firstSegment;
+		return parameter;
 	}
 
 	/**
-	 * Extracts the route path from the URL (everything after the window name segment, excluding the
-	 * view file name).
+	 * The address of the page a URL names: its path below the servlet, followed by its query
+	 * without the {@link #WINDOW_PARAM}.
 	 *
 	 * <p>
-	 * For URL {@code /v1a2b3c/property/42}, returns {@code "property/42"}. The window name is
-	 * always the first segment, and the route is everything after it that is not a view file name
-	 * (i.e. does not end with {@code .view.xml}).
+	 * For the path {@code /property/42}, returns {@code "property/42"}, for
+	 * {@code /demo/x.view.xml/property/42} {@code "demo/x.view.xml/property/42"} - the form in which
+	 * the client shows the URL, and which {@link PageAddress#parse(String)} splits into the view file
+	 * and the route inside it. A URL naming a view file names a page, even with an empty route: it
+	 * asks for the view it names rather than for the page the user last chose.
 	 * </p>
 	 *
 	 * <p>
-	 * A URL naming a view file names the page itself, and the route inside that page is empty: it
-	 * asks for the view it names rather than for the page the user last chose, and the query
-	 * refining what that view shows belongs to it.
+	 * The query belongs to the route: it carries the values that refine what the named page shows -
+	 * a filter term, a sorting - and the display takes them up together with the path. It stays raw,
+	 * because a query travels percent-encoded and the routing decodes it.
 	 * </p>
 	 *
 	 * @param pathInfo
 	 *        The path below the servlet, with its segments percent-encoded - see
-	 *        {@link #rawPathInfo(HttpServletRequest)}.
-	 * @param windowName
-	 *        The window name occupying the first segment.
-	 * @return The route path without leading slash, empty where the URL names the page by its view
-	 *         file, or {@code null} where the URL names no page at all.
+	 *        {@link #rawPathInfo(HttpServletRequest)}; {@code null} for none.
+	 * @param query
+	 *        The raw query string of the URL, {@code null} for none.
+	 * @return The address without leading slash, or {@code null} where the URL names no page at all.
 	 */
-	private String extractRoutePath(String pathInfo, String windowName) {
-		if (pathInfo == null || windowName == null) {
+	public static String pageAddress(String pathInfo, String query) {
+		if (pathInfo == null) {
 			return null;
 		}
-		String normalized = pathInfo.startsWith("/") ? pathInfo.substring(1) : pathInfo;
-		if (!normalized.startsWith(windowName)) {
+		String address = pathInfo.startsWith("/") ? pathInfo.substring(1) : pathInfo;
+		if (address.isEmpty()) {
 			return null;
 		}
-		String afterWindow = normalized.substring(windowName.length());
-		if (afterWindow.startsWith("/")) {
-			afterWindow = afterWindow.substring(1);
+		String routeQuery = withoutWindowParam(query);
+		if (routeQuery.isEmpty()) {
+			return address;
 		}
-		if (afterWindow.isEmpty()) {
-			return null;
-		}
-		if (afterWindow.endsWith(VIEW_FILE_SUFFIX)) {
-			// The view file names the page; the route within it is empty.
+		return address + QUERY_START + routeQuery;
+	}
+
+	/**
+	 * The given raw query string without the parameter {@link #WINDOW_PARAM}, which names the
+	 * browser tab rather than something of the page.
+	 *
+	 * @param query
+	 *        The raw query string, {@code null} for none.
+	 * @return The remaining parameters in their order and raw form; empty for none.
+	 */
+	private static String withoutWindowParam(String query) {
+		if (query == null || query.isEmpty()) {
 			return "";
 		}
-		return afterWindow;
+		StringBuilder result = new StringBuilder();
+		for (String parameter : query.split(String.valueOf(QUERY_SEPARATOR))) {
+			if (parameter.isEmpty()) {
+				continue;
+			}
+			int nameEnd = parameter.indexOf(QUERY_ASSIGN);
+			String name = nameEnd < 0 ? parameter : parameter.substring(0, nameEnd);
+			if (name.equals(WINDOW_PARAM)) {
+				continue;
+			}
+			if (result.length() > 0) {
+				result.append(QUERY_SEPARATOR);
+			}
+			result.append(parameter);
+		}
+		return result.toString();
+	}
+
+	/**
+	 * The address of the page the current user starts on, or {@code null} where they have chosen
+	 * none.
+	 *
+	 * <p>
+	 * A start page is the URL of a page the user displayed, view file included. A start page naming
+	 * a view the application no longer offers as an entry point is no page to begin on, and the
+	 * application is entered as if none were chosen.
+	 * </p>
+	 *
+	 * @see StartPage
+	 */
+	private static String startPage() {
+		String stored = StartPage.get();
+		if (stored == null) {
+			return null;
+		}
+		String viewFile = PageAddress.parse(stored).decodedViewFile();
+		ViewConfig config = ApplicationConfig.getInstance().getConfig(ViewConfig.class);
+		if (viewFile != null && !isEntryPoint(config, viewFile)) {
+			return null;
+		}
+		return stored;
 	}
 
 	/**
@@ -611,30 +990,55 @@ public class ViewServlet extends TopLogicServlet {
 	}
 
 	/**
+	 * Writes the {@link #BUSY_DELAY_ATTR} of the page body, while its begin tag is open.
+	 *
+	 * @param out
+	 *        The writer of the page, within the begin tag of the body.
+	 * @param config
+	 *        The configuration naming the {@link ViewConfig#getBusyDelay() delay}.
+	 */
+	public static void writeBusyDelay(TagWriter out, ViewConfig config) {
+		out.writeAttribute(BUSY_DELAY_ATTR, config.getBusyDelay());
+	}
+
+	/**
 	 * Wires the {@link RouteManager} from the given context to the SSE queue.
 	 *
 	 * <p>
-	 * Hands the route manager the URL the loaded page displays (for deep-link resolution) and
-	 * installs a URL change handler that pushes {@link RouteChangeEvent}s via SSE. Also stores the
-	 * route manager on the SSE queue so that {@link com.top_logic.layout.react.servlet.ReactServlet}
-	 * can look it up for handling {@code navigateToRoute} commands.
+	 * Hands the route manager the page path and the URL the loaded page displays (for deep-link
+	 * resolution) and installs a URL change handler that pushes {@link RouteChangeEvent}s via SSE.
+	 * Also stores the route manager on the SSE queue so that
+	 * {@link com.top_logic.layout.react.servlet.ReactServlet} can look it up for handling
+	 * {@code navigateToRoute} commands.
 	 * </p>
 	 *
-	 * @param loginView
-	 *        Whether the page displays the application's login view. Such a page is not the
-	 *        application the URL addresses, so it takes the URL up not at all: the route is
-	 *        {@link RouteManager#holdUrl(String) held}, which keeps the address the visitor asked
-	 *        for while they log in.
+	 * @param pagePath
+	 *        The view file of an entry point that is not the default view, which every URL of the
+	 *        page starts with - see {@link RouteManager#setPagePath(String)}; empty for the default
+	 *        view.
+	 * @param url
+	 *        The URL to take up, starting with the page path; {@code null} for none.
+	 * @param holdUrl
+	 *        Whether the page takes the URL up not at all, but {@link RouteManager#holdUrl(String)
+	 *        holds} it. The login view is not the page the URL addresses, and an entry point that
+	 *        {@link ViewConfig.EntryPoint#isHoldUrl() holds its URL} carries what it is about in its
+	 *        address: both keep the address that was asked for.
+	 * @param fixedUrl
+	 *        Whether the page is shown under a URL that is not its own, because another servlet
+	 *        {@link #forwardToView(HttpServletRequest, HttpServletResponse, String, int, Map)
+	 *        forwarded} to it: the URL is taken up, but no change of the display is reported to the
+	 *        client, whose address bar keeps the URL of that servlet.
 	 */
-	private void wireRouteManager(ReactContext context, SSEUpdateQueue sseQueue, String routePath,
-			boolean loginView) {
+	private void wireRouteManager(ReactContext context, SSEUpdateQueue sseQueue, String pagePath,
+			String url, boolean holdUrl, boolean fixedUrl) {
 		RouteManager routeManager = context.getRouteManager();
 		if (routeManager == null) {
 			return;
 		}
 
-		String requestedRoute = routePath == null ? "" : routePath;
-		if (loginView) {
+		routeManager.setPagePath(pagePath);
+		String requestedRoute = url == null ? "" : url;
+		if (holdUrl) {
 			routeManager.holdUrl(requestedRoute);
 		} else {
 			// Unconditionally, an empty route included: a freshly loaded page displays what its URL
@@ -643,12 +1047,18 @@ public class ViewServlet extends TopLogicServlet {
 			routeManager.adoptUrl(requestedRoute);
 		}
 
-		routeManager.setUrlChangeHandler((url, replace) -> {
-			RouteChangeEvent event = RouteChangeEvent.create()
-				.setUrl(url)
-				.setReplace(replace);
-			sseQueue.enqueue(event);
-		});
+		routeManager.setApplicationTitle(applicationTitle(context));
+		if (fixedUrl) {
+			routeManager.setUrlChangeHandler(null);
+		} else {
+			routeManager.setUrlChangeHandler((changedUrl, title, replace) -> {
+				RouteChangeEvent event = RouteChangeEvent.create()
+					.setUrl(changedUrl)
+					.setTitle(title)
+					.setReplace(replace);
+				sseQueue.enqueue(event);
+			});
+		}
 
 		sseQueue.setRouteManager(routeManager);
 	}
@@ -659,9 +1069,10 @@ public class ViewServlet extends TopLogicServlet {
 	 * <p>
 	 * Which view is displayed and whether that view is the application's login view are one
 	 * decision, made by {@link ViewServlet#resolveView(ViewConfig, String, boolean)}: the login
-	 * view stands in for the page the URL names, while every other view <em>is</em> that page -
-	 * which is what decides whether the requested route is
-	 * {@link RouteManager#adoptUrl(String) adopted} or {@link RouteManager#holdUrl(String) held}.
+	 * view stands in for the page the URL names, while every other view <em>is</em> that page.
+	 * The login view, and an entry point declared {@link ViewConfig.EntryPoint#isHoldUrl() to hold
+	 * its URL}, keep the requested URL ({@link #holdsUrl()}); every other URL is
+	 * {@link RouteManager#adoptUrl(String) adopted}.
 	 * </p>
 	 *
 	 * @param viewPath
@@ -670,8 +1081,12 @@ public class ViewServlet extends TopLogicServlet {
 	 * @param loginView
 	 *        Whether the displayed view is the {@link ViewConfig#getLoginView() login view} shown
 	 *        in place of the page the URL names.
+	 * @param holdsUrl
+	 *        Whether the page keeps the URL it was requested with instead of taking it up: the login
+	 *        view, which is not the page the URL addresses, and an entry point that
+	 *        {@link ViewConfig.EntryPoint#isHoldUrl() holds its URL}.
 	 */
-	public record ViewResolution(String viewPath, boolean loginView) {
+	public record ViewResolution(String viewPath, boolean loginView, boolean holdsUrl) {
 		// Pure result of the resolution.
 	}
 
@@ -679,9 +1094,9 @@ public class ViewServlet extends TopLogicServlet {
 	 * Resolves the view a request displays from its path info.
 	 *
 	 * <p>
-	 * Skips the first path segment (window name) and uses the rest as the view file name. A
-	 * remainder that does not name a view file is a route path handled by the
-	 * {@link RouteManager}, so the default view is loaded and the route resolved inside it.
+	 * A path that starts with a view file names that view. A path that does not name a view file is
+	 * a route path handled by the {@link RouteManager}, so the default view is loaded and the route
+	 * resolved inside it.
 	 * </p>
 	 *
 	 * <p>
@@ -703,45 +1118,129 @@ public class ViewServlet extends TopLogicServlet {
 	 * @param config
 	 *        The application's view configuration, naming the views a URL may load.
 	 * @param pathInfo
-	 *        The path below the servlet, its first segment the window name.
+	 *        The path below the servlet, decoded as {@link HttpServletRequest#getPathInfo()}
+	 *        delivers it; {@code null} for none.
 	 * @param anonymous
 	 *        Whether the session belongs to no account.
 	 * @return What the request displays - see {@link ViewResolution}.
 	 */
 	public static ViewResolution resolveView(ViewConfig config, String pathInfo, boolean anonymous) {
-		String namedView = namedView(pathInfo);
+		return resolveNamedView(config, namedView(pathInfo), anonymous);
+	}
+
+	/**
+	 * Resolves the view a request displays from the view file its URL names.
+	 *
+	 * @param namedView
+	 *        The view file the URL names, {@code null} where it names none.
+	 * @see #resolveView(ViewConfig, String, boolean)
+	 */
+	private static ViewResolution resolveNamedView(ViewConfig config, String namedView, boolean anonymous) {
 		if (anonymous && hasLoginView(config) && !isAnonymousEntryPoint(config, namedView)) {
-			return new ViewResolution(ViewLoader.VIEW_BASE_PATH + config.getLoginView(), true);
+			return new ViewResolution(config.getLoginView().fullPath(), true, true);
 		}
 		if (namedView == null) {
-			return new ViewResolution(ViewLoader.VIEW_BASE_PATH + config.getDefaultView(), false);
+			return new ViewResolution(config.getDefaultView().fullPath(), false, false);
 		}
-		if (!namedView.equals(config.getDefaultView()) && entryPoint(config, namedView) == null) {
-			return new ViewResolution(null, false);
+		if (!isEntryPoint(config, namedView)) {
+			return new ViewResolution(null, false, false);
 		}
-		return new ViewResolution(ViewLoader.VIEW_BASE_PATH + namedView, false);
+		ViewConfig.EntryPoint entryPoint = entryPoint(config, namedView);
+		return new ViewResolution(ViewLoader.VIEW_BASE_PATH + namedView, false,
+			entryPoint != null && entryPoint.isHoldUrl());
 	}
 
 	/**
 	 * The view file the given path names, or {@code null} where it names none.
 	 *
 	 * <p>
-	 * Everything after the window name that does not end in {@link #VIEW_FILE_SUFFIX} is a route
-	 * path handled by the {@link RouteManager} and names no view of its own.
+	 * The path names a view where it starts with a view file - see
+	 * {@link PageAddress#parse(String)}. Everything else is a route path handled by the
+	 * {@link RouteManager} inside the default view.
 	 * </p>
 	 *
 	 * @param pathInfo
-	 *        The path below the servlet, its first segment the window name, e.g.
-	 *        {@code /v1a2b3c/}, {@code /v1a2b3c/app.view.xml} or {@code /v1a2b3c/config-editor}.
+	 *        The path below the servlet, e.g. {@code /}, {@code /app.view.xml},
+	 *        {@code /demo/x.view.xml/a/b} or {@code /config-editor}; {@code null} for none.
 	 */
 	private static String namedView(String pathInfo) {
-		String path = pathInfo.substring(1);
-		int slashIdx = path.indexOf('/');
-		if (slashIdx < 0 || slashIdx >= path.length() - 1) {
+		if (pathInfo == null) {
 			return null;
 		}
-		String remainder = path.substring(slashIdx + 1);
-		return remainder.endsWith(VIEW_FILE_SUFFIX) ? remainder : null;
+		String path = pathInfo.startsWith("/") ? pathInfo.substring(1) : pathInfo;
+		return PageAddress.parse(path).viewFile();
+	}
+
+	/**
+	 * Whether the given view file may be named by a URL: the default view or a registered entry
+	 * point.
+	 */
+	private static boolean isEntryPoint(ViewConfig config, String view) {
+		return isDefaultView(config, view) || entryPoint(config, view) != null;
+	}
+
+	/**
+	 * Whether the given view file is the {@link ViewConfig#getDefaultView() default view}.
+	 */
+	private static boolean isDefaultView(ViewConfig config, String view) {
+		return view.equals(config.getDefaultView().getPath());
+	}
+
+	/**
+	 * The page and the route inside it that an address of the view application names.
+	 *
+	 * <p>
+	 * An address is the part of a URL after {@link #ROOT_PATH}, as the client shows it. It names a view where it starts with a view file: a path ending in
+	 * {@link #VIEW_FILE_SUFFIX}, followed by the end of the address, a {@link #PATH_SEPARATOR} and
+	 * the route inside the page, or the query. The view file may consist of several segments.
+	 * </p>
+	 *
+	 * @param viewFile
+	 *        The view file the address names, relative to {@link ViewLoader#VIEW_BASE_PATH}, in the
+	 *        percent-encoded form of the address, or {@code null} where it names none and the route
+	 *        is one of the default view.
+	 * @param route
+	 *        The route inside the page, without leading slash, with the query; empty for none.
+	 */
+	public record PageAddress(String viewFile, String route) {
+
+		/**
+		 * The {@link #viewFile()} as the configuration names it, its percent-escapes decoded, or
+		 * {@code null} where the address names no view file.
+		 */
+		public String decodedViewFile() {
+			return viewFile == null ? null : RouteEncoding.decodeSegment(viewFile);
+		}
+
+		/**
+		 * Splits the given address into the view file it names and the route behind it.
+		 *
+		 * @param address
+		 *        The address without leading slash, with the query; {@code null} for none.
+		 */
+		public static PageAddress parse(String address) {
+			if (address == null) {
+				return new PageAddress(null, "");
+			}
+			int queryStart = address.indexOf(QUERY_START);
+			int pathEnd = queryStart < 0 ? address.length() : queryStart;
+			int suffix = address.indexOf(VIEW_FILE_SUFFIX);
+			while (suffix >= 0) {
+				int fileEnd = suffix + VIEW_FILE_SUFFIX.length();
+				if (fileEnd > pathEnd) {
+					break;
+				}
+				if (fileEnd == pathEnd) {
+					return new PageAddress(address.substring(0, fileEnd), address.substring(fileEnd));
+				}
+				if (address.charAt(fileEnd) == PATH_SEPARATOR) {
+					return new PageAddress(address.substring(0, fileEnd), address.substring(fileEnd + 1));
+				}
+				// Only a segment ending in the suffix names a file.
+				suffix = address.indexOf(VIEW_FILE_SUFFIX, suffix + 1);
+			}
+			return new PageAddress(null, address);
+		}
 	}
 
 	/**
@@ -749,8 +1248,7 @@ public class ViewServlet extends TopLogicServlet {
 	 * {@link ViewConfig#getLoginView() login view} instead of showing itself.
 	 */
 	private static boolean hasLoginView(ViewConfig config) {
-		String loginView = config.getLoginView();
-		return loginView != null && !loginView.isEmpty();
+		return config.getLoginView() != null;
 	}
 
 	/**
@@ -770,7 +1268,7 @@ public class ViewServlet extends TopLogicServlet {
 	 */
 	private static ViewConfig.EntryPoint entryPoint(ViewConfig config, String view) {
 		for (ViewConfig.EntryPoint entryPoint : config.getEntryPoints()) {
-			if (view.equals(entryPoint.getView())) {
+			if (view.equals(entryPoint.getView().getPath())) {
 				return entryPoint;
 			}
 		}
@@ -778,21 +1276,25 @@ public class ViewServlet extends TopLogicServlet {
 	}
 
 	/**
-	 * Serves a small HTML page that checks or creates the browser's {@code window.name} and
-	 * redirects to a URL containing the window name.
+	 * Serves a small HTML page that checks or creates the browser's {@code window.name} and loads
+	 * the requested URL again with the window name as the query parameter {@link #WINDOW_PARAM}.
 	 *
 	 * <p>
 	 * {@code window.name} persists across page reloads (F5) within the same tab, but is empty in
 	 * newly opened or duplicated tabs. This ensures that each tab gets a unique window name, while
-	 * reloads reuse the existing one.
+	 * reloads reuse the existing one. A {@code window.name} another page of the tab left behind is
+	 * taken over only where it has the {@link WindowName form of a window name}.
+	 * </p>
+	 *
+	 * <p>
+	 * The path, the other query parameters and the fragment of the URL are kept; a
+	 * {@link #WINDOW_PARAM} the URL carries already is replaced.
 	 * </p>
 	 */
 	private void writeBootstrapPage(HttpServletRequest request, HttpServletResponse response)
 			throws IOException {
 		response.setContentType("text/html");
 		response.setCharacterEncoding("UTF-8");
-
-		String basePath = request.getContextPath() + request.getServletPath();
 
 		TagWriter out = new TagWriter(response.getWriter());
 		out.writeContent(HTMLConstants.DOCTYPE_HTML);
@@ -812,22 +1314,24 @@ public class ViewServlet extends TopLogicServlet {
 		out.beginScript();
 		out.writeScript("(function() {");
 		out.writeScript("var wn = window.name;");
-		out.writeScript("if (!wn || wn.charAt(0) !== 'v') {");
-		out.writeScript("var arr = new Uint8Array(8);");
+		out.writeScript("if (!new RegExp(");
+		out.writeJsString("^(?:" + WindowName.PATTERN.pattern() + ")$");
+		out.writeScript(").test(wn)) {");
+		out.writeScript("var arr = new Uint8Array(" + WindowName.BYTES + ");");
 		out.writeScript("crypto.getRandomValues(arr);");
-		out.writeScript("wn = 'v';");
+		out.writeScript("wn = ");
+		out.writeJsString(String.valueOf(WindowName.PREFIX));
+		out.writeScript(";");
 		out.writeScript("for (var i = 0; i < arr.length; i++) {");
 		out.writeScript("wn += arr[i].toString(16).padStart(2, '0');");
 		out.writeScript("}");
 		out.writeScript("window.name = wn;");
 		out.writeScript("}");
-		out.writeScript("var base = ");
-		out.writeJsString(basePath);
-		out.writeScript(";");
-		out.writeScript("var routePath = location.pathname.substring(base.length);");
-		out.writeScript("if (routePath.charAt(0) !== '/') routePath = '/' + routePath;");
-		out.writeScript("var suffix = location.search + location.hash;");
-		out.writeScript("window.location.replace(base + '/' + encodeURIComponent(wn) + routePath + suffix);");
+		out.writeScript("var params = new URLSearchParams(location.search);");
+		out.writeScript("params.set(");
+		out.writeJsString(WINDOW_PARAM);
+		out.writeScript(", wn);");
+		out.writeScript("window.location.replace(location.pathname + '?' + params.toString() + location.hash);");
 		out.writeScript("})();");
 		out.endScript();
 
@@ -855,9 +1359,40 @@ public class ViewServlet extends TopLogicServlet {
 	 * everything keyed on being displayed - a form contributing its commands to the enclosing toolbar,
 	 * the registration of routing participants - would silently not happen.
 	 * </p>
+	 *
+	 * <p>
+	 * A control tree the window holds already may refuse the URL the page is loaded for: a form with
+	 * unsaved input vetoes leaving it ({@link ChannelVetoException}). The browser has moved to that
+	 * URL before the server answers, so the page that is kept is rendered as it is and the client is
+	 * told its address as a replacement of the refused one ({@link RouteManager#refuseAdoption()}).
+	 * Above it, the user is asked about the unsaved changes, and once they have decided about them
+	 * the client moves to the refused URL again ({@link RefusedNavigation}). A URL that fails to be
+	 * taken up for any other reason keeps the page in the same way, without a question.
+	 * </p>
+	 *
+	 * <p>
+	 * A URL that leaves the page the tree shows leaves the dialogs opened on it as well: unsaved
+	 * input in one of them refuses the URL like a form of the page does, and once the URL is taken
+	 * up, the dialogs are closed. A reload of the URL shown keeps them open and asks nothing.
+	 * </p>
+	 *
+	 * @param address
+	 *        The URL requested for the window, as the client shows it: the view file naming the page
+	 *        if any, the route inside it and the query, without leading slash; {@code null} where it
+	 *        names no page.
+	 * @param leavesPage
+	 *        Whether the URL {@link RefusedNavigation#leavesPage(RouteManager, String) leaves the
+	 *        page} the given tree showed before - never for a tree built for this request.
+	 * @param unsaved
+	 *        The unsaved changes for which the given tree is kept although the request asks for a
+	 *        tree of its own, {@code null} for a tree that is to take up the requested URL. A kept
+	 *        tree is rendered under the address it showed, takes up nothing of the requested URL,
+	 *        and once the user has decided about the changes, the client loads the requested
+	 *        address again.
 	 */
 	private void renderPage(HttpServletRequest request, HttpServletResponse response,
-			ReactControl rootControl, ReactContext context) throws IOException {
+			ReactControl rootControl, ReactContext context, String address, boolean leavesPage,
+			ChannelVetoException unsaved) throws IOException {
 		rootControl.attach();
 
 		// The page rendered here is the one the window displays from now on: the unload report of a
@@ -865,11 +1400,41 @@ public class ViewServlet extends TopLogicServlet {
 		String pageLoad = context.getWindowRegistry().issuePageLoad(context.getWindowName());
 
 		// The display exists now, so the URL the request carries can be adopted: a page rendered into
-		// a control tree it already has registers no participants while attaching, and nothing else
-		// would hand them the requested route.
+		// a control tree that is still attached registers no participants while attaching, and nothing
+		// else would hand them the requested route. A participant that did register while attaching
+		// has taken up its segment already, and a refusal of it is reported here.
 		RouteManager routeManager = context.getRouteManager();
-		if (routeManager != null) {
-			routeManager.resolvePending();
+		ChannelVetoException veto = unsaved;
+		boolean refused = unsaved != null;
+		if (routeManager != null && refused) {
+			// The client shows the requested address, which the kept tree does not take up: recorded
+			// as shown, so that refusing it reports the address of the kept page in its place.
+			routeManager.adoptUrl(address == null ? "" : address);
+			routeManager.refuseAdoption();
+		} else if (routeManager != null) {
+			try {
+				if (leavesPage) {
+					RefusedNavigation.refuseForDialogs(context.getSSEQueue());
+				}
+				routeManager.resolvePending();
+			} catch (ChannelVetoException ex) {
+				Logger.info("Page load refused by unsaved changes for url '" + address + "'.",
+					ViewServlet.class);
+				veto = ex;
+				refused = true;
+			} catch (RuntimeException ex) {
+				Logger.info("Page load failed to take up url '" + address + "': " + ex.getMessage(),
+					ViewServlet.class);
+				refused = true;
+			}
+			if (refused) {
+				// The display keeps the page it shows, and the browser, which moved to the refused URL
+				// already, is told the address of that page in place of it.
+				routeManager.refuseAdoption();
+			} else if (leavesPage) {
+				// Closed before the page is written, so that it is rendered without them.
+				RefusedNavigation.closeDialogs(context.getSSEQueue());
+			}
 		}
 
 		response.setContentType("text/html");
@@ -896,6 +1461,12 @@ public class ViewServlet extends TopLogicServlet {
 				themes.writeModeAttribute(out, theme);
 			}
 		}
+		// The density the user has selected, whatever the theme: the first paint is dense already, so
+		// that nothing jumps once the theme script has run.
+		themes.writeDensityAttribute(out);
+		// The table view the user has chosen - density, stripes, column lines - as start values for the
+		// tables, which read them from here.
+		TableViewPreferences.writeAttributes(out);
 		out.endBeginTag();
 
 		out.beginBeginTag(HTMLConstants.HEAD);
@@ -903,24 +1474,34 @@ public class ViewServlet extends TopLogicServlet {
 		out.beginBeginTag(HTMLConstants.META);
 		out.writeAttribute("charset", "UTF-8");
 		out.endEmptyTag();
+		ClientResources clientResources = ClientResources.getInstance();
+		// The order of the CSS cascade layers, before any style of the page mentions a layer.
+		clientResources.writeLayerOrder(out);
 		// The theme switch, put into effect before the first paint: a page carrying no theme yet
 		// follows the operating system's appearance preference.
 		themes.writeThemeScript(out);
+		// viewport-fit=cover: on a phone with a notch, the page fills the whole screen instead of
+		// leaving empty strips beside it. The stylesheets of the design system keep the text and the
+		// controls out of the safe areas (env(safe-area-inset-*)).
 		out.beginBeginTag(HTMLConstants.META);
 		out.writeAttribute("name", "viewport");
-		out.writeAttribute("content", "width=device-width, initial-scale=1.0");
+		out.writeAttribute("content", "width=device-width, initial-scale=1.0, viewport-fit=cover");
 		out.endEmptyTag();
 		out.beginBeginTag(HTMLConstants.TITLE);
 		out.endBeginTag();
-		out.writeText("TopLogic View");
+		// The application title: the page title the display composes is sent once the route of the
+		// page is adopted.
+		out.writeText(Resources.getInstance().getString(applicationTitle(context)));
 		out.endTag(HTMLConstants.TITLE);
-		ClientResources clientResources = ClientResources.getInstance();
+		// The application icon: without it the browser asks for /favicon.ico, which an application
+		// at the root of the server does not have.
+		FaviconTag.write(out, contextPath);
 		// Emit the registered client scripts: classic scripts, the import map, then ES module scripts.
 		clientResources.writeScriptRefs(out, contextPath);
 		// Emit the design tokens of every registered theme as CSS custom properties, each scoped by
-		// the theme attribute of <html> naming the theme in effect.
+		// the theme attribute of <html> naming the theme in effect, in the engine's cascade layer.
 		themes.writeThemeStyles(out);
-		// Append the React stylesheets (fonts, icons, component CSS).
+		// Append the React stylesheets (fonts, icons, component CSS), each in its cascade layer.
 		clientResources.writeStyleRefs(out, contextPath);
 		out.endTag(HTMLConstants.HEAD);
 
@@ -928,6 +1509,10 @@ public class ViewServlet extends TopLogicServlet {
 		out.writeAttribute("data-window-name", context.getWindowName());
 		out.writeAttribute("data-context-path", context.getContextPath());
 		out.writeAttribute(PAGE_LOAD_ATTRIBUTE, pageLoad);
+		writeBusyDelay(out, ApplicationConfig.getInstance().getConfig(ViewConfig.class));
+		if (forwardedView(request) != null) {
+			out.writeAttribute(FIXED_URL_ATTR, true);
+		}
 		out.endBeginTag();
 
 		// Delegate rendering to the control itself. ReactControl.write() outputs a
@@ -940,10 +1525,27 @@ public class ViewServlet extends TopLogicServlet {
 
 		out.flushBuffer();
 
-		// The display is complete now: whatever the requested URL still names is not part of it.
-		if (routeManager != null) {
+		if (veto != null) {
+			// Asked once the page that is kept is rendered: the question opens above it, and the
+			// refused URL is reached once the user has decided about the unsaved changes.
+			SSEEvent resume = unsaved != null
+				// The requested page replaces the kept tree once nothing in it is left unsaved.
+				? PageNavigationEvent.create().setUrl(requestedUrl(request))
+				: RouteResumeEvent.create().setUrl(address == null ? "" : address);
+			RefusedNavigation.askAndResume(context.getSSEQueue(), veto, resume);
+		} else if (routeManager != null && !refused) {
+			// The display is complete now: whatever the requested URL still names is not part of it.
 			routeManager.finishAdoption();
 		}
+	}
+
+	/**
+	 * The URL the given request was made for, as a link names it: the path from the server root and
+	 * the query string.
+	 */
+	private static String requestedUrl(HttpServletRequest request) {
+		String query = request.getQueryString();
+		return query == null ? request.getRequestURI() : request.getRequestURI() + "?" + query;
 	}
 
 	@Override
@@ -951,11 +1553,17 @@ public class ViewServlet extends TopLogicServlet {
 			throws IOException, ServletException {
 		super.handleNoSession(request, response);
 
-		ThreadContextManager.inSystemInteraction(TopLogicServlet.class, () -> {
+		ThreadContext.inSystemContext(TopLogicServlet.class, () -> {
 			Person anonymous = PersonManager.getManager().getAnonymous();
 			SessionService.getInstance().loginUser(request, response, anonymous);
 		});
 
+		if (forwardedView(request) != null) {
+			// The page is the answer to this very request: it is served again, now that it belongs
+			// to a session, instead of being redirected to.
+			service(request, response);
+			return;
+		}
 		redirectToStartPage(request, response);
 	}
 

@@ -19,6 +19,7 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FormControl;
@@ -50,9 +51,6 @@ public abstract class AbstractTicketFormTest extends BasicTestCase {
 	/** The message the form shows when it displays no object. */
 	protected static final String NO_MODEL_MESSAGE = "no model";
 
-	/** Key of the value an input shows, see {@link ReactFormFieldControl#VALUE}. */
-	private static final String SHOWN_VALUE = "value";
-
 	protected ReactContext _context;
 
 	protected TLClass _ticketType;
@@ -78,6 +76,7 @@ public abstract class AbstractTicketFormTest extends BasicTestCase {
 		_ticketType = TLModelUtil.addClass(module, "Ticket");
 		TLModelUtil.addProperty(_ticketType, TITLE, text);
 		TLModelUtil.addProperty(_ticketType, STATUS, text);
+		addAttributes(module, text);
 
 		_ticket = newTicket("Login fails", "open");
 
@@ -101,6 +100,19 @@ public abstract class AbstractTicketFormTest extends BasicTestCase {
 		_context = null;
 
 		super.tearDown();
+	}
+
+	/**
+	 * Adds further attributes to the {@link #_ticketType}, before the ticket and the form are
+	 * created.
+	 *
+	 * @param module
+	 *        The module defining the ticket type.
+	 * @param text
+	 *        The datatype of {@link #TITLE} and {@link #STATUS}.
+	 */
+	protected void addAttributes(TLModule module, TLPrimitive text) {
+		// The ticket has the title and the status only.
 	}
 
 	/**
@@ -144,7 +156,7 @@ public abstract class AbstractTicketFormTest extends BasicTestCase {
 	 * The value the input of the given field shows, as the client receives it.
 	 */
 	protected static Object shown(AttributeFieldControl field) {
-		return field.getInnerControl().scriptingScalarState().get(SHOWN_VALUE);
+		return field.getInnerControl().scriptingScalarState().get(FieldState.VALUE__PROP);
 	}
 
 	/**
@@ -159,7 +171,7 @@ public abstract class AbstractTicketFormTest extends BasicTestCase {
 	 * A mapping storing the values as they are, as the core datatypes of that application type use
 	 * it.
 	 */
-	private static StorageMapping<?> directMapping(Class<?> applicationType) throws ConfigurationException {
+	protected static StorageMapping<?> directMapping(Class<?> applicationType) throws ConfigurationException {
 		PolymorphicConfiguration<?> config =
 			TypedConfiguration.createConfigItemForImplementationClass(DirectMapping.class);
 		config.update(config.descriptor().getProperty(DirectMapping.Config.APPLICATION_TYPE), applicationType);

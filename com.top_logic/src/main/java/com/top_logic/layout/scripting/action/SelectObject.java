@@ -21,8 +21,10 @@ public interface SelectObject extends ComponentAction {
 	@ClassDefault(SelectObjectOp.class)
 	public Class<SelectObjectOp> getImplementationClass();
 
-	PolymorphicConfiguration<Filter<Object>> getMatcherConfig();
+	/** Filter identifying the object to select. */
+	PolymorphicConfiguration<? extends Filter<Object>> getMatcherConfig();
 
-	void setMatcherConfig(PolymorphicConfiguration<Filter<Object>> value);
+	/** Setter for {@link #getMatcherConfig()}. */
+	void setMatcherConfig(PolymorphicConfiguration<? extends Filter<Object>> value);
 	
 }

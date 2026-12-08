@@ -19,11 +19,10 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.changelog.model.ChangeSet;
-import com.top_logic.element.changelog.model.trans.TransientChangeSet;
 import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
@@ -39,6 +38,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.util.TLContext;
 
 /**
  * {@link CommandHandler} that undoes the newest real change in the change log window of its
@@ -48,6 +48,15 @@ import com.top_logic.tool.boundsec.HandlerResult;
  * The target model is interpreted as a subtree root. A {@code null} model undoes the newest
  * change across the whole application.
  * </p>
+ *
+ * <p>
+ * The change set is {@link ChangeSetRestriction restricted} to what the current user may see. If
+ * the user may not see all of it, the command is refused with an error message. It is refused as
+ * well if the user is not allowed to perform one of the changes of the revert.
+ * </p>
+ *
+ * @see ChangeSetReverter#checkComplete(ChangeSet)
+ * @see ChangeSetReverter#checkWritable(ChangeSet, Person)
  */
 @InApp
 public class UndoCommandHandler extends AbstractCommandHandler implements WithPostCreateActions {
@@ -123,25 +132,21 @@ public class UndoCommandHandler extends AbstractCommandHandler implements WithPo
 		Config cfg = config();
 
 		ChangeSet target =
-			ChangeSetReverter.findUndoCandidate(root, cfg, cfg.getWindowSize(), cfg.getIncludeSubtree());
+			ChangeSetReverter.findUndoTarget(root, cfg, cfg.getWindowSize(), cfg.getIncludeSubtree(),
+				TLContext.currentUser());
 		if (target == null) {
 			return HandlerResult.DEFAULT_RESULT;
 		}
 
-		TransientChangeSet undo = target.revert();
+		ChangeSetReverter.checkWritable(target, TLContext.currentUser());
+
 		KnowledgeBase kb = root != null ? root.tKnowledgeBase() : PersistencyLayer.getKnowledgeBase();
-		try (Transaction tx = kb.beginTransaction(undo.getMessage())) {
-			List<ResKey> problems = undo.apply();
-
-			if (!problems.isEmpty()) {
-				if (cfg.isCheckConflicts()) {
-					tx.rollback(I18NConstants.UNDO_CANCELED_BY_USER);
-					return openConfirmDialog(context, component, kb, target, undo, problems);
-				}
-				InfoService.showWarningList(problems);
+		List<ResKey> problems = ChangeSetReverter.revert(kb, target, !cfg.isCheckConflicts());
+		if (!problems.isEmpty()) {
+			if (cfg.isCheckConflicts()) {
+				return openConfirmDialog(context, component, kb, target, problems);
 			}
-
-			tx.commit();
+			InfoService.showWarningList(problems);
 		}
 
 		WithPostCreateActions.processCreateActions(_postCreateActions, component, target);
@@ -149,12 +154,9 @@ public class UndoCommandHandler extends AbstractCommandHandler implements WithPo
 	}
 
 	private HandlerResult openConfirmDialog(DisplayContext openContext, LayoutComponent component, KnowledgeBase kb,
-			ChangeSet target, TransientChangeSet undo, List<ResKey> problems) {
+			ChangeSet target, List<ResKey> problems) {
 		CommandModel okButton = MessageBox.button(ButtonType.OK, confirmCtx -> {
-			try (Transaction tx = kb.beginTransaction(undo.getMessage())) {
-				undo.apply();
-				tx.commit();
-			}
+			ChangeSetReverter.revert(kb, target, true);
 			component.invalidate();
 			WithPostCreateActions.processCreateActions(_postCreateActions, component, target);
 			return HandlerResult.DEFAULT_RESULT;

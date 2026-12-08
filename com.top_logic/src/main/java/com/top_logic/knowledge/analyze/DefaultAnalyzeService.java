@@ -12,8 +12,11 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.ScriptingCategory;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseFactory;
@@ -29,6 +32,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 	PersistencyLayer.Module.class
 })
 @Label("Document analysis")
+@ServiceCategory.Of(ScriptingCategory.class)
 public class DefaultAnalyzeService<C extends DefaultAnalyzeService.Config<?>> extends ConfiguredManagedClass<C>
 		implements AnalyzeService {
     
@@ -106,33 +110,40 @@ public class DefaultAnalyzeService<C extends DefaultAnalyzeService.Config<?>> ex
     }
     
     /**
-     * @see com.top_logic.knowledge.analyze.AnalyzeService#findSimilarRanked(KnowledgeObject)
+     * @see com.top_logic.knowledge.analyze.AnalyzeService#findSimilarRanked(KnowledgeItem)
      * 
      * @return always an empty Collection.
      */
     @Override
-	public Collection<? extends KnowledgeObjectResult> findSimilarRanked (KnowledgeObject aDoc)
+	public Collection<? extends KnowledgeObjectResult> findSimilarRanked (KnowledgeItem aDoc)
         throws AnalyzeException, UnsupportedOperationException {
             
 		return Collections.emptyList();
     }
     
     /**
-     * @see com.top_logic.knowledge.analyze.AnalyzeService#extractKeywords(KnowledgeObject)
+     * @see com.top_logic.knowledge.analyze.AnalyzeService#extractKeywords(KnowledgeItem)
      * 
      * @return always an empty Collection.
      */
     @Override
-	public Collection<String> extractKeywords (KnowledgeObject document)
+	public Collection<String> extractKeywords (KnowledgeItem document)
         throws AnalyzeException, UnsupportedOperationException {
 
 		return Collections.emptyList();
     }
     
+    /** Whether the analyze service is active and available. */
     public static final boolean isAvailable() {
     	return Module.INSTANCE.isActive() && Module.INSTANCE.getImplementationInstance().serviceAvailable();
     }
     
+    /**
+     * The analyze service of the application.
+     *
+     * @throws AnalyzeException
+     *         If the service is not available.
+     */
     public static AnalyzeService getAnalyzeService() {
     	if (!isAvailable()) {
     		throw new AnalyzeException("Analyze service is not available.");

@@ -1,0 +1,245 @@
+---
+description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), ReactViewComponent in classic layouts, ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and the routes /html/{id}, /screenshot/{id} and /archived-page/{handle}.
+order: 67
+---
+
+# The chat UI and served content
+
+## The chat
+
+The chat's browser component talks to the server only through its chat controls (`ChatControl`, package `com.top_logic.ai.chat.view`): their state, their React commands - sending, answering an approval or a question, stopping a run, the auto-approve switch, ratings, the prompt improver, the subagents, the layout - and their data and upload routes, so everything travels the window's FIFO command channel. `ChatProcessor` runs the agent in the background for a send, on the pool of `ChatRunExecutor`, and builds the run's `ToolContext` for the chat user - tools run inside that user's sub-session. `ChatSSEHandler` implements `AgentEventListener` and pushes the run's events to the browser, with 50 ms flush batching. The chat has no event stream of its own: its frames travel on the window's React event stream (`/react-api/events`), attached with the `attachStream` command, so a page needs no second long-lived connection - several tabs with a chat each would otherwise exhaust the browser's six connections to the server. Up to 8.0.0-alpha12 the chat had REST routes under `/chat/*` of its own; `/chat/capabilities` there answered only with the `windowId` of the browser window as parameter, and `409 stale_window` without it. Since #30126 the routes are gone (`404`), and a client reads the capabilities from the `capabilities` state of `<chat-conversation>`.
+
+`ChatSessionManager` keeps the per-session state (chat, `ConversationMemory`, `ConversationLog`) in an LRU cache, and `ChatHistoryService` persists the chat sessions with their per-user history in the knowledge base. The chat conversation's control state lists the agents, models and MCP servers the account may use, and the `send` and `regenerate` commands of the chat controls (`ChatControl`) refuse with a sentence what [run access](doc:ai/security/run-access) refuses.
+
+**Approval.** A tool call that needs approval is decided by `SecurityContext.checkApproval` (`Allowed`, `Denied`, `NeedsApproval`); a `NeedsApproval` goes to the `ApprovalCallback`, which in the chat parks the call and asks the user, with session-level caching of an approval. The `respond` command answers a pending approval or `askUser` question, from any window of the account. A `STRUCTURAL` tool is refused in production mode (`ExecutionMode`, `ToolPermissionFilter`). An application can decide approval from the call rather than from the tool's mode, see [approval from the call](doc:ai/security/administration#approval-decided-from-the-call).
+
+### Page commands an agent may run
+
+A page can let its agent run some of its commands - open the form in which the user enters an access token that must not go through the chat, show a view. The page lists them on its `<chat-conversation>`, deny by default:
+
+```xml
+<chat-conversation input="chatSession">
+    <agent-commands>
+        <agent-command name="connectGit"
+            description="Opens the form in which the user enters the access token of a git connection.">
+            <open-dialog dialog-view="app/git-connection.view.xml"/>
+        </agent-command>
+    </agent-commands>
+</chat-conversation>
+```
+
+- **An agent command is an ordinary command** (`ChatConversationElement.AgentCommand`, a `<generic-command>` with a mandatory `name` and a `description`): its content is its action chain, and its `inputs`, `<executability>` and `<access>` decide whether it can run, as for a button. The description is English, because the model reads it to choose the command.
+- **Two tools** in the group `interaction`, registered by `tl-chat` as the factory `page-commands` and given to `TL_SingleAgent`: `pageCommands` lists the names and descriptions and, for a command with [parameters](doc:ai/chat-ui#parameters-of-a-command), the JSON schema of its arguments; `runPageCommand(command, arguments)` runs one (`ChatCommandTool`). An agent of the application names `page-commands.pageCommands` and `page-commands.runPageCommand` in its `<tools>`.
+- **The run's window.** `ChatConversationControl` builds each command in its view context (`ViewCommandModel.forCommand`) and offers it on the `ChatViewBinding` while it is displayed (`PageCommand`); the tool looks the name up across the bindings of the run's window and account, like a `present` channel, and runs it within the window's interaction through `ChatWindowService.inWindow`. The rules decide over the inputs as they are then and over the arguments the agent passed (`ViewCommandModel.execute(input, parameterValues)`), so a command they reject is refused with their reason and its chain does not run.
+- **Refused with a reason**: a name the page does not list (the answer names the ones it does), arguments that do not fit the command's parameters, a command not executable now or not for these arguments, a page holding unsaved changes the command's `check-dirty` asks about, and a run without a window. A run whose window displays no such element is not offered the tools (`Tool.unavailableReason`). Refusals of the tool itself - the name, the arguments, the page - are English sentences. A refusal of the command's rules is answered as the structured `ApplicationRefusal` (`ApplicationRefusals`, see [text for the model](doc:ai/development#text-for-the-model-and-text-for-people)): `{"refused": true, "command": …, "reasons": [{"text": …}]}`. The reasons of a rule are the application's text in the user's language and are not mixed into an English sentence.
+- **A window of its own.** A command's chain may open a view in a browser window of its own with the action `<open-window>` (see [opening a window of a view](doc:view-layer/commands#opening-a-window-of-a-view-open-window)); the window is opened from the run's window. A browser opens a window only shortly after a click of the user, and the agent's run is no click: the browser may block the window. The block is not reported back to the agent.
+- **No approval.** Both tools are `READ`: the page decided which of its commands an agent may trigger, and the approval card would sit in the page the command acts on. List commands whose effect the user completes in the page - a dialog the user fills in and saves, a view the user looks at - not a chain that changes data by itself.
+
+#### Parameters of a command
+
+A command can take values from the agent - the tab to open, the article to show, the status to filter by, the project whose view to open. It declares them as `<parameters>`, in the same form as the `<properties>` of a layout template (a `ConfigurationDescriptorConfig`): per parameter its name and type, a label whose tooltip describes the parameter to the model, `<mandatory/>`, a `default`, the allowed values (a fixed list `<allowed-values value="…"/>`, values computed by `<options fun="…"/>`, or an enumeration type) and constraints.
+
+```xml
+<agent-command name="openProjectTab"
+    description="Opens the overview or the members of the project selected on the project page.">
+    <parameters>
+        <property name="tab" type="String">
+            <label>
+                <en>Tab</en>
+                <tooltip><en>The tab to open: "overview" or "members".</en></tooltip>
+            </label>
+            <mandatory/>
+            <allowed-values value="overview, members"/>
+        </property>
+    </parameters>
+    <switch value="$tab">
+        <case match="'overview'">
+            <show-view view="app/project-overview.view.xml"/>
+        </case>
+        <case match="'members'">
+            <show-view view="app/project-members.view.xml"/>
+        </case>
+    </switch>
+</agent-command>
+```
+
+`<allowed-values>` (the annotation `@AllowedValues`) lists the values in the text format of the parameter, comma-separated; a value outside the list is refused, and without a `default` the first allowed value is the default of a parameter that is not `<nullable/>`. Values that depend on the situation come from an options function instead (`<options fun="…"/>`, a Java class). Each tab of the project page has its content in a view file of its own (`<tab id="members"><view-ref view="app/project-members.view.xml"/></tab>`), because `<show-view>` opens the tab containing the view it names. A `<view-ref>` inside a `<form>` hands the form on, so the fields of such a file still belong to the form around the tab bar.
+
+- **The model gets a JSON schema.** `pageCommands` lists for each command the schema of its parameters (`DeclaredParameters.schema()` in `tl-ai-core`, built by `JsonConfigSchemaBuilder`): the label is the title, its tooltip the description, mandatory parameters are `required`, the values of `<allowed-values>`, of `<options>` and of an enumeration are an `enum` (numbers as JSON numbers). The descriptions are read by the model, so they are English.
+- **The values are checked before anything runs.** The agent passes the values as the JSON object `arguments`; `DeclaredParameters.bind` reads it into the declared type (`JsonConfigurationReader`) and checks it: an unknown or missing mandatory parameter, a value of the wrong type, a value not among the allowed values or options and a violated constraint are refused with a sentence saying which, and the command does not run. A command without parameters refuses any argument.
+- **Arguments of the chain.** The chain of the command, its `<executability>` and `<access>`, and its `label-expr`, `tooltip-expr` and `image-expr` see each parameter as an argument of its name (`$tab`), next to its inputs (`ViewCommand.Config#parameterNames`). The values are seen by this run only; nothing is written to a channel unless the chain does it. A button of the same command passes no values; there, the parameters are `null`.
+
+An object is a parameter like any other: its type is `com.top_logic.model.TLObject`, its format `com.top_logic.ai.core.tools.model.AgentObjectFormat`, and `<object-type>` restricts it to a model type and its specializations:
+
+```xml
+<agent-command name="openProject" inputs="project"
+    description="Opens the view of a project, in which the user opens its application.">
+    <parameters>
+        <property name="project" type="com.top_logic.model.TLObject">
+            <label>
+                <en>Project</en>
+                <tooltip><en>The project whose view to open.</en></tooltip>
+            </label>
+            <mandatory/>
+            <format value="com.top_logic.ai.core.tools.model.AgentObjectFormat"/>
+            <object-type value="app:Project"/>
+        </property>
+    </parameters>
+    <executability>
+        <disabled-if expr="if($project.get(`app:Project#archived`), #('The project is archived.'@en, 'Das Projekt ist archiviert.'@de))"/>
+    </executability>
+    <show-views value="project">
+        <show view="app/project.view.xml"><bind channel="project"/></show>
+    </show-views>
+</agent-command>
+```
+
+- **Read with the user's rights.** The agent passes the object's id, as tool results write it. It is resolved as `present` resolves its `ids` (`TidResolver` with the run's `ModelSecurity`, which the tool binds for the read, `AgentObjectFormat.withSecurity`): an object the user cannot read is refused exactly like an unknown id, an object of another type is refused naming the expected type, and the command does not run.
+- **Under the name of the parameter.** A parameter of the name of an input shadows that input for this run: `$project` above is the object the agent passed, and its executability rules and access checks decide over it exactly as for a click.
+
+A list is a parameter of the type `java.util.List`, its `element-type` (`String`, `com.top_logic.model.TLObject`) and a format of separated elements (a `CommaSeparatedListValueProvider`): `com.top_logic.basic.config.CommaSeparatedStrings` for texts, `com.top_logic.ai.core.tools.model.AgentObjectListFormat` for objects. The model passes it as JSON array (the schema is an array of the element form); `<options>`, an enumeration and `<object-type>` apply to each element:
+
+```xml
+<property name="projects" type="java.util.List" element-type="com.top_logic.model.TLObject">
+    <label>
+        <en>Projects</en>
+        <tooltip><en>The projects to compare.</en></tooltip>
+    </label>
+    <format value="com.top_logic.ai.core.tools.model.AgentObjectListFormat"/>
+    <object-type value="app:Project"/>
+</property>
+```
+
+A command that needs a value the agent cannot pass - a selection the user makes, an upload - gets it from the page: one command stores a value in a channel with `<write-channel>`, another one reads that channel as its input, and the agent runs them in order.
+
+### A conversation answered from outside
+
+A conversation can be answered by a process outside of the agent loop - a coding agent in a container, a remote agent - while the chat keeps everything around the run: send lock and busy refusal, the user's message persisted first, the delivery to every window showing the conversation, stop, history and cost. Such a process is a `ConversationBackend` (package `com.top_logic.ai.chat.backend` in `tl-chat`); which conversations it answers is decided by the `ConversationBackendResolver`s of the `ConversationBackendService`, asked in their configured order, the first that answers winning. `tl-chat` configures none; an application adds its own:
+
+```xml
+<config service-class="com.top_logic.ai.chat.backend.ConversationBackendService">
+    <instance>
+        <resolvers>
+            <resolver class="my.app.TaskBackendResolver"/>
+        </resolvers>
+    </instance>
+</config>
+```
+
+What a conversation can do depends on its kind, not on the single object it is about: all conversations about objects of one type that the same resolver answers offer the same. A resolver therefore answers two questions:
+
+- `backendFor(TLObject subject)` - which backend answers a conversation about this subject (`AgentSession#subject`), `null` when the resolver does not answer it. Asked before every run and whenever the chat wants to know what an existing conversation supports - loading it, sending into it, regenerating or editing a message -, so the answer is cheap and the same for the same subject. A conversation without a subject is answered by the framework's own agent without asking a resolver. A resolver never decides from the session's `metadata`, which the chat rewrites from its own state.
+- `featuresFor(TLStructuredType subjectType)` - what a conversation about an object of this type offers (the backend's `features()`, see below), `null` for a type the resolver does not answer. Asked for a chat that shows no conversation yet, so it is known before the first message - and before the subject exists. It must match the `features()` of the backends `backendFor` names for subjects of that type.
+
+`ConversationBackendService.backendFor(subject)` and `ConversationBackendService.featuresFor(subjectType)` ask the configured resolvers; without a subject, or without a resolver that answers, the framework's own agent is meant (`null` resp. `BackendFeatures.INTERNAL`).
+
+```java
+public class TaskBackendResolver implements ConversationBackendResolver {
+
+    /** What every conversation about a task offers: plain messages with files. */
+    private static final BackendFeatures TASK_FEATURES =
+        new BackendFeatures(false, false, false, false, false, false, true, false);
+
+    public TaskBackendResolver(InstantiationContext context, PolymorphicConfiguration<?> config) {
+        // Nothing configured.
+    }
+
+    @Override
+    public ConversationBackend backendFor(TLObject subject) {
+        // The application's own ConversationBackend, whose features() are the given ones.
+        return isTask(subject.tType()) ? new TaskBackend(subject, TASK_FEATURES) : null;
+    }
+
+    @Override
+    public BackendFeatures featuresFor(TLStructuredType subjectType) {
+        return isTask(subjectType) ? TASK_FEATURES : null;
+    }
+
+    private static boolean isTask(TLStructuredType type) {
+        return TLModelUtil.isGeneralization((TLStructuredType) TLModelUtil.findType("my.module:Task"), type);
+    }
+}
+```
+
+The subject stands on the session before its first run asks: `<chat-conversation subject="…">` offers its channel to its chat while it is displayed, and the first `send` of a conversation creates its session with what stands there, before the message goes. Every run of the conversation is about that object: the model reads it in the environment block of the run if the user may read it ([the subject of a run](doc:ai/environment#the-subject-of-a-run)). A conversation can also be started on the server, from a command - `chatStart(chatId, subject, text)` (`ChatStart`) creates the session about `subject` and sends `text` through the chat `chatId` of the window, as if typed there; written to that chat's `input` channel, the session shows the run while it is written.
+
+A page on which every conversation has an object of its own that comes into being with it - a task created by its first message - gives the element a factory for the subject and the type it creates:
+
+```xml
+<chat-conversation input="chatSession" subject="task"
+    subject-type="my.module:Task"
+    subject-factory="text -> attachments -> {
+        task = new(`my.module:Task`);
+        $task.set(`my.module:Task#name`, $text);
+        $task;
+    }"/>
+```
+
+`subject-factory` is a TL-Script function of the text of the first message and the list of its files (as binary data) that returns the subject, or the name of a Java class implementing `ChatConversationElement.Config.SubjectFactory`; it returns the created object as its last expression, since `set` returns nothing. `subject-type` is required with it. An empty chat offers what a conversation about an object of `subject-type` offers (`featuresFor`). The factory only works for the send that creates a conversation, and only while the `subject` channel holds no object - one standing there is the subject as without a factory. The first message then goes like this:
+
+1. **Checks without a session.** Everything decidable before anything exists: the features for `subject-type` - when a resolver answers the type, the message is checked against its `featuresFor` (e.g. files); only when none answers does the agent policy apply (`SendRefusal.forRun`), as for every conversation the framework's own agent answers - and the room for the run. A refusal creates nothing.
+2. **The factory**, in a transaction of its own, as the signed-in account: what it may create is what that account may create. A `TopLogicException` it throws refuses the message with its text (`forbidden`); a result that is `null` or no object of `subject-type` refuses it with a sentence naming the type. Either way the transaction is rolled back, nothing exists, and the text stays in the composer.
+3. **The session** is created about the new object; a bound `subject` channel shows it.
+4. **A failure afterwards** - e.g. another run took the last place meanwhile - keeps the session with its subject: no subject is left without its conversation. The answer names the session, the browser opens it, the text stays in the composer and the message's files move to that session, so sending again goes into it.
+
+A draft that is never sent creates nothing. Without `subject-factory`, a first message that is refused - by the policy, the backend's features or the room - is refused before its session is created, so it leaves nothing behind either.
+
+- `send(turn, sink, cancel)` runs on the chat's worker thread and blocks until the run has ended. The backend reports its work as `AgentEvent`s into `sink`, from `RunStarted` to `RunCompleted`, and `RunRecording` records them as the conversation's execution with its transcript, tokens and cost, recorded under `agentName()`.
+- **Events only on that thread.** The thread carries the run's frame - the user's sub-session, the bound `ConversationLogListener`, the processing state - and the recording takes its events one at a time in run order. A backend that reads its process on a thread of its own queues what it reads and drains the queue inside `send`; the sink refuses an event from another thread, one after `send` returned and every event after a refused one, and the run then ends in an error.
+- **Stop** cancels `cancel` on the thread of the stop request (`CancellationToken#onCancel`); the backend ends its work, emits `RunCompleted` with `ABORTED` and returns what it has. A backend that throws, or returns without `RunCompleted`, ends the run in an error: recorded as `ERROR` with an error part in the turn (`RunRecording#fail`; kind `APPLICATION_ERROR` unless a `ProviderException` caused it, message the failure's `I18NFailure` text in the user's language), reported to the windows as such, and the chat is free for the next message.
+- `features()` (`BackendFeatures`) states which functions beyond sending the backend supports - regenerate, editing, the agent / model / effort / MCP pickers, attachments, approvals. The browser receives them as `features` with the transcript of the conversation and with the answer to every `send` (`ConversationFeaturesDto`), and a `<chat-conversation subject="…">` states the features of the type of the object in its channel (`featuresFor`, state `subjectFeatures`, updated when the channel changes), which a new, empty chat offers before its first message. The browser hides what is not supported (`ui/src/features.ts`: one object gates the transcript's regenerate and edit, the composer's pickers, the attachment button and the auto-approve switch; absent means everything). The `<controls>` of a `<chat-conversation>` restrict further where a page wants less than the backend offers; they need not repeat its features. The server refuses an unsupported regenerate (`regenerate`), edit (`editSend`) and a message with files (`send`) as `forbidden` with a sentence, like a policy refusal.
+- **No agent policy for such a conversation.** `send` and `regenerate` do not ask the agent security policy about the account's agents, model or MCP choice there - no agent of this application runs, and an account that may run none can still talk to the backend. Ownership, the busy refusal, the send lock and the installation's room and budget are checked as for every chat.
+- A lead turn for subagents' news is never started for such a conversation: only the framework's agent spawns subagents.
+- **Context and cost.** The context gauge of such a conversation measures against `contextWindow()` of the backend - the window its process reported, zero while unknown, and then no gauge is shown -, never the window of the framework's agent. The cost a run reports in `RunCompleted` is shown after the run's duration line, live from the `run_completed` frame and after a reload from the recorded execution (`runs` of the conversation's transcript), the same as for a run of the framework's agent. The duration line after a reload is measured from the recorded execution as well - from its start, which is the run's `RunStarted`, to its end - so the time the backend took to start its process before the run is left out, as it is live.
+
+### The front end
+
+One front end consumes that API: the React chat in `tl-chat/ui/` (TypeScript, Vite), mounted into the React view layer by the view elements `<chat-conversation>`, `<chat-dock>`, `<chat-sources>` and `<presentation-pane>`; the column beside the conversation is the engine's `<side-rail>`. `<chat chat-id="…">` (`ChatScopeElement`) names the conversation of the chat elements inside it and holds exactly one element, without an element of its own on the page; the shipped chat views put the chat list, the conversation and the side panel into a `<split-panel orientation="horizontal" resizable="true">` inside it, whose widths the user drags and the split panel remembers, and in which a closed or narrow `<side-rail>` shrinks its pane to its strip. `tl-chat/CLAUDE.md` describes its toolchain and development loop. It is shown in two kinds of page:
+
+- **React pages** (`/view/`), where the view elements stand in a `.view.xml`.
+- **Classic LayoutServlet pages**, through `tl-chat-classic`: `ReactViewComponent` writes a React view into a classic tab, with the classic window as the React window. A host gets the chat tab by depending on `tl-chat-classic` and chooses the view it shows. The bridge works around gaps of the classic layout, each marked in the code; `tl-chat-classic/CLAUDE.md` lists them.
+
+The answer text is model output and is rendered through an allow-list on both sides - [rendering the answer](doc:ai/security/output-guard-and-audit#rendering-the-answer) is a security boundary.
+
+## Served content
+
+`tl-ai-core` serves content on three routes, and they are deliberately not alike:
+
+- **`/html/{id}`** (`GeneratedHtmlPageServlet`) answers **anonymously**. A page `publishPage` stored is meant to be handed around, so its unguessable 128-bit id is the capability, and the answer carries a sandbox CSP so that HTML a model wrote cannot act in the application's origin.
+- **`/screenshot/{id}`** (`ScreenshotServlet`) requires a **login** and then asks `ScreenshotService.mayRead` - the owner, or an administrator. A screenshot is a picture of a page somebody drove a browser to on their own account; the id is defence in depth, not the rule. A foreign id and an unknown id both answer 404, so the route says nothing about which ids exist. `browserScreenshot` returns `ScreenshotService.viewUrl(...)` and tells the model to write it as a Markdown image, which both rendering paths keep; see [screenshots](#screenshots).
+- **`/archived-page/{handle}`** (`ArchivedPageServlet`) follows the screenshot rule: it shows the copy of a web page an agent run read - login, then the reading account or an administrator, 404 for unknown and foreign handles alike - rendered through `Converters.markdownToHtmlString` under a CSP that loads nothing.
+
+The model-level read policy for screenshots and cookie pools is described under [perceivable binaries](doc:ai/security/administration#the-shipped-read-policy-for-perceivable-binaries).
+
+### Screenshots
+
+`browserScreenshot` (module `tl-ai-browser`) drives the session's headless Chromium, captures a PNG and stores it as a `tl.ai.screenshots:Screenshot`.
+
+**A screenshot is a part of the conversation it was taken in**: the composition `tl.ai.execution:AgentSession#screenshots`. Deleting a chat (`AgentExecutionStore.deleteSession`) deletes its screenshots with it; a screenshot of an unattended run belongs to that run's background session and lives as long as it. The tool stores the capture through `AgentExecutionStore.createScreenshot`, which resolves the run's session on the store's writer thread and commits in a transaction of its own - the screenshot is not rolled back with the turn, which is why the tool is `USER_SCOPED` and not `DATA_WRITE`. Its `owner` is the session's owner. A run that is not recorded has no session, and `browserScreenshot` refuses there before it captures anything.
+
+`ScreenshotServlet`, mapped to `/screenshot/*` by the `web-fragment.xml` of `tl-ai-core`, answers `GET /screenshot/{id}` with the image:
+
+- **`{id}` is the screenshot's own handle**, not its TID: 16 bytes from `SecureRandom`, base64url, assigned by `ScreenshotService.createScreenshot`. `ScreenshotService.viewUrl(screenshot)` builds the URL, absolute when the deployment declares `%HOST%`, root-relative otherwise (`ApplicationUrl`).
+- The **content type** comes from `Screenshot#contentType`, but only within `image/*`; anything else is served as `application/octet-stream`, with `X-Content-Type-Options: nosniff`, so a stored non-image is never rendered as a document in the application's origin.
+- **Caching** is `private, max-age=31536000, immutable`: the bytes never change for the life of an id, and `private` keeps the answer out of shared caches.
+
+| Request | Answer |
+|---|---|
+| an anonymous session | 401 - a session an application gives a visitor is no login |
+| no cookie at all | 302 to the start page (the cookie probe of `TopLogicServlet`, as on every route of that base); a request that comes back still without a session gets 401 |
+| signed in, own screenshot (or an administrator) | 200 with the image |
+| signed in, somebody else's screenshot, or an unknown id | 404 |
+
+Neither refusal delivers the image or a login page in its place. A screenshot captured by an unattended run belongs to a session without an owner, has no owner itself, and is readable by administrators only. `TestScreenshotServlet` pins the answers, `TestScreenshotService` the rule. An installation that widens the model-level policy (another role on the `AiBinaryOwner` grants) widens `viewDocument`, not `/screenshot/{id}`, which keeps asking `ScreenshotService.mayRead`.
+
+The tool result tells the model to write the image into its answer:
+
+```
+Saved screenshot "example.com-20260919-104500.png" (48213 bytes) from https://example.com/.
+View it at: /screenshot/a7f3b2... - show it to the user by writing exactly this markdown image
+into your answer: ![example.com-20260919-104500.png](/screenshot/a7f3b2...).
+```
+
+Both rendering paths keep it: the React chat parses with `marked` and filters with `DOMPurify` (`tl-chat/ui/src/markdown.tsx`), and the Java path renders with flexmark and filters with `HtmlSanitizer`, whose allow-list keeps `img` with an `http`, `https` or relative `src` and drops `javascript:` and `data:`.
+
+In the React chat every picture of a message - a screenshot, a chart, a web image, written as Markdown or as HTML - is drawn as a thumbnail (`tl-chat/ui/src/image-preview.tsx`): at most `--chat-thumbnail-width` by `--chat-thumbnail-height` (`styles.css`, overridable by a theme), its aspect ratio kept. The thumbnail is a button - a click, Enter or Space opens the picture in full size in the browser's modal `<dialog>`; Escape, the close button or a click beside the picture closes it, and the focus goes back to the thumbnail. A picture inside a link is left to the link. The classic chat (`tl-chat-classic`) hosts the same React chat and shows the same thumbnails.

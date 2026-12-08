@@ -24,6 +24,9 @@ public interface Diagram extends com.top_logic.react.flow.data.Widget, com.top_l
 	/** @see #isMultiSelect() */
 	String MULTI_SELECT__PROP = "multiSelect";
 
+	/** @see #isIncrementalSelection() */
+	String INCREMENTAL_SELECTION__PROP = "incrementalSelection";
+
 	/** @see #getClickHandler() */
 	String CLICK_HANDLER__PROP = "clickHandler";
 
@@ -41,6 +44,9 @@ public interface Diagram extends com.top_logic.react.flow.data.Widget, com.top_l
 
 	/** @see #getViewBoxHeight() */
 	String VIEW_BOX_HEIGHT__PROP = "viewBoxHeight";
+
+	/** @see #isFixedView() */
+	String FIXED_VIEW__PROP = "fixedView";
 
 	/**
 	 * The top-level diagram element.
@@ -86,6 +92,26 @@ public interface Diagram extends com.top_logic.react.flow.data.Widget, com.top_l
 	 * @see #isMultiSelect()
 	 */
 	com.top_logic.react.flow.data.Diagram setMultiSelect(boolean value);
+
+	/**
+	 * Whether the last selection change by a click in the diagram was incremental.
+	 *
+	 * <p>
+	 * Set by the client on every click that changes the {@link #getSelection()}, before the selection
+	 * is changed: {@code true} for a click with a modifier key pressed (the clicked element is
+	 * added to or removed from the selection), {@code false} for a plain click on an element or on
+	 * the diagram background (the selection is replaced). The value must be set on every such
+	 * click, even if it does not change, since the server reacts on the set, not on a change of
+	 * the value: A non-incremental click drops selected objects that are not displayed in the
+	 * diagram.
+	 * </p>
+	 */
+	boolean isIncrementalSelection();
+
+	/**
+	 * @see #isIncrementalSelection()
+	 */
+	com.top_logic.react.flow.data.Diagram setIncrementalSelection(boolean value);
 
 	/**
 	 * Internal field for storing the current click handler registration (client-side only).
@@ -157,6 +183,27 @@ public interface Diagram extends com.top_logic.react.flow.data.Widget, com.top_l
 	 */
 	com.top_logic.react.flow.data.Diagram setViewBoxHeight(double value);
 
+	/**
+	 * Whether the diagram is shown unscaled at its origin, without panning and zooming of the
+	 * whole diagram.
+	 *
+	 * <p>
+	 * While set, the view box always has the size of the area the diagram is displayed in, and
+	 * neither the mouse wheel nor dragging moves or scales it. Elements with a viewport of their
+	 * own, such as a Gantt chart, still scroll and zoom their content within it. Useful for a
+	 * diagram that is laid out to the displayed area anyway, e.g. one showing only a Gantt chart.
+	 * </p>
+	 *
+	 * @see #getViewBoxWidth()
+	 * @see #getViewBoxHeight()
+	 */
+	boolean isFixedView();
+
+	/**
+	 * @see #isFixedView()
+	 */
+	com.top_logic.react.flow.data.Diagram setFixedView(boolean value);
+
 	@Override
 	com.top_logic.react.flow.data.Diagram setCssClass(String value);
 
@@ -168,6 +215,9 @@ public interface Diagram extends com.top_logic.react.flow.data.Widget, com.top_l
 
 	@Override
 	com.top_logic.react.flow.data.Diagram setRenderInfo(java.lang.Object value);
+
+	@Override
+	com.top_logic.react.flow.data.Diagram setDropTarget(boolean value);
 
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.react.flow.data.Diagram readDiagram(de.haumacher.msgbuf.graph.Scope scope, de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

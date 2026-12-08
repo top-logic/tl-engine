@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.top-logic</groupId>
         <artifactId>tl-parent-core-internal</artifactId>
-        <version>8.0.0-SNAPSHOT</version>
+        <version>8.1.0-SNAPSHOT</version>
         <relativePath>../tl-parent-core/internal</relativePath>
     </parent>
 
@@ -39,6 +39,24 @@
         <dependency>
             <groupId>com.top-logic</groupId>
             <artifactId>tl-layout-react</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.top-logic</groupId>
+            <artifactId>tl-basic-db-schema</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.top-logic</groupId>
+            <artifactId>tl-core</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.top-logic</groupId>
+            <artifactId>tl-model-search</artifactId>
             <type>test-jar</type>
             <scope>test</scope>
         </dependency>
@@ -83,17 +101,8 @@
             </plugin>
 
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <configuration>
-                    <argLine>-Djava.awt.headless=true</argLine>
-                </configuration>
-            </plugin>
-
-            <plugin>
                 <groupId>com.github.eirslett</groupId>
                 <artifactId>frontend-maven-plugin</artifactId>
-                <version>1.15.4</version>
 
                 <executions>
                     <execution>
@@ -101,9 +110,6 @@
                         <goals>
                             <goal>install-node-and-npm</goal>
                         </goals>
-                        <configuration>
-                            <nodeVersion>v20.10.0</nodeVersion>
-                        </configuration>
                     </execution>
 
                     <execution>

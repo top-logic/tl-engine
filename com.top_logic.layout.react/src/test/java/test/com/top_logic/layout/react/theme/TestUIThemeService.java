@@ -6,6 +6,8 @@
 package test.com.top_logic.layout.react.theme;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 import junit.framework.Test;
@@ -21,6 +23,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.xml.TagWriter;
+import com.top_logic.layout.react.resource.ClientResources;
 import com.top_logic.layout.react.theme.ColorScheme;
 import com.top_logic.layout.react.theme.UITheme;
 import com.top_logic.layout.react.theme.UIThemeService;
@@ -68,6 +71,40 @@ public class TestUIThemeService extends TestCase {
 			+ "<color name='background' value='#000005'/>"
 			+ "</theme>");
 
+	/** An abstract base theme and two concrete themes extending it. */
+	private static final String ABSTRACT_BASE = config("light",
+		"<theme name='base' abstract='true'>"
+			+ "<color name='background' value='#ffffff'/>"
+			+ "<color name='text' value='#000000'/>"
+			+ "</theme>"
+			+ "<theme name='light' extends='base'>"
+			+ "<color name='accent' value='#0000ff'/>"
+			+ "</theme>"
+			+ "<theme name='dark' extends='base' color-scheme='dark' system-default='true'>"
+			+ "<color name='background' value='#000000'/>"
+			+ "</theme>");
+
+	/** An abstract theme configured as the default theme. */
+	private static final String ABSTRACT_DEFAULT = config("base",
+		"<theme name='base' abstract='true'>"
+			+ "<color name='background' value='#ffffff'/>"
+			+ "</theme>"
+			+ "<theme name='light' extends='base'/>");
+
+	/** An abstract dark theme extended by a light theme only. */
+	private static final String ABSTRACT_DARK_BASE = config("light",
+		"<theme name='base' abstract='true' color-scheme='dark'>"
+			+ "<color name='background' value='#000000'/>"
+			+ "</theme>"
+			+ "<theme name='light' extends='base' color-scheme='light'/>");
+
+	/** An abstract theme marked as answering the operating system's preference. */
+	private static final String ABSTRACT_SYSTEM_DEFAULT = config("light",
+		"<theme name='base' abstract='true' color-scheme='dark' system-default='true'>"
+			+ "<color name='background' value='#000000'/>"
+			+ "</theme>"
+			+ "<theme name='light' extends='base' color-scheme='light'/>");
+
 	/**
 	 * Each theme declares the color scheme of its appearance beside its custom properties, and the
 	 * default theme is bound to {@code :root} as well.
@@ -78,6 +115,22 @@ public class TestUIThemeService extends TestCase {
 		assertTrue(css, css.contains(":root, " + selector("light") + "{"));
 		assertTrue(css, block(css, "light").startsWith("color-scheme:light;"));
 		assertTrue(css, block(css, "dark").startsWith("color-scheme:dark;"));
+	}
+
+	/**
+	 * The token blocks are in the cascade layer of the engine's styles, so that a component library
+	 * and the application override a token by a rule of their own.
+	 */
+	public void testTokensInEngineLayer() throws ConfigurationException {
+		String css = css(service(LIGHT_AND_DARK));
+
+		String layerStart = "@layer " + ClientResources.ENGINE_LAYER + "{";
+		int start = css.indexOf(layerStart);
+		assertTrue(css, start > 0);
+		assertTrue(css, css.indexOf(selector("light")) > start);
+		assertTrue(css, css.indexOf(selector("dark")) > start);
+		assertTrue(css, css.endsWith("}}</style>"));
+		assertEquals(css, start, css.lastIndexOf("@layer"));
 	}
 
 	/**
@@ -172,10 +225,193 @@ public class TestUIThemeService extends TestCase {
 	}
 
 	/**
+	 * The script offers the client a function putting a density into effect at once, the way
+	 * {@link UIThemeService#SELECT_FUNCTION} does for a theme.
+	 */
+	public void testThemeScriptOffersDensity() throws ConfigurationException {
+		String script = script(service(LIGHT_AND_DARK));
+
+		assertTrue(script, script.contains(UIThemeService.DENSITY_FUNCTION + ": function(value)"));
+		assertTrue(script, script.contains("html.setAttribute('" + UIThemeService.DS_DENSITY_ATTRIBUTE + "', value)"));
+	}
+
+	/**
+	 * Without a personal configuration to store it in, the density is the default one.
+	 */
+	public void testNoDensityWithoutPersonalConfiguration() throws ConfigurationException {
+		UIThemeService service = service(LIGHT_AND_DARK);
+
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, service.getSelectedDensity());
+		// Nothing to store it in, and nothing to fail on.
+		service.setSelectedDensity(UIThemeService.DS_DENSITY_COMPACT);
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, service.getSelectedDensity());
+	}
+
+	/**
+	 * A stored value other than the two densities counts as the default one.
+	 */
+	public void testStoredDensity() {
+		assertEquals(UIThemeService.DS_DENSITY_COMPACT, UIThemeService.densityOf("compact"));
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, UIThemeService.densityOf("normal"));
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, UIThemeService.densityOf("huge"));
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, UIThemeService.densityOf(Integer.valueOf(1)));
+		assertEquals(UIThemeService.DS_DENSITY_NORMAL, UIThemeService.densityOf(null));
+	}
+
+	/**
+	 * The page carries the stored density in its first HTML, on the {@code html} start tag, so that
+	 * nothing jumps once the script has run.
+	 */
+	public void testDensityInFirstHtml() throws ConfigurationException {
+		UIThemeService service = service(LIGHT_AND_DARK);
+
+		assertEquals("<html data-tl-density=\"compact\">", htmlStartTag(service, UIThemeService.DS_DENSITY_COMPACT));
+		assertEquals("<html data-tl-density=\"normal\">", htmlStartTag(service, UIThemeService.DS_DENSITY_NORMAL));
+		// No stored choice: the default.
+		TagWriter out = new TagWriter();
+		out.beginBeginTag("html");
+		service.writeDensityAttribute(out);
+		out.endBeginTag();
+		assertEquals("<html data-tl-density=\"normal\">", out.toString());
+	}
+
+	/**
+	 * Only the two densities of the design system can be chosen.
+	 */
+	public void testOnlyKnownDensities() {
+		assertTrue(UIThemeService.isDensity("normal"));
+		assertTrue(UIThemeService.isDensity("compact"));
+		assertFalse(UIThemeService.isDensity("huge"));
+		assertFalse(UIThemeService.isDensity(null));
+	}
+
+	/**
+	 * The theme representing a color scheme while the page is held in that mode is the theme
+	 * answering the operating system's preference for it, if it has that scheme.
+	 */
+	public void testModeThemes() throws ConfigurationException {
+		UIThemeService service = service(LIGHT_AND_DARK);
+
+		assertEquals("light", service.getModeTheme(ColorScheme.LIGHT).getId());
+		assertEquals("dark", service.getModeTheme(ColorScheme.DARK).getId());
+	}
+
+	/**
+	 * A scheme the system theme does not have is represented by the first theme of that scheme, a
+	 * scheme no theme has by none.
+	 */
+	public void testModeThemeOfUnansweredScheme() throws ConfigurationException {
+		UIThemeService service = service(DARK_AND_CHILD);
+
+		// The default theme answers the light preference, but is dark.
+		assertEquals("night", service.getSystemTheme(ColorScheme.LIGHT).getId());
+		assertNull(service.getModeTheme(ColorScheme.LIGHT));
+		assertEquals("night", service.getModeTheme(ColorScheme.DARK).getId());
+	}
+
+	/**
+	 * The script offers holding the page in one appearance mode, with the theme representing each
+	 * scheme meanwhile, and leaves out a scheme no theme has.
+	 */
+	public void testThemeScriptLockMode() throws ConfigurationException {
+		String script = script(service(LIGHT_AND_DARK));
+
+		assertTrue(script, script.contains(UIThemeService.LOCK_MODE_FUNCTION + ": function(mode)"));
+		assertTrue(script, script.contains("var modeThemes = {"));
+		assertTrue(script, script.contains("'light': 'light','dark': 'dark'"));
+		assertTrue(script, script.contains("locked || modes[id] || 'light'"));
+
+		String darkOnly = script(service(DARK_AND_CHILD));
+		assertTrue(darkOnly, darkOnly.contains("var modeThemes = {'dark': 'night'};"));
+	}
+
+	/**
 	 * Nothing is selected without a personal configuration to select it in.
 	 */
 	public void testNoSelectionWithoutPersonalConfiguration() throws ConfigurationException {
 		assertNull(service(LIGHT_AND_DARK).getSelectedThemeId());
+	}
+
+	/**
+	 * The themes extending an abstract one inherit its tokens, while the abstract theme itself is
+	 * not selectable.
+	 */
+	public void testAbstractThemeIsInheritedButNotSelectable() throws ConfigurationException {
+		UIThemeService service = service(ABSTRACT_BASE);
+
+		assertTrue(theme(service, "base").isAbstract());
+		assertEquals("#000000", theme(service, "light").getTokens().get("text"));
+		assertEquals("#0000ff", theme(service, "light").getTokens().get("accent"));
+		assertEquals("#000000", theme(service, "dark").getTokens().get("background"));
+		assertEquals("#000000", theme(service, "dark").getTokens().get("text"));
+
+		assertEquals(List.of("light", "dark"), ids(service.getSelectableThemes()));
+		assertEquals(List.of("base", "light", "dark"), ids(service.getThemes()));
+		assertFalse(service.isSelectable("base"));
+		assertTrue(service.isSelectable("light"));
+		assertFalse(service.isSelectable("undefined"));
+	}
+
+	/**
+	 * An abstract theme is put into effect nowhere, so neither the stylesheet nor the script names
+	 * it, while its tokens are part of the blocks of the themes extending it.
+	 */
+	public void testAbstractThemeNotEmitted() throws ConfigurationException {
+		UIThemeService service = service(ABSTRACT_BASE);
+		String css = css(service);
+
+		assertFalse(css, css.contains(selector("base")));
+		assertTrue(css, block(css, "light").contains("--text:#000000;"));
+		String script = script(service);
+		assertFalse(script, script.contains("'base'"));
+	}
+
+	/**
+	 * An abstract theme never represents a color scheme while the page is held in that mode, so a
+	 * scheme only an abstract theme has is represented by none.
+	 */
+	public void testAbstractThemeIsNoModeTheme() throws ConfigurationException {
+		UIThemeService service = service(ABSTRACT_DARK_BASE);
+
+		assertEquals("light", service.getModeTheme(ColorScheme.LIGHT).getId());
+		assertNull(service.getModeTheme(ColorScheme.DARK));
+		String script = script(service);
+		assertTrue(script, script.contains("var modeThemes = {'light': 'light'};"));
+	}
+
+	/**
+	 * An abstract theme cannot be the default theme.
+	 */
+	public void testAbstractDefaultTheme() throws ConfigurationException {
+		BufferingProtocol log = new BufferingProtocol();
+		create(ABSTRACT_DEFAULT, log);
+
+		List<String> errors = log.getErrors();
+		assertEquals("Expected a single error, got: " + errors, 1, errors.size());
+		String error = errors.get(0);
+		assertTrue(error, error.contains("base") && error.contains("abstract"));
+	}
+
+	/**
+	 * An abstract theme cannot answer the operating system's preference.
+	 */
+	public void testAbstractSystemDefault() throws ConfigurationException {
+		BufferingProtocol log = new BufferingProtocol();
+		UIThemeService service = create(ABSTRACT_SYSTEM_DEFAULT, log);
+
+		List<String> errors = log.getErrors();
+		assertEquals("Expected a single error, got: " + errors, 1, errors.size());
+		String error = errors.get(0);
+		assertTrue(error, error.contains("base") && error.contains("abstract"));
+		assertEquals("light", service.getSystemTheme(ColorScheme.DARK).getId());
+	}
+
+	private static List<String> ids(Collection<UITheme> themes) {
+		List<String> result = new ArrayList<>();
+		for (UITheme theme : themes) {
+			result.add(theme.getId());
+		}
+		return result;
 	}
 
 	private static String config(String defaultTheme, String themes) {
@@ -224,6 +460,25 @@ public class TestUIThemeService extends TestCase {
 		} catch (IOException ex) {
 			throw new AssertionError(ex);
 		}
+		return out.toString();
+	}
+
+	/**
+	 * The {@code html} start tag the given service writes, whose user has selected the given
+	 * density.
+	 */
+	private static String htmlStartTag(UIThemeService service, String density) {
+		UIThemeService selecting = new UIThemeService(new DefaultInstantiationContext(new BufferingProtocol()),
+			service.getConfig()) {
+			@Override
+			public String getSelectedDensity() {
+				return density;
+			}
+		};
+		TagWriter out = new TagWriter();
+		out.beginBeginTag("html");
+		selecting.writeDensityAttribute(out);
+		out.endBeginTag();
 		return out.toString();
 	}
 

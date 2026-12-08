@@ -1,23 +1,152 @@
 import {
-  React, useTLState, useTLCommand, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding,
-  useFocusTrap, FillBarrier, startPointerDrag, rootClassName, tooltipProps,
+  BACKGROUND_REPORT, React, useTLState, useTLCommand, TLChild, useI18N, KeyboardScopeProvider, EscapeToClose, useFocusTrap,
+  firstFocusable, FillBarrier, startPointerDrag, rootClassName, tooltipProps, ButtonDefaults, ThemeIcon, useTokenPx,
+  ICON_CLOSE, ICON_MAXIMIZE, ICON_RESTORE, SurfaceProvider, useFloatingFrame, FloatingFrame, FloatingRail,
+  useDisplayClass,
 } from 'tl-react-bridge';
-import type { TLCellProps, WindowStateJson } from 'tl-react-bridge';
-import { ButtonDefaults } from './button/ButtonDefaults';
+import type { TLCellProps, WindowStateJson, Surface } from 'tl-react-bridge';
+import { buttonClassName } from './button/buttonClassName';
 
-const { useCallback, useRef, useState } = React;
+const { useCallback, useEffect, useRef, useState } = React;
+
+/** What a window is for the components inside: a surface floating above the page, with the insets of a page. */
+const OVERLAY_SURFACE: Surface = { level: 'overlay', inset: 'page' };
 
 /**
- * Registers Escape -> close in the enclosing window scope as a fallback. Rendered as the first
- * child of the scope so an explicit action's {@code key="ESCAPE"} (mounted later) overrides it.
+ * Where focus starts when a window opens: its first field; without one, the primary button of the
+ * footer, which is the window's Enter default (`ReactButtonControl.markAsDefault`) - a focused button
+ * takes Enter for itself, so any other button would change what Enter does; without one, the first
+ * control of the body; without one, the first footer button that is not destructive - a window
+ * without a default (the question about unsaved changes) gives Enter to its least destructive
+ * answer. Only a window with none of them focuses its surface, which then shows the focus ring as a
+ * whole. The title bar's buttons are never the start.
  */
-const EscapeToClose: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  useKeyboardBinding('ESCAPE', () => {
-    onClose();
-    return true;
-  });
+function initialFocus(surface: HTMLElement): HTMLElement | null {
+  const field = firstFocusable(surface, true);
+  if (field) {
+    return field;
+  }
+  const footer = surface.querySelector<HTMLElement>(':scope > .tl-button-bar');
+  const primary = footer && firstShown(footer, '.tl-button--primary:not([disabled])');
+  if (primary) {
+    return primary;
+  }
+  const body = surface.querySelector<HTMLElement>('.tl-dialog__body');
+  const control = body && firstFocusable(body);
+  if (control) {
+    return control;
+  }
+  return footer && firstShown(footer, 'button:not([disabled]):not(.tl-button--danger)');
+}
+
+/** The first element under the root matching the selector that is rendered (not in an overflow). */
+function firstShown(root: HTMLElement, selector: string): HTMLElement | null {
+  for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+    if (el.getClientRects().length > 0) {
+      return el;
+    }
+  }
   return null;
+}
+
+/** The smallest size a window can be resized to. */
+const MIN_WIDTH = 200;
+const MIN_HEIGHT = 100;
+
+/**
+ * The space a window keeps free towards each edge of the browser window before the stylesheet is
+ * measured: the surface's margin to the viewport, `--tl-space-lg`.
+ */
+const DEFAULT_MARGIN = 24;
+
+/**
+ * The largest width a window may take in a browser window of the given width: the maximum width that the stylesheet
+ * gives the surface (dialog.css: the margin on each side is at least `--tl-space-lg` and at least the safe area of the
+ * screen), else the browser window less twice the given margin.
+ */
+function maxWindowWidth(surface: Element | null, viewportWidth: number, margin: number): number {
+  return Math.max(MIN_WIDTH, surfaceLimit(surface, 'maxWidth') ?? viewportWidth - 2 * margin);
+}
+
+/** The largest height a window may take in a browser window of the given height, as {@link maxWindowWidth}. */
+function maxWindowHeight(surface: Element | null, viewportHeight: number, margin: number): number {
+  return Math.max(MIN_HEIGHT, surfaceLimit(surface, 'maxHeight') ?? viewportHeight - 2 * margin);
+}
+
+/** The safe areas of the screen at its four edges, in pixels. */
+interface SafeArea {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * The attribute of the element that reads the safe areas: a test finds it by this attribute and gives it the values
+ * that jsdom cannot compute.
+ */
+export const SAFE_AREA_PROBE_ATTR = 'data-safe-area-probe';
+
+/**
+ * The safe areas of the screen (the page has `viewport-fit=cover`): the notch, the Dynamic Island, the rounded
+ * corners, the home indicator. They also limit the size of the surface (dialog.css). Only CSS knows them (`env()`),
+ * so an invisible element with these paddings reads them. Without safe areas (a desktop browser) all are 0, and a
+ * window moves up to the edges of the browser window.
+ */
+function safeArea(): SafeArea {
+  const probe = document.createElement('div');
+  probe.setAttribute(SAFE_AREA_PROBE_ATTR, '');
+  probe.style.cssText = 'position: fixed; visibility: hidden; pointer-events: none; padding: '
+    + 'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';
+  document.body.appendChild(probe);
+  const style = getComputedStyle(probe);
+  const px = (value: string) => parseFloat(value) || 0;
+  const area = {
+    top: px(style.paddingTop), right: px(style.paddingRight),
+    bottom: px(style.paddingBottom), left: px(style.paddingLeft),
+  };
+  probe.remove();
+  return area;
+}
+
+/**
+ * The maximum size of the surface in pixels, as the browser computes it from the stylesheet, or `null` before the
+ * surface is mounted and where the stylesheet gives no length (a maximized surface, no design system). The safe
+ * area of the screen is known only to CSS (`env()`), so the limit is read from the surface, not computed here.
+ */
+function surfaceLimit(surface: Element | null, property: 'maxWidth' | 'maxHeight'): number | null {
+  const value = surface ? getComputedStyle(surface)[property] : '';
+  return value.endsWith('px') ? parseFloat(value) : null;
+}
+
+/**
+ * The CSS value of a configured window size: a size in percent is a share of the browser window (the token
+ * `--tl-size-viewport-width` or `--tl-size-viewport-height`), any other size is used as it is. The percentage cannot
+ * be left to CSS, which would relate it to the box the window is placed in.
+ */
+function windowSize(size: string, axis: 'width' | 'height'): string {
+  if (!size.endsWith('%')) {
+    return size;
+  }
+  return `calc(${VIEWPORT_SIZE[axis]} * ${parseFloat(size) / 100})`;
+}
+
+/** The size of the browser window along each axis, as the design tokens give it. */
+const VIEWPORT_SIZE = {
+  width: 'var(--tl-size-viewport-width)',
+  height: 'var(--tl-size-viewport-height)',
 };
+
+/** The size of the browser window, updated when the browser window is resized. */
+function useViewportSize(): { width: number; height: number } {
+  const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  useEffect(() => {
+    const update = () => setSize({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  return size;
+}
 
 const I18N_KEYS = {
   'js.window.close': 'Close',
@@ -42,8 +171,11 @@ const RESIZE_CURSORS: Record<ResizeDir, string> = {
  *
  * State:
  * - title: string
- * - width: string (CSS value, e.g. "500px")
- * - height: string | null
+ * - width: string (pixels, e.g. "500px", or percent of the browser window's width, e.g. "80%")
+ * - height: string | null (pixels or percent of the browser window's height; null: the height of the content)
+ * - customWidth, customHeight: number | absent (the size the user gave the window when last resizing
+ *   it; used instead of width and the automatic height only while it fits into the browser window,
+ *   so a size remembered on a larger screen never pushes the title bar or footer out of reach)
  * - resizable: boolean
  * - closable: boolean (default: true)
  * - child: ChildDescriptor
@@ -53,6 +185,19 @@ const RESIZE_CURSORS: Record<ResizeDir, string> = {
  * The footer holds that one toolbar and nothing beside it, so the width it is granted is the
  * footer's and the toolbar gives it up again down to its overflow trigger. A toolbar without a
  * command renders nothing, which leaves the footer strip empty and the stylesheet hides it.
+ *
+ * Without a height (and without a size the user gave it), the window grows with its content but never shrinks
+ * while it is open: the tallest height it had stays its minimum, capped by the browser window.
+ *
+ * A double click on a resize handle gives the window its configured size back and makes the server
+ * forget the remembered one - the way back from a size the user no longer wants.
+ *
+ * On a small screen (the compact display class of the browser window) the window fills the browser window without margin
+ * and is displayed maximized: width, height, the grown height, moving and resizing do not apply, and title bar and
+ * footer stay while the body scrolls.
+ *
+ * The window is a frame for floating elements (useFloatingFrame): an element floating in its content - a
+ * floating action button - is placed against the edges of its body, above the footer.
  */
 const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<WindowStateJson>>();
@@ -60,9 +205,10 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   const i18n = useI18N(I18N_KEYS);
 
   const title = state.title ?? '';
-  const serverWidth = state.width ?? '32rem';
-  const serverHeight = state.height ?? null;
-  const serverMinHeight = state.minHeight ?? null;
+  const serverWidth = windowSize(state.width ?? '32rem', 'width');
+  const serverHeight = state.height != null ? windowSize(state.height, 'height') : null;
+  const customWidth = state.customWidth ?? null;
+  const customHeight = state.customHeight ?? null;
   const resizable = state.resizable === true;
   // A window held open by ongoing work: Escape is left to the enclosing scope and the close
   // button stays visible, but disabled.
@@ -81,6 +227,12 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
 
   // Maximize state.
   const [maximized, setMaximized] = useState(false);
+
+  // On a small screen every window fills the browser window, without margin, whatever size it is given; it can be
+  // neither moved nor resized there. The display class is the one of the browser window, the same the app shell
+  // reports. What the user did to the window on a larger screen is kept for when the browser window grows again.
+  const compact = useDisplayClass() === 'compact';
+  const fullscreen = maximized || compact;
   const regularBoundsRef = useRef<{ x: number; y: number; w: number | null; h: number | null } | null>(null);
 
   // Refs to track latest local dimensions inside event handlers (avoids stale closures).
@@ -88,6 +240,20 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   const localHeightRef = useRef<number | null>(null);
 
   const windowRef = useRef<HTMLDivElement>(null);
+  const floating = useFloatingFrame();
+
+  // The surface's margin to the viewport (--tl-space-lg): the scrim has no padding. The surface caps at the viewport
+  // minus 2 x a margin of at least this token and at least the safe area of the screen (dialog.css). Resizing and the
+  // check of a remembered size read that cap from the surface; this token is the fallback before the surface is
+  // mounted.
+  const margin = useTokenPx(windowRef, '--tl-space-lg', DEFAULT_MARGIN);
+  const marginRef = useRef(margin);
+  marginRef.current = margin;
+
+  const viewport = useViewportSize();
+  const customFits = customWidth != null && customHeight != null
+    && customWidth <= maxWindowWidth(windowRef.current, viewport.width, margin)
+    && customHeight <= maxWindowHeight(windowRef.current, viewport.height, margin);
   const dragState = useRef<{
     dir: ResizeDir;
     startX: number;
@@ -98,13 +264,34 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
     symmetric: boolean;
   } | null>(null);
 
+  // A window without a height of its own grows with its content but does not shrink back while it is open: the
+  // tallest height it had becomes its minimum, so that a content getting shorter (another tab, no selection) moves
+  // neither its footer nor - centered - the window itself. A size the user gives the window replaces this, and the
+  // next opening is a new window starting at the height of its content.
+  const growing = serverHeight == null && localHeight == null && !customFits && !fullscreen;
+  const [grownHeight, setGrownHeight] = useState(0);
+  useEffect(() => {
+    if (!growing) {
+      setGrownHeight(0);
+      return;
+    }
+    const el = windowRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      const height = Math.ceil(el.getBoundingClientRect().height);
+      setGrownHeight(current => Math.max(current, height));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [growing]);
+
   const handleClose = useCallback(() => {
     sendCommand('close');
   }, [sendCommand]);
 
-  // Trap focus within the dialog while open (default focus on its first field) and restore focus
-  // to the opener (e.g. a table) when it closes.
-  useFocusTrap(true, windowRef, 'field');
+  // Trap focus within the dialog while open (initial focus see initialFocus) and restore focus to
+  // the opener (e.g. a table) when it closes.
+  useFocusTrap(true, windowRef, initialFocus);
 
   const handleResizePointerDown = useCallback((dir: ResizeDir, e: React.PointerEvent) => {
     e.preventDefault();
@@ -159,17 +346,20 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
           if (ds.dir.includes('n')) { h = ds.startH - dy; posYDelta = dy; }
         }
 
-        const newW = Math.max(200, w);
-        const newH = Math.max(100, h);
+        // The window never grows beyond the browser window, so the size reported and remembered
+        // for it fits again when the window is opened next time.
+        const surface = windowRef.current;
+        const newW = Math.min(maxWindowWidth(surface, window.innerWidth, marginRef.current), Math.max(MIN_WIDTH, w));
+        const newH = Math.min(maxWindowHeight(surface, window.innerHeight, marginRef.current), Math.max(MIN_HEIGHT, h));
 
         if (ds.symmetric) {
           // Keep center fixed: position shifts by half the size change.
           posXDelta = (ds.startW - newW) / 2;
           posYDelta = (ds.startH - newH) / 2;
         } else {
-          // Clamp position deltas if size hit minimum.
-          if (ds.dir.includes('w') && newW === 200) posXDelta = ds.startW - 200;
-          if (ds.dir.includes('n') && newH === 100) posYDelta = ds.startH - 100;
+          // The opposite edge stays anchored, also where the size hit its minimum or maximum.
+          if (ds.dir.includes('w')) posXDelta = ds.startW - newW;
+          if (ds.dir.includes('n')) posYDelta = ds.startH - newH;
         }
 
         localWidthRef.current = newW;
@@ -194,7 +384,7 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
           sendCommand('resize', {
             ...(lw != null ? { width: Math.round(lw) } : {}),
             ...(lh != null ? { height: Math.round(lh) } : {}),
-          });
+          }, BACKGROUND_REPORT);
           // Keep local dimensions — server uses putStateSilent() which does not push back.
         }
         dragState.current = null;
@@ -217,6 +407,17 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
     });
   }, [sendCommand]);
 
+  const handleResetSize = useCallback(() => {
+    localWidthRef.current = null;
+    localHeightRef.current = null;
+    setLocalWidth(null);
+    setLocalHeight(null);
+    // Centered again, as a window with its configured size is when it opens.
+    positionRef.current = null;
+    setPosition(null);
+    sendCommand('resetSize');
+  }, [sendCommand]);
+
   const handleTitlePointerDown = useCallback((e: React.PointerEvent) => {
     // Only left mouse button; ignore clicks on buttons inside the header.
     if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
@@ -231,6 +432,7 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
     const startPos = positionRef.current ?? { x: rect.left, y: rect.top };
     const offsetX = e.clientX - startPos.x;
     const offsetY = e.clientY - startPos.y;
+    const area = safeArea();
 
     // The place the window ends up at is the browser's alone: the server keeps no position, so a
     // finished move reports nothing.
@@ -243,13 +445,14 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
         let newX = ev.clientX - offsetX;
         let newY = ev.clientY - offsetY;
 
-        // Constrain to viewport.
+        // Constrain to the viewport less the safe areas of the screen. A window larger than that space stands at
+        // its top and left edge.
         const elW = el.offsetWidth;
         const elH = el.offsetHeight;
-        if (newX + elW > viewW) newX = viewW - elW;
-        if (newY + elH > viewH) newY = viewH - elH;
-        if (newX < 0) newX = 0;
-        if (newY < 0) newY = 0;
+        if (newX + elW > viewW - area.right) newX = viewW - area.right - elW;
+        if (newY + elH > viewH - area.bottom) newY = viewH - area.bottom - elH;
+        if (newX < area.left) newX = area.left;
+        if (newY < area.top) newY = area.top;
 
         const pos = { x: newX, y: newY };
         positionRef.current = pos;
@@ -276,14 +479,15 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
       }
       setMaximized(false);
     } else {
-      // Save current bounds.
-      const el = windowRef.current;
-      const rect = el?.getBoundingClientRect();
+      // Save current bounds. A centered window is restored centered and with the size it had
+      // (the configured or the remembered one), not pinned to the place and width it was rendered
+      // at: pinned, its top would stay where it was while its content may have grown since, and it
+      // could reach below the bottom edge of the browser window.
       regularBoundsRef.current = {
-        x: positionRef.current?.x ?? (rect?.left ?? -1),
-        y: positionRef.current?.y ?? (rect?.top ?? -1),
-        w: localWidth ?? (rect?.width ?? null),
-        h: localHeight ?? null,
+        x: positionRef.current?.x ?? -1,
+        y: positionRef.current?.y ?? -1,
+        w: localWidth,
+        h: localHeight,
       };
       setMaximized(true);
       setPosition({ x: 0, y: 0 });
@@ -292,19 +496,23 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, [maximized, localWidth, localHeight]);
 
-  const style: React.CSSProperties = maximized
-    ? { position: 'absolute' as const, top: 0, left: 0, width: '100vw', maxWidth: '100vw', height: '100vh', maxHeight: '100vh', borderRadius: 0 }
+  const style: React.CSSProperties = fullscreen
+    ? {}
     : {
-        width: localWidth != null ? localWidth + 'px' : serverWidth,
+        width: localWidth != null ? localWidth + 'px' : customFits ? customWidth + 'px' : serverWidth,
         ...(localHeight != null
           ? { height: localHeight + 'px' }
           : serverHeight != null
             ? { height: serverHeight }
             : {}),
-        ...(serverMinHeight != null && localHeight == null
-          ? { minHeight: serverMinHeight }
+        // The remembered height is a minimum only, so content that has grown since still fits.
+        ...(customFits && localHeight == null
+          ? { minHeight: customHeight + 'px' }
           : {}),
-        maxHeight: position ? '100vh' : '80vh',
+        // A minimum wins over the maximum of the stylesheet, so the grown height is capped here.
+        ...(growing && grownHeight > 0
+          ? { minHeight: Math.min(grownHeight, maxWindowHeight(windowRef.current, viewport.height, margin)) + 'px' }
+          : {}),
         ...(position
           ? { position: 'absolute' as const, left: position.x + 'px', top: position.y + 'px' }
           : {}),
@@ -318,83 +526,76 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
     <KeyboardScopeProvider modal>
       {closable && <EscapeToClose onClose={handleClose} />}
       <div
-      id={controlId}
-      className={rootClassName(state, 'tlWindow')}
-      style={style}
-      ref={windowRef}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-    >
-      <div
-        className={`tlWindow__header${maximized ? ' tlWindow__header--maximized' : ''}`}
-        onPointerDown={maximized ? undefined : handleTitlePointerDown}
-        onDoubleClick={resizable ? handleToggleMaximize : undefined}
+        id={controlId}
+        className={rootClassName(state, 'tl-dialog__surface')}
+        style={style}
+        ref={windowRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        data-tl-state={fullscreen ? 'maximized' : undefined}
       >
-        <span className="tlWindow__title" id={titleId}>{title}</span>
-        {!!toolbar && (
-          <div className="tlWindow__toolbar">
-            <TLChild control={toolbar} />
-          </div>
-        )}
-        {/* Maximizing only makes sense for resizable windows; fixed-size dialogs (e.g. login) omit it. */}
-        {resizable && (
-        <button
-          type="button"
-          className="tlWindow__maximizeBtn"
-          onClick={handleToggleMaximize}
-          aria-label={maximizeLabel}
-          {...tooltipProps(maximizeLabel)}
-        >
-          {maximized ? (
-            // Restore icon: two overlapping squares.
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <rect x="4" y="8" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" strokeWidth="2" />
-              <path d="M8 8V5.5A1.5 1.5 0 0 1 9.5 4H18.5A1.5 1.5 0 0 1 20 5.5V14.5A1.5 1.5 0 0 1 18.5 16H16" fill="none" stroke="currentColor" strokeWidth="2" />
-            </svg>
-          ) : (
-            // Maximize icon: single square.
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <rect x="4" y="4" width="16" height="16" rx="1.5" fill="none" stroke="currentColor" strokeWidth="2" />
-            </svg>
-          )}
-        </button>
-        )}
-        <button
-          type="button"
-          className="tlWindow__closeBtn"
-          onClick={handleClose}
-          disabled={!closable}
-          aria-label={i18n['js.window.close']}
-          {...tooltipProps(i18n['js.window.close'])}
-        >
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-            <line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" strokeWidth="2"
-              strokeLinecap="round" />
-            <line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" strokeWidth="2"
-              strokeLinecap="round" />
-          </svg>
-        </button>
-      </div>
-      <div className="tlWindow__body">
-        <FillBarrier>
-          <TLChild control={child} />
-        </FillBarrier>
-      </div>
-      {!!footer && (
-        <ButtonDefaults appearance="secondary">
-          <div className="tlWindow__footer">
-            <TLChild control={footer} />
-          </div>
-        </ButtonDefaults>
-      )}
-      {resizable && !maximized && RESIZE_HANDLES.map(dir => (
         <div
-          key={dir}
-          className={`tlWindow__resizeHandle tlWindow__resizeHandle--${dir}`}
-          onPointerDown={(e) => handleResizePointerDown(dir, e)}
-        />
-      ))}
+          className="tl-titlebar"
+          onPointerDown={fullscreen ? undefined : handleTitlePointerDown}
+          onDoubleClick={resizable && !compact ? handleToggleMaximize : undefined}
+        >
+          <h2 className="tl-titlebar__title tl-type-heading-sm" id={titleId}>{title}</h2>
+          {!!toolbar && (
+            <div className="tl-titlebar__actions">
+              <TLChild control={toolbar} />
+            </div>
+          )}
+          {/* Maximizing only makes sense for resizable windows; fixed-size dialogs (e.g. login) omit it. */}
+          {resizable && !compact && (
+            <button
+              type="button"
+              className={buttonClassName({ appearance: 'ghost', small: true, icon: true })}
+              onClick={handleToggleMaximize}
+              aria-label={maximizeLabel}
+              {...tooltipProps(maximizeLabel)}
+            >
+              <ThemeIcon encoded={maximized ? ICON_RESTORE : ICON_MAXIMIZE} className="tl-button__icon tl-icon-sm" />
+            </button>
+          )}
+          <button
+            type="button"
+            className={buttonClassName({ appearance: 'ghost', small: true, icon: true })}
+            onClick={handleClose}
+            disabled={!closable}
+            aria-label={i18n['js.window.close']}
+            {...tooltipProps(i18n['js.window.close'])}
+          >
+            <ThemeIcon encoded={ICON_CLOSE} className="tl-button__icon tl-icon-sm" />
+          </button>
+        </div>
+        <FloatingRail host={floating} edge="top" />
+        <div className="tl-dialog__body tl-region">
+          <SurfaceProvider value={OVERLAY_SURFACE}>
+            <FloatingFrame host={floating}>
+              <FillBarrier>
+                <TLChild control={child} />
+              </FillBarrier>
+            </FloatingFrame>
+          </SurfaceProvider>
+        </div>
+        <FloatingRail host={floating} edge="bottom" />
+        {!!footer && (
+          <ButtonDefaults appearance="secondary">
+            <div className="tl-button-bar">
+              <TLChild control={footer} />
+            </div>
+          </ButtonDefaults>
+        )}
+        {resizable && !fullscreen && RESIZE_HANDLES.map(dir => (
+          <div
+            key={dir}
+            className="tl-dialog__resize"
+            data-tl-edge={dir}
+            onPointerDown={(e) => handleResizePointerDown(dir, e)}
+            onDoubleClick={handleResetSize}
+          />
+        ))}
       </div>
     </KeyboardScopeProvider>
   );

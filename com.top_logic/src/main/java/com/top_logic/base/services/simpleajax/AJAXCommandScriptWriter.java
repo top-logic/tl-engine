@@ -11,23 +11,25 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.mig.html.layout.MainLayout;
-import com.top_logic.mig.html.layout.MainLayout.NotifyUnload;
 import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.boundsec.CommandScriptWriter;
 import com.top_logic.util.Resources;
 
 /**
- * The AjaxCommandScriptWriter writes a JS function that triggers the ajax execution for
+ * The {@link AJAXCommandScriptWriter} writes a JS function that triggers the ajax execution for
  * the given command.
  * 
+ * <pre>
  * function aCommand.getID() (writeJSCommandParameters()) {
  *  services.ajax.execute("aCommand.getID()", getArgumentObject());
  * }
+ * </pre>
  * 
  * @author    <a href=mailto:fsc@top-logic.com>fsc</a>
  */
 public class AJAXCommandScriptWriter implements CommandScriptWriter {
 
+    /** Singleton {@link AJAXCommandScriptWriter} instance. */
     public static final CommandScriptWriter INSTANCE = new AJAXCommandScriptWriter();
 
     /**
@@ -68,6 +70,9 @@ public class AJAXCommandScriptWriter implements CommandScriptWriter {
         }
     }
     
+    /**
+     * JavaScript to execute before a command requiring confirmation, <code>null</code> for none.
+     */
     protected String generateJSForConfirmingCommand() {
         return null;
     }
@@ -95,6 +100,7 @@ public class AJAXCommandScriptWriter implements CommandScriptWriter {
     }
 
     
+	/** Writes the body of the JavaScript function invoking the given command. */
 	protected final void writeCommandScriptBody(String aPath, Resources aRes, PrintWriter anOut,
 			LayoutComponent aComponent, CommandHandler aCommand) {
         this.appendBodyStatements(anOut, aComponent, aCommand);
@@ -120,44 +126,29 @@ public class AJAXCommandScriptWriter implements CommandScriptWriter {
 	    return "arguments[0]";
 	}
 
+	/** Writes the statements of the body of the JavaScript function invoking the given command. */
 	protected void appendBodyStatements(PrintWriter anOut, LayoutComponent aComponent, CommandHandler aCommand) {
         appendCallStatement(aComponent, anOut, aCommand, this.getArgumentObject(aCommand));
     }
 
+	/** Writes the statement invoking the given command via AJAX with the given argument object. */
 	protected void appendCallStatement(LayoutComponent aComponent, PrintWriter anOut, CommandHandler aCommand,
 			String argumentObject) {
-		boolean invokeConcurrent = aCommand.isConcurrent();
-        
 		boolean unloadCommand = aCommand.getID().equals(MainLayout.NotifyUnload.COMMAND_ID);
-		if (invokeConcurrent) {
-            anOut.write("services.ajax.invokeRead(");
-        } else {
-            anOut.write("services.ajax.execute(");
-        }
-		TagUtil.writeJsString(anOut, aCommand.getID());
-        anOut.write(',');
-        anOut.write(argumentObject);
-		if (invokeConcurrent) {
-			if (unloadCommand) {
-				anOut.append(',');
-				anOut.append(AJAXCommandHandler.NO_ON_ERROR);
-				anOut.append(',');
-				anOut.append(NotifyUnload.UNLOAD_SEQUENTIAL);
-			}
+		if (unloadCommand) {
+			anOut.write(AJAXCommandHandler.INVOKE_ON_LEAVE_FUNCTION);
+			anOut.write('(');
+		} else if (aCommand.isConcurrent()) {
+			anOut.write("services.ajax.invokeRead(");
 		} else {
+			anOut.write("services.ajax.execute(");
+		}
+		TagUtil.writeJsString(anOut, aCommand.getID());
+		anOut.write(',');
+		anOut.write(argumentObject);
+		if (!unloadCommand && !aCommand.isConcurrent()) {
 			anOut.append(',');
 			appendUseWaitPane(anOut, aComponent, aCommand);
-
-			if (unloadCommand) {
-				anOut.append(',');
-				anOut.append(AJAXCommandHandler.NO_SERVER_RESONSE_CALLBACK);
-				anOut.append(',');
-				anOut.append(AJAXCommandHandler.NO_ON_ERROR);
-				anOut.append(',');
-				anOut.append(AJAXCommandHandler.NO_CONTEXT_INFORMATION);
-				anOut.append(',');
-				anOut.append(NotifyUnload.UNLOAD_SEQUENTIAL);
-			}
 		}
 
         anOut.write("); ");

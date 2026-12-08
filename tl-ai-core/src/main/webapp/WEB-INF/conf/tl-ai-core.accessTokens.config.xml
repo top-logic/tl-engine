@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<application config:interface="com.top_logic.basic.config.ApplicationConfig$Config"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<services>
+		<!--
+			The permissions an access token needs for the agent endpoints, MCP and A2A: one per tool
+			group, "agent-endpoints:<group>", taken from the <tool-groups> of AiToolAccessService.
+		-->
+		<config service-class="com.top_logic.element.accesstoken.AccessTokenPermissions">
+			<instance>
+				<contributors>
+					<contributor class="com.top_logic.ai.core.access.AgentEndpointPermissions"/>
+				</contributors>
+			</instance>
+		</config>
+	</services>
+</application>

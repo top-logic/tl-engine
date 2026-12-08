@@ -26,7 +26,6 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.AnnotatedConfig;
 import com.top_logic.model.annotate.TLAnnotation;
-import com.top_logic.model.annotate.TLFullTextRelevant;
 import com.top_logic.model.annotate.TLSearchRelevant;
 import com.top_logic.model.io.AttributeValueBinding;
 import com.top_logic.model.io.annotation.TLExportBinding;
@@ -287,18 +286,6 @@ public class AttributeSettings extends com.top_logic.model.annotate.util.Attribu
 	}
 	
 	/**
-	 * Whether the given attribute should be indexed for full-text search.
-	 */
-	public static boolean isFullTextRelevant(TLStructuredTypePart typePart) {
-		TLFullTextRelevant annotation = typePart.getAnnotation(TLFullTextRelevant.class);
-		if (annotation != null) {
-			return annotation.getValue();
-		}
-	
-		return true;
-	}
-
-	/**
 	 * Whether the given attribute should be visible in search contexts.
 	 */
 	public static boolean isSearchRelevant(TLStructuredTypePart typePart) {
@@ -360,11 +347,12 @@ public class AttributeSettings extends com.top_logic.model.annotate.util.Attribu
 			if (composite) {
 				return LegacyTypeCodes.IMPLEMENTATION_COMPOSITION;
 			}
+			if (type.getName().equals(GalleryImage.GALLERY_IMAGE_TYPE)
+				&& com.top_logic.layout.image.gallery.GalleryImage.isGallery(multiple, ordered)) {
+				return LegacyTypeCodes.IMPLEMENTATION_GALLERY;
+			}
 			if (multiple) {
 				if (ordered) {
-					if (type.getName().equals(GalleryImage.GALLERY_IMAGE_TYPE)) {
-						return LegacyTypeCodes.IMPLEMENTATION_GALLERY;
-					}
 					if (bag) {
 						return LegacyTypeCodes.IMPLEMENTATION_LIST;
 					} else {

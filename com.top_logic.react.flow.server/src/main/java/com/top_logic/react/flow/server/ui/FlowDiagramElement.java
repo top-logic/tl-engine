@@ -5,55 +5,75 @@
  */
 package com.top_logic.react.flow.server.ui;
 
-import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
-
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Abstract;
+import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
+import com.top_logic.layout.form.values.edit.ValueModel;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.VetoForwarder;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.layout.view.channel.ViewScripts;
+import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.ActionScopeDefinition;
+import com.top_logic.layout.view.dnd.DeclaredDrop;
+import com.top_logic.layout.view.dnd.DropArguments;
+import com.top_logic.layout.view.model.ChannelObjectObserver;
+import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.model.search.ui.ScriptContextVariablesProvider;
+import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.react.flow.callback.DiagramHandler;
 import com.top_logic.react.flow.data.Box;
 import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.server.control.DiagramSelectionBinding;
 import com.top_logic.react.flow.server.control.FlowDiagramControl;
-import com.top_logic.util.model.ModelService;
+import com.top_logic.table.SelectionMode;
 
 /**
  * {@link UIElement} for embedding a flow diagram in the React View framework.
  *
  * <p>
  * The diagram is created by evaluating a TL-Script expression ({@link Config#getCreateChart()})
- * with the current values of the configured {@link Config#getInputs() input channels} as positional
- * arguments. Diagram handlers are injected as implicit variables into the script.
+ * that sees the current values of the configured {@link Config#getInputs() input channels} and the
+ * configured {@link Config#getHandlers() handlers} as variables.
+ * </p>
+ *
+ * <p>
+ * The {@link Config#getDrops() drops} make the diagram a target of the view layer's drag and drop:
+ * a drop onto a node - the innermost box under the pointer that is a drop region or has a user
+ * object - or on the diagram as a whole, with the point of the drop in diagram units.
  * </p>
  */
 @InApp
@@ -63,7 +83,11 @@ public class FlowDiagramElement implements UIElement {
 	 * Configuration for {@link FlowDiagramElement}.
 	 */
 	@TagName("flow-diagram")
-	public interface Config extends UIElement.Config, Inputs {
+	@TypeIcon("css:bi bi-bezier2")
+	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition {
+
+		/** Access to the default methods of this interface for the configuration proxy. */
+		Lookup LOOKUP = MethodHandles.lookup();
 
 		@Override
 		@ClassDefault(FlowDiagramElement.class)
@@ -72,39 +96,39 @@ public class FlowDiagramElement implements UIElement {
 		/** Configuration name for {@link #getCreateChart()}. */
 		String CREATE_CHART = "createChart";
 
-		/** Configuration name for {@link #getObserved()}. */
-		String OBSERVED = "observed";
-
 		/** Configuration name for {@link #getHandlers()}. */
 		String HANDLERS = "handlers";
 
 		/** Configuration name for {@link #getSelection()}. */
 		String SELECTION = "selection";
 
+		/** Configuration name for {@link #getEmptyAreaSelection()}. */
+		String EMPTY_AREA_SELECTION = "empty-area-selection";
+
+		/** Configuration name for {@link #getSelectionMode()}. */
+		String SELECTION_MODE = "selection-mode";
+
+		/** Configuration name for {@link #getObservedTypes()}. */
+		String OBSERVED_TYPES = "observed-types";
+
+		/** Configuration name for {@link #getDrops()}. */
+		String DROPS = "drops";
+
 		/**
 		 * TL-Script expression that creates a {@link Diagram}.
 		 *
 		 * <p>
-		 * Takes the input channel values as positional arguments. Handler variables are available
-		 * as implicitly defined variables.
+		 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
+		 * their channels, or by their {@code as} names, followed by the {@link #getHandlers()
+		 * handlers}, each as the variable named like the handler. An input named like a handler is
+		 * a configuration error and is renamed with {@code as}.
 		 * </p>
 		 */
 		@Name(CREATE_CHART)
 		@NonNullable
 		@FormattedDefault("flowChart()")
+		@ScriptContextVariables(ScriptVariables.class)
 		Expr getCreateChart();
-
-		/**
-		 * Optional TL-Script function for determining the business objects to observe for a given
-		 * diagram element's user object.
-		 *
-		 * <p>
-		 * The function receives a diagram element as first argument and the component's model as
-		 * second argument.
-		 * </p>
-		 */
-		@Name(OBSERVED)
-		Expr getObserved();
 
 		/**
 		 * Specification of interactions with the diagram contents.
@@ -142,6 +166,102 @@ public class FlowDiagramElement implements UIElement {
 		ChannelRef getSelection();
 
 		/**
+		 * TL-Script expression computing the object the empty area of the diagram stands for.
+		 *
+		 * <p>
+		 * When the user leaves no element of the diagram selected - a click or a context menu on
+		 * the empty area, or a click with {@code Ctrl} giving up the last selected element - the
+		 * {@link #getSelection() selection channel} receives this object instead of no value, e.g.
+		 * the object the diagram displays, so that the commands of that object apply. The
+		 * expression sees the same variables as the {@link #getCreateChart() create chart script}:
+		 * the values of the {@link #getInputs() inputs}, followed by the {@link #getHandlers()
+		 * handlers}. It is evaluated at the moment of the click.
+		 * </p>
+		 *
+		 * <p>
+		 * Without the expression, or when it evaluates to <code>null</code>, the empty area clears
+		 * the selection.
+		 * </p>
+		 */
+		@Name(EMPTY_AREA_SELECTION)
+		@ScriptContextVariables(ScriptVariables.class)
+		Expr getEmptyAreaSelection();
+
+		/**
+		 * Whether the user may select one diagram element at a time, or any number of them.
+		 *
+		 * <p>
+		 * {@link SelectionMode#SINGLE} (the default) replaces the selection with every click, and
+		 * a click on a selected element with {@code Ctrl} gives it up again.
+		 * </p>
+		 *
+		 * <p>
+		 * {@link SelectionMode#MULTI} adds an element to the selection by a click with
+		 * {@code Ctrl} or {@code Shift}, and takes a selected one out again by a click with
+		 * {@code Ctrl}. Dragging with {@code Ctrl} held draws a rectangle and adds every element
+		 * lying completely inside it to the selection. A click or drag with {@code Ctrl} keeps the
+		 * objects of the {@link #getSelection() selection channel} no element of the diagram
+		 * carries, a click without a modifier replaces the whole selection.
+		 * </p>
+		 *
+		 * <p>
+		 * The mode applies to every diagram the {@link #getCreateChart() create chart script}
+		 * builds, the script need not set it.
+		 * </p>
+		 */
+		@Name(SELECTION_MODE)
+		@ComplexDefault(SelectionMode.SingleDefault.class)
+		SelectionMode getSelectionMode();
+
+		/**
+		 * Types whose object changes (create / update / delete) redraw the diagram, in addition to
+		 * the objects on the {@link #getInputs() input} channels, which are always observed.
+		 *
+		 * <p>
+		 * Configure this for a diagram that draws more than its input objects - the parts of a
+		 * product, their names and the connections between them: a part created, edited or deleted
+		 * then shows in the diagram right away.
+		 * </p>
+		 */
+		@Name(OBSERVED_TYPES)
+		@Format(TLModelPartRef.CommaSeparatedTLModelPartRefs.class)
+		List<TLModelPartRef> getObservedTypes();
+
+		/**
+		 * What this diagram accepts a drop of, and what it does with the dropped objects.
+		 *
+		 * <p>
+		 * A drop is made onto a node or on the diagram as a whole, see
+		 * {@link FlowDropConfig#getTarget()}. A node is the innermost box under the pointer that is
+		 * a drop region ({@code reactFlowDropRegion}) or has a user object; the user object is the
+		 * target of the drop, and a drop region without one stands for the diagram as a whole. The
+		 * point of the drop is the argument {@value DropArguments#X} / {@value DropArguments#Y}:
+		 * relative to the upper left corner of the node, or to the origin of the diagram, in diagram
+		 * units independent of zoom and scrolling - so that an action can place a new node exactly
+		 * where the drop was made. A drop is applied by the first declared entry that accepts it.
+		 * Empty (default) leaves the diagram accepting no drop.
+		 * </p>
+		 */
+		@Name(DROPS)
+		@DefaultContainer
+		@TreeProperty
+		List<FlowDropConfig> getDrops();
+
+		/**
+		 * A {@link #getDrops() drop} runs its actions with the {@link DropArguments arguments} of
+		 * its signature.
+		 */
+		@Override
+		default ActionScope actionScope(ConfigurationItem part, ActionScope outer) {
+			ActionScope drop =
+				DropArguments.scopeOf(part, getDrops(), dropConfig -> dropConfig.getTarget().signature());
+			if (drop != null) {
+				return drop;
+			}
+			return outer;
+		}
+
+		/**
 		 * Common super-interface for configurations of a {@link DiagramHandler}.
 		 */
 		@Abstract
@@ -166,9 +286,13 @@ public class FlowDiagramElement implements UIElement {
 
 	private final QueryExecutor _createChart;
 
-	private final QueryExecutor _getObserved;
+	/** The compiled {@link Config#getEmptyAreaSelection()}, <code>null</code> if not configured. */
+	private final QueryExecutor _emptyAreaSelection;
 
-	private final List<DiagramHandler> _handlers;
+	private final Object[] _handlers;
+
+	/** The declared {@link Config#getDrops() drops} with their actions, in declaration order. */
+	private final List<DeclaredDrop> _drops;
 
 	/**
 	 * Creates a {@link FlowDiagramElement} from configuration.
@@ -184,19 +308,32 @@ public class FlowDiagramElement implements UIElement {
 
 		Map<String, DiagramHandler> handlerMap =
 			TypedConfiguration.getInstanceMap(context, config.getHandlers());
+		List<String> handlerNames = handlerNames(config);
+		_handlers = handlerNames.stream().map(handlerMap::get).toArray();
 
-		SearchExpression createChart =
-			SearchBuilder.toSearchExpression(ModelService.getApplicationModel(), config.getCreateChart());
+		InputScript.checkInputNames(config.getInputs(), handlerNames);
+		_createChart = ViewScripts.compile(config.getCreateChart(), variables(config));
+		_emptyAreaSelection = ViewScripts.compileOptional(config.getEmptyAreaSelection(), variables(config));
+		_drops = config.getDrops().stream()
+			.map(drop -> DeclaredDrop.compile(context, drop, drop.getTarget().signature()))
+			.toList();
+	}
 
-		// Inject handler variables as lambda wrappers.
-		_handlers = new ArrayList<>();
-		for (Entry<String, DiagramHandler> handler : handlerMap.entrySet()) {
-			createChart = lambda(handler.getKey(), createChart);
-			_handlers.add(handler.getValue());
-		}
+	/**
+	 * The variables the {@link Config#getCreateChart() create chart script} of the given
+	 * configuration sees.
+	 *
+	 * @return The names of the {@link Config#getInputs() inputs}, followed by the names of the
+	 *         {@link Config#getHandlers() handlers}.
+	 */
+	public static List<String> variables(Config config) {
+		List<String> result = new ArrayList<>(InputRef.names(config.getInputs()));
+		result.addAll(handlerNames(config));
+		return result;
+	}
 
-		_createChart = QueryExecutor.compile(createChart);
-		_getObserved = QueryExecutor.compileOptional(config.getObserved());
+	private static List<String> handlerNames(Config config) {
+		return new ArrayList<>(config.getHandlers().keySet());
 	}
 
 	@Override
@@ -211,20 +348,34 @@ public class FlowDiagramElement implements UIElement {
 		FlowDiagramControl control = new FlowDiagramControl(context, diagram);
 		control.setCssClass(_config.getCssClass());
 
-		// 4. Listen for input channel changes and rebuild diagram.
-		ViewChannel.ChannelListener listener = (sender, oldValue, newValue) -> {
-			Diagram newDiagram = buildDiagram(inputChannels);
-			control.setModel(newDiagram);
-		};
+		// 4. Listen for input channel changes and rebuild diagram. Another object is displayed, so
+		// the diagram is fitted into the control again.
+		ViewChannel.ChannelListener listener =
+			(sender, oldValue, newValue) -> control.setModel(buildDiagram(inputChannels), false);
 		for (ViewChannel channel : inputChannels) {
 			channel.addListener(listener);
 		}
 
-		// 5. Wire selection channel if configured.
+		// Rebuild as well when the objects on the input channels or objects of the observed types
+		// change. The same objects are displayed, so the section the user has panned and zoomed to
+		// is kept.
+		ChannelObjectObserver observer = new ChannelObjectObserver(inputChannels,
+			ObservedTypes.resolve(_config.getObservedTypes()),
+			() -> control.setModel(buildDiagram(inputChannels), true));
+		control.addAttachListener(() -> observer.attach(context.getModelScope()));
+		control.addDetachListener(observer::detach);
+
+		// 5. Accept the declared drops.
+		if (!_drops.isEmpty()) {
+			control.setDropTarget(DeclaredDrop.bind(context, control, control::refreshDropTarget, _drops));
+		}
+
+		// 6. Wire selection channel if configured.
 		ChannelRef selectionRef = _config.getSelection();
 		if (selectionRef != null) {
 			ViewChannel selectionChannel = context.resolveChannel(selectionRef);
-			DiagramSelectionBinding selectionBinding = new DiagramSelectionBinding(control, selectionChannel);
+			DiagramSelectionBinding selectionBinding =
+				new DiagramSelectionBinding(control, selectionChannel, () -> emptyAreaSelection(inputChannels));
 			control.addCleanupAction(selectionBinding::dispose);
 
 			// Rebuilding the diagram drops the selection, so the unsaved changes blocking the
@@ -237,15 +388,24 @@ public class FlowDiagramElement implements UIElement {
 		return control;
 	}
 
-	private Diagram buildDiagram(List<ViewChannel> inputChannels) {
-		Object[] channelValues = ChannelInputs.arguments(inputChannels);
-
-		Args args = Args.some(channelValues);
-		for (DiagramHandler handler : _handlers) {
-			args = Args.cons(handler, args);
+	/**
+	 * The object the empty area of the diagram stands for, <code>null</code> if none.
+	 */
+	private Object emptyAreaSelection(List<ViewChannel> inputChannels) {
+		if (_emptyAreaSelection == null) {
+			return null;
 		}
+		return _emptyAreaSelection.execute(ChannelInputs.arguments(inputChannels, _handlers));
+	}
 
-		Object result = _createChart.executeWith(args);
+	private Diagram buildDiagram(List<ViewChannel> inputChannels) {
+		Diagram diagram = createDiagram(inputChannels);
+		diagram.setMultiSelect(_config.getSelectionMode() == SelectionMode.MULTI);
+		return diagram;
+	}
+
+	private Diagram createDiagram(List<ViewChannel> inputChannels) {
+		Object result = _createChart.execute(ChannelInputs.arguments(inputChannels, _handlers));
 		if (result instanceof Diagram) {
 			return (Diagram) result;
 		}
@@ -253,6 +413,18 @@ public class FlowDiagramElement implements UIElement {
 			return Diagram.create().setRoot((Box) result);
 		}
 		return Diagram.create();
+	}
+
+	/**
+	 * {@link ScriptContextVariablesProvider} offering the {@link FlowDiagramElement#variables(Config)
+	 * variables} of the {@link Config#getCreateChart() create chart script}.
+	 */
+	public static class ScriptVariables implements ScriptContextVariablesProvider {
+
+		@Override
+		public List<String> getVariables(ValueModel valueModel) {
+			return variables((Config) valueModel.getModel());
+		}
 	}
 
 }

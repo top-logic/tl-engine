@@ -20,6 +20,8 @@ import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.basic.module.ModuleException;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.RestartException;
+import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.category.RuntimeCategory;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
 import com.top_logic.basic.version.Version;
 
@@ -29,6 +31,7 @@ import com.top_logic.basic.version.Version;
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 @Label("Servlet context")
+@ServiceCategory.Of(RuntimeCategory.class)
 public final class ServletContextService extends ManagedClass {
 
 	private final ServletContext context;
@@ -65,14 +68,23 @@ public final class ServletContextService extends ManagedClass {
 		return _application;
 	}
 	
+	/**
+	 * The version of the application.
+	 */
 	public Version getVersion() {
 		return Version.getApplicationVersion();
 	}
 
+	/**
+	 * The {@link ServletContext} of the application.
+	 */
 	public ServletContext getServletContext() {
 		return context;
 	}
 
+	/**
+	 * The singleton {@link ServletContextService} instance.
+	 */
 	public static ServletContextService getInstance() {
 		return Module.INSTANCE.getImplementationInstance();
 	}
@@ -121,8 +133,14 @@ public final class ServletContextService extends ManagedClass {
 
 	}
 
+	/**
+	 * Module for instantiation of the {@link ServletContextService}.
+	 */
 	public static final class Module extends BasicRuntimeModule<ServletContextService> {
 
+		/**
+		 * Singleton {@link ServletContextService.Module} instance.
+		 */
 		public static final ServletContextService.Module INSTANCE = new ServletContextService.Module();
 
 		private static final Collection<? extends Class<? extends BasicRuntimeModule<?>>> DEPENDENCIES = NO_DEPENDENCIES;

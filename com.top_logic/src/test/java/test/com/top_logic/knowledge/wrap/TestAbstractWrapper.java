@@ -5,11 +5,6 @@
  */
 package test.com.top_logic.knowledge.wrap;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Random;
-
 import junit.framework.Test;
 import junit.framework.TestSuite;
 import junit.textui.TestRunner;
@@ -34,11 +29,10 @@ import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.knowledge.wrap.exceptions.WrapperRuntimeException;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
-import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
 
 /**
- * The TestAbstractWrapper tests the compare, equals and hashcode methods.
+ * The TestAbstractWrapper tests the equals and hashcode methods.
  * 
  * @author  Thomas Dickhut
  */
@@ -65,87 +59,6 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
         assertFalse(wrapperWrong.equals(null));
     }
     
-    /**
-     * Test {@link AbstractWrapper#compareTo(Wrapper)}.
-     */
-    public void testComparable() throws Exception {
-		Wrapper wrapper1 = new TestWrapper("111", DummyKnowledgeObject.item("id1"));
-		Wrapper wrapper11 = new TestWrapper("111", DummyKnowledgeObject.item("id1"));
-		Wrapper wrappera = new TestWrapper("aaa", DummyKnowledgeObject.item("ida"));
-		Wrapper wrapperA = new TestWrapper("AAA", DummyKnowledgeObject.item("idA"));
-
-		Wrapper wrapperNN1 = new TestWrapper(null, DummyKnowledgeObject.item("idNN1"));
-		Wrapper wrapperNN2 = new TestWrapper(null, DummyKnowledgeObject.item("idNN2"));
-
-		Wrapper wrapperI1 = new TestWrapper("Invalid1", deleted("Invalid1"));
-		Wrapper wrapperI2 = new TestWrapper("Invalid2", deleted("Invalid2"));
-        
-        assertEquals(0, wrapper1  .compareTo(wrapper1));
-        assertEquals(0, wrapper1  .compareTo(wrapper11));
-        assertEquals(0, wrapperNN1.compareTo(wrapperNN1));
-        assertEquals(0, wrapperI1.  compareTo(wrapperI1));
-        assertEquals(0, wrapperI1.  compareTo(wrapperI2));
-        assertEquals(0, wrapperI2.  compareTo(wrapperI1));
-
-        assertTrue(wrapperNN1.compareTo(wrapperNN2) < 0); // as "idNN1" < "idNN2"
-        assertTrue(wrapperNN2.compareTo(wrapperNN1) > 0); // as "idNN2" > "idNN1"
-
-        assertTrue(wrapperNN1.compareTo(wrapperA)   > 0);
-        assertTrue(wrapperI2 .compareTo(wrapperA)   > 0);
-        
-        assertTrue(wrapperA.compareTo(wrapperNN2)   < 0);
-        assertTrue(wrapperA.compareTo(wrapperI1)    < 0);
-
-        assertTrue(wrapperA.compareTo(wrappera) < 0);
-        assertTrue(wrappera.compareTo(wrapperA) > 0);
-    }
-
-	private KnowledgeObject deleted(String id) {
-		DummyKnowledgeObject result = DummyKnowledgeObject.item(id);
-		result.delete();
-		return result;
-	}
-
-	/**
-	 * Test {@link AbstractWrapper#compareTo(Wrapper)} via {@link Collections#sort(List)}
-	 */
-    public void testComparableSort() throws Exception {
-		Wrapper wrapper1 = new TestWrapper("111", DummyKnowledgeObject.item("id1"));
-		Wrapper wrapper2 = new TestWrapper("AAA", DummyKnowledgeObject.item("idA"));
-		Wrapper wrapper3 = new TestWrapper("aaa", DummyKnowledgeObject.item("ida"));
-		Wrapper wrapper4 = new TestWrapper("bbb", DummyKnowledgeObject.item("idb"));
-		Wrapper wrapper5 = new TestWrapper("ccc", DummyKnowledgeObject.item("idc"));
-		Wrapper wrapper6 = new TestWrapper("ddd", DummyKnowledgeObject.item("idd"));
-		Wrapper wrapper7 = new TestWrapper("ÜÜÜ", DummyKnowledgeObject.item("idÜ"));
-		Wrapper wrapper8 = new TestWrapper("ßßß", DummyKnowledgeObject.item("idß"));
-        
-        List<Wrapper> list = new ArrayList<>(8);
-        list.add(wrapper8);
-        list.add(wrapper3);
-        list.add(wrapper2);
-        list.add(wrapper4);
-        list.add(wrapper6);
-        list.add(wrapper1);
-        list.add(wrapper5);
-        list.add(wrapper7);
-        
-        Random rand = new Random(767676767L);
-        for (int j=0; j < 10; j++) {
-            Collections.sort(list);
-            
-            int i = 0;
-            assertEquals(wrapper1, list.get(i++));
-            assertEquals(wrapper2, list.get(i++));
-            assertEquals(wrapper3, list.get(i++));
-            assertEquals(wrapper4, list.get(i++));
-            assertEquals(wrapper5, list.get(i++));
-            assertEquals(wrapper6, list.get(i++));
-            assertEquals(wrapper7, list.get(i++));
-            assertEquals(wrapper8, list.get(i++));
-            Collections.shuffle(list,rand);
-        }
-    }
-    
 	public void testModifier() throws Exception {
 		if (!kb().getHistoryManager().hasHistory()) {
 			// This test test lifecycle attributes which only works with history.
@@ -167,13 +80,14 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 
 			@Override
 			public void run() throws Exception {
-				TLContextManager.getSubSession().setPerson(p1);
-
-				Transaction tx = begin();
-				KnowledgeObject o1 = kb().createKnowledgeObject(KBTestMeta.TEST_B);
-				wrapper.set(new TestBWrapper(o1));
-				tx.commit();
-				createRev.set(tx.getCommitRevision());
+				TLContextManager.<Void, Exception, RuntimeException> inPersonContext(p1, () -> {
+					Transaction tx = begin();
+					KnowledgeObject o1 = kb().createKnowledgeObject(KBTestMeta.TEST_B);
+					wrapper.set(new TestBWrapper(o1));
+					tx.commit();
+					createRev.set(tx.getCommitRevision());
+					return null;
+				});
 			}
 		});
 
@@ -193,12 +107,13 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 
 			@Override
 			public void run() throws Exception {
-				TLContextManager.getSubSession().setPerson(p2);
-
-				Transaction tx = begin();
-				wrapper.get().setValue(KBTestMeta.TEST_B_NAME, "change");
-				tx.commit();
-				changeRev.set(tx.getCommitRevision());
+				TLContextManager.<Void, Exception, RuntimeException> inPersonContext(p2, () -> {
+					Transaction tx = begin();
+					wrapper.get().setValue(KBTestMeta.TEST_B_NAME, "change");
+					tx.commit();
+					changeRev.set(tx.getCommitRevision());
+					return null;
+				});
 			}
 		});
 
@@ -243,17 +158,18 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 		inThread(new Execution() {
 			@Override
 			public void run() throws Exception {
-				TLContext.getContext().setCurrentPerson(p1);
-				
-				// On behalf of p1.
-				Transaction tx = begin();
-				{
-					KnowledgeObject o1 = kb().createKnowledgeObject(KBTestMeta.TEST_B);
-					w1[0] = new TestBWrapper(o1);
-				}
-				tx.commit();
-				
-				r1[0] = tx.getCommitRevision();
+				TLContextManager.<Void, Exception, RuntimeException> inPersonContext(p1, () -> {
+					// On behalf of p1.
+					Transaction tx = begin();
+					{
+						KnowledgeObject o1 = kb().createKnowledgeObject(KBTestMeta.TEST_B);
+						w1[0] = new TestBWrapper(o1);
+					}
+					tx.commit();
+
+					r1[0] = tx.getCommitRevision();
+					return null;
+				});
 			}
 		});
 		assertFalse("Session has an old revision. Objects created in other session must not be visible.",
@@ -274,14 +190,15 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 		inThread(new Execution() {
 			@Override
 			public void run() throws Exception {
-				TLContext.getContext().setCurrentPerson(p2);
-				
-				// On behalf of p2.
-				Transaction tx = begin();
-				{
-					w1[0].setInteger(KBTestMeta.TEST_B_INT, Integer.valueOf(42));
-				}
-				tx.commit();
+				TLContextManager.<Void, Exception, RuntimeException> inPersonContext(p2, () -> {
+					// On behalf of p2.
+					Transaction tx = begin();
+					{
+						w1[0].setInteger(KBTestMeta.TEST_B_INT, Integer.valueOf(42));
+					}
+					tx.commit();
+					return null;
+				});
 			}
 		});
 

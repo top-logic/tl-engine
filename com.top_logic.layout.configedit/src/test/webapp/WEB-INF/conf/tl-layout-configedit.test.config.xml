@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<!-- The documentation of the implementation classes the type selector tests offer. -->
+		<config service-class="com.top_logic.basic.util.ResourcesModule">
+			<instance>
+				<bundles>
+					<bundle name="testLayoutConfigeditMessages"/>
+				</bundles>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.layout.configedit.ConfigControlService">
+			<instance>
+				<annotation-controls>
+					<!-- Configured before AsCheckbox: decides for a property carrying both. -->
+					<annotation-control annotation="test.com.top_logic.layout.configedit.TestConfigControlService$Caption">
+						<impl class="test.com.top_logic.layout.configedit.TestConfigControlService$CaptionProvider"/>
+					</annotation-control>
+					<annotation-control annotation="test.com.top_logic.layout.configedit.TestConfigControlService$AsCheckbox">
+						<impl class="test.com.top_logic.layout.configedit.TestConfigControlService$AsCheckboxProvider"/>
+					</annotation-control>
+					<annotation-control annotation="test.com.top_logic.layout.configedit.TestConfigEditorControl$PlainControl">
+						<impl class="test.com.top_logic.layout.configedit.TestConfigEditorControl$PlainControlProvider"/>
+					</annotation-control>
+				</annotation-controls>
+			</instance>
+		</config>
+	</services>
+
+	<configs>
+		<config config:interface="com.top_logic.layout.form.values.edit.EditorFactory$Config">
+			<customizations>
+				<property name="test.com.top_logic.layout.configedit.TestConfigPropertyOptions$TestConfig#customized">
+					<annotations>
+						<options fun="test.com.top_logic.layout.configedit.TestConfigPropertyOptions$Colors"/>
+					</annotations>
+				</property>
+				<property name="test.com.top_logic.layout.configedit.TestConfigEditorControl$CustomizedConfig#hidden-by-configuration">
+					<annotations>
+						<hidden/>
+					</annotations>
+				</property>
+			</customizations>
+		</config>
+	</configs>
+</application>

@@ -6,8 +6,13 @@
 package com.top_logic.layout.view.channel;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.ViewContext;
 
 /**
@@ -36,22 +41,29 @@ public class ChannelInputs {
 	 * @param refs
 	 *        The declared references, see {@link Inputs#getInputs()}.
 	 */
-	public static List<ViewChannel> resolve(ViewContext context, List<ChannelRef> refs) {
+	public static List<ViewChannel> resolve(ViewContext context, List<InputRef> refs) {
 		List<ViewChannel> result = new ArrayList<>(refs.size());
-		for (ChannelRef ref : refs) {
-			result.add(context.resolveChannel(ref));
+		for (InputRef ref : refs) {
+			result.add(context.resolveChannel(ref.getChannel()));
 		}
 		return result;
 	}
 
 	/**
-	 * The arguments a function is called with: the current values of the given channels, in
-	 * declaration order, and the arguments the function takes behind them.
+	 * The values a script is evaluated with: the current values of the given channels, in
+	 * declaration order, followed by the given values.
+	 *
+	 * <p>
+	 * For a script compiled with {@link InputScript#compile(com.top_logic.basic.config.ConfigurationItem, String)},
+	 * these are the values of its variables: the inputs followed by the values the element supplies,
+	 * in the order of {@link InputScript#variables(com.top_logic.basic.config.ConfigurationItem, com.top_logic.basic.config.PropertyDescriptor)}.
+	 * </p>
 	 *
 	 * @param inputs
-	 *        The channels leading the argument list.
+	 *        The channels whose values lead the list.
 	 * @param trailing
-	 *        The arguments behind the inputs, in the order the function takes them.
+	 *        The values behind the inputs, for a script with implicit variables the values of the
+	 *        supplied variables in their declaration order.
 	 */
 	public static Object[] arguments(List<ViewChannel> inputs, Object... trailing) {
 		Object[] arguments = new Object[inputs.size() + trailing.length];
@@ -60,6 +72,35 @@ public class ChannelInputs {
 		}
 		System.arraycopy(trailing, 0, arguments, inputs.size(), trailing.length);
 		return arguments;
+	}
+
+	/**
+	 * Follows the given channels: runs the given action whenever one of them takes a new value,
+	 * once per change, however often a channel occurs among them.
+	 *
+	 * @param channels
+	 *        The channels to follow.
+	 * @param onChange
+	 *        What to run, typically evaluating anew what depends on the channels.
+	 * @return The registration ending the observation. It has to be disposed by whoever follows
+	 *         the channels, at the latest when it is disposed itself.
+	 */
+	public static Registration observe(Collection<ViewChannel> channels, Runnable onChange) {
+		Set<ViewChannel> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
+		distinct.addAll(channels);
+		if (distinct.isEmpty()) {
+			return Registration.NONE;
+		}
+		ViewChannel.ChannelListener listener = (sender, oldValue, newValue) -> onChange.run();
+		List<Registration> registrations = new ArrayList<>(distinct.size());
+		for (ViewChannel channel : distinct) {
+			registrations.add(channel.addListener(listener));
+		}
+		return Registration.onDispose(() -> {
+			for (Registration registration : registrations) {
+				registration.dispose();
+			}
+		});
 	}
 
 }

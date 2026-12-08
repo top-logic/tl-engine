@@ -7,20 +7,22 @@ package com.top_logic.layout.view.job;
 
 import java.util.Date;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import com.top_logic.basic.AbortExecutionException;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.SubSessionContext;
-import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.sched.SchedulerService;
+import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.InContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.layout.react.scripting.ReactWindowReplay;
-import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.view.channel.ChannelPublisher;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.util.error.ErrorHandlingHelper;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -28,28 +30,51 @@ import com.top_logic.util.error.TopLogicException;
  * snapshots on a {@link ViewChannel}.
  *
  * <p>
- * The job leaves the request that started it: the first snapshot is published on the starting
+ * The job leaves the request that started it: the first snapshot is written on the starting
  * thread, so the channel holds the running job before the request returns, and the body then runs
- * in the sub-session of that request on a thread of the {@link SchedulerService}. Every later
- * snapshot is published from a background thread in that sub-session and under the interaction of
- * the window the job belongs to, so writing the channel, the controls that update from it and the
- * updates delivered to the browser are serialized against the requests of the same session exactly
- * like a command is.
+ * on a thread of the {@link SchedulerService}. Since the window keeps serving its requests while the
+ * body runs, the body does not share the sub-session of the starting request: it runs in a
+ * sub-session derived from it (see
+ * {@link ThreadContextManager#inDerivedContext(SubSessionContext, InContext)}), with the same
+ * user, locale and time zone, but a session revision of its own that a commit of the window does not
+ * invalidate. Every later snapshot is handed to a {@link ChannelPublisher}, which writes it
+ * asynchronously on a scheduler thread, in the sub-session of the window and under the interaction
+ * of the window the job belongs to. Writing the channel, the controls that update from it and the
+ * updates delivered to the browser are thus serialized against the requests of the same session
+ * exactly like a command is, and the body never waits for the display.
  * </p>
  *
  * <p>
  * A job that reports faster than the display can follow is throttled to one snapshot per update
- * interval: a report arriving too early is held back, and a flush delivers the state the job has
- * reached once the interval has passed, so the last report of a burst is never lost. The snapshot
- * that ends the job is always delivered, and with it the runner tells whoever waits for the job
- * that it has ended - within the same interaction, so that the work following the job runs where a
- * command runs.
+ * interval: a report arriving too early is held back, and a later one replaces it, so the display
+ * shows the state the job has reached and the last report of a burst is never lost. The snapshot
+ * that ends the job is delivered without waiting for the interval, and with it the runner tells
+ * whoever waits for the job that it has ended - within the same interaction, so that the work
+ * following the job runs where a command runs. It is delivered even when the window is gone, so
+ * that nothing waiting for the job is left hanging.
  * </p>
  *
  * <p>
- * Snapshots reach the channel in the order they were taken: taking a snapshot and delivering it is
- * one step for the worker and the flush alike, so a snapshot taken before the job ended is never
- * delivered after the one that ends it.
+ * Snapshots reach the channel in the order they were taken: a snapshot is handed to the publisher
+ * while the state it was taken from is locked, and the publisher delivers in the order it was
+ * handed the values, so a snapshot taken before the job ended is never delivered after the one that
+ * ends it. Once that one has been delivered, the publisher is closed.
+ * </p>
+ *
+ * <p>
+ * Cancelling the job cancels the {@link CancelScope} the body runs in, and never interrupts the
+ * worker thread at an arbitrary point: the body may be reading or committing to the database, and
+ * an interrupt reaching such a read closes the database file. Only a wait the body declares as an
+ * interruptible section of its scope - {@link CancelScope#runInterruptibly(CancelScope.BlockingCall)},
+ * {@link CancelScope#sleep(long)}, which TL-Script {@code sleep()} uses - is woken; everything else
+ * ends at the next report or {@link #checkCancelled()} of the body.
+ * </p>
+ *
+ * <p>
+ * Whether a cancel is accepted is decided under the lock that guards the state of the job, and so
+ * is the {@link #uncancelable() point of no return} of the body: a cancel accepted before it ends
+ * the job as cancelled at that point, a cancel after it is refused. The scope itself is cancelled
+ * outside the lock, so that the listeners the body registered on it never run under it.
  * </p>
  *
  * @see JobMonitor
@@ -57,31 +82,41 @@ import com.top_logic.util.error.TopLogicException;
  */
 public class JobRunner implements JobControl, JobMonitor {
 
-	private final ReactContext _context;
-
 	private final ViewChannel _target;
 
-	private final boolean _cancelable;
+	/**
+	 * Whether the reader may still ask this job to stop; given up for good when the body reaches
+	 * its {@link #uncancelable() point of no return}.
+	 *
+	 * <p>
+	 * Guarded by {@link #_lock}.
+	 * </p>
+	 */
+	private boolean _cancelable;
 
-	private final long _updateInterval;
+	/**
+	 * Whether a {@link #cancel()} was accepted, decided under {@link #_lock} before the
+	 * {@link #_scope} is cancelled outside of it.
+	 *
+	 * <p>
+	 * Guarded by {@link #_lock}.
+	 * </p>
+	 */
+	private boolean _cancelAccepted;
 
 	private final Consumer<JobState> _onFinished;
 
-	/** Guards everything the snapshot is built from. */
-	private final Object _lock = new Object();
+	/** Delivers the snapshots taken after the first one. */
+	private final ChannelPublisher _publisher;
 
 	/**
-	 * Orders the deliveries of the worker and the flush.
-	 *
-	 * <p>
-	 * Held from taking a snapshot until it is delivered - written to the channel and, for the one
-	 * ending the job, handed to whoever waits for it - so that snapshots are delivered one after
-	 * the other and in the order they were taken. Acquired before {@link #_lock} and before the
-	 * interaction of the window, never while holding either of them. {@link #cancel()} does not
-	 * take it, so that stopping a job never waits for a delivery.
-	 * </p>
+	 * The sub-session of the request that started the job, the one the body runs in a sub-session
+	 * derived from.
 	 */
-	private final Object _deliveryLock = new Object();
+	private final SubSessionContext _subSession;
+
+	/** Guards everything the snapshot is built from. */
+	private final Object _lock = new Object();
 
 	private final Date _startedAt = new Date();
 
@@ -101,18 +136,25 @@ public class JobRunner implements JobControl, JobMonitor {
 
 	private ResKey _error;
 
-	private long _lastDelivery;
+	private List<ResKey> _errorDetails = List.of();
 
-	private boolean _flushScheduled;
-
-	private Thread _worker;
-
-	private SubSessionContext _subSession;
-
-	private volatile boolean _cancelled;
+	/**
+	 * The scope the body runs in; cancelling the job cancels it.
+	 */
+	private final CancelScope _scope = new CancelScope() {
+		@Override
+		protected String cancelledMessage() {
+			return "The job was cancelled.";
+		}
+	};
 
 	/**
 	 * Creates a {@link JobRunner}.
+	 *
+	 * <p>
+	 * Called from the request that starts the job, whose sub-session the job publishes in and runs
+	 * in a sub-session derived from.
+	 * </p>
 	 *
 	 * @param context
 	 *        The context of the window the job belongs to; its
@@ -134,12 +176,12 @@ public class JobRunner implements JobControl, JobMonitor {
 	 */
 	public JobRunner(ReactContext context, ViewChannel target, List<JobPhase> phases, boolean cancelable,
 			long updateInterval, Consumer<JobState> onFinished) {
-		_context = context;
 		_target = target;
 		_phases = List.copyOf(phases);
 		_cancelable = cancelable;
-		_updateInterval = updateInterval;
 		_onFinished = onFinished;
+		_subSession = ThreadContextManager.getSubSession();
+		_publisher = new ChannelPublisher(context, updateInterval, value -> apply((JobState) value), true);
 	}
 
 	/**
@@ -158,8 +200,6 @@ public class JobRunner implements JobControl, JobMonitor {
 	public void start(JobBody body, List<Object> arguments) {
 		JobState initial;
 		synchronized (_lock) {
-			_lastDelivery = System.currentTimeMillis();
-			_subSession = ThreadContextManager.getSubSession();
 			initial = snapshot();
 		}
 		apply(initial);
@@ -168,27 +208,17 @@ public class JobRunner implements JobControl, JobMonitor {
 	}
 
 	private void work(JobBody body, List<Object> arguments) {
-		synchronized (_lock) {
-			_worker = Thread.currentThread();
-		}
-		if (_cancelled) {
-			// Cancelled before the worker got hold of the job: the interrupt it would have received
-			// reaches the body all the same.
-			Thread.currentThread().interrupt();
-		}
 		try {
 			SubSessionContext subSession = _subSession;
 			if (subSession == null) {
 				run(body, arguments);
 			} else {
-				ThreadContextManager.inContext(subSession, () -> run(body, arguments));
+				ThreadContextManager.inDerivedContext(subSession, () -> run(body, arguments));
 			}
 		} finally {
-			synchronized (_lock) {
-				_worker = null;
-			}
-			// The thread goes back to the pool, so the interrupt of a cancelled job must not
-			// outlive the job.
+			// The scope takes back every interrupt it sends. An interrupt from elsewhere that the
+			// body left set must not reach the next task of the pooled thread, which may well read
+			// the database.
 			Thread.interrupted();
 		}
 	}
@@ -197,18 +227,47 @@ public class JobRunner implements JobControl, JobMonitor {
 	 * Runs the body and ends the job with what it produced.
 	 *
 	 * <p>
+	 * The body runs with the {@link CancelScope} of this job bound to its thread, so that the waits
+	 * it declares as interruptible find it through {@link CancelScope#current()}. A job cancelled
+	 * before its body got to run ends as cancelled without running it.
+	 * </p>
+	 *
+	 * <p>
 	 * A job that was asked to stop ends as cancelled, on both ways out of the body: the request to
-	 * stop decides how the job ended, whatever the body does on its way out. A body that is woken
-	 * from what it waits for reaches the outside in whatever shape the layer it was stopped in gives
-	 * it - an interrupted read as the I/O failure it raises, an abort of a script as the failure of
-	 * the expression it was raised in - and none of these shapes is a failure the reader is to be
-	 * told about.
+	 * stop decides how the job ended, whatever the body does on its way out. A body that returns
+	 * normally nevertheless - one that caught the cancel and hands back what it got done before,
+	 * e.g. the report of the files it imported and committed - leaves what it returned as the
+	 * result of the cancelled job; a body that throws leaves none. A body whose wait is
+	 * ended by the cancel reaches the outside in whatever shape the layer it was stopped in gives it
+	 * - an abort of a script as the failure of the expression it was raised in, a failed request as
+	 * the I/O failure it raises - and none of these shapes is a failure the reader is to be told
+	 * about.
+	 * </p>
+	 *
+	 * <p>
+	 * A body past its {@link #uncancelable() point of no return} is no longer asked to stop, so
+	 * it ends with what it returns, or as failed.
 	 * </p>
 	 *
 	 * <p>
 	 * A body that abandons its work on its own - raising an {@link AbortExecutionException}, or
 	 * being interrupted by something other than this job - ends the job as cancelled as well; that
 	 * is what such a failure says, wherever in the chain of causes it appears.
+	 * </p>
+	 *
+	 * <p>
+	 * A failure that carries a message for the user ends the job with the
+	 * {@link CommandErrors#messages(Throwable) messages} a failed command shows: the first as the
+	 * {@link JobState#error() error}, the others - e.g. the individual problems behind a rejected
+	 * commit - as its {@link JobState#errorDetails() details}. Any other failure ends the job with a
+	 * generic error naming its {@link ExceptionUtil#reasonKey(Throwable) reason}.
+	 * </p>
+	 *
+	 * <p>
+	 * Every failure is logged, the one the user can act on as a warning with its messages, an
+	 * {@link ErrorHandlingHelper#isInternalError(Throwable) internal error} as an error: a job runs
+	 * in the background, the window that started it may be gone when it fails, so the log is the
+	 * only lasting record of the failure.
 	 * </p>
 	 *
 	 * <p>
@@ -222,28 +281,38 @@ public class JobRunner implements JobControl, JobMonitor {
 		JobStatus status;
 		Object result = null;
 		ResKey error = null;
-		try {
-			Object produced = body.run(this, arguments);
-			if (_cancelled) {
-				status = JobStatus.CANCELLED;
-			} else {
-				status = JobStatus.COMPLETED;
-				result = produced;
-			}
+		List<ResKey> errorDetails = List.of();
+		try (var binding = CancelScope.bind(_scope)) {
+			_scope.checkCancelled();
+			result = body.run(this, arguments);
+			status = _scope.isCancelled() ? JobStatus.CANCELLED : JobStatus.COMPLETED;
 		} catch (Throwable ex) {
-			if (_cancelled || isAbort(ex)) {
+			if (_scope.isCancelled() || isAbort(ex)) {
 				status = JobStatus.CANCELLED;
-			} else if (ex instanceof I18NRuntimeException failure) {
-				status = JobStatus.FAILED;
-				error = failure.getErrorKey();
 			} else {
-				Logger.error("Background job failed.", ex, JobRunner.class);
-				String message = ex.getMessage() == null ? ex.getClass().getName() : ex.getMessage();
 				status = JobStatus.FAILED;
-				error = I18NConstants.ERROR_JOB_FAILED__MESSAGE.fill(message);
+				if (ExceptionUtil.findI18NFailure(ex) != null) {
+					List<ResKey> messages = CommandErrors.messages(ex);
+					error = messages.get(0);
+					errorDetails = messages.subList(1, messages.size());
+				} else {
+					error = I18NConstants.ERROR_JOB_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(ex));
+				}
+				log(ex);
 			}
 		}
-		finish(status, result, error);
+		finish(status, result, error, errorDetails);
+	}
+
+	/**
+	 * Writes the log entry for a failure of the body.
+	 */
+	private static void log(Throwable ex) {
+		if (ErrorHandlingHelper.isInternalError(ex)) {
+			Logger.error("Background job failed.", ex, JobRunner.class);
+		} else {
+			Logger.warn("Background job failed: " + CommandErrors.text(ex), ex, JobRunner.class);
+		}
 	}
 
 	/**
@@ -274,29 +343,45 @@ public class JobRunner implements JobControl, JobMonitor {
 
 	@Override
 	public boolean isCancelable() {
-		return _cancelable;
+		synchronized (_lock) {
+			return _cancelable;
+		}
 	}
 
 	@Override
 	public void cancel() {
-		Thread worker;
 		synchronized (_lock) {
 			if (!_cancelable || _status != JobStatus.RUNNING) {
 				return;
 			}
-			_cancelled = true;
-			worker = _worker;
+			_cancelAccepted = true;
 		}
-		if (worker != null) {
-			worker.interrupt();
+		_scope.cancel();
+	}
+
+	@Override
+	public void uncancelable() {
+		boolean cancelled;
+		synchronized (_lock) {
+			cancelled = _cancelAccepted;
+			if (!cancelled && _cancelable) {
+				_cancelable = false;
+				if (_status == JobStatus.RUNNING) {
+					_publisher.publish(snapshot());
+				}
+			}
 		}
+		if (cancelled) {
+			// The cancel may not have reached the scope yet; it is cancelled at the latest here, so
+			// that the job ends as cancelled.
+			_scope.cancel();
+		}
+		checkCancelled();
 	}
 
 	@Override
 	public void checkCancelled() {
-		if (_cancelled) {
-			throw new AbortExecutionException("The job was cancelled.", null);
-		}
+		_scope.checkCancelled();
 	}
 
 	@Override
@@ -347,22 +432,16 @@ public class JobRunner implements JobControl, JobMonitor {
 	}
 
 	/**
-	 * Applies the given change to the state of the job and publishes the result, unless another
-	 * snapshot was published so recently that this one is held back for the flush.
+	 * Applies the given change to the state of the job and publishes the result, which the
+	 * publisher holds back when another snapshot was delivered too recently.
 	 */
 	private void report(Runnable change) {
-		synchronized (_deliveryLock) {
-			JobState state;
-			synchronized (_lock) {
-				if (_status != JobStatus.RUNNING) {
-					return;
-				}
-				change.run();
-				state = due();
+		synchronized (_lock) {
+			if (_status != JobStatus.RUNNING) {
+				return;
 			}
-			if (state != null) {
-				deliver(state);
-			}
+			change.run();
+			_publisher.publish(snapshot());
 		}
 	}
 
@@ -372,100 +451,27 @@ public class JobRunner implements JobControl, JobMonitor {
 	 * @param status
 	 *        How the job ended.
 	 * @param result
-	 *        What it produced, for a completed one.
+	 *        What it produced, for a completed one, and for a cancelled one whose body returned
+	 *        normally.
 	 * @param error
 	 *        Why it failed, for a failed one.
+	 * @param errorDetails
+	 *        The messages explaining the error, see {@link JobState#errorDetails()}.
 	 */
-	private void finish(JobStatus status, Object result, ResKey error) {
-		synchronized (_deliveryLock) {
-			JobState state;
-			synchronized (_lock) {
-				if (_status != JobStatus.RUNNING) {
-					return;
-				}
-				_status = status;
-				_result = result;
-				_error = error;
-				_finishedAt = new Date();
-				if (status == JobStatus.COMPLETED && !_phases.isEmpty()) {
-					_currentPhase = _phases.size();
-				}
-				_lastDelivery = System.currentTimeMillis();
-				state = snapshot();
+	private void finish(JobStatus status, Object result, ResKey error, List<ResKey> errorDetails) {
+		synchronized (_lock) {
+			if (_status != JobStatus.RUNNING) {
+				return;
 			}
-			deliver(state);
-		}
-	}
-
-	/**
-	 * Delivers what the job has reached since the last snapshot, called once the update interval has
-	 * passed.
-	 */
-	private void flush() {
-		synchronized (_deliveryLock) {
-			JobState state;
-			synchronized (_lock) {
-				_flushScheduled = false;
-				if (_status != JobStatus.RUNNING) {
-					return;
-				}
-				_lastDelivery = System.currentTimeMillis();
-				state = snapshot();
+			_status = status;
+			_result = result;
+			_error = error;
+			_errorDetails = errorDetails;
+			_finishedAt = new Date();
+			if (status == JobStatus.COMPLETED && !_phases.isEmpty()) {
+				_currentPhase = _phases.size();
 			}
-			deliver(state);
-		}
-	}
-
-	/**
-	 * The snapshot to publish right now, or {@code null} when this update is held back for the
-	 * flush, which is scheduled here.
-	 *
-	 * <p>
-	 * Called while holding {@link #_lock}.
-	 * </p>
-	 */
-	private JobState due() {
-		long now = System.currentTimeMillis();
-		long elapsed = now - _lastDelivery;
-		if (elapsed >= _updateInterval) {
-			_lastDelivery = now;
-			return snapshot();
-		}
-		if (!_flushScheduled) {
-			_flushScheduled = true;
-			SchedulerService.getInstance().schedule(this::flush, _updateInterval - elapsed, TimeUnit.MILLISECONDS);
-		}
-		return null;
-	}
-
-	/**
-	 * Publishes the given snapshot from a thread that is not serving the window - the worker, or the
-	 * one the flush runs on - in the sub-session the job was started from and under the interaction
-	 * of the window.
-	 *
-	 * <p>
-	 * Called while holding {@link #_deliveryLock}.
-	 * </p>
-	 */
-	private void deliver(JobState state) {
-		SubSessionContext subSession = _subSession;
-		if (subSession == null) {
-			publish(state);
-		} else {
-			ThreadContextManager.inContext(subSession, () -> publish(state));
-		}
-	}
-
-	private void publish(JobState state) {
-		ReactWindowRegistry registry = _context == null ? null : _context.getWindowRegistry();
-		if (registry == null) {
-			apply(state);
-			return;
-		}
-		if (!ReactWindowReplay.inWindow(registry, _context.getWindowName(), () -> apply(state))) {
-			// The page the job reported to is gone; the channel and whoever waits for the job are
-			// still told, so that nothing is left hanging.
-			apply(state);
+			_publisher.publishNow(snapshot());
 		}
 	}
 
@@ -478,13 +484,24 @@ public class JobRunner implements JobControl, JobMonitor {
 	 * ended even when the work taken up after it fails; that failure is left to the one waiting for
 	 * the job to report.
 	 * </p>
+	 *
+	 * <p>
+	 * The snapshot that ends the job is the last one: nothing is reported after it, so the
+	 * publisher is closed once it has been delivered.
+	 * </p>
 	 */
 	private void apply(JobState state) {
 		try {
 			_target.set(state);
 		} finally {
-			if (state.isFinished() && _onFinished != null) {
-				_onFinished.accept(state);
+			if (state.isFinished()) {
+				try {
+					if (_onFinished != null) {
+						_onFinished.accept(state);
+					}
+				} finally {
+					_publisher.close();
+				}
 			}
 		}
 	}
@@ -492,7 +509,7 @@ public class JobRunner implements JobControl, JobMonitor {
 	/** Called while holding {@link #_lock}. */
 	private JobState snapshot() {
 		return new JobState(_status, _phases, _currentPhase, _fraction, _message, _startedAt, _finishedAt,
-			_result, _error, this);
+			_result, _error, _errorDetails, _cancelable, this);
 	}
 
 	/** Called while holding {@link #_lock}. */

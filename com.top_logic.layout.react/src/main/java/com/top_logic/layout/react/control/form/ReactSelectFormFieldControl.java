@@ -19,9 +19,9 @@ import com.top_logic.layout.react.state.SelectState;
  * A {@link ReactFormFieldControl} for select fields that includes options in the field state.
  *
  * <p>
- * Options are passed as a list of {@link SelectState.Option} descriptors. They are included in the
- * field state under {@link SelectState#OPTIONS__PROP} so that the React {@code TLSelect} component
- * can render them.
+ * Options are passed as a list of {@link com.top_logic.layout.react.state.SelectState.Option}
+ * descriptors. They are included in the field state under {@link SelectState#OPTIONS__PROP} so that
+ * the React {@code TLSelect} component can render them.
  * </p>
  */
 public class ReactSelectFormFieldControl extends ReactFormFieldControl {
@@ -57,6 +57,11 @@ public class ReactSelectFormFieldControl extends ReactFormFieldControl {
 		// The value has a say in what is offered, because an option is added for a value none of
 		// the options names - see #buildOptionsList(List). So a new value can change the list.
 		putState(SelectState.OPTIONS__PROP, buildOptionsList(_selectModel.getOptions()));
+	}
+
+	@Override
+	protected String formatElement(Object value) {
+		return value == null ? null : _labelProvider.getLabel(value);
 	}
 
 	/**

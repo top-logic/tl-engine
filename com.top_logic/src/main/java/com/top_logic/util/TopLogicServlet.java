@@ -57,7 +57,27 @@ import com.top_logic.util.filter.CompressionServletResponseWrapper;
 
 /**
  * {@link AbstractTopLogicServlet} that checks that a valid session exists for the request.
- * 
+ *
+ * <p>
+ * A request with a valid session runs {@link #doService(HttpServletRequest, HttpServletResponse)}
+ * with the {@link TLSessionContext session} installed, but with no {@link TLSubSessionContext
+ * sub-session}. The user a request acts for, the {@link TLContext#currentUser() current user}, and
+ * the revision at which it reads the knowledge base belong to a sub-session, not to the session:
+ * each browser window of a session has a sub-session of its own, and the windows of one session
+ * can act for different users. Only a request that addresses a window therefore has a user. A
+ * servlet serving windows installs the sub-session of the addressed window itself, see
+ * {@link com.top_logic.basic.InteractionContext#installSubSessionContext(com.top_logic.basic.SubSessionContext)}.
+ * In a request that addresses no window, {@link TLContext#currentUser()} is <code>null</code> and
+ * the knowledge base cannot be read at a session revision. Content that depends on the user is
+ * therefore delivered within a window, e.g. through a {@link com.top_logic.layout.ContentHandler}
+ * registered in the scope of the window.
+ * </p>
+ *
+ * <p>
+ * A request that reaches a {@link TopLogicServlet} from another one, through an include or a
+ * forward, keeps the sub-session the outer request runs in.
+ * </p>
+ *
  * <p>
  * Every request entering a {@link TopLogicServlet} is wrapped into an {@link UploadGuardRequest},
  * so that uploaded files are inspected once per request, no matter which servlet or control
@@ -75,6 +95,17 @@ import com.top_logic.util.filter.CompressionServletResponseWrapper;
  * @see UploadRejectedException
  */
 public class TopLogicServlet extends AbstractTopLogicServlet {
+
+	/** Name of the header telling a client when to repeat a request that was refused. */
+	private static final String RETRY_AFTER_HEADER = "Retry-After";
+
+	/**
+	 * Seconds after which a client repeats a request that arrived while the services were being
+	 * restarted; the busy page reloads itself after this time.
+	 *
+	 * @see ApplicationPages.Config#getBuzzyPage()
+	 */
+	public static final String RETRY_AFTER_SECONDS = "3";
 
 	/**
 	 * Status code answering a request whose upload was refused.
@@ -159,7 +190,7 @@ public class TopLogicServlet extends AbstractTopLogicServlet {
 	}
 
     /**
-	 * Configure maxServiceTime by web.xml or top-logic.config.xml.
+	 * Configure the maximum service time by web.xml or top-logic.config.xml.
 	 */
     @Override
 	public void init(ServletConfig aConfig) throws ServletException {
@@ -170,7 +201,7 @@ public class TopLogicServlet extends AbstractTopLogicServlet {
     }
 
     /**
-	 * Setup maxServiceTime for this {@link TopLogicServlet}.
+	 * Setup the maximum service time for this {@link TopLogicServlet}.
 	 */
     public void initMaxServiceTime() throws NumberFormatException {
         String maxServiceTimeS = this.getInitParameter("maxServiceTime"); 
@@ -212,7 +243,14 @@ public class TopLogicServlet extends AbstractTopLogicServlet {
 
 		setCachePolicy(response);
 
-		boolean cookieCheck = isCookieCheckRequired();
+		if (!SessionService.Module.INSTANCE.isActive()) {
+			// The services are being restarted, e.g. the persistency layer after a history
+			// compaction, and every session has ended.
+			sendUnavailable(request, response);
+			return;
+		}
+
+		boolean cookieCheck = isCookieCheckRequired(request);
 		if (cookieCheck && !processSessionCheck(request)) {
 			this.forwardToPage(ApplicationPages.getInstance().getNoCookiePage(), request, response);
 			return;
@@ -279,6 +317,19 @@ public class TopLogicServlet extends AbstractTopLogicServlet {
 	}
 
 	/**
+	 * Answers a request that arrives while the services handling it are not running, e.g. while
+	 * the persistency layer is restarted, with the busy page, which reloads itself a moment later.
+	 *
+	 * @see ApplicationPages.Config#getBuzzyPage()
+	 */
+	private void sendUnavailable(HttpServletRequest request, HttpServletResponse response)
+			throws IOException, ServletException {
+		response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+		response.setHeader(RETRY_AFTER_HEADER, RETRY_AFTER_SECONDS);
+		request.getRequestDispatcher(ApplicationPages.getInstance().getBuzzyPage()).forward(request, response);
+	}
+
+	/**
 	 * Callback for subclasses to handle requests for which no session exist.
 	 * 
 	 * @param request
@@ -318,6 +369,24 @@ public class TopLogicServlet extends AbstractTopLogicServlet {
 	 */
 	protected boolean isCookieCheckRequired() {
 		return true;
+	}
+
+	/**
+	 * Whether the given request without a valid session must pass the check that the browser
+	 * accepts cookies.
+	 *
+	 * <p>
+	 * A servlet answering some of its requests in a way the check does not fit - e.g. a request
+	 * another servlet has forwarded to it, whose response must be the page itself rather than a
+	 * redirect - decides here per request.
+	 * </p>
+	 *
+	 * @param request
+	 *        The request being served.
+	 * @return Whether to run the check; {@link #isCookieCheckRequired()} by default.
+	 */
+	protected boolean isCookieCheckRequired(HttpServletRequest request) {
+		return isCookieCheckRequired();
 	}
 
 	/** Sets a log mark with the session id while executing the runnable. */

@@ -184,10 +184,17 @@ public final class NamePath {
 	 * evaluated on the result of the preceding evaluation.
 	 * </p>
 	 * 
+	 * <p>
+	 * A step with an explicit {@link PathStep#getConfigType() type} evaluates to <code>null</code>
+	 * on an item not of that type, like a step on a <code>null</code> item, see
+	 * {@link Step#type()}.
+	 * </p>
+	 *
 	 * @param base
 	 *        The {@link ConfigurationItem} to evaluate the first property in this path on.
 	 * @return A reference to the last property of the last item produced by evaluating this
-	 *         {@link NamePath}.
+	 *         {@link NamePath}, <code>null</code> if a step before the last one evaluates to
+	 *         <code>null</code>, or a step is evaluated on an item not of its explicit type.
 	 */
 	public PropertyValue resolve(ConfigurationItem base) {
 		PathStep[] path = _steps;
@@ -196,6 +203,9 @@ public final class NamePath {
 		}
 		for (int n = 0, cnt = path.length - 1; n < cnt; n++) {
 			PathStep step = path[n];
+			if (!step.appliesTo(base)) {
+				return null;
+			}
 			PropertyDescriptor refProperty = step.resolve(base.descriptor());
 
 			if (!ConfigurationItem.class.isAssignableFrom(refProperty.getType())) {
@@ -210,7 +220,11 @@ public final class NamePath {
 				return null;
 			}
 		}
-		PropertyDescriptor targetProperty = path[path.length - 1].resolve(base.descriptor());
+		PathStep lastStep = path[path.length - 1];
+		if (!lastStep.appliesTo(base)) {
+			return null;
+		}
+		PropertyDescriptor targetProperty = lastStep.resolve(base.descriptor());
 
 		return new PropertyValueImpl(base, targetProperty);
 	}
@@ -230,10 +244,17 @@ public final class NamePath {
 			_propertyName = propertyName;
 		}
 	
+		/**
+		 * The explicit configuration type in which the property is looked up, or <code>null</code>
+		 * to use the context type.
+		 */
 		public Class<?> getConfigType() {
 			return _configType;
 		}
 	
+		/**
+		 * The name of the property of this step.
+		 */
 		public String getPropertyName() {
 			return _propertyName;
 		}
@@ -274,6 +295,30 @@ public final class NamePath {
 			return _propertyName;
 		}
 	
+		/**
+		 * Whether this step can be evaluated on the given item.
+		 *
+		 * <p>
+		 * A step without explicit {@link #getConfigType() type} can be evaluated on any item, a
+		 * step with explicit type only on an item of that type.
+		 * </p>
+		 *
+		 * @param base
+		 *        The item to evaluate this step on.
+		 */
+		public boolean appliesTo(ConfigurationItem base) {
+			Class<?> explicitType = getConfigType();
+			return explicitType == null || explicitType.isInstance(base);
+		}
+
+		/**
+		 * Resolves the property of this step.
+		 *
+		 * @param contextDescriptor
+		 *        The descriptor to look up the property in, if no explicit {@link #getConfigType()}
+		 *        is given.
+		 * @return The resolved property.
+		 */
 		public PropertyDescriptor resolve(ConfigurationDescriptor contextDescriptor) {
 			ConfigurationDescriptor descriptor;
 	

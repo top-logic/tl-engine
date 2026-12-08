@@ -56,13 +56,13 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 SERVICE_RESTART_ERROR;
 
 	/**
-	 * Error message if the creation of the missing meatConf.txt failed.
+	 * Error message if the creation of the missing {@code metaConf.txt} failed.
 	 */
 	public static ResKey META_CONF_FILE_CREATION_ERROR;
 
 	/**
 	 * Error message if the creation of the missing custom service config file
-	 * (inAppService.conf.xml) failed.
+	 * ({@code inAppService.conf.xml}) failed.
 	 */
 	public static ResKey CUSTOM_SERVICE_CONFIG_FILE_CREATION_ERROR;
 
@@ -80,6 +80,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Error message if the service configuration could not be saved.
 	 */
 	public static ResKey SERVICE_CONFIG_SAVE_ERROR;
+
+	/**
+	 * @en The service configuration could not be restored to the state the service was started
+	 *     with.
+	 */
+	public static ResKey SERVICE_CONFIG_RESTORE_ERROR;
 
 	/**
 	 * Message introduction if a service with dependents should be stopped.
@@ -115,7 +121,9 @@ public class I18NConstants extends I18NConstantsBase {
 	/** Message that storing is not possible for constraint violation reason. */
 	public static ResKey1 SERVICE_CONFIGURATION_INVALID__ERRORS;
 
-	/** Message that fetching configuration for a service was not possible. */
+	/**
+	 * @en The configuration of the service "{0}" could not be loaded.
+	 */
 	public static ResKey1 ERROR_GETTING_SERVICE_CONFIGURATION__SERVICE;
 
 	/** @en Reloading service {0} was not successful. */

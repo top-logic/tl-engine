@@ -30,7 +30,7 @@ import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.reflect.TypeIndex;
-import com.top_logic.basic.thread.InContext;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.Computation;
 import com.top_logic.basic.util.ComputationEx2;
@@ -755,28 +755,37 @@ public class ModuleUtil {
 	 */
 	private void stopInThreadContext(final Iterator<BasicRuntimeModule<?>> modules) {
 		final ObjectFlag<BasicRuntimeModule<?>> threadContextModule = new ObjectFlag<>(null);
-		InContext job = new InContext() {
-			
-			@Override
-			public void inContext() {
-				while (modules.hasNext()) {
-					BasicRuntimeModule<?> module = modules.next();
-					if (!module.isActive()) {
-						continue;
-					}
-					if (ModuleUtil.this.isThreadContextModule(module)) {
-						// can not stop thread context module in thread context
-						threadContextModule.set(module);
-						break;
-					}
-					ModuleUtil.this.stop(module);
-				}
-			}
-		};
-		ThreadContextManager.inSystemInteraction(ModuleUtil.class, job);
+		// A lambda instead of an inner class: the job must not need a class of the application that
+		// is loaded first at shutdown, when the application's jars may no longer be accessible.
+		ThreadContext.inSystemContext(ModuleUtil.class,
+			() -> stopUntilThreadContextModule(modules, threadContextModule));
 		if (threadContextModule.get() != null) {
 			// stop thread context module
 			stop(threadContextModule.get());
+		}
+	}
+
+	/**
+	 * Stops the given modules until the {@link ThreadContextManager} module is reached.
+	 *
+	 * @param modules
+	 *        The modules to stop.
+	 * @param threadContextModule
+	 *        Receives the {@link ThreadContextManager} module, if it is reached. It cannot be
+	 *        stopped within the thread context it provides.
+	 */
+	private void stopUntilThreadContextModule(Iterator<BasicRuntimeModule<?>> modules,
+			ObjectFlag<BasicRuntimeModule<?>> threadContextModule) {
+		while (modules.hasNext()) {
+			BasicRuntimeModule<?> module = modules.next();
+			if (!module.isActive()) {
+				continue;
+			}
+			if (isThreadContextModule(module)) {
+				threadContextModule.set(module);
+				break;
+			}
+			stop(module);
 		}
 	}
 
@@ -833,6 +842,9 @@ public class ModuleUtil {
 		dependentModules.remove(module);
 	}
 
+	/**
+	 * Shuts down all active modules in reverse dependency order.
+	 */
 	public void shutDownAll() {
 		Collection<BasicRuntimeModule<?>> noDependenciesModules = dependentModules.get(null);
 		if (noDependenciesModules != null) {
@@ -891,6 +903,19 @@ public class ModuleUtil {
 		}
 	}
 
+	/**
+	 * Executes the given computation with the given modules being active.
+	 *
+	 * <p>
+	 * Modules that are not active are started before and shut down after the computation.
+	 * </p>
+	 *
+	 * @param computation
+	 *        The computation to run.
+	 * @param neededModules
+	 *        The modules required by the computation.
+	 * @return The result of the computation.
+	 */
 	public <T, E1 extends Throwable, E2 extends Throwable> T inModuleContext(ComputationEx2<T, E1, E2> computation,
 			BasicRuntimeModule<?>... neededModules) throws ModuleRuntimeException, E1, E2 {
 		if (neededModules.length == 0) {
@@ -983,7 +1008,7 @@ public class ModuleUtil {
 			}
 
 		};
-		ModuleException problem = ThreadContextManager.inSystemInteraction(ModuleUtil.class, job);
+		ModuleException problem = ThreadContext.inSystemContext(ModuleUtil.class, job);
 		if (problem != null) {
 			throw problem;
 		}
@@ -1272,6 +1297,9 @@ public class ModuleUtil {
 		throw ex;
 	}
 
+	/**
+	 * All currently active modules.
+	 */
 	public Collection<? extends BasicRuntimeModule<?>> getActiveModules() {
 		return Collections.unmodifiableCollection(activeModules);
 	}

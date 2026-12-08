@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import junit.framework.Test;
 
 import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.azure.storage.blob.BlobContainerClient;
 
@@ -77,7 +78,7 @@ public class TestAzureRepositoryContentReader extends BasicTestCase {
 	private AzureRepositoryContentReader newReader(String attic) {
 		AzureRepositoryContentReader.Config<?> config =
 			TypedConfiguration.newConfigItem(AzureRepositoryContentReader.Config.class);
-		config.setConnectionString(AzuriteSetup.connectionString());
+		config.setConnectionString(FixedSecretSource.config(AzuriteSetup.connectionString()));
 		config.setContainerName(_container.getBlobContainerName());
 		config.setDirectoryName("base");
 		config.setAttic(attic);

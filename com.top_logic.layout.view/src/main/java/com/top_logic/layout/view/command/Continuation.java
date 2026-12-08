@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.command;
 
+import com.top_logic.layout.react.control.button.ButtonTone;
+
 /**
  * Control handed to a {@link ViewAction} to continue (or cancel) the surrounding action chain.
  *
@@ -19,7 +21,9 @@ package com.top_logic.layout.view.command;
 public interface Continuation {
 
 	/**
-	 * Continues the chain; {@code value} becomes the input of the next action.
+	 * Continues the chain; {@code value} is the result of the action, seen by its follow-up actions
+	 * (see {@link WithResultActions}). The actions following it run with the unchanged arguments of
+	 * the chain.
 	 *
 	 * <p>
 	 * Must be called at most once per action, and is mutually exclusive with {@link #abort()}.
@@ -51,4 +55,23 @@ public interface Continuation {
 	 *        The cleanup/rollback to run on abort or failure.
 	 */
 	void onAbort(Runnable compensation);
+
+	/**
+	 * The tone of what follows the step that is executing now.
+	 *
+	 * <p>
+	 * {@link ButtonTone#DANGER} when an action that runs after this step - in this chain, or after
+	 * the action this chain is nested in - {@link ViewAction#getTone() is destructive}. A command
+	 * taking its tone from its configuration (see {@link CommandCliques#tone(ViewCommand.Config)})
+	 * runs its chain in that tone instead, whatever its actions do. A step that
+	 * asks the user before the chain goes on (a {@link ConfirmAction}) draws its affirmative answer
+	 * in this tone: that answer lets the destruction happen. The tone of the step itself and of the
+	 * steps before it does not count.
+	 * </p>
+	 *
+	 * @return {@link ButtonTone#DEFAULT} unless the continuation knows the rest of its chain.
+	 */
+	default ButtonTone tone() {
+		return ButtonTone.DEFAULT;
+	}
 }

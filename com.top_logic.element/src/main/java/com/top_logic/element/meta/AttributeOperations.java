@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.Logger;
@@ -35,6 +37,8 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.shared.collection.map.MappedIterator;
+import com.top_logic.dob.MOAttribute;
+import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.meta.MOClass;
@@ -42,7 +46,6 @@ import com.top_logic.dob.meta.MORepository;
 import com.top_logic.element.boundsec.attribute.AttributeClassifierManager;
 import com.top_logic.element.boundsec.manager.ElementAccessHelper;
 import com.top_logic.element.config.annotation.FolderType;
-import com.top_logic.element.config.annotation.ScopeRef;
 import com.top_logic.element.config.annotation.TLConstraint;
 import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.element.config.annotation.TLValidityCheck;
@@ -53,8 +56,10 @@ import com.top_logic.element.meta.kbbased.AttributeUtil;
 import com.top_logic.element.meta.kbbased.ConfiguredAttributeImpl;
 import com.top_logic.element.meta.kbbased.KBBasedMetaAttribute;
 import com.top_logic.element.meta.kbbased.PersistentObjectImpl;
+import com.top_logic.element.meta.kbbased.TLOptionsFactory;
 import com.top_logic.element.meta.kbbased.filtergen.AttributedValueFilter;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
+import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.search.CompiledQuery;
 import com.top_logic.knowledge.search.Expression;
@@ -72,12 +77,11 @@ import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.knowledge.wrap.Document;
 import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.knowledge.wrap.WebFolderFactory;
-import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.knowledge.wrap.exceptions.WrapperRuntimeException;
 import com.top_logic.knowledge.wrap.list.FastList;
 import com.top_logic.layout.form.FormMember;
-import com.top_logic.layout.form.ValueListener;
 import com.top_logic.layout.form.model.utility.DefaultListOptionModel;
+import com.top_logic.layout.form.model.utility.DiscoverableOptions;
 import com.top_logic.layout.form.model.utility.LazyListOptionModel;
 import com.top_logic.layout.form.model.utility.ListOptionModel;
 import com.top_logic.layout.form.model.utility.OptionModel;
@@ -99,10 +103,13 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
+import com.top_logic.model.annotate.AttributeValueListener;
 import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.model.annotate.LabelPositionAnnotation;
 import com.top_logic.model.annotate.RenderWholeLineAnnotation;
-import com.top_logic.model.annotate.TLFullTextRelevant;
+import com.top_logic.model.annotate.TLAnnotation;
+import com.top_logic.model.annotate.TLChangeHandler;
+import com.top_logic.model.annotate.TLChangeHandlers;
 import com.top_logic.model.annotate.TLRange;
 import com.top_logic.model.annotate.TLSearchRange;
 import com.top_logic.model.annotate.TLSize;
@@ -116,8 +123,10 @@ import com.top_logic.model.annotate.ui.OptionsPresentation;
 import com.top_logic.model.annotate.ui.ReferenceDisplay;
 import com.top_logic.model.annotate.ui.ReferencePresentation;
 import com.top_logic.model.annotate.util.TLAnnotations;
+import com.top_logic.model.cache.TLModelCacheService;
 import com.top_logic.model.export.EmptyPreloadContribution;
 import com.top_logic.model.export.PreloadContribution;
+import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundRole;
@@ -232,10 +241,23 @@ public class AttributeOperations {
 	};
 
 	/**
+	 * Reads the value of the given attribute of the given object.
+	 *
+	 * <p>
+	 * In a {@link TracingScope}, the read is traced and resolved through the scope's overlays.
+	 * </p>
+	 *
 	 * @see StorageImplementation#getAttributeValue(TLObject, TLStructuredTypePart)
 	 */
 	public static Object getAttributeValue(TLObject object, TLStructuredTypePart attribute)
 			throws AttributeException {
+		TracingScope scope = TracingScope.current();
+		if (scope != null) {
+			Object overlayValue = scope.read(object, attribute);
+			if (overlayValue != TracingScope.PLAIN) {
+				return overlayValue;
+			}
+		}
 		checkAlive(object, attribute);
 		return getStorageImplementation(object, attribute).getAttributeValue(object, attribute);
 	}
@@ -268,6 +290,24 @@ public class AttributeOperations {
 	}
 
 	/**
+	 * Whether the values of the given attribute of the given object contain the given value.
+	 *
+	 * <p>
+	 * In a {@link TracingScope}, the value is read (and the read is traced) through the scope's
+	 * overlays. Otherwise, the storage of the attribute answers the lookup.
+	 * </p>
+	 *
+	 * @see StorageImplementation#containsAttributeValue(TLObject, TLStructuredTypePart, Object)
+	 */
+	public static boolean containsAttributeValue(TLObject object, TLStructuredTypePart attribute, Object aValue) {
+		if (TracingScope.current() != null) {
+			return TLModelUtil.containsValue(getAttributeValue(object, attribute), aValue);
+		}
+		checkAlive(object, attribute);
+		return getStorageImplementation(object, attribute).containsAttributeValue(object, attribute, aValue);
+	}
+
+	/**
 	 * The (potentially) overridden version of the given attribute in the context of the given
 	 * object.
 	 * 
@@ -283,57 +323,12 @@ public class AttributeOperations {
 	public static TLStructuredTypePart getAttributeOverride(TLObject obj, TLStructuredTypePart attribute) {
 		if (obj == null) {
 			return attribute;
-		} else {
-			return getAttributeOverride(obj.tType(), attribute);
 		}
-	}
-
-	/**
-	 * The (potentially) overridden version of the given attribute in the context of the given type.
-	 * 
-	 * @param actualType
-	 *        The concrete type of the context.
-	 * @param attribute
-	 *        An attribute of the given type or of a super class thereof.
-	 * @return The (potentially) overridden version of the given attribute in the given type. If the
-	 *         given attribute does not belong to the given type, <code>null</code> is returned.
-	 */
-	private static TLStructuredTypePart getAttributeOverride(TLStructuredType actualType,
-			TLStructuredTypePart attribute) {
+		TLStructuredType actualType = obj.tType();
 		if (actualType == null) {
 			return null;
 		}
-
-		TLStructuredTypePart attributeInObjectRev = WrapperHistoryUtils.getWrapper(actualType.tRevision(), attribute);
-		if (attributeInObjectRev == null) {
-			// Attribute does not exist at the time of the accessed type.
-			return null;
-		}
-		if (actualType == attributeInObjectRev.getOwner()) {
-			// Short-cut for the case where the matching/correct attribute override was given.
-			return attributeInObjectRev;
-		}
-
-		// Check whether the given attribute has a definition in the actual type.
-		TLStructuredTypePart definition = attributeInObjectRev.getDefinition();
-		TLStructuredType definingType = definition.getOwner();
-		if (definingType == null || !TLModelUtil.isGeneralization(definingType, actualType)) {
-			// Attribute of an unrelated type.
-
-			// Note: This still allows to use the overridden attribute of a subtype to access a
-			// value of an object of the super type. This is allowed only for convenience. Being
-			// pedantic makes object access in some scenarios more complicated (e.g. copying values
-			// common attributes of on object to an instance of a supertype).
-			return null;
-		}
-		if (actualType == definingType) {
-			// Short-cut for the case where a overridden attribute was used to access the defining
-			// type.
-			return definition;
-		}
-
-		// Lookup by name in the concrete type.
-		return actualType.getPart(attributeInObjectRev.getName());
+		return TLModelCacheService.getOperations().resolvePart(actualType, attribute);
 	}
 
 	/**
@@ -384,11 +379,16 @@ public class AttributeOperations {
 
 	/**
 	 * Adjusts the given options to the concrete attribute.
+	 *
+	 * <p>
+	 * The result contains only options the current user may discover, see
+	 * {@link DiscoverableOptions#discoverable(List)}.
+	 * </p>
 	 */
 	public static List<?> adjustOptions(EditContext editContext, List<?> allOptions) {
 
 		Filter<Object> filter = createOptionsFilter(editContext);
-		return FilterUtil.filterList(filter, allOptions);
+		return DiscoverableOptions.discoverable(FilterUtil.filterList(filter, allOptions));
 	}
 
 	private static Filter<Object> createOptionsFilter(EditContext context) {
@@ -410,6 +410,12 @@ public class AttributeOperations {
 
 	/**
 	 * Potential values that can be set in the given context.
+	 *
+	 * <p>
+	 * The options contain only objects the current user may discover, see
+	 * {@link DiscoverableOptions#discoverable(OptionModel)}. This holds for the instances of a class
+	 * as well as for the options of a configured {@link Generator}.
+	 * </p>
 	 * 
 	 * @param editContext
 	 *        The current update context.
@@ -417,6 +423,10 @@ public class AttributeOperations {
 	 * @return All available options.
 	 */
 	public static OptionModel<?> allOptions(EditContext editContext) {
+		return DiscoverableOptions.discoverable(allOptionsUnfiltered(editContext));
+	}
+
+	private static OptionModel<?> allOptionsUnfiltered(EditContext editContext) {
 		Filter<Object> optionsFilter = createOptionsFilter(editContext);
 		Generator generator = editContext.getOptions();
 		if (generator == null) {
@@ -580,6 +590,65 @@ public class AttributeOperations {
 	}
 
 	/**
+	 * The instances of the given type and its subtypes whose primitive attribute of the given name
+	 * has the given value, found by a query of the {@link KnowledgeBase} instead of reading all
+	 * instances.
+	 *
+	 * <p>
+	 * The value is compared in the storage of the attribute: the column of the table of a type
+	 * that has one, otherwise the flex attribute of that name. Like
+	 * {@link MetaElementUtil#getAllInstancesOf(TLClass, Class)}, only committed objects are found.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the objects to find.
+	 * @param attributeName
+	 *        The name of a primitive attribute of the type, stored in a column or as flex
+	 *        attribute of the objects.
+	 * @param value
+	 *        The value of the attribute, not {@code null}.
+	 * @param expectedType
+	 *        The Java type of the results.
+	 * @return The objects whose attribute has the given value.
+	 */
+	public static <T extends TLObject> List<T> instancesWithValue(TLClass type, String attributeName, Object value,
+			Class<T> expectedType) {
+		if (value == null) {
+			throw new IllegalArgumentException("No value given for '" + attributeName + "' of '" + type + "'.");
+		}
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		MORepository repository = kb.getMORepository();
+		List<T> result = new ArrayList<>();
+		for (Entry<String, Set<TLClass>> tableEntry : typesByTableName(type).entrySet()) {
+			MOClass table;
+			try {
+				table = (MOClass) repository.getType(tableEntry.getKey());
+			} catch (UnknownTypeException ex) {
+				Logger.error("Undefined table '" + tableEntry.getKey() + "' for type '" + type + "'.", ex);
+				continue;
+			}
+			TLStructuredTypePart attribute = tableEntry.getValue().iterator().next().getPartOrFail(attributeName);
+			if (!(attribute.getType() instanceof TLPrimitive primitive)
+				|| !(attribute.getStorageImplementation() instanceof ColumnStorage storage)) {
+				throw new IllegalArgumentException(
+					"Not a primitive attribute stored with its object: '" + attributeName + "' of '" + type + "'.");
+			}
+			Object storageValue = primitive.getStorageMapping().getStorageObject(value);
+			String storageAttribute = storage.getStorageAttribute();
+			MOAttribute column = table.getAttributeOrNull(storageAttribute);
+			Expression stored = column != null ? attribute(column)
+				: flex(MOPrimitive.getPrimitive(storageValue.getClass()), storageAttribute);
+			SetExpression query = filter(tableQuery(table, tableEntry.getValue()), eqBinary(stored, literal(storageValue)));
+			for (T candidate : kb.search(queryResolved(query, expectedType))) {
+				if (value.equals(candidate.tValueByName(attributeName))) {
+					result.add(candidate);
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
 	 * All concrete subtypes of the given {@link TLClass} type partitioned by the table name the
 	 * concrete type is stored in.
 	 * 
@@ -687,10 +756,22 @@ public class AttributeOperations {
 		return (FastList) attribute.getType();
 	}
 
+	/**
+	 * The {@link BooleanPresentation} annotated at the given model part.
+	 *
+	 * @return The annotated presentation, or {@link BooleanPresentation#CHECKBOX}, if there is no
+	 *         {@link BooleanDisplay} annotation.
+	 */
 	public static BooleanPresentation getBooleanDisplay(TLModelPart modelPart) {
 		return booleanDisplayValue(TLAnnotations.getAnnotation(modelPart, BooleanDisplay.class));
 	}
 
+	/**
+	 * The {@link BooleanPresentation} annotated in the given edit context.
+	 *
+	 * @return The annotated presentation, or {@link BooleanPresentation#CHECKBOX}, if there is no
+	 *         {@link BooleanDisplay} annotation.
+	 */
 	public static BooleanPresentation getBooleanDisplay(EditContext editContext) {
 		return booleanDisplayValue(editContext.getAnnotation(BooleanDisplay.class));
 	}
@@ -707,6 +788,11 @@ public class AttributeOperations {
 		}
 	}
 
+	/**
+	 * The maximum of the {@link TLRange} annotation of the given model part.
+	 *
+	 * @return The maximum, or {@code null}, if none is given.
+	 */
 	public static Double getMaximum(TLModelPart modelPart) {
 		return getMaximum(TLAnnotations.getAnnotation(modelPart, TLRange.class));
 	}
@@ -724,6 +810,11 @@ public class AttributeOperations {
 		return annotation.getMaximum();
 	}
 
+	/**
+	 * The minimum of the {@link TLRange} annotation of the given model part.
+	 *
+	 * @return The minimum, or {@code null}, if none is given.
+	 */
 	public static Double getMinimum(TLModelPart modelPart) {
 		return getMinimum(TLAnnotations.getAnnotation(modelPart, TLRange.class));
 	}
@@ -741,6 +832,11 @@ public class AttributeOperations {
 		return annotation.getMinimum();
 	}
 
+	/**
+	 * The upper bound of the {@link TLSize} annotation of the given model part.
+	 *
+	 * @see #getUpperBound(TLSize)
+	 */
 	public static int getUpperBound(TLModelPart modelPart) {
 		TLSize annotation = TLAnnotations.getAnnotation(modelPart, TLSize.class);
 		return getUpperBound(annotation);
@@ -759,6 +855,11 @@ public class AttributeOperations {
 		return toIntBound(annotation.getUpperBound());
 	}
 
+	/**
+	 * The lower bound of the {@link TLSize} annotation of the given model part.
+	 *
+	 * @see #getLowerBound(TLSize)
+	 */
 	public static int getLowerBound(TLModelPart modelPart) {
 		return getLowerBound(TLAnnotations.getAnnotation(modelPart, TLSize.class));
 	}
@@ -867,27 +968,69 @@ public class AttributeOperations {
 	}
 
 	/**
-	 * Determines all {@link ValueListener} relevant for the given {@link TLStructuredTypePart}.
-	 * This includes also the {@link ValueListener} annotated to the overridden parts.
+	 * Determines all {@link AttributeValueListener} relevant for the given
+	 * {@link TLStructuredTypePart}. This includes also the {@link AttributeValueListener} annotated to
+	 * the overridden parts.
 	 * 
 	 * @see TLValueListeners
 	 */
-	public static List<? extends ValueListener> getValueListeners(TLStructuredTypePart attribute) {
+	public static List<? extends AttributeValueListener> getValueListeners(TLStructuredTypePart attribute) {
 		InstantiationContext context = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY;
-		List<PolymorphicConfiguration<? extends ValueListener>> configs =
+		List<PolymorphicConfiguration<? extends AttributeValueListener>> configs =
 			AttributeOperations.getValueListenerConfigs(attribute);
 		return TypedConfiguration.getInstanceList(context, configs);
 	}
 
 	/**
-	 * Determines all {@link ValueListener} configurations relevant for the given
-	 * {@link TLStructuredTypePart}. This includes also the {@link ValueListener} annotated to the
-	 * overridden parts.
+	 * Determines all {@link AttributeValueListener} configurations relevant for the given
+	 * {@link TLStructuredTypePart}. This includes also the {@link AttributeValueListener} annotated to
+	 * the overridden parts.
 	 * 
 	 * @see #getValueListeners(TLStructuredTypePart)
 	 */
-	public static List<PolymorphicConfiguration<? extends ValueListener>> getValueListenerConfigs(
+	public static List<PolymorphicConfiguration<? extends AttributeValueListener>> getValueListenerConfigs(
 			TLStructuredTypePart attribute) {
+		return getInheritedAnnotationEntries(attribute, TLValueListeners.class, TLValueListeners::getListeners,
+			TLValueListeners::isIgnoreInherited);
+	}
+
+	/**
+	 * Determines all {@link TLChangeHandler}s relevant for the given {@link TLStructuredTypePart}.
+	 * This includes also the {@link TLChangeHandler}s annotated to the overridden parts.
+	 * 
+	 * @see TLChangeHandlers
+	 */
+	public static List<? extends TLChangeHandler> getChangeHandlers(TLStructuredTypePart attribute) {
+		InstantiationContext context = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY;
+		List<PolymorphicConfiguration<? extends TLChangeHandler>> configs =
+			getInheritedAnnotationEntries(attribute, TLChangeHandlers.class, TLChangeHandlers::getHandlers,
+				TLChangeHandlers::isIgnoreInherited);
+		return TypedConfiguration.getInstanceList(context, configs);
+	}
+
+	/**
+	 * Collects the entries of a list-valued annotation of the given attribute and of all attributes
+	 * it overrides.
+	 * 
+	 * <p>
+	 * The entries of an overridden attribute come before the entries of the overriding attribute.
+	 * An attribute overridden on several paths contributes its entries once.
+	 * </p>
+	 * 
+	 * @param attribute
+	 *        The attribute to collect the entries for.
+	 * @param annotationType
+	 *        The type of the annotation holding the entries.
+	 * @param entries
+	 *        Access to the entries of an annotation.
+	 * @param ignoreInherited
+	 *        Whether an annotation hides the entries of the attributes overridden by the annotated
+	 *        attribute.
+	 * @return The entries of the given attribute and its overridden attributes. Must not be
+	 *         modified.
+	 */
+	public static <A extends TLAnnotation, E> List<E> getInheritedAnnotationEntries(TLStructuredTypePart attribute,
+			Class<A> annotationType, Function<? super A, List<E>> entries, Predicate<? super A> ignoreInherited) {
 		Set<TLClassPart> overriddenParts;
 		if (attribute instanceof TLClassPart classPart) {
 			overriddenParts = TLModelUtil.getOverriddenParts(classPart);
@@ -895,53 +1038,55 @@ public class AttributeOperations {
 			overriddenParts = Collections.emptySet();
 		}
 		if (overriddenParts.isEmpty()) {
-			return localAnnotatedValueListeners(attribute);
+			return localAnnotationEntries(attribute, annotationType, entries);
 		}
-		return addValueListenerConfigs(Collections.emptyList(), new HashSet<>(), overriddenParts,
-			(TLClassPart) attribute);
+		return addInheritedAnnotationEntries(Collections.emptyList(), new HashSet<>(), overriddenParts,
+			(TLClassPart) attribute, annotationType, entries, ignoreInherited);
 	}
 
-	private static List<PolymorphicConfiguration<? extends ValueListener>> addValueListenerConfigs(
-			List<PolymorphicConfiguration<? extends ValueListener>> allListeners,
-			Set<TLClassPart> processedParts, Set<TLClassPart> overriddenParts,
-			TLClassPart attribute) {
+	private static <A extends TLAnnotation, E> List<E> addInheritedAnnotationEntries(List<E> allEntries,
+			Set<TLClassPart> processedParts, Set<TLClassPart> overriddenParts, TLClassPart attribute,
+			Class<A> annotationType, Function<? super A, List<E>> entries, Predicate<? super A> ignoreInherited) {
 		boolean isNew = processedParts.add(attribute);
 		if (!isNew) {
 			// Attribute already processed
-			return allListeners;
+			return allEntries;
 		}
 
-		TLValueListeners annotation = attribute.getAnnotation(TLValueListeners.class);
-		if (annotation == null || !annotation.isIgnoreInherited()) {
-			/* Sort all inherited listeners before the local listeners. */
+		A annotation = attribute.getAnnotation(annotationType);
+		if (annotation == null || !ignoreInherited.test(annotation)) {
+			/* Sort all inherited entries before the local entries. */
 			for (TLClassPart overridden : overriddenParts) {
-				allListeners = addValueListenerConfigs(allListeners, processedParts,
-					TLModelUtil.getOverriddenParts(overridden), overridden);
+				allEntries = addInheritedAnnotationEntries(allEntries, processedParts,
+					TLModelUtil.getOverriddenParts(overridden), overridden, annotationType, entries, ignoreInherited);
 			}
 		}
 		if (annotation == null) {
-			// No locally annotated listeners
-			return allListeners;
+			// No locally annotated entries
+			return allEntries;
 		}
-		if (allListeners.isEmpty()) {
-			allListeners = new ArrayList<>();
+		if (allEntries.isEmpty()) {
+			allEntries = new ArrayList<>();
 		}
-		allListeners.addAll(annotation.getListeners());
-		return allListeners;
+		allEntries.addAll(entries.apply(annotation));
+		return allEntries;
 	}
 
-	private static List<PolymorphicConfiguration<? extends ValueListener>> localAnnotatedValueListeners(
-			TLStructuredTypePart attribute) {
-		TLValueListeners annotation = attribute.getAnnotation(TLValueListeners.class);
-		List<PolymorphicConfiguration<? extends ValueListener>> localListeners;
+	private static <A extends TLAnnotation, E> List<E> localAnnotationEntries(TLStructuredTypePart attribute,
+			Class<A> annotationType, Function<? super A, List<E>> entries) {
+		A annotation = attribute.getAnnotation(annotationType);
 		if (annotation == null) {
-			localListeners = Collections.emptyList();
-		} else {
-			localListeners = annotation.getListeners();
+			return Collections.emptyList();
 		}
-		return localListeners;
+		return entries.apply(annotation);
 	}
 
+	/**
+	 * The folder type annotated at the given model part.
+	 *
+	 * @return The value of the {@link FolderType} annotation, or
+	 *         {@link WebFolderFactory#STANDARD_FOLDER}, if there is none.
+	 */
 	public static String getFolderType(TLModelPart modelPart) {
 		FolderType annotation = TLAnnotations.getAnnotation(modelPart, FolderType.class);
 		if (annotation == null) {
@@ -964,10 +1109,21 @@ public class AttributeOperations {
 		return folderParts;
 	}
 
+	/**
+	 * Whether the given attribute has the {@link WebFolder} type.
+	 */
 	public static boolean isWebFolderAttribute(TLStructuredTypePart attribute) {
 		return WebFolder.WEB_FOLDER_TYPE.equals(TLModelUtil.qualifiedName(attribute.getType()));
 	}
 
+	/**
+	 * Whether the type of the given attribute is the table type of the given table.
+	 *
+	 * @param expectedMetaObjectName
+	 *        The name of the database table.
+	 * @param attribute
+	 *        The attribute to check, may be {@code null}.
+	 */
 	public static boolean isTableAttribute(String expectedMetaObjectName, TLStructuredTypePart attribute) {
 		String tableName = ApplicationObjectUtil.tableTypeName(expectedMetaObjectName);
 		return storesInTable(attribute, tableName);
@@ -981,6 +1137,14 @@ public class AttributeOperations {
 		return storesInTable(type, tableName);
 	}
 
+	/**
+	 * Whether the type of the given attribute is the interface type of the given table.
+	 *
+	 * @param expectedMetaObjectName
+	 *        The name of the database table.
+	 * @param attribute
+	 *        The attribute to check, may be {@code null}.
+	 */
 	public static boolean isInterfaceTableAttribute(String expectedMetaObjectName, TLStructuredTypePart attribute) {
 		String tableName = ApplicationObjectUtil.iTableTypeName(expectedMetaObjectName);
 		return storesInTable(attribute, tableName);
@@ -1004,6 +1168,12 @@ public class AttributeOperations {
 		return type.getName().equals(tableName);
 	}
 
+	/**
+	 * Whether a search for the given attribute can be done by a range (from - to).
+	 *
+	 * @return Whether the given single-valued attribute is annotated with an enabled
+	 *         {@link TLSearchRange}.
+	 */
 	public static boolean allowsSearchRange(TLStructuredTypePart attribute) {
 		if (attribute.isMultiple()) {
 			return false;
@@ -1015,6 +1185,17 @@ public class AttributeOperations {
 		return false;
 	}
 
+	/**
+	 * All classification attributes of the type of the given object that are displayed as
+	 * {@link ClassificationPresentation#CHECKLIST check list}.
+	 *
+	 * @param element
+	 *        The object whose type is inspected.
+	 * @param includeSuperMetaElements
+	 *        Whether to search in super types as well.
+	 * @param includeSubMetaElements
+	 *        Whether to search in sub types as well.
+	 */
 	public static Set<TLStructuredTypePart> getCheckListAttributes(final TLObject element,
 			boolean includeSuperMetaElements, boolean includeSubMetaElements) {
 		TLClass metaElement = (TLClass) element.tType();
@@ -1096,6 +1277,12 @@ public class AttributeOperations {
 		return type instanceof TLPrimitive;
 	}
 
+	/**
+	 * Whether the given attribute has an enumeration type.
+	 *
+	 * @param attribute
+	 *        The attribute to check, may be {@code null}.
+	 */
 	public static boolean isClassificationAttribute(TLStructuredTypePart attribute) {
 		if (attribute == null) {
 			return false;
@@ -1103,44 +1290,19 @@ public class AttributeOperations {
 		return attribute.getType() instanceof TLEnumeration;
 	}
 
+	/**
+	 * Whether the given attribute has the {@link Document} type.
+	 */
 	public static boolean isDocumentAttribute(TLStructuredTypePart attribute) {
 		return Document.DOCUMENT_TYPE.equals(TLModelUtil.qualifiedName(attribute.getType()));
 	}
 
+	/**
+	 * Whether the given attribute contains long or double values.
+	 */
 	public static boolean isNumberAttribute(TLStructuredTypePart attribute) {
 		return isDataTypeAttribute(TypeSpec.LONG_TYPE, attribute)
 				|| isDataTypeAttribute(TypeSpec.DOUBLE_TYPE, attribute);
-	}
-
-	/**
-	 * The annotated {@link ScopeRef scope reference}.
-	 */
-	public static ScopeRef getScopeRef(TLType type) {
-		ScopeRef annotation = TLAnnotations.getAnnotation(type, ScopeRef.class);
-		if (annotation != null) {
-			return annotation;
-		}
-		return globalTypeRef(type.getName());
-	}
-
-	/**
-	 * The annotated scope reference.
-	 * 
-	 * @see ScopeRef
-	 */
-	public static ScopeRef getScopeRef(TLStructuredTypePart containment) {
-		ScopeRef annotation = TLAnnotations.getAnnotation(containment, ScopeRef.class);
-		if (annotation != null) {
-			return annotation;
-		}
-
-		return globalTypeRef(containment.getType().getName());
-	}
-
-	public static ScopeRef globalTypeRef(String createType) {
-		ScopeRef result = TypedConfiguration.newConfigItem(ScopeRef.class);
-		result.setCreateType(createType);
-		return result;
 	}
 
 	/**
@@ -1202,10 +1364,60 @@ public class AttributeOperations {
 	/**
 	 * The configured option provider.
 	 * 
+	 * <p>
+	 * The options of an attribute are defined by the first of:
+	 * </p>
+	 * <ol>
+	 * <li>The {@link TLOptions} annotation of the attribute itself.</li>
+	 * <li>The options of an attribute that the attribute overrides without specializing its value
+	 * type. An override that specializes the value type does not use the options of the overridden
+	 * attribute, since these are not necessarily valid values of the specialized type.</li>
+	 * <li>The {@link TLOptions} annotation configured for the attribute in the attribute
+	 * settings.</li>
+	 * <li>The {@link TLOptions} annotation of the attribute's value type. Only an annotation defined
+	 * at the value type itself applies, not one of a generalization of the value type.</li>
+	 * </ol>
+	 * 
+	 * @return The option provider, or <code>null</code> if no options are defined for the given
+	 *         attribute.
+	 * 
 	 * @see TLOptions
+	 * @see #allOptions(EditContext)
 	 */
 	public static Generator getOptions(TLStructuredTypePart attribute) {
-		return (Generator) attribute.tGetData(OPTIONS_ATTRIBUTE);
+		Generator local = (Generator) attribute.tGetData(OPTIONS_ATTRIBUTE);
+		if (local != null) {
+			return local;
+		}
+		Generator overridden = getOptionsOfOverriddenWithSameType(attribute);
+		if (overridden != null) {
+			return overridden;
+		}
+		TLOptions defaultOptions = attribute.getAnnotation(TLOptions.class);
+		if (defaultOptions == null) {
+			return null;
+		}
+		return TLOptionsFactory.getGenerator(defaultOptions);
+	}
+
+	/**
+	 * The options of the first attribute that the given attribute overrides without specializing
+	 * its value type.
+	 */
+	private static Generator getOptionsOfOverriddenWithSameType(TLStructuredTypePart attribute) {
+		if (!attribute.isOverride() || attribute.getOwner().getModelKind() != ModelKind.CLASS) {
+			return null;
+		}
+		for (TLClassPart overridden : TLModelUtil.getOverriddenParts((TLClassPart) attribute)) {
+			if (!overridden.getType().equals(attribute.getType())) {
+				continue;
+			}
+			Generator result = getOptions(overridden);
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -1262,19 +1474,12 @@ public class AttributeOperations {
 	/**
 	 * Return the handler for validity checks and managing.
 	 * 
-	 * @return The requested ValidityCheck, never <code>null</code>.
+	 * @return The requested {@link ValidityCheck}, never <code>null</code>.
 	 * 
 	 * @see TLValidityCheck
 	 */
 	public static ValidityCheck getValidityCheck(TLStructuredTypePart attribute) {
 		return (ValidityCheck) attribute.tGetData(ConfiguredAttributeImpl.VALIDITY_CHECK_ATTRIBUTE);
-	}
-
-	/**
-	 * @see TLFullTextRelevant
-	 */
-	public static boolean isFullTextRelevant(TLStructuredTypePart attribute) {
-		return AttributeSettings.isFullTextRelevant(attribute);
 	}
 
 	/**
@@ -1419,7 +1624,7 @@ public class AttributeOperations {
 	}
 
 	/**
-	 * Get the time stamp of the last touch to the given attribute. If there is no validityTime
+	 * Get the time stamp of the last touch to the given attribute. If there is no validity time
 	 * specified for the attribute, this method will return 0 (zero).
 	 *
 	 * @param part
@@ -1449,7 +1654,8 @@ public class AttributeOperations {
 				return true;
 			}
 		}
-		return getFieldProvider(attribute).renderWholeLine(context);
+		FieldProvider fieldProvider = getFieldProvider(attribute);
+		return fieldProvider != null && fieldProvider.renderWholeLine(context);
 	}
 
 	/**

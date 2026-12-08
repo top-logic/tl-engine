@@ -5,7 +5,11 @@
  */
 package test.com.top_logic.layout.view.table;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 
 import junit.framework.Test;
@@ -24,12 +28,15 @@ import com.top_logic.element.meta.kbbased.storage.mappings.BooleanMapping;
 import com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping;
 import com.top_logic.element.meta.kbbased.storage.mappings.FloatMapping;
 import com.top_logic.element.meta.kbbased.storage.mappings.IntMapping;
+import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.table.ColumnBinding;
+import com.top_logic.layout.view.table.ColumnExport;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.layout.view.table.ScriptedFilter;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive;
@@ -39,9 +46,16 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.annotate.util.AttributeSettings;
+import com.top_logic.model.config.annotation.UnorderedEnum;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
+import com.top_logic.table.ColumnFilter;
+import com.top_logic.table.ColumnAlignment;
+import com.top_logic.table.GroupSpec;
+import com.top_logic.table.Row;
+import com.top_logic.table.RowKind;
+import com.top_logic.table.impl.ListRowSource;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.filter.ComparableColumnFilter;
 import com.top_logic.table.filter.TextColumnFilter;
@@ -59,6 +73,12 @@ public class TestColumnProviderService extends TestCase {
 	/** The type the columns under test show attributes of. */
 	private TLClass _rowType;
 
+	/** An enumeration in its default order, whose classifiers are not declared alphabetically. */
+	private TLEnumeration _level;
+
+	/** An enumeration like {@link #_level}, annotated as {@link UnorderedEnum unordered}. */
+	private TLEnumeration _unorderedLevel;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -70,6 +90,10 @@ public class TestColumnProviderService extends TestCase {
 		TLEnumeration priority = TLModelUtil.addEnumeration(module, "Priority");
 		TLModelUtil.addClassifier(priority, "low");
 		TLModelUtil.addClassifier(priority, "high");
+
+		_level = levels(module, "Level");
+		_unorderedLevel = levels(module, "UnorderedLevel");
+		_unorderedLevel.setAnnotation(TypedConfiguration.newConfigItem(UnorderedEnum.class));
 
 		addProperty("flag", datatype(module, "Boolean", Kind.BOOLEAN, BooleanMapping.INSTANCE));
 		addProperty("state", datatype(module, "Tristate", Kind.TRISTATE, directMapping(Boolean.class)));
@@ -115,6 +139,48 @@ public class TestColumnProviderService extends TestCase {
 		assertWidth("A text is shown in the string width.", config().getStringWidth(), "name");
 	}
 
+	/**
+	 * A column over an enumeration sorts in the declaration order of its classifiers, not by their
+	 * labels, and a value that is no classifier of it comes last.
+	 */
+	public void testEnumerationSortsInDeclarationOrder() {
+		Comparator<Object> order = valueOrder(enumerationColumn(_level));
+
+		assertEquals(List.of("medium", "high", "low"), names(sorted(order, _level)));
+		assertTrue("A value that is no classifier comes after every classifier.",
+			order.compare("medium", classifier(_level, "low")) > 0);
+	}
+
+	/**
+	 * A column over an enumeration annotated as unordered sorts its classifiers by their labels.
+	 */
+	public void testUnorderedEnumerationSortsByLabel() {
+		Comparator<Object> order = valueOrder(enumerationColumn(_unorderedLevel));
+
+		assertEquals(List.of("high", "low", "medium"), names(sorted(order, _unorderedLevel)));
+	}
+
+	/**
+	 * A table grouped by a column over an enumeration orders its groups in the enumeration's order.
+	 */
+	public void testEnumerationGroupsInDeclarationOrder() {
+		List<Object> rows = new ArrayList<>();
+		for (String name : List.of("low", "medium", "high", "low")) {
+			rows.add(Map.of(LEVEL, classifier(_level, name)));
+		}
+		ListRowSource<Object> source = new ListRowSource<>(rows, List.of(enumerationColumn(_level)));
+		source.withGrouping(new GroupSpec(List.of(LEVEL)));
+
+		List<String> groups = new ArrayList<>();
+		for (Row<Object> row : source.window(0, source.size())) {
+			if (row.kind() == RowKind.GROUP_HEADER) {
+				Object value = ((Map<?, ?>) row.group().members().get(0)).get(LEVEL);
+				groups.add(((TLClassifier) value).getName());
+			}
+		}
+		assertEquals(List.of("medium", "high", "low"), groups);
+	}
+
 	public void testEnumerationWidth() {
 		assertWidth("A classifier is shown in the enumeration width.", config().getEnumerationWidth(), "priority");
 	}
@@ -136,7 +202,7 @@ public class TestColumnProviderService extends TestCase {
 		assertEquals("A column whose type is unresolved is shown by its display label, in the label width.",
 			config().getLabelWidth(), column.defaultWidth());
 		assertTrue("The label column text-filters by the display label.",
-			column.filter().get() instanceof TextColumnFilter);
+			column.filter(ColumnFilter.KIND_TEXT).get() instanceof TextColumnFilter);
 	}
 
 	/**
@@ -216,6 +282,102 @@ public class TestColumnProviderService extends TestCase {
 		assertEquals(120, config().getEnumerationWidth());
 		assertEquals(150, config().getStringWidth());
 		assertEquals(150, config().getLabelWidth());
+	}
+
+	/** A column of numbers ends at the end of its cells. */
+	public void testNumbersAlignToTheEnd() {
+		assertEquals(ColumnAlignment.END, setup("count", ColumnBinding.TYPE_DERIVED, 0).alignment());
+		assertEquals(ColumnAlignment.END, setup("amount", ColumnBinding.TYPE_DERIVED, 0).alignment());
+		assertEquals("The column built from it reports it.", ColumnAlignment.END,
+			setup("count", ColumnBinding.TYPE_DERIVED, 0).buildColumn().alignment());
+	}
+
+	/** Every column that does not show numbers starts at the start of its cells. */
+	public void testOtherKindsAlignToTheStart() {
+		for (String attribute : List.of("name", "flag", "state", "day", "startTime", "timestamp", "priority",
+			"owner", "color", "tags")) {
+			assertEquals(attribute, ColumnAlignment.START,
+				setup(attribute, ColumnBinding.TYPE_DERIVED, 0).alignment());
+		}
+		assertEquals("Values nothing is known about.", ColumnAlignment.START,
+			new ColumnSetup("x", ResKey.text("x"), ColumnType.UNRESOLVED, row -> null, null,
+				ColumnBinding.TYPE_DERIVED, 0).alignment());
+		assertEquals("A column built from a text attribute reports the start.", ColumnAlignment.START,
+			setup("name", ColumnBinding.TYPE_DERIVED, 0).buildColumn().alignment());
+	}
+
+	/** A declared alignment wins over what the type of the values calls for. */
+	public void testDeclaredAlignmentWinsOverTheType() {
+		ColumnSetup number = new ColumnSetup("count", ResKey.text("count"), ColumnType.of(part("count")),
+			row -> ColumnProviderService.attributeValue(row, "count"), null, ColumnBinding.TYPE_DERIVED, 0, null, null,
+			null, false, ColumnExport.DEFAULT, null, null, null, null, true, ColumnAlignment.START,
+			ChannelCondition.ALWAYS, null);
+		ColumnSetup text = new ColumnSetup("name", ResKey.text("name"), ColumnType.of(part("name")),
+			row -> ColumnProviderService.attributeValue(row, "name"), null, ColumnBinding.TYPE_DERIVED, 0, null, null,
+			null, false, ColumnExport.DEFAULT, null, null, null, null, true, ColumnAlignment.END,
+			ChannelCondition.ALWAYS, null);
+
+		assertEquals(ColumnAlignment.START, number.buildColumn().alignment());
+		assertEquals(ColumnAlignment.END, text.buildColumn().alignment());
+	}
+
+	/** A column of a binding building its own column is aligned like any other. */
+	public void testABindingBuildingItsOwnColumnIsAligned() {
+		ColumnBinding binding = setup -> DefaultColumn.builder(setup.name(), setup.value())
+			.label(setup.label())
+			.build();
+
+		assertEquals(ColumnAlignment.END, setup("count", binding, 0).buildColumn().alignment());
+		assertEquals(ColumnAlignment.START, setup("name", binding, 0).buildColumn().alignment());
+	}
+
+	/** The name of the column over an enumeration, and the key of its value in a row. */
+	private static final String LEVEL = "level";
+
+	/**
+	 * An enumeration whose classifiers are declared in an order differing from the alphabetic one.
+	 */
+	private static TLEnumeration levels(TLModule module, String name) {
+		TLEnumeration result = TLModelUtil.addEnumeration(module, name);
+		TLModelUtil.addClassifier(result, "medium");
+		TLModelUtil.addClassifier(result, "high");
+		TLModelUtil.addClassifier(result, "low");
+		return result;
+	}
+
+	/** The type-derived column over classifiers of the given enumeration, read from a row map. */
+	private static Column<Object, ?> enumerationColumn(TLEnumeration enumeration) {
+		return ColumnProviderService.getInstance().createColumn(LEVEL, ResKey.text(LEVEL),
+			ColumnType.of(enumeration, false), row -> ((Map<?, ?>) row).get(LEVEL));
+	}
+
+	/** The order the sort capability of the given column establishes on its values. */
+	@SuppressWarnings("unchecked")
+	private static Comparator<Object> valueOrder(Column<Object, ?> column) {
+		return (Comparator<Object>) column.sort().get().comparator();
+	}
+
+	/** The classifiers of the given enumeration, in reverse declaration order, sorted by the order. */
+	private static List<Object> sorted(Comparator<Object> order, TLEnumeration enumeration) {
+		List<Object> result = new ArrayList<>(enumeration.getClassifiers());
+		Collections.reverse(result);
+		result.sort(order);
+		return result;
+	}
+
+	/** The names of the given classifiers. */
+	private static List<String> names(List<Object> classifiers) {
+		List<String> result = new ArrayList<>();
+		for (Object classifier : classifiers) {
+			result.add(((TLClassifier) classifier).getName());
+		}
+		return result;
+	}
+
+	private static TLClassifier classifier(TLEnumeration enumeration, String name) {
+		TLClassifier result = enumeration.getClassifier(name);
+		assertNotNull("No classifier '" + name + "' in " + enumeration.getName() + ".", result);
+		return result;
 	}
 
 	private void assertWidth(String message, int expectedWidth, String attribute) {

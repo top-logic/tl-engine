@@ -5,7 +5,7 @@
   <parent>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-all</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
     <relativePath>..</relativePath>
   </parent>
 
@@ -15,6 +15,10 @@
 
   <properties>
 	<dependency-check.skip>true</dependency-check.skip>
+    <!-- Fail on JavaDoc references that do not resolve, also in private members. -->
+    <tl.javac.doclint>-Xdoclint:reference/private</tl.javac.doclint>
+    <!-- Fail on imports that are not used. -->
+    <tl.unused-imports.skip>false</tl.unused-imports.skip>
   </properties>
 
   <dependencies>
@@ -49,7 +53,6 @@
 			<plugin>
 				<groupId>com.github.eirslett</groupId>
 				<artifactId>frontend-maven-plugin</artifactId>
-				<version>1.15.4</version>
 
 				<configuration>
 					<!-- All npm / node commands run here -->
@@ -62,9 +65,6 @@
 						<goals>
 							<goal>install-node-and-npm</goal>
 						</goals>
-						<configuration>
-							<nodeVersion>v${node.version}</nodeVersion>
-						</configuration>
 					</execution>
 
 					<!-- npm install -->

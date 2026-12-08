@@ -5,6 +5,10 @@ package com.top_logic.layout.react.state;
  *
  * Dismissing the message sends the command {@code dismiss} with the {@link #getGeneration()} of the
  * message as argument {@code generation}.
+ *
+ * While the message is shown, the component reports the element it occupies with
+ * {@code useTransientOverlay} of 'tl-react-bridge', so that floating actions (see
+	 * {@link FloatingActionState}) move out of its way.
  */
 public interface SnackbarState extends com.top_logic.layout.react.state.ControlState {
 
@@ -168,6 +172,9 @@ public interface SnackbarState extends com.top_logic.layout.react.state.ControlS
 
 	@Override
 	com.top_logic.layout.react.state.SnackbarState setCssClass(String value);
+
+	@Override
+	com.top_logic.layout.react.state.SnackbarState setFocus(int value);
 
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.SnackbarState readSnackbarState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

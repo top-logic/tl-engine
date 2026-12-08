@@ -7,8 +7,10 @@ package com.top_logic.layout.react.control.button;
 
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Model for a command button providing label, executability, and execution.
@@ -61,6 +63,19 @@ public interface CommandModel {
 	}
 
 	/**
+	 * The badge at the command's button - a count or a dot saying that something waits for the
+	 * command -, or {@code null} for none.
+	 *
+	 * <p>
+	 * A change of the badge is reported like any other change of the model's state. Returns
+	 * {@code null} by default.
+	 * </p>
+	 */
+	default BadgeDisplay getBadge() {
+		return null;
+	}
+
+	/**
 	 * Whether the command is currently executable.
 	 */
 	boolean isExecutable();
@@ -80,6 +95,20 @@ public interface CommandModel {
 	 * </p>
 	 */
 	default boolean isActive() {
+		return false;
+	}
+
+	/**
+	 * Whether the command is a toggle, which switches a setting on and off and is either
+	 * {@link #isActive() active} (on) or not.
+	 *
+	 * <p>
+	 * The button of a toggle reports whether it is pressed or not, e.g. a button opening and closing
+	 * a panel; the button of another command reports only while it is active. A menu renders a
+	 * toggle as a switch instead of an ordinary entry.
+	 * </p>
+	 */
+	default boolean isToggle() {
 		return false;
 	}
 
@@ -130,27 +159,27 @@ public interface CommandModel {
 	 * This is the one entry for running a command from the user interface - a button, a menu
 	 * entry, a sidebar item, a dashboard tile. The command's {@link #getExecutableState() state}
 	 * decides: a command that is not executable does not {@link #perform(ReactContext) perform}
-	 * anything, and the call returns the {@link HandlerResult#notExecutable(ExecutableState)
+	 * anything, and the call throws the {@link CommandErrors#notExecutable(ExecutableState)
 	 * refusal} carrying that state, so that the user learns why. A command that is executable
-	 * performs, and the call returns what it reports.
+	 * performs.
 	 * </p>
 	 *
 	 * <p>
 	 * The check is part of this contract, not of the caller: whoever executes a command gets the
-	 * refusal as result and passes it on to be reported, like any other result of the command.
+	 * refusal as exception and passes it on to be reported, like any other failure of the command.
 	 * </p>
 	 *
 	 * @param context
 	 *        The view display context.
-	 * @return The result of the command execution, or the refusal of a command that is not
-	 *         executable.
+	 * @throws TopLogicException
+	 *         If the command is not executable or fails in a way the user can act on.
 	 */
-	default HandlerResult executeCommand(ReactContext context) {
+	default void executeCommand(ReactContext context) {
 		ExecutableState state = getExecutableState();
 		if (!state.isExecutable()) {
-			return HandlerResult.notExecutable(state);
+			throw CommandErrors.notExecutable(state);
 		}
-		return perform(context);
+		perform(context);
 	}
 
 	/**
@@ -161,15 +190,35 @@ public interface CommandModel {
 	 * a user interface runs a command through {@link #executeCommand(ReactContext)}, never through
 	 * this method. An implementation whose rules decide by more than its
 	 * {@link #getExecutableState() current state} - an input evaluated anew - may still refuse
-	 * here, and reports that by returning a {@link HandlerResult#notExecutable(ExecutableState)
+	 * here, and reports that by throwing a {@link CommandErrors#notExecutable(ExecutableState)
 	 * refusal}.
 	 * </p>
 	 *
 	 * @param context
 	 *        The view display context.
-	 * @return The result of the command execution.
+	 * @throws TopLogicException
+	 *         If the command fails in a way the user can act on.
 	 */
-	HandlerResult perform(ReactContext context);
+	void perform(ReactContext context);
+
+	/**
+	 * Creates the button that runs this command.
+	 *
+	 * <p>
+	 * Every UI element offering the command as a button creates it here, not through a control
+	 * constructor of its own choosing: a command whose input comes from the client - such as the
+	 * files of an {@link UploadCommandModel} - can be run only by a button that gathers that input
+	 * before it hands the command its work. A command that runs on a click alone gets a plain
+	 * {@link ReactButtonControl}.
+	 * </p>
+	 *
+	 * @param context
+	 *        The view context the button is created in.
+	 * @return A new button rendering and running this command.
+	 */
+	default ReactButtonControl createButton(ReactContext context) {
+		return new ReactButtonControl(context, this);
+	}
 
 	/**
 	 * Where the command should be rendered.
@@ -206,8 +255,8 @@ public interface CommandModel {
 	 *
 	 * <p>
 	 * Appended to the class list of the command's button, and of a menu entry rendering the
-	 * command, so that a single command can be styled (e.g. marked as destructive) wherever it is
-	 * offered. Returns {@code null} by default (no additional classes).
+	 * command. Returns {@code null} by default (no additional classes). Whether the command is
+	 * destructive is not a class but its {@link #getTone() tone}.
 	 * </p>
 	 */
 	default String getCssClasses() {
@@ -225,6 +274,20 @@ public interface CommandModel {
 	 */
 	default KeyStroke getKeyGesture() {
 		return null;
+	}
+
+	/**
+	 * The kind of action this command stands for.
+	 *
+	 * <p>
+	 * {@link ButtonTone#DANGER} for a command that destroys or discards what the user has: every UI
+	 * element offering it - its button, a menu entry, the confirmation asking for it - shows it as
+	 * destructive. The tone follows from what the command does, not from a presentation option, and
+	 * does not change while the model lives. Returns {@link ButtonTone#DEFAULT} by default.
+	 * </p>
+	 */
+	default ButtonTone getTone() {
+		return ButtonTone.DEFAULT;
 	}
 
 	/**

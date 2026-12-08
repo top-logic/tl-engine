@@ -5,7 +5,7 @@ package com.top_logic.layout.react.state;
  *
  * The {@link #getValue()} is the text, a string.
  */
-public interface TextInputState extends com.top_logic.layout.react.state.TypingFieldState {
+public interface TextInputState extends com.top_logic.layout.react.state.ClearableFieldState {
 
 	/**
 	 * The kind of value a text field edits, the {@code type} of the HTML input.
@@ -95,14 +95,26 @@ public interface TextInputState extends com.top_logic.layout.react.state.TypingF
 	/** @see #getIcon() */
 	String ICON__PROP = "icon";
 
-	/** @see #isClearable() */
-	String CLEARABLE__PROP = "clearable";
-
 	/** @see #isMultiline() */
 	String MULTILINE__PROP = "multiline";
 
 	/** @see #getRows() */
 	String ROWS__PROP = "rows";
+
+	/** @see #isPreformatted() */
+	String PREFORMATTED__PROP = "preformatted";
+
+	/** @see #isOffersSuggestions() */
+	String OFFERS_SUGGESTIONS__PROP = "offersSuggestions";
+
+	/** @see #getSuggestions() */
+	String SUGGESTIONS__PROP = "suggestions";
+
+	/** @see #getSuggestionsText() */
+	String SUGGESTIONS_TEXT__PROP = "suggestionsText";
+
+	/** @see #getSuggestionsCaret() */
+	String SUGGESTIONS_CARET__PROP = "suggestionsCaret";
 
 	/**
 	 * The kind of value the field edits. Absent: plain text.
@@ -125,16 +137,6 @@ public interface TextInputState extends com.top_logic.layout.react.state.TypingF
 	com.top_logic.layout.react.state.TextInputState setIcon(String value);
 
 	/**
-	 * Whether the input offers a button that empties it, while it holds a value.
-	 */
-	boolean isClearable();
-
-	/**
-	 * @see #isClearable()
-	 */
-	com.top_logic.layout.react.state.TextInputState setClearable(boolean value);
-
-	/**
 	 * Whether the field is a text area of several lines, see {@link #getRows()}.
 	 */
 	boolean isMultiline();
@@ -154,6 +156,79 @@ public interface TextInputState extends com.top_logic.layout.react.state.TypingF
 	 */
 	com.top_logic.layout.react.state.TextInputState setRows(int value);
 
+	/**
+	 * Whether the text of a {@link #isMultiline()} field is shown as it is written: in a font of fixed
+	 * width, each line without wrapping it, a line wider than the field scrolling horizontally. This
+	 * holds for the text area and for the value of a field that is not editable.
+	 */
+	boolean isPreformatted();
+
+	/**
+	 * @see #isPreformatted()
+	 */
+	com.top_logic.layout.react.state.TextInputState setPreformatted(boolean value);
+
+	/**
+	 * Whether the field offers suggestions while the user types. Absent: the field offers none.
+	 *
+	 * The field asks for them with the command {@code suggest}, giving the text typed as argument
+	 * {@code text} and the caret position in it as argument {@code caret}; the answer arrives in
+	 * {@link #getSuggestions()}. Asking never changes the value of the field; a suggestion the user
+	 * picks is entered like any other text.
+	 */
+	boolean isOffersSuggestions();
+
+	/**
+	 * @see #isOffersSuggestions()
+	 */
+	com.top_logic.layout.react.state.TextInputState setOffersSuggestions(boolean value);
+
+	/**
+	 * The suggestions computed for the text {@link #getSuggestionsText()} with the caret at
+	 * {@link #getSuggestionsCaret()}, in the order they are offered. The list is shown as it is, without
+	 * filtering it further.
+	 */
+	java.util.List<com.top_logic.layout.react.state.SuggestionEntry> getSuggestions();
+
+	/**
+	 * @see #getSuggestions()
+	 */
+	com.top_logic.layout.react.state.TextInputState setSuggestions(java.util.List<? extends com.top_logic.layout.react.state.SuggestionEntry> value);
+
+	/**
+	 * Adds a value to the {@link #getSuggestions()} list.
+	 */
+	com.top_logic.layout.react.state.TextInputState addSuggestion(com.top_logic.layout.react.state.SuggestionEntry value);
+
+	/**
+	 * Removes a value from the {@link #getSuggestions()} list.
+	 */
+	void removeSuggestion(com.top_logic.layout.react.state.SuggestionEntry value);
+
+	/**
+	 * The text the {@link #getSuggestions()} were computed for. A client that has been typed into since
+	 * it asked ignores suggestions computed for another text or caret position.
+	 */
+	String getSuggestionsText();
+
+	/**
+	 * @see #getSuggestionsText()
+	 */
+	com.top_logic.layout.react.state.TextInputState setSuggestionsText(String value);
+
+	/**
+	 * The caret position in {@link #getSuggestionsText()} the {@link #getSuggestions()} were computed for.
+	 */
+	int getSuggestionsCaret();
+
+	/**
+	 * @see #getSuggestionsCaret()
+	 */
+	com.top_logic.layout.react.state.TextInputState setSuggestionsCaret(int value);
+
+	@Override
+	com.top_logic.layout.react.state.TextInputState setClearable(boolean value);
+
 	@Override
 	com.top_logic.layout.react.state.TextInputState setDebounceMs(long value);
 
@@ -161,7 +236,7 @@ public interface TextInputState extends com.top_logic.layout.react.state.TypingF
 	com.top_logic.layout.react.state.TextInputState setSendValueOnBlur(boolean value);
 
 	@Override
-	com.top_logic.layout.react.state.TextInputState setCommitOnBlur(boolean value);
+	com.top_logic.layout.react.state.TextInputState setCommitEdits(boolean value);
 
 	@Override
 	com.top_logic.layout.react.state.TextInputState setValue(Object value);
@@ -200,10 +275,16 @@ public interface TextInputState extends com.top_logic.layout.react.state.TypingF
 	com.top_logic.layout.react.state.TextInputState setSubmitOnEnter(boolean value);
 
 	@Override
+	com.top_logic.layout.react.state.TextInputState setCompact(boolean value);
+
+	@Override
 	com.top_logic.layout.react.state.TextInputState setHidden(boolean value);
 
 	@Override
 	com.top_logic.layout.react.state.TextInputState setCssClass(String value);
+
+	@Override
+	com.top_logic.layout.react.state.TextInputState setFocus(int value);
 
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.TextInputState readTextInputState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

@@ -1,56 +1,23 @@
 import {
   React, useTLState, useTLCommand, TLChild, useI18N, useStandaloneKeyboardScope,
-  useCloseOnOutsidePress, FillBarrier, rootClassName, tooltipProps,
-  ThemeIcon,
+  FillBarrier, rootClassName, tooltipProps, ThemeIcon, usePart,
+  useDisplayClass, useFocusTrap, pressClosedSurface, ICON_EXPAND, StateBadge, labelWithBadge,
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
+import { Menu, MenuItem, MenuHeader, MenuSeparator, menuItemClassName } from 'tl-react-bridge';
 
-const { useCallback, useState, useEffect, useRef } = React;
+import { childrenOf, drawnItems, flyoutEntries, hasDividerBefore } from './sidebarItems';
+import type {
+  NavItem, CommandItemInfo, GroupItemInfo, SectionItemInfo, SidebarItemData,
+} from './sidebarItems';
+
+const { useCallback, useMemo, useState, useEffect, useRef } = React;
 
 const I18N_KEYS = {
   'js.sidebar.ariaLabel': 'Sidebar navigation',
   'js.sidebar.expand': 'Expand sidebar',
   'js.sidebar.collapse': 'Collapse sidebar',
 };
-
-interface SidebarItemBase {
-  id: string;
-  type: string;
-  label?: string;
-  icon?: string;
-}
-
-interface NavItem extends SidebarItemBase {
-  type: 'nav';
-  badge?: string;
-  hidden?: boolean;
-}
-
-interface CommandItemInfo extends SidebarItemBase {
-  type: 'command';
-  /** Withheld from the rail and the flyout, and not reachable by keyboard. */
-  hidden?: boolean;
-  /** Shown greyed out, not activatable and skipped by keyboard navigation. */
-  disabled?: boolean;
-  /** Explaining text, the reason for the disabling where a rule gave one. */
-  tooltip?: string;
-}
-
-interface HeaderItemInfo extends SidebarItemBase {
-  type: 'header';
-}
-
-interface SeparatorItemInfo extends SidebarItemBase {
-  type: 'separator';
-}
-
-interface GroupItemInfo extends SidebarItemBase {
-  type: 'group';
-  expanded: boolean;
-  children: SidebarItemData[];
-}
-
-type SidebarItemData = NavItem | CommandItemInfo | HeaderItemInfo | SeparatorItemInfo | GroupItemInfo;
 
 /* ---------- Keyboard helpers ---------- */
 
@@ -83,8 +50,10 @@ function collectFocusable(
       if (expanded && !collapsed) {
         result.push(...collectFocusable(item.children, collapsed, groupStates, item.id));
       }
+    } else if (item.type === 'section') {
+      // The items of a section stand at its own level, within the group around it if any.
+      result.push(...collectFocusable(item.children, collapsed, groupStates, parentGroupId));
     }
-    // headers and separators are not focusable
   }
   return result;
 }
@@ -93,7 +62,40 @@ function collectFocusable(
 
 const SidebarIcon: React.FC<{ icon?: string }> = ({ icon }) => {
   if (!icon) return null;
-  return <ThemeIcon encoded={icon} className="tlSidebar__icon" />;
+  return <ThemeIcon encoded={icon} className="tl-menu__icon tl-icon-sm" />;
+};
+
+/** Whether the page the user is on lies in the given group or section, at any depth. */
+function containsCurrent(item: SidebarItemData, activeItemId: string): boolean {
+  return childrenOf(item).some(child => (child.type === 'nav' && child.id === activeItemId)
+    || containsCurrent(child, activeItemId));
+}
+
+/**
+ * What an entry of the rail shows inside its button: the icon and, in the open rail, the label. The
+ * badge of the entry stands after the label, or over the corner of the icon in the folded rail; the
+ * element around the part places it (view-layer/parts.md). In the folded rail the button is named by
+ * {@link labelWithBadge}.
+ */
+const SidebarEntryContent: React.FC<{ item: NavItem | CommandItemInfo; collapsed: boolean }> = ({ item, collapsed }) => {
+  const badge = item.badge;
+  return (
+    <>
+      {collapsed && badge ? (
+        <span className="tl-icon-badge">
+          <SidebarIcon icon={item.icon} />
+          <span className="tl-icon-badge__count">
+            <StateBadge badge={badge} alone={true} />
+          </span>
+        </span>
+      ) : (
+        <SidebarIcon icon={item.icon} />
+      )}
+      {!collapsed && <span className="tl-menu__label">{item.label}</span>}
+      {/* The space separates label and count in the accessible name; the flex layout does not draw it. */}
+      {!collapsed && badge && <>{' '}<StateBadge badge={badge} alone={false} /></>}
+    </>
+  );
 };
 
 const SidebarNavItem: React.FC<{
@@ -106,24 +108,17 @@ const SidebarNavItem: React.FC<{
   onFocus: (id: string) => void;
 }> = ({ item, active, collapsed, onSelect, tabIndex, itemRef, onFocus }) => (
   <button
-    className={'tlSidebar__item tlSidebar__navItem' + (active ? ' tlSidebar__navItem--active' : '')}
+    type="button"
+    className={menuItemClassName(active, 'tl-sidebar__item')}
+    aria-current={active ? 'page' : undefined}
     onClick={() => onSelect(item.id)}
-    aria-label={collapsed ? item.label : undefined}
+    aria-label={collapsed ? labelWithBadge(item.label, item.badge) : undefined}
     {...tooltipProps(collapsed ? item.label : undefined)}
     tabIndex={tabIndex}
     ref={itemRef}
     onFocus={() => onFocus(item.id)}
   >
-    {collapsed && item.badge ? (
-      <span className="tlSidebar__iconWrap">
-        <SidebarIcon icon={item.icon} />
-        <span className="tlSidebar__badge tlSidebar__badge--collapsed">{item.badge}</span>
-      </span>
-    ) : (
-      <SidebarIcon icon={item.icon} />
-    )}
-    {!collapsed && <span className="tlSidebar__label">{item.label}</span>}
-    {!collapsed && item.badge && <span className="tlSidebar__badge">{item.badge}</span>}
+    <SidebarEntryContent item={item} collapsed={collapsed} />
   </button>
 );
 
@@ -136,115 +131,87 @@ const SidebarCommandItem: React.FC<{
   onFocus: (id: string) => void;
 }> = ({ item, collapsed, onExecute, tabIndex, itemRef, onFocus }) => (
   <button
-    className={'tlSidebar__item tlSidebar__commandItem' + (item.disabled ? ' tlSidebar__item--disabled' : '')}
+    type="button"
+    className={menuItemClassName(false, 'tl-sidebar__item')}
     onClick={() => onExecute(item.id)}
     disabled={item.disabled}
-    aria-label={collapsed ? item.label : undefined}
+    aria-label={collapsed ? labelWithBadge(item.label, item.badge) : undefined}
     {...tooltipProps(item.tooltip ?? (collapsed ? item.label : undefined))}
     tabIndex={tabIndex}
     ref={itemRef}
     onFocus={() => onFocus(item.id)}
   >
-    <SidebarIcon icon={item.icon} />
-    {!collapsed && <span className="tlSidebar__label">{item.label}</span>}
+    <SidebarEntryContent item={item} collapsed={collapsed} />
   </button>
 );
 
-const SidebarHeaderItem: React.FC<{
-  item: HeaderItemInfo;
+/** The heading of a labelled section in the rail. */
+const SidebarSectionHeading: React.FC<{
+  item: SectionItemInfo;
   collapsed: boolean;
 }> = ({ item, collapsed }) => {
   if (collapsed && !item.icon) return null;
   return (
-    <div className="tlSidebar__headerItem" {...tooltipProps(collapsed ? item.label : undefined)}>
+    <div className="tl-menu__header tl-type-label" role="presentation" {...tooltipProps(collapsed ? item.label : undefined)}>
       <SidebarIcon icon={item.icon} />
-      {!collapsed && <span className="tlSidebar__label">{item.label}</span>}
+      {!collapsed && item.label}
     </div>
   );
 };
 
-const SidebarSeparator: React.FC = () => (
-  <hr className="tlSidebar__separator" />
-);
-
 /* ---------- Group flyout (collapsed mode) ---------- */
 
+/** The entries of a group in its flyout: the menu at the group's button, right of the collapsed rail. */
 const SidebarGroupFlyout: React.FC<{
   item: GroupItemInfo;
   activeItemId: string;
-  anchorRect: DOMRect | null;
-  triggerRef: React.RefObject<HTMLButtonElement | null>;
+  anchor: HTMLElement | null;
   onSelect: (id: string) => void;
   onExecute: (id: string) => void;
   onClose: () => void;
-}> = ({ item, activeItemId, anchorRect, triggerRef, onSelect, onExecute, onClose }) => {
-  const flyoutRef = useRef<HTMLDivElement>(null);
-
-  // Close on a press outside the flyout. A press on the group icon the flyout hangs off is left to
-  // that icon, which toggles the flyout on its click.
-  useCloseOnOutsidePress(true, [flyoutRef, triggerRef], onClose);
-
-  // Close on Escape (via the shared keyboard dispatcher).
-  useStandaloneKeyboardScope(true, { ESCAPE: onClose });
-
-  const handleChildClick = useCallback((child: SidebarItemData) => {
+}> = ({ item, activeItemId, anchor, onSelect, onExecute, onClose }) => {
+  const entries = (children: SidebarItemData[]): React.ReactNode[] => children.map((child, index) => (
+    <React.Fragment key={child.id}>
+      {hasDividerBefore(children, index) && <MenuSeparator />}
+      {entry(child)}
+    </React.Fragment>
+  ));
+  const entry = (child: SidebarItemData): React.ReactNode => {
     if (child.type === 'nav') {
-      onSelect(child.id);
-      onClose();
-    } else if (child.type === 'command') {
-      onExecute(child.id);
-      onClose();
+      const nav = child as NavItem;
+      if (nav.hidden) return null;
+      return (
+        <MenuItem icon={nav.icon} label={nav.label ?? ''}
+          current={nav.id === activeItemId ? 'page' : false}
+          trailing={nav.badge ? <StateBadge badge={nav.badge} alone={false} /> : undefined}
+          onSelect={() => { onSelect(nav.id); onClose(); }} />
+      );
     }
-  }, [onSelect, onExecute, onClose]);
-
-  // Position fixed relative to the anchor button's bounding rect.
-  const style: React.CSSProperties = {};
-  if (anchorRect) {
-    style.left = anchorRect.right;
-    style.top = anchorRect.top;
-  }
-
+    if (child.type === 'command') {
+      const command = child as CommandItemInfo;
+      if (command.hidden) return null;
+      return (
+        <MenuItem icon={command.icon} label={command.label ?? ''}
+          disabled={command.disabled} tooltip={command.tooltip}
+          trailing={command.badge ? <StateBadge badge={command.badge} alone={false} /> : undefined}
+          onSelect={() => { onExecute(command.id); onClose(); }} />
+      );
+    }
+    if (child.type === 'section') {
+      return (
+        <>
+          {child.label && <MenuHeader label={child.label} />}
+          {entries(child.children)}
+        </>
+      );
+    }
+    return null;
+  };
   return (
-    <div className="tlSidebar__flyout" ref={flyoutRef} role="menu" style={style}>
-      <div className="tlSidebar__flyoutHeader">{item.label}</div>
-      {item.children.map(child => {
-        if (child.type === 'nav' && (child as NavItem).hidden) return null;
-        if (child.type === 'command' && (child as CommandItemInfo).hidden) return null;
-        if (child.type === 'nav' || child.type === 'command') {
-          const isActive = child.type === 'nav' && child.id === activeItemId;
-          const isDisabled = child.type === 'command' && !!(child as CommandItemInfo).disabled;
-          const tooltip = child.type === 'command' ? (child as CommandItemInfo).tooltip : undefined;
-          return (
-            <button
-              key={child.id}
-              className={'tlSidebar__flyoutItem' + (isActive ? ' tlSidebar__flyoutItem--active' : '')
-                + (isDisabled ? ' tlSidebar__item--disabled' : '')}
-              role="menuitem"
-              disabled={isDisabled}
-              {...tooltipProps(tooltip)}
-              onClick={() => handleChildClick(child)}
-            >
-              <SidebarIcon icon={child.icon} />
-              <span className="tlSidebar__label">{child.label}</span>
-              {child.type === 'nav' && (child as NavItem).badge && (
-                <span className="tlSidebar__badge">{(child as NavItem).badge}</span>
-              )}
-            </button>
-          );
-        }
-        if (child.type === 'header') {
-          return (
-            <div key={child.id} className="tlSidebar__flyoutSectionHeader">
-              {child.label}
-            </div>
-          );
-        }
-        if (child.type === 'separator') {
-          return <hr key={child.id} className="tlSidebar__separator" />;
-        }
-        return null;
-      })}
-    </div>
+    <Menu open anchor={anchor} placement="right-start" onClose={onClose}>
+      <MenuHeader label={item.label ?? ''} />
+      {entries(flyoutEntries(item.children))}
+    </Menu>
   );
 };
 
@@ -272,17 +239,13 @@ const SidebarGroup: React.FC<{
        flyoutGroupId, onOpenFlyout, onCloseFlyout }) => {
 
   const headerBtnRef = useRef<HTMLButtonElement>(null);
-  const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
 
   const handleClick = useCallback(() => {
     if (collapsed) {
-      // In collapsed mode, toggle flyout instead of inline expand.
       if (flyoutGroupId === item.id) {
         onCloseFlyout();
-      } else {
-        if (headerBtnRef.current) {
-          setAnchorRect(headerBtnRef.current.getBoundingClientRect());
-        }
+      } else if (!pressClosedSurface()) {
+        // The press of this click may just have closed the flyout from outside; it must not reopen it.
         onOpenFlyout(item.id);
       }
     } else {
@@ -297,13 +260,18 @@ const SidebarGroup: React.FC<{
   }, [itemRef]);
 
   const showFlyout = collapsed && flyoutGroupId === item.id;
+  // Where the page the user is on hides in a closed group, the group's head shows it.
+  const marked = containsCurrent(item, activeItemId) && (collapsed || !expanded);
 
   return (
-    <div className={'tlSidebar__group' + (showFlyout ? ' tlSidebar__group--flyoutOpen' : '')}>
+    <div className="tl-sidebar__group">
       <button
-        className="tlSidebar__item tlSidebar__groupHeader"
+        type="button"
+        className={menuItemClassName(false, 'tl-sidebar__item')}
+        data-tl-state={marked ? 'contains-current' : undefined}
         onClick={handleClick}
         aria-label={collapsed ? item.label : undefined}
+        aria-haspopup={collapsed ? 'menu' : undefined}
         {...tooltipProps(collapsed ? item.label : undefined)}
         aria-expanded={collapsed ? showFlyout : expanded}
         tabIndex={tabIndex}
@@ -311,54 +279,38 @@ const SidebarGroup: React.FC<{
         onFocus={() => onFocus(item.id)}
       >
         <SidebarIcon icon={item.icon} />
-        {!collapsed && <span className="tlSidebar__label">{item.label}</span>}
-        {!collapsed && (
-          <svg className={'tlSidebar__chevron' + (expanded ? ' tlSidebar__chevron--open' : '')}
-            viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2"
-              strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        )}
+        {!collapsed && <span className="tl-menu__label">{item.label}</span>}
+        {!collapsed && <ThemeIcon encoded={ICON_EXPAND} className="tl-sidebar__chevron tl-icon-sm" />}
       </button>
       {showFlyout && (
-        <SidebarGroupFlyout
-          item={item}
-          activeItemId={activeItemId}
-          anchorRect={anchorRect}
-          triggerRef={headerBtnRef}
-          onSelect={onSelect}
-          onExecute={onExecute}
-          onClose={onCloseFlyout}
-        />
+        <SidebarGroupFlyout item={item} activeItemId={activeItemId} anchor={headerBtnRef.current}
+          onSelect={onSelect} onExecute={onExecute} onClose={onCloseFlyout} />
       )}
       {expanded && !collapsed && (
-        <div className="tlSidebar__groupChildren">
-          {item.children.map(child => (
-            <SidebarItemRenderer
-              key={child.id}
-              item={child}
-              activeItemId={activeItemId}
-              collapsed={collapsed}
-              onSelect={onSelect}
-              onExecute={onExecute}
-              onToggleGroup={onToggleGroup}
-              focusedId={focusedId}
-              setItemRef={setItemRef}
-              onItemFocus={onItemFocus}
-              groupStates={null as any}
-              flyoutGroupId={flyoutGroupId}
-              onOpenFlyout={onOpenFlyout}
-              onCloseFlyout={onCloseFlyout}
-            />
-          ))}
+        <div className="tl-sidebar__children">
+          <SidebarItemList
+            items={item.children}
+            activeItemId={activeItemId}
+            collapsed={collapsed}
+            onSelect={onSelect}
+            onExecute={onExecute}
+            onToggleGroup={onToggleGroup}
+            focusedId={focusedId}
+            setItemRef={setItemRef}
+            onItemFocus={onItemFocus}
+            groupStates={null as any}
+            flyoutGroupId={flyoutGroupId}
+            onOpenFlyout={onOpenFlyout}
+            onCloseFlyout={onCloseFlyout}
+          />
         </div>
       )}
     </div>
   );
 };
 
-const SidebarItemRenderer: React.FC<{
-  item: SidebarItemData;
+/** What the entries of the rail are drawn with, wherever they stand. */
+interface SidebarEntryContext {
   activeItemId: string;
   collapsed: boolean;
   onSelect: (id: string) => void;
@@ -371,9 +323,24 @@ const SidebarItemRenderer: React.FC<{
   flyoutGroupId: string | null;
   onOpenFlyout: (id: string) => void;
   onCloseFlyout: () => void;
-}> = ({ item, activeItemId, collapsed, onSelect, onExecute, onToggleGroup,
-       focusedId, setItemRef, onItemFocus, groupStates,
-       flyoutGroupId, onOpenFlyout, onCloseFlyout }) => {
+}
+
+/** The drawn entries of one list - the rail, a group's children, a section's items - with the dividers between them. */
+const SidebarItemList: React.FC<SidebarEntryContext & { items: SidebarItemData[] }> = ({ items, ...context }) => (
+  <>
+    {items.map((item, index) => (
+      <React.Fragment key={item.id}>
+        {hasDividerBefore(items, index) && <MenuSeparator />}
+        <SidebarItemRenderer item={item} {...context} />
+      </React.Fragment>
+    ))}
+  </>
+);
+
+const SidebarItemRenderer: React.FC<SidebarEntryContext & { item: SidebarItemData }> = ({ item, ...context }) => {
+  const { activeItemId, collapsed, onSelect, onExecute, onToggleGroup,
+    focusedId, setItemRef, onItemFocus, groupStates,
+    flyoutGroupId, onOpenFlyout, onCloseFlyout } = context;
   switch (item.type) {
     case 'nav':
       if ((item as NavItem).hidden) return null;
@@ -386,10 +353,13 @@ const SidebarItemRenderer: React.FC<{
       return <SidebarCommandItem item={item} collapsed={collapsed} onExecute={onExecute}
         tabIndex={focusedId === item.id ? 0 : -1}
         itemRef={setItemRef(item.id)} onFocus={onItemFocus} />;
-    case 'header':
-      return <SidebarHeaderItem item={item} collapsed={collapsed} />;
-    case 'separator':
-      return <SidebarSeparator />;
+    case 'section':
+      return (
+        <>
+          {item.label && <SidebarSectionHeading item={item} collapsed={collapsed} />}
+          <SidebarItemList items={item.children} {...context} />
+        </>
+      );
     case 'group': {
       const expanded = groupStates ? (groupStates.get(item.id) ?? item.expanded) : item.expanded;
       return <SidebarGroup item={item} expanded={expanded} activeItemId={activeItemId} collapsed={collapsed}
@@ -410,16 +380,23 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
   const sendCommand = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
+  const DisclosureToggle = usePart('DisclosureToggle');
+  const compact = useDisplayClass() === 'compact';
 
-  const items = (state.items as SidebarItemData[]) ?? [];
+  const items = useMemo(() => drawnItems((state.items as SidebarItemData[]) ?? []), [state.items]);
   const activeItemId = state.activeItemId as string;
   const persistedCollapsed = state.collapsed as boolean;
   const drawerOpen = state.drawerOpen as boolean;
 
-  // When the mobile drawer is open, render the nav fully expanded (labels visible) regardless
-  // of the desktop "collapsed" preference; the user just opened the drawer to navigate. On
-  // desktop drawerOpen is always false, so this collapses back to the persisted preference.
-  const collapsed = drawerOpen ? false : persistedCollapsed;
+  // Compact, the navigation is a drawer showing labels whatever the rail preference; the preference stays for the
+  // wide screen.
+  const collapsed = compact ? false : persistedCollapsed;
+  const drawerVisible = compact && drawerOpen;
+  const drawerRef = useRef<HTMLElement | null>(null);
+
+  // The drawer is modal: focus moves in and is kept there; closing - Escape, the scrim, choosing an entry - gives it
+  // back to the hamburger it came from.
+  useFocusTrap(drawerVisible, drawerRef, 'first');
 
   // Lift group expanded state into parent.
   const [groupStates, setGroupStates] = useState<Map<string, boolean>>(() => {
@@ -428,8 +405,8 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
       for (const item of list) {
         if (item.type === 'group') {
           map.set(item.id, item.expanded);
-          init(item.children);
         }
+        init(childrenOf(item));
       }
     };
     init(items);
@@ -447,10 +424,12 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
   }, [sendCommand]);
 
   const handleSelect = useCallback((itemId: string) => {
-    if (itemId !== activeItemId) {
+    // The active entry in the open drawer is sent as well: the server then closes the drawer. In the rail of a wide
+    // window that select would have no effect.
+    if (itemId !== activeItemId || drawerVisible) {
       sendCommand('selectItem', { itemId });
     }
-  }, [sendCommand, activeItemId]);
+  }, [sendCommand, activeItemId, drawerVisible]);
 
   const handleExecute = useCallback((itemId: string) => {
     sendCommand('executeCommand', { itemId });
@@ -463,6 +442,16 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
   const handleToggleDrawer = useCallback(() => {
     sendCommand('toggleDrawer', {});
   }, [sendCommand]);
+
+  useStandaloneKeyboardScope(drawerVisible, { ESCAPE: handleToggleDrawer });
+
+  // Wide again with the drawer open: there is no drawer to show, and the next narrowing must not find it open
+  // without anyone asking. The server keeps drawerOpen until told.
+  useEffect(() => {
+    if (!compact && drawerOpen) {
+      handleToggleDrawer();
+    }
+  }, [compact, drawerOpen, handleToggleDrawer]);
 
   // Flyout state (collapsed-mode group popover).
   const [flyoutGroupId, setFlyoutGroupId] = useState<string | null>(null);
@@ -517,12 +506,8 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
 
   // Keyboard handler on the items container.
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    // Escape closes flyout if open.
-    if (e.key === 'Escape' && flyoutGroupId !== null) {
-      e.preventDefault();
-      handleCloseFlyout();
-      return;
-    }
+    // Keys from the flyout bubble up the React tree from its portal; the menu handles them, the rail does not.
+    if (!(e.currentTarget as HTMLElement).contains(e.target as Node)) return;
 
     const focusable = collectFocusable(items, collapsed, groupStates);
     if (focusable.length === 0) return;
@@ -586,9 +571,11 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
         break;
       }
       case 'ArrowRight': {
-        if (current.type === 'group' && !collapsed) {
-          const expanded = groupStates.get(current.id) ?? false;
-          if (!expanded) {
+        if (current.type === 'group') {
+          if (collapsed) {
+            e.preventDefault();
+            handleOpenFlyout(current.id);
+          } else if (!(groupStates.get(current.id) ?? false)) {
             e.preventDefault();
             handleToggleGroup(current.id);
           }
@@ -610,88 +597,98 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
       handleSelect, handleExecute, handleToggleGroup, handleOpenFlyout, handleCloseFlyout]);
 
   const collapseLabel = collapsed ? i18n['js.sidebar.expand'] : i18n['js.sidebar.collapse'];
+  const navId = `${controlId}-nav`;
 
-  const rootClass = 'tlSidebar'
-    + (collapsed ? ' tlSidebar--collapsed' : '')
-    + (drawerOpen ? ' tlSidebar--drawerOpen' : '');
+  const nav = (
+    <nav id={navId} className="tl-sidebar__nav" aria-label={i18n['js.sidebar.ariaLabel']}>
+      {collapsed ? (
+        !!state.headerCollapsedContent && (
+          <div className="tl-sidebar__header">
+            <TLChild control={state.headerCollapsedContent} />
+          </div>
+        )
+      ) : (
+        !!state.headerContent && (
+          <div className="tl-sidebar__header">
+            <TLChild control={state.headerContent} />
+          </div>
+        )
+      )}
+
+      <div className="tl-sidebar__items" onKeyDown={handleKeyDown}>
+        <SidebarItemList
+          items={items}
+          activeItemId={activeItemId}
+          collapsed={collapsed}
+          onSelect={handleSelect}
+          onExecute={handleExecute}
+          onToggleGroup={handleToggleGroup}
+          focusedId={focusedId}
+          setItemRef={setItemRef}
+          onItemFocus={onItemFocus}
+          groupStates={groupStates}
+          flyoutGroupId={flyoutGroupId}
+          onOpenFlyout={handleOpenFlyout}
+          onCloseFlyout={handleCloseFlyout}
+        />
+      </div>
+
+      {collapsed ? (
+        !!state.footerCollapsedContent && (
+          <div className="tl-sidebar__footer">
+            <TLChild control={state.footerCollapsedContent} />
+          </div>
+        )
+      ) : (
+        !!state.footerContent && (
+          <div className="tl-sidebar__footer">
+            <TLChild control={state.footerContent} />
+          </div>
+        )
+      )}
+
+      {/* Collapsing is a preference of the wide screen; a drawer has nothing to collapse. */}
+      {!compact && (
+        <div className="tl-sidebar__collapse">
+          <DisclosureToggle expanded={!collapsed} opens="end" label={collapseLabel} onClick={handleToggleCollapse}
+            aria-controls={navId} />
+        </div>
+      )}
+    </nav>
+  );
 
   return (
-    <div id={controlId} className={rootClassName(state, rootClass)}>
+    <div id={controlId} className={rootClassName(state, 'tl-sidebar')} data-tl-state={collapsed ? 'collapsed' : undefined}>
       {!!state.drawerToggleContribution && (
         <TLChild control={state.drawerToggleContribution} />
       )}
-      {drawerOpen && (
-        <div className="tlSidebar__backdrop" onClick={handleToggleDrawer} aria-hidden="true" />
-      )}
-      <nav className="tlSidebar__nav" aria-label={i18n['js.sidebar.ariaLabel']}>
-        {collapsed ? (
-          !!state.headerCollapsedContent && (
-            <div className="tlSidebar__headerSlot tlSidebar__headerSlot--collapsed">
-              <TLChild control={state.headerCollapsedContent} />
-            </div>
-          )
-        ) : (
-          !!state.headerContent && (
-            <div className="tlSidebar__headerSlot">
-              <TLChild control={state.headerContent} />
-            </div>
-          )
-        )}
-
-        <div className="tlSidebar__items" onKeyDown={handleKeyDown}>
-          {items.map(item => (
-            <SidebarItemRenderer
-              key={item.id}
-              item={item}
-              activeItemId={activeItemId}
-              collapsed={collapsed}
-              onSelect={handleSelect}
-              onExecute={handleExecute}
-              onToggleGroup={handleToggleGroup}
-              focusedId={focusedId}
-              setItemRef={setItemRef}
-              onItemFocus={onItemFocus}
-              groupStates={groupStates}
-              flyoutGroupId={flyoutGroupId}
-              onOpenFlyout={handleOpenFlyout}
-              onCloseFlyout={handleCloseFlyout}
-            />
-          ))}
+      {!compact && nav}
+      {drawerVisible && (
+        // The modal drawer of the design system (wave 4a): the scrim closes it, the drawer holds the navigation.
+        <div className="tl-dialog" onClick={(e) => { if (e.target === e.currentTarget) handleToggleDrawer(); }}>
+          <aside
+            ref={drawerRef}
+            className="tl-drawer tl-drawer--start tl-drawer--narrow"
+            data-tl-state="open"
+            role="dialog"
+            aria-modal="true"
+            aria-label={i18n['js.sidebar.ariaLabel']}
+            tabIndex={-1}
+          >
+            {nav}
+          </aside>
         </div>
+      )}
 
-        {collapsed ? (
-          !!state.footerCollapsedContent && (
-            <div className="tlSidebar__footerSlot tlSidebar__footerSlot--collapsed">
-              <TLChild control={state.footerCollapsedContent} />
-            </div>
-          )
-        ) : (
-          !!state.footerContent && (
-            <div className="tlSidebar__footerSlot">
-              <TLChild control={state.footerContent} />
-            </div>
-          )
-        )}
-
-        <button className="tlSidebar__collapseBtn" onClick={handleToggleCollapse}
-          aria-label={collapseLabel} {...tooltipProps(collapseLabel)}>
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <path d={collapsed ? 'M6 4l4 4-4 4' : 'M10 4l-4 4 4 4'}
-              fill="none" stroke="currentColor" strokeWidth="2"
-              strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-      </nav>
-
-      {/* The region stretches the active view to its own bounded height either way, which ends
-          the fill chain here. */}
-      <div className="tlSidebar__content">
+      {/* The region stretches the active view to its own bounded height either way, which ends the fill chain here. */}
+      <div className="tl-sidebar__content tl-region">
         <FillBarrier>
           {!!state.activeContent && <TLChild control={state.activeContent} />}
         </FillBarrier>
       </div>
     </div>
   );
+
 };
 
 export default TLSidebar;

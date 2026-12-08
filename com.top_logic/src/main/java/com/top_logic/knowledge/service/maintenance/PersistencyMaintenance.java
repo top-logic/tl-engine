@@ -15,13 +15,15 @@ import com.top_logic.basic.Log;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.RestartException;
 import com.top_logic.basic.sched.SchedulerService;
-import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseFactory;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.util.error.TopLogicException;
+import com.top_logic.util.sched.Scheduler;
+import com.top_logic.util.sched.task.Task;
 
 /**
  * What an operation needs that rewrites the stored history of the running application.
@@ -41,7 +43,8 @@ import com.top_logic.util.error.TopLogicException;
  * and is therefore scheduled on the {@link SchedulerService} instead of running on the thread that
  * triggered the operation, so that the answer to the request triggering it is still delivered. The
  * maintenance window is a cluster property that is read again on start-up and hence survives the
- * restart.
+ * restart, unless the caller requests that the restart ends it once the persistency layer is up and
+ * running again.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -122,21 +125,63 @@ public class PersistencyMaintenance {
 	 *
 	 * @param log
 	 *        Receives the outcome of the restart.
+	 * @param leaveMaintenanceWindow
+	 *        Whether the maintenance window is left after the persistency layer is up and running
+	 *        again. A caller passes <code>true</code> only for a maintenance window that was entered
+	 *        for the operation, e.g. one the {@link Scheduler} entered for a task and that the task
+	 *        took over through {@link Scheduler#takeOverMaintenanceMode(Task)}, never for one an
+	 *        administrator entered manually. After a failed restart the maintenance window stays
+	 *        active.
 	 */
-	public static void scheduleRestart(Log log) {
+	public static void scheduleRestart(Log log, boolean leaveMaintenanceWindow) {
+		scheduleRestart(log, leaveMaintenanceWindow, null);
+	}
+
+	/**
+	 * Restarts the persistency layer a few seconds from now and runs the given operation while it
+	 * is stopped.
+	 *
+	 * <p>
+	 * The operation runs after every service depending on the {@link KnowledgeBaseFactory} has been
+	 * shut down and before they are started again, so it may rewrite the database freely, e.g.
+	 * replace its whole content. Otherwise the restart is the one of
+	 * {@link #scheduleRestart(Log, boolean)}.
+	 * </p>
+	 *
+	 * @param log
+	 *        Receives the outcome of the restart.
+	 * @param leaveMaintenanceWindow
+	 *        See {@link #scheduleRestart(Log, boolean)}.
+	 * @param whileStopped
+	 *        The operation to run while the persistency layer is stopped, <code>null</code> for
+	 *        none. It reports its own problems to the given log; the persistency layer is started
+	 *        again in any case.
+	 */
+	public static void scheduleRestart(Log log, boolean leaveMaintenanceWindow, Runnable whileStopped) {
 		log.info("Restarting the persistency layer in " + RESTART_DELAY_SECONDS + " seconds.");
 
 		SchedulerService.getInstance().schedule(
-			() -> ThreadContextManager.inSystemInteraction(PersistencyMaintenance.class, () -> restart(log)),
+			() -> ThreadContext.inSystemContext(PersistencyMaintenance.class,
+				() -> restart(log, leaveMaintenanceWindow, whileStopped)),
 			RESTART_DELAY_SECONDS, TimeUnit.SECONDS);
 	}
 
-	private static void restart(Log log) {
+	private static void restart(Log log, boolean leaveMaintenanceWindow, Runnable whileStopped) {
 		try {
-			ModuleUtil.INSTANCE.restart(KnowledgeBaseFactory.Module.INSTANCE, null);
-			log.info("The persistency layer is up and running again.");
+			ModuleUtil.INSTANCE.restart(KnowledgeBaseFactory.Module.INSTANCE, whileStopped);
 		} catch (RestartException ex) {
-			log.error("Restarting the persistency layer failed.", ex);
+			if (leaveMaintenanceWindow) {
+				log.error("Restarting the persistency layer failed, the maintenance window stays active.", ex);
+			} else {
+				log.error("Restarting the persistency layer failed.", ex);
+			}
+			return;
+		}
+		log.info("The persistency layer is up and running again.");
+
+		if (leaveMaintenanceWindow) {
+			MaintenanceWindowManager.getInstance().leaveMaintenanceWindow();
+			log.info("Left the maintenance window.");
 		}
 	}
 

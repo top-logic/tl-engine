@@ -23,7 +23,9 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.MapBinding;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.ModelCategory;
 import com.top_logic.element.meta.expr.internal.OperationFactory;
 import com.top_logic.element.meta.expr.parser.ExpressionParser;
 import com.top_logic.element.meta.expr.parser.ParseException;
@@ -35,6 +37,7 @@ import com.top_logic.element.meta.expr.parser.TokenMgrError;
  * @author    <a href="mailto:kbu@top-logic.com>Karsten Buch</a>
  */
 @Label("Attribute value locators")
+@ServiceCategory.Of(ModelCategory.class)
 public class AttributeValueLocatorFactory extends ManagedClass {
 
 	private final Map<String, Class<? extends AttributeValueLocator>> _classByName;
@@ -71,16 +74,20 @@ public class AttributeValueLocatorFactory extends ManagedClass {
 	}
 
 	/**
-	 * Get the AttributeValueLocator configured for the AttributeValueLocator config
+	 * Get the {@link AttributeValueLocator} configured for the {@link AttributeValueLocator} config
 	 * 
 	 * @param aLocatorConfig
-	 *        the AttributeValueLocator name in the config plus '('attribute path')'
-	 * @return the AttributeValueLocator or <code>null</code> if none was configured or creation fails
+	 *        the {@link AttributeValueLocator} name in the config plus '('attribute path')'
+	 * @return the {@link AttributeValueLocator} or <code>null</code> if none was configured or
+	 *         creation fails
 	 */
     public static AttributeValueLocator configuredLocator(String aLocatorConfig) {
     	return getInstance().internalConfiguredLocator(aLocatorConfig);
     }
 
+    /**
+	 * Implementation of {@link #configuredLocator(String)}.
+	 */
     protected AttributeValueLocator internalConfiguredLocator(String aLocatorConfig) {
         try {
         	int argStartIdx = aLocatorConfig.indexOf('(');
@@ -184,6 +191,9 @@ public class AttributeValueLocatorFactory extends ManagedClass {
     	return getInstance().internalGetLocatorName(locator);
     }
 
+    /**
+	 * Implementation of {@link #getLocatorExpression(AttributeValueLocator)}.
+	 */
     protected String internalGetLocatorName(AttributeValueLocator locator) {
 		String result = exprByInstance.get(locator);
     	if (result == null) {

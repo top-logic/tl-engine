@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_29715_binary_attribute_values"
+		module="tl-element"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29715_drop_physical_resource"
+			module="tl"
+		/>
+		<dependency name="Ticket_29715_remove_physical_resource"
+			module="tl-element"
+		/>
+	</dependencies>
+	<processors>
+		<!--
+			Store the files of multi-valued binary attributes together with their
+			size, content type and name. Content above the threshold moves to
+			the blob store. The attribute is inherited by the table of the
+			unversioned values.
+		-->
+		<migrate-binary-attribute
+			attribute="data"
+			kind="binary-hybrid"
+			table="BinaryAttributeValue"
+		/>
+	</processors>
+	<post-processors/>
+</migration>

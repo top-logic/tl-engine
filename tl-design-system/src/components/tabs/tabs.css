@@ -1,0 +1,105 @@
+/* Tabs — docs/skalen.md „Gleiches wird zusammengelegt“ (W2, W3).
+   role=tablist/tab/tabpanel; Roving-Tabindex, Pfeile wählen. Aktiv ist aria-selected: Akzentlinie
+   unten und text-primary, kein Fettdruck — nichts springt beim Wechsel. Den Fokusring liefert base.css.
+   Ein Reiter ist size-bar hoch, so hoch wie die Toolbar (docs/skalen.md „Leisten und Hilfe“).
+   Das Panel ist eine Flex-Spalte, damit füllende Kinder (die virtualisierte Tabelle) ihre Höhe bekommen.
+   Überlauf: die Reiterreihe scrollt in sich, nie ein Vorfahr; ein Scrollknopf über dem Rand, an dem es weitergeht,
+   zeigt die verdeckten Reiter an (Vertrag „Überlauf“). */
+
+.tl-tabs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.tl-tabs[hidden] { display: none; }
+
+/* Die Leiste um die Reiterreihe. Sie trägt die Linie, damit die Linie stehen bleibt, während die Reiter scrollen, und
+   ist der Bezug der Scrollknöpfe über ihren Enden. */
+.tl-tabs__strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--tl-space-sm);
+  border-bottom: var(--tl-border-width-sm) solid var(--tl-border-separator);
+  flex-shrink: 0;
+}
+.tl-tabs__strip[hidden] { display: none; }
+
+/* Schrumpft auf die Leiste und scrollt waagerecht ohne eigenen Balken — Wischen, Mausrad, Trackpad. */
+.tl-tabs__list {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: var(--tl-space-xs);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.tl-tabs__list[hidden] { display: none; }
+
+/* Die Scrollknöpfe liegen über den Enden der Reiterreihe und nehmen keinen Platz; ein Knopf darf einen
+   herausgescrollten Reiter teilweise verdecken. Da ist ein Knopf nur, solange in seiner Richtung Reiter verdeckt sind
+   (sonst hidden, das TSX setzt es aus der Scrollposition): am Anschlag gibt er den ersten bzw. letzten Reiter frei.
+   Die Fläche ist der Knopf über einer Fläche (tl-overlay__action, Vertrag Overlay), damit er über den Reitern als
+   eigenes Element erkennbar ist; hier nur die Lage: senkrecht in der Mitte der Leiste, waagerecht mit dem Außenabstand
+   von tl-overlay__action am Rand. Die Ränder sind logisch: von rechts nach links liegt der Anfang rechts, und der
+   Chevron zeigt gespiegelt dorthin, wohin der Knopf scrollt. */
+.tl-tabs__strip > .tl-tabs__scroll {
+  position: absolute;
+  inset-block: 0;
+  height: fit-content;
+  margin-block: auto;
+}
+.tl-tabs__scroll[data-tl-edge="start"] { inset-inline-start: 0; }
+.tl-tabs__scroll[data-tl-edge="end"] { inset-inline-end: 0; }
+.tl-tabs__scroll:dir(rtl) .tl-icon-sm { scale: -1 1; }
+
+/* Reset ohne Spezifität: die Typo-Klasse am Element gewinnt. */
+:where(.tl-tabs__tab) { font: inherit; }
+
+.tl-tabs__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tl-space-xs);
+  min-height: var(--tl-size-bar);
+  padding: 0 var(--tl-space-md);
+  border: 0;
+  border-bottom: var(--tl-border-width-accent) solid transparent;
+  background: transparent;
+  color: var(--tl-text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tl-tabs__tab[hidden] { display: none; }
+
+/* Die Reiterreihe scrollt und schneidet: der Ring liegt innen. */
+.tl-tabs__tab:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
+}
+
+.tl-tabs__tab:hover {
+  color: var(--tl-text-primary);
+  background: var(--tl-surface-interactive-hover);
+}
+
+.tl-tabs__tab[aria-selected="true"] {
+  color: var(--tl-text-primary);
+  border-color: var(--tl-border-interactive);
+}
+
+.tl-tabs__panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Ein Reiterfeld ohne Region (Farb- und Icon-Picker) ordnet seinen Inhalt als Spalte; der Inhalt der TabBar ist eine
+   Region. */
+.tl-tabs__panel:not(.tl-region) {
+  display: flex;
+  flex-direction: column;
+}
+.tl-tabs__panel[hidden] { display: none; }

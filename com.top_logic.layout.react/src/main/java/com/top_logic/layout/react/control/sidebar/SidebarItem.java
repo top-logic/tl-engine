@@ -8,6 +8,8 @@ package com.top_logic.layout.react.control.sidebar;
 import java.util.HashMap;
 import java.util.Map;
 
+import com.top_logic.layout.react.control.common.BadgeDisplay;
+
 /**
  * Abstract base for items displayed in a {@link ReactSidebarControl}.
  *
@@ -39,7 +41,14 @@ public abstract class SidebarItem {
 	/** Text explaining the item, shown when the pointer rests on it. */
 	static final String TOOLTIP = "tooltip";
 
+	/** @see #setBadge(BadgeDisplay) */
+	static final String BADGE = "badge";
+
 	private final String _id;
+
+	private boolean _withheld;
+
+	private BadgeDisplay _badge;
 
 	/**
 	 * Creates a new {@link SidebarItem}.
@@ -70,7 +79,60 @@ public abstract class SidebarItem {
 		Map<String, Object> map = new HashMap<>();
 		map.put(ID, _id);
 		map.put(TYPE, getType());
+		if (_withheld) {
+			map.put(HIDDEN, Boolean.TRUE);
+		}
+		if (_badge != null) {
+			map.put(BADGE, _badge.toState());
+		}
 		return map;
+	}
+
+	/**
+	 * Whether this item is currently not drawn, e.g. because the current user may not see it for
+	 * the object displayed.
+	 *
+	 * <p>
+	 * A withheld group withholds everything in it. A withheld navigation item that is open stays
+	 * open: only its entry is not drawn.
+	 * </p>
+	 *
+	 * @see ReactSidebarControl#setItemWithheld(String, boolean)
+	 */
+	public boolean isWithheld() {
+		return _withheld;
+	}
+
+	/**
+	 * Sets whether this item is currently not drawn.
+	 *
+	 * @see #isWithheld()
+	 */
+	public void setWithheld(boolean withheld) {
+		_withheld = withheld;
+	}
+
+	/**
+	 * The badge of the entry of the item, {@code null} for none.
+	 *
+	 * <p>
+	 * Drawn at the entries of navigation and command items.
+	 * </p>
+	 */
+	public BadgeDisplay getBadge() {
+		return _badge;
+	}
+
+	/**
+	 * Sets the badge of the entry of the item.
+	 *
+	 * @param badge
+	 *        The badge, or {@code null} for none.
+	 *
+	 * @see ReactSidebarControl#updateBadge(String, BadgeDisplay)
+	 */
+	public void setBadge(BadgeDisplay badge) {
+		_badge = badge;
 	}
 
 }

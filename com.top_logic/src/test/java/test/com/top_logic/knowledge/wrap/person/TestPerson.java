@@ -16,8 +16,8 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.DefaultTestFactory;
 import test.com.top_logic.knowledge.KBSetup;
 
-import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.base.security.device.interfaces.AuthenticationDevice;
+import com.top_logic.base.security.util.Password;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.dob.DataObjectException;
@@ -33,6 +33,7 @@ import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
+import com.top_logic.knowledge.wrap.person.MfaRequirement;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.util.Country;
@@ -179,6 +180,56 @@ public class TestPerson extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * {@link Person#allByEMail(String)} finds nothing for a missing or empty address.
+	 */
+	public void testAllByEMailWithoutAddress() {
+		assertTrue(Person.allByEMail(null).isEmpty());
+		assertTrue(Person.allByEMail("").isEmpty());
+		assertTrue(Person.allByEMail("   ").isEmpty());
+	}
+
+	/**
+	 * An account without user data carries no e-mail address and is not found by
+	 * {@link Person#allByEMail(String)}, even if its name is the address.
+	 */
+	public void testAllByEMailIgnoresAccountWithoutUser() {
+		Person person = createPerson("no.user@example.com");
+		try {
+			assertNull(person.getUser());
+			assertTrue(Person.allByEMail("no.user@example.com").isEmpty());
+		} finally {
+			deletePersonAndUser(person);
+		}
+	}
+
+	/**
+	 * The secret of the second factor is stored in its own attribute and leaves the requirement
+	 * alone.
+	 */
+	public void testSetMFASecret() throws Throwable {
+		Person person = createPerson("mfaSecretPerson");
+		try {
+			KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+			try (Transaction tx = kb.beginTransaction()) {
+				person.setMFARequirement(MfaRequirement.REQUIRED);
+				person.setMFASecret(new Password("cryptedSecret"));
+				tx.commit();
+			}
+			assertEquals("cryptedSecret", person.getMFASecret().getCryptedValue());
+			assertEquals(MfaRequirement.REQUIRED, person.getMFARequirement());
+
+			try (Transaction tx = kb.beginTransaction()) {
+				person.setMFASecret(null);
+				tx.commit();
+			}
+			assertNull(person.getMFASecret());
+			assertEquals(MfaRequirement.REQUIRED, person.getMFARequirement());
+		} finally {
+			deletePersonAndUser(person);
+		}
+	}
+
 	public void testSetLocaleWithoutCountry() throws Throwable {
 		Person person = createPerson("person");
 		try {
@@ -208,12 +259,12 @@ public class TestPerson extends BasicTestCase {
 	 * Tests that Locale Germany is default when nothing different is set.
 	 */
 	public void testGermanyDefaultLocale() throws Throwable {
-		TLSubSessionContext session = TLContextManager.getSubSession();
 		Person creator = createPerson("creator");
 		try {
-			session.setPerson(creator);
-			setLanguageAndCountry(creator, null);
-			Person newPerson = createPerson("newPerson");
+			Person newPerson = TLContextManager.inPersonContext(creator, () -> {
+				setLanguageAndCountry(creator, null);
+				return createPerson("newPerson");
+			});
 			try {
 				Locale defaultLocale = Locale.GERMANY;
 				// Person added variant to locale.
@@ -224,8 +275,6 @@ public class TestPerson extends BasicTestCase {
 				deletePersonAndUser(newPerson);
 			}
 		} finally {
-			// set root to session as otherwise deleting fails
-			session.setPerson(PersonManager.getManager().getRoot());
 			deletePersonAndUser(creator);
 		}
 	}
@@ -263,9 +312,7 @@ public class TestPerson extends BasicTestCase {
         KnowledgeBase kBase = KBSetup.getKnowledgeBase ();
         PersonManager thePM = PersonManager.getManager();
         
-        ThreadContext.pushSuperUser();
-        try
-        {
+		ThreadContext.withoutSecurityChecks(() -> {
 			KnowledgeObject thePersonKO =
 				kBase.getKnowledgeObject("Person", KBUtils.getWrappedObjectName(TestPersonSetup.getTestPerson()));
             Person thePerson  = thePersonKO.getWrapper();
@@ -279,10 +326,7 @@ public class TestPerson extends BasicTestCase {
             assertEquals("The wrappers are not the same.", thePerson, thePerson2);
             // Person is god
 			assertEquals(thePerson.getName(), TestPersonSetup.USER_ID);
-        }
-        finally {
-            ThreadContext.popSuperUser();   
-        }        
+		});
     }
     
 	/**

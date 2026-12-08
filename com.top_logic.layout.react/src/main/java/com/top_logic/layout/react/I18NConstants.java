@@ -9,6 +9,7 @@ import com.top_logic.basic.i18n.CustomKey;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
+import com.top_logic.basic.util.ResKey3;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -75,6 +76,16 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en File upload failed.
 	 */
 	public static ResKey FILE_UPLOAD_FAILED;
+
+	/**
+	 * @en Nothing was added: at most {0} values are allowed. {1} selected, room for {2}.
+	 */
+	public static ResKey3 ERROR_TOO_MANY_VALUES_ADDED__MAX_SELECTED_ROOM;
+
+	/**
+	 * @en No file data received.
+	 */
+	public static ResKey ERROR_NO_FILE_DATA_RECEIVED;
 
 	/**
 	 * @en Download data cleared.
@@ -192,6 +203,12 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.sidebar.openDrawer")
 	public static ResKey JS_SIDEBAR_OPEN_DRAWER;
 
+	/**
+	 * @en Bottom navigation
+	 */
+	@CustomKey("js.bottomBar.ariaLabel")
+	public static ResKey JS_BOTTOM_BAR_ARIA_LABEL;
+
 	// -- Dialog client-side i18n keys --
 
 	/**
@@ -207,6 +224,20 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.drawer.close")
 	public static ResKey JS_DRAWER_CLOSE;
+
+	// -- Side rail client-side i18n keys --
+
+	/**
+	 * @en Sections
+	 */
+	@CustomKey("js.sideRail.strip")
+	public static ResKey JS_SIDE_RAIL_STRIP;
+
+	/**
+	 * @en Width of the side column
+	 */
+	@CustomKey("js.sideRail.resize")
+	public static ResKey JS_SIDE_RAIL_RESIZE;
 
 	// -- Client-side i18n keys (js.* prefix, names match keys used by React controls) --
 
@@ -239,6 +270,18 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.uploading")
 	public static ResKey JS_UPLOADING;
+
+	/**
+	 * @en Connection to the server lost. Reconnecting\u2026
+	 */
+	@CustomKey("js.connection.reconnecting")
+	public static ResKey JS_CONNECTION_RECONNECTING;
+
+	/**
+	 * @en This part of the view could not be displayed.
+	 */
+	@CustomKey("js.child.renderError")
+	public static ResKey JS_CHILD_RENDER_ERROR;
 
 	/**
 	 * @en Record audio
@@ -299,6 +342,96 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.fileChips.remove")
 	public static ResKey JS_FILE_CHIPS_REMOVE;
+
+	/**
+	 * @en Upload image
+	 */
+	@CustomKey("js.imageField.upload")
+	public static ResKey JS_IMAGE_FIELD_UPLOAD;
+
+	/**
+	 * @en Add image
+	 */
+	@CustomKey("js.imageField.add")
+	public static ResKey JS_IMAGE_FIELD_ADD;
+
+	/**
+	 * @en Replace
+	 */
+	@CustomKey("js.imageField.replaceShown")
+	public static ResKey JS_IMAGE_FIELD_REPLACE_SHOWN;
+
+	/**
+	 * @en Remove
+	 */
+	@CustomKey("js.imageField.removeShown")
+	public static ResKey JS_IMAGE_FIELD_REMOVE_SHOWN;
+
+	/**
+	 * @en Manage images
+	 */
+	@CustomKey("js.imageField.manage")
+	public static ResKey JS_IMAGE_FIELD_MANAGE;
+
+	/**
+	 * @en Images ({0})
+	 */
+	@CustomKey("js.imageField.editorTitle")
+	public static ResKey JS_IMAGE_FIELD_EDITOR_TITLE;
+
+	/**
+	 * @en Replace {0}
+	 */
+	@CustomKey("js.imageField.replace")
+	public static ResKey JS_IMAGE_FIELD_REPLACE;
+
+	/**
+	 * @en Remove {0}
+	 */
+	@CustomKey("js.imageField.remove")
+	public static ResKey JS_IMAGE_FIELD_REMOVE;
+
+	/**
+	 * @en Previous image
+	 */
+	@CustomKey("js.imageField.previous")
+	public static ResKey JS_IMAGE_FIELD_PREVIOUS;
+
+	/**
+	 * @en Next image
+	 */
+	@CustomKey("js.imageField.next")
+	public static ResKey JS_IMAGE_FIELD_NEXT;
+
+	/**
+	 * @en {0} of {1}
+	 */
+	@CustomKey("js.imageField.counter")
+	public static ResKey JS_IMAGE_FIELD_COUNTER;
+
+	/**
+	 * @en Show {0} full page
+	 */
+	@CustomKey("js.imageField.open")
+	public static ResKey JS_IMAGE_FIELD_OPEN;
+
+	/**
+	 * @en Show {0}
+	 */
+	@CustomKey("js.imageField.show")
+	public static ResKey JS_IMAGE_FIELD_SHOW;
+
+	/**
+	 * @en Done
+	 */
+	@CustomKey("js.imageField.done")
+	public static ResKey JS_IMAGE_FIELD_DONE;
+
+	/**
+	 * @en Close
+	 */
+	@CustomKey("js.imageField.close")
+	public static ResKey JS_IMAGE_FIELD_CLOSE;
 
 	/**
 	 * @en Open camera
@@ -390,13 +523,105 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.panel.popOut")
 	public static ResKey JS_PANEL_POP_OUT;
 
+	// -- Split panel client-side i18n keys --
+
+	/**
+	 * @en Change the size of the areas
+	 */
+	@CustomKey("js.splitPanel.handle")
+	public static ResKey JS_SPLIT_PANEL_HANDLE;
+
+	// -- Breadcrumb client-side i18n keys --
+
+	/**
+	 * @en Breadcrumb
+	 */
+	@CustomKey("js.breadcrumb.label")
+	public static ResKey JS_BREADCRUMB_LABEL;
+
+	// -- Adaptive detail client-side i18n keys --
+
+	/**
+	 * @en Back to {0}
+	 */
+	@CustomKey("js.adaptiveDetail.back")
+	public static ResKey JS_ADAPTIVE_DETAIL_BACK;
+
+	// -- Data list client-side i18n keys --
+
+	/**
+	 * @en Search
+	 */
+	@CustomKey("js.dataList.search")
+	public static ResKey JS_DATA_LIST_SEARCH;
+
+	/**
+	 * @en Nothing to show.
+	 */
+	@CustomKey("js.dataList.empty")
+	public static ResKey JS_DATA_LIST_EMPTY;
+
+	/**
+	 * @en No matching entries.
+	 */
+	@CustomKey("js.dataList.noMatch")
+	public static ResKey JS_DATA_LIST_NO_MATCH;
+
+	/**
+	 * @en Actions
+	 */
+	@CustomKey("js.dataList.rowActions")
+	public static ResKey JS_DATA_LIST_ROW_ACTIONS;
+
 	// -- Toolbar client-side i18n keys --
+
+	/**
+	 * @en Toolbar
+	 */
+	@CustomKey("js.toolbar.label")
+	public static ResKey JS_TOOLBAR_LABEL;
 
 	/**
 	 * @en More actions
 	 */
 	@CustomKey("js.toolbar.overflow")
 	public static ResKey JS_TOOLBAR_OVERFLOW;
+
+	// -- Tab strip client-side i18n keys --
+
+	/**
+	 * @en Show previous tabs
+	 */
+	@CustomKey("js.tabs.scrollStart")
+	public static ResKey JS_TABS_SCROLL_START;
+
+	/**
+	 * @en Show next tabs
+	 */
+	@CustomKey("js.tabs.scrollEnd")
+	public static ResKey JS_TABS_SCROLL_END;
+
+	// -- Dashboard client-side i18n keys --
+
+	/**
+	 * @en Hide tile
+	 */
+	@CustomKey("js.dashboard.hideTile")
+	public static ResKey JS_DASHBOARD_HIDE_TILE;
+
+	/**
+	 * @en Tile {0}
+	 */
+	@CustomKey("js.dashboard.tile")
+	public static ResKey JS_DASHBOARD_TILE;
+
+	// -- Kanban board client-side i18n keys --
+
+	/**
+	 * @en Moved to {0}, position {1} of {2}.
+	 */
+	@CustomKey("js.kanbanBoard.moved")
+	public static ResKey JS_KANBAN_BOARD_MOVED;
 
 	/**
 	 * @en Microphone requires a secure connection (HTTPS).
@@ -425,6 +650,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 ERROR_INVALID_URL__VALUE;
 
+	/**
+	 * @en The suggestions for the text could not be computed.
+	 */
+	public static ResKey ERROR_SUGGESTIONS_FAILED;
+
 	// -- Text input client-side i18n keys --
 
 	/**
@@ -436,8 +666,32 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * @en Clear the input
 	 */
-	@CustomKey("js.textInput.clear")
-	public static ResKey JS_TEXT_INPUT_CLEAR;
+	@CustomKey("js.clearButton.label")
+	public static ResKey JS_CLEAR_BUTTON_LABEL;
+
+	/**
+	 * @en Copy to clipboard
+	 */
+	@CustomKey("js.textInput.copy")
+	public static ResKey JS_TEXT_INPUT_COPY;
+
+	/**
+	 * @en Powered by
+	 */
+	@CustomKey("js.loginBackdrop.poweredBy")
+	public static ResKey JS_LOGIN_BACKDROP_POWERED_BY;
+
+	/**
+	 * @en Copied
+	 */
+	@CustomKey("js.textInput.copied")
+	public static ResKey JS_TEXT_INPUT_COPIED;
+
+	/**
+	 * @en Could not copy – select the text and press Ctrl+C
+	 */
+	@CustomKey("js.textInput.copyFailed")
+	public static ResKey JS_TEXT_INPUT_COPY_FAILED;
 
 	// -- Value list client-side i18n keys --
 
@@ -446,6 +700,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.valueList.add")
 	public static ResKey JS_VALUE_LIST_ADD;
+
+	/**
+	 * @en Add files
+	 */
+	@CustomKey("js.valueList.addFiles")
+	public static ResKey JS_VALUE_LIST_ADD_FILES;
 
 	/**
 	 * @en Remove this value
@@ -459,10 +719,46 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.valueList.move")
 	public static ResKey JS_VALUE_LIST_MOVE;
 
+	// -- Reordering client-side i18n keys --
+
+	/**
+	 * @en Move {0}
+	 */
+	@CustomKey("js.reorder.handle")
+	public static ResKey JS_REORDER_HANDLE;
+
+	/**
+	 * @en Alt + arrow key moves the entry
+	 */
+	@CustomKey("js.reorder.hint")
+	public static ResKey JS_REORDER_HINT;
+
+	/**
+	 * @en {0}, position {1} of {2}
+	 */
+	@CustomKey("js.reorder.moved")
+	public static ResKey JS_REORDER_MOVED;
+
+	/**
+	 * @en Position {0} of {1}
+	 */
+	@CustomKey("js.reorder.position")
+	public static ResKey JS_REORDER_POSITION;
+
 	/**
 	 * @en No value
 	 */
 	public static ResKey VALUE_NONE;
+
+	/**
+	 * @en Inherited: {0}
+	 */
+	public static ResKey1 VALUE_INHERITED__VALUE;
+
+	/**
+	 * @en Reset to inherited value
+	 */
+	public static ResKey RESET_TO_INHERITED;
 
 	/**
 	 * @en Languages…
@@ -495,6 +791,31 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 I18N_EDITOR_TRANSLATE_FROM__LANG;
 
 	/**
+	 * @en Show the full value
+	 */
+	public static ResKey COMPACT_FIELD_VIEW_BUTTON;
+
+	/**
+	 * @en Edit the value
+	 */
+	public static ResKey COMPACT_FIELD_EDIT_BUTTON;
+
+	/**
+	 * @en Edit the value (required)
+	 */
+	public static ResKey COMPACT_FIELD_EDIT_REQUIRED_BUTTON;
+
+	/**
+	 * @en Value
+	 */
+	public static ResKey COMPACT_FIELD_TITLE;
+
+	/**
+	 * @en A value is required.
+	 */
+	public static ResKey COMPACT_FIELD_ERROR_VALUE_REQUIRED;
+
+	/**
 	 * @en Form group collapse toggled.
 	 */
 	public static ResKey REACT_FORM_GROUP_TOGGLE_COLLAPSE;
@@ -506,6 +827,18 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.formField.help")
 	public static ResKey JS_FORM_FIELD_HELP;
+
+	/**
+	 * @en Show error
+	 */
+	@CustomKey("js.formField.showError")
+	public static ResKey JS_FORM_FIELD_SHOW_ERROR;
+
+	/**
+	 * @en Show warnings
+	 */
+	@CustomKey("js.formField.showWarnings")
+	public static ResKey JS_FORM_FIELD_SHOW_WARNINGS;
 
 	// -- Tree client-side i18n keys --
 
@@ -520,6 +853,18 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.treeView.collapse")
 	public static ResKey JS_TREE_VIEW_COLLAPSE;
+
+	/**
+	 * @en Tree
+	 */
+	@CustomKey("js.tree.label")
+	public static ResKey JS_TREE_LABEL;
+
+	/**
+	 * @en Loading entries\u2026
+	 */
+	@CustomKey("js.tree.loading")
+	public static ResKey JS_TREE_LOADING;
 
 	// -- Form group client-side i18n keys --
 
@@ -536,6 +881,30 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_FORM_GROUP_EXPAND;
 
 	// -- Table client-side i18n keys --
+
+	/**
+	 * @en Select all rows
+	 */
+	@CustomKey("js.table.selectAll")
+	public static ResKey JS_TABLE_SELECT_ALL;
+
+	/**
+	 * @en Select this row
+	 */
+	@CustomKey("js.table.selectRow")
+	public static ResKey JS_TABLE_SELECT_ROW;
+
+	/**
+	 * @en No entries
+	 */
+	@CustomKey("js.table.empty")
+	public static ResKey JS_TABLE_EMPTY;
+
+	/**
+	 * @en Rows of the table
+	 */
+	@CustomKey("js.table.rows")
+	public static ResKey JS_TABLE_ROWS;
 
 	/**
 	 * @en Freeze up to here
@@ -556,10 +925,22 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_FREEZE_SPLITTER;
 
 	/**
+	 * @en Change the width of {0}
+	 */
+	@CustomKey("js.table.columnWidth")
+	public static ResKey JS_TABLE_COLUMN_WIDTH;
+
+	/**
 	 * @en Filter
 	 */
 	@CustomKey("js.table.filter")
 	public static ResKey JS_TABLE_FILTER;
+
+	/**
+	 * @en Filter (active)
+	 */
+	@CustomKey("js.table.filterActive")
+	public static ResKey JS_TABLE_FILTER_ACTIVE;
 
 	/**
 	 * @en Reset
@@ -574,10 +955,136 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_COLUMNS;
 
 	/**
+	 * @en Reset columns
+	 */
+	@CustomKey("js.table.columnsReset")
+	public static ResKey JS_TABLE_COLUMNS_RESET;
+
+	/**
 	 * @en Find column
 	 */
 	@CustomKey("js.table.columnSearch")
 	public static ResKey JS_TABLE_COLUMN_SEARCH;
+
+	/**
+	 * @en Show {0}
+	 */
+	@CustomKey("js.table.columnShow")
+	public static ResKey JS_TABLE_COLUMN_SHOW;
+
+	/**
+	 * @en Hide {0}
+	 */
+	@CustomKey("js.table.columnHide")
+	public static ResKey JS_TABLE_COLUMN_HIDE;
+
+	/**
+	 * @en Freeze {0}
+	 */
+	@CustomKey("js.table.columnLock")
+	public static ResKey JS_TABLE_COLUMN_LOCK;
+
+	/**
+	 * @en Unfreeze {0}
+	 */
+	@CustomKey("js.table.columnUnlock")
+	public static ResKey JS_TABLE_COLUMN_UNLOCK;
+
+	/**
+	 * @en Show and freeze {0}
+	 */
+	@CustomKey("js.table.columnShowLock")
+	public static ResKey JS_TABLE_COLUMN_SHOW_LOCK;
+
+	/**
+	 * @en Hide and unfreeze {0}
+	 */
+	@CustomKey("js.table.columnHideUnlock")
+	public static ResKey JS_TABLE_COLUMN_HIDE_UNLOCK;
+
+	/**
+	 * @en Show
+	 */
+	@CustomKey("js.table.columnShowShort")
+	public static ResKey JS_TABLE_COLUMN_SHOW_SHORT;
+
+	/**
+	 * @en Hide
+	 */
+	@CustomKey("js.table.columnHideShort")
+	public static ResKey JS_TABLE_COLUMN_HIDE_SHORT;
+
+	/**
+	 * @en Freeze
+	 */
+	@CustomKey("js.table.columnLockShort")
+	public static ResKey JS_TABLE_COLUMN_LOCK_SHORT;
+
+	/**
+	 * @en Unfreeze
+	 */
+	@CustomKey("js.table.columnUnlockShort")
+	public static ResKey JS_TABLE_COLUMN_UNLOCK_SHORT;
+
+	/**
+	 * @en Frozen
+	 */
+	@CustomKey("js.table.columnsLocked")
+	public static ResKey JS_TABLE_COLUMNS_LOCKED;
+
+	/**
+	 * @en Movable
+	 */
+	@CustomKey("js.table.columnsMovable")
+	public static ResKey JS_TABLE_COLUMNS_MOVABLE;
+
+	/**
+	 * @en Hidden
+	 */
+	@CustomKey("js.table.columnsHidden")
+	public static ResKey JS_TABLE_COLUMNS_HIDDEN;
+
+	/**
+	 * @en Drag here to freeze
+	 */
+	@CustomKey("js.table.columnDropLocked")
+	public static ResKey JS_TABLE_COLUMN_DROP_LOCKED;
+
+	/**
+	 * @en Drag here to unfreeze
+	 */
+	@CustomKey("js.table.columnDropMovable")
+	public static ResKey JS_TABLE_COLUMN_DROP_MOVABLE;
+
+	/**
+	 * @en Drag here to hide
+	 */
+	@CustomKey("js.table.columnDropHidden")
+	public static ResKey JS_TABLE_COLUMN_DROP_HIDDEN;
+
+	/**
+	 * @en {0}, frozen, position {1} of {2}
+	 */
+	@CustomKey("js.table.columnMovedLocked")
+	public static ResKey JS_TABLE_COLUMN_MOVED_LOCKED;
+
+	/**
+	 * @en {0}, movable, position {1} of {2}
+	 */
+	@CustomKey("js.table.columnMovedMovable")
+	public static ResKey JS_TABLE_COLUMN_MOVED_MOVABLE;
+
+	/**
+	 * @en {0}, hidden
+	 */
+	@CustomKey("js.table.columnMovedHidden")
+	public static ResKey JS_TABLE_COLUMN_MOVED_HIDDEN;
+
+	/**
+	 * @en At least one column stays visible
+	 */
+	@CustomKey("js.table.columnLastVisible")
+	public static ResKey JS_TABLE_COLUMN_LAST_VISIBLE;
 
 	/**
 	 * @en Group by this column
@@ -586,16 +1093,46 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_GROUP_BY;
 
 	/**
+	 * @en Additionally group by this column
+	 */
+	@CustomKey("js.table.groupByAlso")
+	public static ResKey JS_TABLE_GROUP_BY_ALSO;
+
+	/**
 	 * @en Remove grouping
 	 */
 	@CustomKey("js.table.ungroup")
 	public static ResKey JS_TABLE_UNGROUP;
 
 	/**
+	 * @en Remove grouping by this column
+	 */
+	@CustomKey("js.table.ungroupColumn")
+	public static ResKey JS_TABLE_UNGROUP_COLUMN;
+
+	/**
 	 * @en The rows are grouped by this column
 	 */
 	@CustomKey("js.table.grouped")
 	public static ResKey JS_TABLE_GROUPED;
+
+	/**
+	 * @en The rows are grouped by this column, level {0}
+	 */
+	@CustomKey("js.table.groupedLevel")
+	public static ResKey JS_TABLE_GROUPED_LEVEL;
+
+	/**
+	 * @en Grouping level
+	 */
+	@CustomKey("js.table.groupLevel")
+	public static ResKey JS_TABLE_GROUP_LEVEL;
+
+	/**
+	 * @en Sort priority
+	 */
+	@CustomKey("js.table.sortPriority")
+	public static ResKey JS_TABLE_SORT_PRIORITY;
 
 	/**
 	 * @en Fit width to content
@@ -616,10 +1153,32 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_SEARCH_HINT;
 
 	/**
-	 * @en Show all rows again
+	 * @en Filter by
+	 *
+	 * @see com.top_logic.layout.react.control.table.ColumnFilterDialog
 	 */
-	@CustomKey("js.table.clearFilter")
-	public static ResKey JS_TABLE_CLEAR_FILTER;
+	public static ResKey FILTER_KIND;
+
+	/**
+	 * @en {0} (not available)
+	 *
+	 * @see com.top_logic.layout.react.control.table.ColumnFilterDialog
+	 */
+	public static ResKey1 FILTER_KIND_NOT_AVAILABLE__KIND;
+
+	/**
+	 * @en This kind of filter is not offered for the values the column currently holds. The column
+	 *     stays filtered by it until you choose another kind or reset the filter.
+	 *
+	 * @see com.top_logic.layout.react.control.table.ColumnFilterDialog
+	 */
+	public static ResKey FILTER_KIND_NOT_AVAILABLE_NOTICE;
+
+	/**
+	 * @en {0} – show all rows again
+	 */
+	@CustomKey("js.table.clearPreset")
+	public static ResKey JS_TABLE_CLEAR_PRESET;
 
 	/**
 	 * @en Save this filter
@@ -640,15 +1199,46 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_TABLE_DELETE_FILTER;
 
 	/**
+	 * @en + {0} more
+	 */
+	@CustomKey("js.table.morePresets")
+	public static ResKey JS_TABLE_MORE_PRESETS;
+
+	/**
 	 * @en Do not save
 	 */
 	@CustomKey("js.table.cancelSave")
 	public static ResKey JS_TABLE_CANCEL_SAVE;
 
 	/**
-	 * @en Restore default
+	 * @en {0,choice,0#No rows|1#1 row|2#{0} rows}
 	 */
-	public static ResKey TABLE_COLUMNS_RESET;
+	public static ResKey1 TABLE_ROW_COUNT__COUNT;
+
+	/**
+	 * @en {0} of {1,choice,0#0 rows|1#1 row|2#{1} rows}
+	 */
+	public static ResKey2 TABLE_ROW_COUNT_FILTERED__MATCHING_TOTAL;
+
+	/**
+	 * @en {0} selected
+	 */
+	public static ResKey1 TABLE_ROW_COUNT_SELECTED__COUNT;
+
+	/**
+	 * @en {0} selected, {1} of them filtered out
+	 */
+	public static ResKey2 TABLE_ROW_COUNT_SELECTED_FILTERED__COUNT_FILTERED;
+
+	/**
+	 * @en Filter: {0}
+	 */
+	public static ResKey1 TABLE_FILTER_PRESET__NAME;
+
+	/**
+	 * @en {0,choice,1#1 filter active|2#{0} filters active}
+	 */
+	public static ResKey1 TABLE_FILTERS_ACTIVE__COUNT;
 
 	/**
 	 * @en Selection changed.
@@ -698,6 +1288,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.dropdownSelect.error")
 	public static ResKey JS_DROPDOWN_SELECT_ERROR;
+
+	/**
+	 * @en Use "{0}"
+	 */
+	@CustomKey("js.dropdownSelect.useText")
+	public static ResKey JS_DROPDOWN_SELECT_USE_TEXT;
 
 	// -- Color input client-side i18n keys --
 
@@ -786,6 +1382,30 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_COLOR_INPUT_CLEAR;
 
 	/**
+	 * @en Colors
+	 */
+	@CustomKey("js.colorInput.colors")
+	public static ResKey JS_COLOR_INPUT_COLORS;
+
+	/**
+	 * @en Saturation and brightness
+	 */
+	@CustomKey("js.colorInput.saturationBrightness")
+	public static ResKey JS_COLOR_INPUT_SATURATION_BRIGHTNESS;
+
+	/**
+	 * @en Saturation {0} %, brightness {1} %
+	 */
+	@CustomKey("js.colorInput.saturationBrightnessValue")
+	public static ResKey JS_COLOR_INPUT_SATURATION_BRIGHTNESS_VALUE;
+
+	/**
+	 * @en Hue
+	 */
+	@CustomKey("js.colorInput.hue")
+	public static ResKey JS_COLOR_INPUT_HUE;
+
+	/**
 	 * @en Simple
 	 */
 	@CustomKey("js.iconSelect.simpleTab")
@@ -816,7 +1436,7 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_ICON_SELECT_LOADING;
 
 	/**
-	 * @en Failed to load. Click to retry.
+	 * @en The icons could not be loaded.
 	 */
 	@CustomKey("js.iconSelect.loadError")
 	public static ResKey JS_ICON_SELECT_LOAD_ERROR;
@@ -863,6 +1483,48 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.iconSelect.chooseIcon")
 	public static ResKey JS_ICON_SELECT_CHOOSE_ICON;
 
+	/**
+	 * @en Icons
+	 */
+	@CustomKey("js.iconSelect.icons")
+	public static ResKey JS_ICON_SELECT_ICONS;
+
+	/**
+	 * @en Load again
+	 */
+	@CustomKey("js.iconSelect.retry")
+	public static ResKey JS_ICON_SELECT_RETRY;
+
+	/**
+	 * @en No icon
+	 */
+	@CustomKey("js.iconSelect.noIcon")
+	public static ResKey JS_ICON_SELECT_NO_ICON;
+
+	// -- Alert client-side i18n keys --
+
+	/**
+	 * @en Dismiss
+	 */
+	@CustomKey("js.alert.dismiss")
+	public static ResKey JS_ALERT_DISMISS;
+
+	// -- Snackbar client-side i18n keys --
+
+	/**
+	 * @en Dismiss
+	 */
+	@CustomKey("js.snackbar.dismiss")
+	public static ResKey JS_SNACKBAR_DISMISS;
+
+	// -- Wizard client-side i18n keys --
+
+	/**
+	 * @en Steps
+	 */
+	@CustomKey("js.wizard.steps")
+	public static ResKey JS_WIZARD_STEPS;
+
 	// -- Window client-side i18n keys --
 
 	/**
@@ -884,28 +1546,22 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey JS_WINDOW_RESTORE;
 
 	/**
-	 * @en Cannot select option(s): the business key(s) no longer resolve to an option in this session:
-	 *     {0}
+	 * @en The field accepts only a value chosen from its options, no text of your own.
 	 */
-	public static ResKey1 ERROR_OPTION_KEYS_UNRESOLVED__KEYS;
+	public static ResKey ERROR_NO_FREE_ENTRY;
 
 	/**
-	 * @en Cannot select row: the business key no longer resolves to a row in this table: {0}
-	 */
-	public static ResKey1 ERROR_ROW_KEY_UNRESOLVED__KEY;
-
-	/**
-	 * @en Cannot drop here: this table does not accept the dragged objects.
+	 * @en The dragged objects cannot be dropped here.
 	 */
 	public static ResKey ERROR_DROP_NOT_ACCEPTED;
 
 	/**
-	 * @en Cannot drop: the dragged objects or the target row are no longer present: {0}
+	 * @en Cannot drop: the dragged objects or the target are no longer present: {0}
 	 */
 	public static ResKey1 ERROR_DROP_UNRESOLVED__OBJECTS;
 
 	/**
-	 * @en Cannot drop: the dragged rows include one that cannot be dragged.
+	 * @en Cannot drop: the dragged objects include one that cannot be dragged.
 	 */
 	public static ResKey ERROR_DROP_NOT_DRAGGABLE;
 
@@ -913,6 +1569,21 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Assertion at ''{0}'' failed: mismatching state keys {1}
 	 */
 	public static ResKey2 ERROR_ASSERTION_FAILED__ADDRESS_KEYS;
+
+	/**
+	 * @en The element at ''{1}'' offers no command ''{0}''.
+	 */
+	public static ResKey2 ERROR_UNKNOWN_COMMAND__COMMAND_ADDRESS;
+
+	/**
+	 * @en The object is not displayed: {0}
+	 */
+	public static ResKey1 ERROR_OBJECT_NOT_DISPLAYED__KEY;
+
+	/**
+	 * @en The field cannot be edited.
+	 */
+	public static ResKey ERROR_FIELD_NOT_EDITABLE;
 
 	// -- Calendar client-side i18n keys --
 
@@ -982,6 +1653,24 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("js.calendar.more")
 	public static ResKey JS_CALENDAR_MORE;
 
+	/**
+	 * @en Calendar
+	 */
+	@CustomKey("js.calendar.toolbar")
+	public static ResKey JS_CALENDAR_TOOLBAR;
+
+	/**
+	 * @en View
+	 */
+	@CustomKey("js.calendar.view")
+	public static ResKey JS_CALENDAR_VIEW;
+
+	/**
+	 * @en Events
+	 */
+	@CustomKey("js.calendar.events")
+	public static ResKey JS_CALENDAR_EVENTS;
+
 	// -- Job status client-side i18n keys --
 
 	/**
@@ -1019,6 +1708,38 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	@CustomKey("js.jobStatus.cancel")
 	public static ResKey JS_JOB_STATUS_CANCEL;
+
+	/**
+	 * @en Close
+	 */
+	@CustomKey("js.jobStatus.close")
+	public static ResKey JS_JOB_STATUS_CLOSE;
+
+	/**
+	 * @en Step: {0}
+	 */
+	@CustomKey("js.jobStatus.currentStep")
+	public static ResKey JS_JOB_STATUS_CURRENT_STEP;
+
+	/**
+	 * @en Steps
+	 */
+	@CustomKey("js.jobStatus.steps")
+	public static ResKey JS_JOB_STATUS_STEPS;
+
+	/**
+	 * @en {0} – {1}
+	 *
+	 * @see com.top_logic.layout.react.routing.RouteManager#currentTitle()
+	 */
+	public static ResKey2 PAGE_TITLE__LABEL_APP;
+
+	/**
+	 * @en The browser did not open a new window for the address. Open it from here:
+	 *
+	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#offerRefusedUrl(String)
+	 */
+	public static ResKey NOTICE_OPEN_URL_REFUSED;
 
 	static {
 		initConstants(I18NConstants.class);

@@ -5,7 +5,7 @@
     <relativePath>../tl-parent-core/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
   
   <artifactId>tl-core</artifactId>
@@ -34,8 +34,23 @@
     </dependency>
 
     <dependency>
+      <groupId>jakarta.websocket</groupId>
+      <artifactId>jakarta.websocket-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>jakarta.websocket</groupId>
+      <artifactId>jakarta.websocket-client-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+
+    <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-tools-resources</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>jakarta.mail</groupId>
+      <artifactId>jakarta.mail-api</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -52,6 +67,10 @@
 	<dependency>
 	    <groupId>commons-io</groupId>
 	    <artifactId>commons-io</artifactId>
+	</dependency>
+	<dependency>
+	    <groupId>net.bytebuddy</groupId>
+	    <artifactId>byte-buddy</artifactId>
 	</dependency>
 	
     <dependency>
@@ -110,7 +129,7 @@
 	<dependency>
 	    <groupId>org.webjars</groupId>
 	    <artifactId>jquery</artifactId>
-	    <version>3.7.1</version>
+	    <version>3.8.0</version>
 	</dependency>
 	<dependency>
 	    <groupId>org.webjars.bower</groupId>
@@ -121,7 +140,7 @@
 	<dependency>
 	    <groupId>org.webjars.npm</groupId>
 	    <artifactId>flag-icons</artifactId>
-	    <version>7.5.0</version>
+	    <version>7.6.0</version>
 	</dependency>
   </dependencies>
 
@@ -132,7 +151,7 @@
 			<plugin>
 				<groupId>org.codehaus.mojo</groupId>
 				<artifactId>javacc-maven-plugin</artifactId>
-				<version>3.2.1</version>
+				<version>3.3.1</version>
 				
 				<executions>
 					<execution>
@@ -149,7 +168,22 @@
 					<outputDirectory>${basedir}/src/main/java</outputDirectory>
 				</configuration>
 			</plugin>
-		
+
+			<plugin>
+				<groupId>de.haumacher.msgbuf</groupId>
+				<artifactId>msgbuf-generator-maven-plugin</artifactId>
+				<version>${msgbuf.version}</version>
+
+				<executions>
+					<execution>
+						<id>generate-protocols</id>
+						<goals>
+							<goal>generate</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+
 			<!-- SpotBugs -->
 			<plugin>
 				<groupId>com.github.spotbugs</groupId>

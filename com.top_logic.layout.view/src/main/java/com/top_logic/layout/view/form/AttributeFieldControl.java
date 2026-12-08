@@ -7,23 +7,31 @@ package com.top_logic.layout.view.form;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.element.meta.SimpleEditContext;
+import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.provider.MetaLabelProvider;
-import com.top_logic.model.util.TLModelI18N;
+import com.top_logic.layout.react.LabelDescription;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.form.PendingInput;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
-import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
+import com.top_logic.layout.react.field.ReactFieldControlProvider;
+import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
+import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -35,7 +43,8 @@ import com.top_logic.model.annotate.RenderWholeLineAnnotation;
 import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.definition.FormVisibility;
-import com.top_logic.model.util.Pointer;
+import com.top_logic.model.util.TLModelI18N;
+import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.util.Resources;
 
 /**
@@ -46,6 +55,27 @@ import com.top_logic.util.Resources;
  * Implements {@link FormModelListener} and self-registers on the {@link FormModel}. When the form
  * state changes (object switch, edit mode toggle, apply), pulls the current object and edit mode
  * from the {@link FormModel} and updates the inner control and chrome accordingly.
+ * </p>
+ *
+ * <p>
+ * The field follows the model access rights of the current user on the displayed object (see
+ * {@link ModelAccessPolicy#onAttribute(BoundCommandGroup, TLObject, TLStructuredTypePart)}): a
+ * value the user may not read is hidden and never sent to the client, a value the user may not
+ * write cannot be edited.
+ * </p>
+ *
+ * <p>
+ * The static visibility of the attribute is its create visibility
+ * ({@link DisplayAnnotations#getCreateVisibility(com.top_logic.model.TLModelPart)}) while the
+ * displayed object is a new one that is not stored yet - a transient object or an overlay of one,
+ * e.g. the draft of a create dialog -, and its visibility otherwise. A dynamic {@link ModeSelector}
+ * of the attribute takes precedence over both. The mode is decided by an
+ * {@link AttributeModeTracker}.
+ * </p>
+ *
+ * <p>
+ * The fallback value of an attribute with a {@link com.top_logic.model.fallback.StorageWithFallback}
+ * is shown as placeholder, see {@link FallbackPlaceholder}.
  * </p>
  *
  * <p>
@@ -84,13 +114,20 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 	private ReactControl _innerControl;
 
-	private ModeSelector _modeSelector;
+	/** Shows the fallback of the displayed attribute, {@code null} while no value is displayed. */
+	private FallbackPlaceholder _fallback;
 
-	private Set<TLStructuredTypePart> _modeDependencies = Collections.emptySet();
+	private final AttributeModeTracker _modeTracker;
 
-	private final FormControl.FieldChangeListener _modeListener = this::onModeDependencyChanged;
+	/**
+	 * The attributes the {@link TLUnit unit} of the field was last computed from, whose changes in
+	 * the form make it compute the unit again.
+	 */
+	private Set<TLStructuredTypePart> _unitDependencies = Collections.emptySet();
 
-	private boolean _modeListenerRegistered;
+	private final FormControl.FieldChangeListener _unitListener = this::onUnitDependencyChanged;
+
+	private boolean _unitListenerRegistered;
 
 	/**
 	 * Whether the {@link #getChromeControl() chrome} has been disposed, which ends the life of this
@@ -129,8 +166,8 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 * view says rather than as the model attribute says.
 	 *
 	 * @param fullLineOverride
-	 *        What the view decided, or {@code null} to leave the decision to the attribute's
-	 *        {@link com.top_logic.model.annotate.RenderWholeLineAnnotation}.
+	 *        What the view decided, or {@code null} to leave the decision to the attribute, see
+	 *        {@link AttributeOperations#renderWholeLine(TLStructuredTypePart, com.top_logic.element.meta.form.EditContext)}.
 	 */
 	public AttributeFieldControl(ReactContext context, FormModel formModel, FormControl formControl,
 			String attributeName, ResKey labelOverride, boolean forceReadonly,
@@ -147,7 +184,10 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 *        The control editing the attribute here, or {@code null} to let the model decide.
 	 *
 	 * @implNote The control is resolved through
-	 *           {@link FieldControlService#createFieldControl(ReactContext, com.top_logic.model.TLStructuredTypePart, com.top_logic.layout.form.model.FieldModel, PolymorphicConfiguration)}.
+	 *           {@link FieldControlService#createFieldControl(ReactContext, com.top_logic.model.TLStructuredTypePart, com.top_logic.layout.form.model.FieldModel, PolymorphicConfiguration)},
+	 *           its model through
+	 *           {@link FieldControlService#createModel(TLObject, TLStructuredTypePart, FormControl, PolymorphicConfiguration)},
+	 *           so the model fits the control.
 	 */
 	public AttributeFieldControl(ReactContext context, FormModel formModel, FormControl formControl,
 			String attributeName, ResKey labelOverride, boolean forceReadonly,
@@ -162,6 +202,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		_labelOverride = labelOverride;
 		_forceReadonly = forceReadonly;
 		_labelPositionOverride = labelPositionOverride;
+		_modeTracker = new AttributeModeTracker(formControl, this::onModeDependencyChanged);
 		formModel.addFormModelListener(this);
 	}
 
@@ -173,10 +214,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	public ReactFormFieldChromeControl createChromeControl() {
 		TLObject current = _formModel.getCurrentObject();
 		if (current == null) {
-			_innerControl = new ReactTextInputControl(
-				_context, new AbstractFieldModel(null) {
-					// Placeholder model with default state.
-				});
+			_innerControl = newPlaceholder();
 			// The view's own decision already applies to the placeholder: a field that will take a
 			// whole row should take it before an object is loaded too, or the form re-flows under
 			// the reader as soon as one is.
@@ -188,12 +226,10 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		}
 
 		TLStructuredTypePart part = resolvePart(current);
-		if (part == null || DisplayAnnotations.isHidden(part)) {
-			// Attribute not supported by this object's type - hide the field.
-			_innerControl = new ReactTextInputControl(
-				_context, new AbstractFieldModel(null) {
-					// Placeholder model with default state.
-				});
+		if (part == null || !AttributeModeTracker.isDisplayable(current, part)) {
+			// Attribute not supported by this object's type, or its value must not be shown to the
+			// user - hide the field.
+			_innerControl = newPlaceholder();
 			_chrome = new ReactFormFieldChromeControl(_context, _attributeName,
 				false, false, null, null, wirePosition(_labelPositionOverride, false), false, false,
 				_innerControl);
@@ -206,8 +242,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 		addModelListener();
 
-		_innerControl =
-			FieldControlService.getInstance().createFieldControl(_context, part, _model, _inputControl);
+		_innerControl = createInnerControl(part);
 
 		String label = resolveLabel();
 		String description = resolveDescription(part);
@@ -221,6 +256,8 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 		setupMode(part);
 		applyMode(_formModel.isEditMode());
+		_fallback = new FallbackPlaceholder(_formControl, _model, _innerControl, _chrome);
+		applyUnit();
 
 		return _chrome;
 	}
@@ -259,17 +296,16 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			// The form displays nothing, or an object that is deleted - hide the field. A deleted
 			// object must not be dereferenced: an input channel can deliver one, e.g. when the
 			// selection it carries is deleted elsewhere.
-			_chrome.setVisible(false);
-			clearModel();
+			hideField();
 			return;
 		}
 
 		TLStructuredTypePart part = resolvePart(current);
 
-		if (part == null || DisplayAnnotations.isHidden(part)) {
-			// Attribute not supported by this object's type - hide field.
-			_chrome.setVisible(false);
-			clearModel();
+		if (part == null || !AttributeModeTracker.isDisplayable(current, part)) {
+			// Attribute not supported by this object's type, hidden by its static visibility, or the
+			// user may not read the value on this object - hide the field together with its value.
+			hideField();
 			return;
 		}
 
@@ -283,8 +319,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 			addModelListener();
 
-			_innerControl =
-			FieldControlService.getInstance().createFieldControl(_context, part, _model, _inputControl);
+			_innerControl = createInnerControl(part);
 
 			String description = resolveDescription(part);
 			_chrome.setLabel(resolveLabel());
@@ -296,21 +331,55 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 			setupMode(part);
 			applyMode(source.isEditMode());
+			_fallback = new FallbackPlaceholder(_formControl, _model, _innerControl, _chrome);
+			applyUnit();
 			return;
 		}
 
 		// Rebind existing model to the current object.
 		_model.setObject(current);
+		applyUnit();
 		_formControl.registerParticipant(this);
 		_chrome.setDirty(_model.isDirty());
 
 		setupMode(part);
 		applyMode(source.isEditMode());
+		_fallback.update();
 
 		// Re-wire validation: the overlay changed, so the old listener (bound to the
 		// previous overlay by identity) won't match anymore. Remove it and re-create.
 		unwireValidation();
 		wireValidation();
+	}
+
+	/**
+	 * Hides the field and drops what it displayed.
+	 *
+	 * <p>
+	 * A hidden chrome still sends the state of its input to the client. The input displaying the
+	 * value of the last object is therefore replaced with an empty placeholder, so that no value
+	 * reaches the client that the user may not read. An object displayed later on installs an
+	 * input of its own.
+	 * </p>
+	 */
+	private void hideField() {
+		_chrome.setVisible(false);
+		boolean hadModel = _model != null;
+		clearModel();
+		if (hadModel) {
+			_innerControl = newPlaceholder();
+			_chrome.setField(_innerControl);
+			_chrome.setDirty(false);
+		}
+	}
+
+	/**
+	 * An empty input standing in for the field while no value is displayed.
+	 */
+	private ReactControl newPlaceholder() {
+		return new ReactTextInputControl(_context, new AbstractFieldModel(null) {
+			// Placeholder model with default state.
+		});
 	}
 
 	/**
@@ -339,6 +408,30 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		return _model == null || !_model.hasError();
 	}
 
+	/**
+	 * The error the field shows, named by the field's label.
+	 */
+	@Override
+	public List<ResKey> visibleErrors() {
+		ResKey error = _model == null ? null : _model.getError();
+		if (error == null) {
+			return List.of();
+		}
+		Object label = _labelOverride != null ? _labelOverride : MetaLabelProvider.INSTANCE.getLabel(_model.getPart());
+		return List.of(com.top_logic.layout.view.command.I18NConstants.ERROR_FORM_FIELD__LABEL_MESSAGE.fill(label, error));
+	}
+
+	/**
+	 * Lets the input control commit what it holds that is not yet part of the field's value, if it
+	 * is a {@link PendingInput}.
+	 */
+	@Override
+	public void commitPendingInput() {
+		if (_model != null && _innerControl instanceof PendingInput input) {
+			input.commitPendingInput();
+		}
+	}
+
 	@Override
 	public void persist(Transaction tx) {
 		// No-op: the main overlay handles primitive attribute changes.
@@ -348,6 +441,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	public void onObjectChanged() {
 		if (_model != null) {
 			_model.followObject();
+			_fallback.update();
 		}
 	}
 
@@ -368,22 +462,30 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		return _model != null && _model.isDirty();
 	}
 
+	@Override
+	public boolean displays(TLObject object, TLStructuredTypePart part) {
+		return _model != null && _model.getObject() == object
+			&& _model.getPart().getDefinition() == part.getDefinition();
+	}
+
 	private void clearModel() {
 		unwireValidation();
-		if (_modeListenerRegistered) {
-			_formControl.removeFieldChangeListener(_modeListener);
-			_modeListenerRegistered = false;
+		_modeTracker.detach();
+		if (_fallback != null) {
+			_fallback.dispose();
+			_fallback = null;
 		}
-		_modeSelector = null;
-		_modeDependencies = Collections.emptySet();
+		if (_unitListenerRegistered) {
+			_formControl.removeFieldChangeListener(_unitListener);
+			_unitListenerRegistered = false;
+		}
+		_unitDependencies = Collections.emptySet();
 		if (_model != null) {
 			if (_modelListener != null) {
 				_model.removeListener(_modelListener);
 				_modelListener = null;
 			}
-			if (_model instanceof AttributeSelectFieldModel) {
-				((AttributeSelectFieldModel) _model).dispose();
-			}
+			_model.dispose();
 			_formControl.unregisterParticipant(this);
 		}
 		_model = null;
@@ -391,28 +493,23 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 	/**
 	 * Creates the {@link AttributeFieldModel} for the given attribute (an
-	 * {@link AttributeSelectFieldModel} for option-based attributes).
+	 * {@link AttributeSelectFieldModel} for option-based attributes), following the control this
+	 * field names.
 	 */
 	private AttributeFieldModel createModel(TLObject object, TLStructuredTypePart part) {
-		return FieldControlService.getInstance().createModel(object, part, _formControl);
+		return FieldControlService.getInstance().createModel(object, part, _formControl, _inputControl);
 	}
 
 	/**
-	 * Resolves the (dynamic) visibility mode selector for the attribute and subscribes to form
-	 * field changes when the mode depends on other fields.
+	 * Starts tracking the (dynamic) display mode of the attribute, see {@link AttributeModeTracker}.
 	 */
 	private void setupMode(TLStructuredTypePart part) {
-		_modeSelector = DynamicVisibility.modeSelector(part);
-		if (_modeSelector != null && !_modeListenerRegistered) {
-			_formControl.addFieldChangeListener(_modeListener);
-			_modeListenerRegistered = true;
-		}
+		_modeTracker.attach(part);
 	}
 
 	/**
 	 * Computes and applies the effective visibility, editability and mandatory state of the field,
-	 * honoring a dynamic {@link ModeSelector} (recording its dependencies) and otherwise the static
-	 * visibility annotations.
+	 * see {@link AttributeModeTracker#computeMode(TLObject, boolean, boolean)}.
 	 *
 	 * <p>
 	 * The mode {@link FormVisibility#DISABLED} makes the field non-editable and, while the form is
@@ -425,62 +522,12 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			return;
 		}
 		TLStructuredTypePart part = _model.getPart();
-		boolean visible = true;
-		boolean editable;
-		boolean mandatory;
-		boolean disabled = false;
-		FormVisibility mode = FormVisibility.DEFAULT;
-		if (_modeSelector != null) {
-			TLObject self = _formModel.getCurrentObject();
-			Set<TLStructuredTypePart> dependencies = new HashSet<>();
-			Sink<Pointer> sink = pointer -> dependencies.add(pointer.attribute());
-			OverlayLookup overlays = _formControl.getValidationModel();
-			mode = _modeSelector.getMode(self, part, editMode);
-			_modeSelector.traceDependencies(self, part, editMode, sink,
-				overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);
-			_modeDependencies = dependencies;
-		}
-		switch (mode) {
-			case HIDDEN:
-				visible = false;
-				editable = false;
-				mandatory = false;
-				break;
-			case READ_ONLY:
-				editable = false;
-				mandatory = false;
-				break;
-			case DISABLED:
-				editable = false;
-				mandatory = false;
-				disabled = true;
-				break;
-			case EDITABLE:
-				editable = true;
-				mandatory = false;
-				break;
-			case MANDATORY:
-				editable = true;
-				mandatory = true;
-				break;
-			case DEFAULT:
-			default:
-				visible = !DisplayAnnotations.isHidden(part);
-				editable = DisplayAnnotations.isEditable(part);
-				mandatory = DisplayAnnotations.isMandatory(part);
-				break;
-		}
-		boolean editing = editMode && !_forceReadonly;
-		// A disabled field is presented as an inactive input only while the form is edited; in
-		// view mode it shows its value like any other field.
-		boolean effectiveDisabled = editing && disabled;
-		boolean effectiveEditable = editing && editable;
-		_chrome.setVisible(visible);
-		_chrome.setRequired(mandatory);
+		AttributeMode mode = _modeTracker.computeMode(_formModel.getCurrentObject(), editMode, _forceReadonly);
+		_chrome.setVisible(mode.visible());
+		_chrome.setRequired(mode.mandatory());
 		_chrome.setLabelPosition(
-			wirePosition(legacyLabelPosition(part), effectiveEditable || effectiveDisabled));
-		_model.setDisabled(effectiveDisabled);
-		_model.setEditable(effectiveEditable);
+			wirePosition(legacyLabelPosition(part), mode.editable() || mode.disabled()));
+		mode.applyTo(_model);
 	}
 
 	/**
@@ -503,6 +550,12 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 * Maps a model-level {@link LabelPosition} to the wire-level position understood by the field
 	 * chrome, resolving the edit-mode-dependent {@link LabelPosition#ABOVE_INPUT} against the
 	 * field's current editability.
+	 *
+	 * <p>
+	 * The chrome hides the label of a {@link LabelPosition#PLACEHOLDER} field, as of a
+	 * {@link LabelPosition#HIDE_LABEL} one; the input shows it as its placeholder, see
+	 * {@link #labelPlaceholder(LabelPosition, String)}.
+	 * </p>
 	 */
 	public static com.top_logic.layout.react.control.layout.LabelPosition wirePosition(
 			LabelPosition position, boolean editable) {
@@ -519,6 +572,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			case AFTER_VALUE:
 				return com.top_logic.layout.react.control.layout.LabelPosition.AFTER;
 			case HIDE_LABEL:
+			case PLACEHOLDER:
 				return com.top_logic.layout.react.control.layout.LabelPosition.HIDDEN;
 			case DEFAULT:
 			default:
@@ -526,15 +580,72 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		}
 	}
 
-	private void onModeDependencyChanged(TLStructuredTypePart changedPart) {
-		if (_disposed || _model == null || _modeSelector == null) {
+	/**
+	 * The placeholder an input shows for its label at the given position.
+	 *
+	 * @param position
+	 *        The model-level {@link LabelPosition} of the field, {@code null} if not specified.
+	 * @param label
+	 *        The label of the field.
+	 * @return The label for {@link LabelPosition#PLACEHOLDER}, {@code null} for every other
+	 *         position.
+	 */
+	public static String labelPlaceholder(LabelPosition position, String label) {
+		return position == LabelPosition.PLACEHOLDER ? label : null;
+	}
+
+	/**
+	 * Creates the input control of the field, showing its label as placeholder where the
+	 * {@link #legacyLabelPosition(TLStructuredTypePart) label position} asks for it.
+	 */
+	private ReactControl createInnerControl(TLStructuredTypePart part) {
+		return FieldControlService.getInstance().createFieldControl(_context, part, _model, _inputControl,
+			labelPlaceholder(legacyLabelPosition(part), resolveLabel()));
+	}
+
+	private void onModeDependencyChanged() {
+		if (_disposed || _model == null) {
 			return;
 		}
-		if (changedPart == _model.getPart()) {
+		applyMode(_formModel.isEditMode());
+	}
+
+	/**
+	 * Computes the {@link TLUnit unit} of the field for the displayed object and tells the input
+	 * control, see {@link FieldControlService#updateUnit(ReactControl, TLStructuredTypePart, Object,
+	 * Sink, OverlayLookup)}.
+	 *
+	 * <p>
+	 * While the form is edited, the unit is computed over the values entered in the form, recording
+	 * the attributes it reads; a change of one of them computes it again, so the unit follows the
+	 * entries before they are stored.
+	 * </p>
+	 */
+	private void applyUnit() {
+		if (_model == null) {
 			return;
 		}
-		if (_modeDependencies.contains(changedPart)) {
-			applyMode(_formModel.isEditMode());
+		Set<TLStructuredTypePart> dependencies = new HashSet<>();
+		OverlayLookup overlays = _formControl.getValidationModel();
+		FieldControlService.updateUnit(_innerControl, _model.getPart(), _formModel.getCurrentObject(),
+			pointer -> dependencies.add(pointer.attribute()),
+			overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);
+		_unitDependencies = dependencies;
+		if (!dependencies.isEmpty() && !_unitListenerRegistered) {
+			_formControl.addFieldChangeListener(_unitListener);
+			_unitListenerRegistered = true;
+		}
+	}
+
+	/**
+	 * Computes the unit again when an attribute its last computation read has changed in the form.
+	 */
+	private void onUnitDependencyChanged(TLStructuredTypePart changedPart) {
+		if (_disposed || _model == null) {
+			return;
+		}
+		if (changedPart != _model.getPart() && _unitDependencies.contains(changedPart)) {
+			applyUnit();
 		}
 	}
 
@@ -568,8 +679,9 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 				// Trigger constraint validation.
 				FormValidationModel validationModel = _formControl.getValidationModel();
-				TLObjectOverlay overlay = _formControl.getOverlay();
-				if (validationModel != null && _model != null && overlay != null) {
+				// The overlay the field edits: the form's own, or that of an object nested into it.
+				TLObject current = _formModel.getCurrentObject();
+				if (validationModel != null && _model != null && current instanceof TLObjectOverlay overlay) {
 					validationModel.onValueChanged(overlay, _model.getPart());
 				}
 
@@ -590,11 +702,10 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 					return;
 				}
 				// The error and the warnings are drawn by the chrome itself, which follows its own
-				// field - see ReactFormFieldChromeControl#followField(). Only what the chrome
-				// cannot know is set here.
-				_chrome.setRequired(source.isMandatory());
-
-				// What the user sees changed, so commands gated on visible errors must re-evaluate.
+				// field - see ReactFormFieldChromeControl#followField(). The required marker is the
+				// one applyMode() computed from the mode of the field, which a validation change
+				// does not touch. What the user sees changed, so commands gated on visible errors
+				// must re-evaluate.
 				_formControl.fireValidityChanged();
 			}
 		};
@@ -647,27 +758,32 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	}
 
 	/**
-	 * What the attribute's label says about itself over and above its own text, {@code null} when
-	 * the label has none.
+	 * The {@link LabelDescription description} of the attribute's label, {@code null} when the
+	 * label has none.
 	 *
 	 * <p>
 	 * The description is offered twice: as the tooltip of the field label, where the reader looks
 	 * for it, and as the text the help icon unfolds.
 	 * </p>
 	 */
-	private String resolveDescription(TLStructuredTypePart part) {
-		ResKey labelKey = TLModelI18N.getI18NKey(part);
-		return Resources.getInstance().getString(labelKey.tooltipOptional());
+	private static String resolveDescription(TLStructuredTypePart part) {
+		return LabelDescription.description(TLModelI18N.getI18NKey(part));
 	}
 
+	/**
+	 * Whether the field takes a whole row: as the view says, else as the attribute says, else as
+	 * its {@link ReactFormFieldControl#prefersWholeLine() control prefers}.
+	 */
 	private boolean resolveFullLine(TLStructuredTypePart part) {
 		if (_fullLineOverride != null) {
 			return _fullLineOverride.booleanValue();
 		}
-		RenderWholeLineAnnotation annotation = part.getAnnotation(RenderWholeLineAnnotation.class);
+		EditContext editContext = SimpleEditContext.createContext(part);
+		RenderWholeLineAnnotation annotation = editContext.getAnnotation(RenderWholeLineAnnotation.class);
 		if (annotation != null) {
 			return annotation.getValue();
 		}
-		return false;
+		return AttributeOperations.renderWholeLine(part, editContext)
+			|| (_innerControl instanceof ReactFormFieldControl field && field.prefersWholeLine());
 	}
 }

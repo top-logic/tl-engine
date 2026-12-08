@@ -41,7 +41,24 @@ public interface LockHandler {
 	void acquireLock(Object model) throws IllegalStateException, TopLogicException;
 
 	/**
-	 * Release the TokenContext if there is one
+	 * Builds the {@link Lock} that {@link #acquireLock(Object)} acquires for the given model,
+	 * without acquiring it.
+	 *
+	 * <p>
+	 * The {@link Lock#getTokens() tokens} of the result tell which locks of others stand in the way
+	 * of editing the model, see
+	 * {@link com.top_logic.base.locking.token.TokenService#getConflictingLock(java.util.Collection)}.
+	 * A handler that locks nothing builds a {@link Lock} without tokens.
+	 * </p>
+	 *
+	 * @param model
+	 *        The model to build a {@link Lock} for.
+	 * @return A not yet acquired {@link Lock}.
+	 */
+	Lock createLock(Object model);
+
+	/**
+	 * Release the {@link Lock} if there is one.
 	 */
 	void releaseLock();
 

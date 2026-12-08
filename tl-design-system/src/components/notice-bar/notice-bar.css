@@ -1,0 +1,25 @@
+/* NoticeBar — Spec 2026-10-13 Welle 4a §5, Konsolidierung Q7. Ein Alert als Balken über die volle Breite: ohne Ecke,
+   Linie unten und am Zeilenanfang (die Linie der Bedeutung). Farbe, Ansage und Text aus tl-alert. Klickbar ist der
+   Balken ein role="button"; den Ring gibt base.css jedem [tabindex]. */
+
+.tl-notice-bar {
+  border-radius: 0;
+  border-block-start-width: 0;
+  border-inline-end-width: 0;
+}
+
+/* Sicherer Bereich (viewport-fit=cover): in den Hinweisen der AppShell reicht der Balken bis an den Rand, der Text im
+   Querformat nicht unter die Notch. Ein Balken im Inhalt steht schon im freien Bereich der AppShell. */
+.tl-app-shell__notices .tl-notice-bar {
+  padding-right: max(var(--tl-space-md), env(safe-area-inset-right));
+  padding-left: max(var(--tl-space-md), env(safe-area-inset-left));
+}
+
+.tl-notice-bar[role="button"] {
+  cursor: pointer;
+}
+
+/* Der Countdown springt nicht, weil seine Ziffern gleich breit sind (tl-nums im Markup). */
+.tl-notice-bar__countdown {
+  white-space: nowrap;
+}

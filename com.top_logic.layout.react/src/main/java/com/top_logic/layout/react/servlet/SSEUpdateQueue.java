@@ -7,33 +7,62 @@ package com.top_logic.layout.react.servlet;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HexFormat;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.http.HttpSession;
 
 import com.top_logic.base.context.TLSessionContext;
+import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.layout.basic.fragments.Fragments;
+import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.VisibleTree;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.scripting.ScriptRecorder;
+import com.top_logic.layout.react.protocol.DownloadEvent;
+import com.top_logic.layout.react.protocol.OpenUrlEvent;
+import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.protocol.PatchEvent;
 import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.protocol.StateEvent;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RoutingParticipant;
+import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.mig.html.HTMLConstants;
 
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonWriter;
@@ -52,6 +81,52 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * early. Without the heartbeat, intermediaries (proxies, load balancers) may silently drop idle
  * connections, leaving half-open connections that neither the server nor the client can detect.
  * </p>
+ *
+ * <p>
+ * <b>Polling where the stream does not arrive.</b> A corporate proxy that inspects content
+ * (Zscaler, Netskope and others) may hold a {@code text/event-stream} response back until it ends,
+ * forward it only in large blocks, or refuse it. Every event a window receives arrives on this
+ * queue - each command's result, the login dialog, a navigation - so behind such a proxy the page
+ * does not react at all. The queue therefore numbers every event it writes, sends the number as
+ * the event's {@code id}, and keeps what it wrote until the client has read it (at most
+ * {@link #MAX_RETAINED_CHARS} characters, since the last {@link #setConnection(AsyncContext)
+ * connection} or {@link #beginPage() page}). A client whose stream brings nothing
+ * changes to {@link #poll(AsyncContext, long, boolean) polling} and continues after the last number
+ * it saw. Its first poll asks for the full state of the controls, because the state the connection
+ * sent may not have arrived either; the events written since the connection that address no
+ * displayed control - a reload, a frame of a listener that is not a control - follow it. A poll
+ * never continues after a gap: it reads every event after the number it sends, or - where the
+ * queue no longer holds one of them, because it exceeded the retained characters or was written
+ * before a later connection or page - the full state. A poll waits up to {@link #POLL_HOLD_MILLIS}
+ * for an event, so an event is delivered as soon as it exists, and every poll ends before a
+ * proxy's idle timeout.
+ * </p>
+ *
+ * <p>
+ * <b>A stream that reconnects.</b> A new stream sends the full state of the displayed controls,
+ * then - if it names the last event its client received, see
+ * {@link #setConnection(AsyncContext, long)} - the events written after it that address no
+ * displayed control, with their numbers, and then a heartbeat numbered with the last event the
+ * queue has written. Only then do further events follow. So an event the full state does not
+ * contain - a navigation, a script - is not lost with the stream it was written to, and a client
+ * that received it does not get it again. Events the queue no longer holds are not replayed; a poll
+ * after them reads the full state, as above. The numbers of a {@link #beginPage() page} start above
+ * those of the page before it, so that the stream of a previous page replays nothing of the page
+ * displayed now.
+ * </p>
+ *
+ * <p>
+ * <b>A client that went away.</b> The heartbeat keeps running while the queue has no client, see
+ * {@link #clientGoneSince(long)}. A browser tab killed without an unload report, a closed laptop, a
+ * lost network leave such a queue behind. The heartbeat reports it to its
+ * {@link ReactWindowRegistry}, which tears the window down once the client has been gone for
+ * {@link ReactWindowRegistry#DISCONNECT_GRACE_MILLIS}, see {@link #checkAbandoned(long)}.
+ * </p>
+ *
+ * <p>
+ * <b>Commits of other threads.</b> A commit that reaches the model listeners of the window is
+ * delivered to its client without a request of the window, see {@link #requestModelSync(long)}.
+ * </p>
  */
 public class SSEUpdateQueue {
 
@@ -63,12 +138,142 @@ public class SSEUpdateQueue {
 	 */
 	private static final String HEARTBEAT_MESSAGE = "data: [\"Heartbeat\",{}]\n\n";
 
-	/** Interval between heartbeat messages in seconds. */
-	private static final long HEARTBEAT_INTERVAL_SECONDS = 30;
+	/** The field of an SSE message that carries the number of the event, see {@link #flush()}. */
+	private static final String ID_FIELD = "id: ";
+
+	/**
+	 * Interval between heartbeat messages in seconds.
+	 *
+	 * <p>
+	 * Below the 30 seconds after which many proxies close a connection without traffic.
+	 * </p>
+	 */
+	private static final long HEARTBEAT_INTERVAL_SECONDS = 15;
+
+	/** How long a poll waits for an event before it answers with none. */
+	public static final long POLL_HOLD_MILLIS = 10_000;
+
+	/**
+	 * How long the queue keeps serving a polling client after its last poll: one that polls asks
+	 * again at once, so a longer silence means the page is gone.
+	 */
+	public static final long POLL_ORPHAN_MILLIS = 60_000;
+
+	/** How much the queue keeps of what it wrote, in characters of serialized events. */
+	static final int MAX_RETAINED_CHARS = 1_000_000;
+
+	private static final SecureRandom RANDOM = new SecureRandom();
+
+	/** The queues by the token their polls carry instead of the session cookie. */
+	private static final Map<String, SSEUpdateQueue> QUEUES_BY_POLL_TOKEN = new ConcurrentHashMap<>();
+
+	/** Ends a poll that found no event within {@link #POLL_HOLD_MILLIS}. */
+	private static final ScheduledExecutorService POLL_TIMER = Executors.newSingleThreadScheduledExecutor(r -> {
+		Thread thread = new Thread(r, "SSE-Poll-Timer");
+		thread.setDaemon(true);
+		return thread;
+	});
+
+	/** An event as it was written, with its number. */
+	private record Written(long seq, SSEEvent event, String json) {
+		// Pure data.
+	}
+
+	/** A poll held open until an event arrives or its time is up. */
+	private record WaitingPoll(AsyncContext context, long after, ScheduledFuture<?> timeout) {
+		// Pure data.
+	}
+
+	/** What the queue wrote since the last connection or rendering, oldest first. Guarded by {@code this}. */
+	private final Deque<Written> _written = new ArrayDeque<>();
+
+	/** The characters {@link #_written} holds. Guarded by {@code this}. */
+	private int _writtenChars;
+
+	/** The number of the last event written. Guarded by {@code this}. */
+	private long _lastSeq;
+
+	/**
+	 * The highest number of an event the client can no longer read as an event: it was dropped
+	 * from {@link #_written} before a poll read it, or it was written before the
+	 * {@link #forgetWritten() last forgetting}. A poll after an older number is answered with the
+	 * full state. Guarded by {@code this}.
+	 */
+	private long _unreadableUpTo;
+
+	/**
+	 * The number the current {@link #beginPage() page} starts from: the events of earlier pages have
+	 * lower numbers. Guarded by {@code this}.
+	 */
+	private long _pageStart;
+
+	/**
+	 * Whether the client polls instead of reading a stream. Written while holding {@code this},
+	 * volatile for {@link #hasClient(long)}.
+	 */
+	private volatile boolean _polling;
+
+	/**
+	 * When the client last polled. Written while holding {@code this}, volatile for
+	 * {@link #hasClient(long)}.
+	 */
+	private volatile long _lastPoll;
+
+	/**
+	 * When the event stream of a client that does not poll was lost, {@code 0} while it is
+	 * connected or if the queue never had a stream. Guarded by {@code this}.
+	 *
+	 * @see #clientGoneSince(long)
+	 */
+	private long _streamLostAt;
+
+	/**
+	 * The poll waiting for the next event, {@code null} if none. Written while holding
+	 * {@code this}, volatile for {@link #hasClient(long)}.
+	 */
+	private volatile WaitingPoll _waitingPoll;
+
+	/** The token polls carry instead of the session cookie, created with the first poll. */
+	private volatile String _pollToken;
 
 	private final ConcurrentLinkedQueue<SSEEvent> _pendingEvents = new ConcurrentLinkedQueue<>();
 
 	private final Map<String, ReactCommandTarget> _controls = new ConcurrentHashMap<>();
+
+	/**
+	 * The ids the browser listens to that belong to no control, see {@link #registerListener(String)}.
+	 */
+	private final Set<String> _listeners = ConcurrentHashMap.newKeySet();
+
+	/**
+	 * The link types of a link opening a page outside the application in a window of its own: the
+	 * page gets no access to the application's window, and learns nothing of its address.
+	 */
+	private static final String NEW_WINDOW_REL = "noopener noreferrer";
+
+	/**
+	 * How long a delivered file waits for the client to fetch it, in milliseconds.
+	 *
+	 * <p>
+	 * A client that does not fetch it - the browser refused a further download, the event was lost
+	 * with the connection, the page was reloaded - never will, so its file is given up afterwards.
+	 * </p>
+	 */
+	public static final long DOWNLOAD_TIMEOUT = 5 * 60 * 1000;
+
+	/**
+	 * The number of delivered files a window keeps waiting for the client at most; delivering one
+	 * more gives up the oldest.
+	 */
+	public static final int MAX_PENDING_DOWNLOADS = 10;
+
+	/**
+	 * The files handed to the user of this window that the client has not fetched yet, by the key
+	 * it fetches them under, oldest first.
+	 *
+	 * @see #deliverDownload(BinaryData, Runnable)
+	 */
+	private final Map<String, PendingDownload> _downloads = new LinkedHashMap<>();
 
 	private final AtomicInteger _nextId = new AtomicInteger(1);
 
@@ -77,6 +282,31 @@ public class SSEUpdateQueue {
 	private volatile boolean _shutdown;
 
 	private volatile ScheduledFuture<?> _heartbeatTask;
+
+	/**
+	 * Guards the state of the model synchronization, see {@link #requestModelSync(long)}.
+	 *
+	 * <p>
+	 * A lock of its own, so that a committing thread requesting a synchronization never waits for a
+	 * {@link #flush()} writing to a slow client.
+	 * </p>
+	 */
+	private final Object _syncLock = new Object();
+
+	/** The scheduled model synchronization that has not started yet, or {@code null}. */
+	private ScheduledFuture<?> _syncTask;
+
+	/** Whether a model synchronization is running. */
+	private boolean _syncRunning;
+
+	/** Whether the running model synchronization is to be followed by another one. */
+	private boolean _syncAgain;
+
+	/** When the last model synchronization started, in milliseconds. */
+	private long _lastSyncStart;
+
+	/** The interval of the last {@link #requestModelSync(long) request}, in milliseconds. */
+	private long _syncInterval;
 
 	private volatile String _windowName;
 
@@ -90,7 +320,16 @@ public class SSEUpdateQueue {
 
 	private RouteManager _routeManager;
 
+	/**
+	 * The {@link #registerControl(ReactCommandTarget) displayed} controls whose content lies outside
+	 * the page, see {@link ReactControl#isContentOutsidePage()}.
+	 */
+	private final Set<ReactControl> _outsidePageRoots = ConcurrentHashMap.newKeySet();
+
 	private final ScriptRecorder _recorder = new ScriptRecorder();
+
+	/** See {@link #addDisplayListener(Runnable)}. */
+	private final List<Runnable> _displayListeners = new CopyOnWriteArrayList<>();
 
 	/**
 	 * Retrieves or creates the {@link SSEUpdateQueue} for the given session.
@@ -127,7 +366,8 @@ public class SSEUpdateQueue {
 	}
 
 	/**
-	 * The {@link DialogManager} for the current session, or {@code null} if none is installed.
+	 * The {@link DialogManager} for the current session, or {@code null} if none is installed or the
+	 * queue is {@link #shutdown() shut down}.
 	 */
 	public DialogManager getDialogManager() {
 		return _dialogManager;
@@ -144,7 +384,8 @@ public class SSEUpdateQueue {
 	}
 
 	/**
-	 * The {@link RouteManager} for the current window, or {@code null} if none is installed.
+	 * The {@link RouteManager} for the current window, or {@code null} if none is installed or the
+	 * queue is {@link #shutdown() shut down}.
 	 */
 	public RouteManager getRouteManager() {
 		return _routeManager;
@@ -160,6 +401,8 @@ public class SSEUpdateQueue {
 		_routeManager = routeManager;
 		if (routeManager != null) {
 			routeManager.setDisplayedParticipants(this::displayedParticipants);
+			routeManager.setTitlingParticipants(this::titlingParticipants);
+			routeManager.setOutsidePage(this::isOutsidePage);
 		}
 	}
 
@@ -168,28 +411,126 @@ public class SSEUpdateQueue {
 	 *
 	 * <p>
 	 * The walk follows the {@link ReactControl#visibleChildren() visible children}, so a control that
-	 * is rendered but hidden - a covered frame of a tile stack - contributes nothing.
+	 * is rendered but hidden - a covered frame of a tile stack - contributes nothing. Neither does
+	 * the content of a participant showing an item without a route (see
+	 * {@link RoutingParticipant#routesContent()}): that part of the display has no URL. Nor does the
+	 * content of a control showing it outside the page - the dialogs of a dialog manager (see
+	 * {@link ReactControl#isContentOutsidePage()}).
 	 * </p>
 	 *
 	 * @see RouteManager#setDisplayedParticipants(java.util.function.Supplier)
 	 */
 	private List<RoutingParticipant> displayedParticipants() {
+		return collectParticipants(false);
+	}
+
+	/**
+	 * The {@link #displayedParticipants() displayed participants} that title the page, in display
+	 * order.
+	 *
+	 * <p>
+	 * The content of a participant that keeps it out of the title (see
+	 * {@link RoutingParticipant#titlesContent()}) contributes none of its participants.
+	 * </p>
+	 *
+	 * @see RouteManager#setTitlingParticipants(java.util.function.Supplier)
+	 */
+	private List<RoutingParticipant> titlingParticipants() {
+		return collectParticipants(true);
+	}
+
+	/**
+	 * Collects the participants of the {@link VisibleTree visible tree} and, where they let it, of
+	 * the content they display.
+	 *
+	 * <p>
+	 * The participants of a control - the control itself and those
+	 * {@link ReactControl#addRouteParticipant(RoutingParticipant) anchored} at it - stand at the
+	 * level of the control: what they display is the content of the control, its
+	 * {@link ReactControl#visibleChildren() visible children}. A tile stack anchors the participant
+	 * of its drill-down path, a view the participants of its bindings, and the frames of the stack
+	 * respectively the elements of the view lie inside them.
+	 * </p>
+	 *
+	 * @param titling
+	 *        Whether to stop as well at a participant that keeps its content out of the title of the
+	 *        page.
+	 */
+	private List<RoutingParticipant> collectParticipants(boolean titling) {
 		List<RoutingParticipant> result = new ArrayList<>();
 		ReactControl root = _rootControl;
 		if (root != null) {
-			collectParticipants(root, result);
+			VisibleTree.walk(root, control -> {
+				boolean descend = true;
+				if (control instanceof RoutingParticipant participant) {
+					result.add(participant);
+					descend = includesContent(participant, titling);
+				}
+				for (RoutingParticipant participant : control.routeParticipants()) {
+					result.add(participant);
+					descend &= includesContent(participant, titling);
+				}
+				return descend && !control.isContentOutsidePage();
+			});
 		}
 		return result;
 	}
 
-	private static void collectParticipants(ReactControl control, List<RoutingParticipant> result) {
-		if (control instanceof RoutingParticipant participant) {
-			result.add(participant);
+	/**
+	 * The value {@link ReactControl#anchorValue(String, Object) anchored} under the given key that
+	 * describes what this window displays, e.g. the help page of the view the user sees.
+	 *
+	 * @param key
+	 *        The key the value is anchored under.
+	 * @return The value, {@code null} if no displayed control anchors one under the key or the
+	 *         window displays no tree.
+	 *
+	 * @see VisibleTree#lookup(ReactControl, String)
+	 */
+	public Object displayedValue(String key) {
+		ReactControl root = _rootControl;
+		return root == null ? null : VisibleTree.lookup(root, key);
+	}
+
+	/**
+	 * Whether the given participant is displayed in content that lies outside the page - see
+	 * {@link ReactControl#isContentOutsidePage()}.
+	 *
+	 * <p>
+	 * Searched below the displayed controls whose content lies outside the page only, so that
+	 * answering costs nothing while no dialog is open.
+	 * </p>
+	 *
+	 * @see RouteManager#setOutsidePage(java.util.function.Predicate)
+	 */
+	private boolean isOutsidePage(RoutingParticipant participant) {
+		for (ReactControl root : _outsidePageRoots) {
+			for (ReactControl child : root.displayedChildren()) {
+				if (contains(child, participant)) {
+					return true;
+				}
+			}
 		}
-		result.addAll(control.routeParticipants());
-		for (ReactControl child : control.visibleChildren()) {
-			collectParticipants(child, result);
+		return false;
+	}
+
+	/**
+	 * Whether the given control or its content is the given participant or anchors it.
+	 */
+	private static boolean contains(ReactControl control, RoutingParticipant participant) {
+		if (control == participant || control.routeParticipants().contains(participant)) {
+			return true;
 		}
+		for (ReactControl child : control.displayedChildren()) {
+			if (contains(child, participant)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean includesContent(RoutingParticipant participant, boolean titling) {
+		return participant.routesContent() && (!titling || participant.titlesContent());
 	}
 
 	/**
@@ -204,6 +545,9 @@ public class SSEUpdateQueue {
 	 */
 	public void registerControl(ReactCommandTarget control) {
 		_controls.put(control.getID(), control);
+		if (control instanceof ReactControl reactControl && reactControl.isContentOutsidePage()) {
+			_outsidePageRoots.add(reactControl);
+		}
 	}
 
 	/**
@@ -213,6 +557,37 @@ public class SSEUpdateQueue {
 	 */
 	public void unregisterControl(ReactCommandTarget control) {
 		_controls.remove(control.getID(), control);
+		_outsidePageRoots.remove(control);
+	}
+
+	/**
+	 * Registers an id the browser listens to that belongs to no control, so that the patches an
+	 * interaction addresses to it are delivered.
+	 *
+	 * <p>
+	 * The bridge's {@code subscribe} lets client code listen to {@link PatchEvent}s under any id, not
+	 * only under the id of a mounted control - a stream of frames a server-side producer writes for
+	 * one listener, say. When the interaction completes, a patch to an id that names no displayed
+	 * control is taken for an update of a control the interaction stopped displaying and is dropped
+	 * (see {@link #settle()}); a registered listener id is exempt from that until it is
+	 * {@link #unregisterListener(String) unregistered}.
+	 * </p>
+	 *
+	 * @param listenerId
+	 *        The id the browser subscribed to; it must not be the id of a control.
+	 */
+	public void registerListener(String listenerId) {
+		_listeners.add(listenerId);
+	}
+
+	/**
+	 * Undoes {@link #registerListener(String)}.
+	 *
+	 * @param listenerId
+	 *        The id that was registered.
+	 */
+	public void unregisterListener(String listenerId) {
+		_listeners.remove(listenerId);
 	}
 
 	/**
@@ -220,10 +595,10 @@ public class SSEUpdateQueue {
 	 *
 	 * <p>
 	 * Rendering a page attaches its root control, which stays registered as long as the page is
-	 * displayed. A queue without any controls therefore did not render a page in this session - it
-	 * was typically created empty by an SSE reconnect after the session was replaced underneath an
-	 * open page.
-	 * Commands arriving for such a window target the control tree of a discarded session.
+	 * displayed. A queue without any controls therefore belongs to a window that displays no page:
+	 * its page was unloaded and the window waits for it to come back, or its page was never
+	 * rendered. Commands arriving for such a window target a control tree the window does not
+	 * display.
 	 * </p>
 	 */
 	public boolean hasControls() {
@@ -278,7 +653,8 @@ public class SSEUpdateQueue {
 	}
 
 	/**
-	 * The authoritative root control of this window's displayed tree, or {@code null} if not set.
+	 * The authoritative root control of this window's displayed tree, or {@code null} if not set or
+	 * the queue is {@link #shutdown() shut down}.
 	 *
 	 * @see #setRootControl(ReactControl)
 	 */
@@ -294,12 +670,289 @@ public class SSEUpdateQueue {
 	}
 
 	/**
-	 * Sets the SSE connection for this queue, replacing any existing one.
+	 * Hands the given file to the user of this window as a download.
+	 *
+	 * @see #deliverDownload(BinaryData, Runnable)
 	 */
-	public void setConnection(AsyncContext asyncContext) {
-		SSEConnection old = _connection;
+	public String deliverDownload(BinaryData data) {
+		return deliverDownload(data, null);
+	}
+
+	/**
+	 * Hands the given file to the user of this window as a download.
+	 *
+	 * <p>
+	 * The file is kept until the client fetches it - once - from the {@code react-api/download}
+	 * endpoint, which a {@link DownloadEvent} tells the client to do. A command that produces a
+	 * file for the user, an export say, delivers it this way; the browser saves it under its
+	 * {@link BinaryData#getName() name}. A file the client does not fetch within
+	 * {@link #DOWNLOAD_TIMEOUT} is given up, and so is the oldest one when more than
+	 * {@link #MAX_PENDING_DOWNLOADS} are waiting.
+	 * </p>
+	 *
+	 * @param data
+	 *        The file to deliver.
+	 * @param discard
+	 *        What releases the file - the deletion of a temporary file, say - once it is sent or
+	 *        given up; {@code null} for a file nothing has to be released for.
+	 * @return The key the client fetches the file under, see {@link #takeDownload(String)}.
+	 */
+	public String deliverDownload(BinaryData data, Runnable discard) {
+		String key = UUID.randomUUID().toString();
+		List<PendingDownload> givenUp = new ArrayList<>();
+		synchronized (_downloads) {
+			collectExpired(System.currentTimeMillis(), givenUp);
+			_downloads.put(key, new PendingDownload(data, discard, System.currentTimeMillis()));
+			while (_downloads.size() > MAX_PENDING_DOWNLOADS) {
+				Iterator<PendingDownload> oldest = _downloads.values().iterator();
+				givenUp.add(oldest.next());
+				oldest.remove();
+			}
+		}
+		discardAll(givenUp);
+		String windowName = _windowName == null ? "" : _windowName;
+		enqueue(DownloadEvent.create()
+			.setUrl("react-api/download?windowName=" + URLEncoder.encode(windowName, StandardCharsets.UTF_8)
+				+ "&key=" + key)
+			.setFileName(data.getName()));
+		return key;
+	}
+
+	/**
+	 * Opens the given address for the user of this window, e.g. the homepage of an object the user
+	 * chose.
+	 *
+	 * <p>
+	 * The client receives an {@link OpenUrlEvent}. In a window of its own, the page of the
+	 * application stays; in the window of the application, the address replaces the page, which
+	 * then talks to the server no more, as after a {@link PageNavigationEvent}. A browser opens a
+	 * window only shortly after a user's click, so the address is opened from a command the user
+	 * triggered.
+	 * </p>
+	 *
+	 * @param url
+	 *        The address to open, as a link names it: absolute, or relative to the address of the
+	 *        page.
+	 * @param newWindow
+	 *        Whether the address opens in a browser window (or tab) of its own instead of the
+	 *        window of the application.
+	 */
+	public void openUrl(String url, boolean newWindow) {
+		enqueue(OpenUrlEvent.create().setUrl(url).setNewWindow(newWindow));
+	}
+
+	/**
+	 * Offers the user of this window an address the browser refused to open a window for, as a
+	 * link in a notice of the window.
+	 *
+	 * <p>
+	 * A browser opens a window only shortly after a click of the user, so an address
+	 * {@link #openUrl(String, boolean) opened} after a long command, or behind a pop-up blocker, is
+	 * refused. The client reports the refusal; the link in the notice is opened by the user's own
+	 * click, which the browser does not refuse. The notice is shown through the
+	 * {@link ReactContext#getErrorSink() error sink} of the window's
+	 * {@link #getRootControl() root control}.
+	 * </p>
+	 *
+	 * @param url
+	 *        The refused address. Only a web address (<code>http</code> or <code>https</code>) is
+	 *        offered: the client opens nothing else in a window, so anything else was not reported
+	 *        by it.
+	 */
+	public void offerRefusedUrl(String url) {
+		if (!isWebAddress(url)) {
+			Logger.warn("Not offering a refused address that is no web address: " + url, SSEUpdateQueue.class);
+			return;
+		}
+		ReactControl root = _rootControl;
+		ErrorSink sink = root == null ? null : root.getReactContext().getErrorSink();
+		if (sink == null) {
+			Logger.warn("No notice to offer the refused address in: " + url, SSEUpdateQueue.class);
+			return;
+		}
+		sink.showWarning(refusedUrlNotice(url));
+	}
+
+	/**
+	 * The notice offering the given refused address as a link opening it in a window of its own.
+	 */
+	public static HTMLFragment refusedUrlNotice(String url) {
+		return Fragments.concat(
+			Fragments.message(I18NConstants.NOTICE_OPEN_URL_REFUSED),
+			Fragments.text(" "),
+			Fragments.a(
+				Fragments.attributes(
+					Fragments.href(url),
+					Fragments.target(HTMLConstants.BLANK_VALUE),
+					Fragments.attribute(HTMLConstants.REL_ATTR, NEW_WINDOW_REL)),
+				Fragments.text(url)));
+	}
+
+	private static boolean isWebAddress(String url) {
+		if (url == null) {
+			return false;
+		}
+		try {
+			String scheme = new URI(url).getScheme();
+			return "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+		} catch (URISyntaxException ex) {
+			return false;
+		}
+	}
+
+	/**
+	 * Removes and returns the file {@link #deliverDownload(BinaryData, Runnable) delivered} under
+	 * the given key, {@code null} if there is none - never delivered, already fetched, or given up.
+	 *
+	 * <p>
+	 * The caller sends the file and then {@link PendingDownload#discard() discards} it.
+	 * </p>
+	 */
+	public PendingDownload takeDownload(String key) {
+		if (key == null) {
+			return null;
+		}
+		List<PendingDownload> givenUp = new ArrayList<>();
+		PendingDownload result;
+		synchronized (_downloads) {
+			collectExpired(System.currentTimeMillis(), givenUp);
+			result = _downloads.remove(key);
+		}
+		discardAll(givenUp);
+		return result;
+	}
+
+	/**
+	 * Gives up every delivered file that has waited for the client longer than
+	 * {@link #DOWNLOAD_TIMEOUT} at the given time.
+	 *
+	 * <p>
+	 * Done whenever a file is delivered or fetched, and with every heartbeat of the window.
+	 * </p>
+	 *
+	 * @param now
+	 *        The current time in milliseconds.
+	 */
+	public void expireDownloads(long now) {
+		List<PendingDownload> givenUp = new ArrayList<>();
+		synchronized (_downloads) {
+			collectExpired(now, givenUp);
+		}
+		discardAll(givenUp);
+	}
+
+	/** Called while holding the {@link #_downloads} lock. */
+	private void collectExpired(long now, List<PendingDownload> out) {
+		for (Iterator<PendingDownload> it = _downloads.values().iterator(); it.hasNext();) {
+			PendingDownload download = it.next();
+			if (now - download.deliveredAt() > DOWNLOAD_TIMEOUT) {
+				out.add(download);
+				it.remove();
+			}
+		}
+	}
+
+	private static void discardAll(List<PendingDownload> downloads) {
+		for (PendingDownload download : downloads) {
+			download.discard();
+		}
+	}
+
+	/**
+	 * A file {@link SSEUpdateQueue#deliverDownload(BinaryData, Runnable) delivered} to the window,
+	 * waiting for the client to fetch it.
+	 *
+	 * @param data
+	 *        The file.
+	 * @param release
+	 *        What releases the file once it is sent or given up, {@code null} for nothing.
+	 * @param deliveredAt
+	 *        When the file was delivered, in milliseconds.
+	 */
+	public record PendingDownload(BinaryData data, Runnable release, long deliveredAt) {
+
+		/**
+		 * Releases the file: it has been sent, or will never be.
+		 */
+		public void discard() {
+			if (release != null) {
+				try {
+					release.run();
+				} catch (RuntimeException ex) {
+					Logger.error("Releasing the download '" + data.getName() + "' failed.", ex, SSEUpdateQueue.class);
+				}
+			}
+		}
+
+	}
+
+	/**
+	 * Sets the SSE connection for this queue, replacing any existing one.
+	 *
+	 * <p>
+	 * A queue that is {@link #shutdown() shut down} stays dead: the connection is closed at once, so
+	 * that a client reconnecting while its window is torn down does not revive the window.
+	 * </p>
+	 *
+	 * @return Whether the connection was accepted, {@code false} if the queue is shut down and the
+	 *         connection was closed.
+	 *
+	 * @see #setConnection(AsyncContext, long)
+	 */
+	public boolean setConnection(AsyncContext asyncContext) {
+		return setConnection(asyncContext, -1);
+	}
+
+	/**
+	 * Sets the SSE connection for this queue, replacing any existing one, for a client that names
+	 * the last event it received.
+	 *
+	 * <p>
+	 * The connection receives the full state of the displayed controls, then the events written
+	 * after {@code lastEventId} that address no displayed control, with their numbers, then a
+	 * heartbeat numbered with the last event written. Events enqueued meanwhile wait until then.
+	 * Nothing is replayed for a number from before the current {@link #beginPage() page}: it is the
+	 * number of a stream of the page the window displayed before.
+	 * </p>
+	 *
+	 * @param lastEventId
+	 *        The number of the last event the client received, negative if unknown.
+	 *
+	 * @return Whether the connection was accepted, {@code false} if the queue is shut down and the
+	 *         connection was closed.
+	 *
+	 * @see #setConnection(AsyncContext)
+	 */
+	public boolean setConnection(AsyncContext asyncContext, long lastEventId) {
+		SSEConnection old;
 		SSEConnection newConn = new SSEConnection(asyncContext);
-		_connection = newConn;
+		long base;
+		List<Written> replay;
+		synchronized (this) {
+			if (_shutdown) {
+				Logger.info("SSE connection REFUSED for window '" + _windowName + "' (queue@"
+					+ System.identityHashCode(this) + "): the window is torn down.", SSEUpdateQueue.class);
+				try {
+					asyncContext.complete();
+				} catch (RuntimeException ex) {
+					// Already closed.
+				}
+				return false;
+			}
+			old = _connection;
+			_connection = newConn;
+			_streamLostAt = 0;
+			replay = replayAfter(lastEventId);
+			// The client starts again from the state this connection sends and the events replayed
+			// after it.
+			forgetWritten();
+			for (Written written : replay) {
+				retain(written);
+			}
+			base = _lastSeq;
+			_polling = false;
+			answerWaitingPoll();
+		}
 		if (old != null) {
 			// Diagnostic for "controls don't react": a second event stream for the SAME window
 			// replaces the first, so the previously connected browser tab stops receiving state
@@ -308,34 +961,89 @@ public class SSEUpdateQueue {
 			Logger.warn("SSE connection REPLACED for window '" + _windowName + "' (queue@"
 				+ System.identityHashCode(this) + "); the previous browser event stream is now closed.",
 				SSEUpdateQueue.class);
-			try {
-				old.getContext().complete();
-			} catch (Exception ex) {
-				// Old connection already closed, ignore.
-			}
-		} else {
-			Logger.info("SSE connection set for window '" + _windowName + "' (queue@"
-				+ System.identityHashCode(this) + ").", SSEUpdateQueue.class);
+			old.close();
 		}
-		sendFullState(newConn);
+		// A first event at once, also for a window without controls: what tells the client that its
+		// stream arrives. It carries the number the full state stands for: a page loaded anew starts
+		// without a number, while the numbering of its window continues, and would take the number a
+		// command answer names for events its stream did not bring.
+		if (sendFullState(newConn) && sendReplay(newConn, replay)
+			&& writeOrDisconnect(newConn, ID_FIELD + base + "\n" + HEARTBEAT_MESSAGE)) {
+			newConn.markPrimed();
+		}
 		// Flush any events that were enqueued before the SSE connection was
 		// established (e.g. RouteChangeEvent from initial RoutingParticipant
 		// registration during control tree construction).
 		flush();
 		ensureHeartbeat();
+		return true;
 	}
 
 	/**
 	 * Clears the SSE connection if it matches the given async context.
+	 *
+	 * <p>
+	 * The client counts as {@link #clientGoneSince(long) gone} from now on, until it connects again
+	 * or polls. The heartbeat keeps running, so that it notices when the client stays away.
+	 * </p>
 	 */
 	public void clearConnection(AsyncContext asyncContext) {
 		SSEConnection current = _connection;
 		if (current != null && current.getContext() == asyncContext) {
-			_connection = null;
-			Logger.info("SSE connection cleared for queue@" + System.identityHashCode(this),
-				SSEUpdateQueue.class);
+			// The stream has ended: a thread still holding the connection does not write to it.
+			current.markClosed();
+			dropConnection(current, System.currentTimeMillis());
 		}
-		cancelHeartbeatIfEmpty();
+	}
+
+	/**
+	 * Drops the given connection if it is still the current one, recording when the client was lost.
+	 */
+	private synchronized void dropConnection(SSEConnection connection, long now) {
+		if (_connection != connection) {
+			return;
+		}
+		_connection = null;
+		if (!_polling) {
+			_streamLostAt = now;
+		}
+	}
+
+	/**
+	 * The retained events after the given number that address no displayed control, for a stream
+	 * whose client received the event with that number. Called while holding the lock.
+	 */
+	private List<Written> replayAfter(long lastEventId) {
+		if (lastEventId < _pageStart) {
+			// Unknown, or a number of the page before.
+			return List.of();
+		}
+		if (lastEventId < _unreadableUpTo) {
+			Logger.debug(() -> "Window '" + _windowName + "' reconnects after event " + lastEventId
+				+ ", the events up to " + _unreadableUpTo + " are no longer held; the stream replays "
+				+ "the full state and the events after them.", SSEUpdateQueue.class);
+		}
+		List<Written> result = new ArrayList<>();
+		for (Written written : _written) {
+			if (written.seq() > lastEventId && !addressesDisplayedControl(written.event())) {
+				result.add(written);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Writes the given events to the given connection with their numbers.
+	 *
+	 * @return Whether all were written.
+	 */
+	private boolean sendReplay(SSEConnection connection, List<Written> replay) {
+		for (Written written : replay) {
+			if (!writeOrDisconnect(connection, ID_FIELD + written.seq() + "\n" + toDataMessage(written.json()))) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -351,18 +1059,69 @@ public class SSEUpdateQueue {
 	 * Since a control is registered exactly while it is displayed, this sends the state of the
 	 * controls the window displays.
 	 * </p>
+	 *
+	 * <p>
+	 * Stops at the first write that fails: the connection is lost, and the state of the remaining
+	 * controls is neither serialized nor written.
+	 * </p>
+	 *
+	 * @return Whether the state of all controls was written.
 	 */
-	private void sendFullState(SSEConnection connection) {
+	private boolean sendFullState(SSEConnection connection) {
 		for (ReactCommandTarget control : _controls.values()) {
+			if (connection.isClosed()) {
+				return false;
+			}
 			if (control instanceof ReactControl rc) {
 				StateEvent event = StateEvent.create()
 					.setControlId(rc.getID())
 					.setState(rc.stateAsJSON());
 				String message = toDataMessage(toJson(event));
-				if (message != null) {
-					writeOrDisconnect(connection, message);
+				if (message != null && !writeOrDisconnect(connection, message)) {
+					return false;
 				}
 			}
+		}
+		return true;
+	}
+
+	/**
+	 * Starts a new page of the window: the browser loads the window's page, for the first time or
+	 * again.
+	 *
+	 * <p>
+	 * Called before the page is rendered and before anything is enqueued for it. The page the
+	 * browser displayed before is gone, or about to be: its event stream is closed, its waiting poll
+	 * is answered without events, and what was written for it or still waits for it is dropped (see
+	 * {@link #discardPendingEvents()}). From now on the queue holds events for the page being
+	 * rendered: they wait until its client connects a stream or polls, and reach it numbered.
+	 * </p>
+	 *
+	 * <p>
+	 * Without this, the events the rendering enqueues - the title of the page's route, say - are
+	 * written to the stream of the previous page, which the server still holds while the browser has
+	 * already given it up, and are lost for the new page; and the first poll of a page would read
+	 * what the previous page was sent, a navigation that made it leave included.
+	 * </p>
+	 */
+	public void beginPage() {
+		SSEConnection previous;
+		synchronized (this) {
+			_pendingEvents.clear();
+			// A number of its own that no event carries: the numbers of the new page start above
+			// every number the previous page received.
+			_lastSeq++;
+			_pageStart = _lastSeq;
+			forgetWritten();
+			previous = _connection;
+			_connection = null;
+			_polling = false;
+			_streamLostAt = System.currentTimeMillis();
+			// After forgetting what was written, the previous page's poll ends empty.
+			answerWaitingPoll(true);
+		}
+		if (previous != null) {
+			previous.close();
 		}
 	}
 
@@ -380,6 +1139,9 @@ public class SSEUpdateQueue {
 	 */
 	public void discardPendingEvents() {
 		_pendingEvents.clear();
+		synchronized (this) {
+			forgetWritten();
+		}
 	}
 
 	/**
@@ -400,16 +1162,16 @@ public class SSEUpdateQueue {
 	 * Enqueues an event for delivery to the connected SSE client.
 	 *
 	 * <p>
-	 * Outside an interaction the event is flushed immediately: an SSE (re)connection, the model
-	 * events synthesized on the heartbeat and background activity deliver state that nothing is
-	 * about to revise. Within an open {@link DeliveryScope} the event only queues and this queue is
-	 * noted as touched, so that delivery is {@link #settle() settled} once the interaction has
-	 * completed.
+	 * Outside an interaction the event is flushed immediately: an SSE (re)connection and background
+	 * activity deliver state that nothing is about to revise. Within an open {@link DeliveryScope}
+	 * the event only queues and this queue is noted as touched, so that delivery is
+	 * {@link #settle() settled} once the interaction has completed. This includes the model events
+	 * the heartbeat synthesizes, since it synthesizes them within an interaction.
 	 * </p>
 	 */
 	public void enqueue(SSEEvent event) {
 		if (_shutdown) {
-			Logger.info("enqueue REJECTED (shutdown) on queue@" + System.identityHashCode(this),
+			Logger.debug(() -> "Event rejected, the queue of window '" + _windowName + "' is shut down.",
 				SSEUpdateQueue.class);
 			return;
 		}
@@ -417,8 +1179,44 @@ public class SSEUpdateQueue {
 		DeliveryScope scope = DeliveryScope.current();
 		if (scope == null) {
 			flush();
-		} else {
-			scope.collect(this);
+		} else if (scope.collect(this) && !_displayListeners.isEmpty()) {
+			// The first update of this window within the interaction: the display of the window
+			// changes, and its listeners look at it once it has settled.
+			DeliveryScope.afterInteraction(this::notifyDisplayListeners);
+		}
+	}
+
+	/**
+	 * Registers a listener told whenever an interaction has changed what this window displays.
+	 *
+	 * <p>
+	 * The listener runs once the interaction has completed and before what it produced is delivered,
+	 * see {@link DeliveryScope#afterInteraction(Runnable)}: it sees the display as it has settled -
+	 * the tab selected, the frame pushed, the content replaced -, and what it changes in turn is
+	 * delivered with the interaction. An interaction changes the display of a window exactly where
+	 * it sends the window an update.
+	 * </p>
+	 *
+	 * @param listener
+	 *        The listener, see {@link #removeDisplayListener(Runnable)}.
+	 */
+	public void addDisplayListener(Runnable listener) {
+		_displayListeners.add(listener);
+	}
+
+	/**
+	 * Drops a listener registered by {@link #addDisplayListener(Runnable)}.
+	 *
+	 * @param listener
+	 *        The listener to drop.
+	 */
+	public void removeDisplayListener(Runnable listener) {
+		_displayListeners.remove(listener);
+	}
+
+	private void notifyDisplayListeners() {
+		for (Runnable listener : _displayListeners) {
+			listener.run();
 		}
 	}
 
@@ -450,7 +1248,8 @@ public class SSEUpdateQueue {
 	/**
 	 * Whether the given event addresses a control that this window no longer displays, i.e. one
 	 * that is not {@link #registerControl(ReactCommandTarget) registered}: a container detached or
-	 * disposed it.
+	 * disposed it. An id {@link #registerListener(String) registered as a listener} addresses no
+	 * control and is never retired.
 	 */
 	private boolean addressesRetiredControl(SSEEvent event) {
 		String controlId;
@@ -461,7 +1260,7 @@ public class SSEUpdateQueue {
 		} else {
 			return false;
 		}
-		return !_controls.containsKey(controlId);
+		return !_controls.containsKey(controlId) && !_listeners.contains(controlId);
 	}
 
 	/**
@@ -471,7 +1270,7 @@ public class SSEUpdateQueue {
 	 * An event is removed from the queue only after it has been written successfully. If the write
 	 * fails (a dead or half-open connection), the event stays queued and is retried on the next
 	 * {@link #setConnection(jakarta.servlet.AsyncContext) (re)connection}. This matters for one-off
-	 * events such as the login/logout {@code window.location.reload()}: dropping such an event on a
+	 * events such as the {@link PageNavigationEvent} of a login or logout: dropping such an event on a
 	 * silently-broken connection would leave the action half-applied (e.g. a logout that never
 	 * reloads the page), since reconnects only replay control state via {@link #sendFullState}, not
 	 * one-off events.
@@ -484,49 +1283,357 @@ public class SSEUpdateQueue {
 	 */
 	public synchronized void flush() {
 		SSEConnection conn = _connection;
-		if (conn == null) {
+		if (conn == null && !_polling) {
+			return;
+		}
+		if (conn != null && !conn.isPrimed()) {
+			// The connection is sending its full state and replay; the events follow them.
 			return;
 		}
 		SSEEvent event;
 		while ((event = _pendingEvents.peek()) != null) {
-			String message = toDataMessage(toJson(event));
-			if (message == null) {
+			String json = toJson(event);
+			if (json == null) {
 				// Unserializable event: discard it, keeping it would block the queue forever.
 				_pendingEvents.poll();
 				continue;
 			}
-			if (!writeOrDisconnect(conn, message)) {
+			long seq = _lastSeq + 1;
+			if (conn != null && !writeOrDisconnect(conn, ID_FIELD + seq + "\n" + toDataMessage(json))) {
 				// Keep the event queued for retry on the next (re)connection.
 				return;
 			}
-			// Written successfully: now remove it from the queue.
+			// Written successfully - or, while the client polls, ready to be read: now remove it.
 			_pendingEvents.poll();
+			_lastSeq = seq;
+			remember(new Written(seq, event, json));
+		}
+		answerWaitingPoll();
+	}
+
+	/**
+	 * Answers a poll of the client: the events after {@code after}, or - for the first poll, and
+	 * whenever an event after {@code after} can no longer be read - the full state of the displayed
+	 * controls, followed by the events written since the connection that address none of them.
+	 *
+	 * <p>
+	 * A poll means the client has given up its stream: the connection is closed, and from now on
+	 * events wait here until a poll reads them. With nothing to read, the poll is held open for up
+	 * to {@link #POLL_HOLD_MILLIS} and answered by the next event.
+	 * </p>
+	 *
+	 * <p>
+	 * The answer is <code>{"last":n,"token":"...","events":[...]}</code>: the number to send as
+	 * {@code after} next time, the {@link #getPollToken() token} to send instead of the session
+	 * cookie, and the events in the format of the stream.
+	 * </p>
+	 *
+	 * <p>
+	 * A full answer reads the state of every displayed control, so the caller holds the window's
+	 * interaction and its sub-session context for it, as for a {@link #setConnection(AsyncContext)
+	 * connection}.
+	 * </p>
+	 *
+	 * @param context
+	 *        The poll request, in asynchronous mode.
+	 * @param after
+	 *        The number of the last event the client has.
+	 * @param full
+	 *        Whether the client asks for the full state.
+	 */
+	public void poll(AsyncContext context, long after, boolean full) {
+		SSEConnection abandoned;
+		synchronized (this) {
+			abandoned = _connection;
+			_connection = null;
+			_polling = true;
+			_streamLostAt = 0;
+			_lastPoll = System.currentTimeMillis();
+			// Only one poll per window waits: a second one means the client gave up the first.
+			answerWaitingPoll(true);
+			// What waited for a connection - a stream a proxy refuses never reaches the server - is
+			// read by the poll.
+			flush();
+			acknowledge(after);
+			if (full || _unreadableUpTo > after) {
+				answer(context, fullAnswer(after));
+			} else if (_lastSeq > after || _shutdown) {
+				answer(context, answerAfter(after));
+			} else {
+				ScheduledFuture<?> timeout =
+					POLL_TIMER.schedule(() -> expire(context), POLL_HOLD_MILLIS, TimeUnit.MILLISECONDS);
+				_waitingPoll = new WaitingPoll(context, after, timeout);
+			}
+		}
+		if (abandoned != null) {
+			abandoned.close();
+		}
+		ensureHeartbeat();
+	}
+
+	/**
+	 * The number of the last event written to the client, 0 if none yet.
+	 */
+	public synchronized long lastSeq() {
+		return _lastSeq;
+	}
+
+	/**
+	 * Whether a poll after the given number can only be answered with the full state: the queue no
+	 * longer holds an event after it, see {@link #_unreadableUpTo}.
+	 */
+	public synchronized boolean needsFullState(long after) {
+		return _unreadableUpTo > after;
+	}
+
+	/**
+	 * Whether the client of this window polls instead of reading a stream.
+	 */
+	public synchronized boolean isPolling() {
+		return _polling;
+	}
+
+	/**
+	 * The token a poll of this window carries instead of the session cookie.
+	 *
+	 * <p>
+	 * A poll that sends the cookie restarts the session's inactivity timeout, like every request: a
+	 * page that polls would keep its session alive for as long as it is open. Polls therefore carry
+	 * this token, which names the window, and leave the cookie out.
+	 * </p>
+	 */
+	public String getPollToken() {
+		String token = _pollToken;
+		if (token == null) {
+			synchronized (this) {
+				token = _pollToken;
+				if (token == null && !_shutdown) {
+					byte[] bytes = new byte[16];
+					RANDOM.nextBytes(bytes);
+					token = HexFormat.of().formatHex(bytes);
+					QUEUES_BY_POLL_TOKEN.put(token, this);
+					_pollToken = token;
+				}
+			}
+		}
+		return token;
+	}
+
+	/**
+	 * The queue the given poll token belongs to, {@code null} if none: the window or its session has
+	 * ended.
+	 *
+	 * @see #getPollToken()
+	 */
+	public static SSEUpdateQueue forPollToken(String token) {
+		return token == null ? null : QUEUES_BY_POLL_TOKEN.get(token);
+	}
+
+	/** Answers the waiting poll when its time is up and no event came. */
+	private synchronized void expire(AsyncContext context) {
+		if (_waitingPoll != null && _waitingPoll.context() == context) {
+			answerWaitingPoll(true);
+		}
+	}
+
+	/** Answers the waiting poll if there is something for it. Called while holding the lock. */
+	private void answerWaitingPoll() {
+		answerWaitingPoll(!_polling || _shutdown);
+	}
+
+	/** Called while holding the lock. */
+	private void answerWaitingPoll(boolean evenIfEmpty) {
+		WaitingPoll poll = _waitingPoll;
+		if (poll == null || (!evenIfEmpty && _lastSeq <= poll.after())) {
+			return;
+		}
+		_waitingPoll = null;
+		poll.timeout().cancel(false);
+		answer(poll.context(), answerAfter(poll.after()));
+	}
+
+	/**
+	 * The events after the given number.
+	 *
+	 * <p>
+	 * Where the queue no longer holds one of them - a waiting poll is answered after a flush wrote
+	 * more than the queue retains -, the answer carries no events and repeats the given number, so
+	 * that the client's next poll asks for the full state instead of continuing after a gap.
+	 * </p>
+	 *
+	 * <p>
+	 * Called while holding the lock.
+	 * </p>
+	 */
+	private String answerAfter(long after) {
+		if (_unreadableUpTo > after) {
+			return pollAnswer(after, List.of());
+		}
+		List<String> events = new ArrayList<>();
+		for (Written written : _written) {
+			if (written.seq() > after) {
+				events.add(written.json());
+			}
+		}
+		return pollAnswer(_lastSeq, events);
+	}
+
+	/** Called while holding the lock. */
+	private String fullAnswer(long after) {
+		List<String> events = new ArrayList<>();
+		for (ReactCommandTarget control : _controls.values()) {
+			if (control instanceof ReactControl rc) {
+				String json = toJson(StateEvent.create().setControlId(rc.getID()).setState(rc.stateAsJSON()));
+				if (json != null) {
+					events.add(json);
+				}
+			}
+		}
+		for (Written written : _written) {
+			// The full state is newer than every update written before it.
+			if (written.seq() > after && !addressesDisplayedControl(written.event())) {
+				events.add(written.json());
+			}
+		}
+		return pollAnswer(_lastSeq, events);
+	}
+
+	/** Called while holding the lock. */
+	private String pollAnswer(long last, List<String> events) {
+		String token = _pollToken;
+		return "{\"last\":" + last + ",\"token\":\"" + (token == null ? "" : token) + "\",\"events\":["
+			+ String.join(",", events) + "]}";
+	}
+
+	private void answer(AsyncContext context, String body) {
+		try {
+			PrintWriter writer = context.getResponse().getWriter();
+			writer.write(body);
+			writer.flush();
+		} catch (IOException | RuntimeException ex) {
+			Logger.info("A poll answer of window '" + _windowName + "' was not delivered: " + ex.getMessage(),
+				SSEUpdateQueue.class);
+		}
+		try {
+			context.complete();
+		} catch (RuntimeException ex) {
+			// Already completed.
+		}
+	}
+
+	/** Called while holding the lock. */
+	private void remember(Written written) {
+		retain(written);
+		while (_writtenChars > MAX_RETAINED_CHARS && _written.size() > 1) {
+			Written dropped = _written.removeFirst();
+			_writtenChars -= dropped.json().length();
+			// A replayed event may have a number below the last forgetting.
+			_unreadableUpTo = Math.max(_unreadableUpTo, dropped.seq());
+		}
+	}
+
+	/** Adds the given event to {@link #_written}. Called while holding the lock. */
+	private void retain(Written written) {
+		_written.addLast(written);
+		_writtenChars += written.json().length();
+	}
+
+	/** Called while holding the lock. */
+	private void acknowledge(long upTo) {
+		while (!_written.isEmpty() && _written.peekFirst().seq() <= upTo) {
+			_writtenChars -= _written.removeFirst().json().length();
 		}
 	}
 
 	/**
-	 * Shuts down this queue, cancelling the heartbeat, closing the connection, and clearing all
-	 * state.
+	 * Forgets what was written: the client starts from a state that contains it - the full state a
+	 * connection sends, a page rendered anew.
+	 *
+	 * <p>
+	 * Whether that state reaches the client is not known: a stream may be held back as the one
+	 * before it. A client that polls after a number from before the forgetting therefore reads the
+	 * full state, never the events written since as their continuation. A client that received the
+	 * state continues with the numbers written after the forgetting.
+	 * </p>
+	 *
+	 * <p>
+	 * Called while holding the lock.
+	 * </p>
+	 */
+	private void forgetWritten() {
+		_written.clear();
+		_writtenChars = 0;
+		_unreadableUpTo = _lastSeq;
+	}
+
+	/**
+	 * Whether the given event updates a control this window displays, whose full state therefore
+	 * supersedes it.
+	 */
+	private boolean addressesDisplayedControl(SSEEvent event) {
+		if (event instanceof StateEvent state) {
+			return _controls.containsKey(state.getControlId());
+		}
+		if (event instanceof PatchEvent patch) {
+			return _controls.containsKey(patch.getControlId());
+		}
+		return false;
+	}
+	/**
+	 * Shuts down this queue, cancelling the heartbeat and a pending
+	 * {@link #requestModelSync(long) model synchronization}, closing the connection, and clearing
+	 * all state.
+	 *
+	 * <p>
+	 * The queue lets go of everything of its window: the controls, the
+	 * {@link #getRootControl() root control}, the {@link #getDialogManager() dialog manager}, the
+	 * {@link #getRouteManager() route manager} and the window context the heartbeat synthesizes
+	 * model events in. Whoever still references a shut down queue - the container may keep a
+	 * listener of an ended stream - does not keep the window's tree and the model scope its
+	 * controls observe with it.
+	 * </p>
 	 */
 	public void shutdown() {
 		_shutdown = true;
+		synchronized (_syncLock) {
+			if (_syncTask != null) {
+				_syncTask.cancel(false);
+				_syncTask = null;
+			}
+		}
 		synchronized (this) {
 			if (_heartbeatTask != null) {
 				_heartbeatTask.cancel(false);
 				_heartbeatTask = null;
 			}
+			// A waiting poll ends now; the next one finds the token gone and reloads the page.
+			answerWaitingPoll(true);
+			String token = _pollToken;
+			if (token != null) {
+				QUEUES_BY_POLL_TOKEN.remove(token, this);
+			}
+			_written.clear();
+			_writtenChars = 0;
 		}
 		SSEConnection conn = _connection;
 		_connection = null;
 		if (conn != null) {
-			try {
-				conn.getContext().complete();
-			} catch (Exception ex) {
-				// Connection already closed, ignore.
-			}
+			conn.close();
 		}
 		_pendingEvents.clear();
 		_controls.clear();
+		_outsidePageRoots.clear();
+		_rootControl = null;
+		_dialogManager = null;
+		_routeManager = null;
+		_sessionContext = null;
+		_windowRegistry = null;
+		List<PendingDownload> givenUp;
+		synchronized (_downloads) {
+			givenUp = new ArrayList<>(_downloads.values());
+			_downloads.clear();
+		}
+		discardAll(givenUp);
 	}
 
 	/**
@@ -546,57 +1653,394 @@ public class SSEUpdateQueue {
 		_windowRegistry = registry;
 	}
 
+	/**
+	 * The sub-session of the browser window this queue serves, or {@code null} if it has none.
+	 *
+	 * <p>
+	 * That is the sub-session the window's session context holds under the window's name. A queue
+	 * without {@link #setWindowContext(String, TLSessionContext, ReactWindowRegistry) window context}
+	 * - not served to a window yet - or one that is {@link #shutdown() shut down} has none, and so
+	 * has a window whose sub-session was removed from its session.
+	 * </p>
+	 */
+	public TLSubSessionContext getWindowSubSession() {
+		TLSessionContext sessionCtx = _sessionContext;
+		String windowName = _windowName;
+		if (sessionCtx == null || windowName == null) {
+			return null;
+		}
+		return sessionCtx.getSubSession(windowName);
+	}
+
 	private synchronized void ensureHeartbeat() {
+		if (_shutdown) {
+			// A queue that is torn down is never revived, not by a client that reconnects late.
+			return;
+		}
+		if (!SchedulerService.Module.INSTANCE.isActive()) {
+			// No scheduler outside a running application, e.g. in a test of the queue alone.
+			return;
+		}
 		if (_heartbeatTask == null || _heartbeatTask.isDone()) {
 			_heartbeatTask = SchedulerService.getInstance().scheduleAtFixedRate(
 				this::sendHeartbeat, HEARTBEAT_INTERVAL_SECONDS, HEARTBEAT_INTERVAL_SECONDS, TimeUnit.SECONDS);
 		}
 	}
 
-	private synchronized void cancelHeartbeatIfEmpty() {
-		if (_connection == null && _heartbeatTask != null) {
+	/** Stops the heartbeat. Done exactly once by whoever finds it still running. */
+	private synchronized void stopHeartbeat() {
+		if (_heartbeatTask != null) {
 			_heartbeatTask.cancel(false);
 			_heartbeatTask = null;
 		}
 	}
 
-	private void sendHeartbeat() {
-		SSEConnection conn = _connection;
-		if (conn != null) {
-			synthesizeModelEventsIfPossible();
-			writeOrDisconnect(conn, HEARTBEAT_MESSAGE);
-			flush();
+	/**
+	 * Since when this queue has had no client, {@code 0} if it has one at the given time.
+	 *
+	 * <p>
+	 * The client is present while its event stream is connected, or while it polls: a poll waits,
+	 * or the last poll arrived less than {@link #POLL_ORPHAN_MILLIS} ago. It is gone otherwise, and
+	 * gone since
+	 * </p>
+	 * <ul>
+	 * <li>the moment its event stream was lost (it ended, or a write to it failed), for a client
+	 * that read a stream,</li>
+	 * <li>the moment it was orphaned, the last poll plus {@link #POLL_ORPHAN_MILLIS}, for a client
+	 * that polled.</li>
+	 * </ul>
+	 * <p>
+	 * A stream connecting or a poll arriving makes the client present again. A rendered page whose
+	 * client never arrives - no stream connects and no poll comes - counts as gone since the page was
+	 * rendered, see {@link #expectClient(long)}. A queue that neither had a client nor rendered a page
+	 * answers {@code 0}.
+	 * </p>
+	 *
+	 * @param now
+	 *        The current time in milliseconds.
+	 * @return The time in milliseconds since which the client is gone, or {@code 0} if it is
+	 *         present.
+	 */
+	public synchronized long clientGoneSince(long now) {
+		if (_connection != null) {
+			return 0;
 		}
-		cancelHeartbeatIfEmpty();
+		if (_polling) {
+			if (_waitingPoll != null) {
+				return 0;
+			}
+			long orphanedAt = _lastPoll + POLL_ORPHAN_MILLIS;
+			return now < orphanedAt ? 0 : orphanedAt;
+		}
+		return _streamLostAt;
 	}
 
-	private void synthesizeModelEventsIfPossible() {
+	/**
+	 * Announces that a client is to arrive: the window's page was just rendered, and its client
+	 * connects a stream or polls within seconds.
+	 *
+	 * <p>
+	 * Unless a client is present, the client counts as {@link #clientGoneSince(long) gone} from the
+	 * given time on, and the heartbeat is started, so that a page whose client never arrives - the
+	 * tab was closed while it loaded, its script did not run - is torn down like a window whose
+	 * client went away. The client arriving makes it present. A present client is left as it is.
+	 * </p>
+	 *
+	 * @param now
+	 *        The current time in milliseconds, the time the page was rendered.
+	 */
+	public void expectClient(long now) {
+		synchronized (this) {
+			if (_shutdown || _connection != null || isPollingClientAlive(now)) {
+				return;
+			}
+			// The rendered page starts a client of its own, which streams or polls afresh.
+			_polling = false;
+			_streamLostAt = now;
+		}
+		ensureHeartbeat();
+	}
+
+	/**
+	 * Whether a client is present at the given time: its event stream is connected, or it polls and
+	 * was heard of recently.
+	 *
+	 * <p>
+	 * This is when the {@link #sendHeartbeat() heartbeat} synthesizes the model events of the
+	 * window.
+	 * </p>
+	 *
+	 * <p>
+	 * Reads the client state without taking the lock of this queue, which a {@link #flush()} holds
+	 * while it writes to the client, so that a committing thread never waits for the network. The
+	 * answer may therefore be slightly stale.
+	 * </p>
+	 *
+	 * @param now
+	 *        The current time in milliseconds.
+	 */
+	public boolean hasClient(long now) {
+		return _connection != null || isPollingClientAlive(now);
+	}
+
+	/**
+	 * Whether a client polls and was heard of recently. Exact while holding the lock, see
+	 * {@link #hasClient(long)} otherwise.
+	 */
+	private boolean isPollingClientAlive(long now) {
+		return _polling && (_waitingPoll != null || now - _lastPoll < POLL_ORPHAN_MILLIS);
+	}
+
+	/**
+	 * Sends one heartbeat, as the scheduler does every {@link #HEARTBEAT_INTERVAL_SECONDS} seconds.
+	 *
+	 * <p>
+	 * Expires the downloads that were not fetched in time. While a client is present, synthesizes
+	 * the model events of the window and delivers the pending events, unless another thread's
+	 * interaction holds the window, see {@link #deliverModelEventsIfPossible()}, and writes the
+	 * heartbeat message to its stream. While the client is gone, reports its absence, see
+	 * {@link #checkAbandoned(long)}.
+	 * </p>
+	 */
+	public void sendHeartbeat() {
+		long now = System.currentTimeMillis();
+		expireDownloads(now);
+		SSEConnection conn = _connection;
+		boolean polled;
+		synchronized (this) {
+			polled = isPollingClientAlive(now);
+		}
+		if (conn != null) {
+			deliverModelEventsIfPossible();
+			writeOrDisconnect(conn, HEARTBEAT_MESSAGE);
+		} else if (polled) {
+			// No heartbeat for a polling client - a poll ends by itself - but the model events of
+			// the window are synthesized as for a stream.
+			deliverModelEventsIfPossible();
+		}
+		if (clientGoneSince(now) != 0) {
+			checkAbandoned(now);
+		}
+	}
+
+	/**
+	 * Reports the absence of this queue's client to its window's {@link ReactWindowRegistry}, which
+	 * tears the window down once the client has been {@link #clientGoneSince(long) gone} for
+	 * {@link ReactWindowRegistry#DISCONNECT_GRACE_MILLIS}.
+	 *
+	 * <p>
+	 * Called by the heartbeat, which runs on a thread without a session context. The registry is
+	 * therefore asked in the window's own sub-session, which is what the teardown of the window
+	 * disposes its controls in; a window without a sub-session - its page was never rendered - is
+	 * torn down without context. Tearing the window down {@link #shutdown() shuts} this queue down,
+	 * which stops the heartbeat.
+	 * </p>
+	 *
+	 * <p>
+	 * A queue without window context - not served to a window of a registry, see
+	 * {@link #setWindowContext(String, TLSessionContext, ReactWindowRegistry)} - has nothing to be
+	 * torn down through: once its client has been gone for the grace period, only its heartbeat
+	 * stops. So does the heartbeat of a queue whose window the registry no longer knows.
+	 * </p>
+	 *
+	 * @param now
+	 *        The current time in milliseconds.
+	 */
+	public void checkAbandoned(long now) {
 		ReactWindowRegistry registry = _windowRegistry;
 		TLSessionContext sessionCtx = _sessionContext;
 		String windowName = _windowName;
 		if (registry == null || sessionCtx == null || windowName == null) {
+			long goneSince = clientGoneSince(now);
+			if (goneSince != 0 && now - goneSince >= ReactWindowRegistry.DISCONNECT_GRACE_MILLIS) {
+				stopHeartbeat();
+			}
 			return;
 		}
+		boolean gone;
 		TLSubSessionContext subSession = sessionCtx.getSubSession(windowName);
 		if (subSession == null) {
+			gone = registry.tearDownIfAbandoned(windowName, now);
+		} else {
+			gone = ThreadContextManager.inContext(subSession, () -> registry.tearDownIfAbandoned(windowName, now));
+		}
+		if (gone) {
+			// Done by the shutdown of a torn-down window already; a window the registry no longer
+			// knows has no one else to stop it.
+			stopHeartbeat();
+		}
+	}
+
+	/**
+	 * Requests that the model events of this queue's window are synthesized and delivered to its
+	 * client soon, because a commit reaches the listeners of the window's model scope.
+	 *
+	 * <p>
+	 * The request is served on the {@link SchedulerService}, never on the calling thread, which is
+	 * typically the thread that made the commit. A synchronization synthesizes the model events of
+	 * the window and delivers the pending events of this queue, see
+	 * {@link #deliverModelEventsIfPossible()}. Synchronizations of a window start at most once per
+	 * interval:
+	 * </p>
+	 * <ul>
+	 * <li>A request when the last synchronization started at least the given interval ago is served
+	 * at once.</li>
+	 * <li>A request within the interval is served the interval after the last synchronization
+	 * started.</li>
+	 * <li>Requests while a synchronization is scheduled are served by that synchronization.</li>
+	 * <li>A request while a synchronization runs is served by another synchronization the interval
+	 * after it started, since the running one may have missed its commit.</li>
+	 * <li>A synchronization that finds the window busy - another thread holds the session's
+	 * {@link Interaction} - is repeated the interval after it started.</li>
+	 * </ul>
+	 *
+	 * <p>
+	 * May be called by any thread concurrently. A queue that is {@link #shutdown() shut down}, or a
+	 * queue outside a running application without a {@link SchedulerService}, ignores the request.
+	 * </p>
+	 *
+	 * @param intervalMillis
+	 *        The minimum time between the starts of two synchronizations of this window, in
+	 *        milliseconds.
+	 */
+	public void requestModelSync(long intervalMillis) {
+		if (_shutdown) {
 			return;
 		}
-		ThreadContextManager.inContext(subSession, () -> {
-			registry.synthesizeModelEvents(windowName);
-		});
+		if (!SchedulerService.Module.INSTANCE.isActive()) {
+			// No scheduler outside a running application, e.g. in a test of the queue alone.
+			return;
+		}
+		synchronized (_syncLock) {
+			_syncInterval = intervalMillis;
+			if (_syncRunning) {
+				_syncAgain = true;
+				return;
+			}
+			if (_syncTask != null) {
+				// Served by the scheduled synchronization.
+				return;
+			}
+			scheduleModelSync();
+		}
+	}
+
+	/**
+	 * Schedules the next model synchronization, the {@link #_syncInterval} after the last one
+	 * started. Called while holding {@link #_syncLock}.
+	 */
+	private void scheduleModelSync() {
+		if (_shutdown) {
+			return;
+		}
+		long delay = Math.max(0, _lastSyncStart + _syncInterval - System.currentTimeMillis());
+		_syncTask = SchedulerService.getInstance().schedule(this::runModelSync, delay, TimeUnit.MILLISECONDS);
+	}
+
+	/**
+	 * Runs a model synchronization scheduled by {@link #requestModelSync(long)}.
+	 */
+	private void runModelSync() {
+		synchronized (_syncLock) {
+			_syncTask = null;
+			if (_shutdown) {
+				return;
+			}
+			_syncRunning = true;
+			_syncAgain = false;
+			_lastSyncStart = System.currentTimeMillis();
+		}
+		boolean synchronizedModel = true;
+		try {
+			synchronizedModel = deliverModelEventsIfPossible();
+		} catch (RuntimeException ex) {
+			Logger.error("Failed to deliver the model events of window '" + _windowName + "'.", ex,
+				SSEUpdateQueue.class);
+		} finally {
+			synchronized (_syncLock) {
+				_syncRunning = false;
+				if (_syncAgain || !synchronizedModel) {
+					_syncAgain = false;
+					scheduleModelSync();
+				}
+			}
+		}
+	}
+
+	/**
+	 * Synthesizes the model events of this queue's window in its sub-session and delivers the
+	 * pending events of this queue.
+	 *
+	 * <p>
+	 * Both happen within an {@link Interaction}, like every other change of the window's controls:
+	 * a commit is never delivered to a control tree that a request is building or changing, and the
+	 * events are delivered when the interaction closes, see {@link DeliveryScope}. This does not
+	 * wait for that request: while another thread holds the session's interaction, nothing is
+	 * synthesized and nothing is written, since the events that interaction holds back are only
+	 * delivered once it knows which controls stay displayed. The commit is delivered by the next
+	 * request of the window, by the next heartbeat, or by repeating a
+	 * {@link #requestModelSync(long) synchronization}.
+	 * </p>
+	 *
+	 * <p>
+	 * A window without sub-session - its page was never rendered - synthesizes nothing. A queue
+	 * without window context has no interaction to wait for and is flushed directly.
+	 * </p>
+	 *
+	 * @return {@code false} if the window was busy, so that nothing was synthesized or delivered
+	 *         although there may be something to; {@code true} otherwise.
+	 */
+	private boolean deliverModelEventsIfPossible() {
+		ReactWindowRegistry registry = _windowRegistry;
+		String windowName = _windowName;
+		if (registry == null) {
+			flush();
+			return true;
+		}
+		TLSubSessionContext subSession = getWindowSubSession();
+		Supplier<Boolean> deliver = () -> {
+			try (Interaction interaction = registry.tryBeginInteraction(0)) {
+				if (interaction == null) {
+					// The window is busy.
+					return false;
+				}
+				if (subSession != null) {
+					registry.synthesizeModelEvents(windowName);
+				}
+				// Delivered when the interaction closes, together with what was synthesized.
+				DeliveryScope.current().collect(this);
+				return true;
+			}
+		};
+		if (subSession == null) {
+			return deliver.get();
+		}
+		return ThreadContextManager.inContext(subSession, deliver::get);
 	}
 
 	/**
 	 * Writes a message to the given connection, clearing it if the write fails.
+	 *
+	 * <p>
+	 * A connection that is {@link SSEConnection#isClosed() closed} - lost by an earlier write,
+	 * ended, replaced or given up - is not written to. A thread may still hold it: the heartbeat, a
+	 * {@link #setConnection(AsyncContext) connection} sending the full state, a flush. The loss of a
+	 * connection is therefore reported once, by the write that notices it.
+	 * </p>
+	 *
+	 * @return Whether the message was written; {@code false} if the connection is closed or was lost
+	 *         with this write.
 	 */
 	private boolean writeOrDisconnect(SSEConnection connection, String message) {
+		if (connection.isClosed()) {
+			return false;
+		}
 		try {
 			writeToConnection(connection.getContext(), message);
 			return true;
 		} catch (IOException ex) {
-			Logger.info("SSE connection lost for queue@" + System.identityHashCode(this),
-				SSEUpdateQueue.class);
-			_connection = null;
+			connection.markClosed();
+			dropConnection(connection, System.currentTimeMillis());
 			return false;
 		}
 	}
@@ -645,10 +2089,19 @@ public class SSEUpdateQueue {
 
 	/**
 	 * Wraps an {@link AsyncContext} for an SSE connection.
+	 *
+	 * <p>
+	 * A connection is closed once: when a write to it fails, when its stream ends, or when the queue
+	 * gives it up. A closed connection is not written to again.
+	 * </p>
 	 */
 	static final class SSEConnection {
 
 		private final AsyncContext _context;
+
+		private final AtomicBoolean _closed = new AtomicBoolean();
+
+		private volatile boolean _primed;
 
 		SSEConnection(AsyncContext context) {
 			_context = context;
@@ -656,6 +2109,47 @@ public class SSEUpdateQueue {
 
 		AsyncContext getContext() {
 			return _context;
+		}
+
+		/**
+		 * Whether this connection is no longer written to.
+		 */
+		boolean isClosed() {
+			return _closed.get();
+		}
+
+		/**
+		 * Marks this connection as no longer written to.
+		 */
+		void markClosed() {
+			_closed.set(true);
+		}
+
+		/**
+		 * Whether this connection has received its full state, its replay and its numbered
+		 * heartbeat, so that events are written to it.
+		 */
+		boolean isPrimed() {
+			return _primed;
+		}
+
+		/**
+		 * Marks this connection as {@link #isPrimed() primed}.
+		 */
+		void markPrimed() {
+			_primed = true;
+		}
+
+		/**
+		 * Marks this connection as closed and ends its stream.
+		 */
+		void close() {
+			markClosed();
+			try {
+				_context.complete();
+			} catch (RuntimeException ex) {
+				// Already completed.
+			}
 		}
 	}
 

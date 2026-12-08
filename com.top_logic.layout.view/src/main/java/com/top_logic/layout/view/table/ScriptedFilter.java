@@ -7,8 +7,10 @@ package com.top_logic.layout.view.table;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
@@ -16,43 +18,35 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
+import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.channel.ChannelInputs;
-import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
-import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.FilterInput;
 import com.top_logic.table.FilterState;
+import com.top_logic.table.Sort;
 import com.top_logic.table.impl.DefaultColumn;
 
 /**
  * A fully model- and script-defined column filter: the filter UI is a form over a transient
- * instance of a configured {@link Config#getModel() parameter type}, and the filter logic is a
- * TL-Script {@link Config#getMatch() match function}.
+ * instance of a configured parameter type, and the filter logic is a TL-Script expression deciding
+ * per row whether the row matches.
  *
  * <p>
- * The match function is a <em>closure builder</em>:
- * </p>
- *
- * <pre>
- * match : (params [, ...inputs]) -&gt; ( (value, row) -&gt; Boolean )
- * </pre>
- *
- * <p>
- * It is evaluated <em>once</em> per filter application (binding the form's parameter object and any
- * configured {@link Config#getInputs() extra inputs}) to produce a predicate closure, which is then
- * applied per row with the column's cell {@code value} and the whole {@code row} as context - so
- * expensive parameter-derived setup happens once, not per row.
+ * The expression sees the object holding the parameters the user entered, the cell value of the
+ * column and the row. The values of the inputs of the filter are taken when the filter is applied.
  * </p>
  *
  * <p>
@@ -68,7 +62,10 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 	/**
 	 * Configuration of a {@link ScriptedFilter}.
 	 */
-	public interface Config extends PolymorphicConfiguration<ScriptedFilter>, Inputs {
+	public interface Config extends PolymorphicConfiguration<ScriptedFilter>, Inputs, ConfigPart {
+
+		/** Name of the variable holding the object with the filter parameters in {@link #getMatch()}. */
+		String PARAMS_VARIABLE = "params";
 
 		/** Configuration name of {@link #getModel()}. */
 		String MODEL = "model";
@@ -87,12 +84,25 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 		TLModelPartRef getModel();
 
 		/**
-		 * The closure-building match function {@code (params [, ...inputs]) -> ((value, row) ->
-		 * Boolean)}.
+		 * The expression deciding whether a row matches the filter.
+		 *
+		 * <p>
+		 * The expression sees the object holding the filter parameters - an instance of the
+		 * {@link #getModel() model} type - as the variable {@value #PARAMS_VARIABLE}, the cell value
+		 * of the column as {@value ValueAsConfig#DEFAULT_VALUE_AS} (or by the name the column gives
+		 * it with {@value ValueAsConfig#VALUE_AS}), the row as {@value RowAsConfig#DEFAULT_ROW_AS}
+		 * (or by the name the table gives it with {@value RowAsConfig#ROW_AS}), and the values of the
+		 * {@link #getInputs() inputs} as variables named after their channels or by their
+		 * <code>as</code> names. The row matches, if the expression yields <code>true</code>.
+		 * </p>
 		 */
 		@Name(MATCH)
 		@Mandatory
 		@NonNullable
+		@Supplies(PARAMS_VARIABLE)
+		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
+		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
+		@ScriptContextVariables(InputScript.Variables.class)
 		Expr getMatch();
 
 		/**
@@ -107,7 +117,7 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 
 	private final TLStructuredType _filterType;
 
-	private final List<ChannelRef> _inputs;
+	private final List<InputRef> _inputs;
 
 	private final ResKey _label;
 
@@ -116,10 +126,22 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 	 */
 	@CalledByReflection
 	public ScriptedFilter(InstantiationContext context, Config config) {
-		_match = QueryExecutor.compile(config.getMatch());
+		_match = InputScript.compile(config, Config.MATCH);
 		_filterType = (TLStructuredType) config.getModel().resolveType();
 		_inputs = config.getInputs();
 		_label = config.getLabel();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The configured inputs the match function is evaluated with.
+	 * </p>
+	 */
+	@Override
+	public List<InputRef> inputs() {
+		return _inputs;
 	}
 
 	/**
@@ -139,14 +161,91 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 	@Override
 	public Column<Object, ?> createColumn(ColumnSetup setup) {
 		Function<Object, Object> value = setup.value();
+		ColumnType type = setup.type();
+		BiFunction<Object, Object, String> cellText = ColumnProviderService.cellText(type);
+		// Without a comparator, the value is sorted as the column without a scripted filter sorts
+		// it: a label column by its text, a column of typed values by their type. That column
+		// reads the value from the cell.
+		Column<Object, ?> derived = ColumnProviderService.getInstance().createColumn(setup.name(), setup.label(),
+			type, cell -> ((ScriptedCell) cell).value(), setup.text());
 		return DefaultColumn.<Object, ScriptedCell> builder(setup.name(),
 			row -> new ScriptedCell(value.apply(row), row))
 			.label(setup.label())
-			.width(ColumnProviderService.getInstance().defaultWidth(setup.type()))
-			.renderer(cell -> CellContent.text(ColumnProviderService.label(cell.value())))
-			.sort(() -> Comparator.comparing((ScriptedCell cell) -> ColumnProviderService.label(cell.value())))
+			.width(ColumnProviderService.getInstance().defaultWidth(type))
+			// The value is displayed and searched as in a column without a scripted filter.
+			.renderer(cell -> ColumnProviderService.displayContent(type, type.ownerOf(cell.row()), cell.value()))
+			.searchText(cell -> cellText.apply(cell.row(), cell.value()))
+			// The cell pairs the value with its row for the filter; an export writes the value.
+			.exportValue(ScriptedCell::value)
+			.sort(sortBy(derived))
 			.filter(this)
 			.build();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The value a {@link ScriptedCell} carries: a display shows the value, not its pairing with
+	 * the row.
+	 * </p>
+	 */
+	@Override
+	public Object cellValue(Object columnValue) {
+		return columnValue instanceof ScriptedCell cell ? cell.value() : columnValue;
+	}
+
+	/**
+	 * The sort capability of a column of {@link ScriptedCell}s, ordering them as the sort of the
+	 * given column orders the values that column reads from them, {@code null} where that column
+	 * does not sort.
+	 */
+	private static <V> Sort<ScriptedCell> sortBy(Column<Object, V> column) {
+		Sort<V> sort = column.sort().orElse(null);
+		if (sort == null) {
+			return null;
+		}
+		return new Sort<>() {
+			@Override
+			public Comparator<ScriptedCell> comparator() {
+				return Comparator.comparing(column::value, sort.comparator());
+			}
+
+			@Override
+			public boolean isTrailing(ScriptedCell cell) {
+				return sort.isTrailing(column.value(cell));
+			}
+		};
+	}
+
+	@Override
+	public Sort<ScriptedCell> sort(Comparator<Object> cellOrder) {
+		return sortByValue(() -> cellOrder);
+	}
+
+	/**
+	 * The sort capability of a column of {@link ScriptedCell}s, ordering them by the value they
+	 * carry as the {@link ColumnProviderService#cellSort(Supplier) sort of the cell values} does:
+	 * a cell carrying no value, an empty one or the {@link ColumnProviderService#UNREADABLE}
+	 * marker is {@link Sort#isTrailing(Object) trailing}.
+	 *
+	 * @param valueOrder
+	 *        Creates the ascending order of the cell values.
+	 */
+	private static Sort<ScriptedCell> sortByValue(Supplier<? extends Comparator<?>> valueOrder) {
+		Sort<Object> values = ColumnProviderService.cellSort(valueOrder);
+		return new Sort<>() {
+			@Override
+			public Comparator<ScriptedCell> comparator() {
+				return Comparator.comparing(ScriptedCell::value, values.comparator());
+			}
+
+			@Override
+			public boolean isTrailing(ScriptedCell cell) {
+				Object value = cell.value();
+				return value == null || values.isTrailing(value);
+			}
+		};
 	}
 
 	@Override
@@ -164,17 +263,22 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 	public Predicate<ScriptedCell> predicate(FilterState state) {
 		ScriptedFilterState scripted = (ScriptedFilterState) state;
 		Object[] inputValues = scripted.inputs();
-		Object[] args = new Object[1 + inputValues.length];
-		args[0] = scripted.params();
-		System.arraycopy(inputValues, 0, args, 1, inputValues.length);
+		Object params = scripted.params();
+		QueryExecutor match = _match;
+		// A cell the user may not read is not given to the filter script: it matches no criterion.
+		return cell -> !ColumnProviderService.isUnreadable(cell.value())
+			&& Boolean.TRUE.equals(match.execute(arguments(inputValues, params, cell.value(), cell.row())));
+	}
 
-		// Build the predicate closure once, then apply it per row.
-		Object closureValue = _match.execute(args);
-		if (!(closureValue instanceof SearchExpression closure)) {
-			return cell -> true;
-		}
-		EvalContext context = _match.context();
-		return cell -> Boolean.TRUE.equals(closure.eval(context, cell.value(), cell.row()));
+	/**
+	 * The values of the variables of the {@link Config#getMatch() match expression}: the values of
+	 * the inputs, followed by the supplied values.
+	 */
+	private static Object[] arguments(Object[] inputValues, Object... supplied) {
+		Object[] result = new Object[inputValues.length + supplied.length];
+		System.arraycopy(inputValues, 0, result, 0, inputValues.length);
+		System.arraycopy(supplied, 0, result, inputValues.length, supplied.length);
+		return result;
 	}
 
 }

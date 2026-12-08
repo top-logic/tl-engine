@@ -74,9 +74,34 @@ public class DBTypeRepository extends AbstractTypeSystem implements MORepository
 
 	private final boolean _multipleBranches;
 
+	private final boolean _branchLast;
+
+	/**
+	 * Creates a {@link DBTypeRepository} with the branch column leading the indexes.
+	 * 
+	 * @param sqlDialect
+	 *        The SQL dialect of the database.
+	 * @param multipleBranches
+	 *        See {@link #multipleBranches()}.
+	 */
 	public DBTypeRepository(DBHelper sqlDialect, boolean multipleBranches) {
+		this(sqlDialect, multipleBranches, false);
+	}
+
+	/**
+	 * Creates a {@link DBTypeRepository}.
+	 * 
+	 * @param sqlDialect
+	 *        The SQL dialect of the database.
+	 * @param multipleBranches
+	 *        See {@link #multipleBranches()}.
+	 * @param branchLast
+	 *        See {@link #branchLast()}.
+	 */
+	public DBTypeRepository(DBHelper sqlDialect, boolean multipleBranches, boolean branchLast) {
 		this.sqlDialect = sqlDialect;
 		_multipleBranches = multipleBranches;
+		_branchLast = branchLast;
 		this.metaMap = new HashMap<>();
 		this.compatibleTypes = new HashMap<>();
 		
@@ -101,10 +126,22 @@ public class DBTypeRepository extends AbstractTypeSystem implements MORepository
 		}
 	}
 
+	/**
+	 * Not supported.
+	 *
+	 * @throws UnsupportedOperationException
+	 *         Always.
+	 */
 	public DOFactory getFactory (String aObjectType) throws UnknownTypeException{
         throw new UnsupportedOperationException();
     }
 
+	/**
+	 * Not supported.
+	 *
+	 * @throws UnsupportedOperationException
+	 *         Always.
+	 */
 	public DOFactory getFactory(MetaObject metaObject) {
         throw new UnsupportedOperationException();
 	}
@@ -184,6 +221,9 @@ public class DBTypeRepository extends AbstractTypeSystem implements MORepository
         }
 	}
 
+	/**
+	 * The name of the field storing the link end with the given index.
+	 */
 	public String getLinkEndFieldName(int endIndex) {
 		return "e" + endIndex;
 	}
@@ -221,9 +261,9 @@ public class DBTypeRepository extends AbstractTypeSystem implements MORepository
     }
 	
     /**
-	 * Returns the names of all MetaObjects known in this repository.
+	 * Returns the names of all {@link MetaObject}s known in this repository.
 	 * 
-	 * @return a List of Strings representing the MetaObjects' names.
+	 * @return a List of Strings representing the {@link MetaObject}s' names.
 	 */
 	@Override
 	public List<String> getMetaObjectNames() {
@@ -407,6 +447,11 @@ public class DBTypeRepository extends AbstractTypeSystem implements MORepository
 		return _multipleBranches;
 	}
 
+	@Override
+	public boolean branchLast() {
+		return _branchLast;
+	}
+
 	/**
 	 * Creates a new {@link DBTypeRepository}.
 	 * 
@@ -433,7 +478,8 @@ public class DBTypeRepository extends AbstractTypeSystem implements MORepository
 	 */
 	public static DBTypeRepository newRepository(InstantiationContext context, DBHelper sqlDialect,
 			SchemaSetup schemaSetup, boolean versioning) throws ConfigurationException {
-		DBTypeRepository result = new DBTypeRepository(sqlDialect, schemaSetup.getConfig().hasMultipleBranches());
+		DBTypeRepository result = new DBTypeRepository(sqlDialect, schemaSetup.getConfig().hasMultipleBranches(),
+			SchemaSetup.effectiveBranchLast(schemaSetup.getConfig(), sqlDialect));
 		MOFactory typeFactory = new DBKnowledgeTypeFactory(versioning);
 		schemaSetup.createTypes(context, result, typeFactory);
 		checkBinaryAttributes(context, result);

@@ -28,7 +28,7 @@
 					</attributes>
 				</class>
 
-				<!-- Composition part without any definition: delegates to its container by default. -->
+				<!-- Composition part with its container as access parent. -->
 				<class name="PartOfCovered">
 					<attributes>
 						<property name="name"
@@ -42,7 +42,7 @@
 					</attributes>
 				</class>
 
-				<!-- Composition part of a composition part: delegates along the chain of containers. -->
+				<!-- Composition part of a composition part with its container as access parent: delegates along the chain of containers. -->
 				<class name="SubPart"/>
 
 				<!--
@@ -59,6 +59,30 @@
 
 				<!-- Configured access parent: its own to-one reference, navigated forwards. -->
 				<class name="Linked">
+					<attributes>
+						<reference name="target"
+							type="Covered"
+						/>
+					</attributes>
+				</class>
+
+				<!--
+					Configured access parent restricted to Read: its own to-one reference, navigated
+					forwards. All other operations are decided by grants of the type itself.
+				-->
+				<class name="RestrictedLinked">
+					<attributes>
+						<reference name="target"
+							type="Covered"
+						/>
+					</attributes>
+				</class>
+
+				<!--
+					Configured access parent restricted to Write, without grants of its own: nobody may
+					read an object of the type.
+				-->
+				<class name="RestrictedWrite">
 					<attributes>
 						<reference name="target"
 							type="Covered"
@@ -123,13 +147,138 @@
 				<!-- Role source is a role parent rule pointing to the container. -->
 				<class name="ChildOfCovered"/>
 
+				<!--
+					Owner of the reference the role parent rule of ChildOfAbstract navigates backwards.
+					Its own role parent rule leads to the security root.
+				-->
+				<class name="AbstractParent"
+					abstract="true"
+				>
+					<attributes>
+						<reference name="children"
+							multiple="true"
+							type="ChildOfAbstract"
+						/>
+					</attributes>
+				</class>
+
+				<!-- The only concrete specialization of AbstractParent. -->
+				<class name="ConcreteParent">
+					<generalizations>
+						<generalization type="AbstractParent"/>
+					</generalizations>
+				</class>
+
+				<!--
+					Role source is a role parent rule ending at the abstract AbstractParent; the roles
+					are delivered on the security root.
+				-->
+				<class name="ChildOfAbstract"/>
+
+				<!-- Role rule, but no class grant: only an attribute grant implies Discover. -->
+				<class name="PartOnly">
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+						<property name="label"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
 				<!-- Neither a role source nor a container. -->
 				<class name="Orphan"/>
 
-				<!-- Contained in one composition: delegates to its container by default. -->
+				<!--
+					Attribute rights per type: Named restricts writing name, Foo (and Sub) grant reading
+					it, Bar inherits the rights of Named.
+				-->
+				<class name="Named">
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Foo">
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+				</class>
+
+				<class name="Sub">
+					<generalizations>
+						<generalization type="Foo"/>
+					</generalizations>
+				</class>
+
+				<class name="Bar">
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+				</class>
+
+				<!-- Role rule and read grant, declares an operation no role is granted. -->
+				<class name="WithOperations">
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+						<property name="label"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<!--
+					Grants an operation of its own, which another declared operation is implied by.
+					Holds parts deciding by their container.
+				-->
+				<class name="GrantedOperation">
+					<attributes>
+						<reference name="parts"
+							composite="true"
+							multiple="true"
+							type="PartOfGranted"
+						/>
+						<reference name="anyOfParts"
+							composite="true"
+							multiple="true"
+							type="AnyOfPartOfGranted"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Contained in a GrantedOperation, with its container as access parent. -->
+				<class name="PartOfGranted"/>
+
+				<!-- Contained in a GrantedOperation: delegates to its container or to the related Covered. -->
+				<class name="AnyOfPartOfGranted">
+					<attributes>
+						<reference name="related"
+							type="Covered"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Role rule and read grant, declares an operation implied by Read. -->
+				<class name="ImpliedOperation">
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Contained in one composition without an access parent: reported as without a role source. -->
 				<class name="SingleContained"/>
 
-				<!-- Contained in two compositions: delegates to whichever container holds it. -->
+				<!-- Contained in two compositions, with its container as access parent: delegates to whichever container holds it. -->
 				<class name="DoubleContained"/>
 
 				<class name="Container">
@@ -182,11 +331,259 @@
 				-->
 				<class name="DirectlyAssigned"/>
 
+				<!--
+					Held in no composition: created on the security root. Create is granted to a role
+					delivered on the security root only.
+				-->
+				<class name="CreatedAtRoot">
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</class>
+
+				<!--
+					Held in no composition: created on the security root. Create is granted to a role
+					delivered on objects of the type itself only.
+				-->
+				<class name="CreatedBySelf">
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Read is granted to a role delivered on the security root only. -->
+				<class name="ReadAtRoot">
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</class>
+
+				<!-- The container objects of the Create test types are created in. -->
+				<class name="CreateContainer">
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+						<reference name="created"
+							composite="true"
+							multiple="true"
+							type="CreatedInContainer"
+						/>
+						<reference name="createdAtRoot"
+							composite="true"
+							multiple="true"
+							type="CreatedInContainerAtRoot"
+						/>
+						<reference name="general"
+							composite="true"
+							multiple="true"
+							type="CreatedGeneral"
+						/>
+						<reference name="linked"
+							inverse-reference="container"
+							kind="forwards"
+							multiple="true"
+							type="CreatedAtInverse"
+						/>
+					</attributes>
+				</class>
+
+				<!--
+					Held in no composition, references the container type: created with an object it
+					references as context. Create is granted to a role delivered on the container type only.
+				-->
+				<class name="CreatedAtReferenced">
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+						<reference name="anchor"
+							type="CreateContainer"
+						/>
+					</attributes>
+				</class>
+
+				<!--
+					Held in no composition, referenced by the container type through a reference with an
+					inverse: created with the object pointing to it as context. Create is granted to a role
+					delivered on the container type only.
+				-->
+				<class name="CreatedAtInverse">
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+						<reference name="container"
+							inverse-reference="linked"
+							kind="backwards"
+							type="CreateContainer"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Create is granted to a role delivered on its container. -->
+				<class name="CreatedInContainer">
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Create is granted to a role delivered on the security root only, not on its container. -->
+				<class name="CreatedInContainerAtRoot">
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Target of a composition, held there through its specialization. -->
+				<class name="CreatedGeneral"
+					abstract="true"
+				>
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Held in the composition to its generalization; Create is granted to a role delivered on the container. -->
+				<class name="CreatedSpecial">
+					<generalizations>
+						<generalization type="CreatedGeneral"/>
+					</generalizations>
+				</class>
+
+				<!-- Declares a composition its specializations narrow down. -->
+				<class name="ItemContainer"
+					abstract="true"
+				>
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+						<reference name="items"
+							composite="true"
+							multiple="true"
+							type="Item"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Holds objects of ItemA only. -->
+				<class name="ContainerA">
+					<generalizations>
+						<generalization type="ItemContainer"/>
+					</generalizations>
+					<attributes>
+						<reference name="items"
+							override="true"
+							type="ItemA"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Holds objects of ItemB only. -->
+				<class name="ContainerB">
+					<generalizations>
+						<generalization type="ItemContainer"/>
+					</generalizations>
+					<attributes>
+						<reference name="items"
+							override="true"
+							type="ItemB"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Item"
+					abstract="true"
+				>
+					<attributes>
+						<reference name="owner"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Created in a ContainerA; Create is granted to a role delivered on ContainerA. -->
+				<class name="ItemA">
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+
+				<!-- Created in a ContainerB; Create is granted to a role delivered on ContainerA only. -->
+				<class name="ItemB">
+					<generalizations>
+						<generalization type="Item"/>
+					</generalizations>
+				</class>
+
 				<!-- Excluded from access control: no finding despite the missing definitions. -->
 				<class name="Unsecured"/>
 
 				<!-- Used by the application's code only: no finding despite the missing definitions. -->
 				<class name="Internal"/>
+
+				<!-- Internal by the mark of its generalization. -->
+				<class name="InternalSub">
+					<generalizations>
+						<generalization type="Internal"/>
+					</generalizations>
+				</class>
+			</types>
+		</module>
+
+		<!-- Internal as a whole, by the mark of the module. -->
+		<module name="TestSecurityCoverageInternal">
+			<types>
+				<class name="InModule"/>
+
+				<!-- Internal by the module, and by a mark of its own. -->
+				<class name="MarkedInModule"/>
+
+				<!-- Internal by the module, and by the mark of its generalization. -->
+				<class name="InternalSubInModule">
+					<generalizations>
+						<generalization type="TestSecurityCoverage:Internal"/>
+					</generalizations>
+				</class>
+			</types>
+		</module>
+
+		<!-- Grants Read to all of its types by the module entry. -->
+		<module name="TestSecurityCoverageModuleGrant">
+			<types>
+				<class name="Holder">
+					<attributes>
+						<reference name="moduleParts"
+							composite="true"
+							multiple="true"
+							type="ModulePart"
+						/>
+						<reference name="ownGrantParts"
+							composite="true"
+							multiple="true"
+							type="OwnGrantPart"
+						/>
+					</attributes>
+				</class>
+
+				<!-- Delegates to its container, has a grant of its module only. -->
+				<class name="ModulePart"/>
+
+				<!-- Delegates to its container, has a grant of its own as well. -->
+				<class name="OwnGrantPart"/>
 			</types>
 		</module>
 

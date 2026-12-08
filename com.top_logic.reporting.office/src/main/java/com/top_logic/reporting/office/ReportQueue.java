@@ -9,7 +9,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ConcurrentMap;
 
-import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.base.user.UserInterface;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.thread.InContext;
@@ -20,8 +19,8 @@ import com.top_logic.util.TLContextManager;
 
 
 /**
- * A queue mechanism to process reporthandlers. This queue provides a list where
- * the scheduled reportHandler are located and a map with all the report
+ * A queue mechanism to process report handlers. This queue provides a list where
+ * the scheduled report handlers are located and a map with all the report
  * currently in the queue.
  * 
  * TODO JCO shutting down mechanism!
@@ -33,7 +32,7 @@ public class ReportQueue extends Thread {
     /** a list of ReportTokens with the tokens for the jobs to execute */
 	private ConcurrentLinkedQueue<ReportToken> tokenQueue = new ConcurrentLinkedQueue<>();
     
-    /** a Map with [ReportToken|ReportHandler] with the executed report jobs */
+    /** a Map with [{@link ReportToken}|{@link ReportHandler}] with the executed report jobs */
 	private ConcurrentMap<ReportToken, ReportHandler> processedJobs;
 
 	private volatile int killStatus = 0;
@@ -61,7 +60,7 @@ public class ReportQueue extends Thread {
     
     /**
      * The run method waits until a notification is send, that a job ist to execute.
-     * Then the executeJobs method is called.
+     * Then the {@link #executeJobs()} method is called.
      * @see java.lang.Runnable#run()
      */
     @Override
@@ -89,12 +88,12 @@ public class ReportQueue extends Thread {
     
     /**
      * To execute the jobs in the queue an iteration over the entries in the
-     * tokenQueue is performed. For every token a new ReportHandler is created and then
+     * token queue is performed. For every token a new {@link ReportHandler} is created and then
      * the process executed by calling {@link ReportHandler#prepare()},
      * {@link ReportHandler#processReport()} and
      * {@link ReportHandler#finishReport()} subsequently. After execution the
      * processed report is then moved (together with its token) to the
-     * proccedJobs map and the token is removed from the queue, then the next token is
+     * map of processed jobs and the token is removed from the queue, then the next token is
      * processed.
      */
     protected void executeJobs() {
@@ -102,20 +101,25 @@ public class ReportQueue extends Thread {
         while (tokenToExecute != null) {
 			final ReportHandler jobToExecute = ReportGenerator.getInstance().createReportHandler(tokenToExecute);
 			final UserInterface requestUser = tokenToExecute.getRequestUser();
-			TLContext.inSystemContext(ReportQueue.class, new InContext() {
-				@Override
-				public void inContext() {
-					TLSubSessionContext session = TLContextManager.getSubSession();
-					session.setPerson(requestUser == null ? null : Person.byName(requestUser.getUserName()));
-					jobToExecute.prepare();
-					jobToExecute.processReport();
-					jobToExecute.finishReport();
+			InContext job = () -> {
+				jobToExecute.prepare();
+				jobToExecute.processReport();
+				jobToExecute.finishReport();
+			};
+			TLContext.inSystemContext(ReportQueue.class, () -> {
+				Person requestPerson = requestUser == null ? null : Person.byName(requestUser.getUserName());
+				if (requestPerson == null) {
+					job.inContext();
+				} else {
+					TLContextManager.inPersonContext(requestPerson, job);
 				}
 			});
 
-            // if anything works fine until here we move the job to the processed map.
-			tokenQueue.poll();
+			// If anything works fine until here, move the job to the processed map. The job is added
+			// there before it is removed from the queue, so that it is always either queued or
+			// executed, see jobQueued() and jobExecuted().
 			processedJobs.put(tokenToExecute, jobToExecute);
+			tokenQueue.poll();
 			if (immediatelyTerminationRequested()) {
 				if (!tokenQueue.isEmpty()) {
 					StringBuilder msg = new StringBuilder("Missing process of following tokens: ");
@@ -143,11 +147,11 @@ public class ReportQueue extends Thread {
     }
     
     /**
-     * Get the executed reportHandler for the given token from the list of
+     * Get the executed report handler for the given token from the list of
      * processed jobs. By this method the entry is removed from the map!
      * 
-     * @param aToken the ReportToken to identify the report
-     * @return the executed ReportHandler or <code>null</code> if no report
+     * @param aToken the {@link ReportToken} to identify the report
+     * @return the executed {@link ReportHandler} or <code>null</code> if no report
      *         handler for the token is found.
      */
 	public ReportHandler getExecutedJob(ReportToken aToken) {
@@ -155,6 +159,8 @@ public class ReportQueue extends Thread {
     }
     
     /**
+     * Whether the report job of the given token is queued.
+     * 
      * @param aToken the handle to identify a reporting job
      * @return <code>true</code> if the report is being processed or in the queue to be processed.
      */
@@ -163,6 +169,8 @@ public class ReportQueue extends Thread {
     }
     
     /**
+     * Whether the report job of the given token has been executed.
+     * 
      * @param aToken the handle to identify a reporting job
      * @return <code>true</code> if the report is already in the executed map.
      */

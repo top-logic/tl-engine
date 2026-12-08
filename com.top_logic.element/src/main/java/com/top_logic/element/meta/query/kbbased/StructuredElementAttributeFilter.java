@@ -21,15 +21,15 @@ import com.top_logic.element.meta.AttributeUpdate;
 import com.top_logic.element.meta.AttributeUpdateContainer;
 import com.top_logic.element.meta.AttributeUpdateFactory;
 import com.top_logic.element.meta.query.StoredQuery;
-import com.top_logic.element.structured.wrap.StructuredElementWrapper;
+import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 
 /**
- * Filter for TypedWrapperAttributes with a StructuredElement as value.
- * Allows specification of a single StructuredElement but to use the
+ * Filter for reference attributes with a {@link StructuredElement} as value.
+ * Allows specification of a single {@link StructuredElement} but to use the
  * sub tree elements as passible values as well.
  *
  * @author    <a href="mailto:kbu@top-logic.com>Karsten Buch</a>
@@ -37,8 +37,13 @@ import com.top_logic.model.TLStructuredTypePart;
 public class StructuredElementAttributeFilter extends
         KBBasedWrapperValuedAttributeFilter {
 
+	/** Start level: The given elements themselves. */
 	public static final int START_LEVEL_ELEMENT = 0;
+
+	/** Start level: The context elements of the given elements. */
 	public static final int START_LEVEL_CONTEXT = 1;
+
+	/** Start level: The root elements of the given elements. */
 	public static final int START_LEVEL_ROOT    = 2;
 	
 	/** key for value Map to store wrapper ids. */
@@ -48,7 +53,7 @@ public class StructuredElementAttributeFilter extends
     protected static final String KEY_STARTLEVEL = "startLevel";
 
     /** The SE to search. */
-    private  Set<StructuredElementWrapper> seWrappers;
+    private  Set<? extends StructuredElement> seWrappers;
 
     /** If true search the SE and its sub tree, if false only the SE. */
     private boolean searchSubTree;
@@ -64,9 +69,9 @@ public class StructuredElementAttributeFilter extends
 	 * @param anAttribute
 	 *        the attribute to be searched
 	 * @param aWrapper
-	 *        the Wrapper that should match as values of anAttribute
+	 *        the element that should match as value of the attribute
 	 * @param subTree
-	 *        if true take the sub-trees of someWrapper into account
+	 *        if true take the sub-tree of the element into account
 	 * @param doNegate
 	 *        if true the element that do not match will match
 	 * @param isRelevant
@@ -78,7 +83,7 @@ public class StructuredElementAttributeFilter extends
 	 *         if the arguments are not correct
 	 */
     public StructuredElementAttributeFilter(TLStructuredTypePart anAttribute,
-    		StructuredElementWrapper aWrapper, boolean subTree, boolean doNegate, boolean isRelevant, String anAccessPath)
+    		StructuredElement aWrapper, boolean subTree, boolean doNegate, boolean isRelevant, String anAccessPath)
     throws IllegalArgumentException {
     	this(anAttribute, Collections.singleton(aWrapper), subTree, doNegate, isRelevant, anAccessPath, START_LEVEL_ELEMENT);
     }
@@ -87,9 +92,9 @@ public class StructuredElementAttributeFilter extends
 	 * @param anAttribute
 	 *        the attribute to be searched
 	 * @param someWrappers
-	 *        the Wrappers that should match as values of anAttribute
+	 *        the elements that should match as values of the attribute
 	 * @param subTree
-	 *        if true take the sub-trees of someWrapper into account
+	 *        if true take the sub-trees of the elements into account
 	 * @param doNegate
 	 *        if true the element that do not match will match
 	 * @param isRelevant
@@ -103,7 +108,7 @@ public class StructuredElementAttributeFilter extends
 	 *         if the arguments are not correct
 	 */
     public StructuredElementAttributeFilter(TLStructuredTypePart anAttribute,
-            Set<StructuredElementWrapper> someWrappers, boolean subTree, boolean doNegate, boolean isRelevant, String anAccessPath, int aStartLevel)
+            Set<? extends StructuredElement> someWrappers, boolean subTree, boolean doNegate, boolean isRelevant, String anAccessPath, int aStartLevel)
             throws IllegalArgumentException {
         super(anAttribute, null, doNegate, isRelevant, anAccessPath);
 
@@ -192,10 +197,10 @@ public class StructuredElementAttributeFilter extends
 		updateValues(this.getAllWrappers(this.seWrappers, this.searchSubTree));
     }
 
-	private List<StructuredElementWrapper> getAllWrappers(Set<StructuredElementWrapper> theWrappers, boolean doSearchSubTree) {
+	private List<StructuredElement> getAllWrappers(Set<? extends StructuredElement> theWrappers, boolean doSearchSubTree) {
 		if (theWrappers != null) {
-			Set<StructuredElementWrapper> theResult = new HashSet<>();
-			for (StructuredElementWrapper theWrapper : theWrappers) {
+			Set<StructuredElement> theResult = new HashSet<>();
+			for (StructuredElement theWrapper : theWrappers) {
 				theResult.addAll(this.getWrappers(theWrapper, this.searchSubTree));
 			}
 			
@@ -209,21 +214,21 @@ public class StructuredElementAttributeFilter extends
     /**
      * Get the Wrappers that are allowed values in filtering
      *
-     * @param    aWrapper         The StructuredElement to start from.
+     * @param    aWrapper         The {@link StructuredElement} to start from.
      * @param    doSearchSubTree    If true include all elements of the sub tree of aWrapper
      * @return   The list of allowed {@link com.top_logic.knowledge.wrap.Wrapper wrappers}, never <code>null</code>.
      */
-    private List getWrappers(StructuredElementWrapper aWrapper, boolean doSearchSubTree) {
+    private List getWrappers(StructuredElement aWrapper, boolean doSearchSubTree) {
         if (aWrapper == null) {
             return Collections.EMPTY_LIST;
         }
 
         if (!aWrapper.isRoot()) {
         	if (START_LEVEL_CONTEXT == this.startLevel) {
-        		aWrapper = (StructuredElementWrapper) aWrapper.getStructureContext();
+        		aWrapper = aWrapper.getStructureContext();
         	}
         	else if (START_LEVEL_ROOT == this.startLevel) {
-        		aWrapper = (StructuredElementWrapper) aWrapper.getRoot();
+        		aWrapper = aWrapper.getRoot();
         	}
         }
         

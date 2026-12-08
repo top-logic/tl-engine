@@ -29,16 +29,39 @@ public interface DiagramOperations extends Drawable, SVGClickHandler {
 	Diagram self();
 
 	/**
-	 * Entry point for the diagram layout.
+	 * Entry point for the diagram layout with unlimited space.
 	 * 
 	 * <p>
-	 * This method computes the size and positions of all diagram elements.
+	 * This method computes the size and positions of all diagram elements. Every element takes
+	 * its full natural size, as needed for an export of the complete diagram.
 	 * </p>
+	 *
+	 * @see #layout(RenderContext, double, double)
 	 */
 	default void layout(RenderContext context) {
+		layout(context, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY);
+	}
+
+	/**
+	 * Entry point for the diagram layout in a viewport of the given size.
+	 * 
+	 * <p>
+	 * This method computes the size and positions of all diagram elements. The given size is
+	 * offered to the root element, containers pass the space remaining for each child down.
+	 * Elements that can show their content in an internal viewport (e.g. a Gantt chart) limit
+	 * their size to the offered space, all others take their natural size.
+	 * </p>
+	 *
+	 * @param availableWidth
+	 *        The width of the viewport at scale 1, or {@link Double#POSITIVE_INFINITY} for
+	 *        unlimited width.
+	 * @param availableHeight
+	 *        The height of the viewport at scale 1, or {@link Double#POSITIVE_INFINITY} for
+	 *        unlimited height.
+	 */
+	default void layout(RenderContext context, double availableWidth, double availableHeight) {
 		Box root = self().getRoot();
-		root.computeIntrinsicSize(context, 0, 0,
-				Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY);
+		root.computeIntrinsicSize(context, 0, 0, availableWidth, availableHeight);
 		root.distributeSize(context, 0, 0, root.getWidth(), root.getHeight());
 	}
 
@@ -56,6 +79,12 @@ public interface DiagramOperations extends Drawable, SVGClickHandler {
 	 * rendered in the viewer's default font instead of the one the layout reserved space for. Use
 	 * this method (not {@link #draw(SvgWriter)}) whenever the result is written to a file or
 	 * shipped as an export.
+	 * </p>
+	 *
+	 * <p>
+	 * In the browser, the diagram is drawn the same way: there the context's font defaults are the
+	 * font of the element the diagram is displayed in, stated on the root, so that text is drawn in
+	 * the font it was measured with.
 	 * </p>
 	 *
 	 * @param context
@@ -103,11 +132,45 @@ public interface DiagramOperations extends Drawable, SVGClickHandler {
 		if (event.isShiftKey() || event.isCtrlKey()) {
 			// Ignore.
 		} else {
+			self().setIncrementalSelection(false);
 			for (Widget selected : self().getSelection()) {
 				SelectionUtil.setSelected(selected, false);
 			}
 			self().setSelection(Collections.emptyList());
 		}
 		event.stopPropagation();
+	}
+
+	/**
+	 * Adds the given elements to the selection, as a selection rectangle drawn over them does.
+	 *
+	 * <p>
+	 * The change is {@link Diagram#isIncrementalSelection() incremental}: the elements selected so
+	 * far stay selected, and so do the selected objects the diagram does not display. Elements that
+	 * cannot be selected are skipped. A diagram without {@link Diagram#isMultiSelect() multiple
+	 * selection} is left unchanged.
+	 * </p>
+	 *
+	 * @param elements
+	 *        The elements to select.
+	 */
+	default void addToSelection(Iterable<? extends Widget> elements) {
+		Diagram diagram = self();
+		if (!diagram.isMultiSelect()) {
+			return;
+		}
+		boolean incrementalSet = false;
+		for (Widget element : elements) {
+			if (!SelectionUtil.isSelectable(element) || SelectionUtil.isSelected(element)) {
+				continue;
+			}
+			if (!incrementalSet) {
+				// Must be set before the selection changes, see Diagram#isIncrementalSelection().
+				diagram.setIncrementalSelection(true);
+				incrementalSet = true;
+			}
+			diagram.getSelection().add(element);
+			SelectionUtil.setSelected(element, true);
+		}
 	}
 }

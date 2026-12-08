@@ -1,4 +1,6 @@
-import { React, useTLState, useTLCommand, TLChild, useFill, FillBarrier, rootClassName, ThemeIcon } from 'tl-react-bridge';
+import {
+  React, useTLState, useTLCommand, TLChild, useFill, FillBarrier, rootClassName, ThemeIcon, useTabList, TabStrip, StateBadge,
+} from 'tl-react-bridge';
 import type { TLCellProps, TabBarStateJson } from 'tl-react-bridge';
 
 /** A tab as the server describes it, always with its ID and label. */
@@ -7,42 +9,64 @@ type TabInfo = Partial<TabBarStateJson.Tab> & Required<Pick<TabBarStateJson.Tab,
 const { useCallback } = React;
 
 /**
- * A tab strip above the content of the selected tab.
+ * A tab strip above the content of the selected tab (tl-tabs).
  *
- * Always fills its container, so the strip stays pinned and only the tab content scrolls. The
- * content region is bounded by that and ends the fill chain: a filling control inside a tab
- * resolves its height against the region and scrolls internally.
+ * Always fills its container, so the strip stays pinned and only the tab content scrolls. Tabs wider
+ * than the strip scroll inside it (TabStrip), keeping the selected tab in view. The content region is
+ * bounded by that (tl-region) and ends the fill chain: it stretches a content of its own size to its
+ * height, and a filling control inside a tab resolves its height against the region and scrolls
+ * internally.
+ *
+ * The badge of a tab is drawn through the part `Badge` after its label, as text of the tab read with
+ * the label; a dot is an image named by the label of the badge.
+ *
+ * Keyboard: roving tabindex - only the selected tab is in the tab order. The arrow keys, Home and
+ * End move the focus and select the tab reached in one step, through the same command a click
+ * sends; a tab holding unsaved changes may refuse to be left, and then the selection stays where
+ * it was.
  */
 const TLTabBar: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<TabBarStateJson>>();
   const sendCommand = useTLCommand();
   const fillClass = useFill(true);
-  const tabs = (state.tabs ?? []) as TabInfo[];
+  // A hidden tab is left out of the strip; the server never keeps it selected while another is visible.
+  const tabs = ((state.tabs ?? []) as TabInfo[]).filter(tab => !tab.hidden);
   const activeTabId = state.activeTabId;
+  const ids = tabs.map(tab => tab.id);
 
-  const handleTabClick = useCallback((tabId: string) => {
+  const select = useCallback((tabId: string) => {
     if (tabId !== activeTabId) {
       sendCommand('selectTab', { tabId });
     }
   }, [sendCommand, activeTabId]);
 
+  // One panel serves all tabs: it belongs to the selected tab, or to the first while none is.
+  const list = useTabList({ idPrefix: controlId, ids, selected: activeTabId ?? '', onSelect: select });
+  const panelKey = ids.includes(activeTabId ?? '') ? activeTabId! : ids[0];
+  const panel = panelKey === undefined ? undefined : list.panelProps(panelKey);
+
   return (
-    <div id={controlId} className={rootClassName(state, 'tlReactTabBar ' + fillClass)}>
-      <div className="tlReactTabBar__tabs" role="tablist">
+    <div id={controlId} className={rootClassName(state, 'tl-tabs ' + fillClass)}>
+      <TabStrip selected={activeTabId ?? ''} onKeyDown={list.onListKeyDown}>
         {tabs.map(tab => (
           <button
             key={tab.id}
-            role="tab"
-            aria-selected={tab.id === activeTabId}
-            className={'tlReactTabBar__tab' + (tab.id === activeTabId ? ' tlReactTabBar__tab--active' : '')}
-            onClick={() => handleTabClick(tab.id)}
+            {...list.tabProps(tab.id, panel && { controls: panel.id })}
+            className="tl-tabs__tab tl-type-body"
           >
-            {tab.icon && <ThemeIcon encoded={tab.icon} className="tlReactTabBar__tabIcon" />}
-            {tab.label}
+            {tab.icon && <ThemeIcon encoded={tab.icon} className="tl-icon-sm" />}
+            <span>{tab.label}</span>
+            {/* The space separates label and count in the accessible name; the flex layout does not draw it. */}
+            {tab.badge && <>{' '}<StateBadge badge={tab.badge} alone={false} /></>}
           </button>
         ))}
-      </div>
-      <div className="tlReactTabBar__content" role="tabpanel">
+      </TabStrip>
+      <div
+        {...panel}
+        hidden={false}
+        className="tl-tabs__panel tl-region"
+        role="tabpanel"
+      >
         <FillBarrier>
           {!!state.activeContent && <TLChild control={state.activeContent} />}
         </FillBarrier>

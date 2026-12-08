@@ -1,22 +1,20 @@
 import {
   React,
   useTLState,
-  useTLFieldValue,
-  useTLSubmitOnEnter,
+  useTLTypingField,
   rootClassName,
-  VALUE_DEBOUNCE_MS,
-  tooltipProps,
   useFieldLabelProps,
   fieldInputId,
+  usePart,
 } from 'tl-react-bridge';
 import type { TLCellProps, NumberInputStateJson } from 'tl-react-bridge';
-import { fieldStateAttrs, showsValueOnly } from './form/fieldState';
-import { FieldValue } from './form/FieldValue';
+import { showsValueOnly, validationOf } from './form/fieldState';
+import { ClearButton, offersClearOnRequest } from './form/ClearButton';
 
-const { useCallback } = React;
+const { useCallback, useRef } = React;
 
 /**
- * A number input field rendered via React.
+ * A number input field rendered via React, drawn by the part `TextInput`.
  *
  * The value is text: the server sends the number formatted in the user's locale and with the digits
  * the field asks for, and receives back the text exactly as typed. All number handling - the decimal
@@ -33,63 +31,75 @@ const { useCallback } = React;
  * comes back as 12,50), state.sendValueOnBlur holds the value back until the field is left, so a
  * mid-edit round-trip cannot re-render the input from the normalized text.
  *
- * When state.submitOnEnter is set, Enter sends a 'submit' command carrying the text, so the server
- * can run a command over the number that was entered.
+ * When state.commitEdits is set, each finished edit - leaving the field or pressing Enter after a
+ * change - sends a 'commit' command once. When state.submitOnEnter is set, Enter sends a 'submit'
+ * command carrying the text, so the server can run a command over the number that was entered. An
+ * empty text is sent as no value. The typing behaviour is that of useTLTypingField.
  *
  * state.placeholder holds the text shown while the field is empty, stating what the field is for
  * where no label does. state.debounceMs names the span a typed value is held back before it is
  * sent, defaulting to VALUE_DEBOUNCE_MS; state.sendValueOnBlur overrides it, and this field sets
  * it, so the span matters here only where the server turns the blur behaviour off.
  *
- * A read-only field shows the text as a tl-field-value; a disabled field renders the input as an
- * inactive one (native `disabled`, see showsValueOnly).
+ * A number is emptied by deleting its text. state.clearable adds the ClearButton inside the box,
+ * shown only while the input holds something (see offersClearOnRequest); it sends no value at once,
+ * instead of when the field is left, and hands the focus back to the input.
+ *
+ * The state of the value is the validation of the box (see validationOf), a mandatory field a
+ * required box, and the message of an error the tooltip of the input. A read-only field shows the
+ * text, drawn by the part `FieldValue`; a disabled field renders the input as an inactive one (see
+ * showsValueOnly). A hidden field renders nothing.
+ *
+ * state.unit names the unit the number is measured in. It is display only - not typed, not part of
+ * the text sent - and is handed to both parts as their `suffix`: after the input of `TextInput`,
+ * after the text of `FieldValue`.
  */
 const TLNumberInput: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<NumberInputStateJson>>();
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
-  const [value, setValue, flushValue] = useTLFieldValue({
-    debounceMs: state.debounceMs ?? VALUE_DEBOUNCE_MS,
-    sendOnBlur: state.sendValueOnBlur === true,
-  });
+  const { text, setText, commit, onBlur, onKeyDown } = useTLTypingField({ emptyValue: null });
+  const TextInput = usePart('TextInput');
+  const FieldValue = usePart('FieldValue');
+  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
-  const handleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const raw = e.target.value;
-      setValue(raw === '' ? null : raw);
-    },
-    [setValue]
-  );
+  const unit = state.unit || undefined;
 
-  const handleBlur = useCallback(() => { void flushValue(); }, [flushValue]);
+  const handleClear = useCallback(async () => {
+    setText('');
+    // The gesture is the whole edit, so it is reported at once rather than when the field is left.
+    await commit();
+    inputRef.current?.focus();
+  }, [setText, commit]);
 
-  const handleSubmitKey = useTLSubmitOnEnter();
-
-  const text = value == null ? '' : String(value);
-
-  if (showsValueOnly(state)) {
-    return <FieldValue id={controlId} className={rootClassName(state)} text={text} />;
+  if (state.hidden === true) {
+    return null;
   }
-
-  const hasError = state.hasError === true;
-  const errorMessage = state.errorMessage;
+  if (showsValueOnly(state)) {
+    return <FieldValue id={controlId} className={rootClassName(state) || undefined} text={text}
+      suffix={unit} />;
+  }
 
   return (
     <span id={controlId}>
-      <input
+      <TextInput
+        id={inputId}
+        ref={inputRef}
+        {...labelProps}
         type="text"
         inputMode={state.inputMode ?? 'numeric'}
         value={text}
-        onChange={handleChange}
-        onBlur={handleBlur}
-        onKeyDown={handleSubmitKey}
         placeholder={state.placeholder}
         disabled={state.disabled === true}
-        className={rootClassName(state, 'tl-field tl-type-body')}
-        {...fieldStateAttrs(state)}
-        {...tooltipProps(hasError ? errorMessage : undefined)}
-        id={inputId}
-        {...labelProps}
+        required={state.mandatory === true}
+        validation={validationOf(state)}
+        tooltip={state.hasError === true ? state.errorMessage : undefined}
+        className={rootClassName(state) || undefined}
+        suffix={unit}
+        action={offersClearOnRequest(state, text !== '') ? <ClearButton onClick={handleClear} /> : undefined}
+        onChange={setText}
+        onBlur={onBlur}
+        onKeyDown={onKeyDown}
       />
     </span>
   );

@@ -9,32 +9,40 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.base.locking.handler.LockHandler;
-import com.top_logic.knowledge.service.KnowledgeBase;
-import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.basic.StringServices;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.LabelPosition;
 import com.top_logic.layout.react.control.layout.ReactFormLayoutControl;
-import com.top_logic.layout.view.I18NConstants;
-import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.tool.boundsec.BoundCommandGroup;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.layout.view.channel.ChannelNotificationScope;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.layout.view.channel.ViewChannel.VetoListener;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.AttributeValueListener;
+import com.top_logic.model.annotate.TLValueListeners;
 import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.listen.ModelChangeEvent;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
+import com.top_logic.layout.form.component.I18NConstants;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.util.error.TopLogicException;
+import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.util.Resources;
 
 /**
  * Session-scoped form control managing the editing lifecycle (view/edit mode, locking, KB
@@ -52,6 +60,22 @@ import com.top_logic.util.error.TopLogicException;
  * lock on the object via the configured {@link LockHandler}, and fires a state change so that
  * listening field controls can switch to editable state.
  * </p>
+ *
+ * <p>
+ * A value written to the overlay - by a field the user edits, or by code such as an
+ * {@link AttributeValueListener} - is followed by the form: the field of the written attribute
+ * shows the value (see {@link AttributeFieldModel}), and for an attribute without a field the form
+ * itself announces the change (dirty state, constraint validation,
+ * {@link #notifyFieldChanged(TLStructuredTypePart)}).
+ * </p>
+ *
+ * <p>
+ * When the overlay - or the overlay of a row of a composition table in the form - receives a
+ * changed value of an attribute, the form calls the {@link AttributeValueListener}s annotated to
+ * it (see {@link TLValueListeners}) through its {@link #getValueListenerDispatch() dispatch}. The
+ * listeners do not run when the edit session starts, when an attribute's change is discarded, or
+ * while the form stores its changes.
+ * </p>
  */
 public class FormControl extends ReactControl implements FormModel, ModelListener, StateHandler {
 
@@ -66,6 +90,18 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	/** State key for the no-model placeholder message. */
 	private static final String NO_MODEL_MESSAGE = "noModelMessage";
+
+	/** Command entering edit mode, see {@link #handleEdit()}. */
+	public static final String CMD_EDIT = "formEdit";
+
+	/** Command applying the changes of the edit session, see {@link #handleApply()}. */
+	public static final String CMD_APPLY = "formApply";
+
+	/** Command saving the changes and leaving edit mode, see {@link #handleSave()}. */
+	public static final String CMD_SAVE = "formSave";
+
+	/** Command discarding the changes and leaving edit mode, see {@link #handleCancel()}. */
+	public static final String CMD_CANCEL = "formCancel";
 
 	private TLObject _currentObject;
 
@@ -93,13 +129,22 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	private final List<FieldChangeListener> _fieldChangeListeners = new ArrayList<>();
 
-	private final ViewChannel.ChannelListener _inputListener = this::handleInputChanged;
+	private final TLObjectOverlay.ValueChangeListener _overlayListener = this::onOverlayValueChanged;
 
-	private final ViewChannel.ChannelListener _editModeListener = this::handleEditModeChannelChanged;
+	private final ValueListenerDispatch _valueListenerDispatch = new ValueListenerDispatch();
+
+	/** The registration on the {@link #_inputChannel}, {@link Registration#NONE} without one. */
+	private Registration _inputRegistration = Registration.NONE;
+
+	/** The registration on the {@link #_editModeChannel}, {@link Registration#NONE} without one. */
+	private Registration _editModeRegistration = Registration.NONE;
 
 	private VetoListener _inputVeto;
 
 	private DirtyChannel _scopeDirtyChannel;
+
+	/** See {@link #setTitle(ResKey)}. */
+	private ResKey _title;
 
 	/**
 	 * Guard flag to prevent re-entrant loops when publishing to and reacting from the edit mode
@@ -112,15 +157,24 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	private ModelScope _modelScope;
 
 	/**
-	 * The object this control is registered for as {@link ModelListener} in {@link #_modelScope},
-	 * {@code null} if not registered.
+	 * The registration of this control as {@link ModelListener} for its current object in
+	 * {@link #_modelScope}, not {@link Registration#isActive() active} if not registered.
 	 */
-	private TLObject _observedObject;
+	private Registration _modelRegistration = Registration.NONE;
 
 	/** Whether this control was {@link #detach() detached} and has not been attached again. */
 	private boolean _suspended;
 
+	/**
+	 * Whether this form enters edit mode by itself the next time it is displayed.
+	 *
+	 * @see #enterEditModeWhenDisplayed()
+	 */
+	private boolean _resumeEditMode;
+
 	private ViewExecutabilityRule _editRule = ViewExecutabilityRule.ALWAYS_EXECUTABLE;
+
+	private BoundCommandGroup _editOperation = SimpleBoundCommandGroup.WRITE;
 
 	/**
 	 * Creates a new {@link FormControl}.
@@ -132,7 +186,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * @param noModelMessage
 	 *        The message to display when no object is available.
 	 * @param lockHandler
-	 *        The {@link LockHandler} for acquiring/releasing locks during editing.
+	 *        The {@link LockHandler} for acquiring/releasing locks during editing, owned by this
+	 *        control alone (a handler holds the lock it acquired).
 	 */
 	public FormControl(ReactContext context, TLObject initialObject, String noModelMessage, LockHandler lockHandler) {
 		super(context, initialObject, "TLFormLayout");
@@ -140,9 +195,24 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		_noModelMessage = noModelMessage;
 		_lockHandler = lockHandler;
 		_editMode = false;
-		putState(EDIT_MODE, Boolean.FALSE);
+		showEditMode(false);
 		putState(DIRTY, Boolean.FALSE);
 		updateNoModelMessage();
+		FormLayoutEditModeBinding.bind(this, readOnly -> putState(ReactFormLayoutControl.READ_ONLY, readOnly), this);
+	}
+
+	/**
+	 * Tells the client whether the form is being edited.
+	 *
+	 * <p>
+	 * Outside edit mode the form's grid is {@link ReactFormLayoutControl#READ_ONLY read-only}: its
+	 * fields show their values only, without the required marker, help and messages that belong to
+	 * editing.
+	 * </p>
+	 */
+	private void showEditMode(boolean editMode) {
+		putState(EDIT_MODE, Boolean.valueOf(editMode));
+		putState(ReactFormLayoutControl.READ_ONLY, Boolean.valueOf(!editMode));
 	}
 
 	/**
@@ -204,6 +274,20 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
+	 * Sets the operation the current user needs on the displayed object to edit it.
+	 *
+	 * @param operation
+	 *        The operation, {@link SimpleBoundCommandGroup#WRITE} by default; {@code null} for an
+	 *        operation that is not registered, which refuses editing.
+	 *
+	 * @see #editPermission()
+	 */
+	public void setEditOperation(BoundCommandGroup operation) {
+		_editOperation = operation;
+		fireFormStateChanged();
+	}
+
+	/**
 	 * Whether the current user may edit the displayed object here.
 	 *
 	 * <p>
@@ -213,9 +297,32 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * decision governs the button, a command a client sends directly, the initial edit mode, an object
 	 * switch of an auto-edit form, and the edit-mode channel.
 	 * </p>
+	 *
+	 * <p>
+	 * The permission combines the {@link #setEditRule(ViewExecutabilityRule) configured rule} with
+	 * the {@link #setEditOperation(BoundCommandGroup) edit operation} on the displayed object, see
+	 * {@link ModelAccessPolicy#onEdit(BoundCommandGroup, TLObject)}: editing is offered only where
+	 * both allow it. Of two
+	 * refusals, the stronger one wins (a hidden command beats a disabled one, see
+	 * {@link ExecutableState#combine(ExecutableState)}); of two equally strong refusals, the one of
+	 * the model right gives the reason. A transient draft (e.g. of a create dialog) is not refused
+	 * by the model right: its creation was checked when it was created.
+	 * </p>
 	 */
 	public ExecutableState editPermission() {
-		return _editRule.isExecutable(getCurrentObject());
+		if (_currentObject == null || !_currentObject.tValid()) {
+			// Nothing to edit, and a deleted object has no rights to ask for.
+			return _editRule.isExecutable(getCurrentObject());
+		}
+		ExecutableState right = _editOperation == null
+			? ExecutableState.NOT_EXEC_HIDDEN
+			: ModelAccessPolicy.onEdit(_editOperation, _currentObject);
+		return right.combine(_editRule.isExecutable(getCurrentObject()));
+	}
+
+	@Override
+	public FormControl getFormControl() {
+		return this;
 	}
 
 	@Override
@@ -299,6 +406,50 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
+	 * Follows a value change of the {@link #getOverlay() overlay}.
+	 *
+	 * <p>
+	 * An attribute without a field displaying it is announced by the form: the field of a displayed
+	 * attribute announces its change itself.
+	 * </p>
+	 */
+	private void onOverlayValueChanged(TLObjectOverlay overlay, TLStructuredTypePart part, Object oldValue,
+			Object newValue) {
+		if (overlay != _overlay) {
+			return;
+		}
+		if (!isDisplayed(overlay, part)) {
+			updateDirtyState();
+			if (_validationModel != null) {
+				_validationModel.onValueChanged(overlay, part);
+			}
+			notifyFieldChanged(part);
+		}
+		_valueListenerDispatch.valueChanged(overlay, part, oldValue, newValue);
+	}
+
+	/**
+	 * The dispatch calling the {@link AttributeValueListener}s for the changes of the overlays
+	 * edited in this form.
+	 */
+	public ValueListenerDispatch getValueListenerDispatch() {
+		return _valueListenerDispatch;
+	}
+
+	/**
+	 * Whether a field of a participant shows the given attribute of the given object and announces
+	 * its changes itself, see {@link FormParticipant#displays(TLObject, TLStructuredTypePart)}.
+	 */
+	public boolean isDisplayed(TLObject object, TLStructuredTypePart part) {
+		for (FormParticipant participant : _participants) {
+			if (participant.displays(object, part)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Makes hidden validation errors visible on all registered participants.
 	 */
 	public void revealAllValidation() {
@@ -334,12 +485,11 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 *        The input channel.
 	 */
 	public void setInputChannel(ViewChannel channel) {
-		if (_inputChannel != null) {
-			_inputChannel.removeListener(_inputListener);
-		}
+		_inputRegistration.dispose();
+		_inputRegistration = Registration.NONE;
 		_inputChannel = channel;
 		if (_inputChannel != null) {
-			_inputChannel.addListener(_inputListener);
+			_inputRegistration = _inputChannel.addListener(this::handleInputChanged);
 		}
 	}
 
@@ -361,12 +511,11 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 *        The edit mode channel, may be {@code null}.
 	 */
 	public void setEditModeChannel(ViewChannel channel) {
-		if (_editModeChannel != null) {
-			_editModeChannel.removeListener(_editModeListener);
-		}
+		_editModeRegistration.dispose();
+		_editModeRegistration = Registration.NONE;
 		_editModeChannel = channel;
 		if (_editModeChannel != null) {
-			_editModeChannel.addListener(_editModeListener);
+			_editModeRegistration = _editModeChannel.addListener(this::handleEditModeChannelChanged);
 		}
 	}
 
@@ -420,10 +569,28 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			_suspended = false;
 			catchUp();
 		}
+		if (_resumeEditMode || _autoEditMode) {
+			_resumeEditMode = false;
+			enterEditModeByItself();
+		}
 	}
 
 	/**
-	 * Stops observing the current object while this control is not displayed.
+	 * Stops observing the current object while this control is not displayed, and gives up the edit
+	 * session of a form that entered it by itself.
+	 *
+	 * <p>
+	 * A form holds the lock of its object only while it is displayed, whatever stops displaying it:
+	 * a tab or sidebar item left, a unit hidden by its condition, a dialog closed. A form in edit
+	 * mode leaves it here, releasing the lock, and enters it again when it is displayed again (as
+	 * does a form {@link #setAutoEditMode(boolean) editable whenever an object is available}) - so
+	 * another form displayed in its place may edit the same object meanwhile. Cancelling the edit
+	 * while the form is hidden ends that: it is displayed in view mode. A form that still {@link #isDirty() holds unsaved
+	 * changes} keeps them and its lock: the container hiding it asks the user to save or discard
+	 * before it does (see the veto of its
+	 * {@link com.top_logic.layout.react.dirty.DirtyChannel dirty channel}), and nothing typed is
+	 * dropped because a form went out of view another way.
+	 * </p>
 	 *
 	 * @see #onAttach()
 	 */
@@ -431,6 +598,10 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	protected void onDetach() {
 		deregisterModelListener();
 		_suspended = true;
+		if (_editMode && !isDirty()) {
+			_resumeEditMode = true;
+			exitEditMode();
+		}
 	}
 
 	/**
@@ -442,23 +613,19 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * </p>
 	 */
 	private void registerModelListener() {
-		if (!isAttached() || _observedObject != null || _modelScope == null || _currentObject == null
+		if (!isAttached() || _modelRegistration.isActive() || _modelScope == null || _currentObject == null
 			|| _currentObject.tTransient()) {
 			return;
 		}
-		_modelScope.addModelListener(_currentObject, this);
-		_observedObject = _currentObject;
+		_modelRegistration = _modelScope.addModelListener(_currentObject, this);
 	}
 
 	/**
 	 * Removes the registration made by {@link #registerModelListener()}, if any.
 	 */
 	private void deregisterModelListener() {
-		if (_observedObject == null) {
-			return;
-		}
-		_modelScope.removeModelListener(_observedObject, this);
-		_observedObject = null;
+		_modelRegistration.dispose();
+		_modelRegistration = Registration.NONE;
 	}
 
 	@Override
@@ -571,7 +738,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
-	 * Enters edit mode by acquiring a lock, creating an overlay, and notifying listeners.
+	 * Enters edit mode by acquiring a lock on a persistent object, creating an overlay, and
+	 * notifying listeners.
 	 *
 	 * <p>
 	 * Every transition into edit mode goes through this method, so it is the single place that checks
@@ -592,18 +760,101 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * </p>
 	 *
 	 * @return Whether this call started an edit session.
+	 * @throws TopLogicException
+	 *         If someone else holds the lock of the displayed object. The form stays in view mode.
+	 *
+	 * @see #enterEditModeByItself()
 	 */
 	public boolean enterEditMode() {
+		return enterEditMode(false);
+	}
+
+	/**
+	 * Starts editing on request of the user, as the Edit button does: {@link #enterEditMode()
+	 * enters edit mode} and moves the keyboard focus to the first input field of the form, so that
+	 * the user types right away.
+	 *
+	 * <p>
+	 * A transition the form does by itself or on behalf of a command leaves the focus where it is,
+	 * see {@link #enterEditModeByItself()} and {@link #enterEditMode()}.
+	 * </p>
+	 *
+	 * @return Whether this call started an edit session.
+	 * @throws TopLogicException
+	 *         If someone else holds the lock of the displayed object. The form stays in view mode.
+	 */
+	public boolean executeEdit() {
+		boolean entered = enterEditMode();
+		if (entered) {
+			requestFocus();
+		}
+		return entered;
+	}
+
+	/**
+	 * Enters edit mode without the user having asked for it, e.g. when the form is displayed with
+	 * its edit-mode channel set or switches to another object of a form that is
+	 * {@link #setAutoEditMode(boolean) editable whenever an object is available}.
+	 *
+	 * <p>
+	 * Behaves like {@link #enterEditMode()}, except when someone else holds the lock of the displayed
+	 * object: then the form stays in view mode, resets its
+	 * {@link #setEditModeChannel(ViewChannel) edit-mode channel} to {@code false}, and tells the user
+	 * in passing that the object is shown read-only and why (the details of the lock conflict, which
+	 * name the holder of the lock where the application reports it), instead of failing.
+	 * </p>
+	 *
+	 * @return Whether this call started an edit session.
+	 */
+	public boolean enterEditModeByItself() {
+		return enterEditMode(true);
+	}
+
+	/**
+	 * Enters edit mode by itself while this form is displayed: now, if it is displayed, otherwise
+	 * when it is displayed next.
+	 *
+	 * <p>
+	 * The edit session - and the lock of the object - then lasts as long as the form is displayed
+	 * (see {@link #onDetach()}): two forms on the same object, displayed one at a time - on two tabs,
+	 * say - each edit it while it is the one shown.
+	 * </p>
+	 *
+	 * @see #enterEditModeByItself()
+	 */
+	public void enterEditModeWhenDisplayed() {
+		if (isAttached()) {
+			_resumeEditMode = false;
+			enterEditModeByItself();
+		} else {
+			_resumeEditMode = true;
+		}
+	}
+
+	private boolean enterEditMode(boolean yieldToLock) {
 		if (_editMode || _currentObject == null || !editPermission().isExecutable()) {
 			ChannelNotificationScope.current().afterNotification(this::updateEditModeChannel);
 			return false;
 		}
 
-		// Acquire lock first -- if this fails, no overlay is created.
-		_lockHandler.acquireLock(_currentObject);
+		// Acquire lock first -- if this fails, no overlay is created. A transient object (e.g. the
+		// draft of a create dialog) is invisible to other sessions and needs no lock.
+		if (!_currentObject.tTransient()) {
+			try {
+				_lockHandler.acquireLock(_currentObject);
+			} catch (TopLogicException ex) {
+				if (!yieldToLock) {
+					throw ex;
+				}
+				ChannelNotificationScope.current().afterNotification(this::updateEditModeChannel);
+				ViewMessages.lockConflict(getReactContext(),
+					com.top_logic.layout.view.I18NConstants.FORM_SHOWN_READ_ONLY, ex);
+				return false;
+			}
+		}
 
 		_editMode = true;
-		putState(EDIT_MODE, Boolean.TRUE);
+		showEditMode(true);
 		updateEditModeChannel();
 
 		if (_inputChannel != null && _inputVeto == null) {
@@ -631,35 +882,69 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * Applies overlay changes to the knowledge base without leaving edit mode.
 	 *
 	 * <p>
-	 * Persists changes, then sets up a fresh edit session (new overlay, new validation model).
+	 * {@link #executeStoreState() Stores} the changes, then sets up a fresh edit session (new overlay,
+	 * new validation model).
 	 * Participants re-register via {@link FormModelListener#onFormStateChanged(FormModel)}.
 	 * </p>
 	 */
 	public void executeApply() {
-		if (!_editMode || _overlay == null || (!_overlay.isDirty() && !hasParticipantChanges())) {
+		if (!_editMode || _overlay == null) {
+			return;
+		}
+		commitPendingInput();
+		if (!_overlay.isDirty() && !hasParticipantChanges()) {
 			return;
 		}
 
-		persistChanges();
+		executeStoreState();
 
 		setupEditSession();
 	}
 
 	/**
-	 * Validates the form and applies overlay edits to the base object.
+	 * Validates the form and stores all its changes.
 	 *
 	 * <p>
-	 * This is the core form-state application. All paths that commit form changes
-	 * ({@link #executeApply()}, {@link #executeSave()}, and external callers like
-	 * {@code StoreFormStateAction}) go through this method.
+	 * This is the single path storing form state: {@link #executeApply()}, {@link #executeSave()}
+	 * and the {@link com.top_logic.layout.view.command.StoreFormStateAction} all go through this
+	 * method. It runs in this order:
+	 * </p>
+	 * <ol>
+	 * <li>Lets all participants {@link FormParticipant#commitPendingInput() commit} input not yet
+	 * part of their values.</li>
+	 * <li>{@link #validateOrThrow() Validates} all participants.</li>
+	 * <li>{@link #checkWriteRights() Checks the write rights} of all changes.</li>
+	 * <li>For a persistent base object, opens a KB transaction and lets every participant
+	 * {@link FormParticipant#persist(Transaction) persist} its KB-specific changes (e.g. a composition
+	 * table creates its new rows and writes the persisted row list into the overlay).</li>
+	 * <li>Lets every participant {@link FormParticipant#applyState() apply} its state.</li>
+	 * <li>Stores the overlay through {@link BufferSave}: writes the attributes it changed into the
+	 * base object, with each new (transient) object it holds in a reference that is no composition -
+	 * a keyword the user created by typing its name into a select, say - created as persistent
+	 * object and written in its place. Then commits the transaction.</li>
+	 * </ol>
+	 *
+	 * <p>
+	 * KB transactions nest: when called within an open transaction (e.g. from an action inside a
+	 * {@link com.top_logic.layout.view.command.WithTransactionAction}), the transaction of this
+	 * method joins the outer one and the outer transaction decides whether the changes are
+	 * committed. Without an outer transaction, the changes are committed by this method.
+	 * </p>
+	 *
+	 * <p>
+	 * For a transient base object (e.g. in a create dialog), no transaction is opened: all changes
+	 * are applied to the transient object and its transient rows, and the new objects it refers to
+	 * stay new objects; they all become persistent together when the object is made persistent.
 	 * </p>
 	 *
 	 * @return The base object with overlay changes applied, or {@code null} if no overlay exists.
 	 * @throws TopLogicException
-	 *         If any participant reports a validation error, or if the current user is not allowed
-	 *         to write one of the changes, see {@link #checkWriteRights()}.
+	 *         If a participant could not commit its pending input, if any participant reports a
+	 *         validation error, or if the current user is not allowed to write one of the changes,
+	 *         see {@link #checkWriteRights()}. In that case nothing is stored.
 	 */
 	public TLObject executeStoreState() {
+		commitPendingInput();
 		validateOrThrow();
 
 		if (_overlay == null) {
@@ -667,11 +952,44 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		}
 
 		checkWriteRights();
+
+		// Storing transfers the values, which is no change the listeners react to.
+		return _valueListenerDispatch.suspended(this::storeOverlay);
+	}
+
+	private TLObject storeOverlay() {
+		TLObject base = _overlay.getBase();
+		if (base.tTransient()) {
+			applyParticipantStates();
+			// The transient base buffers the changes as well; it is made persistent as a whole.
+			_overlay.apply();
+			return base;
+		}
+
+		Transaction tx = base.tKnowledgeBase().beginTransaction(
+			I18NConstants.UPDATED__MODEL.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
+		try {
+			for (FormParticipant participant : _participants) {
+				participant.persist(tx);
+			}
+			applyParticipantStates();
+			BufferSave.save(_overlay);
+			// The base now holds all values, so the overlay has no unsaved changes anymore.
+			_overlay.reset();
+			tx.commit();
+		} finally {
+			tx.rollback();
+		}
+		return base;
+	}
+
+	/**
+	 * Transfers the state of all participants to the base objects.
+	 */
+	private void applyParticipantStates() {
 		for (FormParticipant participant : _participants) {
 			participant.applyState();
 		}
-		_overlay.apply();
-		return _overlay.getBase();
 	}
 
 	/**
@@ -683,11 +1001,43 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			return;
 		}
 
+		commitPendingInput();
 		if (_overlay.isDirty() || hasParticipantChanges()) {
-			persistChanges();
+			executeStoreState();
 		}
 
 		exitEditMode();
+	}
+
+	/**
+	 * Lets all participants {@link FormParticipant#commitPendingInput() commit} the input they hold
+	 * that is not yet part of their values.
+	 *
+	 * <p>
+	 * Runs before the form decides whether anything changed: input that exists only as pending
+	 * input changes nothing yet, and the form would otherwise leave edit mode and drop it. Every
+	 * participant is asked, also after one refused, so that every problem is shown at once.
+	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         If a participant could not commit all of its input. The input then stays in place
+	 *         and the form in edit mode.
+	 */
+	private void commitPendingInput() {
+		TopLogicException refusal = null;
+		for (FormParticipant participant : new ArrayList<>(_participants)) {
+			try {
+				participant.commitPendingInput();
+			} catch (TopLogicException ex) {
+				if (refusal == null) {
+					refusal = ex;
+				}
+			}
+		}
+		if (refusal != null) {
+			fireValidityChanged();
+			throw refusal;
+		}
 	}
 
 	private boolean hasParticipantChanges() {
@@ -703,11 +1053,37 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * Cancels editing, discarding overlay changes and releasing the lock.
 	 */
 	public void executeCancel() {
+		_resumeEditMode = false;
 		if (!_editMode) {
 			return;
 		}
 		for (FormParticipant participant : _participants) {
 			participant.cancel();
+		}
+		exitEditMode();
+	}
+
+	/**
+	 * Leaves edit mode without storing or discarding anything.
+	 *
+	 * <p>
+	 * Ends the edit session of a form whose changes are already stored, e.g. by
+	 * {@link #executeStoreState()}, and releases the lock. Has no effect when the form is not in
+	 * edit mode. A form that still {@link #isDirty() holds unsaved changes} stays in edit mode and
+	 * keeps them: the input is neither stored (see {@link #executeSave()}) nor dropped (see
+	 * {@link #executeCancel()}).
+	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         If the form holds unsaved changes.
+	 */
+	public void leaveEditMode() {
+		if (!_editMode) {
+			return;
+		}
+		if (isDirty()) {
+			throw new TopLogicException(
+				com.top_logic.layout.view.command.I18NConstants.ERROR_FORM_HAS_UNSAVED_CHANGES);
 		}
 		exitEditMode();
 	}
@@ -723,7 +1099,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * </p>
 	 *
 	 * @throws TopLogicException
-	 *         If any participant reports a validation error.
+	 *         If any participant reports a validation error. The exception lists the
+	 *         {@link #visibleErrorDetails() errors} below its message and names this form as the
+	 *         place of the errors, see {@link ValidationErrors#refusal(ResKey, List, ReactControl)}.
 	 */
 	public void validateOrThrow() {
 		if (_validationModel != null) {
@@ -738,9 +1116,44 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			}
 		}
 		if (!valid) {
-			throw new TopLogicException(
-				com.top_logic.layout.view.command.I18NConstants.ERROR_FORM_HAS_VALIDATION_ERRORS);
+			// The command storing the form comes from a button outside of it (a toolbar, the footer
+			// of a dialog), so the refusal names the form as the place of the errors.
+			throw ValidationErrors.refusal(
+				com.top_logic.layout.view.command.I18NConstants.ERROR_FORM_HAS_VALIDATION_ERRORS, visibleErrorDetails(),
+				this);
 		}
+	}
+
+	/**
+	 * The validation errors of the form that are visible to the user, each naming where it is, see
+	 * {@link FormParticipant#visibleErrors()}.
+	 *
+	 * @return The messages, in the order of the participants; empty if no participant names an
+	 *         error.
+	 *
+	 * @see #visibleErrorMessage()
+	 */
+	public List<ResKey> visibleErrorDetails() {
+		List<ResKey> errors = new ArrayList<>();
+		for (FormParticipant participant : _participants) {
+			errors.addAll(participant.visibleErrors());
+		}
+		return errors;
+	}
+
+	/**
+	 * Why the form cannot be saved, as one text: the request to fix the validation errors, followed
+	 * by the {@link #visibleErrorDetails() visible errors}, one per line, see
+	 * {@link ValidationErrors#text(ResKey, List)}.
+	 *
+	 * <p>
+	 * Meant for the reason of a disabled save command; a refused save lists the same errors as
+	 * details of its message, see {@link #validateOrThrow()}.
+	 * </p>
+	 */
+	public ResKey visibleErrorMessage() {
+		return ValidationErrors.text(com.top_logic.layout.view.command.I18NConstants.ERROR_FORM_HAS_VALIDATION_ERRORS,
+			visibleErrorDetails());
 	}
 
 	/**
@@ -773,7 +1186,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 		_participants.clear();
 
-		_overlay = new TLObjectOverlay(_currentObject);
+		stopObservingOverlay();
+		_overlay = TLObjectOverlay.newOverlay(_currentObject);
+		_overlay.addValueChangeListener(_overlayListener);
 
 		// Participants announce a changed validity themselves, once they have applied the new
 		// result to their field models - announcing it from here would report the state as seen
@@ -788,6 +1203,12 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 		updateDirtyState();
 		fireFormStateChanged();
+	}
+
+	private void stopObservingOverlay() {
+		if (_overlay != null) {
+			_overlay.removeValueChangeListener(_overlayListener);
+		}
 	}
 
 	/**
@@ -845,12 +1266,43 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		executeCancel();
 	}
 
+	/**
+	 * The title of the enclosing window or panel, followed by the label of the edited object if it
+	 * has one.
+	 *
+	 * <p>
+	 * The title tells forms on the same object apart, the object label tells the objects of the same
+	 * view apart. Without either, the form is described by
+	 * {@link com.top_logic.layout.react.control.overlay.I18NConstants#DIRTY_CONFIRM_UNNAMED}, never by
+	 * an empty text.
+	 * </p>
+	 */
 	@Override
 	public String getDescription() {
-		if (_currentObject != null) {
-			return MetaLabelProvider.INSTANCE.getLabel(_currentObject);
+		Resources resources = Resources.getInstance();
+		String title = _title != null ? resources.getString(_title) : null;
+		String objectLabel = _currentObject != null ? MetaLabelProvider.INSTANCE.getLabel(_currentObject) : null;
+		if (StringServices.isEmpty(title)) {
+			if (StringServices.isEmpty(objectLabel)) {
+				return resources.getString(com.top_logic.layout.react.control.overlay.I18NConstants.DIRTY_CONFIRM_UNNAMED);
+			}
+			return objectLabel;
 		}
-		return "Form";
+		if (StringServices.isEmpty(objectLabel)) {
+			return title;
+		}
+		return title + ": " + objectLabel;
+	}
+
+	/**
+	 * Sets the title of the window or panel displaying this form, used in its
+	 * {@link #getDescription() description}.
+	 *
+	 * @param title
+	 *        The title, {@code null} for a form displayed without one.
+	 */
+	public void setTitle(ResKey title) {
+		_title = title;
 	}
 
 	/**
@@ -885,37 +1337,12 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
-	 * Validates, lets participants apply, and commits form state in a KB transaction.
-	 *
-	 * <p>
-	 * The {@link #checkWriteRights() write rights} of all changes are checked before anything is
-	 * persisted. Participants apply first (e.g. composition tables persist new objects and update reference
-	 * lists in the overlay), then {@link #executeStoreState()} validates and transfers overlay
-	 * changes to the base object.
-	 * </p>
-	 */
-	private void persistChanges() {
-		checkWriteRights();
-		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
-		Transaction tx = kb.beginTransaction(I18NConstants.FORM_SAVE);
-		try {
-			for (FormParticipant participant : _participants) {
-				participant.persist(tx);
-			}
-			executeStoreState();
-			tx.commit();
-		} finally {
-			tx.rollback();
-		}
-	}
-
-	/**
 	 * Ends the edit session and announces the resulting view-mode state.
 	 *
 	 * <p>
 	 * Used where the form keeps displaying the same object ({@link #executeSave()},
-	 * {@link #executeCancel()}): the fields must drop the overlay values and show the base values
-	 * again, which the notification triggers.
+	 * {@link #executeCancel()}, {@link #leaveEditMode()}): the fields must drop the overlay values
+	 * and show the base values again, which the notification triggers.
 	 * </p>
 	 */
 	private void exitEditMode() {
@@ -941,12 +1368,13 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			_inputChannel.removeVetoListener(_inputVeto);
 			_inputVeto = null;
 		}
+		stopObservingOverlay();
 		_overlay = null;
 		_editMode = false;
 
 		releaseLock();
 
-		putState(EDIT_MODE, Boolean.FALSE);
+		showEditMode(false);
 		updateEditModeChannel();
 		updateDirtyState();
 
@@ -1033,8 +1461,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 		if (_autoEditMode) {
 			// The form is configured to be editable whenever an object is available, so the
-			// object switch re-enters edit mode for the new object, if its edit permission allows.
-			enterEditMode();
+			// object switch re-enters edit mode for the new object, if its edit permission allows
+			// and nobody else holds its lock - once the form is displayed.
+			enterEditModeWhenDisplayed();
 		}
 	}
 
@@ -1047,12 +1476,10 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			discardEditSession();
 		}
 		deregisterModelListener();
-		if (_inputChannel != null) {
-			_inputChannel.removeListener(_inputListener);
-		}
-		if (_editModeChannel != null) {
-			_editModeChannel.removeListener(_editModeListener);
-		}
+		// A disposed form observes nothing; it must not keep the window's model scope alive.
+		_modelScope = null;
+		_inputRegistration.dispose();
+		_editModeRegistration.dispose();
 	}
 
 	/**
@@ -1067,22 +1494,21 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * executability.
 	 * </p>
 	 */
-	@ReactCommandHandler("formEdit")
-	HandlerResult handleEdit() {
+	@ReactCommandHandler(CMD_EDIT)
+	void handleEdit() {
 		if (_currentObject == null) {
-			return HandlerResult.notExecutable(ExecutableState.NO_EXEC_NO_MODEL);
+			throw CommandErrors.notExecutable(ExecutableState.NO_EXEC_NO_MODEL);
 		}
 		if (_editMode) {
-			return notExecutable();
+			throw notExecutable();
 		}
 		ExecutableState permission = editPermission();
 		if (!permission.isExecutable()) {
-			return HandlerResult.notExecutable(permission);
+			throw CommandErrors.notExecutable(permission);
 		}
-		if (!enterEditMode()) {
-			return notExecutable();
+		if (!executeEdit()) {
+			throw notExecutable();
 		}
-		return HandlerResult.DEFAULT_RESULT;
 	}
 
 	/**
@@ -1092,13 +1518,12 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * Refused outside an edit session, see {@link #handleEdit()}.
 	 * </p>
 	 */
-	@ReactCommandHandler("formApply")
-	HandlerResult handleApply() {
+	@ReactCommandHandler(CMD_APPLY)
+	void handleApply() {
 		if (!_editMode) {
-			return notExecutable();
+			throw notExecutable();
 		}
 		executeApply();
-		return HandlerResult.DEFAULT_RESULT;
 	}
 
 	/**
@@ -1108,13 +1533,12 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * Refused outside an edit session, see {@link #handleEdit()}.
 	 * </p>
 	 */
-	@ReactCommandHandler("formSave")
-	HandlerResult handleSave() {
+	@ReactCommandHandler(CMD_SAVE)
+	void handleSave() {
 		if (!_editMode) {
-			return notExecutable();
+			throw notExecutable();
 		}
 		executeSave();
-		return HandlerResult.DEFAULT_RESULT;
 	}
 
 	/**
@@ -1124,19 +1548,54 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * Refused outside an edit session, see {@link #handleEdit()}.
 	 * </p>
 	 */
-	@ReactCommandHandler("formCancel")
-	HandlerResult handleCancel() {
+	@ReactCommandHandler(CMD_CANCEL)
+	void handleCancel() {
 		if (!_editMode) {
-			return notExecutable();
+			throw notExecutable();
 		}
 		executeCancel();
-		return HandlerResult.DEFAULT_RESULT;
+	}
+
+	/**
+	 * The content of the form while it displays an object: without one, the form shows its
+	 * {@link #NO_MODEL_MESSAGE} in place of its fields.
+	 */
+	@Override
+	public List<ReactControl> visibleChildren() {
+		if (_currentObject == null && _noModelMessage != null) {
+			return List.of();
+		}
+		return super.visibleChildren();
+	}
+
+	/**
+	 * The lifecycle commands are executable in the states their handlers accept: {@link #CMD_EDIT}
+	 * outside an edit session on an object the user may edit, the others within an edit session.
+	 */
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		switch (command) {
+			case CMD_EDIT:
+				if (_currentObject == null) {
+					return ExecutableState.NO_EXEC_NO_MODEL;
+				}
+				if (_editMode) {
+					return ExecutableState.NOT_EXEC_HIDDEN;
+				}
+				return editPermission();
+			case CMD_APPLY:
+			case CMD_SAVE:
+			case CMD_CANCEL:
+				return _editMode ? super.scriptingCommandState(command) : ExecutableState.NOT_EXEC_HIDDEN;
+			default:
+				return super.scriptingCommandState(command);
+		}
 	}
 
 	/**
 	 * The refusal of a lifecycle command the form's state does not offer.
 	 */
-	private static HandlerResult notExecutable() {
-		return HandlerResult.notExecutable(ExecutableState.NOT_EXEC_DISABLED);
+	private static TopLogicException notExecutable() {
+		return CommandErrors.notExecutable(ExecutableState.NOT_EXEC_DISABLED);
 	}
 }

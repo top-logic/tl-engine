@@ -20,13 +20,35 @@
  * to become of the unsaved changes - makes it again, in the direction the user pressed. The move
  * is reported like any other, so the display takes up the URL it leads to and the entry the user
  * came from stays where it is, reachable by the button that leads back to it.</p>
+ *
+ * <p>A step within the page - a jump to a section of a long text - is a history entry of its own as
+ * well, written by {@link pushLocalStep} with the address of the page. A move between such entries
+ * of the displayed page is not reported to the server, which has nothing to show differently: the
+ * entry the browser arrives at shows itself again, e.g. by scrolling to where the reader was.</p>
+ *
+ * <p>An entry point other than the default view is a page of its own, whose view file leads every
+ * URL of it. A move to an entry of another page is not reported to the server, whose display
+ * belongs to the page loaded: the browser loads the page of that entry instead.</p>
+ *
+ * <p>A RouteChangeEvent also carries the title of the page its URL names, which becomes the title
+ * of the document once the history is written, so that the entry is recorded under the title of
+ * its page. A change of the title alone arrives with the URL the browser shows already, as a
+ * replacement.</p>
+ *
+ * <p>A page another servlet of the application answered its request with - its {@code <body>}
+ * carries {@link FIXED_URL_ATTR} - is shown under the URL of that servlet, which is not one of the
+ * view application. Such a page leaves the address bar and the history unchanged: a reload asks
+ * that servlet again.</p>
  */
 
 import { enqueueCommand, type CommandResponse } from './command-channel';
+import { getContextPath, getWindowName, withoutWindowParam } from './page-context';
 
 export interface RouteChangeEventData {
   url: string;
   replace: boolean;
+  /** The title of the page the URL names, empty where the display names none. */
+  title?: string;
 }
 
 export interface RouteResumeEventData {
@@ -47,15 +69,27 @@ const ARG_URL = 'url';
 
 /**
  * Name of the {@link CMD_NAVIGATE_TO_ROUTE} answer field that is set when the display does not
- * take up the URL. Must match {@code ReactServlet#FIELD_REFUSED}.
+ * take up the URL. Must match {@code RouteRefusal.refused} in {@code answer.proto}.
  */
 const FIELD_REFUSED = 'refused';
 
 /**
  * Name of the {@link CMD_NAVIGATE_TO_ROUTE} answer field holding the URL of the page the display
- * is left on. Must match {@code ReactServlet#FIELD_CURRENT_URL}.
+ * is left on. Must match {@code RouteRefusal.currentUrl} in {@code answer.proto}.
  */
 const FIELD_CURRENT_URL = 'currentUrl';
+
+/**
+ * The ending by which the leading segments of an address name a view file. Must match
+ * {@code ViewServlet#VIEW_FILE_SUFFIX}.
+ */
+const VIEW_FILE_SUFFIX = '.view.xml';
+
+/**
+ * Attribute of the page body marking a page shown under a URL that is not one of the view
+ * application. Must match {@code ViewServlet#FIXED_URL_ATTR}.
+ */
+export const FIXED_URL_ATTR = 'data-fixed-url';
 
 /** Key under which a history entry carries its {@link NavState}. */
 const NAV_STATE_KEY = 'tlNav';
@@ -69,6 +103,12 @@ interface NavState {
 }
 
 let _initialized = false;
+
+/**
+ * Whether the page keeps the browser history in step with the display: initialized, and shown
+ * under a URL of its own rather than under the {@link FIXED_URL_ATTR fixed URL} of another servlet.
+ */
+let _historySynced = false;
 
 /**
  * Identifies the current page load, so that an entry left in the history by an earlier load of
@@ -99,14 +139,69 @@ interface RefusedMove {
 /** The move the display refused last, or {@code null} if none is waiting to be resumed. */
 let _refusedMove: RefusedMove | null = null;
 
-/** The current page's window name (read from body data attribute). */
-function getWindowName(): string {
-  return document.body.dataset.windowName ?? '';
+/** A history entry written by {@link pushLocalStep}, or the one such a step was taken from. */
+interface LocalStep {
+  /** The address of the entry. */
+  url: string;
+  /** Shows the state of the page the entry stands for. */
+  show: () => void;
 }
 
-/** The context path for URL construction (read from body data attribute). */
-function getContextPath(): string {
-  return document.body.dataset.contextPath ?? '';
+/** The entries within the displayed page that show themselves again, by position. */
+const _localSteps = new Map<number, LocalStep>();
+
+/** The address of the history entry the display belongs to. */
+let _displayUrl = '';
+
+/**
+ * The view file of the page the display belongs to, as {@link viewFileOf} determines it; empty for
+ * the default view.
+ */
+let _pageViewFile = '';
+
+/**
+ * The title the document was loaded with, shown while the display names no title of its own.
+ * {@code null} until route synchronization is initialized.
+ */
+let _loadedTitle: string | null = null;
+
+/**
+ * Write a step within the displayed page to the history, e.g. a jump to a section of a long text.
+ *
+ * <p>The new entry has the address of the page. Going back to the entry the step was taken from
+ * calls {@code leave}, going forward to the step again calls {@code arrive}; neither move is
+ * reported to the server. A navigation of the display drops the steps beyond the entry it starts
+ * from, as the browser drops those entries.</p>
+ *
+ * @param leave
+ *        Shows the page as it was before the step, e.g. by restoring the scroll position.
+ * @param arrive
+ *        Shows the page as the step leaves it, e.g. by scrolling to the section jumped to.
+ */
+export function pushLocalStep(leave: () => void, arrive: () => void): void {
+  if (!_historySynced) {
+    arrive();
+    return;
+  }
+  dropStepsBeyond(_displayPos);
+  _refusedMove = null;
+  const url = window.location.pathname + window.location.search;
+  _localSteps.set(_displayPos, { url, show: leave });
+  const pos = _displayPos + 1;
+  history.pushState(navState(pos), '', url);
+  _displayPos = pos;
+  _displayUrl = url;
+  _localSteps.set(pos, { url, show: arrive });
+  arrive();
+}
+
+/** Forget the local steps at positions after the given one. */
+function dropStepsBeyond(pos: number): void {
+  for (const key of [..._localSteps.keys()]) {
+    if (key > pos) {
+      _localSteps.delete(key);
+    }
+  }
 }
 
 /**
@@ -115,6 +210,13 @@ function getContextPath(): string {
 export function initRouteSync(): void {
   if (_initialized) return;
   _initialized = true;
+  _loadedTitle = document.title;
+  if (document.body.hasAttribute(FIXED_URL_ATTR)) {
+    // The URL is the one of the servlet the page was forwarded from: neither it nor the history is
+    // the page's to write.
+    return;
+  }
+  _historySynced = true;
 
   window.addEventListener('popstate', (event: PopStateEvent) => {
     if (_restoredUrl !== null) {
@@ -125,8 +227,23 @@ export function initRouteSync(): void {
     // A move of the user's own supersedes the one that was refused: it is the display's answer to
     // the unsaved changes that is awaited now, not a resume of a move the user has moved on from.
     _refusedMove = null;
+    const route = extractRoutePath() + window.location.search;
+    if (leavesPage(route)) {
+      // The entry belongs to another page: the server displays the page it was loaded for, so the
+      // one the entry names is loaded.
+      window.location.reload();
+      return;
+    }
     const target = readNavState(event.state);
-    void sendRouteCommand(extractRoutePath() + window.location.search, target);
+    const url = window.location.pathname + window.location.search;
+    const step = target !== null ? _localSteps.get(target.pos) : undefined;
+    if (step !== undefined && step.url === url && url === _displayUrl) {
+      // A step within the displayed page: the page shows it itself.
+      _displayPos = target!.pos;
+      step.show();
+      return;
+    }
+    void sendRouteCommand(route, target);
   });
 
   initHistoryState();
@@ -143,9 +260,27 @@ export function handleRouteChangeEvent(event: RouteChangeEventData): void {
     // A navigation of the display leaves the entries beyond it behind, the refused move's target
     // among them.
     _refusedMove = null;
+    dropStepsBeyond(_displayPos);
     const pos = _displayPos + 1;
     history.pushState(navState(pos), '', fullUrl);
     _displayPos = pos;
+  }
+  _displayUrl = fullUrl;
+  _pageViewFile = viewFileOf(event.url);
+  // After the history is written: the browser records the title with the entry that is current.
+  applyTitle(event.title);
+}
+
+/**
+ * Show the given page title as the title of the document; an empty one restores the title the
+ * document was loaded with.
+ */
+function applyTitle(title: string | undefined): void {
+  if (title === undefined) return;
+  if (title !== '') {
+    document.title = title;
+  } else if (_loadedTitle !== null) {
+    document.title = _loadedTitle;
   }
 }
 
@@ -204,6 +339,13 @@ async function sendRouteCommand(url: string, target: NavState | null): Promise<v
   if (answer?.[FIELD_REFUSED] === true) {
     _displayPos = displayPosBefore;
     restoreDisplayEntry(url, target, String(answer[FIELD_CURRENT_URL] ?? ''));
+  } else {
+    _displayUrl = getViewBasePath() + url;
+    // An entry written as a step within its page shows that step, once the display is on the page.
+    const step = target !== null ? _localSteps.get(target.pos) : undefined;
+    if (step !== undefined && step.url === _displayUrl) {
+      step.show();
+    }
   }
 }
 
@@ -274,38 +416,59 @@ function readNavState(state: unknown): NavState | null {
 }
 
 /**
- * Take up the entry the page was loaded into as the display's first one, hiding the window name
- * segment from the visible URL.
+ * Take up the entry the page was loaded into as the display's first one, removing the
+ * query parameter naming the window from the visible URL (see {@link withoutWindowParam}).
  *
- * <p>Server URL: /contextPath/view/v1a2b3c/property/42, visible URL:
- * /contextPath/view/property/42. The entry is rewritten in either case, so that it carries the
- * position every further entry is counted from.</p>
+ * <p>Loaded URL: /contextPath/view/property/42?tl-window=v0123456789abcdef, visible URL:
+ * /contextPath/view/property/42. The other query parameters and the fragment stay. The entry is
+ * rewritten in either case, so that it carries the position every further entry is counted from.</p>
  */
 function initHistoryState(): void {
   _displayPos = 0;
-  history.replaceState(navState(0), '', visiblePath() + window.location.search);
+  _displayUrl = window.location.pathname + withoutWindowParam(window.location.search);
+  history.replaceState(navState(0), '', _displayUrl + window.location.hash);
+  _pageViewFile = viewFileOf(extractRoutePath());
 }
 
-/** The current path with the window name segment removed. */
-function visiblePath(): string {
-  const path = window.location.pathname;
-  const viewIdx = path.indexOf('/view/');
-  if (viewIdx < 0) return path;
+/**
+ * Whether the given address names another page than the one the display belongs to.
+ *
+ * @param route
+ *        An address relative to the view base path, as {@link extractRoutePath} answers it.
+ */
+function leavesPage(route: string): boolean {
+  return viewFileOf(route) !== _pageViewFile;
+}
 
-  const afterView = path.substring(viewIdx + 6); // everything after "/view/"
-  const firstSlash = afterView.indexOf('/');
-  // The window name is the whole remainder when no route follows it.
-  const firstSegment = firstSlash >= 0 ? afterView.substring(0, firstSlash) : afterView;
-  // Window names start with 'v' followed by hex characters.
-  if (!firstSegment.match(/^v[0-9a-f]+$/i)) return path;
-
-  const route = firstSlash >= 0 ? afterView.substring(firstSlash + 1) : '';
-  return path.substring(0, viewIdx + 6) + route;
+/**
+ * The view file naming the page of the given address, empty where the address names the default
+ * view by its routes alone.
+ *
+ * <p>The view file is the leading part of the path that ends in {@link VIEW_FILE_SUFFIX}, followed
+ * by the end of the path or by the route inside the page; it may consist of several segments.</p>
+ *
+ * @param route
+ *        An address relative to the view base path, with or without its query.
+ */
+function viewFileOf(route: string): string {
+  const queryStart = route.indexOf('?');
+  const pathEnd = queryStart < 0 ? route.length : queryStart;
+  let suffix = route.indexOf(VIEW_FILE_SUFFIX);
+  while (suffix >= 0) {
+    const fileEnd = suffix + VIEW_FILE_SUFFIX.length;
+    if (fileEnd > pathEnd) break;
+    if (fileEnd === pathEnd || route.charAt(fileEnd) === '/') {
+      return route.substring(0, fileEnd);
+    }
+    // Only a segment ending in the suffix names a file.
+    suffix = route.indexOf(VIEW_FILE_SUFFIX, suffix + 1);
+  }
+  return '';
 }
 
 /**
  * Extract the route path from the current URL (without base path).
- * The visible URL has no window name segment.
+ * The path is the route alone: the window name travels in the query, see {@link withoutWindowParam}.
  */
 function extractRoutePath(): string {
   const path = window.location.pathname;

@@ -1,0 +1,1374 @@
+package com.top_logic.ai.chat.api.messages;
+
+option NoBinary;
+option NoVisit;
+option NoListener;
+option NoInterfaces;
+option NoXml;
+
+/**
+ * File attachment metadata and optional binary data.
+ */
+message AttachmentDto {
+	/**
+	 * Original file name.
+	 */
+	string fileName;
+
+	/**
+	 * MIME type (e.g. "image/png", "application/pdf").
+	 */
+	string mimeType;
+
+	/**
+	 * Base64-encoded file content, as the chat control received the upload; null where only the metadata is kept.
+	 */
+	string base64Data;
+
+	/**
+	 * File size in bytes.
+	 */
+	int size;
+}
+
+/**
+ * A file the user attached to the message being written, as the composer shows it before the
+ * message is sent.
+ *
+ * <p>
+ * The file itself stays on the server until the message is sent; the browser knows it by
+ * {@link #id}, which is what it names to take the file off the message again.
+ * </p>
+ */
+message DraftAttachmentDto {
+	/**
+	 * The server's identifier of the attachment, new for every upload.
+	 */
+	string id;
+
+	/**
+	 * Original file name.
+	 */
+	string fileName;
+
+	/**
+	 * MIME type (e.g. "image/png", "application/pdf").
+	 */
+	string mimeType;
+
+	/**
+	 * File size in bytes.
+	 */
+	long size;
+}
+
+/**
+ * Which functions beyond sending a message the answerer of a conversation supports.
+ *
+ * <p>
+ * The framework's own agent supports all of them. A conversation answered by an external backend
+ * supports what the backend states; the chat hides what it does not support, and the server refuses
+ * it.
+ * </p>
+ */
+message ConversationFeaturesDto {
+	/** Whether an answer can be produced again for the same message. */
+	boolean regenerate;
+
+	/** Whether a sent message can be edited, which drops it and everything after it. */
+	boolean editMessages;
+
+	/** Whether the user can choose the agent that answers. */
+	boolean agentPicker;
+
+	/** Whether the user can choose the model. */
+	boolean modelPicker;
+
+	/** Whether the user can choose the thinking effort. */
+	boolean effortPicker;
+
+	/** Whether the user can choose the MCP servers attached to the run. */
+	boolean mcpPicker;
+
+	/** Whether a message may carry files. */
+	boolean attachments;
+
+	/** Whether the run asks the user for approvals in the chat, which the auto-approve switch answers. */
+	boolean approvals;
+}
+
+/**
+ * The {@code prompt_improved} frame: the result of an improvement the {@code improvePrompt}
+ * command of a chat control started.
+ */
+message PromptImprovedEvent {
+	/**
+	 * Correlation ID the command named.
+	 */
+	string requestId;
+
+	/**
+	 * Improved draft text. Empty unless {@link #status} is "completed".
+	 */
+	string improvedText;
+
+	/**
+	 * Result status: "completed", "cancelled", "stale" (a newer request replaced this one), "error",
+	 * or "forbidden" for a run the acting account may not make.
+	 */
+	string status;
+
+	/**
+	 * Why the request was refused, in the acting user's language; empty unless it was.
+	 */
+	string reason;
+}
+
+/**
+ * One answer the user rated.
+ */
+message MessageFeedbackDto {
+	/** Zero-based index of the turn whose answer was rated. */
+	int turnIndex;
+
+	/** "up" or "down". */
+	string rating;
+
+	/** Free text the user added; empty when they added none. */
+	string note;
+
+	/** ISO-8601 timestamp of when the rating was given. */
+	string recordedAt;
+}
+
+/**
+ * SSE connected event payload.
+ *
+ * <p>
+ * The state of the conversation's run follows in a {@link RunStateEvent} of its own.
+ * </p>
+ */
+message ConnectedEvent {
+	/**
+	 * Current message sequence number.
+	 */
+	int messageSeq;
+
+	/**
+	 * Current timeline sequence number.
+	 */
+	int timelineSeq;
+
+}
+
+/**
+ * SSE run_state event payload: the run of the conversation a window shows, as the server sees it
+ * now.
+ *
+ * <p>
+ * The stream replays nothing, so this is what a window that attaches - a reloaded page, a second
+ * tab, a stream that was attached again after a silence - and a window that opens another chat
+ * learn the run from: whether the agent is still working, the progress it has made, the approvals
+ * and questions waiting for the user, and the background subagents with what they spend from.
+ * </p>
+ */
+message RunStateEvent {
+	/** The chat this state is about; empty while the window shows no saved chat. */
+	string sessionId;
+
+	/**
+	 * Whether the agent is still working on this chat - in this window or in another window of the
+	 * account.
+	 */
+	boolean processing;
+
+	/**
+	 * The chat's task list as JSON, in the format the <code>task_update</code> frame carries
+	 * (<code>TaskStore.toJson()</code>); empty when there is none.
+	 */
+	string tasksJson;
+
+	/** The approvals and questions of this chat waiting for the acting account, oldest first. */
+	repeated PendingInteractionDto interactions;
+
+	/** Every background subagent the chat's registry knows, whatever its status. */
+	repeated SubagentJobDto subagents;
+
+	/** The budget the subagents share; absent when no subagent's run is bounded. */
+	SubagentBudgetDto budget;
+
+	/** Where the chat's run waits for a free worker; absent when it does not wait. */
+	RunWaitingEvent waiting;
+}
+
+/**
+ * SSE heartbeat event payload.
+ */
+message HeartbeatEvent {
+	/**
+	 * Current server timestamp in milliseconds.
+	 */
+	long ts;
+}
+
+/**
+ * Summary of a chat session for the history panel.
+ */
+message ChatSessionDto {
+	/**
+	 * Session ID (ID of the {@link com.top_logic.knowledge.objects.KnowledgeObject}).
+	 */
+	string id;
+
+	/**
+	 * User-editable session title.
+	 */
+	string title;
+
+	/**
+	 * ISO-8601 timestamp of last update.
+	 */
+	string lastUpdated;
+}
+
+/**
+ * A pending human-in-the-loop request (approval/question/choice) awaiting the current user, with
+ * the chat session it belongs to, as a {@link RunStateEvent} lists it.
+ */
+message PendingInteractionDto {
+	/**
+	 * Correlation ID of the underlying <code>InteractionRequest</code> (what the {@code respond} command of a chat control names).
+	 */
+	string requestId;
+
+	/**
+	 * Request kind: "approval", "question", or "choice".
+	 */
+	string type;
+
+	/**
+	 * Short label (e.g. "Approval").
+	 */
+	string header;
+
+	/**
+	 * The prompt presented to the responder (raw markdown). For approvals this is the display
+	 * reason.
+	 */
+	string prompt;
+
+	/**
+	 * Structured request data. For approvals this is the tool call's argument JSON, so the client
+	 * can rebuild the approval prompt when the user re-opens the chat.
+	 */
+	string payload;
+
+	/**
+	 * ID of the chat session that raised this request.
+	 */
+	string sessionId;
+
+	/**
+	 * Title of the chat session that raised this request.
+	 */
+	string sessionTitle;
+
+	/**
+	 * ISO-8601 timestamp of when the request was created.
+	 */
+	string createdAt;
+
+	/**
+	 * Milliseconds left for the user to respond, counted from the moment this response was
+	 * written. Zero when the request's deadline has already passed, so a client can tell a
+	 * request it can still answer from one that is only waiting to be cleaned up.
+	 */
+	long remainingMs;
+
+	/**
+	 * For an approval, the tool's mode ("USER_SCOPED", "DATA_WRITE", "STRUCTURAL", "EXTERNAL"), so a
+	 * client can phrase the question in the reader's language rather than repeat the server's
+	 * English reason. Empty when the run that asked is no longer waiting, or for a question.
+	 */
+	string toolMode;
+
+	/**
+	 * For a question of type "choice", whether it takes more than one answer, so a rebuilt card
+	 * offers the checkboxes the live one offered rather than silently asking a different question.
+	 * Read off the run that is still waiting; never <code>true</code> for an approval.
+	 */
+	boolean multiSelect;
+
+	/**
+	 * For a question of type "choice", the options to offer, in the order the agent gave them.
+	 *
+	 * <p>
+	 * The same options {@link #payload} holds as the raw JSON the model wrote, parsed here so that
+	 * a client rebuilding the card does not have to know the two element shapes that JSON may
+	 * have. Empty for an approval and for a free-text question.
+	 * </p>
+	 */
+	repeated InteractionOptionDto options;
+
+	/**
+	 * The id of the background subagent that asks, read off the store it is still waiting in;
+	 * empty when the agent the user talks to asks, or when nothing waits any more.
+	 */
+	string askedBySubagentId;
+
+	/** The name of the agent the asking subagent runs; empty when {@link #askedBySubagentId} is. */
+	string askedByAgent;
+}
+
+/**
+ * One chat as a window shows it when it opens the chat, as a chat control serves it to the
+ * browser; the transcript of a background subagent comes in the same shape.
+ */
+message ChatSessionDetailResponse {
+	/**
+	 * Session ID.
+	 */
+	string id;
+
+	/**
+	 * Session title.
+	 */
+	string title;
+
+	/**
+	 * Turn-based entries (V2 format) as a JSON array of <code>PersistedTurn</code> objects
+	 * (see <code>com.top_logic.ai.core.session.persist</code>). When present, takes
+	 * precedence over entries.
+	 */
+	string turnsJson;
+
+	/**
+	 * Token usage of the last agent-loop iteration of the session's last turn.
+	 *
+	 * <p>
+	 * Its prompt size (input + cache read + cache write) is the exact context the model saw when
+	 * the session was last active, so re-opening a session restores the context ring to a measured
+	 * number rather than an estimate. Absent for a session whose transcript predates the field, and
+	 * for a session that has not run a turn yet.
+	 * </p>
+	 */
+	TokenUsageDto lastPromptUsage;
+
+	/**
+	 * Context window in tokens of the model that ran the session's last turn, or zero when that
+	 * model is no longer configured.
+	 */
+	int contextWindow;
+
+	/**
+	 * Model that ran the session's last turn, empty when the session has not run one.
+	 */
+	string lastModel;
+
+	/** Answer ratings recorded in this session, so a reopened chat shows them again. */
+	repeated MessageFeedbackDto feedback;
+
+	/** Effort level last used in this session; empty when none was chosen. */
+	string lastEffort;
+
+	/**
+	 * Whether this chat approves tools by itself: <code>AUTO_APPROVE</code> or <code>MANUAL</code>,
+	 * as the server now holds it for the window that loaded the chat. The chat's switch shows
+	 * this, so it never claims a mode the runs of this chat do not have (#658).
+	 */
+	string approvalMode;
+
+	/**
+	 * What the prompt of the session's last request was made of, so a re-opened chat shows the same
+	 * breakdown a live one does. Absent for a session whose transcript predates the field.
+	 */
+	ContextCompositionEvent lastComposition;
+
+	/**
+	 * The run this conversation is in the middle of, as of this snapshot. Absent when no run was
+	 * in flight.
+	 */
+	InFlightRunDto inFlight;
+
+	/**
+	 * Which functions beyond sending this conversation supports.
+	 */
+	ConversationFeaturesDto features;
+
+	/**
+	 * The recorded runs of the conversation, by the turn of <code>turnsJson</code> each run ended
+	 * with.
+	 */
+	repeated RecordedRunDto runs;
+}
+
+/**
+ * What the history of a conversation knows about one of its runs.
+ */
+message RecordedRunDto {
+	/** ID of the last turn the run wrote, as in <code>turnsJson</code>. */
+	string turnId;
+
+	/**
+	 * When the run started, in milliseconds since the epoch; zero if not recorded.
+	 *
+	 * <p>
+	 * The moment the run reported its start, which is what a live chat measures the run from: a
+	 * turn starts with the user's message, possibly before the process answering it is running.
+	 * </p>
+	 */
+	long startedAt;
+
+	/** When the run ended, in milliseconds since the epoch; zero while it has not ended. */
+	long endedAt;
+
+	/** The cost in {@link #currency}; zero without a {@link #currency}. */
+	double cost;
+
+	/** The ISO 4217 code of the currency of {@link #cost}; empty if the run reported no cost. */
+	string currency;
+}
+
+/**
+ * Where the run a snapshot was taken of had got to.
+ */
+message InFlightRunDto {
+	/**
+	 * How many characters of text the run had streamed, recorded or not, when the snapshot was
+	 * taken. A text delta whose <code>end</code> is not beyond this is already in the snapshot.
+	 */
+	long streamedChars;
+}
+
+/**
+ * SSE user interaction event payload.
+ */
+message UserInteractionEvent {
+	/**
+	 * Unique interaction request identifier (e.g. "interaction-1").
+	 */
+	string requestId;
+
+	/**
+	 * The question to present to the user (raw markdown).
+	 */
+	string question;
+
+	/**
+	 * Pre-rendered HTML for the question.
+	 */
+	string questionHtml;
+
+	/**
+	 * Short label (e.g. "Approval", "Clarify", "Choose").
+	 */
+	string header;
+
+	/**
+	 * Interaction type: "approval", "text", or "choice".
+	 */
+	string type;
+
+	/**
+	 * Available options for "choice" interactions.
+	 */
+	repeated InteractionOptionDto options;
+
+	/**
+	 * Whether multiple selections are allowed (for "choice" type).
+	 */
+	boolean multiSelect;
+
+	/**
+	 * Milliseconds left for the user to answer, counted from the moment this event was sent.
+	 * Zero when the request has no time left. A re-emitted question (the chat was reopened)
+	 * carries what is left of its deadline, not the full one.
+	 */
+	long remainingMs;
+
+	/**
+	 * The id of the background subagent that asks (e.g. "sa-2"), or empty when the agent the user
+	 * talks to asks. A subagent asks while its lead may be resting, and the card has to say whose
+	 * question it is.
+	 */
+	string askedBySubagentId;
+
+	/**
+	 * The name of the agent the asking subagent runs; empty when {@link #askedBySubagentId} is.
+	 */
+	string askedByAgent;
+}
+
+/**
+ * One selectable option in a user interaction.
+ */
+message InteractionOptionDto {
+	/**
+	 * Display label for the option.
+	 */
+	string label;
+
+	/**
+	 * Optional description / tooltip text.
+	 */
+	string description;
+}
+
+/** SSE event for streaming text delta. */
+message TextDeltaEvent {
+	/** The text chunk. */
+	string text;
+
+	/**
+	 * How many characters of text the run has streamed, this chunk included; zero where the
+	 * position is not known, as for a delegated agent's text.
+	 */
+	long end;
+
+	/**
+	 * The chat the run writes into, so a window that is opening another chat meanwhile does not
+	 * take it for that chat's text. Empty when it is not known.
+	 */
+	string sessionId;
+}
+
+/** SSE event for streaming thinking delta. */
+message ThinkingDeltaEvent {
+	/** The thinking text chunk. */
+	string text;
+}
+
+/** SSE event for run started. */
+message RunStartedEvent {
+	/** The run ID. */
+	string runId;
+
+	/** The model being used. */
+	string model;
+
+	/** Estimated tokens already in the conversation. */
+	int usedTokens;
+
+	/** Model context window in tokens. */
+	int contextWindow;
+}
+
+/** SSE event for run completed. */
+message RunCompletedEvent {
+	/** The run ID. */
+	string runId;
+
+	/** Stop reason: COMPLETE, MAX_TURNS, ERROR, ABORTED. */
+	string reason;
+
+	/** Total token usage for the run. */
+	TokenUsageDto totalUsage;
+
+	/** What the run cost, in {@link #getCurrency()}; 0 when no price was known. */
+	double totalCost;
+
+	/** The ISO 4217 code of {@link #getTotalCost()}; empty when the run reported no cost. */
+	string currency;
+}
+
+/** SSE event for turn started. */
+message TurnStartedEvent {
+	/** 1-based turn number. */
+	int turnNumber;
+
+	/** Estimated tokens already in the conversation. */
+	int usedTokens;
+
+	/** Model context window in tokens. */
+	int contextWindow;
+}
+
+/** SSE event for turn completed. */
+message TurnCompletedEvent {
+	/** 1-based turn number. */
+	int turnNumber;
+
+	/** Token usage for this turn. */
+	TokenUsageDto turnUsage;
+
+	/**
+	 * Model context window in tokens, repeated here so the client can size the context ring from
+	 * the same event that carries the provider-reported prompt size.
+	 */
+	int contextWindow;
+}
+
+/**
+ * SSE event describing what the prompt of the request just sent is made of.
+ *
+ * <p>
+ * Every figure is an estimate produced by the agent loop's token estimator, not a provider count:
+ * the provider reports one prompt total and never splits it. A client showing these next to the
+ * measured total must mark them as estimated.
+ * </p>
+ */
+message ContextCompositionEvent {
+	/** Estimated tokens of the system prompt. */
+	int systemPromptTokens;
+
+	/** Estimated tokens of the tool schemas sent with the request. */
+	int toolDefinitionTokens;
+
+	/** Estimated tokens of the conversation messages, tool results included. */
+	int messageTokens;
+
+	/** Estimated tokens of the tool results within {@link #messageTokens}. */
+	int toolResultTokens;
+
+	/** Number of tool schemas sent with the request. */
+	int toolCount;
+
+	/**
+	 * The skills whose tools this request carried, in the order they were loaded.
+	 *
+	 * <p>
+	 * The part of {@link #toolDefinitionTokens} a {@code loadSkill} added, and the only part of the
+	 * tool array that can still change within a conversation.
+	 * </p>
+	 */
+	repeated string loadedSkills;
+}
+
+/** SSE event for tool call started. */
+message ToolStartedEvent {
+	/** Unique tool call ID. */
+	string toolCallId;
+
+	/** Tool name. */
+	string toolName;
+
+	/** Arguments as JSON string. */
+	string argsJson;
+}
+
+/** SSE event for tool call completed. */
+message ToolCompletedEvent {
+	/** Unique tool call ID. */
+	string toolCallId;
+
+	/** Tool name. */
+	string toolName;
+
+	/** Result text. */
+	string result;
+
+	/** Duration in milliseconds. */
+	long durationMs;
+}
+
+/** SSE event for tool call failed. */
+message ToolFailedEvent {
+	/** Unique tool call ID. */
+	string toolCallId;
+
+	/** Tool name. */
+	string toolName;
+
+	/** Error message. */
+	string errorMessage;
+
+	/** Duration in milliseconds. */
+	long durationMs;
+}
+
+/** SSE event for tool call denied. */
+message ToolDeniedEvent {
+	/** Unique tool call ID. */
+	string toolCallId;
+
+	/** Tool name. */
+	string toolName;
+
+	/** Denial reason. */
+	string reason;
+}
+
+/** SSE event for approval required. */
+message ApprovalRequiredEvent {
+	/** Unique tool call ID. */
+	string toolCallId;
+
+	/** Approval request ID for responding. */
+	string approvalRequestId;
+
+	/** Tool name needing approval. */
+	string toolName;
+
+	/** Arguments as JSON string. */
+	string argsJson;
+
+	/** Human-readable reason for approval. */
+	string displayReason;
+
+	/**
+	 * Milliseconds left for the user to decide, counted from the moment this event was sent.
+	 * Zero when the request has no time left; the client shows the remaining time so the user
+	 * knows there is a clock.
+	 */
+	long remainingMs;
+
+	/**
+	 * What kind of change the tool makes: READ, USER_SCOPED, DATA_WRITE, STRUCTURAL or EXTERNAL.
+	 *
+	 * <p>
+	 * Why approval is being asked, in a form a UI can phrase in the user's own language;
+	 * {@link #displayReason} is the same thing written once, in English. Empty for an event from
+	 * before the mode was carried.
+	 * </p>
+	 */
+	string toolMode;
+}
+
+/** SSE event for approval resolved. */
+message ApprovalResolvedEvent {
+	/** Unique tool call ID. */
+	string toolCallId;
+
+	/** Approval request ID. */
+	string approvalRequestId;
+
+	/** Outcome: APPROVED, APPROVED_FOR_SESSION, REJECTED, TIMED_OUT. */
+	string outcome;
+}
+
+/**
+ * SSE event telling a chat UI that a human-in-the-loop request it may be showing has been answered.
+ *
+ * <p>
+ * Sent to the other windows of the responder's account when one of them answers an approval or a
+ * question. The window the run belongs to learns the same thing from the run's own
+ * {@code approval_resolved} frame; a window that only listed the request - a second tab, a reloaded
+ * page - has no run to hear it from, and would keep showing a card nobody is waiting on.
+ * </p>
+ */
+message InteractionResolvedEvent {
+	/** Correlation id of the approval or question that was answered. */
+	string requestId;
+
+	/**
+	 * What the responder decided: "APPROVED", "APPROVED_FOR_SESSION", "REJECTED", or the answer of
+	 * a question.
+	 */
+	string outcome;
+}
+
+/**
+ * SSE wrapper for child-agent events forwarded during delegation.
+ *
+ * <p>
+ * Carries the parent delegation's tool call ID so the browser can route child events
+ * (tool calls, text deltas, token usage) to the correct delegation container.
+ * </p>
+ */
+message DelegationEventWrapper {
+	/** The subagent job id (empty for synchronous delegation). */
+	string subagentId;
+
+	/** The parent agent's tool call ID for the delegate_to_* tool. */
+	string delegationToolCallId;
+
+	/** The inner SSE event type (e.g. "tool_started", "text_delta", "run_completed"). */
+	string eventType;
+
+	/** The inner event data as JSON string. */
+	string eventData;
+}
+
+/**
+ * SSE event carrying subagent lifecycle status.
+ *
+ * <p>
+ * Emitted for {@code subagent_started}, {@code subagent_running}, {@code subagent_completed},
+ * {@code subagent_failed}, and {@code subagent_cancelled} events.
+ * </p>
+ */
+message SubagentStatusEvent {
+	/** The subagent job id within the session. */
+	string subagentId;
+
+	/** The delegated-to agent name. */
+	string targetAgentName;
+
+	/** The task brief (on start) or final text / error summary (on completion/failure). */
+	string detail;
+
+	/** Total tokens the subagent used (0 until completion). */
+	int32 totalTokens;
+
+	/** Run duration in milliseconds (0 until completion). */
+	int64 durationMs;
+
+	/**
+	 * The id of the lead's tool call that started the subagent, so the chat can show its card at that
+	 * call; sent on start, on leaving the queue and on the end, so that a window which did not see the
+	 * start finds the card.
+	 */
+	string parentToolCallId;
+
+	/**
+	 * Whether the subagent waits in the queue for a free slot rather than working; sent on start. A
+	 * {@code subagent_running} event says when it has started.
+	 */
+	boolean queued;
+
+	/** The subagent's own run id, its transcript's key; sent on the end, empty if unknown. */
+	string childRunId;
+
+	/** On completion: why the subagent's run stopped, a {@code StopReason} name; empty otherwise. */
+	string stopReason;
+}
+
+/** One background subagent, as a {@link RunStateEvent} lists it. */
+message SubagentJobDto {
+	/** The subagent's id. */
+	string subagentId;
+
+	/** The name of the agent it runs. */
+	string targetAgentName;
+
+	/** The name of its {@code SubagentJobStatus}. */
+	string status;
+
+	/** Tokens its run used; 0 until it has ended. */
+	long totalTokens;
+
+	/** How long its run took; 0 until it has ended. */
+	long durationMs;
+
+	/**
+	 * Whether its recorded run is available, so that the client offers a "view transcript"
+	 * affordance only where the subagent's transcript has something to answer.
+	 */
+	bool hasTranscript;
+
+	/** The id of the lead's tool call that started it. */
+	string parentToolCallId;
+
+	/** The task brief it was given. */
+	string task;
+
+	/** Its own run id; empty while unknown. */
+	string childRunId;
+
+	/** What its run cost, in {@link #getCurrency()}; absent while its run has not reported one. */
+	@Nullable
+	double cost;
+
+	/** The ISO 4217 code of {@link #getCost()}; absent with it. */
+	@Nullable
+	string currency;
+
+	/** Why its run stopped, a {@code StopReason} name; empty until it has ended. */
+	string stopReason;
+
+	/**
+	 * Its final text once it has ended - the error summary for a failed one - and its task while it
+	 * runs, so that the client can rebuild a finished row after a reload.
+	 */
+	string detail;
+}
+
+/**
+ * The budget a turn's subagents spend from: the allowance of the run that started them, which they
+ * share, as its headroom when that run started.
+ */
+message SubagentBudgetDto {
+	/** Token headroom; -1 when the run bounds no tokens. */
+	long tokens;
+
+	/** Money headroom, in {@link #getCurrency()}; -1 when the run bounds no money. */
+	double money;
+
+	/** The ISO 4217 code of {@link #getMoney()}; empty when the run bounds no money. */
+	string currency;
+}
+
+/** One message the user wrote to a subagent. */
+message SubagentMessageDto {
+	/** The message's id, as the answer to the request named it. */
+	string id;
+
+	/** What the user wrote. */
+	string text;
+}
+
+/**
+ * Inner data of the {@code user_message_read} frame of a background subagent: it has read these
+ * messages of the user at the start of a turn.
+ */
+message SubagentMessagesReadEvent {
+	/** The messages read, in the order they were sent. */
+	repeated SubagentMessageDto messages;
+}
+
+/**
+ * SSE event for a lead turn that starts without a message of the user, because subagents finished
+ * or asked the lead something while no turn of it ran. Precedes the turn's {@code run_started}.
+ */
+message LeadWokenEvent {
+	/** How many subagents' results the turn opens with. */
+	int32 finished;
+
+	/** How many subagents' questions it opens with. */
+	int32 asking;
+
+	/** Which subagents reported back, and why, in the order the lead is told. */
+	repeated WokenSubagent subagents;
+}
+
+/** One subagent whose news a lead turn opens with. */
+message WokenSubagent {
+	/** The subagent's id within its chat, e.g. {@code sa-2}. */
+	string subagentId;
+
+	/** The agent it runs. */
+	string agentName;
+
+	/** Why it reported back: {@code FINISHED}, {@code FAILED}, {@code CANCELLED} or {@code ASKS}. */
+	string reason;
+
+	/** The id of the lead's tool call that started it, where its card stands; empty if unknown. */
+	string parentToolCallId;
+
+	/** For {@code ASKS}, the start of what it asks; empty otherwise. */
+	string question;
+}
+
+/**
+ * SSE event saying that the run of a chat waits for a free worker of the installation, and where in
+ * the queue; or, with position 0, that it waits no longer.
+ */
+message RunWaitingEvent {
+	/** The chat whose run waits. */
+	string sessionId;
+
+	/**
+	 * The run's place among the runs waiting for a free worker, counted from 1; 0 once it no longer
+	 * waits - it started, or it was cancelled.
+	 */
+	int position;
+
+	/** The notice line to show while the run waits; empty when {@link #position} is 0. */
+	string text;
+}
+
+/**
+ * SSE event saying that subagents' news waits for the user's next message, because the lead has been
+ * started for such news as often as it may between two messages of the user.
+ */
+message LeadWakesExhaustedEvent {
+	/** How many turns were started for subagents' news since the user's last message. */
+	int32 wakes;
+}
+
+/** SSE event for transaction committed. */
+message TransactionCommittedEvent {
+	/** Revision number, -1 if no changes. */
+	long revisionNumber;
+}
+
+/** SSE event for transaction rolled back. */
+message TransactionRolledBackEvent {
+	/** Rollback reason. */
+	string reason;
+}
+
+/** SSE event for provider error. */
+message ProviderErrorEvent {
+	/** Machine-readable error kind: RATE_LIMITED, BILLING, OVERLOADED, CONTEXT_WINDOW_EXCEEDED, AUTHENTICATION, NO_CREDENTIALS, INVALID_REQUEST, UNKNOWN, or APPLICATION_ERROR for a failure of this application rather than of the provider. */
+	string kind;
+
+	/** Human-readable error message. */
+	string errorMessage;
+}
+
+/** SSE event for a run that continues on another model. */
+message ModelSwitchedEvent {
+	/** The model the run was using, qualified by its provider where one was named. */
+	string fromModel;
+
+	/** The model the run continues with, qualified the same way. */
+	string toModel;
+
+	/** Why the previous model was left, in one line. */
+	string reason;
+}
+
+/**
+ * SSE event for a model call that is asked again after a pause, because the model was rate limited
+ * or overloaded.
+ */
+message RetryScheduledEvent {
+	/** Why the call is repeated: RATE_LIMITED or OVERLOADED. */
+	string kind;
+
+	/** Which retry this is, 1 for the first. */
+	int attempt;
+
+	/** How long the run waits before it asks again, in milliseconds. */
+	long waitMs;
+}
+
+/** SSE event for compaction started. */
+message CompactionStartedEvent {
+	/** Token count before compaction. */
+	int tokensBefore;
+
+	/** Trigger: reactive or proactive. */
+	string trigger;
+
+	/** Model context window in tokens. */
+	int contextWindow;
+}
+
+/** SSE event for task list update. Carries the full task list snapshot. */
+message TaskUpdateEvent {
+	/** Full task list as JSON (<code>PersistedTaskStore</code> format from <code>TaskStore.toJson()</code>). */
+	string tasksJson;
+}
+
+/**
+ * One source a {@code [n]} marker in an answer points to.
+ *
+ * Mirrors the persist {@code CitationDto}. The server drops any citation whose id or url did not
+ * appear in this turn's tool results.
+ */
+message CitationDto {
+	/** 1-based marker index shown in the answer. */
+	int index;
+
+	/** Tool that produced the cited id or URL. */
+	string toolName;
+
+	/** Tool call id of that tool, when known. */
+	string toolCallId;
+
+	/** Host kind, e.g. {@code web} or {@code invoice}, as the application declared it. */
+	string kind;
+
+	/**
+	 * What to call that kind in front of a reader, in the reader's language.
+	 *
+	 * Empty when the host declared no label for the kind; the {@code kind} is then shown instead.
+	 */
+	string kindLabel;
+
+	/** Id the tool returned (a URL, a TID, …). */
+	string id;
+
+	/** Human label for the chip popover. */
+	string label;
+
+	/** Link for a web source; empty otherwise. */
+	string url;
+	/** The sentence of the source the fact rests on, as the model read it; empty when none. */
+	string passage;
+
+	/** A window of the source around {@link #passage}, for the marker's popover. */
+	string excerpt;
+
+	/** Where the copy of a web page archived when it was read can be looked at; empty without one. */
+	string archiveUrl;
+
+	/** When that copy was taken, ISO-8601; empty without one. */
+	string archivedAt;
+}
+
+/** SSE event for completed assistant message with server-rendered HTML. */
+message MessageCompleteEvent {
+	/** Server-rendered markdown-to-HTML content. */
+	string contentHtml;
+
+	/** Raw markdown text for persistence. */
+	string contentText;
+
+	/** Citations the validator kept, in marker order. */
+	repeated CitationDto citations;
+}
+
+/** Token usage breakdown. */
+message TokenUsageDto {
+	/** Input tokens. */
+	int inputTokens;
+
+	/** Output tokens. */
+	int outputTokens;
+
+	/** Thinking tokens. */
+	int thinkingTokens;
+
+	/** Cache read tokens. */
+	int cacheReadTokens;
+
+	/** Cache write tokens. */
+	int cacheWriteTokens;
+}
+
+/** Session metadata for persistence. */
+message SessionMetadata {
+	/** Tool names approved for this session. */
+	repeated string approvedTools;
+
+	/** Cumulative token usage. */
+	TokenUsageDto cumulativeUsage;
+
+	/** Last model used. */
+	string lastModel;
+
+	/** Current approval mode (e.g. AUTO_APPROVE, ALWAYS_ASK). */
+	string approvalMode;
+
+	/** Serialized <code>TaskStore</code> JSON (<code>PersistedTaskStore</code> format). */
+	string tasksJson;
+
+	/** Skill IDs loaded in this session, for replay on restore. */
+	repeated string loadedSkills;
+
+	/**
+	 * Answer ratings the user gave in this session.
+	 *
+	 * <p>
+	 * Kept here rather than in the transcript because a transcript is written per run and a rating
+	 * arrives after it: this bag is the session's own, is rewritten whole, and is therefore also
+	 * where an evaluation reads the ratings back from.
+	 * </p>
+	 */
+	repeated MessageFeedbackDto feedback;
+
+	/** Effort level last chosen in this session. */
+	string lastEffort;
+
+	/**
+	 * When a window of the owner last showed this chat, in milliseconds since the epoch; 0 if never.
+	 *
+	 * <p>
+	 * What tells a subagent's result the user has not looked at yet from one they have: the chat
+	 * list marks a chat whose subagent ended after this.
+	 * </p>
+	 */
+	int64 lastSeen;
+}
+
+/** Catalog of agents, models and MCP servers the chat UI can offer. */
+message ChatCapabilitiesResponse {
+	/** Configured chat entry-point agent name. */
+	string entryPointAgent;
+
+	/** Agents the current user may start a chat with. */
+	repeated AgentOptionDto agents;
+
+	/** Models configured on LLM providers. */
+	repeated ModelOptionDto models;
+
+	/** MCP servers known to the registry. */
+	repeated McpServerOptionDto mcpServers;
+
+	/**
+	 * Whether the prompt improver would run for this account.
+	 *
+	 * <p>
+	 * False when the model it runs on, or a server it declares, is forbidden to a role of this
+	 * account: the improver is outside the agent allowlist - the product chose it, not the user - but
+	 * the other two sections still decide, so its run would be refused. A client that offers the
+	 * button anyway offers a refusal.
+	 * </p>
+	 */
+	bool promptImproverAvailable;
+}
+
+/** One selectable agent. */
+message AgentOptionDto {
+	/**
+	 * Unique agent name - the identifier, not a label.
+	 *
+	 * What a request names, what a persisted session holds, and what other configuration references.
+	 */
+	string name;
+
+	/**
+	 * What to call this agent in front of the user, in their language.
+	 *
+	 * Empty when the agent has no display name; the client then shows the identifier above.
+	 */
+	string label;
+
+	/**
+	 * One localised line saying what this agent is for, written for the person choosing it.
+	 *
+	 * Empty when the agent has none; the picker then offers it by name alone. The agent's own
+	 * description is a delegation instruction addressed to a model and is never sent here.
+	 */
+	string summary;
+
+	/** MCP servers bound on the agent definition. */
+	repeated string mcpServers;
+
+	/** Resolved default model for this agent. */
+	string model;
+}
+
+/** One selectable model. */
+message ModelOptionDto {
+	/** Model identifier. */
+	string id;
+
+	/**
+	 * Whether the caller may choose this model whatever agent they run.
+	 *
+	 * False for a model that is listed only because an agent the caller may run is assigned it: that
+	 * one is usable with *that* agent and refused with another. A client offering a model list has to
+	 * narrow it to this flag plus the selected agent's own model, or it offers a turn that comes back
+	 * refused.
+	 */
+	boolean grantedToRole;
+
+	/** Provider key (anthropic, openai, ...). */
+	string provider;
+
+	/** Context window in tokens. */
+	int contextWindow;
+
+	/** Maximum output tokens. */
+	int maxOutput;
+
+	/**
+	 * How hard this model may be asked to think, in increasing order.
+	 *
+	 * <p>
+	 * Empty when the model offers no such setting, which is what a UI must check before offering
+	 * one: the providers reject a level their model does not know.
+	 * </p>
+	 */
+	repeated string effortLevels;
+
+	/** The level in force when the caller names none; empty when the model has no levels. */
+	string defaultEffort;
+}
+
+/** One selectable MCP server. */
+message McpServerOptionDto {
+	/** Configured server name. */
+	string name;
+
+	/** "connected" or "disconnected". */
+	string status;
+}
+
+/**
+ * Reply to the command of {@code ChatControl} that starts sending the conversation's frames to
+ * the window's event stream.
+ */
+message StreamAttachReply {
+	/** Whether the stream was started. */
+	boolean attached;
+}
+
+/**
+ * Reply to the command of {@code ChatControl} that opens a chat of the account in the window's
+ * conversation.
+ */
+message SessionOpenReply {
+	/** Whether the chat was opened. */
+	boolean opened;
+
+	/**
+	 * The opened chat's run state, as the {@code run_state} frame of the stream carries it; absent
+	 * for a chat that was not opened.
+	 *
+	 * <p>
+	 * In the reply rather than on the stream, because the browser applies it once the transcript
+	 * it belongs to is on screen, which is after the command has been answered.
+	 * </p>
+	 */
+	@Nullable
+	RunStateEvent runState;
+}
+
+/**
+ * Reply to the command of {@code ChatControl} that deletes a chat of the account.
+ */
+message SessionDeleteReply {
+	/** Whether the chat was deleted. */
+	boolean deleted;
+}
+
+/**
+ * Reply to a command of {@code ChatControl} that sends a message: a send, an edited send and the
+ * regeneration of an answer.
+ */
+message ChatSendReply {
+	/**
+	 * What became of the request, one of the status codes of {@code ChatControl}: the message
+	 * went ({@code processing}), the chat answers something else, the request is forbidden or
+	 * rejected, it names nothing there is, or it was malformed.
+	 */
+	string status;
+
+	/** Why the request was refused, a sentence in the user's language; absent unless it was. */
+	@Nullable
+	string reason;
+
+	/** The chat the message went to; absent for a message that went nowhere. */
+	@Nullable
+	string sessionId;
+
+	/** What the chat the message went to supports; absent for a message that went nowhere. */
+	@Nullable
+	ConversationFeaturesDto features;
+
+	/** How many turns an edited send or a regeneration dropped; absent for a plain send. */
+	@Nullable
+	int removedTurns;
+
+	/** The message a regeneration sent again; absent for any other send. */
+	@Nullable
+	string text;
+}
+
+/**
+ * Reply to a command of {@code ChatControl} that answers with what became of the request alone:
+ * the answer to a request of a run, the auto-approve switch, a rating, the start of a prompt
+ * improvement.
+ */
+message ChatStatusReply {
+	/** What became of the request, one of the status codes of {@code ChatControl}. */
+	string status;
+
+	/** Why the request was refused, a sentence in the user's language; absent unless it was. */
+	@Nullable
+	string reason;
+}
+
+/**
+ * Reply to the command of {@code ChatControl} that writes a message to a subagent.
+ */
+message SubagentMessageReply {
+	/** What became of the message, one of the codes of {@code AccountRuns.SubagentMessageStatus}. */
+	string status;
+
+	/** The id of the message that was sent; absent for a message that was not. */
+	@Nullable
+	string messageId;
+}
+
+/**
+ * Reply to a command of {@code ChatControl} that cancels something: a run, a prompt improvement,
+ * a subagent.
+ */
+message CancelReply {
+	/** Whether something was cancelled. */
+	boolean cancelled;
+}
+
+/**
+ * Reply to an upload of files to the message being written in a {@code ChatControl}.
+ */
+message AttachmentUploadReply {
+	/** Why files were not attached, one sentence in the user's language each. */
+	repeated string reason;
+}

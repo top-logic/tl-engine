@@ -5,6 +5,7 @@
  */
 package com.top_logic.knowledge.wrap.person;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import com.top_logic.base.locking.LockService;
@@ -25,14 +26,16 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.format.RegExpValueProvider;
 import com.top_logic.basic.encryption.SecureRandomService;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.AuthenticationCategory;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.service.KBBasedManagedClass;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.wrap.Group;
-import com.top_logic.util.AbstractStartStopListener;
-import com.top_logic.util.TLContext;
 import com.top_logic.util.license.LicenseTool;
 
 /**
@@ -48,6 +51,7 @@ import com.top_logic.util.license.LicenseTool;
 	ResourcesModule.Module.class,
 })
 @Label("Account management")
+@ServiceCategory.Of(AuthenticationCategory.class)
 public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 
 	/**
@@ -180,6 +184,29 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 		return account != null && Person.normalizeName(getAnonymousUserName()).equals(account.getName());
 	}
 
+	/**
+	 * The language the given account has as its own, as opposed to the language of the request
+	 * the account uses the application with.
+	 *
+	 * <p>
+	 * The anonymous account has no own language: it is shared by every visitor who has not logged
+	 * in, so its stored language is the default it was created with and not a choice of any of
+	 * them. Any other account has an own language if its {@link Person#getLanguage() language} is
+	 * set; the result is then its {@link Person#getLocale() locale}, the language combined with
+	 * the country of the account.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account to get the language of.
+	 * @return The own language of the account, or <code>null</code> if it has none.
+	 */
+	public Locale getAccountLocale(Person account) {
+		if (isAnonymous(account) || account.getLanguage() == null) {
+			return null;
+		}
+		return account.getLocale();
+	}
+
 	private String getAnonymousUserName() {
 		return getConfig().getAnonymousUserName();
 	}
@@ -200,10 +227,12 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 		}
 	}
 
+	/** The pattern a valid person name must match. */
 	public Pattern getPersonNamePattern() {
 		return this.getConfig().getUserNamePattern();
 	}
 
+	/** The maximum length of a person name. */
 	public int getPersonNameMaxLength() {
 		return this.getConfig().getPersonNameMaxLength();
 	}
@@ -243,6 +272,27 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 	 */
 	public void initUser(Person account) {
 		// No user information available
+	}
+
+	/**
+	 * Initializes the {@link Person#getUser()} property like {@link #initUser(Person)} does, from
+	 * an object the creator of the account passes for it.
+	 *
+	 * <p>
+	 * What the object means is up to the implementation; one that does not know the object
+	 * initializes the account as {@link #initUser(Person)} does.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account to initialize.
+	 * @param initialData
+	 *        The object the creator of the account passes for its initialization, {@code null} for
+	 *        none.
+	 *
+	 * @see Person#create(KnowledgeBase, String, AuthenticationDevice, TLObject)
+	 */
+	public void initUser(Person account, TLObject initialData) {
+		initUser(account);
 	}
 
 	/**
@@ -310,16 +360,13 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 		String initialPassword =
 			Environment.getSystemPropertyOrEnvironmentVariable("tl_initial_password", null);
 
-		String message;
 		if (initialPassword == null) {
 			initialPassword = SecureRandomService.getInstance().getRandomString();
-			message = "Initial password for '" + loginName + "': " + initialPassword;
-			Logger.info(message, PersonManager.class);
+			Logger.info("Initial password for '" + loginName + "': " + initialPassword, PersonManager.class);
 		} else {
-			message = "Initial password for '" + loginName + "' set up from environment variable.";
-			Logger.info(message, PersonManager.class);
+			Logger.info("Initial password for '" + loginName + "' set up from environment variable.",
+				PersonManager.class);
 		}
-		TLContext.getContext().set(AbstractStartStopListener.PASSWORD_INITIALIZATION_MESSAGE, message);
 
 		device.setPassword(root, initialPassword.toCharArray());
 	}
@@ -328,8 +375,10 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 		LicenseTool.init();
 	}
 
+	/** {@link TypedRuntimeModule} for the {@link PersonManager} service. */
 	public static final class Module extends TypedRuntimeModule<PersonManager> {
 
+		/** Singleton {@link Module} instance. */
 		public static final Module INSTANCE = new Module();
 
 		@Override

@@ -20,7 +20,6 @@ import java.util.stream.Stream;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
 import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -50,7 +49,8 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.annotation.Encrypted;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -70,6 +70,8 @@ import com.top_logic.basic.config.constraint.impl.NonNegative;
 import com.top_logic.basic.config.format.MemorySizeFormat;
 import com.top_logic.basic.config.format.MillisFormat;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.SecretSource;
+import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.io.binary.ContentDisposition;
 import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.io.LimitedInputStream;
@@ -387,14 +389,12 @@ public class S3BlobStore extends AbstractBlobStore<S3BlobStore.Config<?>> {
 		 * The access key ID for authenticating at the storage.
 		 *
 		 * <p>
-		 * Access key and secret key are either both given or both empty. When both are empty, the
-		 * credentials are taken from the default credentials provider chain of the AWS SDK
-		 * (environment variables, <code>~/.aws/credentials</code>, IAM role of the instance or
-		 * container).
+		 * Without an access key, the credentials are taken from the default credentials provider
+		 * chain of the AWS SDK (environment variables, <code>~/.aws/credentials</code>, IAM role of
+		 * the instance or container) and the {@link #getSecretKey() secret key} is not read.
 		 * </p>
 		 */
 		@Name(ACCESS_KEY)
-		@Constraint(value = MandatoryIfGiven.class, args = @Ref(SECRET_KEY))
 		String getAccessKey();
 
 		/**
@@ -406,19 +406,21 @@ public class S3BlobStore extends AbstractBlobStore<S3BlobStore.Config<?>> {
 		 * The secret key belonging to the {@link #getAccessKey()}.
 		 *
 		 * <p>
-		 * Required, if an access key is given. The value is given encrypted in the configuration,
-		 * or as plain text with the prefix <code>unencrypted:</code>.
+		 * Required, if an access key is given. The secret key is referenced by its secret name, so
+		 * that it is not part of the configuration, e.g.
+		 * <code>&lt;secret-key name="tl_s3_secret"/&gt;</code>. It is read whenever the storage
+		 * asks for the credentials.
 		 * </p>
 		 */
 		@Name(SECRET_KEY)
-		@Encrypted
+		@Format(SecretSourceFormat.class)
 		@Constraint(value = MandatoryIfGiven.class, args = @Ref(ACCESS_KEY))
-		String getSecretKey();
+		PolymorphicConfiguration<? extends SecretSource> getSecretKey();
 
 		/**
 		 * @see #getSecretKey()
 		 */
-		void setSecretKey(String value);
+		void setSecretKey(PolymorphicConfiguration<? extends SecretSource> value);
 
 		/**
 		 * The server-side encryption the storage applies to stored blobs.
@@ -686,17 +688,15 @@ public class S3BlobStore extends AbstractBlobStore<S3BlobStore.Config<?>> {
 
 	private static AwsCredentialsProvider createCredentialsProvider(InstantiationContext context, Config<?> config) {
 		String accessKey = config.getAccessKey();
-		String secretKey = config.getSecretKey();
-		boolean hasAccessKey = !StringServices.isEmpty(accessKey);
-		boolean hasSecretKey = !StringServices.isEmpty(secretKey);
-		if (hasAccessKey && hasSecretKey) {
-			return StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey));
+		if (StringServices.isEmpty(accessKey)) {
+			return DefaultCredentialsProvider.builder().build();
 		}
-		if (hasAccessKey || hasSecretKey) {
-			context.error("S3 blob store '" + config.getName() + "': Access key and secret key must either both be"
-				+ " given or both be empty.");
+		SecretSource secretKey = context.getInstance(config.getSecretKey());
+		if (secretKey == null) {
+			context.error("S3 blob store '" + config.getName() + "': An access key is given without a secret key.");
+			return DefaultCredentialsProvider.builder().build();
 		}
-		return DefaultCredentialsProvider.builder().build();
+		return () -> AwsBasicCredentials.create(accessKey, secretKey.getSecret());
 	}
 
 	private static long checkBounds(InstantiationContext context, String property, long value, long min, long max) {

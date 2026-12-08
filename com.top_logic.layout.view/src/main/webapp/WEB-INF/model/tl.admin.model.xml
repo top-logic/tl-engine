@@ -11,6 +11,10 @@
 			<generalizations>
 				<generalization type="tl.model:TLObject"/>
 			</generalizations>
+			<annotations>
+				<!-- Labels the input by the login of the account it creates. -->
+				<id-column value="login"/>
+			</annotations>
 			<attributes>
 				<property name="login"
 					type="tl.core:String"
@@ -33,6 +37,18 @@
 				<property name="admin"
 					type="tl.core:Boolean"
 				/>
+				<!--
+					An object the creator passes for initializing the user information of the new
+					account (see PersonManager#initUser(Person, TLObject)), e.g. the contact the
+					account is assigned in an application with contacts.
+				-->
+				<reference name="initialData"
+					type="tl.model:TLObject"
+				>
+					<annotations>
+						<visibility value="hidden"/>
+					</annotations>
+				</reference>
 			</attributes>
 		</class>
 
@@ -99,6 +115,33 @@
 			<attributes>
 				<property name="name"
 					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+		<!--
+			Transient-only type holding the input of the "reindex types" dialog of the indexing service:
+			the object types whose objects are fed to the index (options: the types the running indexing
+			service indexes; none selected means all of them), and whether only objects not yet in the
+			index are indexed. Instances are created with new(`tl.admin:Reindexing`, transient: true) and
+			are never persisted (the dialog passes the input to indexingReindex), so no table is declared.
+		-->
+		<class name="Reindexing">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+			<attributes>
+				<property name="types"
+					multiple="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<options>
+							<options-by-expression function="r -&gt; indexingTypes()"/>
+						</options>
+					</annotations>
+				</property>
+				<property name="onlyNew"
+					type="tl.core:Boolean"
 				/>
 			</attributes>
 		</class>

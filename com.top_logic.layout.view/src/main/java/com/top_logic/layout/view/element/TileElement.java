@@ -16,12 +16,15 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
+import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactDashboardControl.TileAction;
+import com.top_logic.layout.react.control.layout.ReactDashboardControl.TileContent;
 import com.top_logic.layout.react.control.layout.TileWidth;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
@@ -29,8 +32,8 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.security.AccessChecks;
-import com.top_logic.layout.view.security.AccessControl;
-import com.top_logic.layout.view.security.SecurityScope;
+import com.top_logic.layout.view.security.UnitAccess;
+import com.top_logic.layout.view.security.UnitHiding;
 import com.top_logic.layout.view.security.WithAccessControl;
 import com.top_logic.util.Resources;
 import java.util.List;
@@ -52,18 +55,24 @@ import java.util.List;
  * by how it answers the user - the pointer, the raise under it, the focus ring around it - and by
  * its name.
  * </p>
+ *
+ * <p>
+ * The user can hide a tile and add it again later. An {@link Config#isOptional() optional} tile
+ * starts hidden. A hidden tile is offered to be added under its {@link Config#getLabel() name}.
+ * </p>
  */
 @InApp
-public class TileElement implements UIElement {
+public class TileElement implements TileDeclaration {
 
 	/**
 	 * Configuration for {@link TileElement}.
 	 */
-	@TagName("tile")
-	public interface Config extends UIElement.Config, WithAccessControl {
+	@TagName(Config.TAG_NAME)
+	@TypeIcon("css:bi bi-postcard")
+	public interface Config extends TileDeclaration.Config, WithAccessControl, WithVisibility {
 
-		/** Config property name for {@link #getId()}. */
-		String ID = "id";
+		/** Configuration tag of a {@link TileElement}. */
+		String TAG_NAME = "tile";
 
 		/** Config property name for {@link #getWidth()}. */
 		String WIDTH = "width";
@@ -77,14 +86,21 @@ public class TileElement implements UIElement {
 		/** Config property name for {@link #getAction()}. */
 		String ACTION = "action";
 
+		/** Config property name for {@link #getLabel()}. */
+		String LABEL = "label";
+
+		/** Config property name for {@link #isOptional()}. */
+		String OPTIONAL = "optional";
+
 		@Override
 		@ClassDefault(TileElement.class)
-		Class<? extends UIElement> getImplementationClass();
+		Class<? extends TileElement> getImplementationClass();
 
 		/**
 		 * Stable id identifying this tile. Used as the persistence key when
 		 * users reorder tiles via drag-and-drop.
 		 */
+		@Override
 		@Name(ID)
 		@Mandatory
 		String getId();
@@ -109,6 +125,7 @@ public class TileElement implements UIElement {
 		@Name(CONTENT)
 		@DefaultContainer
 		@Options(fun = AllInAppImplementations.class)
+		@TreeProperty
 		PolymorphicConfiguration<? extends UIElement> getContent();
 
 		/**
@@ -133,7 +150,34 @@ public class TileElement implements UIElement {
 		@Name(ACTION)
 		@Nullable
 		@Options(fun = AllInAppImplementations.class)
+		@TreeProperty
 		PolymorphicConfiguration<? extends ViewCommand> getAction();
+
+		/**
+		 * The name of the tile.
+		 *
+		 * <p>
+		 * A hidden tile is offered to be added to the dashboard again under this name, and a tile
+		 * with an {@link #getAction() action} is announced by it, where the action carries no label
+		 * of its own. Without a name, the tile is named after the title of its content, or, where
+		 * the content has no title, by its {@link #getId() id}.
+		 * </p>
+		 */
+		@Name(LABEL)
+		@Nullable
+		ResKey getLabel();
+
+		/**
+		 * Whether the tile is hidden until the user adds it to the dashboard.
+		 *
+		 * <p>
+		 * An optional tile is not shown by default but offered to be added while the dashboard is
+		 * edited. A tile that is not optional is shown by default and can be hidden by the user.
+		 * </p>
+		 */
+		@Name(OPTIONAL)
+		@BooleanDefault(false)
+		boolean isOptional();
 	}
 
 	private final String _id;
@@ -142,13 +186,19 @@ public class TileElement implements UIElement {
 
 	private final int _rowSpan;
 
-	private final AccessControl _accessControl;
+	private final UnitAccess _access;
+
+	private final UnitVisibility _visibility;
 
 	private final UIElement _content;
 
 	private final String _cssClass;
 
 	private final ViewCommand _action;
+
+	private final ResKey _label;
+
+	private final boolean _optional;
 
 	/** The configuration {@link #_action} was instantiated from, {@code null} without one. */
 	private final ViewCommand.Config _actionConfig;
@@ -161,23 +211,28 @@ public class TileElement implements UIElement {
 		_id = config.getId();
 		_width = config.getWidth();
 		_rowSpan = Math.max(1, config.getRowSpan());
-		_accessControl = config.getAccessControl();
+		_access = UnitAccess.create(context, config.getAccessControl());
+		_visibility = UnitVisibility.create(config.getVisibility());
 		_content = context.getInstance(config.getContent());
 		_cssClass = config.getCssClass();
 		PolymorphicConfiguration<? extends ViewCommand> actionConfig = config.getAction();
 		_actionConfig = actionConfig instanceof ViewCommand.Config typed ? typed : null;
 		_action = context.getInstance(actionConfig);
+		_label = config.getLabel();
+		_optional = config.isOptional();
 	}
 
 	/**
-	 * Whether this tile is accessible to the current user.
+	 * Whether this tile is currently withheld from the dashboard, by its visibility condition or
+	 * its access check, see
+	 * {@link AccessChecks#hiding(UnitAccess, com.top_logic.layout.view.channel.ChannelCondition, ViewContext)}.
 	 *
-	 * <p>
-	 * A tile guarded by an inaccessible {@link AccessControl} is omitted from the dashboard.
-	 * </p>
+	 * @param context
+	 *        The context the dashboard is displayed in.
+	 * @return {@code null} when this tile is never withheld this way.
 	 */
-	public boolean isAccessible() {
-		return AccessChecks.isAccessible(_accessControl);
+	public UnitHiding hiding(ViewContext context) {
+		return AccessChecks.hiding(_access, UnitVisibility.bind(_visibility, context), context);
 	}
 
 	/** The stable tile id. */
@@ -196,12 +251,53 @@ public class TileElement implements UIElement {
 	}
 
 	/**
+	 * Whether this tile is hidden until the user adds it.
+	 *
+	 * @see Config#isOptional()
+	 */
+	public boolean isOptional() {
+		return _optional;
+	}
+
+	/**
+	 * The name of this tile: its configured label, else the title of its content, else its id.
+	 *
+	 * @see Config#getLabel()
+	 */
+	public ResKey getTitle() {
+		ResKey name = name();
+		return name == null ? ResKey.text(_id) : name;
+	}
+
+	/**
+	 * The configured label of this tile, else the title of its content, {@code null} if there is
+	 * neither.
+	 *
+	 * @see #getTitle()
+	 */
+	public ResKey getName() {
+		return name();
+	}
+
+	/**
+	 * The configured label of this tile, else the title of its content, {@code null} if there is
+	 * neither.
+	 */
+	private ResKey name() {
+		if (_label != null) {
+			return _label;
+		}
+		return _content instanceof TitledElement titled ? titled.getTitle() : null;
+	}
+
+	/**
 	 * Creates the inner control of this tile.
 	 */
 	public ReactControl createContentControl(ViewContext context) {
-		SecurityScope scope = AccessChecks.resolveScope(_accessControl);
-		ViewContext contentContext = scope != null ? context.withScope(SecurityScope.class, scope) : context;
-		ReactControl inner = (ReactControl) _content.createControl(contentContext);
+		ViewContext contentContext = AccessChecks.contentContext(_access, context);
+		ReactControl inner =
+			AccessChecks.guard(_access, UnitVisibility.bind(_visibility, contentContext), contentContext,
+				ctx -> (ReactControl) ctx.createControl(_content));
 		if (_cssClass != null) {
 			// A tile displays itself through its content, so the class of the tile goes on the control
 			// of that content. It is written only when the tile declares one, so that the content
@@ -234,16 +330,12 @@ public class TileElement implements UIElement {
 	}
 
 	/**
-	 * The name the tile's action is offered under: the command's own label, or - where the command
-	 * carries none - the title of the tile's content, so that the tile is announced by what it
-	 * shows.
+	 * The name the tile's action is offered under where the command has no label of its own: the
+	 * name of the tile, so that the tile is announced by what it shows.
 	 */
 	private String actionName() {
-		ResKey label = _actionConfig.getLabel();
-		if (label == null) {
-			ResKey title = _content instanceof TitledElement titled ? titled.getTitle() : null;
-			label = title == null ? I18NConstants.TABLE_ACTIVATE_ROW : I18NConstants.TILE_ACTIVATE__TITLE.fill(title);
-		}
+		ResKey title = name();
+		ResKey label = title == null ? I18NConstants.TABLE_ACTIVATE_ROW : I18NConstants.TILE_ACTIVATE__TITLE.fill(title);
 		return Resources.getInstance().getString(label);
 	}
 
@@ -252,9 +344,34 @@ public class TileElement implements UIElement {
 		return List.of(ChildGroup.elements(_content));
 	}
 
+	/**
+	 * The one tile of this declaration.
+	 */
 	@Override
-	public IReactControl createControl(ViewContext context) {
-		// Tiles are rendered by DashboardElement; direct rendering is unsupported.
-		throw new UnsupportedOperationException("<tile> must be a child of <dashboard>.");
+	public DashboardTiles createTiles(ViewContext context, DashboardTiles.Host host) {
+		ResKey name = getName();
+		DashboardTiles.Entry entry = new DashboardTiles.Entry(_id, _width, _rowSpan,
+			name == null ? null : Resources.getInstance().getString(name), getTitle(), _optional, hiding(context),
+			() -> createTileContent(context), null, null);
+		return () -> List.of(entry);
+	}
+
+	/**
+	 * Creates what this tile displays and runs.
+	 *
+	 * <p>
+	 * The model of the tile's action follows its input exactly while the tile's content is
+	 * displayed, so that a tile is offered, refused or hidden according to what its command says
+	 * about the current input.
+	 * </p>
+	 */
+	private TileContent createTileContent(ViewContext context) {
+		ReactControl content = createContentControl(context);
+		ViewCommandModel action = createActionModel(context);
+		if (action != null) {
+			content.addAttachListener(() -> action.attach(context.getModelScope()));
+			content.addDetachListener(action::detach);
+		}
+		return new TileContent(content, toAction(action));
 	}
 }

@@ -78,9 +78,10 @@ public class TestMoveFlexBinaryData extends AbstractBinaryMigrationTest {
 	private static final TypeProvider VALUE_TYPES = (log, typeFactory, typeRepository) -> {
 		try {
 			typeRepository.addMetaObject(
-				AbstractFlexDataManager.createFlexDataType(VALUE_TYPE, null, typeRepository.multipleBranches()));
+				AbstractFlexDataManager.createFlexDataType(VALUE_TYPE, null, typeRepository.multipleBranches(),
+					typeRepository.branchLast()));
 			typeRepository.addMetaObject(AbstractFlexDataManager.createFlexBinaryDataType(BINARY_VALUE_TYPE, null,
-				typeRepository.multipleBranches()));
+				typeRepository.multipleBranches(), typeRepository.branchLast()));
 		} catch (DuplicateTypeException ex) {
 			throw new AssertionError(ex);
 		}

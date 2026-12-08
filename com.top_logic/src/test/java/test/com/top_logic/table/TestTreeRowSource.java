@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import junit.framework.TestCase;
@@ -126,6 +127,58 @@ public class TestTreeRowSource extends TestCase {
 		assertFalse(a1.expanded());
 	}
 
+	/**
+	 * Tests that a source created with the {@link TreeRowSource#expandedKeys() expanded rows} of
+	 * another one displays the tree expanded as the other one does.
+	 */
+	public void testExpansionTakenOver() {
+		TreeRowSource<Node, Node> source = new TreeRowSource<>(_structure, columns());
+		source.setExpanded(_root1, true);
+		assertEquals(Set.of(_root1), source.expandedKeys());
+
+		TreeRowSource<Node, Node> next = new TreeRowSource<>(_structure, columns(), source.expandedKeys());
+		assertEquals(List.of("a", "a2", "a1", "b"), names(next));
+
+		next.setExpanded(_root1, false);
+		assertEquals("The expansion is the source's own.", Set.of(_root1), source.expandedKeys());
+		assertEquals(Set.of(), next.expandedKeys());
+	}
+
+	/**
+	 * Tests that {@link TreeRowSource#expand(java.util.Collection)} expands the rows with the given
+	 * keys, keeping the rows expanded before, and announces the change once.
+	 */
+	public void testExpandSeveralRows() {
+		TreeRowSource<Node, Node> source = new TreeRowSource<>(_structure, columns());
+		Node a1 = _root1._children.get(1);
+		int[] invalidations = { 0 };
+		source.addListener((from, to) -> invalidations[0]++);
+
+		source.expand(List.of(_root1, a1));
+		assertEquals(List.of("a", "a2", "a1", "a1x", "b"), names(source));
+		assertEquals(1, invalidations[0]);
+
+		source.expand(List.of(_root1));
+		assertEquals("Nothing changed, nothing is announced.", 1, invalidations[0]);
+	}
+
+	/**
+	 * Tests that {@link TreeRowSource#setExpandedKeys(java.util.Collection)} expands exactly the
+	 * rows with the given keys, collapsing the others.
+	 */
+	public void testSetExpandedKeys() {
+		TreeRowSource<Node, Node> source = new TreeRowSource<>(_structure, columns());
+		Node a1 = _root1._children.get(1);
+		source.expand(List.of(_root1, a1));
+
+		source.setExpandedKeys(List.of(_root1));
+		assertEquals(List.of("a", "a2", "a1", "b"), names(source));
+		assertEquals(Set.of(_root1), source.expandedKeys());
+
+		source.setExpandedKeys(List.of());
+		assertEquals(List.of("a", "b"), names(source));
+	}
+
 	public void testSiblingSort() {
 		TreeRowSource<Node, Node> source = new TreeRowSource<>(_structure, columns());
 		source.setExpanded(_root1, true);
@@ -147,6 +200,95 @@ public class TestTreeRowSource extends TestCase {
 		source.withFilter(new FilterSpec(Map.of("name", new Contains("a1x"))));
 		source.withFilter(FilterSpec.NONE);
 		assertEquals(List.of("a", "b"), names(source));
+	}
+
+	/**
+	 * Tests that {@link TreeRowSource#containedKeys(java.util.Collection)} answers for the tree, not
+	 * for the rows displayed of it: a node below a collapsed node, or one the filter hides, is
+	 * contained, a node that is not part of the tree is not.
+	 */
+	public void testContainedKeysIgnoresExpansionAndFilter() {
+		TreeRowSource<Node, Node> source = new TreeRowSource<>(_structure, columns());
+		Node deep = _root1._children.get(1)._children.get(0);
+		Node foreign = new Node("x");
+
+		assertEquals(java.util.Set.of(deep), source.containedKeys(List.of(deep, foreign)));
+
+		source.withFilter(new FilterSpec(Map.of("name", new Contains("b"))));
+		assertEquals(List.of("b"), names(source));
+		assertEquals(java.util.Set.of(deep), source.containedKeys(List.of(deep, foreign)));
+	}
+
+	/**
+	 * Tests that {@link TreeRowSource#matchCount(FilterSpec)} counts the nodes matching the given
+	 * filter themselves - not the ancestors displayed to lead to them -, whatever the source is
+	 * currently filtered by and whichever nodes are expanded, and that counting leaves the displayed
+	 * rows as they are.
+	 */
+	public void testMatchCountOfAFilterCountsOwnMatches() {
+		TreeRowSource<Node, Node> source = new TreeRowSource<>(_structure, columns());
+		source.withFilter(new FilterSpec(Map.of("name", new Contains("b"))));
+		assertEquals(List.of("b"), names(source));
+
+		assertEquals("a1 and a1x match below the collapsed a; a is displayed to lead to them, but is "
+			+ "no match of its own.", 2, source.matchCount(new FilterSpec(Map.of("name", new Contains("a1")))));
+		assertEquals("The empty filter counts every node of the tree.", 5, source.matchCount(FilterSpec.NONE));
+		assertEquals("A filter matching nothing counts nothing.", 0,
+			source.matchCount(new FilterSpec(Map.of("name", new Contains("z")))));
+
+		assertEquals("Counting does not apply the filter.", List.of("b"), names(source));
+	}
+
+	/**
+	 * Tests that a tree that is not {@link TreeStructure#isFinite() finite} cannot be counted under
+	 * a given filter.
+	 */
+	public void testMatchCountOfAnInfiniteTreeIsUnknown() {
+		TreeStructure<Node, Node> infinite = new TreeStructure<>() {
+			@Override
+			public List<Node> roots() {
+				return _structure.roots();
+			}
+
+			@Override
+			public List<Node> children(Node node) {
+				return _structure.children(node);
+			}
+
+			@Override
+			public boolean isLeaf(Node node) {
+				return _structure.isLeaf(node);
+			}
+
+			@Override
+			public Node businessObject(Node node) {
+				return node;
+			}
+
+			@Override
+			public boolean isFinite() {
+				return false;
+			}
+		};
+		TreeRowSource<Node, Node> source = new TreeRowSource<>(infinite, columns());
+		assertEquals(com.top_logic.table.RowSource.UNKNOWN_COUNT,
+			source.matchCount(new FilterSpec(Map.of("name", new Contains("a1")))));
+	}
+
+	/**
+	 * A changed tree is displayed after a refresh, with the nodes that were expanded still
+	 * expanded.
+	 */
+	public void testRefreshShowsTheChangedTree() {
+		TreeRowSource<Node, Node> source = new TreeRowSource<>(_structure, columns());
+		source.setExpanded(_root1, true);
+		assertEquals(List.of("a", "a2", "a1", "b"), names(source));
+
+		_root1._children.add(new Node("a3"));
+		assertEquals("Not seen before the refresh.", List.of("a", "a2", "a1", "b"), names(source));
+
+		source.refresh();
+		assertEquals(List.of("a", "a2", "a1", "a3", "b"), names(source));
 	}
 
 }

@@ -8,11 +8,9 @@ package com.top_logic.layout.react.control.button;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
-import java.util.function.Function;
 
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.tool.boundsec.HandlerResult;
 
 /**
  * {@link CommandModel} assembled from a label, an action, and optional state predicates.
@@ -31,7 +29,7 @@ public final class SimpleCommandModel implements CommandModel {
 
 	private final String _label;
 
-	private final Function<ReactContext, HandlerResult> _action;
+	private final ButtonAction _action;
 
 	private ThemeImage _image;
 
@@ -49,9 +47,11 @@ public final class SimpleCommandModel implements CommandModel {
 
 	private BooleanSupplier _active = () -> false;
 
+	private boolean _toggle;
+
 	private final List<Runnable> _stateChangeListeners = new ArrayList<>();
 
-	private SimpleCommandModel(String name, String label, Function<ReactContext, HandlerResult> action) {
+	private SimpleCommandModel(String name, String label, ButtonAction action) {
 		_name = name;
 		_label = label;
 		_action = action;
@@ -68,8 +68,7 @@ public final class SimpleCommandModel implements CommandModel {
 	 *        The action to run on execution.
 	 * @return The new model, to be further configured through its setters.
 	 */
-	public static SimpleCommandModel create(String name, String label,
-			Function<ReactContext, HandlerResult> action) {
+	public static SimpleCommandModel create(String name, String label, ButtonAction action) {
 		return new SimpleCommandModel(name, label, action);
 	}
 
@@ -154,6 +153,16 @@ public final class SimpleCommandModel implements CommandModel {
 	}
 
 	/**
+	 * Sets whether the command {@link #isToggle() switches a setting} on and off.
+	 *
+	 * @return This model for call chaining.
+	 */
+	public SimpleCommandModel setToggle(boolean toggle) {
+		_toggle = toggle;
+		return this;
+	}
+
+	/**
 	 * Notifies the registered state change listeners that label, executability, visibility, or the
 	 * {@link #isActive() active} state may have changed.
 	 */
@@ -209,13 +218,18 @@ public final class SimpleCommandModel implements CommandModel {
 	}
 
 	@Override
+	public boolean isToggle() {
+		return _toggle;
+	}
+
+	@Override
 	public CommandPlacement getPlacement() {
 		return _placement;
 	}
 
 	@Override
-	public HandlerResult perform(ReactContext context) {
-		return _action.apply(context);
+	public void perform(ReactContext context) {
+		_action.execute(context);
 	}
 
 	@Override

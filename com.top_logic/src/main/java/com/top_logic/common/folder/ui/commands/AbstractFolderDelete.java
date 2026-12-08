@@ -98,8 +98,10 @@ public abstract class AbstractFolderDelete extends AbstractFolderAction {
 
 	protected abstract Command getCommand(final Named aContent, final FolderDefinition aFolder);
 
+	/** Whether the given content is linked into the given folder. */
 	protected abstract boolean isLink(Named content, FolderDefinition folder);
 
+	/** Whether the given content is still valid. */
 	protected abstract boolean isValid(Named content);
 
 }

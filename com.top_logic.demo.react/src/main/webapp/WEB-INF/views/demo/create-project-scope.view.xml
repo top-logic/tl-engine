@@ -8,7 +8,7 @@
 	(bound to the list's selectedScope channel, so the created scope becomes selected). Both are
 	offered only while the user may create a project scope at top level.
 -->
-<view>
+<view help="projects/new-project">
 	<channels>
 		<channel name="model"/>
 		<channel name="selection"/>
@@ -26,12 +26,14 @@
 		>
 			<field attribute="name"/>
 			<field attribute="description"/>
+			<field attribute="budget"/>
 			<field attribute="members"/>
 			<field attribute="admins"/>
+			<field attribute="reportTemplate"/>
 			<commands>
 				<generic-command
 					image="css:bi bi-check-lg"
-					input="model"
+					inputs="model"
 					placement="BUTTON_BAR"
 				>
 					<label>
@@ -39,9 +41,12 @@
 						<de>Erstellen</de>
 					</label>
 					<store-form-state/>
-					<persist-transient/>
-					<write-channel name="selection"/>
-					<close-dialog/>
+					<persist-transient>
+						<with-result>
+							<write-channel name="selection"/>
+							<close-dialog/>
+						</with-result>
+					</persist-transient>
 				</generic-command>
 			</commands>
 		</form>

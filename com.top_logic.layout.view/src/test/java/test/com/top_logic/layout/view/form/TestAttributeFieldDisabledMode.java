@@ -14,7 +14,6 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.base.locking.handler.NoTokenHandling;
-import com.top_logic.basic.LongID;
 import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ConfigurationException;
@@ -23,12 +22,9 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.reflect.TypeIndex;
-import com.top_logic.dob.identifier.DefaultObjectKey;
-import com.top_logic.dob.identifier.ObjectKey;
-import com.top_logic.dob.meta.MOClassImpl;
 import com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping;
-import com.top_logic.knowledge.service.Revision;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
@@ -38,7 +34,6 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.form.AttributeFieldControl;
-import com.top_logic.layout.view.form.DynamicVisibility;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.model.TLClass;
@@ -50,12 +45,12 @@ import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.access.StorageMapping;
+import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.model.annotate.TLDynamicVisibility;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.impl.TLModelImpl;
-import com.top_logic.model.impl.TransientTLObjectImpl;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.util.Pointer;
@@ -412,62 +407,38 @@ public class TestAttributeFieldDisabledMode extends BasicTestCase {
 	}
 
 	/**
-	 * Object with an identity that is not transient, which is what a form observes in its scope.
-	 */
-	private static class IdentifiedObject extends TransientTLObjectImpl {
-
-		private static final MOClassImpl TABLE = new MOClassImpl("test");
-
-		private static long _nextId = 1;
-
-		private final ObjectKey _id =
-			new DefaultObjectKey(1, Revision.CURRENT_REV, TABLE, LongID.valueOf(_nextId++));
-
-		IdentifiedObject(TLStructuredType type) {
-			super(type, null);
-		}
-
-		@Override
-		public ObjectKey tId() {
-			return _id;
-		}
-
-		@Override
-		public boolean tTransient() {
-			return false;
-		}
-	}
-
-	/**
 	 * {@link ModelScope} that delivers no changes.
 	 */
 	private static class NoScope implements ModelScope {
 
 		@Override
-		public boolean addModelListener(ModelListener listener) {
-			return true;
+		public Registration addModelListener(ModelListener listener) {
+			return Registration.onDispose(() -> removeModelListener(listener));
 		}
 
 		@Override
-		public boolean addModelListener(TLStructuredType type, ModelListener listener) {
-			return true;
+		public Registration addModelListener(TLStructuredType type, ModelListener listener) {
+			return Registration.onDispose(() -> removeModelListener(type, listener));
 		}
 
 		@Override
-		public boolean addModelListener(TLObject object, ModelListener listener) {
-			return true;
+		public Registration addModelListener(TLObject object, ModelListener listener) {
+			return Registration.onDispose(() -> removeModelListener(object, listener));
 		}
 
+		@Deprecated
 		@Override
 		public boolean removeModelListener(ModelListener listener) {
 			return true;
 		}
 
+		@Deprecated
 		@Override
 		public boolean removeModelListener(TLStructuredType type, ModelListener listener) {
 			return true;
 		}
 
+		@Deprecated
 		@Override
 		public boolean removeModelListener(TLObject object, ModelListener listener) {
 			return true;

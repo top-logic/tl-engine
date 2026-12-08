@@ -294,7 +294,7 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 				if (evalContext == null) {
 					evalContext = newEvalContext();
 				}
-				if (SearchExpression.isTrue(filterLambda.eval(evalContext, obj))) {
+				if (Filter.matches(filterLambda, evalContext, obj)) {
 					result.add(obj);
 				}
 			}

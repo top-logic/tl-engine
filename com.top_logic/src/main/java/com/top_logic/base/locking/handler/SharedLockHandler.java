@@ -54,7 +54,7 @@ public class SharedLockHandler extends AbstractConfiguredInstance<SharedLockHand
 		 */
 		@Name("defaultHandler")
 		@ImplementationClassDefault(DefaultLockHandler.class)
-		PolymorphicConfiguration<LockHandler> getDefaultHandler();
+		PolymorphicConfiguration<? extends LockHandler> getDefaultHandler();
 	}
 
 	private EditComponent _lockComponent;
@@ -94,6 +94,11 @@ public class SharedLockHandler extends AbstractConfiguredInstance<SharedLockHand
 		if (!proxy().hasLock()) {
 			defaultHandler().getLock();
 		}
+	}
+
+	@Override
+	public Lock createLock(Object model) {
+		return proxy().hasLock() ? proxy().getLock() : defaultHandler().createLock(model);
 	}
 
 	@Override

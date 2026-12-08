@@ -1,163 +1,67 @@
-import { React, useTLState, useTLCommand, useCloseOnOutsidePress, useFocusTrap, rootClassName, ThemeIcon } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useGuardedCommand, rootClassName, ThemeIcon, ICON_NEXT } from 'tl-react-bridge';
 import type { TLCellProps, MenuStateJson } from 'tl-react-bridge';
+import { Menu, MenuItem, MenuHeader, MenuSeparator, useMenuPages } from 'tl-react-bridge';
 
-const { useCallback, useEffect, useRef, useState } = React;
+/** Command choosing an entry of the menu. Must match {@code ReactMenuControl#SELECT_ITEM_COMMAND}. */
+const CMD_SELECT_ITEM = 'selectItem';
+
+/** Argument of {@link CMD_SELECT_ITEM}: the ID of the entry chosen. Must match {@code MenuSelectItemArguments#ITEM_ID}. */
+const ARG_ITEM_ID = 'itemId';
+
+type MenuItemState = Partial<MenuStateJson.Entry> & Required<Pick<MenuStateJson.Entry, 'type' | 'id' | 'label'>>;
 
 /**
- * An entry as the server describes it. Only an item is focused and chosen, and an item always
- * carries its ID and label.
- */
-type MenuItem = Partial<MenuStateJson.Entry> & Required<Pick<MenuStateJson.Entry, 'type' | 'id' | 'label'>>;
-
-/**
- * A popup menu triggered by an anchor element.
+ * A popup menu the server opens at an anchor element (anchorId) or a viewport point (anchorX/Y).
  *
- * State:
- * - open: boolean
- * - anchorId: string
- * - items: MenuItem[]
+ * <p>The menu has levels: the first one, and a page behind each entry of type {@code page} (the entries of a page
+ * carry its ID in {@code page}). Which level shows is the client's alone, never sent to the server; a menu opens on
+ * the first level, and an update of {@code items} while a page shows (a switch was turned) leaves it there. The
+ * menu never gets narrower while open, so that it does not jump from level to level. A page carries only choices:
+ * choosing one leaves the menu open on the page and the server sends the items again with the choice in force, which
+ * takes the focus when the page opens (the first entry that can be chosen if none is in force). A row opening a page
+ * shows its icon; one without, where an entry of the first level has an icon, keeps the space of an icon, so that the
+ * titles align.</p>
+ *
+ * <p>An entry is chosen through {@link useGuardedCommand}: choosing an entry again while the choice
+ * of an earlier one still awaits its answer is ignored.</p>
  */
 const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<MenuStateJson>>();
   const sendCommand = useTLCommand();
-
+  const selectItem = useGuardedCommand();
   const open = state.open === true;
-  const anchorId = state.anchorId;
-  const anchorX = state.anchorX;
-  const anchorY = state.anchorY;
-  const items = (state.items ?? []) as MenuItem[];
+  const items = (state.items ?? []) as MenuItemState[];
+  const anchor = state.anchorId
+    ? document.getElementById(state.anchorId)
+    : state.anchorX != null && state.anchorY != null ? { x: state.anchorX, y: state.anchorY } : null;
+  const close = React.useCallback(() => sendCommand('close'), [sendCommand]);
 
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
-  const [focusedIndex, setFocusedIndex] = useState(0);
+  // A page the server dropped from the items shows nothing: the menu stays on the first level.
+  const pages = useMenuPages({ open, id: controlId, hasPage: id => items.some(item => item.type === 'page' && item.id === id) });
+  const pageId = pages.page;
+  const page = items.find(item => item.type === 'page' && item.id === pageId) ?? null;
 
-  const focusableItems = items.filter(it => it.type === 'item' && !it.disabled);
+  // Whether a row opening a page keeps the space of an icon, as an entry of the first level has one.
+  const iconSpace = items.some(item => !item.page && item.type === 'item' && item.icon && item.icon !== 'none');
 
-  // Position relative to anchor or at absolute coordinates.
-  useEffect(() => {
-    if (!open) return;
-    const menuHeight = menuRef.current?.offsetHeight ?? 200;
-    const menuWidth = menuRef.current?.offsetWidth ?? 200;
-
-    if (anchorX != null && anchorY != null) {
-      // Absolute positioning at viewport coordinates (right-click menus).
-      let top = anchorY;
-      let left = anchorX;
-      if (top + menuHeight > window.innerHeight) {
-        top = Math.max(0, window.innerHeight - menuHeight);
-      }
-      if (left + menuWidth > window.innerWidth) {
-        left = Math.max(0, window.innerWidth - menuWidth);
-      }
-      setPosition({ top, left });
-      setFocusedIndex(0);
-      return;
-    }
-
-    if (!anchorId) return;
-    const anchor = document.getElementById(anchorId);
-    if (!anchor) return;
-    const rect = anchor.getBoundingClientRect();
-
-    let top = rect.bottom + 4;
-    let left = rect.left;
-
-    // Flip vertically if near bottom.
-    if (top + menuHeight > window.innerHeight) {
-      top = rect.top - menuHeight - 4;
-    }
-    // Flip horizontally if near right edge.
-    if (left + menuWidth > window.innerWidth) {
-      left = rect.right - menuWidth;
-    }
-
-    setPosition({ top, left });
-    setFocusedIndex(0);
-  }, [open, anchorId, anchorX, anchorY]);
-
-  const handleClose = useCallback(() => {
-    sendCommand('close');
-  }, [sendCommand]);
-
-  const handleSelect = useCallback((itemId: string) => {
-    sendCommand('selectItem', { itemId });
-  }, [sendCommand]);
-
-  // Close on a press outside the menu.
-  useCloseOnOutsidePress(open, [menuRef], handleClose);
-
-  // Keyboard navigation.
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') { e.preventDefault(); handleClose(); return; }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setFocusedIndex(i => (i + 1) % focusableItems.length);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setFocusedIndex(i => (i - 1 + focusableItems.length) % focusableItems.length);
-    } else if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      const item = focusableItems[focusedIndex];
-      if (item) handleSelect(item.id);
-    }
-  }, [handleClose, handleSelect, focusableItems, focusedIndex]);
-
-  // Trap focus within the menu while open and restore it to the trigger when it closes.
-  useFocusTrap(open, menuRef);
-
-  // Keep the focused entry in view: a menu taller than the viewport scrolls, and the roving focus
-  // must not leave its entry below or above the visible part.
-  useEffect(() => {
-    if (!open) return;
-    const focused = menuRef.current?.querySelector('.tlMenu__item--focused');
-    focused?.scrollIntoView({ block: 'nearest' });
-  }, [open, focusedIndex]);
-
-  if (!open) return null;
+  const entries = items.filter(item => (item.page ?? null) === pageId).map((item, i) => item.type === 'separator' ? <MenuSeparator key={i} />
+    : item.type === 'header' ? <MenuHeader key={i} label={item.label} />
+    : item.type === 'page'
+      ? <MenuItem key={item.id} {...pages.rowProps(item.id)} icon={item.icon} label={item.label}
+          // The space between label and value gives the name "Theme System".
+          leading={iconSpace && !item.icon ? <span className="tl-menu__icon tl-icon-sm" aria-hidden="true" /> : undefined}
+          trailing={<>
+            {item.value && <>{' '}<span className="tl-menu__value tl-type-body">{item.value}</span></>}
+            <ThemeIcon encoded={ICON_NEXT} className="tl-menu__chevron tl-icon-sm" />
+          </>} />
+      : <MenuItem key={item.id} icon={item.icon} label={item.label} disabled={item.disabled} current={item.toggle ? undefined : item.active}
+          checked={item.toggle ? item.active === true : undefined}
+          danger={item.tone === 'danger'} className={item.cssClasses} tooltip={item.tooltip} onSelect={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id })} />);
 
   return (
-    <div
-      id={controlId}
-      className={rootClassName(state, 'tlMenu')}
-      role="menu"
-      ref={menuRef}
-      tabIndex={-1}
-      style={{ position: 'fixed', top: position.top, left: position.left }}
-      onKeyDown={handleKeyDown}
-    >
-      {items.map((item, index) => {
-        if (item.type === 'separator') {
-          return <hr key={index} className="tlMenu__separator" />;
-        }
-        if (item.type === 'header') {
-          return (
-            <div key={index} className="tlMenu__header" role="presentation">
-              {item.label}
-            </div>
-          );
-        }
-        const focusIdx = focusableItems.indexOf(item);
-        const isFocused = focusIdx === focusedIndex;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            className={'tlMenu__item' + (isFocused ? ' tlMenu__item--focused' : '') +
-              (item.disabled ? ' tlMenu__item--disabled' : '') +
-              (item.active ? ' tlMenu__item--active' : '') +
-              (item.cssClasses ? ' ' + item.cssClasses : '')}
-            role="menuitem"
-            aria-current={item.active ? 'true' : undefined}
-            disabled={item.disabled}
-            tabIndex={isFocused ? 0 : -1}
-            onClick={() => handleSelect(item.id)}
-          >
-            {item.icon && <ThemeIcon encoded={item.icon} className="tlMenu__icon" />}
-            <span className="tlMenu__label">{item.label}</span>
-          </button>
-        );
-      })}
-    </div>
+    <Menu className={rootClassName(state)} open={open} anchor={anchor} onClose={close} {...pages.menuProps}>
+      {pages.level(entries, page?.label)}
+    </Menu>
   );
 };
 

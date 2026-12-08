@@ -26,6 +26,8 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 
 	private boolean _multiSelect = false;
 
+	private boolean _incrementalSelection = false;
+
 	private transient com.top_logic.react.flow.svg.event.Registration _clickHandler = null;
 
 	private transient com.top_logic.react.flow.callback.DiagramContext _context = null;
@@ -37,6 +39,8 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 	private double _viewBoxWidth = 0.0d;
 
 	private double _viewBoxHeight = 0.0d;
+
+	private boolean _fixedView = false;
 
 	/**
 	 * Creates a {@link Diagram_Impl} instance.
@@ -139,6 +143,24 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 		_listener.beforeSet(this, MULTI_SELECT__PROP, value);
 		_multiSelect = value;
 		_listener.afterChanged(this, MULTI_SELECT__PROP);
+	}
+
+	@Override
+	public final boolean isIncrementalSelection() {
+		return _incrementalSelection;
+	}
+
+	@Override
+	public com.top_logic.react.flow.data.Diagram setIncrementalSelection(boolean value) {
+		internalSetIncrementalSelection(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isIncrementalSelection()} without chain call utility. */
+	protected final void internalSetIncrementalSelection(boolean value) {
+		_listener.beforeSet(this, INCREMENTAL_SELECTION__PROP, value);
+		_incrementalSelection = value;
+		_listener.afterChanged(this, INCREMENTAL_SELECTION__PROP);
 	}
 
 	@Override
@@ -260,6 +282,24 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 	}
 
 	@Override
+	public final boolean isFixedView() {
+		return _fixedView;
+	}
+
+	@Override
+	public com.top_logic.react.flow.data.Diagram setFixedView(boolean value) {
+		internalSetFixedView(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isFixedView()} without chain call utility. */
+	protected final void internalSetFixedView(boolean value) {
+		_listener.beforeSet(this, FIXED_VIEW__PROP, value);
+		_fixedView = value;
+		_listener.afterChanged(this, FIXED_VIEW__PROP);
+	}
+
+	@Override
 	public com.top_logic.react.flow.data.Diagram setCssClass(String value) {
 		internalSetCssClass(value);
 		return this;
@@ -284,6 +324,12 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 	}
 
 	@Override
+	public com.top_logic.react.flow.data.Diagram setDropTarget(boolean value) {
+		internalSetDropTarget(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return DIAGRAM__TYPE;
 	}
@@ -295,12 +341,14 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 			ROOT__PROP, 
 			SELECTION__PROP, 
 			MULTI_SELECT__PROP, 
+			INCREMENTAL_SELECTION__PROP, 
 			CLICK_HANDLER__PROP, 
 			CONTEXT__PROP, 
 			VIEW_BOX_X__PROP, 
 			VIEW_BOX_Y__PROP, 
 			VIEW_BOX_WIDTH__PROP, 
-			VIEW_BOX_HEIGHT__PROP);
+			VIEW_BOX_HEIGHT__PROP, 
+			FIXED_VIEW__PROP);
 		java.util.List<String> tmp = new java.util.ArrayList<>();
 		tmp.addAll(com.top_logic.react.flow.data.impl.Widget_Impl.PROPERTIES);
 		tmp.addAll(local);
@@ -334,12 +382,14 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 			case ROOT__PROP: return getRoot();
 			case SELECTION__PROP: return getSelection();
 			case MULTI_SELECT__PROP: return isMultiSelect();
+			case INCREMENTAL_SELECTION__PROP: return isIncrementalSelection();
 			case CLICK_HANDLER__PROP: return getClickHandler();
 			case CONTEXT__PROP: return getContext();
 			case VIEW_BOX_X__PROP: return getViewBoxX();
 			case VIEW_BOX_Y__PROP: return getViewBoxY();
 			case VIEW_BOX_WIDTH__PROP: return getViewBoxWidth();
 			case VIEW_BOX_HEIGHT__PROP: return getViewBoxHeight();
+			case FIXED_VIEW__PROP: return isFixedView();
 			default: return super.get(field);
 		}
 	}
@@ -350,12 +400,14 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 			case ROOT__PROP: internalSetRoot((com.top_logic.react.flow.data.Box) value); break;
 			case SELECTION__PROP: internalSetSelection(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.react.flow.data.Widget.class, value)); break;
 			case MULTI_SELECT__PROP: internalSetMultiSelect((boolean) value); break;
+			case INCREMENTAL_SELECTION__PROP: internalSetIncrementalSelection((boolean) value); break;
 			case CLICK_HANDLER__PROP: internalSetClickHandler((com.top_logic.react.flow.svg.event.Registration) value); break;
 			case CONTEXT__PROP: internalSetContext((com.top_logic.react.flow.callback.DiagramContext) value); break;
 			case VIEW_BOX_X__PROP: internalSetViewBoxX((double) value); break;
 			case VIEW_BOX_Y__PROP: internalSetViewBoxY((double) value); break;
 			case VIEW_BOX_WIDTH__PROP: internalSetViewBoxWidth((double) value); break;
 			case VIEW_BOX_HEIGHT__PROP: internalSetViewBoxHeight((double) value); break;
+			case FIXED_VIEW__PROP: internalSetFixedView((boolean) value); break;
 			default: super.set(field, value); break;
 		}
 	}
@@ -375,6 +427,8 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 		out.endArray();
 		out.name(MULTI_SELECT__PROP);
 		out.value(isMultiSelect());
+		out.name(INCREMENTAL_SELECTION__PROP);
+		out.value(isIncrementalSelection());
 		out.name(VIEW_BOX_X__PROP);
 		out.value(getViewBoxX());
 		out.name(VIEW_BOX_Y__PROP);
@@ -383,6 +437,8 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 		out.value(getViewBoxWidth());
 		out.name(VIEW_BOX_HEIGHT__PROP);
 		out.value(getViewBoxHeight());
+		out.name(FIXED_VIEW__PROP);
+		out.value(isFixedView());
 	}
 
 	@Override
@@ -406,6 +462,10 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 			}
 			case MULTI_SELECT__PROP: {
 				out.value(isMultiSelect());
+				break;
+			}
+			case INCREMENTAL_SELECTION__PROP: {
+				out.value(isIncrementalSelection());
 				break;
 			}
 			case CLICK_HANDLER__PROP: {
@@ -438,6 +498,10 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 				out.value(getViewBoxHeight());
 				break;
 			}
+			case FIXED_VIEW__PROP: {
+				out.value(isFixedView());
+				break;
+			}
 			default: super.writeFieldValue(scope, out, field);
 		}
 	}
@@ -457,10 +521,12 @@ public class Diagram_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl
 			}
 			break;
 			case MULTI_SELECT__PROP: setMultiSelect(in.nextBoolean()); break;
+			case INCREMENTAL_SELECTION__PROP: setIncrementalSelection(in.nextBoolean()); break;
 			case VIEW_BOX_X__PROP: setViewBoxX(in.nextDouble()); break;
 			case VIEW_BOX_Y__PROP: setViewBoxY(in.nextDouble()); break;
 			case VIEW_BOX_WIDTH__PROP: setViewBoxWidth(in.nextDouble()); break;
 			case VIEW_BOX_HEIGHT__PROP: setViewBoxHeight(in.nextDouble()); break;
+			case FIXED_VIEW__PROP: setFixedView(in.nextBoolean()); break;
 			default: super.readField(scope, in, field);
 		}
 	}

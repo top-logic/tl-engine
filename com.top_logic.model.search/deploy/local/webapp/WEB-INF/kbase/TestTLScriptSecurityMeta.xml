@@ -51,5 +51,77 @@
 				/>
 			</attributes>
 		</metaobject>
+
+		<metaobject
+			object_name="TLSecProjectTask"
+			super_class="TLObject"
+		>
+			<attributes>
+				<mo_attribute
+					att_name="name"
+					att_type="String"
+					mandatory="false"
+				/>
+			</attributes>
+		</metaobject>
+
+		<metaobject
+			object_name="TLSecPathNode"
+			super_class="TLObject"
+		>
+			<attributes>
+				<mo_attribute
+					att_name="name"
+					att_type="String"
+					mandatory="false"
+				/>
+			</attributes>
+		</metaobject>
+
+		<metaobject
+			object_name="TLSecPathHome"
+			super_class="TLObject"
+		>
+			<attributes>
+				<mo_attribute
+					att_name="title"
+					att_type="String"
+					mandatory="false"
+				/>
+			</attributes>
+		</metaobject>
+
+		<metaobject
+			object_name="TLSecDiscoverItem"
+			super_class="TLObject"
+		>
+			<attributes>
+				<mo_attribute
+					att_name="code"
+					att_type="String"
+					mandatory="false"
+				/>
+				<mo_attribute
+					att_name="secret"
+					att_type="String"
+					mandatory="false"
+				/>
+				<mo_attribute
+					att_name="restricted"
+					att_type="String"
+					mandatory="false"
+				/>
+				<mo_attribute
+					att_name="shared"
+					att_type="String"
+					mandatory="false"
+				/>
+				<reference
+					att_name="partner"
+					mandatory="false"
+					target-type="TLSecDiscoverItem"
+				/>
+			</attributes>
+		</metaobject>
 	</metaobjects>
 </objectlist>

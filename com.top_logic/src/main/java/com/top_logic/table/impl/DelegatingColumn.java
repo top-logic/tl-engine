@@ -5,14 +5,17 @@
  */
 package com.top_logic.table.impl;
 
+import java.util.List;
 import java.util.Optional;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.table.Aggregator;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.CellExistence;
 import com.top_logic.table.CellRenderer;
 import com.top_logic.table.Column;
+import com.top_logic.table.ColumnAlignment;
 import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.Sort;
 
@@ -68,6 +71,11 @@ public class DelegatingColumn<R, V> implements Column<R, V> {
 	}
 
 	@Override
+	public Object exportValue(R row) {
+		return _inner.exportValue(row);
+	}
+
+	@Override
 	public CellRenderer<V> renderer() {
 		return _inner.renderer();
 	}
@@ -85,6 +93,11 @@ public class DelegatingColumn<R, V> implements Column<R, V> {
 	@Override
 	public Optional<Sort<V>> sort() {
 		return _inner.sort();
+	}
+
+	@Override
+	public List<ColumnFilter<V>> filters() {
+		return _inner.filters();
 	}
 
 	@Override
@@ -113,8 +126,23 @@ public class DelegatingColumn<R, V> implements Column<R, V> {
 	}
 
 	@Override
+	public boolean exportable() {
+		return _inner.exportable();
+	}
+
+	@Override
 	public boolean pinnedEnd() {
 		return _inner.pinnedEnd();
+	}
+
+	@Override
+	public boolean required() {
+		return _inner.required();
+	}
+
+	@Override
+	public ColumnAlignment alignment() {
+		return _inner.alignment();
 	}
 
 	@Override
@@ -123,13 +151,52 @@ public class DelegatingColumn<R, V> implements Column<R, V> {
 	}
 
 	@Override
+	public String headerClass() {
+		return _inner.headerClass();
+	}
+
+	@Override
+	public ValueColor headerRole() {
+		return _inner.headerRole();
+	}
+
+	@Override
+	public ResKey emptyGroupLabel() {
+		return _inner.emptyGroupLabel();
+	}
+
+	@Override
 	public String cssClass(R row) {
 		return _inner.cssClass(row);
 	}
 
 	@Override
+	public ValueColor color(R row) {
+		return _inner.color(row);
+	}
+
+	@Override
 	public Optional<CellExistence<R>> existence() {
 		return _inner.existence();
+	}
+
+	/**
+	 * The given column with another {@link Column#emptyGroupLabel() label of an empty group}.
+	 *
+	 * @param column
+	 *        The column to label the empty group of.
+	 * @param label
+	 *        The text the header row of a group shows when its rows have no value in the column.
+	 * @return A column identical to the given one, except for its
+	 *         {@link Column#emptyGroupLabel() label of an empty group}.
+	 */
+	public static <R, V> Column<R, V> withEmptyGroupLabel(Column<R, V> column, ResKey label) {
+		return new DelegatingColumn<>(column) {
+			@Override
+			public ResKey emptyGroupLabel() {
+				return label;
+			}
+		};
 	}
 
 	/**
@@ -147,6 +214,65 @@ public class DelegatingColumn<R, V> implements Column<R, V> {
 			@Override
 			public int defaultWidth() {
 				return width;
+			}
+		};
+	}
+
+	/**
+	 * The given column with another {@link Column#alignment() alignment}.
+	 *
+	 * @param column
+	 *        The column to align differently.
+	 * @param alignment
+	 *        The side of its cells the column puts its content on.
+	 * @return A column identical to the given one, except for its {@link Column#alignment()
+	 *         alignment}.
+	 */
+	public static <R, V> Column<R, V> withAlignment(Column<R, V> column, ColumnAlignment alignment) {
+		return new DelegatingColumn<>(column) {
+			@Override
+			public ColumnAlignment alignment() {
+				return alignment;
+			}
+		};
+	}
+
+	/**
+	 * The given column, left out of every export of the table.
+	 *
+	 * @param column
+	 *        The column to keep out of exports.
+	 * @return A column identical to the given one, except that it is not
+	 *         {@link Column#exportable() exportable}.
+	 */
+	public static <R, V> Column<R, V> notExportable(Column<R, V> column) {
+		return new DelegatingColumn<>(column) {
+			@Override
+			public boolean exportable() {
+				return false;
+			}
+		};
+	}
+
+	/**
+	 * The given column, offering no sorting.
+	 *
+	 * <p>
+	 * The table cannot be sorted by the column, and a table grouped by it keeps its groups in the
+	 * order of the rows it is given, whatever it is sorted by; a sort orders the rows within each
+	 * group.
+	 * </p>
+	 *
+	 * @param column
+	 *        The column to keep from sorting.
+	 * @return A column identical to the given one, except that it has no {@link Column#sort()
+	 *         sort capability}.
+	 */
+	public static <R, V> Column<R, V> notSortable(Column<R, V> column) {
+		return new DelegatingColumn<>(column) {
+			@Override
+			public Optional<Sort<V>> sort() {
+				return Optional.empty();
 			}
 		};
 	}

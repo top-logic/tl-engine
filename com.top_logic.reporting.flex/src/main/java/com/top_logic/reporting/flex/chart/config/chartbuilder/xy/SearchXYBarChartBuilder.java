@@ -105,7 +105,7 @@ public class SearchXYBarChartBuilder extends AbstractJFreeChartBuilder<IntervalX
 		for (int i = 0; i < dataset.getSeriesCount(); i++) {
 			Comparable<?> key = dataset.getSeriesKey(i);
 			if (key instanceof UniqueName) {
-				Comparable<?> key2 = ((UniqueName) key).getKey();
+				Object key2 = ((UniqueName) key).getKey();
 				if (key2 instanceof Tuple) {
 					for (int j = 0; j < ((Tuple) key2).size(); j++) {
 						Object object = ((Tuple) key2).get(j);
@@ -195,7 +195,7 @@ public class SearchXYBarChartBuilder extends AbstractJFreeChartBuilder<IntervalX
 	/**
 	 * Factory method to create an initialized {@link Config}.
 	 * 
-	 * @return a new ConfigItem.
+	 * @return a new {@link Config}.
 	 */
 	public static Config defaultConfig() {
 		return TypedConfiguration.newConfigItem(Config.class);
@@ -204,7 +204,7 @@ public class SearchXYBarChartBuilder extends AbstractJFreeChartBuilder<IntervalX
 	/**
 	 * Factory method to create an initialized {@link SearchXYBarChartBuilder}.
 	 * 
-	 * @return a new XYBarChartBuilder.
+	 * @return a new {@link XYBarChartBuilder}.
 	 */
 	public static SearchXYBarChartBuilder newInstance() {
 		return (SearchXYBarChartBuilder) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY

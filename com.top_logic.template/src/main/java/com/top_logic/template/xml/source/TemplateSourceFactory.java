@@ -17,7 +17,9 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.InterfacesCategory;
 
 /**
  * Resolves template sources from configured storage protocols.
@@ -29,6 +31,7 @@ import com.top_logic.basic.module.TypedRuntimeModule;
  * @author <a href="mailto:Jan Stolzenburg@top-logic.com">Jan Stolzenburg</a>
  */
 @Label("Template source factory")
+@ServiceCategory.Of(InterfacesCategory.class)
 public class TemplateSourceFactory extends ConfiguredManagedClass<TemplateSourceFactory.Config> {
 
 	/**
@@ -94,7 +97,7 @@ public class TemplateSourceFactory extends ConfiguredManagedClass<TemplateSource
 	}
 
 	/**
-	 * Resolves the given templateReference with the known {@link TemplateSource}s.
+	 * Resolves the given template reference with the known {@link TemplateSource}s.
 	 * 
 	 * @throws RuntimeException
 	 *         If no responsible {@link TemplateSource} is found.
@@ -104,7 +107,7 @@ public class TemplateSourceFactory extends ConfiguredManagedClass<TemplateSource
 	}
 
 	/**
-	 * Resolves the given templateReference with the known {@link TemplateSource}s.
+	 * Resolves the given template reference with the known {@link TemplateSource}s.
 	 * 
 	 * @param context
 	 *        The {@link TemplateSource} that resolved the calling template, or <code>null</code>,

@@ -1,0 +1,169 @@
+/* Menu — docs/skalen.md „Gleiches wird zusammengelegt“ (W2, W3).
+   Ein Menü ist ein tl-popover mit Einträgen. Der Fokus ist echt (Roving-Tabindex): der Ring aus
+   base.css ist der Cursor, innen, weil der Behälter scrollt. Zustände sind Attribute: aria-current
+   (in Kraft; das Gewicht trägt tl-type-body-strong, sonst tl-type-body), disabled. Der Ton (destruktiv)
+   ist kein Zustand und darum der Modifier tl-menu__item--danger. Zeigen ist
+   surface-interactive-hover — seit „Zeigen auf allen Gründen“ auch dunkel auf dem Overlay sichtbar. */
+
+.tl-menu {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Die gleitende Seite (tl-menu__page) ragt beim Ankommen seitlich über: keine waagrechte Scrollleiste. Die Einträge
+   schneiden mit Ellipse ab, es gibt nichts, das waagrecht rollen müsste. Zwei Klassen, weil popover.css im Bündel nach
+   menu.css steht und sein overflow: auto sonst gewinnt. */
+.tl-popover.tl-menu {
+  overflow-x: hidden;
+}
+.tl-menu[hidden] { display: none; }
+
+/* Reset ohne Spezifität: die Typo-Klasse am Element gewinnt. */
+:where(.tl-menu__item) { font: inherit; }
+
+.tl-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--tl-space-xs);
+  width: 100%;
+  min-height: var(--tl-size-row);
+  padding: 0 var(--tl-space-control-x);
+  border: 0;
+  border-radius: var(--tl-radius-sm);
+  background: transparent;
+  color: var(--tl-text-primary);
+  text-align: start;
+  cursor: pointer;
+}
+.tl-menu__item[hidden] { display: none; }
+
+.tl-menu__item:hover {
+  background: var(--tl-surface-interactive-hover);
+}
+
+.tl-menu__item:active {
+  background: var(--tl-surface-interactive-active);
+}
+
+/* Ton folgt der Aktion (docs/skalen.md): der Eintrag einer destruktiven Aktion trägt die drei Paare
+   von tl-button--ghost.tl-button--danger. Eine Klasse wie am Knopf, kein Attribut — Ton ist kein
+   Zustand. Steht nach dem Grundeintrag und vor :disabled: bei gleicher Spezifität gewinnt
+   deaktiviert, auch unter dem Zeiger. */
+.tl-menu__item--danger {
+  color: var(--tl-status-error-text);
+}
+
+.tl-menu__item--danger:hover {
+  background: var(--tl-status-error-surface);
+  color: var(--tl-text-on-status-error);
+}
+
+.tl-menu__item--danger:active {
+  background: var(--tl-status-error-surface-active);
+  color: var(--tl-text-on-status-error-active);
+}
+
+.tl-menu__item:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
+}
+
+.tl-menu__item:disabled {
+  color: var(--tl-text-disabled);
+  background: transparent;
+  cursor: default;
+}
+
+.tl-menu__icon {
+  flex-shrink: 0;
+}
+
+/* Eine Zeile, die etwas an- und abschaltet (#30102): Häkchen links (Werteliste) oder Schalter rechts (Einstellung). Die ganze
+   Zeile ist die Klickfläche, darum trägt sie Fläche, Zeigen und Drücken vom Eintrag und keine eigenen — Zeigen gibt es nur
+   dort, wo ein Klick wirkt. Die Marke ist ein gezeichnetes tl-checkbox ohne Eingabe (choice.css liest aria-checked der
+   Zeile) und nimmt keinen Zeiger an: Rand und Hof der Marke gehören dem Label tl-choice, das es in der Zeile nicht gibt;
+   sonst läge beim Zeigen auf die Marke ein zweiter Rahmen auf der Zeilenfläche. */
+.tl-menu__item--check .tl-checkbox {
+  pointer-events: none;
+}
+
+/* Ein Eintrag, der eine Seite weiter führt (U88): Beschriftung links, am Zeilenende der Wert leise und das Chevron.
+   Fläche, Zeigen, Drücken und Fokus kommen vom Eintrag; der Modifier malt keine eigene. Wert und Chevron schrumpfen nicht,
+   die Beschriftung gibt nach (Ellipse). Das Chevron ist ein Icon mit tl-icon-sm in der Farbe des Griffs. Einen Wert am
+   Zeilenende trägt auch ein gewöhnlicher Eintrag (die Größe des Kontextfensters eines Modells) in derselben Gestalt. */
+.tl-menu__value {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  color: var(--tl-text-secondary);
+  white-space: nowrap;
+}
+
+.tl-menu__item--nav .tl-menu__chevron,
+.tl-menu__item--back .tl-menu__chevron {
+  flex-shrink: 0;
+  color: var(--tl-icon-secondary);
+}
+
+/* Eine Seite hinter einer Wahlzeile (U88): die Einträge der Ebene in einer Spalte. Ankommend gleitet sie wie ein Schritt des
+   Wizards (slide.css); nur die ankommende Ebene bewegt sich. Zurück ist das Zustandswort backward. Unter reduzierter
+   Bewegung gilt die globale Regel aus base.css. */
+.tl-menu__page {
+  display: flex;
+  flex-direction: column;
+  animation: tl-slide-in-forward var(--tl-duration-slow) var(--tl-easing-entrance);
+}
+
+.tl-menu__page[data-tl-state~="backward"] {
+  animation-name: tl-slide-in-backward;
+}
+
+.tl-menu__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Ein Eintrag mit Beschreibung (z. B. der technischen ID einer Wahl, der Zusammenfassung eines Agenten): Beschriftung und
+   Beschreibung untereinander in tl-menu__text. Die Zeile wächst über --tl-size-row hinaus und hält oben und unten den
+   Abstand einer Kopfzeile. Die Beschreibung ist leise und bricht um statt abzuschneiden: sie ist verfasster Text
+   beliebiger Länge, den eine Ellipse verstecken würde. Ihr Maß ist das eines Inhalts-Popovers, damit eine lange
+   Beschreibung das Menü nicht über die Breite des Viewports zieht; eine ID ohne Trennstelle bricht irgendwo. */
+.tl-menu__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  padding-block: var(--tl-space-2xs);
+}
+
+.tl-menu__description {
+  max-inline-size: var(--tl-size-popover-content-max);
+  overflow-wrap: anywhere;
+  color: var(--tl-text-secondary);
+}
+
+.tl-menu__item:disabled .tl-menu__description {
+  color: var(--tl-text-disabled);
+}
+
+.tl-menu__header {
+  padding: var(--tl-space-2xs) var(--tl-space-control-x);
+  color: var(--tl-text-secondary);
+}
+
+.tl-menu > .tl-divider,
+.tl-menu > .tl-menu__separator,
+.tl-menu__page > .tl-divider,
+.tl-menu__page > .tl-menu__separator {
+  margin-block: var(--tl-space-2xs);
+}
+
+/* --- Auslöser --------------------------------------------------------------- */
+
+/* Eine Kontextmenü-Region ist reine Durchreiche: keine eigene Box. Ein Klick-Auslöser ist ein
+   nativer Knopf mit tl-button tl-button--ghost (Vertrag) — die Klasse markiert ihn nur. */
+.tl-menu-region[data-tl-trigger="contextmenu"] {
+  display: contents;
+}
+.tl-menu-region[hidden] { display: none; }

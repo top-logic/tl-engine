@@ -4,7 +4,9 @@
 // instance. The CodeMirror runtime is shared from 'tl-code-editor'; this control adds only the
 // TL-Script-specific parts — the language grammar and the server-backed completion, hover
 // documentation and diagnostics.
-import { React, useTLState, useTLCommand, rootClassName, fieldInputId, useFieldLabelProps } from 'tl-react-bridge';
+import {
+  React, useTLState, useTLCommand, useTLFieldValue, rootClassName, fieldInputId, useFieldLabelProps,
+} from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { CodeEditor } from 'tl-code-editor';
 import type {
@@ -17,20 +19,17 @@ const { useRef, useEffect, useCallback, useMemo } = React;
 /** Timeout for server responses to completion and hover requests (ms). */
 const RESPONSE_TIMEOUT_MS = 3000;
 
-/** Command reporting the edited text to the server. */
-const CMD_VALUE_CHANGED = 'valueChanged';
-
 /** Command requesting diagnostics for a text. */
 const CMD_VALIDATE = 'validate';
+
+/** Command telling that the user left the editor, sent after the last reported text. */
+const CMD_BLUR = 'blur';
 
 /** Command requesting completions at the cursor. */
 const CMD_COMPLETE = 'complete';
 
 /** Command requesting the documentation of a token. */
 const CMD_HOVER = 'hover';
-
-/** Argument of {@link CMD_VALUE_CHANGED}: the full text. */
-const ARG_VALUE = 'value';
 
 /** Argument of {@link CMD_VALIDATE}: the text to validate. */
 const ARG_TEXT = 'text';
@@ -49,9 +48,6 @@ const ARG_TOKEN = 'token';
 
 /** Argument of requests answered through a state response, echoed back in the response. */
 const ARG_REQUEST_ID = 'requestId';
-
-/** State key of the text. */
-const STATE_VALUE = 'value';
 
 /** State key of the read-only flag. */
 const STATE_READ_ONLY = 'readOnly';
@@ -165,7 +161,8 @@ function tokenAt(text: string, offset: number): { start: number; end: number; to
 /** Wraps documentation HTML delivered by the server into an element. */
 function docElement(docHTML: string, className?: string): HTMLElement {
   const div = document.createElement('div');
-  if (className) div.className = className;
+  // The help text is body text of the design system, whatever popup of the library holds it.
+  div.className = className ? 'tl-type-body ' + className : 'tl-type-body';
   div.innerHTML = docHTML;
   return div;
 }
@@ -183,7 +180,9 @@ const TLScriptEditor: React.FC<TLCellProps> = ({ controlId, state }) => {
   const currentState = useTLState();
   const sendCommand = useTLCommand();
 
-  const value = (state[STATE_VALUE] as string) ?? '';
+  // The text follows what is reported, as the server takes it without sending it back.
+  const [fieldValue, setFieldValue] = useTLFieldValue();
+  const value = (fieldValue as string) ?? '';
   const readOnly = state[STATE_READ_ONLY] === true;
   const diagnostics = (currentState[STATE_DIAGNOSTICS] as CodeEditorDiagnostic[]) ?? [];
 
@@ -283,11 +282,15 @@ const TLScriptEditor: React.FC<TLCellProps> = ({ controlId, state }) => {
   // --- Sync edits + request validation ---
   const handleChange = useCallback(
     (text: string) => {
-      sendCommand(CMD_VALUE_CHANGED, { [ARG_VALUE]: text });
+      setFieldValue(text);
       sendCommand(CMD_VALIDATE, { [ARG_TEXT]: text });
     },
-    [sendCommand]
+    [setFieldValue, sendCommand]
   );
+
+  const handleBlur = useCallback(() => {
+    sendCommand(CMD_BLUR, {});
+  }, [sendCommand]);
 
   return (
     <CodeEditor
@@ -299,7 +302,9 @@ const TLScriptEditor: React.FC<TLCellProps> = ({ controlId, state }) => {
       hoverSource={hoverSource}
       diagnostics={diagnostics}
       onChange={handleChange}
-      className={rootClassName(state, 'tlScriptEditor')}
+      onBlur={handleBlur}
+      className={rootClassName(state, 'tlScriptEditor tl-field tl-type-code')}
+      invalid={state.hasError === true}
       contentAttributes={{ id: inputId, ...labelProps }}
     />
   );

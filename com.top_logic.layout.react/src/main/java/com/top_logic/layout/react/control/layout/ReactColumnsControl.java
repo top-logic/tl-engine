@@ -96,10 +96,12 @@ public class ReactColumnsControl extends ReactLayoutControl {
 	}
 
 	/**
-	 * Structural: this control arranges its children and is elided from the headless projection.
+	 * Structural: this control arranges its children and is elided from the headless projection,
+	 * unless its items are {@link #isSelectable() selectable} or {@link #isActivatable() activatable}:
+	 * the selection and the activation are state of its own.
 	 */
 	@Override
 	public boolean scriptingTransparent() {
-		return true;
+		return !isSelectable() && !isActivatable();
 	}
 }

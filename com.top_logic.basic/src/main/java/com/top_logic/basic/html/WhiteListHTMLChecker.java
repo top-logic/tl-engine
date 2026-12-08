@@ -5,32 +5,40 @@
  */
 package com.top_logic.basic.html;
 
-import java.io.StringReader;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
-import javax.xml.stream.XMLStreamConstants;
-import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamReader;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Attribute;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.parser.Parser;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.exception.I18NException;
 import com.top_logic.basic.html.SafeHTML.Config;
-import com.top_logic.basic.xml.XMLStreamUtil;
 
 class WhiteListHTMLChecker implements HTMLChecker {
 
 	private Set<String> _allowedAttributeNames;
 
+	private List<String> _allowedAttributePrefixes;
+
 	private Set<String> _allowedTagNames;
 
 	private Map<String, AttributeChecker> _attributeChecker;
 
-	private static final Pattern ENTITY_PATTERN = Pattern.compile("&([a-zA-Z]+);");
+	/** Name of the attribute that declares the default namespace, and prefix of a declaration. */
+	private static final String XMLNS = "xmlns";
+
+	/**
+	 * Name of the element that the check appends to the text, see {@link #check(String)}.
+	 */
+	private static final String END_PROBE = "tl-end-probe";
 
 	/**
 	 * Creates a {@link WhiteListHTMLChecker}.
@@ -51,68 +59,124 @@ class WhiteListHTMLChecker implements HTMLChecker {
 
 	private void initAllowedAttributes(Config config) {
 		_allowedAttributeNames = new HashSet<>(config.getAllowedAttributes());
+		_allowedAttributePrefixes = new ArrayList<>(config.getAllowedAttributePrefixes());
 	}
 
+	/**
+	 * Checks the elements that the HTML parser of a browser builds from the given text.
+	 *
+	 * <p>
+	 * The text is read as the content of a page, as the browser reads it when it loads a page that
+	 * shows the text. When the browser loads a page, a start tag <code>html</code> or
+	 * <code>body</code> in the text gives its attributes to that element of the page. A browser
+	 * that reads the text as the content of a single element ignores these start tags. Each page
+	 * has the elements <code>html</code>, <code>head</code> and <code>body</code>, so only their
+	 * attributes are checked.
+	 * </p>
+	 *
+	 * <p>
+	 * An element whose content the browser reads as raw text, see
+	 * {@link SafeHTML#RAW_TEXT_ELEMENTS}, must be closed by its own end tag within the text, so that
+	 * its content ends within the text.
+	 * </p>
+	 *
+	 * <p>
+	 * A namespace declaration is no attribute, and a name with a prefix, such as
+	 * <code>xml:lang</code>, is checked by its local part, so that texts with namespace forms pass.
+	 * For the browser, a name with a prefix names no element and no attribute that has a function
+	 * in the page. The attributes of such an element are checked as all others.
+	 * </p>
+	 *
+	 * <p>
+	 * The text must end in the state in which it starts, so that it ends where the next text of
+	 * the page starts. Therefore, the text is read with an element after it, which the browser
+	 * must build as an element: the text must not end inside a tag, a comment or raw text.
+	 * </p>
+	 */
 	@Override
 	public void check(String html) throws I18NException {
-		try {
-			XMLStreamReader in =
-				XMLStreamUtil.getDefaultInputFactory().createXMLStreamReader(new StringReader(xml(html)));
-			try {
-				while (in.hasNext()) {
-					int event = in.next();
-					switch (event) {
-						case XMLStreamConstants.START_ELEMENT:
-							checkTag(in);
-							break;
-						case XMLStreamConstants.START_DOCUMENT:
-						case XMLStreamConstants.END_DOCUMENT:
-						case XMLStreamConstants.END_ELEMENT:
-						case XMLStreamConstants.COMMENT:
-						case XMLStreamConstants.CHARACTERS:
-						case XMLStreamConstants.CDATA:
-						case XMLStreamConstants.SPACE:
-							// Considered safe.
-							break;
-						default:
-							throw new UnsafeHTMLException(I18NConstants.UNEXPECTED_STRUCTURE.fill(event));
-					}
-				}
-			} finally {
-				in.close();
+		Document document =
+			Jsoup.parse(html + "<" + END_PROBE + ">", Parser.htmlParser().setTrackPosition(true));
+		boolean endProbeBuilt = false;
+		for (Element element : document.getAllElements()) {
+			if (element == document) {
+				continue;
 			}
-		} catch (XMLStreamException ex) {
-			throw new UnsafeHTMLException(I18NConstants.INVALID_INPUT_STRUCTURE.fill(ex.getMessage()));
+			if (element.nameIs(END_PROBE) && element.sourceRange().startPos() == html.length()) {
+				endProbeBuilt = true;
+				continue;
+			}
+			String name = element.normalName();
+			if (SafeHTML.RAW_TEXT_ELEMENTS.contains(name) && element.endSourceRange().isImplicit()) {
+				throw new UnsafeHTMLException(I18NConstants.MISSING_END_TAG.fill(name));
+			}
+			String tag = localName(name);
+			if (!isPageElement(document, element)) {
+				checkElementName(tag, element.attr(SafeHTML.TYPE_ATTR));
+			}
+			for (Attribute attribute : element.attributes()) {
+				String attributeName = attribute.getKey();
+				if (isNamespaceDeclaration(attributeName)) {
+					continue;
+				}
+				checkAttribute(tag, localName(attributeName), attribute.getValue());
+			}
+		}
+		if (!endProbeBuilt) {
+			throw new UnsafeHTMLException(I18NConstants.OPEN_END);
 		}
 	}
 
 	/**
-	 * Checks the current tag that the given reader has started to read.
+	 * The given name without its prefix, the name itself if it has no prefix.
 	 */
-	private void checkTag(XMLStreamReader in) throws I18NException {
-		String localName = in.getLocalName();
-		if (!isAllowedTagName(localName)) {
-			// Allow script tags, if they are of type "text/tlscript". This is required to edit
-			// HTML
-			// fragments containing those scripts in the UI. Those scripts are not executed by
-			// the
-			// browser anyway.
-			if (SafeHTML.SCRIPT_TAG.equals(localName)) {
-				String type = in.getAttributeValue(null, SafeHTML.TYPE_ATTR);
-				if (SafeHTML.TEXT_TLSSCRIPT_TYPE.equals(type)) {
-					// It's safe to render those scripts (only for editing them in the UI, they
-					// are
-					// not executed).
-					return;
-				}
-			}
-			throw new UnsafeHTMLException(I18NConstants.INVALID_TAG_NAME.fill(localName));
+	private static String localName(String name) {
+		int separator = name.indexOf(':');
+		return separator < 0 ? name : name.substring(separator + 1);
+	}
+
+	/**
+	 * Whether the attribute with the given name declares a namespace.
+	 */
+	private static boolean isNamespaceDeclaration(String attribute) {
+		return attribute.equals(XMLNS) || attribute.startsWith(XMLNS + ":");
+	}
+
+	/**
+	 * Whether the given element is the element <code>html</code>, <code>head</code> or
+	 * <code>body</code> of the given page.
+	 */
+	private static boolean isPageElement(Document document, Element element) {
+		Element root = document.firstElementChild();
+		return element == root
+			|| (element.parent() == root && (element.nameIs("head") || element.nameIs("body")));
+	}
+
+	/**
+	 * Checks the name of an element.
+	 *
+	 * <p>
+	 * A script element of the type {@value SafeHTML#TEXT_TLSSCRIPT_TYPE} is allowed: the browser
+	 * does not run it, it is shown only to edit it in the HTML editor. Its attributes are checked
+	 * as the attributes of each other element.
+	 * </p>
+	 *
+	 * @param tag
+	 *        The local name of the element.
+	 * @param type
+	 *        The value of the attribute {@value SafeHTML#TYPE_ATTR} of the element,
+	 *        <code>null</code> if it has none.
+	 * @throws I18NException
+	 *         If the element is not allowed.
+	 */
+	private void checkElementName(String tag, String type) throws I18NException {
+		if (isAllowedTagName(tag)) {
+			return;
 		}
-		for (int n = 0, cnt = in.getAttributeCount(); n < cnt; n++) {
-			String attributeName = in.getAttributeLocalName(n);
-			String attributeValue = in.getAttributeValue(n);
-			checkAttribute(localName, attributeName, attributeValue);
+		if (SafeHTML.SCRIPT_TAG.equals(tag) && SafeHTML.TEXT_TLSSCRIPT_TYPE.equals(type)) {
+			return;
 		}
+		throw new UnsafeHTMLException(I18NConstants.INVALID_TAG_NAME.fill(tag));
 	}
 
 	@Override
@@ -148,30 +212,6 @@ class WhiteListHTMLChecker implements HTMLChecker {
 		}
 	}
 
-	/**
-	 * Add a root tag and replace named entities not defined by XML
-	 * 
-	 * @param html
-	 *        the HTML string to convert.
-	 * @return The converted XML string.
-	 */
-	private static String xml(String html) {
-		Matcher matcher = ENTITY_PATTERN.matcher(html);
-
-		StringBuilder buffer = new StringBuilder();
-		buffer.append("<div>");
-		int pos = 0;
-		while (matcher.find(pos)) {
-			buffer.append(html, pos, matcher.start());
-			buffer.append(HTMLEntities.CHAR_BY_BY_NAME.get(matcher.group(1)));
-			pos = matcher.end();
-		}
-		buffer.append(html, pos, html.length());
-		buffer.append("</div>");
-
-		return buffer.toString();
-	}
-
 	@Override
 	public boolean isAllowedTagName(String tag) {
 		return _allowedTagNames.contains(tag);
@@ -179,6 +219,14 @@ class WhiteListHTMLChecker implements HTMLChecker {
 
 	@Override
 	public boolean isAllowedAttributeName(String attribute) {
-		return _allowedAttributeNames.contains(attribute);
+		if (_allowedAttributeNames.contains(attribute)) {
+			return true;
+		}
+		for (String prefix : _allowedAttributePrefixes) {
+			if (attribute.startsWith(prefix)) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

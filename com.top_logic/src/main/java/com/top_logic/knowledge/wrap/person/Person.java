@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.TimeZone;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
@@ -25,6 +26,7 @@ import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.time.TimeZones;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.NamedValues;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -37,6 +39,7 @@ import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.util.ItemByNameCache;
 import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
 import com.top_logic.model.core.Author;
@@ -102,6 +105,13 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 */
 	public static final String MFA_REQUIREMENT_ATTR = "mfaRequirement";
 
+	/**
+	 * The attribute "locked" of type {@link #PERSON_TYPE}.
+	 * 
+	 * @see #isLocked()
+	 */
+	public static final String LOCKED_ATTR = "locked";
+
 	/** Full qualified name of the {@link TLType} of a {@link Person}. */
 	public static final String PERSON_TYPE = "tl.accounts:Person";
 
@@ -161,14 +171,27 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	};
 
     /**
-     * Ctor to be used ONLY by WrapperFactory.
+     * Ctor to be used ONLY by {@link WrapperFactory}.
      * 
-     * @param ko   a KnowledgeObject of type Ticket
+     * @param ko   a {@link KnowledgeObject} of type Ticket
      */
     public Person(KnowledgeObject ko) {
         super(ko);
     }
     
+
+	/**
+	 * The {@link PersonManager#isAnonymous(Person) anonymous account} cannot be deleted: It
+	 * represents all visitors that are not logged in, and every session of such a visitor is
+	 * created for it.
+	 */
+	@Override
+	public Optional<ResKey> tDeleteVeto() {
+		if (PersonManager.Module.INSTANCE.isActive() && PersonManager.getManager().isAnonymous(this)) {
+			return Optional.of(I18NConstants.ERROR_ANONYMOUS_ACCOUNT_CANNOT_BE_DELETED);
+		}
+		return super.tDeleteVeto();
+	}
 
     /**
 	 * Get the {@link TimeZone} of the person.
@@ -300,7 +323,7 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 		if (secret == null) {
 			tSetData(MFA_SECRET_ATTR, null);
 		} else {
-			tSetData(MFA_REQUIREMENT_ATTR, secret.getCryptedValue());
+			tSetData(MFA_SECRET_ATTR, secret.getCryptedValue());
 		}
 	}
 
@@ -327,9 +350,9 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	}
 
     /**
-     * returns a PersonalConfiguration for this Person
+     * returns a {@link PersonalConfiguration} for this Person
      * 
-     * @return the PersonalConfiguration of this Person or <code>null</code> if none exist
+     * @return the {@link PersonalConfiguration} of this Person or <code>null</code> if none exist
      * 
      * @deprecated use TLContext directly.
      */
@@ -446,7 +469,7 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 
     /**
      * Return the full name of the person -
-     * a formatted String for Username, should be "Title FirstName LastName".
+     * a formatted String for Username, should be {@code "Title FirstName LastName"}.
      * 
      * If this person is invalid, the method will return "invalid person",
      * if there is no user defined for this person, it'll return the 
@@ -492,7 +515,7 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
     }
 
     /**
-     * Can be used to change the AuthenticationDevice of a person during its
+     * Can be used to change the {@link AuthenticationDevice} of a person during its
      * lifecycle
      */
 	public void setAuthenticationDeviceID(String securityDeviceName) {
@@ -581,6 +604,27 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	}
 
 	/**
+	 * Whether this account is locked.
+	 * 
+	 * <p>
+	 * A locked account cannot log in, neither interactively nor through an API. Locking an account
+	 * ends its running sessions.
+	 * </p>
+	 * 
+	 * @see com.top_logic.base.accesscontrol.Login#checkMayLogIn(Person)
+	 */
+	public boolean isLocked() {
+		return tGetDataBooleanValue(LOCKED_ATTR);
+	}
+
+	/**
+	 * @see #isLocked()
+	 */
+	public void setLocked(boolean value) {
+		tSetDataBoolean(LOCKED_ATTR, value);
+	}
+
+	/**
 	 * Create a new {@link Person} in given {@link KnowledgeBase}. This method does <b>NOT</b> check
 	 * if such a person already exists! Note: No user object will be created by this method
 	 * 
@@ -594,6 +638,28 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 * @return The created person.
 	 */
 	public static Person create(KnowledgeBase kb, String userName, AuthenticationDevice authenticationDevice) {
+		return create(kb, userName, authenticationDevice, null);
+	}
+
+	/**
+	 * Creates a new {@link Person} like {@link #create(KnowledgeBase, String, AuthenticationDevice)}
+	 * does, and hands the given object to the initialization of its user information, see
+	 * {@link PersonManager#initUser(Person, TLObject)}.
+	 *
+	 * @param kb
+	 *        The {@link KnowledgeBase} in which the person is created.
+	 * @param userName
+	 *        The person (login) name.
+	 * @param authenticationDevice
+	 *        The device that is used to identify the new person. May be <code>null</code>.
+	 * @param initialData
+	 *        The object the creator passes for initializing the user information of the new person,
+	 *        <code>null</code> for none.
+	 *
+	 * @return The created person.
+	 */
+	public static Person create(KnowledgeBase kb, String userName, AuthenticationDevice authenticationDevice,
+			TLObject initialData) {
 		String name = normalizeName(userName);
 		// Account names must match the configured pattern and length (Ticket #29423).
 		if (!PersonManager.getManager().validatePersonName(name)) {
@@ -614,7 +680,7 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 		result.setLanguage(DefaultLocaleDefault.INSTANCE.defaultLocale());
 		result.setTimeZone(UserTimeZoneDefault.INSTANCE.defaultUserTimeZone());
 
-		PersonManager.getManager().initUser(result);
+		PersonManager.getManager().initUser(result, initialData);
 
 		return result;
 	}
@@ -624,6 +690,19 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 */
 	public static List<Person> all() {
 		return all(PersistencyLayer.getKnowledgeBase());
+	}
+
+	/**
+	 * All {@link Person}s that can be chosen in a selection field: all accounts except the
+	 * anonymous one.
+	 * 
+	 * @see PersonManager#isAnonymous(Person)
+	 */
+	public static List<Person> allSelectable() {
+		PersonManager manager = PersonManager.getManager();
+		List<Person> result = all();
+		result.removeIf(manager::isAnonymous);
+		return result;
 	}
 
 	/**
@@ -676,6 +755,43 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 */
 	public static Person byName(String name) {
 		return fromCache(getDefaultKnowledgeBase(), name);
+	}
+
+	/**
+	 * All {@link #isAlive() alive} accounts whose {@link #getUser() user data} carry the given
+	 * e-mail address.
+	 *
+	 * <p>
+	 * Addresses are compared ignoring case and leading and trailing whitespace.
+	 * </p>
+	 *
+	 * @param email
+	 *        The e-mail address to look for, may be {@code null}.
+	 * @return The accounts with the given address, an empty list if the address is {@code null}
+	 *         or empty.
+	 *
+	 * @see UserInterface#getEMail()
+	 */
+	public static List<Person> allByEMail(String email) {
+		String expected = StringServices.nonEmpty(email == null ? null : email.strip());
+		if (expected == null) {
+			return new ArrayList<>();
+		}
+		List<Person> result = new ArrayList<>();
+		for (Person account : all()) {
+			if (!account.isAlive()) {
+				continue;
+			}
+			UserInterface user = account.getUser();
+			if (user == null) {
+				continue;
+			}
+			String accountEMail = user.getEMail();
+			if (accountEMail != null && expected.equalsIgnoreCase(accountEMail.strip())) {
+				result.add(account);
+			}
+		}
+		return result;
 	}
 
 	/**

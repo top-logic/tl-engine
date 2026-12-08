@@ -16,6 +16,7 @@ import java.util.Map;
 import org.apache.commons.codec.binary.Base64;
 
 import com.top_logic.basic.CollectionUtil;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.LogProtocol;
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.UnreachableAssertion;
@@ -42,6 +43,7 @@ import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
@@ -98,6 +100,14 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	private List<Runnable> _delayed = new ArrayList<>();
 
 	private Object _context;
+
+	/**
+	 * The object whose attribute value is currently resolved, <code>null</code> while resolving
+	 * top-level objects.
+	 * 
+	 * @see #createObject(ObjectConf, TLStructuredTypePart)
+	 */
+	private TLObject _owner;
 
 	/**
 	 * Creates a {@link XMLInstanceImporter}.
@@ -259,11 +269,35 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		return result;
 	}
 
-	private TLObject createObject(ObjectConf config) {
+	/**
+	 * Creates the object described by the given configuration.
+	 * 
+	 * <p>
+	 * An object that is the value of a composite reference of its owner is created with the owner
+	 * as creation context, see {@link TLFactory#createObject(TLClass, TLObject)}. This is the same
+	 * context an object created in the UI or via TL-Script within its container receives, so that
+	 * defaults computed from the creation context (e.g. sequence numbers per container) are
+	 * computed the same way for imported objects. A top-level object is created without context.
+	 * </p>
+	 * 
+	 * @param config
+	 *        The description of the object to create.
+	 * @param part
+	 *        The attribute of {@link #_owner} whose value the object becomes, <code>null</code>
+	 *        for a top-level object.
+	 */
+	private TLObject createObject(ObjectConf config, TLStructuredTypePart part) {
 		TLClass type = (TLClass) TLModelUtil.findType(_model, config.getType());
-		TLObject obj = _factory.createObject(type);
+		TLObject obj = _factory.createObject(type, creationContext(part));
 		addObject(config.getId(), obj);
 		return obj;
+	}
+
+	private TLObject creationContext(TLStructuredTypePart part) {
+		if (part instanceof TLReference reference && reference.isComposite()) {
+			return _owner;
+		}
+		return null;
 	}
 
 	private TLObject importObject(ObjectConf config) {
@@ -281,7 +315,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				loadValue(storage(obj, part, valueConf), valueConf);
 			} catch (Exception ex) {
 				_log.error(I18NConstants.FAILED_TO_RESOLVE_VALUE__VAL_LOC_MSG.fill(valueConf.getValue(),
-					valueConf.location(), ex.getMessage()), ex);
+					valueConf.location(), ExceptionUtil.reasonKey(ex)), ex);
 				continue;
 			}
 		}
@@ -290,6 +324,11 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 
 	private Storage storage(TLObject obj, TLStructuredTypePart part, AttributeValueConf valueConf) {
 		return new Storage() {
+			@Override
+			public TLObject getOwner() {
+				return obj;
+			}
+
 			@Override
 			public TLStructuredTypePart getPart() {
 				return part;
@@ -321,7 +360,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				} catch (Exception ex) {
 					_log.error(
 						I18NConstants.FAILED_SETTING_VALUE__VAL_ATTR_LOC_MSG.fill(value, part, valueConf.location(),
-							ex.getMessage()),
+							ExceptionUtil.reasonKey(ex)),
 						ex);
 				}
 			}
@@ -395,13 +434,13 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	}
 
 	private void loadSingle(Storage storage, ValueConf valueConf) throws UnresolvedRef {
-		storage.set(resolveSingle(storage.getPart(), valueConf));
+		storage.set(resolveSingle(storage, valueConf));
 	}
 
 	private void loadCollection(Storage storage, List<? extends ValueConf> references) throws UnresolvedRef {
 		ArrayList<Object> result = new ArrayList<>(references.size());
 		for (ValueConf ref : references) {
-			Object element = resolveSingle(storage.getPart(), ref);
+			Object element = resolveSingle(storage, ref);
 			if (element != null) {
 				result.add(element);
 			}
@@ -409,8 +448,14 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		storage.set(result);
 	}
 
-	private Object resolveSingle(TLStructuredTypePart part, ValueConf ref) throws UnresolvedRef {
-		return ref.visit(this, part);
+	private Object resolveSingle(Storage storage, ValueConf ref) throws UnresolvedRef {
+		TLObject before = _owner;
+		_owner = storage.getOwner();
+		try {
+			return ref.visit(this, storage.getPart());
+		} finally {
+			_owner = before;
+		}
 	}
 
 	@Override
@@ -447,10 +492,10 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 					return existing;
 				}
 			}
-			createObject(ref);
+			createObject(ref, arg);
 			return importObject(ref);
 		} catch (Exception ex) {
-			_log.error(I18NConstants.FAILED_TO_IMPORT__ID_TYPE_MSG.fill(ref.getId(), ref.getType(), ex.getMessage()), ex);
+			_log.error(I18NConstants.FAILED_TO_IMPORT__ID_TYPE_MSG.fill(ref.getId(), ref.getType(), ExceptionUtil.reasonKey(ex)), ex);
 			return null;
 		}
 	}
@@ -473,7 +518,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			return result;
 		} catch (Exception ex) {
 			_log.error(
-				I18NConstants.FAILED_TO_RESOLVE_OBJECT__TYPE_ID_MSG.fill(ref.getKind(), ref.getId(), ex.getMessage()),
+				I18NConstants.FAILED_TO_RESOLVE_OBJECT__TYPE_ID_MSG.fill(ref.getKind(), ref.getId(), ExceptionUtil.reasonKey(ex)),
 				ex);
 			return null;
 		}
@@ -633,7 +678,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			}
 		} catch (ConfigurationException ex) {
 			log.error(I18NConstants.INVALID_VALUE_FORMAT__VAL_TYPE_MSG
-				.fill(value, TLModelUtil.qualifiedName(type), ex.getMessage()), ex);
+				.fill(value, TLModelUtil.qualifiedName(type), ExceptionUtil.reasonKey(ex)), ex);
 			return null;
 		}
 		return type.getStorageMapping().getBusinessObject(parseStorageValue(log, type.getDBType(), value));
@@ -651,7 +696,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				} catch (Exception ex) {
 					String prefix =
 						value.substring(0, Math.min(20, value.length())) + (value.length() > 40 ? "..." : "");
-					log.error(I18NConstants.INVALID_BINARY_FORMAT__VAL_MSG.fill(prefix, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_BINARY_FORMAT__VAL_MSG.fill(prefix, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			}
@@ -663,7 +708,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				try {
 					return XmlDateTimeFormat.INSTANCE.parseObject(value);
 				} catch (ParseException ex) {
-					log.error(I18NConstants.INVALID_DATE_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_DATE_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case DECIMAL:
@@ -671,42 +716,42 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				try {
 					return Double.parseDouble(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case FLOAT:
 				try {
 					return Float.parseFloat(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case BYTE:
 				try {
 					return Byte.parseByte(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case SHORT:
 				try {
 					return Short.parseShort(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case INT:
 				try {
 					return Integer.parseInt(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case LONG:
 				try {
 					return Long.parseLong(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_NUMBER_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 			case CLOB:
@@ -717,7 +762,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				try {
 					return LongID.fromExternalForm(value);
 				} catch (NumberFormatException ex) {
-					log.error(I18NConstants.INVALID_ID_FORMAT__VAL_MSG.fill(value, ex.getMessage()), ex);
+					log.error(I18NConstants.INVALID_ID_FORMAT__VAL_MSG.fill(value, ExceptionUtil.reasonKey(ex)), ex);
 					return null;
 				}
 		}
@@ -776,6 +821,11 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	 * A storage location, where a value can be stored.
 	 */
 	interface Storage {
+		/**
+		 * The object that owns this storage location.
+		 */
+		TLObject getOwner();
+
 		/**
 		 * The attribute that describes this storage location.
 		 */

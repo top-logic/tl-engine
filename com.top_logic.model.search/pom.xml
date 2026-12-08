@@ -5,7 +5,7 @@
     <relativePath>../tl-parent-core/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>tl-model-search</artifactId>
@@ -28,11 +28,11 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-reporting-flex</artifactId>
+      <artifactId>tl-element</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-layout-codeedit</artifactId>
+      <artifactId>tl-reporting-common</artifactId>
     </dependency>
     <dependency>
 		<groupId>com.fasterxml.jackson.dataformat</groupId>
@@ -62,7 +62,7 @@
 			<plugin>
 				<groupId>org.codehaus.mojo</groupId>
 				<artifactId>javacc-maven-plugin</artifactId>
-				<version>3.2.1</version>
+				<version>3.3.1</version>
 				
 				<executions>
 					<execution>

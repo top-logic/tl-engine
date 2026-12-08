@@ -5,7 +5,7 @@
     <relativePath>../tl-parent-core/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
   <artifactId>tl-service-openapi-client</artifactId>
 	<name>${project.artifactId}</name>
@@ -35,9 +35,26 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-service-openapi-common</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-common</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
 	<dependency>
 	    <groupId>org.apache.httpcomponents.client5</groupId>
 	    <artifactId>httpclient5</artifactId>
 	</dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-credential-tls</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-credential-tls</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

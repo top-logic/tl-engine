@@ -37,14 +37,12 @@ import com.top_logic.knowledge.service.db2.AssociationReference.CurrentDefault;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.utility.LazyListOptionModel;
 import com.top_logic.layout.form.model.utility.OptionModel;
-import com.top_logic.layout.form.template.SelectionControlProvider;
-import com.top_logic.layout.form.values.edit.annotation.ControlProvider;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
+import com.top_logic.layout.form.values.edit.annotation.Inline;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.form.values.edit.editor.GroupInlineControlProvider;
 import com.top_logic.layout.form.values.edit.mode.ActiveIf;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLAssociationEnd;
@@ -59,7 +57,7 @@ import com.top_logic.model.annotate.TLTypeKind;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
- * Editor for backwards {@link TLReference}s
+ * Editor for backwards {@link TLReference}s.
  *
  * @author <a href="mailto:sfo@top-logic.com">Sven Förster</a>
  */
@@ -86,7 +84,7 @@ public class TLBackReferenceFormBuilder extends TLReferenceFormBuilder {
 	public interface BackReferenceModel extends PartModel, ReferenceConfig {
 
 		/**
-		 * Name for the #isOtherEndSelectable() property.
+		 * Name for the {@link #isOtherEndSelectable()} property.
 		 */
 		String SELECT_OTHER_END = "selectOtherEnd";
 
@@ -100,7 +98,6 @@ public class TLBackReferenceFormBuilder extends TLReferenceFormBuilder {
 		 */
 		@Name(OTHER_END)
 		@Options(fun = AllForwardReferences.class, args = @Ref({ EDIT_MODEL, EditModel.CONTEXT_TYPE }))
-		@ControlProvider(SelectionControlProvider.class)
 		@InstanceFormat
 		@ItemDisplay(ItemDisplayType.VALUE)
 		@OptionLabels(ReferenceNames.class)
@@ -281,6 +278,8 @@ public class TLBackReferenceFormBuilder extends TLReferenceFormBuilder {
 	}
 
 	/**
+	 * Form model for editing a backwards {@link TLReference}.
+	 * 
 	 * @see TLStructuredTypePartFormBuilder.EditModel
 	 *
 	 * @author <a href="mailto:sfo@top-logic.com">Sven Förster</a>
@@ -293,7 +292,7 @@ public class TLBackReferenceFormBuilder extends TLReferenceFormBuilder {
 		@Override
 		@ItemDefault(BackReferenceModel.class)
 		@DynamicMode(fun = GroupActiveIf.class, args = @Ref(CREATING))
-		@ControlProvider(GroupInlineControlProvider.class)
+		@Inline
 		PartModel getPartModel();
 
 	}

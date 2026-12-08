@@ -14,7 +14,9 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.common.ReactRelativeTimeControl;
 import com.top_logic.layout.view.UIElement;
@@ -35,6 +37,7 @@ public class RelativeTimeElement implements UIElement {
 	 * Configuration for {@link RelativeTimeElement}.
 	 */
 	@TagName("relative-time")
+	@TypeIcon("css:bi bi-clock-history")
 	public interface Config extends UIElement.Config {
 
 		@Override
@@ -70,8 +73,8 @@ public class RelativeTimeElement implements UIElement {
 		control.setCssClass(_config.getCssClass());
 		ChannelListener listener =
 			(sender, oldValue, newValue) -> control.setValue(toDate(newValue));
-		channel.addListener(listener);
-		control.addCleanupAction(() -> channel.removeListener(listener));
+		Registration registration = channel.addListener(listener);
+		control.addCleanupAction(registration::dispose);
 		return control;
 	}
 

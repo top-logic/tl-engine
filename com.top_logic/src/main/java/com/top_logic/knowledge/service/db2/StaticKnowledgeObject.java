@@ -28,6 +28,7 @@ import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.exceptions.WrapperRuntimeException;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
 
 /**
  * {@link DBKnowledgeBase} internal implementation of {@link KnowledgeObject}.
@@ -41,7 +42,8 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	private Map<NamedConstant, AbstractAssociationCache<?, ?>> associationCaches;
 
 	/**
-	 * Construct a new empty {@link StaticKnowledgeObject} based on the given MOKnowledgeObject.
+	 * Construct a new empty {@link StaticKnowledgeObject} based on the given
+	 * {@link MOKnowledgeItem}.
 	 */
 	public StaticKnowledgeObject(DBKnowledgeBase kb, MOKnowledgeItem staticType) {
         super(kb, staticType);
@@ -105,11 +107,6 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	@Override
 	public synchronized void notifyAssociationChange(long revision, MOReference reference, KnowledgeItemInternal link) {
 		KnowledgeObjectImpl.notifyAssociationChange(this.associationCaches, revision, reference, link);
-	}
-
-	@Override
-	public int compareTo(Wrapper o) {
-		return KBUtils.compareKey(tId(), o.tHandle().tId());
 	}
 
 	@Override
@@ -186,6 +183,16 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	@Override
 	public void setValue(String attributeName, Object aValue) {
 		setKOValue(attributeName, aValue);
+	}
+
+	@Override
+	public Object tValue(TLStructuredTypePart part) {
+		return tGetData(part.getName());
+	}
+
+	@Override
+	public void tUpdate(TLStructuredTypePart part, Object value) {
+		tSetData(part.getName(), value);
 	}
 
 	private Object getKOValue(String attributeName) {

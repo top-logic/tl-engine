@@ -1,0 +1,125 @@
+/* Panel — Spec 2026-10-16 Welle 4c §3 (Q3, Q8, Q13, Q14). Eine Fläche mit Kopf (tl-titlebar), Körper und
+   Knopfleiste (tl-button-bar). Minimiert und maximiert sind Zustände in data-tl-state; als Karte trägt die Wurzel
+   zusätzlich tl-card. Bedienung wie ein Fenster (U1, U3): Doppelklick auf den Kopf maximiert, Escape stellt wieder
+   her, ein minimiertes Panel öffnet ein Klick auf den ganzen Kopf — das TSX; hier steht nur der Zeiger. */
+
+.tl-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tl-panel[hidden] { display: none; }
+
+/* Maximiert deckt das Panel den Behälter, der es maximiert, über dessen Inhalt. */
+.tl-panel[data-tl-state~="maximized"] {
+  position: absolute;
+  inset: 0;
+  z-index: var(--tl-layer-raised);
+  background: var(--tl-surface-base);
+}
+
+/* Die Maximierungswurzel (TLMaximizeRoot): der Bereich, den ein maximiertes Panel darin deckt — der Inhalt der AppShell,
+   der Inhalt eines Eintrags der Sidebar. Eine begrenzte Region (tl-region) in der Region um sie; ihr Inhalt steht in
+   einer eigenen Region, die rollt, was nicht hineinpasst. Die Wurzel selbst rollt nicht: ein maximiertes Panel deckt
+   sie, wie weit ihr Inhalt auch gerollt ist. */
+.tl-maximize-root {
+  position: relative;
+  overflow: hidden;
+}
+
+.tl-maximize-root__content {
+  overflow: auto;
+}
+
+/* Maximiert bleibt das Panel, wo es steht (sein Inhalt behält Auswahl, Rollstand, geladene Dokumente), und deckt
+   doch die Wurzel: kein Behälter zwischen beiden positioniert, solange es maximiert ist — auch nicht der Körper eines
+   Panels, in dem es steht. Eine innere Wurzel bleibt positioniert; sie deckt ein Panel, das in ihr maximiert ist. */
+.tl-maximize-root[data-tl-state~="maximized"] :not(.tl-maximize-root):has(.tl-panel[data-tl-state~="maximized"]) {
+  position: static;
+}
+
+/* Ein Doppelklick auf den Kopf maximiert; er soll den Titel nicht markieren. */
+.tl-panel > .tl-titlebar {
+  user-select: none;
+}
+
+.tl-panel[data-tl-state~="minimized"] > .tl-titlebar {
+  cursor: pointer;
+}
+
+/* Der Körper ist die Box, gegen die ein füllendes Kind seine Höhe auflöst: er nimmt, was das Panel übrig lässt, und
+   scrollt, was nicht hineinpasst. Ein Kind, das nicht füllt, behält die Höhe seines Inhalts, statt gestaucht zu
+   werden; ein füllendes (flex 1 1 0) braucht kein Schrumpfen. */
+.tl-panel__body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.tl-panel__body > * {
+  flex-shrink: 0;
+}
+
+/* Die Erklärung als Hilfetext steht unter dem Kopf, eingerückt wie der Titel, im leisen Text der Hilfe eines Felds. */
+.tl-panel__help-text {
+  padding: var(--tl-space-2xs) var(--tl-space-md);
+  color: var(--tl-text-helper);
+}
+
+/* Ein Panel ohne Titel trägt die Erklärung als Info-Icon neben dem Inhalt, oben am Ende. Die Zeile nimmt den Platz des
+   Körpers ein: sie streckt sich wie er, damit ein füllendes Kind seine Höhe weiter gegen den Körper auflöst. */
+.tl-panel__explained {
+  display: flex;
+  flex: 1;
+  gap: var(--tl-space-2xs);
+  min-height: 0;
+}
+
+.tl-panel__explained > .tl-panel__body {
+  min-width: 0;
+}
+
+.tl-panel__info {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  align-self: start;
+  min-width: var(--tl-size-control-sm);
+  min-height: var(--tl-size-control-sm);
+}
+
+.tl-panel__help {
+  color: var(--tl-icon-secondary);
+}
+
+.tl-panel__help:hover {
+  color: var(--tl-icon-primary);
+}
+
+/* Über die ganze Zeile eines Formular-Rasters: eine Variante, kein Zustand. */
+.tl-panel--full-line {
+  grid-column: 1 / -1;
+}
+
+/* Knöpfe beim Zeigen: die Regel der Ebenen-Liste (reorder-list.css) — unsichtbar, sichtbar beim Zeigen auf das Panel
+   und bei Tastaturfokus darin (:focus-visible, nicht :focus-within: nach einem Mausklick bliebe der Fokus sonst
+   stehen), auf Touch-Geräten immer. */
+.tl-panel--hover-actions > .tl-titlebar > :is(.tl-titlebar__actions, .tl-titlebar__buttons) {
+  opacity: 0;
+  transition: opacity var(--tl-duration-base) var(--tl-easing-standard);
+}
+
+.tl-panel--hover-actions:hover > .tl-titlebar > :is(.tl-titlebar__actions, .tl-titlebar__buttons),
+.tl-panel--hover-actions > .tl-titlebar > :is(.tl-titlebar__actions, .tl-titlebar__buttons):has(:focus-visible) {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tl-panel--hover-actions > .tl-titlebar > :is(.tl-titlebar__actions, .tl-titlebar__buttons) {
+    opacity: 1;
+  }
+}

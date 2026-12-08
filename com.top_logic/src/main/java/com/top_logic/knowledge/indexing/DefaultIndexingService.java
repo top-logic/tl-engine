@@ -15,12 +15,14 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.ListBinding;
 import com.top_logic.basic.module.ModuleException;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.ScriptingCategory;
 import com.top_logic.dob.DataObject;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.searching.DefaultFullTextBuffer;
+import com.top_logic.knowledge.searching.FullTexts;
 import com.top_logic.knowledge.service.KBBasedManagedClass;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseFactory;
@@ -38,17 +40,18 @@ import com.top_logic.knowledge.wrap.WrapperFactory;
 	KnowledgeBaseFactory.Module.class
 })
 @Label("Full-text indexing")
+@ServiceCategory.Of(ScriptingCategory.class)
 public abstract class DefaultIndexingService
 		extends KBBasedManagedClass<DefaultIndexingService.DefaultIndexingServiceConfig>
 		implements IndexingService, UpdateListener {
 
 	/**
-	 * Configuration for {@link DefaultIndexingService}
+	 * Configuration for {@link DefaultIndexingService}.
 	 */
 	public static interface DefaultIndexingServiceConfig extends KBBasedManagedClass.Config<DefaultIndexingService> {
 		
 		/**
-		 * Set of KO MetaObject names to index.
+		 * Set of names of the object types to index.
 		 */
 		@ListBinding()
 		List<String> getMetaObjects();
@@ -269,9 +272,10 @@ public abstract class DefaultIndexingService
 	}
 
 	private static ObjectKey getObjectKey(Wrapper wrapper) {
-		return wrapper.tHandle().tId();
+		return wrapper.tId();
 	}
 
+	/** Creates the content to index for the given object. */
 	public static ContentObject createContent(Wrapper wrapper) {
 		return new WrapperContentObject(wrapper);
     }
@@ -284,6 +288,7 @@ public abstract class DefaultIndexingService
 		return createContent((Wrapper) WrapperFactory.getWrapper(ko));
 	}
     
+    /** Creates content to index with the given text and description. */
     public static ContentObject createContent(KnowledgeObject object, String content, String description) {
         return new DefaultContentObject(object, content, description);
     }
@@ -375,16 +380,14 @@ public abstract class DefaultIndexingService
 		private final Wrapper _wrapper;
         
         public WrapperContentObject(Wrapper wrapper) {
-            super(wrapper.tHandle());
+            super((KnowledgeObject) wrapper.tHandle());
 			_wrapper = wrapper;
         }
         
         @Override
 		public String getContent() {
 			if (_wrapper.tValid()) {
-				DefaultFullTextBuffer buffer = new DefaultFullTextBuffer();
-				_wrapper.generateFullText(buffer);
-				return buffer.toString();
+				return FullTexts.getFullText(_wrapper);
             }
             return null;
         }
@@ -398,10 +401,17 @@ public abstract class DefaultIndexingService
         }
     }
 
+    /** Whether the indexing service is active and available. */
     public static final boolean isAvailable() {
     	return Module.INSTANCE.isActive() && Module.INSTANCE.getImplementationInstance().serviceAvailable();
     }
     
+	/**
+	 * The indexing service of the application.
+	 *
+	 * @throws IndexException
+	 *         If the service is not available.
+	 */
 	public static final IndexingService getIndexingService() {
 		if (!isAvailable()) {
 			throw new IndexException("Indexing service is not available.");

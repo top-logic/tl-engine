@@ -45,13 +45,13 @@ import com.top_logic.dob.sql.DBAttribute;
  * Statements reading and writing the table of binary values of dynamic attributes.
  *
  * <p>
- * The table has the key columns of the flex data table (branch, type, identifier, attribute and
- * revision range) and stores the value in the columns of its {@link AbstractFlexDataManager#CONTENT}
+ * The table has the columns of the flex data table identifying a value (branch, type, identifier,
+ * attribute and revision range) and stores the value in the columns of its {@link AbstractFlexDataManager#CONTENT}
  * attribute: content inline in the table, or a reference to a blob in a blob store together with
  * the name of the store.
  * </p>
  *
- * @see AbstractFlexDataManager#createFlexBinaryDataType(String, String, boolean)
+ * @see AbstractFlexDataManager#createFlexBinaryDataType(String, String, boolean, boolean)
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

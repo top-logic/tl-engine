@@ -38,7 +38,9 @@ import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.element.FieldElement;
 import com.top_logic.layout.view.element.FormElement;
 import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.command.ViewCommand;
 
@@ -77,8 +79,15 @@ public class TestEditorCommands extends TestCase {
 	/** A view declaring an editor with commands of its own. */
 	private static final String VIEW_FILE = "test-editor-commands.view.xml";
 
-	/** Markup a command writes to the insertion channel. */
-	private static final String MARKUP = "<a href=\"?id=42\" class=\"tlObject\">Some object</a>";
+	/**
+	 * Markup a command writes to the insertion channel.
+	 *
+	 * <p>
+	 * No object link: the insertion masks a link to an object that does not exist, see
+	 * {@link TestMaskedObjectLinks}.
+	 * </p>
+	 */
+	private static final String MARKUP = "<strong>Some text</strong>";
 
 	private ViewContext _context;
 
@@ -230,7 +239,7 @@ public class TestEditorCommands extends TestCase {
 
 		assertEquals(INSERT_CHANNEL, editor.getInsertChannel());
 		assertEquals(1, editor.getCommands().size());
-		assertEquals(VIEW_CHANNEL, editor.getCommands().get(0).getInput().getChannelName());
+		assertEquals(VIEW_CHANNEL, editor.getCommands().get(0).getInputs().get(0).getChannel().getChannelName());
 	}
 
 	/**
@@ -240,7 +249,7 @@ public class TestEditorCommands extends TestCase {
 		GenericViewCommand.Config command = TypedConfiguration.newConfigItem(GenericViewCommand.Config.class);
 		set(command, ViewCommand.Config.PLACEMENT, CommandPlacement.TOOLBAR);
 		if (input != null) {
-			set(command, ViewCommand.Config.INPUT, new ChannelRef(input));
+			set(command, ViewCommand.Config.INPUTS, List.of(new InputRef(new ChannelRef(input))));
 		}
 		return command;
 	}
@@ -284,7 +293,7 @@ public class TestEditorCommands extends TestCase {
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestEditorCommands.class, ThreadContextManager.Module.INSTANCE,
-				TypeIndex.Module.INSTANCE));
+				TypeIndex.Module.INSTANCE, CommandCliqueService.Module.INSTANCE));
 	}
 
 }

@@ -10,6 +10,7 @@ import java.util.List;
 import junit.framework.Test;
 import junit.framework.TestCase;
 
+import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.ConfigurationItem;
@@ -21,6 +22,7 @@ import com.top_logic.layout.view.designer.ConfigDesignTreeNode;
 import com.top_logic.layout.view.designer.DesignTreeBuilder;
 import com.top_logic.layout.view.designer.DesignTreeNode;
 import com.top_logic.layout.view.designer.ErrorDesignTreeNode;
+import com.top_logic.layout.view.designer.FileDesignSource;
 import com.top_logic.layout.view.designer.MoveElementCommand;
 import com.top_logic.layout.view.designer.MoveElementCommand.Direction;
 import com.top_logic.layout.view.designer.RemoveElementCommand;
@@ -35,7 +37,7 @@ import com.top_logic.layout.view.element.StackElement;
  */
 public class TestDesignTreeEditing extends TestCase {
 
-	private static final String FILE = "/WEB-INF/views/test.view.xml";
+	private static final FileDesignSource FILE = new FileDesignSource("/WEB-INF/views/test.view.xml");
 
 	private DesignTreeNode build(ConfigurationItem config) throws Exception {
 		return new DesignTreeBuilder().build(config, FILE);
@@ -225,6 +227,7 @@ public class TestDesignTreeEditing extends TestCase {
 	 * Test suite requiring the {@link TypeIndex} module, used to resolve property options.
 	 */
 	public static Test suite() {
-		return ServiceTestSetup.createSetup(TestDesignTreeEditing.class, TypeIndex.Module.INSTANCE);
+		return ModuleLicenceTestSetup.setupModule(
+			ServiceTestSetup.createSetup(TestDesignTreeEditing.class, TypeIndex.Module.INSTANCE));
 	}
 }

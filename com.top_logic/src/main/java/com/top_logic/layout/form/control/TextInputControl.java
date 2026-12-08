@@ -14,6 +14,8 @@ import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.base.services.simpleajax.JSFunctionCall;
 import com.top_logic.base.services.simpleajax.PropertyUpdate;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.col.TypedAnnotatable;
+import com.top_logic.basic.col.TypedAnnotatable.Property;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.Control;
@@ -30,6 +32,7 @@ import com.top_logic.layout.form.format.WikiWrite;
 import com.top_logic.layout.form.model.ComplexField;
 import com.top_logic.layout.tooltip.ToolTip;
 import com.top_logic.mig.html.HTMLConstants;
+import com.top_logic.mig.html.HTMLUtil;
 
 /**
  * Server-side {@link Control} implementation of text input fields. 
@@ -56,7 +59,19 @@ public class TextInputControl extends AbstractFormFieldControl implements WithPl
 	 */
 	public static final int NO_ROWS = 0;
 
+	/**
+	 * CSS class of a {@link #isPreformatted() preformatted} control.
+	 */
+	public static final String PREFORMATTED_CSS_CLASS = "tl-preformatted";
+
+	/**
+	 * Value of the <code>wrap</code> attribute of a text area that does not wrap its lines.
+	 */
+	private static final String NO_WRAP = "off";
+
 	private boolean multiLine;
+
+	private boolean _preformatted;
 
 	/**
 	 * Number of the input columns, <code>0</code> means no attribute set.
@@ -72,6 +87,19 @@ public class TextInputControl extends AbstractFormFieldControl implements WithPl
     private String type;
 
     private int maxLengthShown = -1;
+
+	/**
+	 * The text a {@link FormField} gives its {@link TextInputControl} as placeholder, when its label
+	 * is shown in the empty input instead of beside it, see
+	 * {@link com.top_logic.model.annotate.LabelPosition#PLACEHOLDER}.
+	 *
+	 * <p>
+	 * A placeholder {@link #setPlaceHolder(String) set at the control} and the
+	 * {@link FormField#getPlaceholder() placeholder of the field} - e.g. the value an attribute
+	 * inherits - take precedence: this text is shown only while neither is set.
+	 * </p>
+	 */
+	public static final Property<String> LABEL_PLACEHOLDER = TypedAnnotatable.property(String.class, "labelPlaceholder");
 
 	private String _placeHolder;
 
@@ -94,7 +122,14 @@ public class TextInputControl extends AbstractFormFieldControl implements WithPl
 
 	@Override
 	public String getPlaceHolder() {
-		return _placeHolder != null ? _placeHolder : getModelPlaceholder();
+		if (_placeHolder != null) {
+			return _placeHolder;
+		}
+		String modelPlaceholder = getModelPlaceholder();
+		if (!StringServices.isEmpty(modelPlaceholder)) {
+			return modelPlaceholder;
+		}
+		return getFieldModel().get(LABEL_PLACEHOLDER);
 	}
 
 	/**
@@ -158,6 +193,43 @@ public class TextInputControl extends AbstractFormFieldControl implements WithPl
     public boolean isMultiLine() {
         return multiLine;
     }
+
+	/**
+	 * Whether the text of a {@link #isMultiLine() multi-line} control is displayed as it is
+	 * written: in a font of fixed width, each line without wrapping it, a line wider than the
+	 * control being scrolled horizontally.
+	 */
+	public boolean isPreformatted() {
+		return _preformatted;
+	}
+
+	/**
+	 * @see #isPreformatted()
+	 */
+	public void setPreformatted(boolean preformatted) {
+		_preformatted = preformatted;
+		requestRepaint();
+	}
+
+	/**
+	 * The <code>wrap</code> attribute of the text area, or <code>null</code> for the default.
+	 */
+	@TemplateVariable("wrap")
+	public String getWrap() {
+		return showsPreformatted() ? NO_WRAP : null;
+	}
+
+	private boolean showsPreformatted() {
+		return multiLine && _preformatted;
+	}
+
+	@Override
+	protected void writeControlClassesContent(Appendable out) throws IOException {
+		super.writeControlClassesContent(out);
+		if (showsPreformatted()) {
+			HTMLUtil.appendCSSClass(out, PREFORMATTED_CSS_CLASS);
+		}
+	}
 
 	/**
 	 * The client-side field type.
@@ -465,7 +537,10 @@ public class TextInputControl extends AbstractFormFieldControl implements WithPl
 		if (this.maxLengthShown > -1 && (value.length() >= this.maxLengthShown)) {
 			value = StringServices.minimizeString(value, maxLengthShown, maxLengthShown - 3);
 		}
-		if (multiLine) {
+		if (showsPreformatted()) {
+			// The stylesheet keeps line breaks and white space of the text as they are.
+			out.writeText(value);
+		} else if (multiLine) {
 			writeMultiLineTextContent(out, value);
 		} else {
 			writeValueText(out, value);

@@ -5,23 +5,29 @@
  */
 package com.top_logic.layout.react.control.form;
 
+import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.Consumer;
 
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.form.model.FormFieldAdapter;
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.RecordedCommand;
+import com.top_logic.layout.react.state.ClearableFieldState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.state.TextInputState;
 import com.top_logic.layout.react.state.TypingFieldState;
-import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * A form field control that renders via a React component.
@@ -39,11 +45,21 @@ import com.top_logic.util.Resources;
  */
 public class ReactFormFieldControl extends ReactControl {
 
+	/**
+	 * The state of an input command of a field that does not {@link #acceptsClientValue() accept
+	 * input}.
+	 */
+	private static final ExecutableState NOT_EDITABLE =
+		ExecutableState.createDisabledState(I18NConstants.ERROR_FIELD_NOT_EDITABLE);
+
 	/** Command sent by the client when the field value changes. */
 	public static final String CMD_VALUE_CHANGED = "valueChanged";
 
-	/** Command sent by the client when an edited field is committed (loses focus). */
-	protected static final String COMMIT_COMMAND = "commit";
+	/**
+	 * Command sent by the client when the user has finished an edit of a field that
+	 * {@link #commitsEdits() commits edits}.
+	 */
+	public static final String COMMIT_COMMAND = "commit";
 
 	/** Command sent by the client when the user has finished entering a value. */
 	public static final String SUBMIT_COMMAND = "submit";
@@ -54,9 +70,22 @@ public class ReactFormFieldControl extends ReactControl {
 
 	private ReactControl _editModeAdornment;
 
-	private Function<Object, HandlerResult> _submitListener;
+	private Consumer<Object> _submitListener;
+
+	private Consumer<Object> _commitListener;
 
 	private boolean _multiline;
+
+	/**
+	 * The text the empty input shows, see {@link #setPlaceholder(String)}.
+	 */
+	private String _placeholder;
+
+	/**
+	 * The inherited value as text, shown in place of {@link #_placeholder} while not {@code null},
+	 * see {@link #setFallbackText(String)}.
+	 */
+	private String _fallbackText;
 
 	/**
 	 * While handling a client {@code valueChanged}, the value the client sent — so the model
@@ -234,7 +263,145 @@ public class ReactFormFieldControl extends ReactControl {
 	 * </p>
 	 */
 	public void setPlaceholder(String placeholder) {
+		_placeholder = placeholder;
+		updatePlaceholder();
+	}
+
+	/**
+	 * Shows the value the field inherits while it holds none of its own.
+	 *
+	 * <p>
+	 * By default the inherited value is shown in place of the {@link #setPlaceholder(String)
+	 * placeholder}, written by {@link #formatValue(Object)}. A control whose input has no place for
+	 * a text where it is empty shows the inherited value in a way of its own.
+	 * </p>
+	 *
+	 * @param fallback
+	 *        The inherited value, {@code null} for none: the input shows its
+	 *        {@link #setPlaceholder(String) placeholder} again.
+	 */
+	public void setFallbackValue(Object fallback) {
+		setFallbackText(formatValue(fallback));
+	}
+
+	/**
+	 * Shows the given text of an inherited value in place of the {@link #setPlaceholder(String)
+	 * placeholder}.
+	 *
+	 * @param fallbackText
+	 *        The text, {@code null} to show the placeholder again.
+	 */
+	protected void setFallbackText(String fallbackText) {
+		_fallbackText = fallbackText;
+		updatePlaceholder();
+	}
+
+	private void updatePlaceholder() {
+		if (_fallbackText != null) {
+			showFallbackText(_fallbackText);
+		} else {
+			showPlaceholder(_placeholder);
+		}
+	}
+
+	/**
+	 * Sends the {@link #setPlaceholder(String) placeholder} to the client.
+	 *
+	 * @param placeholder
+	 *        The text the empty input shows, {@code null} for none.
+	 */
+	protected void showPlaceholder(String placeholder) {
 		putState(FieldState.PLACEHOLDER__PROP, placeholder);
+	}
+
+	/**
+	 * Sends the text of the inherited value to the client, see {@link #setFallbackText(String)}.
+	 *
+	 * <p>
+	 * By default the text is shown as placeholder of the empty input.
+	 * </p>
+	 *
+	 * @param fallbackText
+	 *        The text of the inherited value, not {@code null}.
+	 */
+	protected void showFallbackText(String fallbackText) {
+		putState(FieldState.PLACEHOLDER__PROP, fallbackText);
+	}
+
+	/**
+	 * The text by which this control displays the given value.
+	 *
+	 * <p>
+	 * Used to show a value that is not the field's own as text, e.g. as its
+	 * {@link #setPlaceholder(String) placeholder}, the way the control would show it as its value:
+	 * an option by its label, a number or a date in the field's format. Each element of a
+	 * collection is formatted by {@link #formatElement(Object)}, the texts are separated by commas.
+	 * </p>
+	 *
+	 * @param value
+	 *        The value to format, may be {@code null}.
+	 * @return The text, {@code null} for an empty value.
+	 */
+	public String formatValue(Object value) {
+		if (value instanceof Collection<?> values) {
+			if (values.isEmpty()) {
+				return null;
+			}
+			StringBuilder result = new StringBuilder();
+			for (Object element : values) {
+				String text = formatElement(element);
+				if (text == null || text.isEmpty()) {
+					continue;
+				}
+				if (result.length() > 0) {
+					result.append(", ");
+				}
+				result.append(text);
+			}
+			return result.length() == 0 ? null : result.toString();
+		}
+		return formatElement(value);
+	}
+
+	/**
+	 * The text by which this control displays a single value, see {@link #formatValue(Object)}.
+	 *
+	 * <p>
+	 * By default the label of the value, see {@link MetaLabelProvider}.
+	 * </p>
+	 *
+	 * @param value
+	 *        The value, may be {@code null}.
+	 * @return The text, {@code null} for {@code null}.
+	 */
+	protected String formatElement(Object value) {
+		if (value == null) {
+			return null;
+		}
+		return MetaLabelProvider.INSTANCE.getLabel(value);
+	}
+
+	/**
+	 * Sets whether the field is displayed in little room, a table cell for instance.
+	 *
+	 * <p>
+	 * Set from the {@link com.top_logic.layout.react.field.FieldSpec#isCompact() compact} flag of
+	 * the specification describing the field. A compact field keeps to the height of a single line
+	 * of text where its value allows and reduces its spacing; a control drawing several parts - the
+	 * chips of several files, for instance - lets them wrap within the room it has. A control that
+	 * needs more room than that is not created compact but opened from a preview, see
+	 * {@link ReactCompactFieldControl}.
+	 * </p>
+	 */
+	public void setCompact(boolean compact) {
+		putState(FieldState.COMPACT__PROP, Boolean.valueOf(compact));
+	}
+
+	/**
+	 * Whether the field is displayed in little room, see {@link #setCompact(boolean)}.
+	 */
+	public boolean isCompact() {
+		return Boolean.TRUE.equals(getState(FieldState.COMPACT__PROP));
 	}
 
 	/**
@@ -262,11 +429,15 @@ public class ReactFormFieldControl extends ReactControl {
 	 * {@link com.top_logic.layout.form.model.FieldModel#isEditable() editable}, and it writes the
 	 * empty value at once rather than after the {@link #setDebounce(Long) delay}. For a value that
 	 * is taken back as often as it is given - the term a list is searched by - where emptying the
-	 * field is a step of its own. Honoured by the single-line text input.
+	 * field is a step of its own. Honoured by the inputs the user empties by deleting what is
+	 * typed: the text input in a single line or in a text area, the password input and the number
+	 * input. A field whose value cannot be deleted
+	 * that way - a date, a time of day, a selection - offers the button whenever it is not
+	 * {@link #setMandatory(boolean) mandatory}.
 	 * </p>
 	 */
 	public void setClearable(boolean clearable) {
-		putState(TextInputState.CLEARABLE__PROP, clearable);
+		putState(ClearableFieldState.CLEARABLE__PROP, clearable);
 	}
 
 	/**
@@ -304,12 +475,34 @@ public class ReactFormFieldControl extends ReactControl {
 	}
 
 	/**
+	 * Shows the text of a {@link #setMultiline(int) multi-line} field as it is written: in a font of
+	 * fixed width, without wrapping its lines.
+	 *
+	 * @see TextInputState#PREFORMATTED__PROP
+	 */
+	public void setPreformatted(boolean preformatted) {
+		putState(TextInputState.PREFORMATTED__PROP, Boolean.valueOf(preformatted));
+	}
+
+	/**
 	 * Whether the field is rendered as a multi-line text area.
 	 *
 	 * @see #setMultiline(int)
 	 */
 	protected final boolean isMultiline() {
 		return _multiline;
+	}
+
+	/**
+	 * Whether this control takes a whole row of a form where the form leaves that to the field.
+	 *
+	 * <p>
+	 * True for a control whose content is shown best as wide as the form, e.g. an image. A form
+	 * that states for the field whether it takes a whole row decides instead.
+	 * </p>
+	 */
+	public boolean prefersWholeLine() {
+		return false;
 	}
 
 	/**
@@ -338,13 +531,65 @@ public class ReactFormFieldControl extends ReactControl {
 	 * </p>
 	 *
 	 * @param listener
-	 *        Receives the submitted value and returns the result of what the submit triggers,
-	 *        which is reported as the result of the client's submit; {@code null} to stop reporting
-	 *        submits.
+	 *        Receives the submitted value and performs what the submit triggers; a failure it
+	 *        throws is reported as the failure of the client's submit. {@code null} to stop
+	 *        reporting submits.
 	 */
-	public void setSubmitListener(Function<Object, HandlerResult> listener) {
+	public void setSubmitListener(Consumer<Object> listener) {
 		_submitListener = listener;
 		putState(FieldState.SUBMIT_ON_ENTER__PROP, Boolean.valueOf(listener != null && hasSubmitGesture()));
+	}
+
+	/**
+	 * Whether the user finishes an edit of this field with a gesture of its own, and the client
+	 * reports each finished edit with the {@link #COMMIT_COMMAND}.
+	 *
+	 * <p>
+	 * True for a field whose value is typed: an edit is finished when the field is left after a
+	 * change, and by Enter in a single-line input. A field that is clicked or picked from has no such
+	 * gesture; there every value the user produces is a finished edit of its own.
+	 * </p>
+	 */
+	public boolean commitsEdits() {
+		return false;
+	}
+
+	/**
+	 * Registers the listener reporting each edit the user has finished.
+	 *
+	 * <p>
+	 * Only a field that {@link #commitsEdits() commits edits} reports here: the client is asked to
+	 * send the {@link #COMMIT_COMMAND} once a listener is set. The value of the edit has reached the
+	 * {@link #getFieldModel() field model} before the listener runs.
+	 * </p>
+	 *
+	 * @param listener
+	 *        Receives the value of the field and performs what the finished edit triggers; a
+	 *        failure it throws is reported as the failure of the client's commit. {@code null} to
+	 *        stop reporting finished edits.
+	 */
+	public void setCommitListener(Consumer<Object> listener) {
+		_commitListener = listener;
+		updateCommitEdits();
+	}
+
+	/**
+	 * Whether the field needs the {@link #COMMIT_COMMAND} for work of its own in
+	 * {@link #onCommit()}, whether or not a {@link #setCommitListener(Consumer) commit listener} is
+	 * set.
+	 */
+	protected boolean needsCommits() {
+		return false;
+	}
+
+	/**
+	 * Tells the client whether to send the {@link #COMMIT_COMMAND}: for a field that
+	 * {@link #commitsEdits() commits edits}, as long as a {@link #setCommitListener(Consumer) commit
+	 * listener} is set or the field {@link #needsCommits() needs commits} itself.
+	 */
+	protected final void updateCommitEdits() {
+		putState(TypingFieldState.COMMIT_EDITS__PROP,
+			Boolean.valueOf(commitsEdits() && (_commitListener != null || needsCommits())));
 	}
 
 	/**
@@ -374,10 +619,11 @@ public class ReactFormFieldControl extends ReactControl {
 
 	/**
 	 * The display of a field beyond the value it holds: the icon it carries, whether it offers a
-	 * button that empties it, and how long it waits before sending what is typed.
+	 * button that empties it, how long it waits before sending what is typed, and whether it is
+	 * displayed in little room.
 	 *
 	 * <p>
-	 * Each of the three is how the input looks and how fast it reports, not what it says. The
+	 * Each of these is how the input looks and how fast it reports, not what it says. The
 	 * {@link FieldState#PLACEHOLDER__PROP placeholder} stays in the projection instead, being the text a
 	 * label-less input names itself by, which is what an agent reads to tell one input from
 	 * another.
@@ -386,7 +632,7 @@ public class ReactFormFieldControl extends ReactControl {
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
 		return presentationKeys(super.scriptingPresentationKeys(), TextInputState.ICON__PROP,
-			TextInputState.CLEARABLE__PROP, TypingFieldState.DEBOUNCE_MS__PROP);
+			ClearableFieldState.CLEARABLE__PROP, TypingFieldState.DEBOUNCE_MS__PROP, FieldState.COMPACT__PROP);
 	}
 
 	/**
@@ -433,35 +679,48 @@ public class ReactFormFieldControl extends ReactControl {
 	}
 
 	/**
-	 * Handles the commit the client sends when an edited field loses focus.
+	 * Handles the commit the client sends when the user has finished an edit: runs
+	 * {@link #onCommit()}, then reports the value to the {@link #setCommitListener(Consumer) commit
+	 * listener}.
 	 *
-	 * @see #onCommit()
+	 * <p>
+	 * The value of the edit has already reached the {@link #getFieldModel() field model}: the client
+	 * sends a value still held back before the commit. A failure of the listener is the failure of
+	 * the commit, so that a refusal is shown to the user.
+	 * </p>
 	 */
 	@ReactCommandHandler(COMMIT_COMMAND)
 	final void handleCommit() {
 		if (!acceptsClientValue()) {
+			refuseInput();
 			return;
 		}
 		onCommit();
+		Consumer<Object> listener = _commitListener;
+		if (listener == null) {
+			return;
+		}
+		listener.accept(_fieldModel.getValue());
 	}
 
 	/**
 	 * Handles the submit the client sends when the user has finished entering a value: stores the
 	 * value like a {@link #CMD_VALUE_CHANGED}, then reports it to the
-	 * {@link #setSubmitListener(Function) submit listener}, whose result is the result of the
+	 * {@link #setSubmitListener(Consumer) submit listener}, whose failure is the failure of the
 	 * submit.
 	 */
 	@ReactCommandHandler(SUBMIT_COMMAND)
-	final HandlerResult handleSubmit(FieldSubmitArguments args) {
+	final void handleSubmit(FieldSubmitArguments args) {
 		if (!acceptsClientValue()) {
-			return HandlerResult.DEFAULT_RESULT;
+			refuseInput();
+			return;
 		}
 		applyRawClientValue(args.getValue());
-		Function<Object, HandlerResult> listener = _submitListener;
+		Consumer<Object> listener = _submitListener;
 		if (listener == null) {
-			return HandlerResult.DEFAULT_RESULT;
+			return;
 		}
-		return listener.apply(_fieldModel.getValue());
+		listener.accept(_fieldModel.getValue());
 	}
 
 	/**
@@ -472,6 +731,7 @@ public class ReactFormFieldControl extends ReactControl {
 	 * A field whose value type needs its own command arguments funnels them through here rather
 	 * than writing the model itself, so that the acceptance check cannot be forgotten by a new
 	 * field variant. What happens with an accepted value is {@link #applyRawClientValue(Object)}.
+	 * A value the field does not accept is refused, see {@link #refuseInput()}.
 	 * </p>
 	 *
 	 * @param rawValue
@@ -479,9 +739,57 @@ public class ReactFormFieldControl extends ReactControl {
 	 */
 	protected final void clientValueChanged(Object rawValue) {
 		if (!acceptsClientValue()) {
+			refuseInput();
 			return;
 		}
 		applyRawClientValue(rawValue);
+	}
+
+	/**
+	 * Refuses an input the field does not {@link #acceptsClientValue() accept}.
+	 *
+	 * <p>
+	 * Sent by the client rendering the field, the input is dropped silently: that client lags
+	 * behind the server, see {@link #acceptsClientValue()}. Sent by a headless consumer - an agent
+	 * or a replayed script -, it is refused with the {@link #scriptingCommandState(String) state}
+	 * the field is in, so that the consumer learns that its value was not taken.
+	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         The refusal, unless the input comes from the client.
+	 */
+	protected final void refuseInput() {
+		if (!isClientDispatch()) {
+			throw CommandErrors.notExecutable(NOT_EDITABLE);
+		}
+	}
+
+	/**
+	 * The commands the field offers while it does not {@link #acceptsClientValue() accept input},
+	 * e.g. following the link of a displayed value.
+	 *
+	 * <p>
+	 * Every other command of a field enters or completes an input, so it is not executable while
+	 * the field takes none, see {@link #scriptingCommandState(String)}.
+	 * </p>
+	 *
+	 * @return The commands of the display; empty by default.
+	 */
+	protected Set<String> scriptingDisplayCommands() {
+		return Set.of();
+	}
+
+	/**
+	 * The input commands are executable only while the field {@link #acceptsClientValue() accepts
+	 * input}: a read-only or disabled field offers no input, see
+	 * {@link #scriptingDisplayCommands()}.
+	 */
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (!acceptsClientValue() && !scriptingDisplayCommands().contains(command)) {
+			return NOT_EDITABLE;
+		}
+		return super.scriptingCommandState(command);
 	}
 
 	/**

@@ -5,7 +5,7 @@
     <relativePath>../tl-parent-core/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>tl-element</artifactId>
@@ -48,6 +48,7 @@
 				<executions>
 					<execution>
 						<id>generate-binding</id>
+						<phase>none</phase>
 						<goals>
 							<goal>generate-java</goal>
 						</goals>

@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -18,7 +17,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,14 +50,17 @@ import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.json.JsonUtilities;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.binary.ByteArrayStream;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.InterfacesCategory;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.URLPathBuilder;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.form.values.edit.annotation.CollapseEntries;
-import com.top_logic.layout.form.values.edit.annotation.ControlProvider;
 import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.service.openapi.common.authentication.AuthenticationConfig;
 import com.top_logic.service.openapi.common.conf.HttpMethod;
@@ -77,6 +78,7 @@ import com.top_logic.service.openapi.server.authentication.impl.NeverAuthenticat
 import com.top_logic.service.openapi.server.conf.OperationByMethod;
 import com.top_logic.service.openapi.server.conf.PathItem;
 import com.top_logic.service.openapi.server.impl.ComputationFailure;
+import com.top_logic.service.openapi.server.impl.FailureMessages;
 import com.top_logic.service.openapi.server.impl.ServiceMethodBuilder;
 import com.top_logic.service.openapi.server.layout.OpenAPIExporter;
 import com.top_logic.service.openapi.server.parameter.ConcreteRequestParameter;
@@ -84,14 +86,18 @@ import com.top_logic.service.openapi.server.parameter.InvalidValueException;
 import com.top_logic.service.openapi.server.parameter.ParameterReference;
 import com.top_logic.service.openapi.server.parameter.ReferencedParameter;
 import com.top_logic.service.openapi.server.parameter.RequestParameter;
+import com.top_logic.service.openapi.server.schema.JsonSchemaCompiler;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Service providing a configurable REST service.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
+@ServiceDependencies(SecretStoreService.Module.class)
 @Label("OpenAPI server")
+@ServiceCategory.Of(InterfacesCategory.class)
 public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?>> {
 
 	/**
@@ -140,7 +146,7 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 		 * @implSpec The actual value is the path relative to the application path.
 		 */
 		@Mandatory
-		@ControlProvider(DisplayFullPathTemplate.class)
+		@ApplicationRelativeURL
 		String getBaseURL();
 
 		/**
@@ -381,18 +387,27 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 
 	private Map<HttpMethod, List<HandlerForPath>> buildHandlers(List<PathItem> paths) {
 		Map<HttpMethod, List<HandlerForPath>> handlerMap = new HashMap<>();
+		JsonSchemaCompiler schemaCompiler = new JsonSchemaCompiler(getConfig().getGlobalSchemas());
 		Map<String, ConcreteRequestParameter<?>> globalParameters =
-			createGlobalParameters(getConfig().getGlobalParameters());
+			createGlobalParameters(getConfig().getGlobalParameters(), schemaCompiler);
 		for (PathItem pathItem : paths) {
-			List<ConcreteRequestParameter<?>> pathItemParams =
-				resolveParameters(pathItem.getParameters(), globalParameters);
+			String path = pathItem.getCompletePath();
 
 			for (Entry<HttpMethod, OperationByMethod> entry : pathItem.getOperations().entrySet()) {
 				HttpMethod method = entry.getKey();
 				OperationByMethod operation = entry.getValue();
 
-				List<ConcreteRequestParameter<?>> allParameters = new ArrayList<>(pathItemParams);
-				allParameters.addAll(resolveParameters(operation.getParameters(), globalParameters));
+				List<ConcreteRequestParameter<?>> allParameters = new ArrayList<>();
+				allParameters.addAll(
+					resolveParameters(pathItem.getParameters(), globalParameters, schemaCompiler, path, method));
+				allParameters.addAll(
+					resolveParameters(operation.getParameters(), globalParameters, schemaCompiler, path, method));
+				Set<String> clashingVariables = ConcreteRequestParameter.clashingVariableNames(
+					allParameters.stream().map(ConcreteRequestParameter::getConfig).collect(Collectors.toList()));
+				if (!clashingVariables.isEmpty()) {
+					throw new TopLogicException(I18NConstants.DUPLICATE_PARAMETER_VARIABLES__PATH__METHOD__NAMES
+						.fill(path, method, clashingVariables));
+				}
 				ServiceMethodBuilder implBuilder = TypedConfigUtil.createInstance(operation.getImplementation());
 
 				List<String> parameterNames = allParameters.stream()
@@ -400,7 +415,6 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 					.flatMap(List::stream)
 					.collect(Collectors.toList());
 
-				String path = pathItem.getCompletePath();
 				Authenticator authenticator = authenticator(operation);
 				PathHandler pathHandler = new PathHandler(path, allParameters,
 					implBuilder.build(path, parameterNames), authenticator);
@@ -422,29 +436,52 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 	 * Builds a map from the name of a {@link ReferencedParameter} to its definition.
 	 */
 	private Map<String, ConcreteRequestParameter<?>> createGlobalParameters(
-			Map<String, ReferencedParameter> globalParameters) {
+			Map<String, ReferencedParameter> globalParameters, JsonSchemaCompiler schemaCompiler) {
 		Map<String, ConcreteRequestParameter<?>> result = new HashMap<>();
 		for (Entry<String, ReferencedParameter> globalParam : globalParameters.entrySet()) {
-			result.put(globalParam.getKey(),
-				TypedConfigUtil.createInstance(globalParam.getValue().getParameterDefinition()));
+			String name = globalParam.getKey();
+			ConcreteRequestParameter<?> parameter =
+				TypedConfigUtil.createInstance(globalParam.getValue().getParameterDefinition());
+			try {
+				parameter.compileSchemas(schemaCompiler);
+			} catch (TopLogicException ex) {
+				throw new TopLogicException(
+					I18NConstants.ERROR_INVALID_GLOBAL_PARAMETER_SCHEMA__PARAMETER.fill(name), ex);
+			}
+			result.put(name, parameter);
 		}
 		return result;
 	}
 
+	/**
+	 * Creates the {@link ConcreteRequestParameter}s for the given configurations.
+	 * 
+	 * <p>
+	 * A {@link ParameterReference} is resolved to the given global parameter. Any other parameter
+	 * is instantiated and its schemas are compiled.
+	 * </p>
+	 */
 	private List<ConcreteRequestParameter<?>> resolveParameters(
-			List<RequestParameter.Config<? extends RequestParameter<?>>> parameter,
-			Map<String, ConcreteRequestParameter<?>> globalParameters) {
-		Stream<ConcreteRequestParameter<?>> concreteParamsStream = parameter.stream()
-			.map(paramConfig -> {
+			List<RequestParameter.Config<? extends RequestParameter<?>>> parameters,
+			Map<String, ConcreteRequestParameter<?>> globalParameters, JsonSchemaCompiler schemaCompiler,
+			String path, HttpMethod method) {
+		List<ConcreteRequestParameter<?>> result = new ArrayList<>(parameters.size());
+		for (RequestParameter.Config<? extends RequestParameter<?>> paramConfig : parameters) {
 			if (paramConfig instanceof ParameterReference.Config) {
-				return globalParameters.get(paramConfig.getName());
+				result.add(globalParameters.get(paramConfig.getName()));
 			} else {
-				return TypedConfigUtil.createInstance(paramConfig);
+				ConcreteRequestParameter<?> parameter =
+					(ConcreteRequestParameter<?>) TypedConfigUtil.createInstance(paramConfig);
+				try {
+					parameter.compileSchemas(schemaCompiler);
+				} catch (TopLogicException ex) {
+					throw new TopLogicException(I18NConstants.ERROR_INVALID_PARAMETER_SCHEMA__PATH__METHOD__PARAMETER
+						.fill(path, method, paramConfig.getName()), ex);
+				}
+				result.add(parameter);
 			}
-			})
-			.map(ConcreteRequestParameter.class::cast);
-		/* Note: Assigned to local variable because JavaC recognises an compilation failure. */
-		return concreteParamsStream.collect(Collectors.toList());
+		}
+		return result;
 	}
 
 	private void sortHandlers(List<HandlerForPath> handlers) {
@@ -577,14 +614,17 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 
 			responsePlainText(resp, HttpServletResponse.SC_BAD_REQUEST, message);
 		} catch (ComputationFailure ex) {
-			String message = "API request to '" + handler.getPath() + "' failed: " + messages(ex);
+			// The message has been built within the interaction context of the request. The messages
+			// of the causes must not be resolved here, because they may access objects that can only
+			// be loaded within that context.
+			String message = "API request to '" + handler.getPath() + "' failed: " + ex.getMessage();
 			Logger.info(message, OpenApiServer.class);
 
 			responsePlainText(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, message);
 		} catch (AuthenticationFailure ex) {
 			ex.enhanceResponse(resp, handler.getPath());
 		} catch (Throwable ex) {
-			String message = "API request to '" + handler.getPath() + "' failed: " + messages(ex);
+			String message = "API request to '" + handler.getPath() + "' failed: " + FailureMessages.messages(ex);
 			Logger.error(message, ex, OpenApiServer.class);
 
 			responsePlainText(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, message);
@@ -596,43 +636,6 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 		response.setContentType("text/plain");
 		response.setCharacterEncoding(StringServices.UTF8);
 		response.getWriter().write(message);
-	}
-
-	private static String messages(Throwable ex) {
-		StringBuilder buffer = new StringBuilder();
-		appendMessages(buffer, new HashSet<>(), ex);
-		return buffer.toString();
-	}
-
-	private static void appendMessages(StringBuilder buffer, Set<String> seenMessages, Throwable ex) {
-		String message = getMessage(ex);
-		if (seenMessages.add(message)) {
-			appendMessage(buffer, message);
-		}
-
-		Throwable cause = ex.getCause();
-		if (cause != null) {
-			appendMessages(buffer, seenMessages, cause);
-		}
-	}
-
-	private static String getMessage(Throwable ex) {
-		String message = ex.getMessage();
-		if (message == null) {
-			message = ex.getClass().getName();
-		}
-		return message;
-	}
-
-	private static void appendMessage(StringBuilder buffer, String message) {
-		int length = buffer.length();
-		if (length > 0) {
-			if (buffer.charAt(length - 1) == '.') {
-				buffer.setLength(length - 1);
-			}
-			buffer.append(": ");
-		}
-		buffer.append(message);
 	}
 
 	private Pair<PathHandler, Map<String, String>> findHandler(String methodName, String pathInfo) {

@@ -114,8 +114,8 @@ public interface BoundChecker {
 	 * {@link com.top_logic.knowledge.wrap.person.Person} is allowed on the given Object.
 	 * 
 	 * @param cmdGroup
-	 *        The CommandGroup to check
-	 * @return true, if given CommandGroup is allowed to be performed
+	 *        The {@link BoundCommandGroup} to check
+	 * @return true, if given {@link BoundCommandGroup} is allowed to be performed
 	 */ 
 	default boolean allow(Person user, BoundObject context, BoundCommandGroup cmdGroup) {
 		if (context == null) {
@@ -135,20 +135,31 @@ public interface BoundChecker {
 	}
 
 	/**
-	 * Returns a non-{@code null} shortcut answer when the check can be resolved without role lookup
-	 * (e.g. system group, admin context), or {@code null} to proceed with the full role check.
+	 * Returns a non-{@code null} shortcut answer when the check can be resolved without role lookup,
+	 * or {@code null} to proceed with the full role check.
+	 *
+	 * <p>
+	 * The shortcut answers are decided for the given user, not for the person of the current
+	 * context: The given user has {@link TLContext#hasAdministrativeRights(Person) administrative
+	 * rights} (which {@link ThreadContext#isSecurityBypassed() bypassed security checks} give only
+	 * to the person of the current context), a missing user has no rights, a
+	 * {@link BoundCommandGroup#isSystemGroup() system group} needs no access check, and a
+	 * {@link SimpleBoundCommandGroup#isAllowedCommandGroup(Person, BoundCommandGroup) restricted
+	 * user} must not modify.
+	 * </p>
 	 */
 	static Boolean isAllowedBypass(Person user, BoundCommandGroup cmdGroup) {
+		if (TLContext.hasAdministrativeRights(user)) {
+			// An administrator, or the person of the current context with access checks switched
+			// off.
+			return true;
+		}
 		if (user == null) {
 			// Without user, no access rights.
 			return false;
 		}
 		if (cmdGroup.isSystemGroup()) {
 			// A command without the need for access check.
-			return true;
-		}
-		if (ThreadContext.isAdmin()) {
-			// Technical super user that bypasses access checks.
 			return true;
 		}
 		if (!SimpleBoundCommandGroup.isAllowedCommandGroup(user, cmdGroup)) {
@@ -171,10 +182,10 @@ public interface BoundChecker {
 
     /**
      * Get a collection of {@link com.top_logic.tool.boundsec.BoundCommandGroup}s
-     * supported by this BoundChecker.
+     * supported by this {@link BoundChecker}.
      * 
      * @return a collection of {@link com.top_logic.tool.boundsec.BoundCommandGroup}s 
-     *         available for this BoundChecker, may be null (but makes no sense)
+     *         available for this {@link BoundChecker}, may be null (but makes no sense)
      */
     public Collection<BoundCommandGroup> getCommandGroups();
 
@@ -222,12 +233,12 @@ public interface BoundChecker {
 	}
     
     /**
-     * Check if this BoundChecker is a default checker
+     * Check if this {@link BoundChecker} is a default checker
      * for the given object type and command group.
      * 
      * @param aType the object type
      * @param aBCG  the command group.
-     * @return true if this BoundChecker is a default checker
+     * @return true if this {@link BoundChecker} is a default checker
      * for the given object type.
      */
     public boolean isDefaultCheckerFor(String aType, BoundCommandGroup aBCG);

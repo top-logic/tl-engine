@@ -16,7 +16,9 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.InterfacesCategory;
 
 
 /**
@@ -38,6 +40,7 @@ import com.top_logic.basic.module.TypedRuntimeModule;
  * @author     <a href="mailto:mga@top-logic.com">Michael G&auml;nsler</a>
  */
 @Label("MS-Word access")
+@ServiceCategory.Of(InterfacesCategory.class)
 public abstract class WordAccess extends AbstractOffice {
 
     /** File extension for MS-Word documents. */
@@ -89,7 +92,7 @@ public abstract class WordAccess extends AbstractOffice {
      *      Think about using POI ..
      * 
      * @param    aSource    The file to be parsed.
-     * @return   The map of found texts from that file null when aSource was null
+     * @return   The map of found texts from that file null when {@code aSource} was null
      *           or did not use the expected extension.
      * @throws   OfficeException    If parsing fails for a reason.
      */
@@ -199,7 +202,7 @@ public abstract class WordAccess extends AbstractOffice {
     }
     
 	/**
-	 * Service module to provide the application unique instance of {@link WordAccess}
+	 * Service module to provide the application unique instance of {@link WordAccess}.
 	 * 
 	 * @author <a href=mailto:daniel.busche@top-logic.com>Daniel Busche</a>
 	 */

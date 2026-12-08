@@ -37,7 +37,6 @@ import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.identifier.ObjectKey;
-import com.top_logic.element.config.annotation.ScopeRef;
 import com.top_logic.element.meta.LegacyTypeCodes;
 import com.top_logic.element.meta.MetaAttributeFactory;
 import com.top_logic.element.meta.MetaElementException;
@@ -67,12 +66,11 @@ import com.top_logic.model.TLScope;
 import com.top_logic.model.export.PreloadContext;
 import com.top_logic.model.impl.util.TLStructuredTypeColumns;
 import com.top_logic.model.internal.PersistentType;
-import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.model.v5.ReferencePreload;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Create KBBasedMetaElements on (KB-stored) MetaElementHolders
+ * Create {@link KBBasedMetaElement}s on scopes stored in the knowledge base.
  * 
  * @author    <a href="mailto:kbu@top-logic.com">Karsten Buch</a>
  */
@@ -283,19 +281,6 @@ public abstract class KBBasedMetaElementFactory extends MetaElementFactory imple
 		return TupleFactory.newTuple(name, moduleKey, elementKey, contextBranch);
 	}
 
-	@Override
-	public TLClass findType(Object scopeBase, ScopeRef scopeRef, String moduleName) {
-		String createType = scopeRef.getCreateType();
-		TLClass theME = getMetaElementForClass(scopeBase, scopeRef.getScopeRef(), moduleName, createType);
-        if (theME != null) {
-			assert !theME.isAbstract() : "Tried to instantiate abstract type '" + TLModelUtil.qualifiedName(theME) + ".";
-			return theME;
-		} else {
-			throw new IllegalArgumentException("Couldn't find type '" + createType + "' in module '" + moduleName
-				+ "'. This may be caused by a misconfiguration or an intermediate DB reset.");
-        }
-    }
-
     /** 
      * Return the knowledge base to be used for finding {@link TLClass meta elements}.
      * 
@@ -312,7 +297,7 @@ public abstract class KBBasedMetaElementFactory extends MetaElementFactory imple
 	 * conversion from string representation. If conversion fails an exception is thrown.
 	 * 
 	 * @param aType
-	 *        one of MetaAttributeFactory.TYPE_*
+	 *        one of the type codes of {@link LegacyTypeCodes}
 	 * @param aValueString
 	 *        the parameter value from the request
 	 * @return a value of suitable type. May be null.

@@ -5,15 +5,17 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
+import com.top_logic.layout.view.FocusTargets;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.ChannelNotificationScope;
+import com.top_logic.layout.view.channel.ViewChannel;
 
 /**
  * Utilities for the content a view element displays: building it from the element's children, and
@@ -22,32 +24,29 @@ import com.top_logic.layout.view.channel.ChannelNotificationScope;
 public class ContentControls {
 
 	/**
-	 * Retires content a container no longer displays: it stops being displayed right away, and is
-	 * disposed once the channel notification in progress has unwound.
+	 * Retires content a container no longer displays: it is detached and disposed right away.
 	 *
 	 * <p>
-	 * The two halves happen at different times because they answer to different constraints.
-	 * Detaching cannot wait: a container exchanges its content from inside a channel notification,
-	 * and another listener of the same channel - still pending in the channel's listener snapshot -
-	 * may update a control of the content just replaced. Sending that update would address a control
-	 * the client has already unmounted, and the browser would go looking for data the server no
-	 * longer serves. Disposal, on the other hand, cannot happen yet: the retired controls may
-	 * themselves be listeners pending in that same snapshot, and tearing them down synchronously
-	 * would let those listeners run on a disposed control.
+	 * A container exchanges its content from inside a channel notification, and the retired content
+	 * may itself listen to the channel that caused the exchange, still pending in the
+	 * notification's listener snapshot. Disposing it ends its channel registrations, and a
+	 * notification skips a listener whose registration is disposed before it is reached (see
+	 * {@link ViewChannel#set(Object)}). The retired content therefore does not hear a value it was not
+	 * built for: a discarded form or table does not evaluate its expressions over the new value.
 	 * </p>
 	 *
 	 * <p>
-	 * Outside a notification there is nothing to wait for and the disposal runs immediately.
+	 * A control of the retired content may still be on the call stack - e.g. the selecting control
+	 * whose own channel write replaced the presentation containing it - and continue after its
+	 * disposal; a disposed control tolerates such trailing state updates (see
+	 * {@link ReactControl#cleanupTree()}).
 	 * </p>
 	 *
 	 * @param content
 	 *        The content control to retire.
-	 *
-	 * @see ChannelNotificationScope#afterNotification(Runnable)
 	 */
 	public static void retire(ReactControl content) {
-		content.detach();
-		ChannelNotificationScope.current().afterNotification(content::cleanupTree);
+		content.cleanupTree();
 	}
 
 	/**
@@ -58,15 +57,48 @@ public class ContentControls {
 	 *        The child elements to instantiate; may be empty (yields an empty
 	 *        {@link ReactStackControl}).
 	 * @param context
-	 *        The context each child is created in.
+	 *        The context the children are created in. Of several children, each extends its
+	 *        {@link ViewContext#getPersonalizationKey() personalization key} by its index, so that
+	 *        stateful elements in different children keep apart personalizations.
 	 * @return A single control: the sole child's control, or a {@link ReactStackControl} wrapping
 	 *         all of them.
 	 */
 	public static ReactControl toControl(List<UIElement> elements, ViewContext context) {
-		List<IReactControl> controls = elements.stream()
-			.map(element -> element.createControl(context))
-			.collect(Collectors.toList());
-		return combine(context, controls);
+		return toControl(elements, context, null);
+	}
+
+	/**
+	 * Instantiates the given {@link UIElement}s, the content of a part of a container, in the given
+	 * context and {@link #combine(ViewContext, List) combines} their controls into one.
+	 *
+	 * <p>
+	 * Like {@link #toControl(List, ViewContext)}; the resulting control is recorded in the
+	 * {@link FocusTargets} of the view under the id of the part, so that a command can move the focus
+	 * into the part by its id.
+	 * </p>
+	 *
+	 * @param elements
+	 *        The child elements to instantiate; may be empty (yields an empty
+	 *        {@link ReactStackControl}).
+	 * @param context
+	 *        The context the children are created in, see {@link #toControl(List, ViewContext)}.
+	 * @param partId
+	 *        The id of the part (a tab, a pane, a case, a sidebar item) whose content the elements
+	 *        are, {@code null} for a part without id.
+	 * @return A single control: the sole child's control, or a {@link ReactStackControl} wrapping
+	 *         all of them.
+	 */
+	public static ReactControl toControl(List<UIElement> elements, ViewContext context, String partId) {
+		if (elements.size() == 1) {
+			return (ReactControl) context.createControl(elements.get(0), partId);
+		}
+		List<IReactControl> controls = new ArrayList<>(elements.size());
+		for (int i = 0; i < elements.size(); i++) {
+			controls.add(context.childContext(Integer.toString(i)).createControl(elements.get(i)));
+		}
+		ReactControl result = combine(context, controls);
+		FocusTargets.contentBuilt(context, partId, result);
+		return result;
 	}
 
 	/**

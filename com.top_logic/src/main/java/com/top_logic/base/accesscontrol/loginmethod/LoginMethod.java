@@ -6,7 +6,9 @@
 package com.top_logic.base.accesscontrol.loginmethod;
 
 import com.top_logic.base.accesscontrol.ExternalAuthenticationServlet;
+import com.top_logic.base.accesscontrol.IdentityVerificationHandler;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.basic.ThemeImage;
 
 /**
@@ -14,7 +16,7 @@ import com.top_logic.layout.basic.ThemeImage;
  *
  * <p>
  * A login method is presented in a login UI as an additional action besides the built-in
- * username/password form. Activating it is a full browser redirect to {@link #getInitiationUrl(String)
+ * username/password form. Activating it is a full browser redirect to {@link #getInitiationUrl(String, String)
  * an initiation URL}, which typically hands off to an external identity provider (OAuth/OIDC/SAML)
  * and, after authentication, returns the browser to the application.
  * </p>
@@ -56,9 +58,14 @@ public interface LoginMethod {
 	 *        The application URL the user should be returned to after a successful login (e.g.
 	 *        {@code /<context>/view/<windowName>/}). Implementations encode it into the initiation
 	 *        URL so the external authentication round-trip lands back on it.
+	 * @param windowName
+	 *        The browser window the login applies to, or <code>null</code> for a login of the whole
+	 *        session. Implementations encode it into the initiation URL as
+	 *        {@link ExternalAuthenticationServlet#WINDOW_PARAM}, so that it reaches the
+	 *        authentication servlet when the external authentication returns.
 	 * @return The URL to redirect the browser to.
 	 */
-	String getInitiationUrl(String returnToUrl);
+	String getInitiationUrl(String returnToUrl, String windowName);
 
 	/**
 	 * Builds the URL a browser is sent to so that the identity provider authenticates the user of
@@ -82,6 +89,78 @@ public interface LoginMethod {
 	 */
 	default String getReauthenticationUrl(String token) {
 		return null;
+	}
+
+	/**
+	 * Builds the URL a browser is sent to so that the identity provider of this method
+	 * authenticates whoever is at the keyboard and returns to the application carrying the given
+	 * token.
+	 *
+	 * <p>
+	 * Unlike {@link #getReauthenticationUrl(String)}, this does not require that this method
+	 * established the running session: the user of a session proves that they also hold an identity
+	 * at this provider, e.g. to connect it with their account. The provider is asked for a fresh
+	 * authentication, and the request that returns stays in the same session; what the confirmed
+	 * identity means is decided by the {@link IdentityVerificationHandler} the token was registered
+	 * with.
+	 * </p>
+	 *
+	 * @param token
+	 *        The token of the awaited verification, to be carried back in the request parameter
+	 *        {@link ExternalAuthenticationServlet#VERIFICATION_PARAM}.
+	 * @return The URL to open, or <code>null</code> when this method cannot authenticate a user
+	 *         within an established session.
+	 *
+	 * @see #canIdentify()
+	 */
+	default String getIdentificationUrl(String token) {
+		return null;
+	}
+
+	/**
+	 * Whether {@link #getIdentificationUrl(String)} answers a URL.
+	 *
+	 * <p>
+	 * Asked without side effects, e.g. to decide whether a view offers to connect this method with
+	 * the account of the session.
+	 * </p>
+	 */
+	default boolean canIdentify() {
+		return false;
+	}
+
+	/**
+	 * Whether the given account has an identity at this method's identity provider that is
+	 * connected with it.
+	 *
+	 * <p>
+	 * An account with such an identity can confirm that the person at the keyboard is its holder by
+	 * signing in at this method within a running session, see {@link #getIdentificationUrl(String)},
+	 * even if the session was established otherwise. Asked without side effects.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account to test.
+	 * @return Whether a sign-in at this method can confirm the given account. A method that keeps
+	 *         no connection between accounts and identities answers <code>false</code>.
+	 */
+	default boolean isLinked(Person account) {
+		return false;
+	}
+
+	/**
+	 * Whether this method can be used now.
+	 *
+	 * <p>
+	 * Asked each time the login methods are listed, so that a method whose prerequisites are
+	 * missing - e.g. the client secret of an identity provider - is not offered until they are
+	 * provided, without restarting the application.
+	 * </p>
+	 *
+	 * @see LoginMethods#available(java.util.List)
+	 */
+	default boolean isAvailable() {
+		return true;
 	}
 
 }

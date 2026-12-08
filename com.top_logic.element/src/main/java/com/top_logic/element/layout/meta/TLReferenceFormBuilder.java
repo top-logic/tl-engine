@@ -28,10 +28,9 @@ import com.top_logic.element.config.ReferenceConfig;
 import com.top_logic.element.layout.meta.TLPropertyFormBuilder.PropertyModel;
 import com.top_logic.knowledge.service.db2.AssociationReference.CurrentDefault;
 import com.top_logic.layout.form.model.FieldMode;
-import com.top_logic.layout.form.values.edit.annotation.ControlProvider;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
+import com.top_logic.layout.form.values.edit.annotation.Inline;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.form.values.edit.editor.GroupInlineControlProvider;
 import com.top_logic.layout.form.values.edit.mode.ActiveIf;
 import com.top_logic.layout.form.values.edit.mode.HideImmutableIf;
 import com.top_logic.model.ModelKind;
@@ -50,7 +49,7 @@ import com.top_logic.model.util.AllTypes;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
- * Editor for {@link TLReference}s
+ * Editor for {@link TLReference}s.
  *
  * @author <a href="mailto:sfo@top-logic.com">Sven Förster</a>
  */
@@ -106,6 +105,9 @@ public class TLReferenceFormBuilder extends TLStructuredTypePartFormBuilder {
 				return new ReferenceTypesTree();
 			}
 
+			/**
+			 * {@link TypesTree} offering only classes and enumerations as reference targets.
+			 */
 			protected static class ReferenceTypesTree extends TypesTree {
 				@Override
 				protected boolean acceptType(TLModule module, TLType type) {
@@ -282,6 +284,8 @@ public class TLReferenceFormBuilder extends TLStructuredTypePartFormBuilder {
 	}
 
 	/**
+	 * Form model for editing a {@link TLReference}.
+	 * 
 	 * @see TLStructuredTypePartFormBuilder.EditModel
 	 *
 	 * @author <a href="mailto:sfo@top-logic.com">Sven Förster</a>
@@ -294,7 +298,7 @@ public class TLReferenceFormBuilder extends TLStructuredTypePartFormBuilder {
 		@Override
 		@ItemDefault(ReferenceModel.class)
 		@DynamicMode(fun = GroupActiveIf.class, args = @Ref(CREATING))
-		@ControlProvider(GroupInlineControlProvider.class)
+		@Inline
 		PartModel getPartModel();
 
 	}

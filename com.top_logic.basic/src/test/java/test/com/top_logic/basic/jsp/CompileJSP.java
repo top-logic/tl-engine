@@ -66,7 +66,7 @@ public class CompileJSP {
 		}
 	};
 
-	/** {@link FileFilter} accepting directories and files accepted by {@value #JSP_FILTER} */
+	/** {@link FileFilter} accepting directories and files accepted by {@link #JSP_FILTER} */
 	static FileFilter JSP_DIR_FILTER = new FileFilter() {
 
 		@Override
@@ -84,10 +84,10 @@ public class CompileJSP {
 	};
 
 	/** Version of the java code contained on the JSP's. */
-	public static final String SOURCE_CODE_VERSION = "1.8";
+	public static final String SOURCE_CODE_VERSION = "21";
 
 	/** Version of VM to compile JSP's for. */
-	public static final String TARGET_VM_VERSION = "1.8";
+	public static final String TARGET_VM_VERSION = "21";
 
 	/**
 	 * Constant indicating that jsp's in subfolders must also be tested.
@@ -96,7 +96,8 @@ public class CompileJSP {
 	 */
 	public static final boolean RECURSIVE = true;
 
-	static List<String> getTranslateCommand(CompileJspConfig config, String targetPckg, Collection<File> jspFiles)
+	static List<String> getTranslateCommand(CompileJspConfig config, File webapp, String targetPckg,
+			Collection<File> jspFiles)
 			throws IOException {
 		List<String> command = new ArrayList<>();
 		
@@ -115,7 +116,7 @@ public class CompileJSP {
 			command.add("-compile");
 		}
 		command.add("-webapp");
-		command.add(config.getWebapp().getCanonicalPath());
+		command.add(webapp.getCanonicalPath());
 
 		if (config.isVerbose()) {
 			command.add("-v");

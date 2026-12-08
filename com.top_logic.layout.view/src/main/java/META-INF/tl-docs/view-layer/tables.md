@@ -1,0 +1,769 @@
+---
+description: Read before configuring a <table> (TableViewControl) or a <tree> (ReactTreeControl) in a .view.xml - column declarations (sortable, comparator, aggregate, tooltip, hide-when-compact leaving a column out on a phone), row and node selection, the levels of a tree open when it is displayed (initial-expansion-depth), activation, grouping, color roles tinting rows and cells by their data (row-role on <table>, <tree-table> and <composition-table>, cell-role on a column, header-role on a column heading, role on a display; a classifier with a <color role> annotation as a role; the role names error / warning / success / info / neutral / brand / category-1..8, ValueColor) and the CSS classes beside them as the application's own styling hook (row-class, cell-class, header-class), the kinds of filter a column offers by the type of its values (values, text, range; ColumnFilterState, inverting, max-value-options, OptionsColumnFilter.occurring), the filter bar and its presets (with a row count and a CSS class of their own: count, css-class), the rows a table displays in display order (displayed-rows, the selection in display order), the label of the group of rows without a value (empty-group-label), the Excel export (<export> of a <table> or a <tree-table>, groups and tree levels as an outline, canExpandAll="false" exporting only the displayed rows, header, cell and row roles as cell fills), pinned columns, editing rows with row-edit in a <form> (saved with the form, rows locked with the form object by a ConfiguredLockHandler with <tokens objects="...">) or without a form, row by row (RowByRowEdit: locked on the first input, a row someone else edits shown read-only with the holder, saved on leaving the row, Enter or "Save row", discarded with Escape or "Discard row", rows added and deleted after a question, composition columns, the focus kept in the row), and drag and drop of rows and tree nodes (<drag>, <drop target="ordered"> with its arguments objects / target / parent / before, as / target-as / parent-as / before-as / x-as / y-as, refuse-if), the unit of a number written in its cells and their search text (the <unit> annotation), the display of a cell or a tree node (display on a column, nodeContent on a <tree>, ResourceDisplayByExpression computing label / icon / role / css-class / tooltip, LinkDisplay showing a web address, an e-mail address or a phone number as a link, an attribute annotated input-type="URL" showing as a link without a display), the name of the activated row or node (activate-as), commands offered as a button on every row (<row-commands>), long or multi-line values in a cell (a stack trace, a text area, code, HTML) shown by a one-line preview with a button opening a dialog (FieldSpec#isCompact, ReactCompactFieldControl), and the variables of the column, row-role / row-class and cell-role / cell-class scripts (row-as, column-as, value-as, $members, $left / $right).
+order: 60
+---
+
+# Tables
+
+## `TableViewControl` is the sole React table control
+
+`TableViewControl` / `com.top_logic.table.TableView` (#29108) is the only React table control. Everything renders through this stack: the `<table>` element (`TableElement`; sort, per-column `<filter>`, type-derived default columns, width personalization, shared `ColumnsConfig` / `ColumnConfig`), the in-form `<composition-table>` (`CompositionTableControl`), and the technical React-table demo (`DemoReactTableComponent`: flat `ListRowSource` + `TreeRowSource` tree).
+
+- Each `TableViewControl` cell is a registered child control, so interactive cell controls work. Cell rendering (`CellContentReactAdapter`): `CellContent.Text` / `Labeled` → text; `CellContent.Editable` backed by a *boolean* `FieldModel` → interactive `ReactCheckboxControl` (other field types read-only); **`CellContent.Raw` whose payload is a `CellControlFactory` → whatever control the factory builds** — the escape hatch for bespoke cells. The composition table uses it to put typed field inputs (`FieldControlService.createFieldControl(part, fieldModel)`) and detail / delete action buttons in cells; a column's `value(R)=row` plus a renderer returning `Raw(ctx -> buildControl(ctx, row, …))` gives the factory the row.
+- **`TLPanel` renders a single `toolbar` child control (a `ReactToolbarControl`), not a `toolbarButtons` list.** Push a panel toolbar via `putState("toolbar", new ReactToolbarControl(ctx))` + `addGroup(name, ToolbarGroupDisplay.INLINE, …, List.of(button))`.
+- **A column's display width**: `<column width="220"/>` on a `<table>` or a `<composition-table>` is the width in pixels a column is shown with until the user resizes it, from then on their own width is remembered; `0` (the default) keeps the width the column's type derives (`ColumnProviderService` config: boolean 80, number 100, date 110, time 90, date-time 160, enumeration 120, string and everything else 150, each retunable per application). The configured width is applied uniformly after the `ColumnBinding` built the column — `ColumnSetup.buildColumn()` wraps it through `DelegatingColumn.withDefaultWidth(…)`, the general `Column` decorator for overriding single aspects of a column — so no binding knows about widths.
+- A table whose rows form a tree is a `<tree-table>`, see [Tree tables](doc:view-layer/tree-tables); it shares the configuration and the building code of a `<table>` through `AbstractTableElement`.
+- Mutable rows: `ListRowSource.setElements(list)` then `TableViewControl.refreshData()`. `DefaultTableView.create(columns, source[, ViewStateStore, TableId])` — the 2-arg form skips personalization; pass a stable `TableId` to persist column width / order.
+
+### Column declarations
+
+The `<columns>` of a `<table>` (and of a `<composition-table>`) is a list of column declarations (`ColumnsConfig` / `ColumnDeclaration` in `com.top_logic.layout.view.table`), tag-dispatched and resolved in display order. A row is any object a TL-Script expression yields — a model object, a transient one, a dictionary — so a declaration says what a cell holds rather than which attribute it reads. Four kinds:
+
+- **`<column attribute="title"/>`** (`AttributeColumn`) — the attribute decides everything: display, sort, filter, search, width, header, and what an edited cell writes. The attribute is taken from the row's own type: in a table over rows of several types (listed in `types`), a row whose type does not hold the attribute has no cell in the column - it shows nothing at all, no empty input and no unchecked checkbox, in view and in edit mode - while a row holding the attribute shows its value, also an empty one (`ColumnSetup#cellExists()`, announced as the column's `Column#existence()`). An enumeration column sorts, and groups, in the enumeration's order — the declaration order of its classifiers; by label only for an enumeration annotated `<unordered-enum/>`. Its options filter offers the classifiers in declaration order.
+- **`<computed-column name="total" type="tl.core:Double">`** (`ComputedColumn`) with `<value>$row…</value>` — a value computed per row. The declared `type` (plus `multiple`) gives the column the same type-derived display, sort, filter and width an attribute column gets; a column declaring no type shows its values by their display label. `<update>$row.set(…, $value)</update>` makes the column editable and `<can-update>$row…</can-update>` decides per row whether the edit is offered (as on every column, see [which rows and cells are edited](#which-rows-and-cells-are-edited-row-editable-and-can-update)); an edited column must declare its type, because the type picks the input control. A value of a class or an enumeration is chosen in a select (several values with `multiple="true"`): from the instances of the class respectively the classifiers of the enumeration, or from what `<options>$row…</options>` computes for the row when its cell goes into editing - in the order it computes them, without deleted objects (`ValueCellEditing#options`, `FunctionSelectFieldModel`; the computation is the one of `<value-input>`, `AttributeOptions.optionsFor(TLType, QueryExecutor, Object...)`). `<options>` at a column without `<update>`, or at one whose `type` is entered rather than chosen (e.g. `tl.core:String`), is a configuration error. `<aggregate>$members…</aggregate>` is what the column shows in a group header row.
+- **`<embedded-columns reference="assignee">`** (`EmbeddedColumns`) — the columns of an object the row points to, shown as columns of the row. `reference` is a reference name or a dotted path (`milestone.tickets`), and a step holding several objects makes every embedded column collect the values of all of them; alternatively `<object>$row…</object>` plus `name`, `type` and `<label>` computes the embedded object. Nested declarations are of any kind and resolve against the embedded type; an embedding declaring nothing shows that type's main properties. Names are prefixed with the path (`assignee.name`) and labels with the reference labels (`Assignee / Name`, `I18NConstants.EMBEDDED_COLUMN_LABEL__PREFIX_COLUMN`), so a column of the row and one of the embedded object stay apart in the header and in the column selection. Embedded columns are read-only — an embedded object is changed where that object itself is edited.
+- **`<dynamic-columns name="milestones" type="tl.core:Integer">`** (`DynamicColumns`) — one column per element of the set `<columns>…</columns>` computes, for a table of tasks with a column per milestone. `<value>$row… $column…</value>` fills a cell from the row and the object its column stands for; `<column-name>` and `<column-label>` name and label a column (default: the object's display label), `<column-type>` computes the type per column where `type` does not fit all of them, `width` is the column's display width in pixels - a number for all columns (`width="130"`) or an expression over `$column` giving each column its own (`` <width>$column.get(`my:Field#kind`) == `my:Kind#DATE` ? 130 : 260</width> ``; nothing or `0` keeps the width the type derives) - and `<update>` / `<can-update>` / `<options>` / `<aggregate>` see the column object as well - so the options of a cell can depend on its column. A column's name is the declaration name, a dot and the column object's name, so a user's arrangement of it survives; the filter is the one the type derives, or a `<filter>` the declaration states for all of its columns, as on a single column. The columns are those the expression yields when the table is built - which of them currently exist may follow a channel through `column-exists-if` (see [columns that exist under a condition](#columns-that-exist-under-a-condition)); a table whose set of column objects follows a channel is placed in a `<switch input="…" rebuild="true">` over that channel, which builds it anew for every value (see [conditional content](doc:view-layer/layout#content-shown-under-one-condition-visible-if)).
+
+Further rules that hold across the kinds:
+
+- **Scripts see named variables, never declare parameters.** A column script is an expression over variables (`ColumnFunctions`, `InputScript`); a lambda header (`row -> …`) is a configuration error. What a script sees (the names of every script of the view layer are listed in [which names a script sees](doc:view-layer/channels#which-names-a-script-sees)):
+
+  | Script | Variables (default names) | Renamed by |
+  |---|---|---|
+  | `row-role`, `row-class`, `row-editable` (not on `<composition-table>`), `<value>`, `<can-update>`, `<options>`, `<object>` | `row` | `row-as` on the `<table>` / `<tree-table>` / `<composition-table>` |
+  | `<update>` | `row`, then the entered `value` | `value-as` on the column (`<computed-column>`, `<dynamic-columns>`) |
+  | `<tooltip>` | `row`, then the cell `value` (in a group header row: no `row`, the `value` of the group); in `<dynamic-columns>` `row`, `column`, `value` | `row-as` on the table, `value-as` on the column |
+  | `cell-role`, `cell-class` | `row`, then the cell `value`; in `<dynamic-columns>` `row`, `column`, `value` | `row-as` on the table, `value-as` on the column |
+  | a `<display>`'s `label`, `icon`, `role`, `css-class`, `tooltip` | the cell `value` only, no inputs | `value-as` on the column |
+  | `<dynamic-columns>`: `<columns>` | — | |
+  | `<column-name>`, `<column-label>`, `<column-type>`, `<column-visible>`, `width`, `column-exists-if` | `column` | `column-as` on the `<dynamic-columns>` |
+  | `exists-if`, `header-role`, `header-class` | — (the inputs only); in `<dynamic-columns>` `header-role` and `header-class` see `column` | `column-as` on the `<dynamic-columns>` |
+  | `<dynamic-columns>`: `<value>`, `<can-update>`, `<options>` / `<update>` | `row`, `column` / `row`, `column`, `value` | as above |
+  | `<aggregate>` | `members` (the rows of the group); in `<dynamic-columns>` also `column` | — |
+  | `<comparator>` | `left`, `right` | — |
+  | `<match>` of a `ScriptedFilter` | `params`, the cell `value`, `row` | `value-as` on its column, `row-as` on the table |
+
+  The values of the inputs come first as further variables, named after their channels or by their `as` names: a declaration's own `<inputs><input channel="testInput" as="factor"/></inputs>` (`<value>$factor * $row…</value>`), and for a declaration without inputs of its own — a `<column>`'s `<aggregate>` and `<comparator>` — those of the table; `row-role` and `row-class` see the inputs of the `<table>` or `<tree-table>`, a `<composition-table>` has none. The rename attributes sit on the element that supplies the value and reach the scripts of all nested declarations (column declarations are `ConfigPart`s of the table; `Supplies#renamedBy()`), so `<table row-as="contact">` names the row `$contact` in every column — inside `<embedded-columns>` the row of a nested column is the embedded object. An input named like a supplied value (an input channel `row`, say) is a configuration error naming both; rename the input with `as` or the supplied value with its `*-as` attribute (`InputScript.checkNames`). The table follows every channel its declarations read (`ColumnDeclaration#inputs()`), also one only a declaration lists and the table does not: a change of it builds the cells again and filters the rows anew, without querying the rows again (`AbstractTableElement.InputRoles#columnOnly()`, `RowSourceObserver#withCellInputs`).
+- **A column may order its values itself.** `<column>`, `<computed-column>` and `<dynamic-columns>` take a `<comparator>`: an expression over two cell values `$left` and `$right` yielding a negative number, zero or a positive number — the result of TL-Script's `compare` function, so an order by a key is written `` <comparator>compare($left.get(`m:Page#position`), $right.get(`m:Page#position`))</comparator> ``. The column sorts the rows by it and orders the groups it forms by it, instead of the order the type of its values derives (`ColumnSetup#comparator()`, applied as the column's `Column#sort()`). The values are never empty (no value, an empty collection) nor a cell the user may not read: in both sort directions, the rows and groups of such cells come after all values - an unreadable cell first, then an empty one (`Sort#isTrailing`). Every column of a `<dynamic-columns>` set shares the comparator. An embedded column keeps the comparator of the column it embeds; one collecting the values of several objects orders those collections element by element by the same comparator (`ColumnSetup.elementwise`).
+- **A column may not sort at all.** `sortable="false"` on a `<column>`, `<computed-column>` or `<dynamic-columns>` (default `true`) takes the column out of sorting: its header offers no sort, a stored sort on it is ignored, and a table grouped by it keeps its groups in the order of the rows it is given, whatever it is sorted by — a sort orders the rows within each group (`ColumnSetup#sortable()`, `DelegatingColumn.notSortable`: the column's `Column#sort()` is empty). Such a column has neither a `sort` direction nor a `<comparator>`; declaring one is a configuration error. An embedded column does not sort where the column it embeds does not.
+- **Cell tooltips.** `<column>`, `<computed-column>` and `<dynamic-columns>` take a `<tooltip>`: an expression computing what the user reads when pointing at a cell, a text or an internationalized text (`#('…'@en, '…'@de)`); nothing at all leaves the cell without one. It sees the row and the cell value (table above) and the inputs of the column. The header row of a group formed by the column shows the tooltip computed for the group's value, with `row` unbound - a tooltip describing the value (`serviceCategoryTooltip($value)` in the services administration) serves both. The tooltip travels as the cell's `CellContent#tooltip()` (`ColumnSetup#tooltip()`, `CellContent.withTooltip`); without one, a cell offers its own text where it does not fit.
+- **Cell roles and classes.** `<column>`, `<computed-column>` (any declaration built on `AbstractColumnDeclaration`) and `<dynamic-columns>` take a `cell-role` and a `cell-class`; inside `<embedded-columns>` they see the embedded object as their row: expressions computing the color role a cell is tinted in and a CSS class for it from its row and value, as the [row role and row class](#row-and-cell-roles-marking-rows-and-cells-by-their-data) do. See there.
+- **Header roles and classes.** `<column>`, `<computed-column>` and `<dynamic-columns>` take a `header-role` and a `header-class`: expressions over the inputs of the column (in `<dynamic-columns>` also `$column`) computing the color role the heading is tinted in and a CSS class put on the heading only - the data cells carry neither. The role is named as a [cell role](#row-and-cell-roles-marking-rows-and-cells-by-their-data) is, a classifier with a `<color role="…"/>` annotation included; `null`, an empty string and a classifier without a role leave the heading without one, any other text is an error. So a set of dynamic columns, one per phase, draws each heading in the role of its phase (`header-role="$column"`). When an input the expressions read takes a new value, the headings are computed and sent again, without building the columns or the rows again (`ColumnHeader`, `ColumnSetup#header()`, `ColumnHeader.observe`, `TableViewControl#refreshColumnHeaders()`). The Java seam is `Column#headerRole()` and `Column#headerClass()`, asked whenever the columns are sent, reaching the client as `headerRole` (the role's external name) and `headerClass` in the state of the column, beside the `cssClass` every cell of the column carries (`ColumnView`). The client puts the role on the header cell as `data-tl-role` and the class on it beside the column's `cssClass`; the design system draws the role as a tinted header cell with a stripe in the role's line (see [the header cell with a role](doc:view-layer/theme-tokens#coloring-a-value-in-a-model-configuration)). An embedded column keeps the heading of the column it embeds. Demo: *Demos* → *Table columns* → *Header roles* (`com.top_logic.demo.react`, `views/demo/table-columns.view.xml`).
+- **Cell displays.** `<column>`, `<computed-column>` and `<dynamic-columns>` take a `<display>`: the control a cell shows its value with, in place of the display the type derives — see [displaying a cell or a node](#displaying-a-cell-or-a-node-display-and-nodecontent).
+- **Editing cells in place.** A `<table edit-in-place="true">` (also a `<tree-table>`) edits the cells of every column declaring an `<update>` right in the displayed table, without a form: a cell of a row its `<can-update>` and the table's `row-editable` offer the edit on shows the control of its type, a cell of another row shows its value with the same control, read-only (an empty one as the column displays it), and an entered value is written at once by the `<update>` script, in a transaction of its own, after which the cells of the table are built again (`AbstractTableElement.Config#getEditInPlace()`, `ColumnSetup#buildInPlaceColumn`, `ValueCellEditing#createInPlaceModel`). It suits a matrix of settings - a check box per row and column, every click a change of its own - such as the grants of the administration (see [administration of grants](doc:view-layer/access-control#administration-of-grants)). An attribute column is not edited in place, and a table with `row-edit` is not either: its rows are edited row by row, see [editing rows](#editing-rows-in-a-form-or-row-by-row).
+
+  While a value is written, the table locks the persistent object of the row through its `<lockHandler>`, configured like that of a [form](doc:view-layer/forms#locking-the-edited-object) (`DefaultLockHandler` by default, `NoTokenHandling` switches locking off), and releases the lock right after. Every displayed table creates a handler of its own. When someone else holds the lock - typically a form editing the object, beside the table or in a frame of a `<tile-stack>` -, nothing is written: the cell shows the stored value again, and the user is told in passing that the value was not saved, with the details of the conflict (`ValueCellEditing#createInPlaceModel`, `ViewMessages.lockConflict`).
+- **Default columns.** A table without `<columns>` shows the main properties of its row type (`<main-properties properties="name, dueDate"/>` on the type), and all non-hidden attributes of that type when it names none.
+- **Offered columns.** Whatever the declared columns do not cover, the table offers in its column selection, hidden until the user picks it — the remaining attributes of the configured `types`, and the remaining attributes of an embedded type under their prefixed labels. Only explicitly stated `types` (or `types-expr`, below) produce this offering; a type guessed from the first row would vary with the data.
+- **Columns hidden at the start.** `visible="false"` on a `<column>` or `<computed-column>` (also inside `<embedded-columns>`) offers the column in the column selection only: the table starts out without it, and the user shows it from there. A `<dynamic-columns>` decides this per column object with `<column-visible>$column…</column-visible>`, a boolean expression (unset, or a `null` result, shows the column). A user's own arrangement of the table, once stored, takes precedence.
+- **Columns left out on a phone.** `hide-when-compact="true"` on a `<column>` or `<computed-column>` (also inside `<embedded-columns>`) leaves the column out while the window is compact (the display class `compact`, a phone), so that a table whose columns do not fit shows the ones it cannot do without instead of scrolling sideways. The column comes back as soon as the window is wide enough. The arrangement of the table is one for both displays: the user's column choice, order and frozen columns stay as they are, and the client translates its counts of the displayed columns - the target of a moved column, the frozen columns - into counts of all of them (`compactColumns.ts`).
+- **Columns that exist under a condition**, see [below](#columns-that-exist-under-a-condition).
+- **Types known only at runtime.** `types-expr` computes the `types` from the inputs of the table - a model type, a list of them, or nothing - and they mean exactly what the same configured `types` mean: the first is the row type the default columns are derived from, the attributes of all of them are offered, and the table's identity, under which its personalization is stored, is built from their names (with a `personalization-key`, too), so the column choices of the user are kept per type. A table declares `types` or `types-expr`, not both (`AbstractTableElement#types(Object[])` is the one place the types of a build are resolved, `AbstractTableElement.RowTypes`). The expression is evaluated once per build of the table: an input change refreshes the rows, not the types; a table that is to follow a changing type sits in a `<switch rebuild="true">` over the input, which builds it again for every value. A result that is no type is an error naming `types-expr`.
+
+  ```xml
+  <switch input="selectedType" rebuild="true">
+    <case test="$selectedType != null">
+      <table inputs="selectedType as type" rows="all($type)" types-expr="$type"/>
+    </case>
+  </switch>
+  ```
+- **A row need not be a model object.** A table whose rows are dictionaries declares no `types` at all and computes every column (`$row["name"]`); transient objects are displayed by the same attribute columns persistent ones are, and are skipped when the table observes its row types for changes.
+- `com.top_logic.demo.react` shows all of this under the *Table columns* nav item (`WEB-INF/views/demo/table-columns.view.xml`), one tab per kind.
+
+### Columns that exist under a condition
+
+`exists-if` on a `<column>`, `<computed-column>` or `<embedded-columns>`, and `column-exists-if` on a `<dynamic-columns>` (per column object, seeing it as `$column`), is a boolean expression over the inputs - the declaration's own `inputs` for a `<computed-column>`, `<embedded-columns>` or `<dynamic-columns>`, the inputs of the table (or of the enclosing embedding) for a `<column>`, which declares none; it sees no row. A channel the condition reads has to be listed there: `inputs` on the `<table>` alone does not reach the condition of a `<computed-column>`. While it does not hold, the column **does not exist** for the table: it is neither displayed nor offered in the column selection, and a sort, a column filter or a grouping by it takes no effect. The condition is followed while the table exists: when one of the channels it reads takes a new value, the column appears or disappears in one update of the table, without the table being built again - also where the channel is an input of the column only, not of the table. Nothing at all counts as `false`.
+
+This is no choice of the user, unlike `visible="false"` / `column-visible`, which only start a column hidden and still offer it in the column selection. The user's arrangement of an absent column - its place, its width, whether it is shown, whether it is frozen, a sort, a filter or a grouping by it - is kept and not persisted anew; it applies again as soon as the column exists again (`TableView#setAbsentColumns`). The condition of an `<embedded-columns>` applies to all its columns, the offered ones included; a nested declaration's own condition must hold in addition.
+
+```xml
+<table inputs="showCosts" rows="..." types="my:Project">
+  <columns>
+    <column attribute="name"/>
+    <column attribute="budget" exists-if="$showCosts"/>
+    <dynamic-columns name="milestones" inputs="showDone" columns="..." value="..."
+      column-exists-if="$showDone || !$column.get(`my:Milestone#done`)"/>
+  </columns>
+</table>
+```
+
+The condition travels as `ColumnSetup#exists()` (a `ChannelCondition`); the table element evaluates the conditions of all columns before the first state is sent (`ColumnExistence`), and follows their channels until the control is disposed, handing the absent columns to `TableViewControl#setAbsentColumns`.
+
+## Column alignment
+
+Numeric model attributes align to the end of the cell automatically, so digits line up. Dates stay at the start, and so do attributes with multiple values. A column declaration overrides this with `align="start"` or `align="end"` (`align` of the column configuration):
+
+```xml
+<table>
+  <columns>
+    <column attribute="name"/>
+    <column attribute="amount" align="end"/>
+    <column attribute="zipCode" align="start"/>
+  </columns>
+</table>
+```
+
+## Columns and the look of tables
+
+A React table shows a gear named *Columns* where it has something to offer: the column selection, or the reset of its columns. It opens a popover with:
+
+- **Columns**: the columns in three sections, *Frozen*, *Movable* and *Hidden*: a click on a row shows or hides the column (the last shown column stays), the pin freezes it, and a toggle groups the rows by it. The handle drags a column to another place, and the section it is dropped into sets its state: dropped among the frozen columns it is frozen, among the movable ones released, in either case at the place it is dropped; dropped into *Hidden* it is hidden. An empty section stays in the list with a quiet row and takes a drop as well. *Alt* + arrow keys on the handle move a column the same way, one place at a time and across the lines between the sections. Every change applies to the table immediately; there is nothing to confirm.
+- **Reset columns**, at the foot: restores the declared columns, order, widths, frozen columns, sorting and grouping of **this table only**. The entry exists only where the table persists its state. Filters stay, and so does the look of tables below.
+
+A table without a column selection that persists its state shows the gear as well; the popover then holds **Reset columns** alone. A table with neither shows no gear.
+
+How tables look is not a property of a table but of the person, and it holds for **all** tables. It is set in the user menu, not at the table:
+
+- **Density** (the group *Density*): the density of the whole page, tables included. A table has no density of its own and follows the page.
+- **Striped rows** and **Column lines** (the group *Tables*): two switches, both off by default. A command source `<table-view-commands/>` offers them; the user menu of the application lists it on the page *Appearance*, after `<density-commands/>` (see [the account menu](doc:view-layer/app-shell#the-account-menu-preferences-as-pages)). A switch applies at once and leaves the menu open.
+
+The two switches are stored in the person's configuration (`react.table.striped`, `react.table.columnLines`), and the page carries them as attributes of its root element (`data-tl-table-striped`, `data-tl-table-column-lines`, beside `data-tl-table-view`); the classic host of a React control on a classic page sets them as well. A switch applies at once to every table of the page. Other windows of the same person show it after they are reloaded. A table state stored before this change keeps its columns, widths and sorting; any view options it may still hold are ignored.
+
+## Selecting rows and nodes
+
+A `<table>` and a `<tree>` write what the user selects to the channel named by `selection`, and `selection-mode` says how much may be selected at a time — `single` (the default) or `multi`:
+
+```xml
+<table selection="selected" selection-mode="multi" types="demo.react:Demo">…</table>
+<tree selection="selected" selection-mode="multi">…</tree>
+```
+
+- **A `single` table** replaces the selection with every click, and a click with `Ctrl` on the selected row gives it up again. **A `multi` table** puts a checkbox in front of every row and one in the header selecting and deselecting all of them; a click with `Ctrl` adds a row to the selection or takes it out again, a click with `Shift` selects the range from the row selected last, and `Ctrl+A` selects every row.
+- **In a `multi` tree** a plain click still replaces the selection, a click with `Ctrl` adds a node or takes it out again, and a click with `Shift` selects the range from the node the selection started at; the keyboard gestures are described under [Row activation](#row-activation), where the cursor is.
+- **The channel holds the selection, never a wrapper around it**: the selected object while exactly one row or node is selected, the `Set` of the selected objects while there are several, and `null` while there is none. A display or a command bound to the channel therefore works with either mode, and only one that is to show or process several objects at once has to expect a set. A tree writes the *business objects* of the selected nodes, not the nodes (`TreeSelectionBinding`).
+- **A table also reads its channel** (`TableSelectionBinding`), and how it answers a collection depends on its mode: a `multi` table selects the rows it has for those objects, a `single` table cannot display such a value at all and shows no selection. Either way a value the table has no row for is "nothing selected here" and is **left alone** — clearing it would destroy what another writer put there, the row a second table over a different row set selected or the object a create command wrote before this table's rows caught up.
+- **An input change re-queries the rows**: a change of a channel among a `<table>`'s `<inputs>` computes the rows again (`RowSourceObserver`) and builds a `<tree-table>`'s tree anew (`ObservableTreeModel`). Rows equal to the displayed ones keep their cells, unless a column declaration names the changed channel among its own `inputs`: its cells follow that channel by being built again, so such a channel always rebuilds them (`ColumnDeclaration#inputs()`). The table's own `selection` channel among its inputs - read, say, by a preset's `<options selected="…">` or by a `row-role` or `row-class` - does not even query the rows again, since they cannot depend on it: a selection change only resolves the presets again and pushes the rows again for their row role and class, with the cells they have (`RowSourceObserver#withRowIndependentInputs`, `TableViewControl#repaintRows()`). A column reading the selection makes it an input like any other — and a column without inputs of its own reads all inputs of the table as soon as it computes its `<aggregate>`, `<comparator>`, `<tooltip>`, `cell-role` or `cell-class` with a script, since the script sees them: such a column makes every input of the table a cell input.
+- **Rows computed anew keep their selection by a `row-key`**: a `<table>` whose rows are values - dictionaries a `<rows>` script assembles, say - gets new row objects with every update, and a selected row whose values changed is no longer among the rows, so it would leave the selection. `row-key` computes what identifies a row (seeing `$row`, or the name `row-as` gives it, and the table's inputs); after an update, a selected row that is gone is replaced by the new row of the same key, and the channel receives that new row object, so a detail bound to it shows the fresh values (`RowKeyConfig`, `RowKeys#follow`). A selected row whose key no row has any more leaves the selection. Without a `row-key`, a row is identified by its object, which suits model objects. `tl-ai-a2a/admin/a2a.view.xml` keys its conversations and tasks this way: `<table row-key="$row['id']" selection="task">`.
+- **A tree reads its channel too** (`TreeSelectionBinding`, which a `<tree-table>` shares, see [tree tables](doc:view-layer/tree-tables)): the node of an object another writer puts on it is looked for, the subtrees above it are opened so that it is visible, and it becomes the selection. A collection is answered by mode as in a table — a `multi` tree selects the nodes it has for those objects, a `single` tree cannot display such a value and shows no selection — and an object the tree has no node for is "nothing selected here": the channel **and** the tree's own selection are left alone, since that object may well get a node in a moment. A selected node that vanishes - its object deleted, or taken out of the child list it hung in - hands its place to the node it hung in. The channel announcing the deletion of a selected object (it drops the object, see [deleted objects on a channel](doc:view-layer/channels#deleted-objects-on-a-channel)) does not clear the tree's selection; the tree answers when its node is removed: where nothing of the selection survives, that node is revealed and selected and its object written to the channel (the nearest node above it the tree still holds, where its parent is gone too; the root only where the tree displays it, otherwise the channel is cleared). Surviving nodes of a `multi` selection simply stay the selection. A selected node that survives a change of the tree is revealed where its position changed - its chain of nodes above it is another one, after an input built the tree anew with another structure or a drop moved the object, also into a node that had no children before - and where the tree was built anew with a node above it closed that was open before (an input naming another root starts the tree afresh); a node that stayed where the user saw it is neither opened to nor scrolled to, so a node above it the user closed stays closed (`TreeSelectionBinding#structureChanged`, `ObservableTreeModel#addRebuildListener`). Finding the node means searching the tree, which computes the child list of every node it passes; a large or unbounded tree therefore declares `parents` — `<tree parents="$node.get(\`my:Type#parent\`)">`, the node being `$node` (renamed by `node-as`) beside the inputs — and the tree walks from the object up to its root and descends along that chain instead, computing only the child lists on the way.
+- **A tree follows the model it displays** (`ObservableTreeModel`, the tree's counterpart of the row observation a `<table>` does over its `observed-types`): a change reconciles the child lists in place, so a node whose object is still there is the node the display was working with and the subtrees the user opened stay open, a deleted object loses its node, and an object that appeared gets one. A selected node that loses its place this way makes the node it hung in the selection, as described above, so the user stays where the change happened instead of on an empty detail. An object of an `observed-types` type that is created or changed while the tree has no node for it is placed through the tree's `parents` expression: the node of what holds it now has its child list reconciled when that node is open, and a closed node computes it when it is opened — so `observed-types` requires `parents`, and the tree is never reconciled as a whole. The selection is re-applied after every such change, which is what a create command needs: it writes the new object to the selection channel before the tree has a node for it, and the object is revealed and selected as soon as the node exists. An input naming another root builds the tree anew and opens it as it does when it is displayed (see below); an input change keeping the root builds it anew and opens the subtrees that were open again.
+- **A tree opens its top levels when it is displayed**: `initial-expansion-depth` (default `1`) says how many levels of a `<tree>` or a `<tree-table>` are open - `0` shows the top-level nodes closed, `1` opens them so that their children are displayed, `2` opens these children as well. It applies when the tree is built and when an input names another root - the tree then starts afresh, whatever the user opened or closed before. A tree built anew from the same root, and every other update, keeps the nodes the user opened or closed as they were; only nodes of objects the tree had no node for are opened down to the depth (`TreeNodes#openToDepth`).
+- **A command working on one object binds to a derived channel rather than to the selection**, since the selection may be several: `<derived-channel name="selectedSingle" inputs="selected" expr="if($selected.size() == 1, $selected.singleElement(), null)"/>` is the selection while it consists of exactly one object and nothing otherwise — `size()` counts nothing as zero, a single object as one and a set as the number of its elements. With `<null-input-disabled/>` that is the whole of "enabled for one selected object". A command working on the whole selection needs nothing: `delete()` and the other collection-valued script functions accept a single object as well as a set of them.
+- Demos in `com.top_logic.demo.react`: the *Attributes* table (`views/attributes.view.xml`) selects several rows — Delete works on all of them, Edit on the single selection through such a derived channel — and *Tree Demo* (`views/demo/tree-demo.view.xml`) shows the selected nodes and the activated one side by side, and creates, detaches and deletes nodes in place: a milestone created through a dialog and a ticket created without one are revealed and selected as soon as their node exists, detaching a ticket from its milestone takes the node out of the child list without deleting anything, attaching a free ticket to the selected milestone places the ticket that had no node under that open milestone and selects it, and a delete works on the whole selection - in each case the opened subtrees stay open.
+
+## The displayed rows: `displayed-rows`
+
+The `selection` channel says which objects are selected, not which rows the user sees nor their order. A `<table>` and a `<tree-table>` publish that on the channel named by `displayed-rows` (`DisplayedRowsBinding`):
+
+```xml
+<channels>
+	<channel name="selected"/>
+	<channel name="rows"/>
+</channels>
+…
+<panel>
+	<commands>
+		<generic-command inputs="selected as selection, rows" placement="TOOLBAR">
+			<label><en>Print preview</en><de>Druckvorschau</de></label>
+			<execute-script function="$rows.filter(r -> $selection.containsElement($r))">
+				<with-result>
+					<open-dialog bind-input-to="model" dialog-view="print-preview.view.xml"/>
+				</with-result>
+			</execute-script>
+		</generic-command>
+	</commands>
+	<table selection="selected" selection-mode="multi" displayed-rows="rows" types="demo.react:Demo">…</table>
+</panel>
+```
+
+- **The channel holds a list of exactly the rows the user sees**, as their row objects, in display order: the rows the column filters, the search and the active preset let pass, sorted as the table is sorted. Of a `<tree-table>` or a grouped table it holds the rows below an expanded node or group and none below a collapsed one; a group header stands for no object and is left out.
+- **It follows every change of the table** — filtering, searching, applying a preset, sorting, expanding, collapsing, and a refresh of the rows after an input or the model changed. Every such change reaches the table as a change of its rows, after which the list is computed again; the channel notifies its listeners only when the displayed objects or their order differ from what it holds.
+- **It is output only**: the table never reads it, and a table without `displayed-rows` computes nothing.
+- **The selection in display order** is the displayed rows filtered by the selection: `$rows.filter(r -> $selection.containsElement($r))`. `containsElement` takes a single selected object as well as a set of them, and nothing as no selection at all. A selected row the table does not display — hidden by a filter or below a collapsed node — drops out, so the command acts on what the user sees selected.
+- **The export is a different set**: an [`<export>`](#exporting-a-table-to-excel-export) writes the members of collapsed groups and tree nodes as well (`TableView.allRows()`), as an outline the reader folds in the spreadsheet; only a tree table declared `canExpandAll="false"` exports just the rows it displays.
+
+## Row activation
+
+A `<table>` and a `<tree>` open a row / node on a **double-click**, and on **Enter** while the row or node carries the keyboard cursor. The gesture is one command, `activate`, carrying the row index (the node id):
+
+```xml
+<table selection="selected" types="demo.react:Demo">
+	<columns>…</columns>
+	<rows>all(`demo.react:Demo`)</rows>
+	<on-activate class="com.top_logic.layout.view.command.GenericViewCommand">
+		<open-dialog bind-input-to="model" dialog-view="attributes-detail.view.xml"/>
+	</on-activate>
+</table>
+```
+
+- `<on-activate>` holds an ordinary `ViewCommand` configuration — the same thing `<button><action>` holds, hence the `class=` form. The server selects the activated row first (so the table's `selection` channel holds it), then runs the command **with that row as its main argument**, named `row` in a table and a tree table and `node` in a tree; `activate-as="ticket"` on the element names it otherwise (see [named arguments](doc:view-layer/commands#a-command-is-a-chain-of-actions-over-named-arguments)). The command's own `inputs` are available beside it, and its `<executability>` rules decide over the row, so a row the rules reject activates nothing. An action processing one value — the `<open-dialog>` above — takes the row by default; a script names it: ``<execute-script function="$row.get(`demo.react:Demo#name`)">``.
+- The element instantiates the configured command in its constructor (with the element's `InstantiationContext`, so a bad configuration is reported at load time) and keeps command plus config, exactly as `ButtonElement` does. `ViewCommandModel.forCommand(context, command, config, trigger)` then builds the model for it — resolve the input channels, take the name of the trigger's value (`trigger`, the `activate-as` name), build the executability rule, pick the matching model — and is the single construction path shared by `ButtonElement`, `TableElement`, `TreeElement`, `CommandCarrierElement` (panels, menus) and `AppBarElement`. `ViewCommandModel.execute(context, input)` runs the command with an input the caller supplies instead of the channel value; that is the one path for "run this configured command with this value".
+- The control-level seam is `TableViewControl.setActivationHandler(…)` / `ReactTreeControl.setActivationHandler(…)` — one handler, called with the row business object (the tree node) after the row became the selection; a failure it throws is the failure of the gesture. Without a handler, activating a row only selects it.
+- An activation is recorded for scripted tests the way a selection is: `activate` names the row by the id the table displays it under, which the recorder replaces by the key of the row's business object, so the step survives sorting, filtering and a fresh session (see [object ids and keys](doc:view-layer/headless-interface#object-ids-and-keys)).
+- A double-click inside an interactive cell element (a text input of an editable cell) belongs to that element and opens nothing; Enter is likewise declined while the focus sits in a cell input or action button.
+- **In a `<tree>` the selection follows the keyboard cursor.** A single-selection tree selects the node that the up/down arrows, `Home` and `End` move the cursor onto; a multi-selection tree moves the cursor alone, grows the selected range from its anchor with `Shift` and an arrow, and adds the cursor node to the selection or takes it out again with `Space`. The right and left arrows expand and collapse the cursor node, stepping to its first child and back to its parent where there is nothing to open or close, and `Enter` activates it in either mode.
+- **A table with an `<on-activate>` offers the same command as a button on every row**, in a pinned column at the right edge — the gestures are invisible, and a touch device has neither of them. Each button is icon-only (the command's `<image>`, else a chevron), takes the command's label as its tooltip, and follows the command's executability *for its own row*: a row the rules reject shows a disabled button naming the reason as tooltip, a row they hide shows an empty cell. Pressing the button activates its row exactly like the gesture: the row becomes the selection first, then the command runs — so a command reading the selection channel (a `<frame-label inputs="…">` breadcrumb, a `<bind>`, an `<execute-script><inputs>`) sees that row. `<table activation-button="false">` opts out, for a table whose rows are opened another way.
+- The column itself is general, not an activation column: `RowCommandColumn.columns(List.of(command))` builds one pinned column per `RowCommand` a caller wants to offer per row. A `RowCommand` pairs a `ViewCommandModel` — whose `executability(row)`, icon and label decide the button — with the action a press runs for the row; `RowCommand.of(model, image, label)` makes the action run the model with the row as input. `AbstractTableElement` feeds the [row commands](#row-commands) and then the activation command into it, in one call so the column names stay unique, the activation command with `TableViewControl.activate(row)` (`RowSetTableControl.activate(row)` for the editable variant) as the action — one model serving both the gesture and the buttons — and `RowSetTableControl.setTrailingColumns(…)` is where the editable variant appends them, behind the columns it builds itself.
+- Demos in `com.top_logic.demo.react`: the *Attributes* table opens the object's detail dialog, *Tree Demo* (`demo/tree-demo.view.xml`) writes the activated node to a channel displayed next to the selected one, and the *Tiles Demo* account tables (`demo/tiles-demo/overview.view.xml`, `demo/tiles-demo/person-detail.view.xml`) carry an `<on-activate class="…NavigatePushCommand">` that drills into the activated person.
+
+## Row commands
+
+`<row-commands>` offers further commands on every row of a `<table>` or a `<tree-table>`, each as an icon button in a column of its own, pinned to the right edge:
+
+```xml
+<table types="demo.react:Demo" selection="selected">
+	<columns>…</columns>
+	<rows>all(`demo.react:Demo`)</rows>
+	<row-commands>
+		<command class="com.top_logic.layout.view.command.GenericViewCommand" image="css:bi bi-plus-circle">
+			<label>…</label>
+			<executability>
+				<disabled-if expr="if($row.get(`demo.react:Demo#active`) != true, #('Only active objects can be counted up.'@en, 'Nur aktive Objekte können hochgezählt werden.'@de), null)"/>
+			</executability>
+			<with-transaction>
+				<execute-script function="$row.set(`demo.react:Demo#count`, $row.get(`demo.react:Demo#count`) + 100)"/>
+			</with-transaction>
+		</command>
+		<command class="com.top_logic.layout.view.command.GenericViewCommand" image="css:bi bi-arrow-counterclockwise">
+			<label>…</label>
+			<confirm expr="#('Reset the amount of {0} to 0?'@en, 'Betrag von {0} auf 0 zurücksetzen?'@de).fill($row.get(`demo.react:Demo#name`))"/>
+			<with-transaction>
+				<execute-script function="$row.set(`demo.react:Demo#amount`, 0.0)"/>
+			</with-transaction>
+		</command>
+	</row-commands>
+</table>
+```
+
+- Each `<command>` is an ordinary `ViewCommand` configuration, the same as `<on-activate>` holds. It runs with the row of the pressed button as its main argument, named by `activate-as` (`row` by default, see [row activation](#row-activation)); the values of its own `inputs` are available beside it.
+- **A row command leaves the selection as it is** - unlike the activation button, it does not select its row first. A command that needs the row reads it from its argument, not from the selection channel.
+- The command's `<executability>` rules decide for each row: a row the rules reject shows a disabled button whose tooltip is the reason the rule gives, a row they hide shows an empty cell.
+- The button shows the command's `<image>`, else a neutral icon (`Icons.TABLE_ROW_COMMAND`), and the command's label as tooltip.
+- The columns stand in the order of the configuration, in front of the activation button, which is always the last column. The row commands are offered with `activation-button="false"` and without `<on-activate>` as well.
+- The columns are no data: they are neither offered by the column selection nor [exported](#exporting-a-table-to-excel-export).
+- A menu of commands opened from the row is what `<data-list>` offers with its own `<row-commands>`; a table offers one button per command.
+- Demo in `com.top_logic.demo.react`: *Attributes → Table* (`attributes.view.xml`) counts an active object up (disabled with a reason for an inactive one) and resets the amount after a confirmation (hidden for an amount of zero).
+
+## Grouping
+
+A `<table>` buckets its rows by the value of a column: one collapsible header row per value, showing that value, how many rows it holds, and what every other column aggregates over them. The value runs on across the columns after the first one, as in a spreadsheet, up to the first column with an `<aggregate>` - so a column that aggregates keeps its place in the header row, and the columns in front of it give the value their room. A table grouped by several columns nests a level of header rows per column: the groups of the second column are formed within each group of the first one, and so on; each header is indented by its level, shows the value of its own column, the number of its rows and the aggregates over them, and collapses on its own - a collapsed group hides everything below it, and the groups within it keep whether they are expanded.
+
+`<table group-by="status, assignee">` is the grouping a table *starts* with, a comma-separated list of column names, outermost level first; a single name groups by one column. The user regroups the table from a column header's context menu or from the column selection, and that choice - all its levels - is kept under the table's personalization key exactly like the sort order:
+
+- The header menu of an ungrouped table offers "Group by this column". In a grouped table, a column the rows are not grouped by offers "Additionally group by this column", which adds it as the innermost level; a grouping column offers "Remove grouping by this column", which removes its level alone; "Remove grouping" removes all levels. The levels are not reordered: to group by another column first, remove the grouping and group anew.
+- The column selection has a group toggle on each row of the dialog, applied together with the columns. It follows the same rules - grouping, adding the innermost level, removing the level of its column - and it also groups by a hidden column, which the header menu cannot offer. The toggle of every grouping column stays visible and pressed.
+
+- **The model does the grouping** (`com.top_logic.table`): `TableView.group(GroupSpec)` sets `TableViewState.getGrouping()`, persists it and hands it to `RowSource.withGrouping`. `ListRowSource` filters, then sorts, then buckets — so a filter decides what a group holds and the sort decides the order *within* it — and emits a `GroupRow` (`RowKind.GROUP_HEADER`, `expandable()`, `depth()` its level, starting at 0) followed by the groups of the next level or, at the innermost level, by its members at `depth()` the number of grouping columns. A group is keyed by the `GroupKey` of the values of all levels down to its own, so the expansion state of a nested group survives collapsing the group above it. The groups of each level are ordered by that level's grouping column's own comparator (`Column#sort()`, a `null` group value last) — the `<comparator>` the column declares, else the one the type of its values derives; a grouping column that cannot sort keeps its groups in the order of the given rows — the order the first rows of the groups have in the row source's backing list, whatever the table is sorted by (`ListRowSource`, ranked before sorting); the sort then only orders the rows within each group. The direction of the group order of a level is that of its grouping column's own sort, else that of the sort of the first displayed column (the one showing the group values in the header rows of every level), else ascending: `DefaultTableView` derives this by putting the grouping columns in front of the order it hands to the row source, while `TableViewState.getSort()` keeps the user's sort. `DefaultTableView.cell(row, column)` renders the value of the header's own level in the first column and the column's `Aggregator` result in the others.
+- **The group of the rows without a value.** Rows that have no value in the grouping column (nothing at all, or an empty collection of a column over several values, `Column.isNoValue`) form a group of their own, ordered after all others. Its header row does not show an empty cell but a text set apart from a value (`CellContent.Placeholder`, drawn as `tl-table__no-value`: secondary text color, not bold): "(empty)" by default (`com.top_logic.table.I18NConstants.EMPTY_GROUP`), or what the column declares as `empty-group-label` where the missing value means something to the user. The headless projection and the Excel export write the same text (`TableView#groupText`):
+
+  ```xml
+  <column attribute="assignee">
+    <empty-group-label>
+      <en>Not assigned</en>
+      <de>Nicht zugewiesen</de>
+    </empty-group-label>
+  </column>
+  ```
+
+  `empty-group-label` is taken by `<column>` and `<computed-column>`; an embedded column keeps the label of the column it embeds (`ColumnSetup#emptyGroupLabel()`, applied as the column's `Column#emptyGroupLabel()`).
+- **Groups of a value without an order of its own.** A column computing a text (a page's title) orders its groups alphabetically, and rows with the same text land in one group. Three ways to put the groups in the order the data has:
+  - Group by the object, not its label: a `<computed-column>` whose `<value>` is the object (`` $row.get(`m:Section#page`) ``, shown by its label) instead of its title — objects with the same label stay apart. Such a column still orders by the label (`ColumnProviderService.label(Object)`), but its `<comparator>` compares the objects and can read their position (`` compare($left.get(`m:Page#position`), $right.get(`m:Page#position`)) ``).
+  - Order the groups by a `<comparator>` that uses the inputs of the table: with `$pages` an input holding the ordered list, `<comparator>compare($pages.elementIndex($left), $pages.elementIndex($right))</comparator>` orders the groups by the position of their object in that list (TL-Script `elementIndex`).
+  - `sortable="false"` on the grouping column keeps the groups in the order of the rows the table is given, whatever the user sorts it by — rows that `<rows>` sorts by the page's position come in groups by that position, and a sort by another column only orders the rows within each group.
+- **The UI follows that representation**: `TableViewControl` pushes the group rows through the same `treeMode` / `treeDepth` / `expandable` / `expanded` state the tree table already uses, plus a `groupCount` present exactly on a group header, so collapsing a group *is* collapsing a node (`expand` command) and needs no second mechanism; the levels are indented like the levels of a tree. A table becomes `treeMode` while it is grouped, whatever it was built as. The state `grouping` lists the grouping columns, outermost first, and the `group` command (`GroupArguments`) takes the whole resulting list as its argument `columns`, also from the column selection.
+- **A group header stands for no object**: the gesture that would select it (a click, or `Enter`) collapses or expands it instead, the selection channel never receives a group, and range selection, select-all and keyboard navigation only ever collect `RowKind.DATA` rows. Changing the grouping clears the selection, since the rows it named are gone.
+- Grouping is offered for the columns the user may choose at all (the `columnOptions()`, i.e. the selectable ones): an action column carries the row itself and would yield one group per row. A tree table (`TableViewControl` built in `treeMode` over a `TreeRowSource`) offers no grouping at all: its rows are structured by their nodes already.
+- **Many presets.** Presets that do not fit in one line move behind a "+ n more" chip. The active preset always stays visible. A user's own presets can be removed from that menu (Delete or Backspace on the entry). The footer names the active preset, or the number of active filters when none matches.
+- Demo: *Object list* (`tickets.view.xml`) groups its first ticket list by status and leaves the second flat; *Attributes → Table* starts ungrouped and is grouped from the header menu.
+
+## Row and cell roles: marking rows and cells by their data
+
+`row-role` tints each row in a color role computed from the row's object — the way to show the failed jobs of a list in the error color or mark the overdue tickets. It is the same property on `<table>`, `<tree-table>` and `<composition-table>`:
+
+```xml
+<table group-by="status" observed-types="demo.tickets:Ticket">
+	<inputs>
+		<input channel="state"/>
+	</inputs>
+	<rows>… $state …</rows>
+	<row-role>$row.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#inProgress` ? 'info' : null</row-role>
+</table>
+
+<composition-table attribute="parts"
+	row-role="$row.get(`demo.react:DemoPart#amount`) > 100 ? 'warning' : null"
+/>
+```
+
+- **Variables as in every column script**: the row object as `$row` (or the `row-as` name of the table), and the values of the `<table>`'s or `<tree-table>`'s `<inputs>` by their names. A `<composition-table>` has no inputs, so there the row object is the only variable.
+- **The result names a role** (`ValueColor`, `com.top_logic.model.annotate.ui`): `error`, `warning`, `success` and `info` mark a state, `brand` sets a row apart, `neutral` names the role without a tint, `category-1` to `category-8` tell rows apart whose meaning the application defines (a project, a division). A classifier of an enumeration names the role of its `<color role="…"/>` annotation (`TLColor`, see [coloring a value in a model configuration](doc:view-layer/theme-tokens#coloring-a-value-in-a-model-configuration)), so ``$row.get(`…#status`)`` tints a row in the role of its status; a classifier without one names none. `null` or an empty string gives the row none. Any other text is an error naming the value and the valid names (`AbstractColumnDeclaration.valueColor(Object)`, `I18NConstants.ERROR_UNKNOWN_COLOR_ROLE__VALUE_ROLES`), so a misspelled role does not leave the row uncolored without notice. A `ValueColor` handed to the script by a Java function is taken as it is.
+- **The design system draws the role**: the client puts it on the row as `data-tl-role` and tints the row with the subtle background of that role, frozen and pinned cells included. A selected row shows its selection instead. A cell with a role of its own is drawn in its own role.
+- **Only data rows get a role**: a group header and an aggregate row stand for no object and carry none.
+- **The role follows the row's data**: it is evaluated whenever the control pushes a row to the client, so it is computed again with every push of the rows — after a change of an object of the `observed-types`, after an input channel changed, and when a `<composition-table>`, a row-editing `<table>` or a row-editing `<tree-table>` switches between view and edit mode (on save, say) or a row is added or removed.
+- **A single cell is tinted by its column's `cell-role`**, an expression over the row (`$row`, or the `row-as` name) and the cell value (`$value`, or the column's `value-as` name), seeing the inputs of the column or, for a column without inputs of its own, those of the table. Its result names a role as the row role does, and tints the cell alone. It is evaluated when the cell is built, together with its tooltip — when the row is pushed for the first time and whenever its cells are built again (after a change of an observed object or of an input the script sees). A cell the user may not read and the header row of a group get none. It works in `<table>`, `<tree-table>` and `<composition-table>` alike:
+
+  ```xml
+  <column attribute="dueDate" cell-role="$value != null &amp;&amp; $value &lt; today() ? 'error' : null"/>
+  ```
+- **The CSS classes beside them are the application's own hook**: `row-class` and a column's `cell-class` take the same variables and put a CSS class on the row or the cell: `null` or an empty string none, a list all of its members (joined with spaces), any other value its text — the conversion the classic table's `RowClassProviderByExpression` applies, `CellClassProviderByExpression.toCssClass(Object)`. The theme gives no class a meaning; the application styles its classes in its own stylesheet. A class is evaluated exactly when the role next to it is.
+- **The Java seam** (`com.top_logic.table`): `TableView#rowColor(Row)` and `TableView#cellColor(Row, String)` answer the role of a row and of one cell, `TableView#rowCssClass(Row)` and `TableView#cellCssClass(Row, String)` their classes; `TableViewControl` sends all of them, and the client puts them on the row and cell elements. `DefaultTableView#setRowColor(Function)` and `#setRowCssClass(Function)` install a function over the row object (applied to data rows only), and a column's per-cell role and class are `Column#color(row)` and `Column#cssClass(row)`, set with `DefaultColumn.Builder#color(Function)` and `#css(Function)`. `RowRoleConfig` and `RowClassConfig` are the configuration mixins the three elements extend; `RowFunction` compiles each function once per element (`RowFunction.rowRole`, `RowFunction.rowClass`) and binds it to the input channels of each table built — `TableElement` and `TreeTableElement` install them on their `DefaultTableView` (`AbstractTableElement.createTable`), the row-editing `<table row-edit="…">` and `<tree-table row-edit="…">` and the `<composition-table>` through `RowSetTableControl#setRowColor(Function)` and `#setRowCssClass(Function)`, which apply them to every table it (re-)builds on an edit-mode switch. A column's `cell-role` and `cell-class` are compiled by `AbstractColumnDeclaration` (by `DynamicColumns` as `DynamicColumnSet#cellRole(Object)` and `#cellClass(Object)`), handed on as `ColumnSetup#cellRole()` and `#cellClass()`, and `ColumnSetup#buildColumn()` puts them on the built column as its `Column#color(row)` - the role the column has itself where the script computes none - and its `Column#cssClass(row)`, joined with any class the column has itself.
+- Demos in `com.top_logic.demo.react`: *Object list* (`tickets.view.xml`) tints the tickets in progress of its Open list; *Attributes* (`attributes.view.xml`) marks the parts of an object with an amount above 100 in its *Parts* composition table.
+
+## Displaying a cell or a node: `display` and `nodeContent`
+
+A cell of a column shows its value as the type of the value derives: a text, a date, an object by its icon and label linking to where the application shows it. A `<display>` on the column replaces that with a `ReactControlProvider` (`com.top_logic.layout.react.controlprovider`) - the same contract a `<tree>` shows its nodes with in `<nodeContent>`. So one display serves a table column and a tree node alike:
+
+- `MetaResourceControlProvider` shows an object by its icon and label as its type registers them (`MetaResourceProvider`), with the switches `image`, `label` and `link`. It is the display of a tree node by default (`TreeElement.NodeDisplay`, with `link="false"`: a click on a node selects it).
+- **`ResourceDisplayByExpression`** (`com.top_logic.layout.view.element`) computes the parts itself: `label`, `icon`, `role`, `css-class` and `tooltip` are TL-Script expressions over the displayed object `$value` (renamed by the `value-as` of the column holding it). Every part it does not compute is the object's own, so a display computing just the label keeps the icon of the type and the color its model gives the object. A `label`, `icon` or `role` computed as nothing is the object's own too. The `role` names a color role as a [row role](#row-and-cell-roles-marking-rows-and-cells-by-their-data) does and draws the value as a pill of that role (`ResourceDisplayByExpression` is the `ValueColorProvider` of its `ReactResourceCellControl`); without one, the value keeps the color its model gives it (`AnnotationValueColorProvider`). A `css-class` (converted as a [row class](#row-and-cell-roles-marking-rows-and-cells-by-their-data), a hook for the application's own stylesheet) or a `tooltip` (a text or an internationalized text) computed as nothing is none. An `icon` is an icon value (`tl.core:Icon`), the text of an icon resource (`"css:fas fa-car-side"`) or image data (`tl.core:Binary` with an image content type, at most 32 KB); any other result is no icon (`ThemeImage.fromValue`). `image` (default `true`) shows the icon, `link` (default `false`) lets the display lead to the place the application shows the object at. A display gets no channels, so its expressions see no inputs.
+
+```xml
+<computed-column name="device" value="$row">
+	<display class="com.top_logic.layout.view.element.ResourceDisplayByExpression"
+		label="$value.get(`my:Device#name`) + ' (' + $value.get(`my:Device#address`) + ')'"
+		icon="$value.get(`my:Device#icon`)"
+		role="$value.get(`my:Device#active`) ? null : 'warning'"
+	/>
+</computed-column>
+
+<tree root="…" children="…">
+	<nodeContent class="com.top_logic.layout.view.element.ResourceDisplayByExpression"
+		label="$value.get(`my:Device#name`) + ' (' + $value.get(`my:Device#address`) + ')'"
+	/>
+</tree>
+```
+
+- **`LinkDisplay`** (`com.top_logic.layout.view.element`) shows a value holding an address as a link opening it. `kind` says what the address is: `url` (the default) opens it as it is, `email` writes an e-mail to it (`mailto:`), `tel` calls it (`tel:`). Unset, the value is the address and the link shows it as it is written; `href` computes the address and `label` the shown text from the displayed value `$value`, `tooltip` a tooltip (a text or an internationalized text, nothing for none). `new-window` (default `true`) opens a web address in a browser window (or tab) of its own. A value without an address - an empty one, or an address of a scheme that runs script (`javascript:`, `vbscript:`, `data:`) - is shown without a link. The search of the table finds the cell by the text the link shows, the computed `label` where there is one.
+
+```xml
+<column attribute="contactEmail">
+	<display class="com.top_logic.layout.view.element.LinkDisplay" kind="email"/>
+</column>
+
+<computed-column name="webSearch" value="$row">
+	<label><en>Web search</en><de>Websuche</de></label>
+	<display class="com.top_logic.layout.view.element.LinkDisplay"
+		href="'https://www.google.com/search?q=' + regex(' ').regexReplace($value.get(`my:Device#name`), '+')"
+		label="$value.get(`my:Device#name`)"
+	/>
+</computed-column>
+```
+
+- **An attribute that is an address needs no display.** A column of an attribute whose input control is a text field for addresses - one of the types `tl.util:URL`, `tl.util:EMail` and `tl.util:Phone`, or a string attribute annotated with `<input-control><impl class="com.top_logic.layout.view.form.TextInputControlProvider" input-type="URL"/></input-control>` - shows its value as a link already, since a read-only cell is displayed by the control of its field (`FieldControlService.createDisplayControl` honours the `TLInputControl` annotation). A command opening an address computed from the selection, instead of a link in a cell, is the action [`<open-url>`](doc:view-layer/commands#opening-a-web-address-open-url).
+- Demo: *Attributes → Table* (`views/attributes.view.xml` in `com.top_logic.demo.react`) - the columns *Homepage* (a string annotated as a web address, no display), *Contact e-mail* (a plain string shown by `LinkDisplay kind="email"`) and *Web search* (a link computed from the row's name), and the toolbar command *Open homepage* (`<open-url>`); the objects *Link demo 1* and *Link demo 2* carry addresses, and *Generate samples* creates further ones.
+- **Only a value is displayed this way.** An empty cell, a cell the user may not read and a cell being edited keep the display of the type. The header row of a group formed by the column and the column's `<aggregate>` show their value through the display as well.
+- **Several values are displayed one by one.** A cell holding a collection - a multi-valued column, an embedded column collecting the values of several objects - shows each value through the display, arranged as the read-only `ReactValueListControl` arranges the values of any multi-valued field; the search text joins the labels of the values with the separator of every multi-valued cell (`ColumnProviderService.VALUE_SEPARATOR`).
+- **Row-editing tables render read-only cells as every table does.** A cell of a row-editing `<table>` or `<tree-table>` or a `<composition-table>` that is not being edited is the content the column built from its `ColumnSetup` renders (`RowSetTableControl.EditAwareColumn` delegates to it, the edit falling back to it through `CellContentReactAdapter`), so its display, its tooltip and its cell class are the same as in a plain table.
+- **A read-only cell shows the other rows as edited.** While the table is edited, a read-only cell of a row-editing table is built in a `TracingScope` over the overlays of the form (`RowSetTableControl#renderAsEdited`): an object it shows that is edited in the same form - a part listed in the cell of its container, both being rows of the table - is read from its buffer, so the cell shows the pending changes before the form is saved. The attribute values the cell read are recorded, and a change of one of them through the cell of another row (`RowSetEditSession.Listener#onRowValueChanged`) builds the cells of the rows depending on it again, once the interaction has completed (`DeliveryScope#afterInteraction`), so the input the value was entered in already holds it when the rows are pushed; the cells of rows being edited keep their inputs.
+- **An edited container shows its parts as edited.** A part that is a row of the same table keeps one buffer: the composition cell of its container, when that row is edited, lists the part through the buffer of the part's row (`EditLevel#current(TLObject)`, read by `CompositionCellModel`), the dialog of the parts edits on top of that buffer, and OK writes its changes into it. The row of the part then reads its cells again and is built anew, together with the rows built from the changed values (`EditLevel.Listener#onBufferChanged`, `RowSetEditSession.Listener#onRowChanged`).
+- **The tooltip, the cell role and the cell class of the column stay**: a column's `<tooltip>` wraps what the display shows, its `cell-role` and `cell-class` mark the cell around it, beside the class the display puts on its own control.
+- **Search**: a display that is a `LabelProvider` - `ResourceDisplayByExpression` and `LinkDisplay` are - gives the free-text search of the table the text it finds the cell by, so the search finds what the cell shows (`Column#searchText`). Other displays leave the search on the text of the type.
+- **Filter, sort and export follow the label in a column of objects.** In a label column - one over objects, values of no known type or several values in a cell (`ColumnProviderService#isLabelColumn`) - the label of such a display is also the text the column's text filter matches, the order it sorts in without a `comparator`, and the value an export writes, as a text (`ColumnSetup#text()`). What the column shows is what is filtered, sorted and exported: a column showing an object by its code, `value="$row"` with a `label` computing the code, filters and sorts by the code and exports it. A declared `comparator` sorts as it says; a declared `<filter>` matching a text (e.g. `RegexpOptionsFilter`) matches the label, a `ScriptedFilter` decides by its script; a declared `export-renderer` is given the value. A column of typed values - numbers, dates, truth values, texts, classifiers - keeps sorting and filtering by its type, whatever its display shows.
+- **The display follows its object**: `ResourceDisplayByExpression` renders a `ReactResourceCellControl`, which observes the displayed object and resolves label, icon, class and tooltip again when it changes, taking back a class or an icon the object no longer has. `LinkDisplay` likewise computes address, text and tooltip again when the object it shows changes.
+- The display is a record component of `ColumnSetup` (`ColumnSetup#display()`), applied by `ColumnSetup#buildColumn()` as a `DelegatingColumn` rendering a data cell as a `CellContent.Raw` around a `CellControlFactory` - before the tooltip, which `CellContent.withTooltip` puts on that content. An embedded column keeps the display of the column it embeds.
+
+## Units of numbers in cells
+
+A column of a number attribute with a [`<unit>` annotation](doc:view-layer/forms#the-unit-and-the-format-of-a-number) writes the unit after the value of each cell, in the number format of the attribute: `120 min`. A unit computed by a function of the object is computed for each row, so two rows of one column may show `2,5 kg` and `750 g`.
+
+- **The object owning the value.** The function is called with the row for a column of an attribute of the row, and with the referenced object for a column showing what an object referenced by the row holds (an embedded column, `ColumnType#reachedOver`). A cell collecting the values of several objects, and a value shown without a row - the header row of a group formed by the column - have no single owner: a function is not called there, a constant unit is still written.
+- **Search.** The free-text search examines the text the cell shows, unit included (`ColumnProviderService.cellText`), so a search for `kg` finds the rows weighed in kilograms.
+- **Filter and sort.** The range filter of the column compares numbers: its bounds are typed as numbers, without the unit, and the cells are sorted by their values. No value is converted between units, so rows with different units are compared by their bare numbers.
+- A column with a scripted filter (`ScriptedFilter`) shows and searches its cells the same way.
+
+Demo: *Attributes → Table* (`views/attributes.view.xml` in `com.top_logic.demo.react`) - the columns *Processing time* (a constant unit with the format `0.###`) and *Weight* (the unit of each row read from its attribute *Unit of the weight*).
+
+## Editing rows: in a form or row by row
+
+A `<table row-edit="...">` or `<tree-table row-edit="...">` edits the cells of its rows: `SELECTED` the selected row, `ALL` every row. Where the table stands decides how the edits are saved; there is no option of its own for it.
+
+### In a form: saved with the form
+
+Inside a `<form>`, the rows are editable while the form is in edit mode. The edits are buffered on the rows and saved together with the form, in its transaction; Cancel drops them. The form locks as its `<lockHandler>` says (see [locking the edited object](doc:view-layer/forms#locking-the-edited-object)): by default the object of the form, not the rows. A form that edits the rows of its object locks them as well with a lock strategy computing them from the object (`ConfiguredLockHandler` with a `LockStrategyByExpression`, `<tokens objects="...">`):
+
+```xml
+<form input="scope">
+	<lockHandler class="com.top_logic.base.locking.handler.ConfiguredLockHandler">
+		<local kind="exclusive" aspect="values"/>
+		<tokens kind="exclusive" aspect="values" objects="scope -> $scope.get(`my:Scope#items`)"/>
+	</lockHandler>
+	<table rows="$scope.get(`my:Scope#items`)" row-edit="SELECTED" types="my:Item"/>
+</form>
+```
+
+Edit of the form puts the cursor into its first input field. Where that field lies in the table - a form showing nothing but the table, or the table before its other fields - the first editor of the selected row takes the focus, also under `row-edit="ALL"`, where every row shows editors; without a selected row, the first editor shown. A field in front of the table keeps the focus, and an `<edit-action>` of the form names another element (see [forms](doc:view-layer/forms#saving-with-an-action-chain)).
+
+The aspect `values` is the one the default lock strategy uses for editing an object, so this form and a form editing one of the items on its own - beside the table, or in another session - exclude each other.
+
+### Without a form: row by row
+
+A table that is in no form edits its rows itself, each row as an edit of its own (`RowByRowEdit`, `RowSetTableControl.forTable(...)`, the owner of its session `RowSetOwner.ofTable(...)`). Several users edit different rows of the same table at the same time:
+
+```xml
+<table rows="all(`my:Item`)" types="my:Item" observed-types="my:Item"
+	row-edit="SELECTED" create-type="my:Item" on-remove="DELETE" selection-mode="multi">
+	<columns>
+		<column attribute="name"/>
+		<column attribute="dueDate"/>
+	</columns>
+</table>
+```
+
+- **Entering a row only checks.** Selecting a row (under `ALL`: moving the focus into a cell of the row, which selects it) asks whether someone else holds a lock standing in the way of editing it (`TokenService#getConflictingLock(Collection)` over the tokens `LockHandler#createLock(Object)` builds without acquiring them). If so, the row is shown read-only, and the user is told in passing who holds the lock - as far as `report-lock-owner-details` of the `TokenService` reports it. Selecting a row locks nothing.
+- **The first input locks.** The first value entered in a row - in a cell, or by OK of the dialog of a composition column - locks the object of the row through the `<lockHandler>` of the table, configured like that of a form. A further input renews the lock (`LockHandler#updateLock()`). When someone else has locked the row since it was entered, the input is discarded, the row shows the stored values and becomes read-only, and the user is told once that the value was not saved, with the holder of the lock. A new row is not locked: nobody else sees it.
+- **Leaving the row saves it.** Selecting another row, `Enter` in an editor of the row, and the command *Save row* save the row in a transaction of its own, after checking its values and the right to write them (`RowSetEditSession#saveRow(TLObject)`), and release its lock. A row with errors is not left: the save is refused with its errors, and the row keeps its changes and its lock. Moving the focus out of the table saves nothing; the row keeps its changes until it is left, saved or discarded.
+- **Discarding.** `Escape` in an editor of the row and the command *Discard row* drop the changes of the row and release its lock.
+- **The commands.** *Save row* and *Discard row* are executable while a row holds unsaved changes. They stand next to *Add* and *Delete selected*: a frameless table contributes them to the enclosing command scope, a framed table shows them in its toolbar. Apart from its delete button, a row carries no buttons.
+- **Adding a row.** *Add* (with `create-type`) adds a row that is edited right away; its object is created when the row is saved. *Discard row* and `Escape` drop it without creating anything.
+- **Deleting rows** (`on-remove="DELETE"`): the delete button of a row and *Delete selected* ask first, then lock the rows and delete them at once, in a transaction of their own. Deleting checks the `Delete` right of the user on each row before anything changes, and a row the user may not delete has no delete button (`RowByRowEdit#mayDelete(Object)`). A row someone else edits is not deleted: the deletion fails with the holder of the lock.
+- **Composition columns.** A column over a composition of the row opens the parts in a dialog, as in a form; OK writes the parts into the row, which is an input in the row, and they are stored when the row is saved.
+- **The rows follow the model and the inputs.** After a save, a discard or a deletion, and when the model or an input of the table changes, the table reads its rows anew - once no row holds unsaved changes, so a row being edited stays as it is (`RowArrangement#followModel(Display)`).
+- **The focus stays where the user works.** After a save or a discard by `Enter`, `Escape` or the commands, the focus is back in the editor of the row; after leaving a row, in the row selected; after *Add*, in the first editor of the new row, so typing enters its first value (`TableViewControl#focusRow(Object, boolean, String)`).
+- **Unsaved changes are asked.** A container hiding the table - a tab switched, a view left - asks to save or discard a row with unsaved changes first, like a form does ([unsaved changes](doc:view-layer/forms#unsaved-changes-are-asked-before-a-channel-write-transitively)); either answer releases the lock.
+
+Demo in `com.top_logic.demo.react`: *Table columns*, tab *Edited row by row* (`demo/table-columns.view.xml`).
+
+## Adding rows: the create type of a row-editing table
+
+A row-editing `<table row-edit="…">` offers row creation - in a `<form>` in edit mode, without a form always - when it declares a `create-type`; a `<composition-table attribute="…">` takes the type from its reference. In both, the type stands for its concrete types (a row-editing `<tree-table>` adds a child of the selected row through its `<add-child>` instead, whose `create-type` is computed from the parent, see [adding and removing rows of a tree table](doc:view-layer/tree-tables#adding-and-removing-rows)):
+
+```xml
+<table rows="$project.get(`my:Project#deliverables`)" row-edit="ALL" create-type="my:Deliverable"/>
+<composition-table attribute="deliverables"/>
+```
+
+- **A concrete type is created directly.** The add command creates a row of it.
+- **An abstract type offers its concrete specializations** (`ModelAccessPolicy.concreteTypes(TLClass)`). With several of them, the add command opens a menu at its button, listing the types by their labels in alphabetical order; choosing one adds a row of that type.
+- **Only the types the user may create are offered.** A type the current user may not create in the form object (in a persistent form object the check the save applies; in a transient one, whether the creation of the type is offered to the user at all) is left out. With a single type left, the add command creates it without a menu.
+- **No type, no add command.** An abstract type without concrete specialization, or one whose concrete types the user may create none of, offers no row creation: the add command is hidden.
+- **One command for both tables.** The add command is `RowSetTableControl#getAddRowCommand()`: a frameless row-editing `<table>` contributes it to the enclosing command scope (next to the save and cancel commands of the form), a framed `<composition-table>` shows it as the Add button of its own toolbar. The menu is opened through the `ContextMenuOpener` of the frame, at the button the command was triggered from (`CommandTrigger`, announced by `ReactButtonControl` for the duration of a click); without a triggering button, it hangs off the table.
+- **A create type known only at runtime.** `create-type-expr` computes the `create-type` from the inputs of the table - a model class, or nothing - and it means exactly what the same configured `create-type` means: a concrete class is created directly, an abstract one offers its concrete specializations; nothing offers no row creation. A table declares `create-type` or `create-type-expr`, not both (`TableElement#createType(Object[])`). Like `types-expr`, it is evaluated once per build of the table; a result that is no class is an error naming `create-type-expr`.
+
+  ```xml
+  <table inputs="selectedType as type" rows="all($type)" row-edit="ALL"
+      types-expr="$type" create-type-expr="$type"/>
+  ```
+- **The Java seam**: `RowSetBinding#getCreateTypes()` are the concrete types of the binding (`AttributeRowSetBinding` from the reference, `QueryRowSetBinding` from `create-type` or `create-type-expr`), `RowSetEditSession#createTypes()` those the user may create, sorted by label, and `RowSetEditSession#addRow(TLClass, Consumer)` adds a row of a chosen one. The add command asks the `RowCreation` of the `RowSetTableControl` (`RowSetTableControl#setRowCreation`) which types it offers for the selected rows and adds the row: `RowCreation.BINDING` offers the create types of the binding whatever is selected, a tree table's `ChildRowCreation` the type computed for the selected parent.
+
+## Which rows and cells are edited: `row-editable` and `can-update`
+
+A row-editing table edits every cell its columns can edit: an attribute column where the model and the access rights let the attribute be changed on the row, a computed column with an `<update>`. Two conditions over the row narrow this down - for a tree table whose container rows (a scope grouping milestones) hold attributes of the same name as the rows below them, say:
+
+```xml
+<tree-table row-edit="ALL" on-remove="DELETE" types="my:Scope, my:Milestone">
+    <row-editable>$row.instanceOf(`my:Milestone`)</row-editable>
+    <columns>
+        <column attribute="name"/>
+        <column attribute="dueDate">
+            <can-update>!$row.get(`my:Milestone#approved`)</can-update>
+        </column>
+    </columns>
+</tree-table>
+```
+
+- **`<can-update>` on every column** (`AbstractColumnDeclaration.Config#getCanUpdate()`): a cell of a row the condition refuses is read-only. It is declared on a `<column>` as on a `<computed-column>`; `<dynamic-columns>` has a `<can-update>` of its own, seeing `$column` too. On an attribute column it only restricts: what the model, the dynamic visibility of the attribute or the access rights do not let be edited stays read-only, whatever the condition says; `readonly="true"` makes the column read-only in any case.
+- **`<row-editable>` on the table** (`AbstractTableElement.Config#getRowEditable()`, on `<table>` and `<tree-table>`): a row the condition refuses shows all of its cells read-only - under `row-edit="ALL"`, in computed columns with a `<can-update>` of their own, and in a table edited in place as well. Such a row cannot be removed: it has no delete button, and *Delete selected* is disabled while it is selected (`RowSetTableControl#isRemovable(Object)`). `<add-child>` still adds rows below it.
+- **One mechanism.** Both conditions restrict the `CellEditing` of a column (`CellEditing#restrictedTo(Predicate)`, `ColumnSetup#restrictedTo(Predicate)`), the one thing every place asking whether a cell is edited consults - the cell model of the edit session, the edit offered in a cell, the edit in place. A cell is edited only where the column, its `<can-update>` and the table's `<row-editable>` all agree.
+- **Variables.** Both see the row as `$row` (renamed by `row-as` on the table); `<can-update>` sees the inputs of the column, of the table for a column without inputs of its own, `<row-editable>` those of the table. A change of an input of a table with `<row-editable>` builds its cells again, except a change of the table's own selection channel.
+- **The conditions follow the edited values.** While the table is edited, the decisions about a row - which of its cells are edited, whether it has a delete button - are taken again when a value they read changes, in a cell of the row or written to its buffer, and the cells of the row are built again when a decision turns out differently (`RowSetTableControl#decide`, the dependencies are recorded in a `TracingScope`); a change of a value no decision reads keeps the cells as they are.
+- Without either condition every table edits as its columns offer. Demo in `com.top_logic.demo.react`: *Tree grid* (`demo/tree-grid-demo.view.xml`).
+
+## Editing the selected row: a row with errors is not left
+
+A row-editing `<table row-edit="SELECTED">` edits the selected row only; the other rows show their values. A cell shows its error only while its row is edited, so a row with errors cannot be left:
+
+- **Leaving the row checks it.** Selecting another row - by a click, by a key, or by adding a row, which selects the new row - checks the edited row first (`RowSetEditSession#checkRowErrors(TLObject)`): the checks of its attributes run again and its cells show their errors, also those the user has not seen yet, such as an untouched mandatory cell of a new row.
+- **A row with errors stays selected.** The change is refused with the errors of the row, each named by its column (`ValidationErrors#refusal`), the table keeps its selection and its cursor (`TableViewControl` restores them whenever a selection listener refuses a change), and the focus goes to the first cell showing an error (the answer of a refused command carries `ReactCommandAnswer#ERROR_CODE_INVALID_INPUT`, see `CommandErrors#invalidInput`).
+- **Only the user's changes are checked.** Removing the row and cancelling the edit are always possible, and a selection the server sets (`TableViewControl#selectRows`, e.g. from the selection channel) is not checked (`TableViewControl#isUserSelectionChange()`).
+
+## Removing rows: per row and the selected rows at once
+
+A row-editing `<table row-edit="…">` with `on-remove="DELETE"` (or a `<composition-table>`, whose rows are removed from its reference) offers the removal of rows in edit mode; so does a row-editing `<tree-table>` with `on-remove="DELETE"`, see [adding and removing rows of a tree table](doc:view-layer/tree-tables#adding-and-removing-rows):
+
+```xml
+<table rows="all(`my:Deliverable`)" row-edit="SELECTED" on-remove="DELETE"
+    selection="selected" selection-mode="multi"/>
+```
+
+- **Per row.** Every row carries a delete button in an action column at its end (`RowSetTableControl#COLUMN_DELETE`), except a row the table's [`row-editable`](#which-rows-and-cells-are-edited-row-editable-and-can-update) refuses.
+- **The selected rows at once.** A table with `selection-mode="multi"` also offers the command *Delete selected* (`RowSetTableControl#getRemoveSelectedRowsCommand()`), executable while rows are selected none of which `row-editable` refuses. The checkbox in the header selects all rows the filter shows, so selecting all and deleting them is two clicks. A frameless row-editing `<table>` contributes the command to the enclosing command scope next to the add command, a framed table shows it in its own toolbar.
+- **Removed is not deleted yet - in a form.** A removed row leaves the table at once, but the remove semantics of the binding are applied when the form is saved; cancelling the edit brings the rows back. A table editing its rows without a form deletes them at once, after asking, see [row by row](#without-a-form-row-by-row). All selected rows are removed in one change of the row set (`RowSetEditSession#removeRows(Collection)`).
+- **A part of a deleted row leaves with it.** Deleting an object deletes the parts of its compositions. When such a part is itself a row of the table - the instances of a type composed of objects of the same type, say - removing the container in a table that deletes removed rows removes the rows of its parts, at any depth, as well: changes made to them are dropped instead of being stored into objects the same save deletes, and an object deleted with its container is not deleted a second time (`RowSetEditSession#removeRows(Collection)`, decided by the containers of the stored objects).
+
+## Long values in a cell
+
+A value whose control needs more room than a row offers - a multi-line text, a code editor, an HTML or rich text, a field holding several values each in a control of its own - is displayed in a cell by a one-line preview (for a text its first line) and a button opening the full control in a dialog; a read-only value is just shown there, a multi-line text with its line breaks and indentation. A tooltip is not the way to show a long value.
+
+- The mechanism: a cell's `FieldSpec` is `FieldSpec#isCompact()` (set by `FieldControlService.cellSpec`), and where its provider says `ReactFieldControlProvider#isLarge(FieldSpec)` (`FieldControlRegistry.TEXT` with more than one `setMultilineRows`), `FieldControlRegistry#createControl` builds a `ReactCompactFieldControl` instead of the control itself. No button is offered for an empty value or when the preview shows everything.
+- Columns of model attributes get it without further ado (`FieldControlService.createCellControl` / `createDisplayControl`).
+- A column built in Java - a `UIElement` assembling `DefaultColumn`s, like `LogLineTable` showing the stack trace of a log entry - gets it with a `CellContent.Raw` around the control over a non-editable `AbstractFieldModel` holding the value, keeping sort, filter and `searchText` on the plain value. `FieldSpec#setPreformatted(boolean)` shows a text written for a fixed-width font - a stack trace, source, a log - as it is written: monospace, its lines not wrapped, with a button copying it (for a model attribute: `preformatted="true"` on its `<multi-line>` annotation):
+
+  ```java
+  FieldSpec spec = FieldControlService.cellSpec(
+      FieldSpec.of(String.class, label).setMultilineRows(20).setPreformatted(true));
+  new CellContent.Raw((CellControlFactory) ctx -> FieldControlRegistry.getInstance().createControl(ctx, spec, model, FieldControlRegistry.TEXT));
+  ```
+
+## Column filters: kinds of filter per type
+
+A column's filter follows the type of its values, and a type may offer several **kinds of filter** (`Column#filters()`, each a `ColumnFilter` told apart by its `kind()`). The column is filtered by exactly one of them at a time; the `ColumnFilterState` of the column names the active kind, its state and whether it is **inverted** - an inverted filter selects exactly the rows the filter does not, empty cells included.
+
+| Type of the values | Kinds, in this order |
+|---|---|
+| Enumeration (single- or multi-valued) | values: all classifiers |
+| Object (reference, single- or multi-valued), any other label column | values, text (on the label) |
+| Number | range, values |
+| Date, date with time of day | range, values (by day) |
+| Time of day | range, values (by exact time) |
+| Text | text, values (exact, case-sensitive) |
+| Content: text of several lines, rich text, script, JSON, file | text |
+| Graphic: color, icon | values |
+| Truth value | yes / no |
+
+Whether a list of values and a text filter make sense is a question of the type of the values, not of how many there are:
+
+- **Content** is filtered by its text only: two documents are hardly ever equal, and a list of them would show whole documents. Content are the types listed in `content-types` of the `ColumnProviderService` (default: `tl.model.wysiwyg:Html`, `tl.model.i18n:I18NHtml`, `tl.model.search:Expr`, `Code`, `Template`, `Report`, `Macro`, `tl.util:JSON`), every type or attribute annotated `<multi-line/>` (e.g. `tl.core:Text`, a multi-line `I18NString`) and binary data.
+- **A graphic** is filtered by the list of its values only, drawn as the cells draw them: its text is a technical name the user never sees. Graphics are the types listed in `graphic-types` (default: `tl.util:Color`, `tl.core:Icon`).
+
+- **Values** (`OptionsColumnFilter.occurring`) are the values occurring in the rows of the table, regardless of any filter, in the order the column sorts them, with the number of rows the other criteria leave for each (`MatchCounts#values()`). A cell holding several values matches if one of them is selected. The cells without a value - empty, an empty text, no element - are offered as *No value* after the values (`Option#NO_VALUE`); an enumeration offers it after its classifiers while a cell is empty. The kind is offered only while the column holds at most `max-value-options` distinct values (`ColumnProviderService`, default 50); an enumeration offers all its classifiers whatever their number. A selection of objects is stored by the identities of the objects; one deleted in the meantime is dropped from it.
+- **Text** searches anywhere, at a word start, for whole words or by a regular expression (`TextMatchMode`), case-sensitive or not.
+- **Range** bounds are typed values of the column (`FilterField#valueCodec()` marks such a field). A new range filter starts with the operator *between*; the bound fields follow the operator (`FilterField#source()`): a comparison with a single value shows one field, the value, *between* the lower and the upper bound, *From* and *To*.
+- **The filter dialog** of a column (`ColumnFilterDialog`, composed of the standard controls in `TableViewControl`) switches between the kinds with a segmented control above the form of the active kind; each kind keeps what was entered in it while another one is shown. A kind the column does not offer for its current values (a list of values over too many distinct values) appears only while the column is filtered by it, marked as not available, with a notice above its form. Every kind but yes / no has the *invert* checkbox: a yes / no filter offers each of its values as an option of its own, so the inverse of a selection is the selection of the other options. A value of a list is a row of a checkbox, named by the label of the value and its count, the value drawn as a cell of the column draws it (color, icon, label), and the count; an option that is no value of the column - *No value*, a pattern of an application filter such as `RegexpOptionsFilter` - shows its label (`FilterField#isColumnValue()`); a bound of a range is entered as a form field of the column's type (date picker, number field). Both come from the `FilterFieldFactory` the table element sets (`ColumnFilterFieldFactory`, through `FieldControlService`); without one, the dialog shows labels and text inputs.
+- A `ColumnProvider` of an application, and a column declaring a `<filter>` of its own, keep their single filter. A column offering several kinds overrides `Column#filters()`.
+- A stored state or a saved filter without kind - written while the column had a single kind of filter - is read by the first kind of the column, in the column's order, that accepts it (`DefaultTableView`), so a text criterion of a column over objects stays a text criterion. A declared value criterion (`expr`) is expressed by the first kind of the column that can express it; the values kind expresses none, so such a criterion keeps matching the label.
+
+## Filtering: the filter bar and its presets
+
+`<table filter-bar="true">` puts a bar above the table: the named filters it offers as chips, a search field examining the displayed columns, and saving the criteria the table currently shows under a name of the user's own. A table declaring `<presets>` shows the bar in any case — that is where the presets are offered.
+
+```xml
+<view>
+    <channels>
+        <channel name="activeFilter"/>
+        <channel name="searchTerm"/>
+    </channels>
+    <query-bindings>
+        <bind channel="activeFilter" query-param="filter"/>
+        <bind channel="searchTerm" query-param="q"/>
+    </query-bindings>
+    <panel>
+        <fields>
+            <value-input type="tl.core:String" value="searchTerm">
+                <label><en>Search</en></label>
+            </value-input>
+        </fields>
+        <table active-preset="activeFilter" search-term="searchTerm"
+            personalization-key="demo-tickets-open" types="demo.tickets:Ticket"
+        >
+            <presets initial="mine">
+                <preset name="mine">
+                    <label><en>Commented by me</en></label>
+                    <criterion column="commentedByMe" expr="true"/>
+                </preset>
+                <preset name="discussed">
+                    <label><en>Discussed</en></label>
+                    <criterion column="comments"><range operator="GT" primary="0"/></criterion>
+                </preset>
+            </presets>
+            <columns>…</columns>
+            <rows>all(`demo.tickets:Ticket`)</rows>
+        </table>
+    </panel>
+</view>
+```
+
+Such a page is linkable: `/view/tickets?filter=discussed` opens the list filtered by that preset, `?q=login` opens it searched for that text, and `?filter=discussed&q=login` opens it filtered by the preset *and* searched within it — the two parameters describe the displayed rows together, so every address the page leaves behind opens the rows it was taken from.
+
+- **What the bar filters by.** The search is a plain case-insensitive substring over the **displayed** columns (`TableView.search`, `SearchSpec` over `TableViewState.getColumnOrder()`), so it finds what the user sees — a column they hide is no longer searched, one they show is — and it narrows the rows in addition to the per-column `<filter>`s. The matching flags of a column's own text filter stay that column's business.
+- **`<presets>`** is a list of `<preset name="mine">` entries, each with a `<label>` and one `<criterion>` per column. `name` is the technical identity the user's choice is remembered — and linked — under, so it must not change once the table is in use. A criterion says what it selects in one of two ways, never both: `expr="currentUser()"` names a **value** the column's own filter translates (a text filter matches its text, a selection filter takes one value or a list of them, a boolean filter `true` / `false`, a range filter a single value as an exact match or a list of two as inclusive bounds), or it is written in the **form of that filter** — `<text pattern="'^Value [135]$'" regexp="true" case-sensitive="true" whole-field="true"/>`, `<range operator="GT" primary="0"/>`, `<options selected="$selected.get(\`demo.react:Demo#priority\`)"/>`, `<boolean accept="true"/>` — which is how a criterion says what a single value cannot. `inverted="true"` makes the column accept exactly the rows the criterion does not select.
+- **Criteria follow the inputs.** Every value expression sees the table's `<inputs>` as variables named after their channels (or by their `as` names), the same ones the rows are computed from, is evaluated with their values and re-evaluated whenever one of them changes (`TableElement` then calls `DefaultTableView.setDeclaredFilters`) — so `currentUser()` yields a preset that means something different to every user, and an expression over an input yields one that follows what is displayed elsewhere. A chip the user has applied goes on being the active one and filters by what it now means.
+- **A criterion that does not materialize** — an unknown column, a column that cannot be filtered, a form of another kind than the column's filter, a value the filter cannot express, a selected option the column does not offer — is a declaration error (`DeclaredFilters`): it is reported and *the whole preset* is not offered, rather than offered filtering by less than its name says. A criterion selecting **nothing** is no error but no criterion either (an input nothing is selected in leaves its column unfiltered); a preset whose every criterion selects nothing is withheld and offered again as soon as its inputs select something. A value criterion whose `expr` yields nothing (`null`) or an empty list selects nothing on every kind of column — the boolean one included. The cells *without* a value of a boolean column are selected in the form of its filter, `<boolean accept="null"/>`.
+- **`count="true"`** on a `<preset>` shows the number of rows the preset selects after its label on the chip (`NamedFilter.counted()`, `TableView.matchCount(NamedFilter)`). It counts the data rows matching the preset's criteria *alone* — exactly the rows a click on the chip shows: the column filters and the search the table is filtered by right now do not change it, so every chip tells what it would show, whichever is active. The number follows the rows: it is computed again whenever the table pushes them again — after a commit touching its `observed-types`, after an input change re-resolving the criteria (`TableViewControl.refreshFilters()`) — without a reload. A table whose rows cannot be counted without loading them all (`RowSource.UNKNOWN_COUNT`) shows no number.
+- **`css-class="…"`** on a `<preset>` puts that class on the preset's chip, active and inactive alike (`NamedFilter.cssClass()`), so an application can mark a preset of particular meaning — the items waiting for someone, the overdue ones — with a style of its own. A preset with neither `count` nor `css-class` looks like every other chip.
+- **`initial="mine"`** on the `<presets>` container names the preset the table starts out filtered by. It is part of the table's *initial state*, like the sort order and the grouping, so it takes effect only as long as no personalization is stored for this table (`DefaultTableView.restore()`): a user who applied other criteria keeps them, one who cleared the filter keeps the table unfiltered — and so does one who merely resized a column, since the persisted state replaces the initial one as a whole. Applying it persists nothing itself, so it is what every fresh session of an unpersonalized table shows. A name none of the declared presets carries is a configuration error at startup; a preset that is withheld at runtime leaves the table unfiltered instead of failing. A table offering presets should carry a `personalization-key`, so that the choices made about it survive an edit of its columns.
+- **`active-preset="ch"`** publishes the `NamedFilter.id()` of the named filter the table matches, and nothing while it matches none. That is a declared preset's `name` as well as the generated identifier (a UUID) of a filter the user saved on the bar, so a saved filter is linkable exactly like a preset. Which one is active is not a flag the table keeps but a comparison of its live criteria with the offered filters (`TableView.activeNamedFilter()`), so the channel follows every filter the user applies, edits or clears — from the bar, from a column's own filter dialog, or from the channel — and it follows a change of the filters the table *offers* as well.
+- **`search-term="ch"`** publishes the text the table searches for, and nothing while it searches for none. The search narrows the rows *within* whatever the table is filtered by and says nothing about that filtering, so a preset the table matches stays the active one while the user searches — the chip keeps its mark, and `filter` and `q` stand in the address side by side.
+- **Both are two-way** (`TableFilterBinding`). An identifier written to `active-preset` filters the table by that filter; a text written to `search-term` is searched for. What no offered filter carries leaves the table unfiltered, and the state the table ends up in is written back — so a stale link, a mistyped identifier, or a preset that has since been removed corrects itself instead of describing something nobody sees. At creation a channel holding nothing takes the table's state rather than unfiltering it (the `initial` preset survives a page that binds the channel), while a channel that does hold a value describes the table someone asked for and is applied.
+- **A write to either channel applies both.** Every writer sets one channel at a time — `QueryBindingParticipant` writes one bound parameter after the other, in the order the `<bind>` elements are declared in — and applying a named filter replaces the whole filtering, the search term included. The binding therefore brings the table to what *both* channels say on every write: the preset first, then the term. That is order-independent and repeatable, so `?filter=mine&q=Export` opens the same rows whichever parameter is bound first; applying only the channel that changed would let the term be wiped by a preset arriving after it. Once the table and the channels are together, nothing on `active-preset` means "by no named filter" and leaves the term in effect, and nothing on `search-term` means "searched for nothing" and leaves the preset applied. A filter the user saved *with* a term is named by the two channels together, which is exactly what the binding publishes when it is applied.
+- **Which term is compared** (`NamedFilter.matches`): a named filter's search term takes part in the match only when the filter *defines* one. A `<preset>` never does — `DeclaredFilters` builds every declaration with no term — so it matches on its column criteria alone and survives a search. A filter the *user* saved on the bar captures the text that was searched when they saved it, and therefore matches only while exactly that text is searched for again: the term is one of the things it was saved as. Both can match at once — saving "the preset, searched for X" yields a filter whose columns are the preset's — and then the one naming the term wins, because it describes the displayed rows completely while the preset describes only their columns; among equally specific matches the offered order decides, so a preset still wins over a saved filter with the same criteria and no term. The other way round, picking a preset replaces the whole filtering, the search term included — which for a preset means the search field is cleared. A preset declaring no criterion at all (the "All" chip) matches exactly while no column is filtered, whether or not a search is running.
+- **The binding follows the `TableView`, not the bar**, so both channels work for a table that displays no bar at all: an input elsewhere — a `<value-input value="searchTerm" type="tl.core:String"/>` — searches it, and several tables bound to one search channel are searched together.
+- Demo: *Object list* (`views/tickets.view.xml` in `com.top_logic.demo.react`) — the Open list declares three presets over its computed `comments` / `commentedByMe` columns, opens filtered by `initial="mine"`, and binds both channels to the query parameters `filter` and `q`; the Closed list beside it shows no bar and is searched through the same channel. *Attributes → Table* (`views/attributes.view.xml`) shows the criterion forms: a value, a case-sensitive regular expression, an inverted range, and a selection following the table's own selection channel.
+
+## Exporting a table to Excel: `<export>`
+
+`<table><export/></table>` - and in the same way `<tree-table><export/></tree-table>` - offers "Export to Excel" in the toolbar of the element the table is displayed in - the panel around it - as a command of the `export` clique, so it sits in the *Export* menu - first, ahead of whatever else the panel exports (`CommandScope.addCommandFirst`). A table without `<export>` offers no export; a table outside an element with a toolbar has nowhere to offer it (logged at info level).
+
+```xml
+<panel>
+  <table types="demo.react:Demo" filter-bar="true">
+    <columns>
+      <column attribute="name"/>
+      <column attribute="amount">
+        <export-renderer class="com.top_logic.tool.export.FormattedValueExcelRenderer" format="#,##0.00 &quot;EUR&quot;"/>
+      </column>
+      <column attribute="email" export="false"/>
+    </columns>
+    <rows>all(`demo.react:Demo`)</rows>
+    <export download-name="#('Demo objects'@en, 'Demo-Objekte'@de)">
+      <sheet-name><en>Demo objects</en><de>Demo-Objekte</de></sheet-name>
+    </export>
+  </table>
+</panel>
+```
+
+- **What is exported is what the user sees** (`TableViewExcelExport`, `com.top_logic.tool.export.tableview`): the displayed columns in their display order and the displayed rows - filtered, searched (the filter bar's term and its presets included) and sorted as the table is. Columns, rows and every cell value are read from the `TableView` when the command runs, in the request (`snapshot`), so a background export touches no row object - no row being edited, no overlay - and changing the table while it runs does not change the file.
+- **Columns that are no data are never exported, by identity**, whatever their position: a column that is not `Column#exportable()` - by default every column that is not `selectable()`, i.e. the per-row actions (activation button, row commands, the detail and delete buttons of a row-edit table) - and every column declared `export="false"`. The selection checkbox and the drag handle are no columns at all.
+- **A cell is written from the column's typed value** by an `ExcelCellRenderer` - the classic table export's renderers, run without a classic `TableModel` (`RenderContext.model()` / `modelColumn()` are `null`, `resourceProvider()` labels collection elements). The renderer is the declaration's `<export-renderer>`, otherwise the one of the value type in the order the classic generic columns use (`ColumnExport.rendererFor`): a `<column-info>` annotation's `excelRenderer`, a format pattern annotated to a primitive (`FormattedValueExcelRenderer`), for a date displayed with its time of day - `tl.core:DateTime`, whose format `medium-date-time` is defined by styles, not by a pattern - Excel's built-in date-and-time format (`ColumnExport.excelDateFormat`; the time of day alone for a time format), the renderer `LabelProviderService` registers for the type, and the default, which keeps numbers, dates and booleans typed and writes everything else as its label. `export="false"` and `<export-renderer>` are available on every column kind (`ColumnExportConfig`); embedded columns take them from their nested declarations, `<dynamic-columns>` for all of its columns.
+- **Color roles become fills**: a heading is filled in its column's `header-role`, a data cell in its own `cell-role`, else in the `row-role` of its row - the cell's role wins, as in the table -, and a cell without a role is not filled (`TableViewExcelExport#setRoleFills`, `TableView#cellColor` / `#rowColor`, `ColumnView#headerRole`). The fill is the tinted surface of the role in the light default mode of the design system (a workbook has no dark mode): the design system's build writes it from its token definitions into `/style/tl-design-system/role-fills.properties`, read by `RoleFills` (`com.top_logic.layout.react.theme`); `neutral` has no fill. Cells of one role share one cell style of the workbook (the style cache of `POIExcelValueSetter`); a renderer's own background is kept.
+- **Grouping and trees become an outline of the sheet**: a group header is written as a bold row "value (count)" with the column aggregates beside it, its members grouped below it at outline level 1, and a tree node at the level of its depth. Nothing is left out for being collapsed: every row is written visible at its outline level, also the rows a collapsed group or tree node hides in the table (`TableView.allRows()`); no group of the outline is marked collapsed, the reader folds them with the outline buttons. (A tree whose node set cannot be enumerated - `TreeStructure.isFinite()` false - exports its displayed nodes.) The header row is frozen together with the table's fixed columns (`freeze-header`) and offers Excel's filter (`auto-filter`).
+- **A `<tree-table>` exports its tree** as such an outline: every row visible at the level of its depth, also the rows below a closed row - the whole tree, so the export computes the children of every row, opened or not. A tree table declared `canExpandAll="false"` - a tree too large or unbounded to compute completely - is not finite: it exports only the rows it displays, the open ones at their depth. Sorting and filtering apply as displayed: siblings in the sorted order, a filter keeping the matching rows and their ancestors.
+- **Options**: `download-name` (a TL-Script expression over the table's `inputs`, which it sees as variables like `<rows>` does; default "date Export data (application)", the classic default), `sheet-name`, `template` (a workbook in `WEB-INF/reportTemplates/excel`, filled into the named or first sheet; never streamed; it decides the format),  `autofit-columns` (otherwise the displayed column widths), `streaming` (SXSSF, constant memory, no rich text in cells), `progress-threshold` (default 1000) plus everything a view command has - `label`, `image`, `clique`, `executability`, ... The format comes from one source - the template where there is one, otherwise the download name (`.xls` for the legacy format) - and the file name is made to end in its extension, ignoring case (`POIUtil.withExcelExtension`). The config is typed, so the in-app view editor offers all of it. The export exists only as the `<export>` of a `<table>` or a `<tree-table>` (`AbstractTableElement.Config.getExport()`, contributed by `AbstractTableElement.contributeExportCommand`): configured as a command of its own, it is a configuration error.
+- **Long exports run in the background**: from `progress-threshold` rows on, the file is written on a worker thread by a `JobRunner`, while a dialog shows a `ReactJobStatusControl` with the row count and a cancel button; the dialog closes and the browser saves the file once it is written, a failure stays visible in the dialog. Smaller tables are exported in the request.
+- **The row-edit table** (`row-edit` inside a `<form>`, the successor of the classic `GridComponent`, also as a `<tree-table>`) offers the same export, in view and in edit mode. In edit mode the rows are the form's `TLObjectOverlay`s, so the file holds the values as currently edited, saved or not - what the classic grid exported from its form fields.
+- **Delivering the file** goes through `SSEUpdateQueue.deliverDownload(BinaryData)`: the window keeps the file under a random key and sends a `DownloadEvent`, on which the client (`bridge/download.ts`) fetches `react-api/download` - once - as an attachment (`ContentDisposition`). A file the client does not fetch is given up after `DOWNLOAD_TIMEOUT` (5 minutes), and the oldest beyond `MAX_PENDING_DOWNLOADS` (10) per window; `deliverDownload(data, discard)` releases it then, or once it is sent - the export deletes its temporary file that way. Every command that produces a file for the user uses this path.
+
+`<download/>` (`DownloadAction`) is the same delivery as an action of a command chain: it hands the value it processes - by default the result of the enclosing action, see [`value`](doc:view-layer/commands#actions-processing-one-value-value); a `BinaryData`, as `excelFile(...)`, a document template or a file attribute yields it - to the browser. `file-name` computes another name, a script over the arguments of the chain and the action's `inputs`; no file at all, or a value that is no file, ends the command with a message instead of doing nothing.
+
+```xml
+<generic-command clique="export" placement="TOOLBAR">
+  <label><en>Priority summary (Excel)</en></label>
+  <execute-script function="excelFile(name: 'summary', content: [excelSheet(content: [['Priority', 'Objects']])])">
+    <with-result>
+      <download/>
+    </with-result>
+  </execute-script>
+</generic-command>
+```
+
+Demo: *Attributes* → *Table* (export with an export renderer and two suppressed columns, followed by a script-built "Priority summary (Excel)" report) and *Attributes* → *Editable table* (`com.top_logic.demo.react`, `views/attributes.view.xml`); a tree table: *Drag and drop* → *Tree table* (`views/demo/dnd-demo.view.xml`).
+
+## Pinned columns
+
+`Column.pinnedEnd()` keeps a column at the end of the table: it is rendered behind every other column and stays fixed to the right edge while the table scrolls horizontally — the place for what acts on a row (the per-row buttons) rather than for what the row *is*. `DefaultColumn.builder(name, value).pinnedEnd(true)` is how a column author asks for it; there is no `.view.xml` attribute.
+
+- A pinned column is the table's own, not part of the arrangement the user makes: it is neither `frozenEligible()` nor `selectable()` (`DefaultColumn` enforces both, whatever they are set to), so the column selection does not offer it, `setColumnOrder` / `moveColumn` leave it where it is, `resizeColumn` and `setColumnVisible` decline it, the frozen prefix counts only the columns in front of it, and the rows cannot be grouped by it.
+- `DefaultTableView` normalizes the column order whenever it is set — by the caller, by a restored personalization, by a column selection — so the pinned columns trail it. Every consumer sees that one order: `columns()` lists them last with `ColumnView.pinnedEnd()` set, and `frozenColumnCount()` never reaches into them.
+- `TableViewControl` pushes the flag as the per-column `pinnedEnd` state. The client (`TLTableView.tsx`) renders such a cell `position: sticky` with a `right` offset of the widths of the pinned columns behind it plus the reserve the row ends with — in the header the measured scrollbar width, which the header has no vertical scrollbar of its own for, and where the table does not end in a pinned column the column button's width in header and body alike. A table ending in a pinned column has a heading without a label there, so the column selector's cog sits in that heading and the pinned column reaches the right edge. Rows and header row fill the table when the columns are narrower than it; the last *unpinned* column grows into the space left over, in the heading exactly as in the rows. A pinned cell keeps its width, offers no resize handle and no drag, and the header menu offers it neither the freeze boundary, nor a grouping, nor the fit to content.
+- `Column.cssClass()` (`DefaultColumn.Builder.cssClass(String)`) names a class the client puts on every cell of the column, its heading included — how the column presents its cells, as opposed to the per-row `cssClass(R row)`. `RowCommandColumn` uses it to drop the text padding and center its frameless button.
+- Every unpinned column can be fitted to its content: "Fit width to content" in the header menu, or a double-click on the column's resize handle, sets the width the heading and the rendered cells need and persists it through the same `columnResize` command a drag ends with. Only the rows currently in the DOM are measured, so the fit follows what is displayed, as the virtual scroller renders it.
+
+## Rearranging columns in the header
+
+The user arranges the columns in the header itself, by mouse and by keyboard, and the same gesture freezes and releases a column: the frozen columns are the first ones of the table, so a position next to the freeze line can belong to either block.
+
+- **Drag**: a heading is dragged onto another one and lands on the half of it the pointer is in. A drop behind the last frozen column freezes the dragged column; a drop in front of the first movable one releases it - the same place, a different state, told apart by the side of the drop. While the drop would change the freezing, the headings of the target block are highlighted (`data-tl-state~="drop-target"`); within its own block the column only shows the insertion mark. A drop at the column's own place in its own block sends nothing.
+- **Keyboard**: Alt + Left / Right on the sort button, the filter button or the width handle of a heading moves the column by one place and announces it. At the freeze line the step changes the block and keeps the place: Alt + Left on the first movable column freezes it (also in a table with no frozen column), Alt + Right on the last frozen one releases it. Shift + F10 still opens the heading menu.
+- **One command**: both gestures send `columnMove` (`column`, `targetIndex`, `locked`, `visible`) to the `TableViewControl`, which sets the position and the freezing in one step. `targetIndex` is the place in the displayed column list after the column has been taken out. The server declines the move of a pinned column, of one outside the user's arrangement (such as the detail column of a form row table) and of a hidden one; the client offers neither drag nor Alt + arrow for a column whose state says `reorderable: false`, and takes no step onto a pinned column. The former `columnReorder` command is gone.
+
+## Drag and drop of table rows
+
+A `<table>` declares that its rows may be dragged, and what it accepts a drop of. Both are declarations of the table, so a drag between two tables needs no code on either side:
+
+```xml
+<table rows="…" selection="ticket" types="demo.tickets:Ticket">
+    <drag kind="ticket"/>
+    <drop accept="ticket">
+        <with-transaction>
+            <execute-script function="$objects.foreach(t -> $t.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`))"/>
+        </with-transaction>
+    </drop>
+</table>
+<table rows="all(`tl.accounts:Person`)" types="tl.accounts:Person">
+    <drop accept="ticket" target="row" as="tickets" target-as="person">
+        <with-transaction>
+            <execute-script function="$tickets.foreach(t -> … $person …)"/>
+        </with-transaction>
+    </drop>
+</table>
+```
+
+- **`<drag/>`** makes the rows draggable. Dragging a selected row drags the whole selection, an unselected row drags itself — and the selection is read on the server, so a selection reaching beyond the rendered row window is dragged completely. `kind` classifies the drag with a free name the application chooses (`ticket`, `assignment`, …); without it, the drag has no kind. `row-executability` decides per row, with the row as the rules' input, which a script rule sees as `$row` (renamed by the table's `row-as`); the rules in the drag's own `executability` decide for the table as a whole over the value of the drag's `input` channel, seen under the channel's name (or its `as`).
+- **`<drop>`** is a list, so a table can accept several kinds of drag, and accept one kind on its rows and another as a whole. `accept` lists the kinds it takes, comma-separated (`accept="ticket, milestone"`); a drag without a kind or of an unlisted kind is refused. Without `accept`, the drop takes every drag, of any kind or none. Kinds are compared literally, so a drag and the drops meant to take it agree on the spelling. What a drop takes beyond the kind — only objects of a certain model type, say — is decided by its `refuse-if`, e.g. ``refuse-if="$objects.filter(o -> !$o.instanceOf(`demo.tickets:Ticket`)).size() > 0"``. `target` is `table` (default), `row` or `ordered`, and decides which objects the drop refers to at its place — its *references*.
+
+  **The arguments of a drop** are the list of dragged objects, named `objects` (renamed with `as`) and its main argument, followed by its references, each named after the reference (renamed with `target-as`, `before-as`; see [named arguments](doc:view-layer/commands#a-command-is-a-chain-of-actions-over-named-arguments)). `refuse-if` and the action chain see the same arguments, as variables without declaring them (`DropArguments`):
+
+  | `target` | applies | arguments | renamed by |
+  |---|---|---|---|
+  | `table` | anywhere on the table | `objects`, `target` (always `null`), `x`, `y` (always `null`) | `as`, `target-as`, `x-as`, `y-as` |
+  | `row` | onto the row under the pointer | `objects`, `target`: the row dropped on, `x`, `y` (always `null`) | `as`, `target-as`, `x-as`, `y-as` |
+  | `ordered` | between two rows (insertion line); beside the rows appends | `objects`, `before`: the row to insert before, `null` at the end | `as`, `before-as` |
+
+  `x` and `y` are the coordinates of the point a drop is made at, a part of the protocol every drop on an element as a whole or onto an item has. Only an element displaying its items on a surface reports a point — a `<flow-diagram>`: relative to the upper left corner of the node dropped on, or to the origin of the diagram for a drop on the diagram as a whole, in diagram units, independent of zoom and scrolling. A table, a tree and a board have no surface; there both are `null`.
+
+  `refuse-if` computes why the drop must not be made: no value or `false` accepts the drop, `true` refuses it with a generic reason, a resource key or a text refuses it with that reason — the interpretation of `<disabled-if>`. A name for a reference the drop's target does not have — `before-as` on a `table` or `row` drop, `target-as`, `x-as` or `y-as` on an `ordered` drop, `parent-as` on any table drop (a flat list has no parent; see [tree nodes](#drag-and-drop-of-tree-nodes)) — is a configuration error, as is `target-executability` on anything but a `row` drop.
+
+  **The state of the view**: a drop with an `input` channel sees the channel's value as one more argument, after its references, named after the channel (or its `as`: `input="shown as diagram"` makes it `$diagram`). Its `executability` rules decide over that value for the element as a whole, and `refuse-if` and the action chain see it next to the dragged objects, so a drop can refuse what the view already shows: ``<drop accept="ticket" input="pinned" refuse-if="$objects.containsSome($pinned)">``. A drop without `input` has no such argument.
+
+  The element content is the action chain, declared exactly as a `<generic-command>` declares its actions. Where the references are needed as channel state as well — a dialog the chain opens bound to the row dropped on, say — `target-channel` and `before-channel` write them to a channel *before* the actions run; the same restrictions by `target` apply to them. Nothing about a drop is implicit: a drop that changes persistent state wraps its script in `<with-transaction>`, as any other command does.
+- **Which drop applies**: the declared drops are tried in declaration order, and the first one that accepts the drop where it was made applies it. A drop is skipped where it does not accept the drag's kind, where it has no location at the place of the drop — a `row` drop beside the rows, an `ordered` drop in the middle third of a row —, and where its `executability`, `target-executability` or `refuse-if` refuses; a refusal hands the drop on to the next declared one. So a `row` drop declared before a `table` drop takes a drop on a row and leaves a drop beside the rows, or one the row drop refuses, to the table drop; a `table` drop declared first takes every drop of its kinds, the rows included. Where no drop accepts, the first refusal is shown.
+
+A **reorderable table** declares an `ordered` drop; next to a `row` drop, a row is split into thirds. Declared first, the `ordered` drop takes the upper and lower thirds and the place beside the rows, and the `row` drop the middle third — and every insertion the `ordered` drop refuses; a `row` drop declared first would take the whole row:
+
+```xml
+<table rows="$sprint.get(`demo.tickets:Sprint#tickets`)" types="demo.tickets:Ticket">
+    <drag kind="ticket"/>
+    <!-- Reorder within the list: insert the dragged tickets before the row `before`. -->
+    <drop accept="ticket" target="ordered" as="tickets"
+        refuse-if="$tickets.containsElement($before)">
+        <with-transaction>
+            <!-- Take the tickets out, then insert them at the index of `before`, at the end without one. -->
+            <execute-script inputs="sprint" function="{
+                $sprint.remove(`demo.tickets:Sprint#tickets`, $tickets);
+                list = $sprint.get(`demo.tickets:Sprint#tickets`);
+                $sprint.add(`demo.tickets:Sprint#tickets`, if($before == null, $list.size(), $list.elementIndex($before)), $tickets);
+            }"/>
+        </with-transaction>
+    </drop>
+    <!-- Drop onto a row: make the dragged tickets sub-tasks of the ticket dropped on. -->
+    <drop accept="ticket" target="row" as="tickets" target-as="parentTicket">
+        …
+    </drop>
+</table>
+```
+
+**Acceptance is decided twice, on purpose.** The server sends the client the kinds the table's enabled drops accept, or that it accepts any drag (`dropAcceptsAny`, `dropAccepts`). A drag carries its kind in its payload and as an empty `dataTransfer` entry `application/x-tl-drag-kind.<kind, lower-cased>`, the one part of a drag a `dragover` handler can read. While a drag moves, the client compares that entry against the accepted kinds alone — no round trip; a drag without a kind passes only a table accepting any drag — and asks the server for the verdict on the place under the pointer (`dropProbe`). The client reports that place only as the row and its zone (`zone`: `upper`, `middle`, `lower`, or `none` beside the rows); how it splits a row follows the modes the table's enabled drops announce (`dropModes`: `control` for a `table` drop, `onto` for a `row` drop, `ordered` for an `ordered` drop) — a row is a whole for `onto` and has no zones for `control` alone. The server resolves the place per mode into a location (`DropLocation`: `Control`, `Onto` the row, `Insert` before a row), picks the drop as above, and answers with the marker to draw (`marker`: `into` highlights a row, `control` the table, `before`/`after` draw an insertion line; `markerKey` names the row). When the drop arrives, the server matches the kind again, per declared drop, and the receiving table refuses a drop of a kind it never offered: the client-side check narrows the gesture for the user, it does not decide it. The dragged objects are resolved by the control the drag started in, from its own row keys, so no wire value can designate an object neither table displays.
+
+**Recording**: a drop is recorded as the `drop` the client sent, the session-bound ids replaced: the control the drag started in by its address, the dragged rows by the keys of their objects in that control, the row dropped on by the key of its object, the zone as it was. A replay resolves them back to the ids of the replaying session, so it replays after sorting, filtering and in a fresh session, at the same row and zone; a dragged row or a target row that is not displayed then fails the replay. The replayed drop names its source control and is decided like a drop made by hand, see [object ids and keys](doc:view-layer/headless-interface#object-ids-and-keys).
+
+**The protocol underneath** (`com.top_logic.layout.react.control.dnd`) has a mode per `target`: `DropMode.CONTROL` (`table`), `ONTO` (`row`) and `ORDERED` (`ordered`, an insertion among the rows); a `DropTarget` written in Java offers them to `TableViewControl.setDropTarget(…)`. In the view layer, a declared drop's `DropSignature` fixes its mode and its references (`DropReference.TARGET`, `DropReference.PARENT`, `DropReference.BEFORE`, and the coordinates `DropReference.X`, `DropReference.Y`, which have no channel; a table's `ordered` drop is `DropSignature.ORDERED_LIST`, a tree's `ORDERED_TREE`), which `DropBinding` reads from the location for the arguments of `refuse-if` and the actions, and for the channels. A target announces its modes (`DropTarget.dropModes()`), and the client splits a row accordingly: `ordered` alone into an upper and a lower half, `onto` alone not at all (the whole row is its middle), both together into thirds. A flat table resolves an insertion as in a flat list (`DropLocation.Insert(parent, before)` with `parent` null): the upper part of row X inserts before X, its lower part before the data row following X (`before` null below the last one), and a drop beside the rows at the end; the marker is a line before X, after X, or after the last row. `DropTarget.check(DropRequest)` picks the operation and returns `DropVerdict.accepted(location)`; `onDrop(DropEvent)` then receives that location. A client displaying its items on a surface adds the point of the drop to the arguments of the drop and of the probe (`x`, `y`, `DropArguments.getX()` / `getY()`; on the client `putDropPoint` of `tl-react-bridge`); `DropSupport` attaches it to the locations `Control` and `Onto` (`DropLocation.at(DropPoint)`, read by `DropLocation.point()`), an `Insert` has none.
+
+A table whose rows form a tree resolves its drops by the rules of a tree instead, see [drag and drop on a tree table](doc:view-layer/tree-tables#drag-and-drop).
+
+`<drag>` and `<drop>` apply to the read-only table. A table or tree table in edit mode (`row-edit`) renders through `RowSetTableControl`, a control of its own that carries no drag-and-drop seam, so declaring either there is reported as a configuration error.
+
+## Drag and drop of tree nodes
+
+A `<tree>` declares `<drag>` and `<drop>` exactly as a table does, and takes part in the same protocol: a node dragged out of a tree is dropped on a table, a row dragged out of a table on a tree. What is dragged are the *business objects* of the nodes — the objects the tree's `children` function works on —, never the nodes.
+
+```xml
+<tree root="all(`demo.tickets:Project`).firstElement()"
+    children="$node.get(`demo.tickets:Item#children`)"
+    selection="selectedItem"
+>
+    <drag kind="item">
+        <node-executability>
+            <disabled-if expr="$node.get(`demo.tickets:Item#locked`)"/>
+        </node-executability>
+    </drag>
+    <!-- Move nodes: insert the dragged items under `parent` before its child `before`. -->
+    <drop accept="item" target="ordered" as="items"
+        refuse-if="$parent.recursion(p -> $p.container()).containsSome($items) || $items.containsElement($before)"
+    >
+        <with-transaction>
+            <!-- Take the items out of their containers, then insert them at the index of `before`, at the end without one. -->
+            <execute-script function="{
+                $items.foreach(i -> $i.container().remove(`demo.tickets:Item#children`, $i));
+                children = $parent.get(`demo.tickets:Item#children`);
+                $parent.add(`demo.tickets:Item#children`, if($before == null, $children.size(), $children.elementIndex($before)), $items);
+            }"/>
+        </with-transaction>
+    </drop>
+    <!-- Drop a ticket dragged out of a table onto a node: assign it to the node's item. -->
+    <drop accept="ticket" target="node" as="tickets" target-as="item">
+        …
+    </drop>
+</tree>
+```
+
+- **`<drag>`** makes the nodes draggable; dragging a selected node drags the whole selection, including selected nodes in collapsed subtrees. `node-executability` decides per node, with the node's object as the rules' input, which a script rule sees as `$node` (renamed by the tree's `node-as`) — a node the rules refuse offers no drag, and a selection including it is refused as a whole.
+- **`<drop target="…">`** is `tree` (default), `node` or `ordered`:
+
+  | `target` | applies | arguments | renamed by |
+  |---|---|---|---|
+  | `tree` | anywhere on the tree | `objects`, `target` (always `null`), `x`, `y` (always `null`) | `as`, `target-as`, `x-as`, `y-as` |
+  | `node` | onto the node under the pointer, in any part of it | `objects`, `target`: the object of the node dropped on, `x`, `y` (always `null`) | `as`, `target-as`, `x-as`, `y-as` |
+  | `ordered` | at a place among the nodes | `objects`, `parent`: the object whose children the dropped objects become, `before`: the child they are inserted before, `null` for an insertion as the last children | `as`, `parent-as`, `before-as` |
+
+  The optional channels `target-channel`, `parent-channel` and `before-channel` publish the same references as channel state.
+
+  For an `ordered` drop the client splits a node X into thirds: the **upper third** inserts before X among its siblings (`parent` = parent of X, `before` = X, an insertion line above X); the **middle third** inserts into X as its first children (`parent` = X, `before` = the first child of X or `null`, X highlighted); the **lower third** inserts as the first children of X where X is expanded and has children, and after X among its siblings otherwise (`before` = the sibling following X, `null` after the last one; an insertion line below X). **Beside the nodes** the drop appends to the top-level nodes (`parent` = the object the tree is built from, `before` = `null`; the tree as a whole highlighted). The parent of a top-level node is the object `root` computes; where that object is itself displayed as a node, its own parent is `null`. Children are taken in the order the `children` function returns them, so the action chain inserting before `before` changes exactly the list `children` reads. A collapsed node the drag rests on in its middle third is expanded after a moment, so a drop can reach into it.
+- A `node` drop alone does not split a node; next to an `ordered` drop the declared order decides, as for a table: an `ordered` drop declared first takes the middle third as an insertion into the node and hands it to the `node` drop only where it refuses, a `node` drop declared first takes the whole node.
+- `parent` belongs to a tree's `ordered` drop only: `parent-as` or `parent-channel` declared on a `tree` or `node` drop, or on any drop of a `<table>`, is a configuration error, as is `target-as` or `target-channel` on an `ordered` drop and `target-executability` on anything but a `node` drop.
+- **The protocol underneath** is the table's: `ReactTreeControl.setDragSource(…)` / `setDropTarget(…)`, the client-side node id as the item key, `DropLocation.Insert(parent, before)` with business objects, the markers `before`/`after`/`into`/`control`, and drops recorded with the keys of the dragged and the target node. The place a drop is made at is resolved by the rules of a `TreeDropPlace`, which a [tree table](doc:view-layer/tree-tables#underneath) shares; applying and probing a drop is shared (`DropSupport`).

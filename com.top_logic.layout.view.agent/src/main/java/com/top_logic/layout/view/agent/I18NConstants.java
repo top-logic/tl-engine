@@ -9,35 +9,25 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
- * I18N constants of the agent access token administration.
+ * I18N constants of the agent access to the user interface.
  */
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * @en No access token request to issue a token for.
+	 * Label of the access token permission {@link AccessTokenAuthenticator#UI_OBSERVE_PERMISSION}.
+	 *
+	 * @en Observe the user interface
+	 * @de Oberfläche beobachten
 	 */
-	public static ResKey ERROR_ACCESS_TOKEN_NO_INPUT;
+	public static ResKey PERMISSION_UI_OBSERVE;
 
 	/**
-	 * @en An access token can only be issued for a logged-in account.
+	 * Label of the access token permission {@link AccessTokenAuthenticator#UI_ACT_PERMISSION}.
+	 *
+	 * @en Operate the user interface
+	 * @de Oberfläche bedienen
 	 */
-	public static ResKey ERROR_ACCESS_TOKEN_NO_ACCOUNT;
-
-	/**
-	 * @en Please name the access token, so that you can tell it apart when withdrawing it.
-	 */
-	public static ResKey ERROR_ACCESS_TOKEN_NO_LABEL;
-
-	/**
-	 * @en Please state how long the access token remains valid.
-	 */
-	public static ResKey ERROR_ACCESS_TOKEN_NO_VALIDITY;
-
-	/**
-	 * @en No access token to withdraw.
-	 */
-	public static ResKey ERROR_ACCESS_TOKEN_NO_TOKEN;
-
+	public static ResKey PERMISSION_UI_ACT;
 
 	static {
 		initConstants(I18NConstants.class);

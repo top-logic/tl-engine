@@ -4,7 +4,7 @@
   <parent>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-app-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
     <relativePath>../tl-parent-app/internal</relativePath>
   </parent>
 
@@ -20,7 +20,8 @@
   <dependencies>
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-layout-view</artifactId>
+      <artifactId>tl-starter-react</artifactId>
+      <type>pom</type>
     </dependency>
 
     <dependency>
@@ -28,9 +29,22 @@
       <artifactId>tl-layout-view-agent</artifactId>
     </dependency>
 
+    <!-- Login with passkeys (WebAuthn): passwordless, or as second factor (option usage of the PasskeyService). -->
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-layout-view-contact</artifactId>
+      <artifactId>tl-security-passkey</artifactId>
+    </dependency>
+
+    <!-- Messages shown at login until confirmed, with their administration (System -> Login messages). -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-addons-loginmessages-view</artifactId>
+    </dependency>
+
+    <!-- Self-service: password reset at the login, invitations accepted on their own page. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-layout-view-selfservice</artifactId>
     </dependency>
 
     <!-- External login through an OpenID Connect provider; configured in conf/pac4j-keycloak-demo.xml. -->
@@ -41,32 +55,17 @@
 
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-model-wysiwyg</artifactId>
-    </dependency>
-
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-layout-react-wysiwyg</artifactId>
-    </dependency>
-
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-layout-react-codeedit</artifactId>
-    </dependency>
-
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-model-search-react</artifactId>
-    </dependency>
-
-    <dependency>
-      <groupId>com.top-logic</groupId>
       <artifactId>tl-layout-react-chartjs</artifactId>
     </dependency>
 
+    <!-- The business process engine and its React UI: the workflow administration (WEB-INF/workflow). -->
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-react-flow-server</artifactId>
+      <artifactId>tl-bpe</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-bpe-view</artifactId>
     </dependency>
 
     <dependency>
@@ -74,20 +73,92 @@
       <artifactId>tl-layout-configedit</artifactId>
     </dependency>
 
+    <!-- Full-text index of the demo objects (table GenericObject), maintained in the administration. -->
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-dev-tools</artifactId>
+      <artifactId>tl-search-lucene</artifactId>
+    </dependency>
+
+    <!-- Websocket API of the demo endpoint; the servlet container provides the implementation. -->
+    <dependency>
+      <groupId>jakarta.websocket</groupId>
+      <artifactId>jakarta.websocket-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>jakarta.websocket</groupId>
+      <artifactId>jakarta.websocket-client-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+
+    <!-- REST endpoints of the demo (WEB-INF/conf/demoReactConf.config.xml), served below /api. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-server</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-presentation</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-basic-db-schema</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-layout-react</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-layout-view</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-model-search</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
     </dependency>
   </dependencies>
 
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.top-logic</groupId>
+        <artifactId>tl-maven-plugin</artifactId>
+
+        <executions>
+          <execution>
+            <id>generate-binding</id>
+            <phase>none</phase>
+            <goals>
+              <goal>generate-java</goal>
+            </goals>
+
+            <configuration>
+              <modules>demo.tickets</modules>
+              <languages>en,de</languages>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
   <profiles>
-    <!-- Renders the UI with the example customer component library (mvn -P corporate-example). -->
+    <!-- Renders the UI with Material UI (mvn -P mui). -->
     <profile>
-      <id>corporate-example</id>
+      <id>mui</id>
       <dependencies>
         <dependency>
           <groupId>com.top-logic</groupId>
-          <artifactId>tl-demo-react-corporate</artifactId>
+          <artifactId>tl-demo-react-mui</artifactId>
         </dependency>
       </dependencies>
     </profile>

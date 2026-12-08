@@ -8,8 +8,24 @@
 	computed, and the table needs no row type at all. "Transient rows" shows a table over objects
 	that were never persisted. "Embedded columns" shows the columns of the object a row points to
 	as columns of the row. "Dynamic columns" shows one column per milestone, decided by the data.
-	"Editable column" edits a computed column through its update function. "Default columns" shows
-	what a table displays when it declares no columns: the main properties of its row type.
+	"Conditional columns" shows columns that exist only while a switch is on. "Group order" shows
+	groups ordered by a comparator the grouping column declares, "Row order" groups by a column
+	declared with sortable="false", whose groups follow the order of the rows.
+	"Editable column" edits a computed column through its update function. "Cell options" chooses
+	the value of computed reference columns from options computed per row. "Edited in place" edits
+	the due dates of the milestones right in the table, each entered date written at once. "Edited
+	row by row" edits the milestones in a table without a form, each row saved on its own.
+	"Default columns" shows what a table displays when it declares no columns: the main properties
+	of its row type. "Mixed row types" shows milestones and tickets in one table, each attribute
+	column taking its label, sort order and filter from the row type that holds the attribute.
+	"Display label" shows objects by a label their display computes: the columns filter, sort and
+	export by that label. "Header roles" tints column headings in color roles and marks one with a
+	class of the application's stylesheet, beside a cell role and a row role; the Excel export fills
+	headings and cells in these roles.
+	
+	A column declared with visible="false" ("Share" in "Map rows", "Due date" in "Transient rows"),
+	and a dynamic column its column-visible function rejects ("M3" in "Dynamic columns"), starts out
+	hidden and is offered in the column selection.
 -->
 <view>
 	<channels>
@@ -17,6 +33,8 @@
 		<derived-channel name="editAnchor"
 			expr="currentUser()"
 		/>
+		<!-- Whether the conditional columns of the "Conditional columns" tab exist. -->
+		<channel name="showApproved"/>
 	</channels>
 	<tab-bar active-tab="map-rows">
 		<tabs>
@@ -36,7 +54,8 @@
 						The rows are dictionaries built per milestone, so no model type describes them and
 						every column computes its value from the row. The declared type of a computed column
 						decides how its values are displayed, sorted and filtered, and what a group row
-						aggregates.
+						aggregates. The share column is declared with visible="false": it starts out
+						hidden and is offered in the column selection.
 					-->
 					<table personalization-key="table-columns-map-rows">
 						<columns>
@@ -48,7 +67,7 @@
 									<en>Milestone</en>
 									<de>Meilenstein</de>
 								</label>
-								<value><![CDATA[row -> $row["name"]]]></value>
+								<value><![CDATA[$row["name"]]]></value>
 							</computed-column>
 							<computed-column name="count"
 								type="tl.core:Integer"
@@ -57,15 +76,29 @@
 									<en>Tickets</en>
 									<de>Tickets</de>
 								</label>
-								<value><![CDATA[row -> $row["count"]]]></value>
-								<aggregate><![CDATA[rows -> $rows.map(r -> $r["count"]).sum()]]></aggregate>
+								<value><![CDATA[$row["count"]]]></value>
+								<aggregate><![CDATA[$members.map(r -> $r["count"]).sum()]]></aggregate>
+							</computed-column>
+							<computed-column name="share"
+								type="tl.core:Double"
+								visible="false"
+							>
+								<label>
+									<en>Share</en>
+									<de>Anteil</de>
+								</label>
+								<value><![CDATA[if($row["total"] == 0, 0, $row["count"] / $row["total"])]]></value>
 							</computed-column>
 						</columns>
-						<rows><![CDATA[all(`tl.demo.projectManagement:Milestone`)
-	.map(m -> {
+						<rows><![CDATA[{
+	milestones = all(`tl.demo.projectManagement:Milestone`);
+	total = $milestones.map(m -> $m.get(`tl.demo.projectManagement:Milestone#tickets`).size()).sum();
+	$milestones.map(m -> {
 		"name": $m.get(`tl.demo.projectManagement:Milestone#name`),
-		"count": $m.get(`tl.demo.projectManagement:Milestone#tickets`).size()
-	})]]></rows>
+		"count": $m.get(`tl.demo.projectManagement:Milestone#tickets`).size(),
+		"total": $total
+	});
+}]]></rows>
 					</table>
 				</panel>
 			</tab>
@@ -84,7 +117,9 @@
 					<!--
 						The rows are milestones that were never persisted. They are displayed by the same
 						columns a table of persistent milestones uses; the computed column reads a reference
-						that a transient object does not hold, which is empty rather than an error.
+						that a transient object does not hold, which is empty rather than an error. The due
+						date column is declared with visible="false": it starts out hidden and is offered in
+						the column selection.
 					-->
 					<table
 						personalization-key="table-columns-transient"
@@ -95,7 +130,10 @@
 								attribute="name"
 								sort="ASC"
 							/>
-							<column attribute="dueDate"/>
+							<column
+								attribute="dueDate"
+								visible="false"
+							/>
 							<computed-column name="ticketCount"
 								type="tl.core:Integer"
 							>
@@ -103,7 +141,7 @@
 									<en>Tickets</en>
 									<de>Tickets</de>
 								</label>
-								<value><![CDATA[m -> $m.get(`tl.demo.projectManagement:Milestone#tickets`).size()]]></value>
+								<value><![CDATA[$row.get(`tl.demo.projectManagement:Milestone#tickets`).size()]]></value>
 							</computed-column>
 						</columns>
 						<rows><![CDATA[count(4).map(i -> {
@@ -129,8 +167,8 @@
 					</title>
 					<!--
 						The assignee's name is shown as a column of the ticket: the embedding names the
-						reference, the nested declaration resolves against the contributor type, and the
-						header reads "Assignee / Name". The remaining attributes of the contributor are
+						reference, the nested declaration resolves against the person contact type, and the
+						header reads "Assignee / Name". The remaining attributes of the contact are
 						offered in the column selection, hidden until the user picks one. The second
 						embedding walks two references, the last of them holding several objects, so its
 						cells collect the titles of all tickets of the ticket's milestone. The computed
@@ -162,7 +200,7 @@
 									<en>Titles in the milestone</en>
 									<de>Titel im Meilenstein</de>
 								</label>
-								<value><![CDATA[t -> $t.get(`tl.demo.projectManagement:Ticket#milestone`)
+								<value><![CDATA[$row.get(`tl.demo.projectManagement:Ticket#milestone`)
 	.get(`tl.demo.projectManagement:Milestone#tickets`)
 	.map(x -> $x.get(`tl.demo.projectManagement:Ticket#title`))]]></value>
 							</computed-column>
@@ -185,15 +223,18 @@
 					</title>
 					<!--
 						Which columns there are is decided by the data: one per milestone, each showing how
-						many tickets of the contributor belong to it. The table starts grouped by the
+						many tickets assigned to the contact belong to it. The table starts grouped by the
 						computed initial column, so the sum every milestone column aggregates over the rows
-						of a group is visible in its header row.
+						of a group is visible in its header row. The column-visible function hides the
+						column of milestone M3 at the start (M1 and M2 are shown); it is offered in the
+						column selection.
 					-->
 					<table
 						group-by="initial"
-						observed-types="tl.demo.projectManagement:Contributor"
+						observed-types="Contacts:PersonContact,tl.demo.projectManagement:Ticket"
 						personalization-key="table-columns-dynamic"
-						types="tl.demo.projectManagement:Contributor"
+						row-as="contact"
+						types="Contacts:PersonContact"
 					>
 						<columns>
 							<column
@@ -208,27 +249,225 @@
 									<en>Initial</en>
 									<de>Anfangsbuchstabe</de>
 								</label>
-								<value><![CDATA[c -> $c.get(`tl.demo.projectManagement:Contributor#name`).subString(0, 1)]]></value>
+								<value><![CDATA[$contact.get(`Contacts:PersonContact#name`).subString(0, 1)]]></value>
 							</computed-column>
 							<dynamic-columns name="milestones"
+								column-as="milestone"
 								readonly="true"
 								type="tl.core:Integer"
 								width="120"
 							>
 								<columns><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></columns>
-								<column-name><![CDATA[m -> $m.get(`tl.demo.projectManagement:Milestone#name`)]]></column-name>
-								<column-label><![CDATA[m -> $m.get(`tl.demo.projectManagement:Milestone#name`)]]></column-label>
-								<value><![CDATA[c -> m -> $c.get(`tl.demo.projectManagement:Contributor#assignedTickets`)
-	.filter(t -> $t.get(`tl.demo.projectManagement:Ticket#milestone`) == $m)
+								<column-name><![CDATA[$milestone.get(`tl.demo.projectManagement:Milestone#name`)]]></column-name>
+								<column-label><![CDATA[$milestone.get(`tl.demo.projectManagement:Milestone#name`)]]></column-label>
+								<column-visible><![CDATA[$milestone.get(`tl.demo.projectManagement:Milestone#name`) != "M3"]]></column-visible>
+								<value><![CDATA[$contact.referers(`tl.demo.projectManagement:Ticket#assignee`)
+	.filter(t -> $t.get(`tl.demo.projectManagement:Ticket#milestone`) == $milestone)
 	.size()]]></value>
-								<aggregate><![CDATA[rows -> m -> $rows
-	.map(c -> $c.get(`tl.demo.projectManagement:Contributor#assignedTickets`)
-		.filter(t -> $t.get(`tl.demo.projectManagement:Ticket#milestone`) == $m)
+								<aggregate><![CDATA[$members
+	.map(c -> $c.referers(`tl.demo.projectManagement:Ticket#assignee`)
+		.filter(t -> $t.get(`tl.demo.projectManagement:Ticket#milestone`) == $milestone)
 		.size())
 	.sum()]]></aggregate>
 							</dynamic-columns>
 						</columns>
-						<rows><![CDATA[all(`tl.demo.projectManagement:Contributor`)]]></rows>
+						<rows><![CDATA[all(`Contacts:PersonContact`)]]></rows>
+					</table>
+				</panel>
+			</tab>
+			<tab id="conditional-columns"
+				icon="css:bi bi-toggles"
+			>
+				<label>
+					<en>Conditional columns</en>
+					<de>Bedingte Spalten</de>
+				</label>
+				<panel with-inset="true">
+					<title>
+						<en>Columns that exist while a switch is on</en>
+						<de>Spalten, die existieren, solange ein Schalter an ist</de>
+					</title>
+					<!--
+						The switch writes the channel showApproved. While it is off, the ticket total column
+						(exists-if) and the columns of approved milestones (column-exists-if, per milestone)
+						do not exist: they are neither displayed nor offered in the column selection. Both
+						declarations name the channel as their input, as a computed or dynamic column sees
+						only its own inputs. Turning the switch on adds them to the table without building
+						it again; the user's arrangement of them is kept while they are absent.
+					-->
+					<fields>
+						<value-input
+							type="tl.core:Boolean"
+							value="showApproved"
+						>
+							<label>
+								<en>Show totals and approved milestones</en>
+								<de>Summen und freigegebene Meilensteine anzeigen</de>
+							</label>
+							<input-control class="com.top_logic.layout.view.form.BooleanControlProvider"
+								display="switch"
+							/>
+						</value-input>
+					</fields>
+					<table
+						observed-types="Contacts:PersonContact,tl.demo.projectManagement:Ticket"
+						personalization-key="table-columns-conditional"
+						row-as="contact"
+						types="Contacts:PersonContact"
+					>
+						<columns>
+							<column
+								attribute="name"
+								sort="ASC"
+							/>
+							<computed-column name="total"
+								exists-if="$showApproved"
+								inputs="showApproved"
+								type="tl.core:Integer"
+								width="120"
+							>
+								<label>
+									<en>Tickets in total</en>
+									<de>Tickets insgesamt</de>
+								</label>
+								<value><![CDATA[$contact.referers(`tl.demo.projectManagement:Ticket#assignee`).size()]]></value>
+							</computed-column>
+							<dynamic-columns name="milestones"
+								column-as="milestone"
+								column-exists-if="$showApproved || !$milestone.get(`tl.demo.projectManagement:Milestone#approved`)"
+								inputs="showApproved"
+								readonly="true"
+								type="tl.core:Integer"
+								width="120"
+							>
+								<columns><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></columns>
+								<column-name><![CDATA[$milestone.get(`tl.demo.projectManagement:Milestone#name`)]]></column-name>
+								<column-label><![CDATA[$milestone.get(`tl.demo.projectManagement:Milestone#name`)]]></column-label>
+								<value><![CDATA[$contact.referers(`tl.demo.projectManagement:Ticket#assignee`)
+	.filter(t -> $t.get(`tl.demo.projectManagement:Ticket#milestone`) == $milestone)
+	.size()]]></value>
+							</dynamic-columns>
+						</columns>
+						<rows><![CDATA[all(`Contacts:PersonContact`)]]></rows>
+					</table>
+				</panel>
+			</tab>
+			<tab id="group-order"
+				icon="css:bi bi-sort-down"
+			>
+				<label>
+					<en>Group order</en>
+					<de>Gruppenreihenfolge</de>
+				</label>
+				<panel>
+					<title>
+						<en>Groups in a declared order</en>
+						<de>Gruppen in deklarierter Reihenfolge</de>
+					</title>
+					<!--
+						The table starts grouped by the computed load column, which classifies a contact
+						by the number of assigned tickets, and within each class by the number of tickets
+						itself. The comparator of the load column orders the classes none, few, many -
+						alphabetically they would read few, many, none. The ticket column sums the tickets
+						of a group in its header row, on both levels. Grouped by the company, the contacts
+						without one come last under the label the column declares as empty-group-label;
+						grouped by the title, those without one come last under the neutral "(empty)".
+					-->
+					<table
+						group-by="load, tickets"
+						observed-types="Contacts:PersonContact,tl.demo.projectManagement:Ticket"
+						personalization-key="table-columns-group-order"
+						types="Contacts:PersonContact"
+					>
+						<columns>
+							<column
+								attribute="name"
+								sort="ASC"
+							/>
+							<column attribute="title"/>
+							<column attribute="company">
+								<empty-group-label>
+									<en>Without company</en>
+									<de>Ohne Firma</de>
+								</empty-group-label>
+							</column>
+							<computed-column name="load"
+								type="tl.core:String"
+								width="120"
+							>
+								<label>
+									<en>Load</en>
+									<de>Auslastung</de>
+								</label>
+								<value><![CDATA[{
+	count = $row.referers(`tl.demo.projectManagement:Ticket#assignee`).size();
+	switch {
+		$count == 0: "none";
+		$count <= 2: "few";
+		default: "many";
+	};
+}]]></value>
+								<comparator><![CDATA[{
+	rank = load -> switch ($load) {
+		"none": 0;
+		"few": 1;
+		default: 2;
+	};
+	compare($rank($left), $rank($right));
+}]]></comparator>
+							</computed-column>
+							<computed-column name="tickets"
+								type="tl.core:Integer"
+								width="120"
+							>
+								<label>
+									<en>Tickets</en>
+									<de>Tickets</de>
+								</label>
+								<value><![CDATA[$row.referers(`tl.demo.projectManagement:Ticket#assignee`).size()]]></value>
+								<aggregate><![CDATA[$members
+	.map(c -> $c.referers(`tl.demo.projectManagement:Ticket#assignee`).size())
+	.sum()]]></aggregate>
+							</computed-column>
+						</columns>
+						<rows><![CDATA[all(`Contacts:PersonContact`)]]></rows>
+					</table>
+				</panel>
+			</tab>
+			<tab id="row-order"
+				icon="css:bi bi-list-ol"
+			>
+				<label>
+					<en>Row order</en>
+					<de>Zeilenreihenfolge</de>
+				</label>
+				<panel>
+					<title>
+						<en>Groups in the order of their rows</en>
+						<de>Gruppen in der Reihenfolge ihrer Zeilen</de>
+					</title>
+					<!--
+						The table starts grouped by the milestone column, which is declared with
+						sortable="false": it offers no sorting, and its groups come in the order of the rows
+						the table is given. The rows are the tickets in descending order of their title, so the
+						milestone of the last ticket in alphabetical order comes first, not the milestones in
+						alphabetical order. Sorting the table by the title keeps the groups in that order and
+						only orders the tickets within each group.
+					-->
+					<table
+						group-by="milestone"
+						personalization-key="table-columns-row-order"
+						types="tl.demo.projectManagement:Ticket"
+					>
+						<columns>
+							<column attribute="title"/>
+							<column
+								attribute="milestone"
+								sortable="false"
+							/>
+						</columns>
+						<rows><![CDATA[all(`tl.demo.projectManagement:Ticket`)
+	.sort(x -> y -> compare($y.get(`tl.demo.projectManagement:Ticket#title`), $x.get(`tl.demo.projectManagement:Ticket#title`)))]]></rows>
 					</table>
 				</panel>
 			</tab>
@@ -245,16 +484,16 @@
 						<de>Bearbeiten einer berechneten Spalte</de>
 					</title>
 					<!--
-						The mail column computes its value from the contributor and writes an edited one back
+						The mail column computes its value from the contact and writes an edited one back
 						through its update function. The control the value is entered with follows from the
 						declared type; the edit is buffered on the row and applied when the form is saved.
 					-->
 					<form input="editAnchor">
 						<table
-							observed-types="tl.demo.projectManagement:Contributor"
+							observed-types="Contacts:PersonContact,tl.demo.projectManagement:Ticket"
 							personalization-key="table-columns-editable"
 							row-edit="ALL"
-							types="tl.demo.projectManagement:Contributor"
+							types="Contacts:PersonContact"
 						>
 							<columns>
 								<column
@@ -268,14 +507,212 @@
 										<en>Mail</en>
 										<de>Mail</de>
 									</label>
-									<value><![CDATA[c -> $c.get(`tl.demo.projectManagement:Contributor#email`)]]></value>
-									<update><![CDATA[c -> v -> $c.set(`tl.demo.projectManagement:Contributor#email`, $v)]]></update>
-									<can-update><![CDATA[c -> $c.get(`tl.demo.projectManagement:Contributor#name`) != null]]></can-update>
+									<value><![CDATA[$row.get(`Contacts:PersonContact#email`)]]></value>
+									<update><![CDATA[$row.set(`Contacts:PersonContact#email`, $value)]]></update>
+									<can-update><![CDATA[$row.get(`Contacts:PersonContact#name`) != null]]></can-update>
 								</computed-column>
 							</columns>
-							<rows><![CDATA[all(`tl.demo.projectManagement:Contributor`)]]></rows>
+							<rows><![CDATA[all(`Contacts:PersonContact`)]]></rows>
 						</table>
 					</form>
+				</panel>
+			</tab>
+			<tab id="cell-options"
+				icon="css:bi bi-ui-radios"
+			>
+				<label>
+					<en>Cell options</en>
+					<de>Zellenoptionen</de>
+				</label>
+				<panel>
+					<title>
+						<en>Choosing a computed reference from options per row</en>
+						<de>Auswahl einer berechneten Referenz aus Optionen je Zeile</de>
+					</title>
+					<!--
+						The tickets are edited in the table: "Edit" makes every row editable, the add command
+						creates a ticket, the trash button of a row deletes it, and "Save" stores the changes.
+						
+						The milestone column is computed and edited through its update function. Its values
+						are milestones, so a cell is edited with a select, whose options the options
+						expression computes for the row when the cell goes into editing: the milestones of
+						the project the ticket belongs to, in the order of the project. A ticket of project P1
+						offers M1 and M2, a ticket of project P2 only M3; a ticket that belongs to no project,
+						such as a ticket just added, offers all milestones, sorted by name.
+						
+						The dynamic columns stand for two references of the ticket, the milestone and the
+						assignee, one column each. The column type is the type of the reference, so both
+						cells are selects; their options expression sees the reference as $ref: the column
+						of the milestone offers the milestones of the ticket's project as above, the column
+						of the assignee all person contacts by name - those of the demo data as well as those of
+						the accounts, such as root.
+					-->
+					<form input="editAnchor">
+						<table
+							create-type="tl.demo.projectManagement:Ticket"
+							observed-types="tl.demo.projectManagement:Ticket,tl.demo.projectManagement:Milestone"
+							on-remove="DELETE"
+							personalization-key="table-columns-cell-options"
+							row-edit="ALL"
+							types="tl.demo.projectManagement:Ticket"
+						>
+							<columns>
+								<column
+									attribute="title"
+									sort="ASC"
+								/>
+								<computed-column name="project"
+									type="tl.demo.projectManagement:ProjectScope"
+								>
+									<label>
+										<en>Project</en>
+										<de>Projekt</de>
+									</label>
+									<value><![CDATA[$row.container()]]></value>
+								</computed-column>
+								<computed-column name="milestone"
+									type="tl.demo.projectManagement:Milestone"
+								>
+									<label>
+										<en>Milestone of the project</en>
+										<de>Meilenstein des Projekts</de>
+									</label>
+									<value><![CDATA[$row.get(`tl.demo.projectManagement:Ticket#milestone`)]]></value>
+									<update><![CDATA[$row.set(`tl.demo.projectManagement:Ticket#milestone`, $value)]]></update>
+									<options><![CDATA[{
+	project = $row.container();
+	$project == null
+		? all(`tl.demo.projectManagement:Milestone`).sort(x -> y -> compare(
+			$x.get(`tl.demo.projectManagement:Milestone#name`),
+			$y.get(`tl.demo.projectManagement:Milestone#name`)))
+		: $project.get(`tl.demo.projectManagement:ProjectScope#milestones`);
+}]]></options>
+								</computed-column>
+								<dynamic-columns name="references"
+									column-as="ref"
+								>
+									<columns><![CDATA[list(`tl.demo.projectManagement:Ticket#milestone`, `tl.demo.projectManagement:Ticket#assignee`)]]></columns>
+									<column-name><![CDATA[$ref == `tl.demo.projectManagement:Ticket#milestone` ? "milestone" : "assignee"]]></column-name>
+									<column-type><![CDATA[$ref == `tl.demo.projectManagement:Ticket#milestone`
+	? `tl.demo.projectManagement:Milestone`
+	: `Contacts:PersonContact`]]></column-type>
+									<value><![CDATA[$row.get($ref)]]></value>
+									<update><![CDATA[$row.set($ref, $value)]]></update>
+									<options><![CDATA[{
+	project = $row.container();
+	$ref == `tl.demo.projectManagement:Ticket#milestone`
+		? ($project == null
+			? all(`tl.demo.projectManagement:Milestone`).sort(x -> y -> compare(
+				$x.get(`tl.demo.projectManagement:Milestone#name`),
+				$y.get(`tl.demo.projectManagement:Milestone#name`)))
+			: $project.get(`tl.demo.projectManagement:ProjectScope#milestones`))
+		: all(`Contacts:PersonContact`).sort(x -> y -> compare(
+			$x.get(`Contacts:PersonContact#name`),
+			$y.get(`Contacts:PersonContact#name`)));
+}]]></options>
+								</dynamic-columns>
+							</columns>
+							<rows><![CDATA[all(`tl.demo.projectManagement:Ticket`)]]></rows>
+						</table>
+					</form>
+				</panel>
+			</tab>
+			<tab id="in-place-column"
+				icon="css:bi bi-input-cursor-text"
+			>
+				<label>
+					<en>Edited in place</en>
+					<de>Direkt bearbeitet</de>
+				</label>
+				<panel>
+					<title>
+						<en>Editing a column right in the table</en>
+						<de>Bearbeiten einer Spalte direkt in der Tabelle</de>
+					</title>
+					<!--
+						The due date column is edited in place: every row shows a date field, and an entered
+						date is written at once by the update function, in a transaction of its own, after
+						which the cells of the table are built again. A date typed segment by segment is
+						written only when the field is left or Enter is pressed, never the dates it passes
+						through while typing (the year 0002 on the way to 2027); a date left incomplete is
+						not written and the field shows the stored date again. The read-only column "Stored"
+						shows the attribute as stored.
+					-->
+					<table
+						edit-in-place="true"
+						observed-types="tl.demo.projectManagement:Milestone"
+						personalization-key="table-columns-in-place"
+						types="tl.demo.projectManagement:Milestone"
+					>
+						<columns>
+							<column
+								attribute="name"
+								sort="ASC"
+							/>
+							<computed-column name="editDueDate"
+								type="tl.core:Date"
+							>
+								<label>
+									<en>Due date</en>
+									<de>Fällig am</de>
+								</label>
+								<value><![CDATA[$row.get(`tl.demo.projectManagement:Milestone#dueDate`)]]></value>
+								<update><![CDATA[$row.set(`tl.demo.projectManagement:Milestone#dueDate`, $value)]]></update>
+							</computed-column>
+							<computed-column name="storedDueDate"
+								type="tl.core:Date"
+							>
+								<label>
+									<en>Stored</en>
+									<de>Gespeichert</de>
+								</label>
+								<value><![CDATA[$row.get(`tl.demo.projectManagement:Milestone#dueDate`)]]></value>
+							</computed-column>
+						</columns>
+						<rows><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></rows>
+					</table>
+				</panel>
+			</tab>
+			<tab id="row-by-row"
+				icon="css:bi bi-pencil"
+			>
+				<label>
+					<en>Edited row by row</en>
+					<de>Zeilenweise bearbeitet</de>
+				</label>
+				<panel>
+					<title>
+						<en>Editing the rows of a table without a form</en>
+						<de>Bearbeiten der Zeilen einer Tabelle ohne Formular</de>
+					</title>
+					<!--
+						The table is in no form, so it edits its rows itself: each row is an edit of its own.
+						Selecting a row only checks whether someone else edits it; then the row is shown
+						read-only and the user is told who holds the lock. The first input in the selected
+						row locks the milestone. Selecting another row or pressing Enter saves the row in a
+						transaction of its own and releases the lock; Escape discards its changes. "Save
+						row" and "Discard row" in the toolbar do the same. "Add" adds a row that is created
+						when it is saved; deleting asks first and deletes at once.
+					-->
+					<table
+						create-type="tl.demo.projectManagement:Milestone"
+						observed-types="tl.demo.projectManagement:Milestone"
+						on-remove="DELETE"
+						personalization-key="table-columns-row-by-row"
+						row-edit="SELECTED"
+						selection-mode="multi"
+						types="tl.demo.projectManagement:Milestone"
+					>
+						<columns>
+							<column
+								attribute="name"
+								sort="ASC"
+							/>
+							<column attribute="dueDate"/>
+							<column attribute="approved"/>
+						</columns>
+						<rows><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></rows>
+					</table>
 				</panel>
 			</tab>
 			<tab id="default-columns"
@@ -300,6 +737,190 @@
 						types="tl.demo.projectManagement:Milestone"
 					>
 						<rows><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></rows>
+					</table>
+				</panel>
+			</tab>
+			<tab id="mixed-row-types"
+				icon="css:bi bi-intersect"
+			>
+				<label>
+					<en>Mixed row types</en>
+					<de>Gemischte Zeilentypen</de>
+				</label>
+				<panel>
+					<title>
+						<en>Attribute columns over rows of two types</en>
+						<de>Attributspalten über Zeilen zweier Typen</de>
+					</title>
+					<!--
+						The rows are all milestones and all tickets. Each attribute column is resolved at the
+						first row type holding the attribute: name and due date at the milestone, title and
+						number at the ticket, although the milestone is the first row type of the table. The
+						column takes its label, its sort order and its filter from that attribute, so the
+						number column sorts and filters numerically. A row whose type lacks the attribute
+						shows an empty cell, which comes last in both sort directions.
+					-->
+					<table
+						observed-types="tl.demo.projectManagement:Milestone,tl.demo.projectManagement:Ticket"
+						personalization-key="table-columns-mixed-types"
+						types="tl.demo.projectManagement:Milestone,tl.demo.projectManagement:Ticket"
+					>
+						<columns>
+							<column attribute="name"/>
+							<column attribute="title"/>
+							<column attribute="number"/>
+							<column attribute="dueDate"/>
+						</columns>
+						<rows><![CDATA[concat(all(`tl.demo.projectManagement:Milestone`), all(`tl.demo.projectManagement:Ticket`))]]></rows>
+					</table>
+				</panel>
+			</tab>
+			<tab id="display-label"
+				icon="css:bi bi-tag"
+			>
+				<label>
+					<en>Display label</en>
+					<de>Anzeige-Label</de>
+				</label>
+				<panel>
+					<title>
+						<en>Columns filtered, sorted and exported by what their display shows</en>
+						<de>Spalten, gefiltert, sortiert und exportiert nach dem, was ihre Anzeige zeigt</de>
+					</title>
+					<!--
+						The code column holds the ticket itself, so that it shows the icon of its type, and
+						shows it by a code computed from its number. The column filter matches the code
+						("T-1"), not the title, the column sorts by the code without declaring a comparator,
+						and the export writes the codes.
+						
+						The dynamic columns show, per milestone, the contact a ticket of that milestone is
+						assigned to, labelled by "@" and the contact's name; their text is that label as well.
+						All of them share a scripted filter: its dialog asks for a range of ticket numbers,
+						and its match sees the cell value as $value (the contact) and the ticket as $row, so
+						it lets a row pass whose cell shows a contact and whose ticket number lies in the
+						range.
+					-->
+					<table
+						observed-types="tl.demo.projectManagement:Ticket,Contacts:PersonContact"
+						personalization-key="table-columns-display-label"
+						types="tl.demo.projectManagement:Ticket"
+					>
+						<columns>
+							<column
+								attribute="title"
+								sort="ASC"
+							/>
+							<computed-column name="code"
+								value="$row"
+							>
+								<label>
+									<en>Code</en>
+									<de>Kennung</de>
+								</label>
+								<display class="com.top_logic.layout.view.element.ResourceDisplayByExpression"
+									label="'T-' + $value.get(`tl.demo.projectManagement:Ticket#number`)"
+								/>
+							</computed-column>
+							<dynamic-columns name="assignedIn"
+								column-as="milestone"
+								readonly="true"
+							>
+								<columns><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></columns>
+								<column-name><![CDATA[$milestone.get(`tl.demo.projectManagement:Milestone#name`)]]></column-name>
+								<column-label><![CDATA[$milestone.get(`tl.demo.projectManagement:Milestone#name`)]]></column-label>
+								<value><![CDATA[$row.get(`tl.demo.projectManagement:Ticket#milestone`) == $milestone
+	? $row.get(`tl.demo.projectManagement:Ticket#assignee`)
+	: null]]></value>
+								<display class="com.top_logic.layout.view.element.ResourceDisplayByExpression"
+									label="'@' + $value.get(`Contacts:PersonContact#name`)"
+								/>
+								<filter class="com.top_logic.layout.view.table.ScriptedFilter"
+									model="demo.filter:LongRange"
+								>
+									<label>
+										<en>Ticket number range</en>
+										<de>Bereich der Ticketnummern</de>
+									</label>
+									<match><![CDATA[{
+	min = $params.get(`demo.filter:LongRange#min`);
+	max = $params.get(`demo.filter:LongRange#max`);
+	number = $row.get(`tl.demo.projectManagement:Ticket#number`);
+	$value != null && ($min == null || $number >= $min) && ($max == null || $number <= $max);
+}]]></match>
+								</filter>
+							</dynamic-columns>
+						</columns>
+						<export/>
+						<rows><![CDATA[all(`tl.demo.projectManagement:Ticket`)]]></rows>
+					</table>
+				</panel>
+			</tab>
+			<tab id="header-roles"
+				icon="css:bi bi-palette"
+			>
+				<label>
+					<en>Header roles</en>
+					<de>Kopfrollen</de>
+				</label>
+				<panel>
+					<title>
+						<en>Column headings in color roles</en>
+						<de>Spaltenköpfe in Farbrollen</de>
+					</title>
+					<!--
+						The rows are the tickets of the project. The heading of the title column carries the
+						class tlDemoKeyColumn, which the demo stylesheet draws as a heading in the link color
+						with a line of the brand below it. The heading of the assignee column is tinted in the
+						role of a classifier: the status "open" of the ticket demo is annotated with
+						<color role="warning"/>, so the heading is drawn as a warning. The milestone columns
+						are dynamic, in the order of the milestones' names: each heading takes a category of its
+						own by that rank (M1 category-1, M2 category-2, M3 category-3, wrapping after eight).
+						
+						The data follows the model: a ticket without an assignee shows its assignee cell in
+						the error role, and a ticket of a milestone that is not approved is tinted as info
+						as a whole - its assignee cell keeps its own role. Assigning the ticket or approving
+						its milestone in the instance editor changes the tint. The Excel export fills the
+						headings and the cells in the same roles.
+					-->
+					<table
+						observed-types="tl.demo.projectManagement:Ticket,tl.demo.projectManagement:Milestone"
+						personalization-key="table-columns-header-roles"
+						types="tl.demo.projectManagement:Ticket"
+					>
+						<columns>
+							<column
+								attribute="title"
+								header-class="'tlDemoKeyColumn'"
+								sort="ASC"
+							/>
+							<column
+								attribute="assignee"
+								cell-role="$value == null ? 'error' : null"
+								header-role="`demo.tickets:TicketStatus#open`"
+							/>
+							<dynamic-columns name="milestones"
+								column-as="milestone"
+								readonly="true"
+								type="tl.core:Boolean"
+								width="120"
+							>
+								<columns><![CDATA[all(`tl.demo.projectManagement:Milestone`)
+	.sort(x -> y -> compare($x.get(`tl.demo.projectManagement:Milestone#name`), $y.get(`tl.demo.projectManagement:Milestone#name`)))]]></columns>
+								<column-name><![CDATA[$milestone.get(`tl.demo.projectManagement:Milestone#name`)]]></column-name>
+								<column-label><![CDATA[$milestone.get(`tl.demo.projectManagement:Milestone#name`)]]></column-label>
+								<header-role><![CDATA[{
+	name = $milestone.get(`tl.demo.projectManagement:Milestone#name`);
+	rank = all(`tl.demo.projectManagement:Milestone`)
+		.filter(m -> compare($m.get(`tl.demo.projectManagement:Milestone#name`), $name) < 0)
+		.size();
+	"category-" + ($rank % 8 + 1);
+}]]></header-role>
+								<value><![CDATA[$row.get(`tl.demo.projectManagement:Ticket#milestone`) == $milestone]]></value>
+							</dynamic-columns>
+						</columns>
+						<row-role><![CDATA[$row.get(`tl.demo.projectManagement:Ticket#milestone`).get(`tl.demo.projectManagement:Milestone#approved`) ? null : 'info']]></row-role>
+						<export/>
+						<rows><![CDATA[all(`tl.demo.projectManagement:Ticket`)]]></rows>
 					</table>
 				</panel>
 			</tab>

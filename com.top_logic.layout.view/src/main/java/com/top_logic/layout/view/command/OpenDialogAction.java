@@ -17,10 +17,12 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
+import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.ReactContext;
@@ -28,14 +30,18 @@ import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.control.overlay.DialogResultHandler;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.view.DefaultViewContext;
-import com.top_logic.layout.view.ReloadableControl;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.ViewRef;
+import com.top_logic.layout.view.ViewRefFormat;
 import com.top_logic.layout.view.channel.ChannelBindingConfig;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.navigation.DialogRevealer;
@@ -70,7 +76,8 @@ public class OpenDialogAction extends InterruptibleViewAction {
 	 * Configuration for {@link OpenDialogAction}.
 	 */
 	@TagName("open-dialog")
-	public interface Config extends PolymorphicConfiguration<OpenDialogAction> {
+	@TypeIcon("css:bi bi-window-plus")
+	public interface Config extends PolymorphicConfiguration<OpenDialogAction>, WithValueArgument {
 
 		@Override
 		@ClassDefault(OpenDialogAction.class)
@@ -81,7 +88,8 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		 */
 		@Name("dialog-view")
 		@Mandatory
-		String getDialogView();
+		@Format(ViewRefFormat.class)
+		ViewRef getDialogView();
 
 		/** Default value of {@link #getCloseOnBackdrop()}. */
 		boolean CLOSE_ON_BACKDROP_DEFAULT = false;
@@ -112,6 +120,14 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		List<ChannelBindingConfig> getBindings();
 	}
 
+	/**
+	 * Personalization path segment below which the elements of a dialog store their state, followed
+	 * by the reference of the dialog's view.
+	 *
+	 * @see ViewContext#getPersonalizationKey()
+	 */
+	private static final String DIALOG_SEGMENT = "dialog";
+
 	private final String _dialogViewPath;
 
 	private final boolean _closeOnBackdrop;
@@ -132,9 +148,9 @@ public class OpenDialogAction extends InterruptibleViewAction {
 	/**
 	 * Creates a new {@link OpenDialogAction} with explicit parameters.
 	 */
-	public OpenDialogAction(String dialogView, boolean closeOnBackdrop, String bindInputTo,
+	public OpenDialogAction(ViewRef dialogView, boolean closeOnBackdrop, String bindInputTo,
 			List<ChannelBindingConfig> bindings) {
-		_dialogViewPath = ViewLoader.VIEW_BASE_PATH + dialogView;
+		_dialogViewPath = dialogView.fullPath();
 		_closeOnBackdrop = closeOnBackdrop;
 		_bindInputTo = bindInputTo != null ? bindInputTo : "model";
 		_bindings = bindings != null ? bindings : Collections.emptyList();
@@ -213,6 +229,32 @@ public class OpenDialogAction extends InterruptibleViewAction {
 	 */
 	public static DialogHandle openDialog(ReactContext context, String dialogViewPath, boolean closeOnBackdrop,
 			Map<String, ?> channelValues, List<ChannelBindingConfig> bindings) {
+		return openDialog(context, dialogViewPath, closeOnBackdrop, channelValues, bindings, result -> {
+			// Dialog closed.
+		});
+	}
+
+	/**
+	 * Opens a modal dialog like
+	 * {@link #openDialog(ReactContext, String, boolean, Map, List)}, informing the given handler when
+	 * it closes.
+	 *
+	 * @param context
+	 *        The current context; must provide a {@link DialogManager} (otherwise this is a no-op).
+	 * @param dialogViewPath
+	 *        The full view path (including {@link ViewLoader#VIEW_BASE_PATH}).
+	 * @param closeOnBackdrop
+	 *        Whether clicking the backdrop closes the dialog.
+	 * @param channelValues
+	 *        Channel name to value, see {@link #openDialog(ReactContext, String, boolean, Map, List)}.
+	 * @param bindings
+	 *        Live bindings inherited from the parent context (may be empty).
+	 * @param onClose
+	 *        Called with the result of the dialog when it closes, however it closes.
+	 * @return Handle closing the opened dialog, or {@code null} if no dialog could be opened.
+	 */
+	public static DialogHandle openDialog(ReactContext context, String dialogViewPath, boolean closeOnBackdrop,
+			Map<String, ?> channelValues, List<ChannelBindingConfig> bindings, DialogResultHandler<Void> onClose) {
 		DialogManager mgr = context.getDialogManager();
 		if (mgr == null) {
 			return null;
@@ -225,7 +267,12 @@ public class OpenDialogAction extends InterruptibleViewAction {
 			throw new RuntimeException("Failed to load dialog view: " + dialogViewPath, ex);
 		}
 
-		ViewContext dialogContext = new DefaultViewContext(context);
+		// Each dialog view personalizes its elements under a path of its own, so that the state one
+		// dialog stores (e.g. its window size) is neither shared with other dialogs nor with the
+		// view the dialog was opened from.
+		ViewContext dialogContext = new DefaultViewContext(context)
+			.childContext(DIALOG_SEGMENT)
+			.childContext(ViewLoader.viewRef(dialogViewPath));
 
 		// A dialog is displayed on top of everything, so its content sits one step below whatever
 		// opened it - a step no configured container accounts for.
@@ -237,6 +284,8 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		// is counted here while an action holds its chain.
 		SuspendedCommands suspended = new SuspendedCommands();
 		dialogContext = dialogContext.withScope(SuspendedCommands.class, suspended);
+		DialogScope dialogScope = new DialogScope();
+		dialogContext = dialogContext.withScope(DialogScope.class, dialogScope);
 
 		if (context instanceof ViewContext) {
 			ViewContext parentViewContext = (ViewContext) context;
@@ -258,20 +307,28 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		}
 
 		// Seed the dialog with the requested channel values.
+		List<ViewChannel> parameterChannels = new ArrayList<>();
 		for (Map.Entry<String, ?> entry : channelValues.entrySet()) {
 			DefaultViewChannel channel = new DefaultViewChannel(entry.getKey());
 			channel.set(entry.getValue());
 			dialogContext.registerChannel(entry.getKey(), channel);
+			parameterChannels.add(channel);
 		}
 
-		ReactControl dialogControl = new ReloadableControl(dialogViewPath, dialogContext,
-			(ReactControl) dialogView.createControl(dialogContext));
+		ReactControl dialogControl = ViewUnitControl.forView(dialogContext, dialogViewPath, dialogView);
 
-		DialogHandle handle = mgr.openDialog(closeOnBackdrop, dialogControl, result -> {
-			// Dialog closed.
-		});
+		// The parameters are the dialog's own channels and outlive a reload of its view; the bound
+		// channels of the opener are observed while the opener is displayed.
+		ObservingChannels.observeWhileDisplayed(dialogControl, parameterChannels, dialogContext);
+
+		// The dialog's own scope of unsaved changes: leaving the page the dialog is shown on asks
+		// about them.
+		DialogHandle handle =
+			mgr.openDialog(closeOnBackdrop, dialogControl, dialogContext.getDirtyChannel(), onClose);
 
 		if (handle != null) {
+			dialogScope.setHandle(handle);
+
 			// A dialog whose command is still running has nothing to show the work in once it is
 			// gone, and no way to stop it: it stays until the command has settled.
 			handle.setClosable(!suspended.hasSuspended());
@@ -286,5 +343,13 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		}
 
 		return handle;
+	}
+
+	/**
+	 * Opens a dialog.
+	 */
+	@Override
+	public boolean changesViewState() {
+		return true;
 	}
 }

@@ -7,6 +7,9 @@ package com.top_logic.basic;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.MalformedURLException;
+import java.net.URL;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
@@ -14,7 +17,7 @@ import java.util.Set;
 import com.top_logic.basic.io.binary.BinaryData;
 
 /**
- * {@link FileManager} that delegates all functionality to some other FileManager.
+ * {@link FileManager} that delegates all functionality to some other {@link FileManager}.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -32,6 +35,11 @@ public class FileManagerDelegate extends FileManager {
 	@Override
 	public List<File> getIDEPaths() {
 		return _delegate.getIDEPaths();
+	}
+
+	@Override
+	public Path getTopLevelWebapp() {
+		return _delegate.getTopLevelWebapp();
 	}
 
 	@Override
@@ -61,6 +69,16 @@ public class FileManagerDelegate extends FileManager {
 	}
 
 	@Override
+	public InputStream getStreamOrNull(String name) throws IOException {
+		return _delegate.getStreamOrNull(name);
+	}
+
+	@Override
+	public URL getResourceUrl(String name) throws MalformedURLException {
+		return _delegate.getResourceUrl(name);
+	}
+
+	@Override
 	public void delete(String resourceName) throws IOException {
 		_delegate.delete(resourceName);
 	}
@@ -68,5 +86,10 @@ public class FileManagerDelegate extends FileManager {
 	@Override
 	public File getIDEFile(String aName) {
 		return _delegate.getIDEFile(aName);
+	}
+
+	@Override
+	public void refresh(String resourceName) {
+		_delegate.refresh(resourceName);
 	}
 }

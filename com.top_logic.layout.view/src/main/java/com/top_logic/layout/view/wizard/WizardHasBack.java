@@ -9,22 +9,25 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.command.ContextDependentRule;
 import com.top_logic.layout.view.command.ObservableRule;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
 
 /**
- * {@link ViewExecutabilityRule} that shows a command only while a step precedes the one the
- * enclosing wizard displays.
+ * {@link ViewExecutabilityRule} that shows a command only while a step the user can return to
+ * precedes the one the enclosing wizard displays.
  *
  * <p>
- * Guards the command that steps back, so that it is offered on every step but the first, where
- * stepping back would do nothing. Outside a wizard the command stays hidden.
+ * Guards the command that steps back, so that it is offered wherever stepping back leads somewhere:
+ * not on the first step, and not on a step only pass-through {@link WizardStep steps}
+ * precede. Outside a wizard the command stays hidden.
  * </p>
+ *
+ * @see WizardScope#hasBack()
  */
 public class WizardHasBack implements ViewExecutabilityRule, ContextDependentRule, ObservableRule {
 
@@ -72,9 +75,8 @@ public class WizardHasBack implements ViewExecutabilityRule, ContextDependentRul
 			};
 		}
 		ViewChannel stepChannel = _scope.stepChannel();
-		ChannelListener listener = (sender, oldValue, newValue) -> revalidate.run();
-		stepChannel.addListener(listener);
-		return () -> stepChannel.removeListener(listener);
+		Registration registration = stepChannel.addListener((sender, oldValue, newValue) -> revalidate.run());
+		return registration::dispose;
 	}
 
 	@Override

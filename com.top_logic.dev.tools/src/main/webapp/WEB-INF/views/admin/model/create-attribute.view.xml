@@ -2,18 +2,20 @@
 
 <!--
 	Dialog to add an attribute to the selected type. The form edits a transient NewAttribute model
-	(bound to the model channel by the opening command): the attribute name, value type and cardinality
-	(mandatory / multiple). The primary command stores the form state, runs the ModelEditAction in
-	CREATE_ATTRIBUTE mode inside a transaction (adding the property to the type derived from the
-	container channel), writes the new attribute to the selection channel bound to the parent view,
-	bumps the reload channel so the diagram re-reads its module, and closes the dialog.
+	(bound to the model channel by the opening command): the attribute name, its label (filled with the
+	label derived from the name until another one is entered), value type and cardinality
+	(mandatory / multiple), and for a class as value type the reference kind (normal, composition,
+	aggregation) and the name of a navigable opposite reference in that class. The primary command
+	stores the form state, runs the ModelEditAction in CREATE_ATTRIBUTE mode inside a transaction
+	(adding a property or, for a class or enumeration value type, a reference to the type derived from
+	the container channel), writes the new attribute to the selection channel bound to the parent view,
+	and closes the dialog.
 -->
-<view>
+<view help="admin/model">
 	<channels>
 		<channel name="model"/>
 		<channel name="selection"/>
 		<channel name="container"/>
-		<channel name="reload"/>
 	</channels>
 	<window
 		resizable="false"
@@ -30,9 +32,12 @@
 			with-inset="true"
 		>
 			<field attribute="name"/>
+			<field attribute="label"/>
 			<field attribute="type"/>
 			<field attribute="mandatory"/>
 			<field attribute="multiple"/>
+			<field attribute="referenceKind"/>
+			<field attribute="opposite"/>
 			<commands>
 				<generic-command
 					image="css:bi bi-check-lg"
@@ -42,16 +47,23 @@
 						<en>Create</en>
 						<de>Anlegen</de>
 					</label>
-					<store-form-state/>
-					<with-transaction>
-						<action class="com.top_logic.dev.tools.model.ModelEditAction"
-							container="container"
-							mode="CREATE_ATTRIBUTE"
-						/>
-					</with-transaction>
-					<write-channel name="selection"/>
-					<execute-script function="x -> now()"/>
-					<write-channel name="reload"/>
+					<store-form-state>
+						<with-result>
+							<with-transaction>
+								<commitMessage>
+									<en>Created attribute {0}.</en>
+									<de>Attribut {0} angelegt.</de>
+								</commitMessage>
+								<action class="com.top_logic.dev.tools.model.ModelEditAction"
+									container="container"
+									mode="CREATE_ATTRIBUTE"
+								/>
+								<with-result>
+									<write-channel name="selection"/>
+								</with-result>
+							</with-transaction>
+						</with-result>
+					</store-form-state>
 					<close-dialog/>
 				</generic-command>
 			</commands>

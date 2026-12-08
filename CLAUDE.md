@@ -22,6 +22,8 @@ Tests are skipped by default (`skipTests=true` in tl-parent-all), so `-DskipTest
 
 **IMPORTANT**: Always build from the project root using `-pl <module-dir>`, never by `cd`-ing into a module directory. The build uses a workspace-local Maven repository; generate it once per workspace with `.claude/scripts/local-m2.sh`. Never use the global Maven repository (`~/.m2/repository`) and never pass `-Dmaven.repo.local=$HOME/.m2/repository` — each workspace has its own local repo.
 
+**Merge driver for resource bundles**: register the driver `tl-properties` once per clone (`git config include.path ../tools/git/gitconfig` in the main checkout, see [engine/git-merge-driver.md](com.top_logic.basic/src/main/java/META-INF/tl-docs/engine/git-merge-driver.md)). It merges `messages_*.properties` and `WEB-INF/conf/resources/*.properties` key by key, so two branches that add different keys no longer conflict.
+
 ### Refreshing the Workspace After a Branch Switch
 
 Switching branches or pulling can leave stale jars in the local Maven repo (installed artifacts older than — or built from a different branch than — the current sources). A full rebuild is expensive; detect and rebuild only the stale modules:
@@ -88,7 +90,7 @@ TopLogic is a layered Maven reactor of 110+ modules. Name prefixes:
 - **`ext.*`** — repackaged external libraries (CKEditor, Font Awesome, BPMN.js, …)
 - **`test.*`** — test-only modules
 
-Most modules are library-JAR *fragments* composed into applications: fragments use parent `tl-parent-core`, runnable apps use `tl-parent-app`.
+Most modules are library-JAR *fragments* composed into applications: fragments use parent `tl-parent-core`, runnable apps use `tl-parent-app`. Projects outside the engine can instead use the packagings `tl-app` / `tl-fragment` of `tl-maven-plugin` with the BOM `tl-bom` and the feature starters `tl-starter-*`, see [application-project.md](com.top_logic/src/main/java/META-INF/tl-docs/application-project.md).
 
 **Dependency direction is strictly bottom-up and must stay acyclic:** `com.top_logic.basic` (utilities, no other TL deps) → `basic.db` → `dob` / `dsa` (data access) → `com.top_logic` (knowledge base, model, layout) → feature modules → application modules. In particular, `basic.*` must never depend on a higher layer.
 
@@ -98,11 +100,32 @@ To find the module that owns a class or feature, use the `tl-mcp` tools (`module
 
 Standard Maven layout, plus these TopLogic conventions:
 
-- **Tests** live under `src/test/java/test/com/top_logic/...` — note the extra `test.` package prefix.
+- **Tests** live in `src/test/java`. New tests go into the package of the tested class (Maven standard, access to package-private members); most existing tests use the extra `test.` package prefix (`src/test/java/test/com/top_logic/...`), which stays allowed.
 - **Webapp config** (web modules) under `src/main/webapp/WEB-INF/`: `layouts/` (layout XML), `model/` (model XML), `conf/` (app config), `kbase/` (kbase definitions).
 - Model types are also declared in `*.type.xml`.
 
 ## Development Patterns
+
+### No Almost-Duplicate Implementations
+
+When an existing mechanism does nearly what is needed but treats some detail differently (e.g. an
+odd input value), use it and change its behavior if the change is an improvement. Never copy part
+of it into a parallel variant just to keep a questionable subtle difference alive; two converters,
+parsers or resolvers for the same thing drift apart with every extension. If the difference really
+matters, ask instead of deciding it by duplication.
+
+### No Customer-Application Details in the Engine
+
+The engine is used by many applications. Its code, JavaDoc, TL-Script help pages, `messages_*.properties`,
+`tl-docs` articles, test data, configuration examples, commit messages, PR texts, and the summary and
+description of Trac tickets **never** mention a customer application, nor a variable, type, module, view
+or term of one, even if that application motivated the change. TopLogic is open source, so everybody
+can read the commit history, and the release notes are generated from ticket summaries and
+descriptions. A ticket *comment* may name the customer application and its details (e.g. to record
+where a problem occurred and how it was worked around). Examples use only what the engine itself ships (its own aliases such as `%TRANSLATION_ENABLED%`,
+types of the demo applications) or neutral placeholders (`%MY_SWITCH%`, `my.module:MyType`). A ticket
+plan that names a customer detail is rewritten with an engine example before implementing; grep the
+diff for such names before committing.
 
 ### Coding Conventions
 
@@ -142,7 +165,7 @@ Objects are read/written through `PersistencyLayer.getKnowledgeBase()`. Wrap eve
 
 ### Access Control
 
-Whether a user may perform an operation on an object is decided by two independent definitions: the grants of the object's type (`SecurityConfigurationService`) and the roles the user holds on the object (rules of the `AccessManager`). A security parent inherits roles, not grants. See [docs/faq/access-configuration.md](docs/faq/access-configuration.md) for the check, the configuration syntax, the `internal` / `without-security` marks and the coverage check.
+Whether a user may perform an operation on an object is decided by two independent definitions: the grants of the object's type (`SecurityConfigurationService`) and the roles the user holds on the object (rules of the `AccessManager`). A security parent inherits roles, not grants. See [the access configuration article](com.top_logic/src/main/java/META-INF/tl-docs/access-configuration.md) for the check, the configuration syntax, the `internal` / `without-security` marks and the coverage check.
 
 ### Layout Components
 
@@ -150,7 +173,7 @@ UI is assembled declaratively in `*.layout.xml` files under `WEB-INF/layouts/`. 
 
 ### React Controls (`com.top_logic.layout.react`)
 
-React controls MUST import `React` from `'tl-react-bridge'`, NEVER from `'react'` directly — importing from `'react'` bundles a duplicate React copy, causing "useState is null" runtime errors. The JS/TS build runs via `frontend-maven-plugin` during `mvn compile`; do not run `npx vite build` directly. The bundles it writes to `src/main/webapp/script/` are build products ignored by git, so a fresh checkout or branch switch needs a `mvn compile` of the React modules (Eclipse runs the build through m2e) before an app serves current client code. For setting up a React control module (vite / tsconfig / shims / wiring), see [docs/faq/new-react-module.md](docs/faq/new-react-module.md). For the `.view.xml` composition layer and the `TableViewControl` React table, see [docs/faq/react-view-layer.md](docs/faq/react-view-layer.md). For adding a `UIElement` (with a client component of its own), see [docs/faq/new-ui-element.md](docs/faq/new-ui-element.md). For the theme tokens the stylesheets consume — the two radius tiers, the elevation scale, and the audit test enforcing them — see [docs/faq/react-theme-tokens.md](docs/faq/react-theme-tokens.md). For rendering the React UI with a customer's own React component library (theme, root wrappers, `replace`-based adapter components, the `state.proto` state contract) — see [docs/faq/customer-component-library.md](docs/faq/customer-component-library.md).
+React controls MUST import `React` from `'tl-react-bridge'`, NEVER from `'react'` directly — importing from `'react'` bundles a duplicate React copy, causing "useState is null" runtime errors. The JS/TS build runs via `frontend-maven-plugin` during `mvn compile`; do not run `npx vite build` directly. The bundles it writes to `src/main/webapp/script/` are build products ignored by git, so a fresh checkout or branch switch needs a `mvn compile` of the React modules (Eclipse runs the build through m2e) before an app serves current client code. For setting up a React control module (vite / tsconfig / shims / wiring), see [engine/new-react-module.md](com.top_logic.layout.view/src/main/java/META-INF/tl-docs/engine/new-react-module.md). For the `.view.xml` composition layer and the `TableViewControl` React table, see the [React view layer chapter](com.top_logic.layout.view/src/main/java/META-INF/tl-docs/view-layer/index.md) and its [tables article](com.top_logic.layout.view/src/main/java/META-INF/tl-docs/view-layer/tables.md). Containers are flush and content owns its breathing room: flowing content in a `<panel>` gets `with-inset="true"` on the panel (see the "Spacing model" section of [view-layer/basics.md](com.top_logic.layout.view/src/main/java/META-INF/tl-docs/view-layer/basics.md#spacing-model)). For extending a view of another module with a same-path overlay (descending into nested lists by `id`, `config:position`, `config:override`, `config:index`, anonymous elements), see [view-layer/overlays.md](com.top_logic.layout.view/src/main/java/META-INF/tl-docs/view-layer/overlays.md). For adding a `UIElement` (with a client component of its own), see [new-ui-element.md](com.top_logic.layout.view/src/main/java/META-INF/tl-docs/view-layer/new-ui-element.md). For the theme tokens the stylesheets consume — the two radius tiers, the elevation scale, and the audit test enforcing them — see [theme-tokens.md](com.top_logic.layout.view/src/main/java/META-INF/tl-docs/view-layer/theme-tokens.md). For rendering the React UI with a customer's own React component library (theme, root wrappers, adapters for parts via `replacePart` and for whole controls via `replace`, the `state.proto` state contract) — see [view-layer/customer-component-library.md](com.top_logic.layout.view/src/main/java/META-INF/tl-docs/view-layer/customer-component-library.md); for the parts (atoms) the controls draw themselves with — the part registry, the list of parts, adding a part — see [view-layer/parts.md](com.top_logic.layout.view/src/main/java/META-INF/tl-docs/view-layer/parts.md). For an application in a customer's Material UI theme (the theme module calling `installMui`, restyled, replaced and additional MUI-based components) — see [view-layer/mui-customer-theme.md](com.top_logic.layout.view/src/main/java/META-INF/tl-docs/view-layer/mui-customer-theme.md).
 
 ### Model Definitions
 
@@ -163,13 +186,13 @@ Application data types are defined in `*.model.xml` files under `WEB-INF/model/`
 - **Never pass `-Dmaven.javadoc.skip=true` when adding or renaming `I18NConstants`** — the `TLDoclet` runs in the javadoc lifecycle, so skipping it leaves the `messages_*.properties` stale.
 - To change a label, add a `@Label` annotation (tooltip = getter JavaDoc), run `mvn install`, and commit both the Java change and the regenerated `messages_*.properties`.
 
-See [docs/faq/i18n.md](docs/faq/i18n.md) for the full workflow and examples.
+See [the i18n article](com.top_logic.basic/src/main/java/META-INF/tl-docs/i18n.md) for the full workflow and examples.
 
 ### Exception Handling
 
 Throw `com.top_logic.util.error.TopLogicException` for user-visible errors that need an internationalized message; use a plain `RuntimeException` for internal programming errors users cannot act on. User-facing messages are `ResKey` constants declared in an `I18NConstants` class with an `@en` JavaDoc default, named `ERROR_<DESCRIPTION>__<PARAM1>_<PARAM2>` (`ResKey`, `ResKey1`, … chosen by parameter count).
 
-See [docs/faq/i18n.md](docs/faq/i18n.md) for the `I18NConstants` pattern and a full example.
+See [the i18n article](com.top_logic.basic/src/main/java/META-INF/tl-docs/i18n.md) for the `I18NConstants` pattern and a full example.
 
 ### TL-Script Builtin Functions
 
@@ -201,23 +224,24 @@ external/JS identifiers.
   them in a `{@link}` (preferred) or, only for non-symbols, `{@code}`.
 - **Never downgrade a `{@link}` to `{@code}` to silence a doclet warning** — relocate the link (e.g.
   into `@implNote`, or link the class instead of the member) so it stays a checked reference. See
-  [docs/faq/javadoc-warnings.md](docs/faq/javadoc-warnings.md) for the full set of TLDoclet warnings
+  [the JavaDoc warnings article](com.top_logic.basic/src/main/java/META-INF/tl-docs/engine/javadoc-warnings.md) for the full set of TLDoclet warnings
   and their fixes.
 
 ## Testing Conventions
 
-- Test classes use the `test.` package prefix (e.g., `test.com.top_logic.basic.GenericTest`)
+- The module's `TestAll` (`AbstractBasicTestAll`) collects every test of the whole test source tree `src/test/java`: a public `TestCase` or a class with a static `suite()` method, named `Test<Something>` or `<Something>Test`. Put a new test into the package of the tested class; the `test.` package prefix of the existing tests (e.g., `test.com.top_logic.basic.GenericTest`) stays allowed. A module needs no surefire includes of its own.
+- A test whose precondition the build may lack (a key, a browser, a network) calls `org.junit.Assume`; the `TestAll` reports a violated assumption as skipped (`AssumptionAwareRunner`).
 - Many base test classes exist for common scenarios (see `Abstract*Test.java` patterns)
 - Tests requiring a knowledge base extend `AbstractDBKnowledgeBaseTest`
 - Tests are JUnit 4 based
 
-**A green local `mvn install` is not a green CI build** (tests are skipped locally). Before pushing a branch that adds or edits source or layouts: every new `.java` needs an SPDX header + class doc comment, every new/edited `*.xml` layout must be `XMLPrettyPrinter`-normalized, and `-DskipTests=true` even skips test *compilation* so broken test code can pass a local build. See [docs/faq/build-conformance.md](docs/faq/build-conformance.md).
+**A green local `mvn install` is not a green CI build** (tests are skipped locally). Before pushing a branch that adds or edits source or layouts: every new `.java` needs an SPDX header + class doc comment, every new/edited `*.xml` layout must be `XMLPrettyPrinter`-normalized, and `-DskipTests=true` even skips test *compilation* so broken test code can pass a local build. See [the build conformance article](com.top_logic.basic/src/main/java/META-INF/tl-docs/engine/build-conformance.md).
 
 ### Manual Verification with Playwright
 
 After implementing a UI feature or fix, always verify it manually in a running application using Playwright before reporting the work as done:
 
-1. **Ensure the feature is accessible in `com.top_logic.demo`** — if it is not already wired into the demo app, add the necessary configuration (layouts, views, model entries) so it can be reached in the browser.
+1. **Ensure the feature is accessible in a demo app** — `com.top_logic.demo` for a feature of the classic UI, `com.top_logic.demo.react` for a feature of the React UI (`tl-demo` has no React UI). If it is not already wired into the demo app, add the necessary configuration (layouts, views, model entries) so it can be reached in the browser.
 2. **Start the demo app** using the `tl-app` skill.
 3. **Verify the feature** by navigating to it, interacting with it, and checking it behaves as expected. **Delegate the browser interaction loop to a sub-agent** so its hundreds of round-trips don't re-bill the main thread's context on every turn — see the `tl-app` skill's "Verifying in the browser" section for the sub-agent brief and the snapshot-vs-screenshot guidance.
 4. **Only then report the work as complete.**
@@ -226,13 +250,13 @@ After implementing a UI feature or fix, always verify it manually in a running a
 
 ### Demo App Credentials
 
-The demo application's default developer login is `root` / `root1234`. For the demo app URLs (the classic `tl-demo` UI is at `/tl-demo/servlet/LayoutServlet`, the React demos at `/view/`) and scripted-test notes, see [docs/faq/demo-apps.md](docs/faq/demo-apps.md).
+The demo application's default developer login is `root` / `root1234`. For the demo app URLs (the classic `tl-demo` UI is at `/tl-demo/servlet/LayoutServlet`, the React demo `tl-demo-react` at `/view/`) and scripted-test notes, see [the demo apps article](com.top_logic.basic/src/main/java/META-INF/tl-docs/engine/demo-apps.md).
 
 ### Version Management
 
-- Central version is defined in `tl-parent-all` — read it from there when needed.
+- Central version is defined in `tl-bom` — read it from there when needed.
 - Use `${tl.version}` property for internal dependencies
-- External dependencies versioned via properties (e.g., `${jetty.version}`)
+- External dependencies versioned via properties of `tl-bom` (e.g., `${jetty.version}`), the parent of `tl-parent-all`
 
 ### New Module Setup
 
@@ -268,7 +292,7 @@ This runs `com.top_logic.basic.xml.XMLPrettyPrinter` on layout directories.
 
 ### Migration Tools
 
-For upgrading an application from TL 7.11 to 8.0, see [docs/faq/upgrade-7.11-to-8.0.md](docs/faq/upgrade-7.11-to-8.0.md).
+For upgrading an application from TL 7.11 to 8.0, see [the upgrade runbook](com.top_logic/src/main/java/META-INF/tl-docs/upgrade-7.11-to-8.0.md).
 
 For layout migrations after API changes:
 
@@ -280,27 +304,51 @@ mvn exec:java@migrate-ticket28336
 ## Repository Structure
 
 - **./** - Root aggregator POM
-- **tl-parent-engine/** - Aggregates all runtime modules (103 modules)
+- **tl-parent-engine/** - Aggregates all runtime modules
 - **com.top_logic/** - Core engine (tl-core artifact)
 - **com.top_logic.basic/** - Foundation utilities
 - **com.top_logic.element/** - Element management
-- **com.top_logic.demo/** - Legacy demo application (`tl-demo`). The classic
-  layout UI plus a React view layer mounted at `/view/`. Depends directly on the
-  legacy `graphic.blocks.*` diagram stack, so it also serves those modules'
-  webapp resources (e.g. `/style/tl-flow-core.css`).
+- **com.top_logic.demo/** - Legacy demo application (`tl-demo`) with the classic
+  layout UI only. It does not depend on `com.top_logic.layout.react` /
+  `com.top_logic.layout.view` and has no React view layer (removed in #29409), so
+  neither the React UI nor services of those modules are available in it. Depends
+  directly on the legacy `graphic.blocks.*` diagram stack, so it also serves those
+  modules' webapp resources (e.g. `/style/tl-flow-core.css`).
 - **com.top_logic.demo.react/** - React-only demo application (`tl-demo-react`),
   built purely on the `com.top_logic.layout.view` `.view.xml` layer and served at
   `/view/`. This is the successor test bed for React UI features (see its
   `TRIAGE.md`). It does **not** depend on the legacy `graphic.blocks.*` modules;
   the React flow diagram is provided by the copied, self-contained
-  `com.top_logic.react.flow.*` modules. When verifying a React UI feature, run
-  this app, not `tl-demo` — a feature that works under `tl-demo` may still be
-  broken here if it relies on a legacy webapp resource that only `tl-demo`
-  happens to serve.
+  `com.top_logic.react.flow.*` modules. Verify React UI features in this app;
+  `tl-demo` has no React UI.
+- **tl-ai-\*/, tl-chat/, tl-chat-classic/** - The AI modules: `tl-ai-tool-api` (tool
+  contracts), `tl-ai-core` (agent loop, LLM providers, tools, MCP client, delegation,
+  TL-Script bindings), `tl-ai-classic` (the agent editor, agent activity monitor and tool access
+  policy editor of the classic UI), `tl-ai-mcp-server`, `tl-ai-a2a`, `tl-chat` (React chat UI),
+  `tl-chat-classic` (the chat in a classic LayoutServlet tab), `tl-ai-views` (agents
+  editing `.view.xml` views), `tl-ai-vector-index`, `tl-ai-index` / `tl-ai-index-onnx`
+  (hybrid search), `tl-ai-eval` (model eval harness) and the demo application
+  `tl-ai-demo`. All of them live in packages below `com.top_logic.ai` (`tl-ai-classic` in
+  `com.top_logic.ai.classic`); their tests sit in the package of the tested class and run
+  through the standard `TestAll`.
+  The developer articles of the chapter `ai` (in `tl-ai-core`) describe them.
 - **test-migrate-apps/** - Test applications for migration scenarios
 - **bos-settings/** - Build settings and configuration
 - **tl-doc/** - Documentation and JavaDoc output
-- **docs/faq/** - FAQ articles for common development tasks and pitfalls
+- **`<module>/src/main/java/META-INF/tl-docs/**/*.md`** - developer articles that also apply when building
+  an application on the engine. They ship in the module's jar, so an application workspace finds them
+  through the `tl-mcp` tools `list_docs` / `read_doc`, and a running React application shows them in the
+  *Documentation* window of its development menu (`dev-docs.view.xml`, shown while UI inspection is on).
+  - The path without `.md` is the article name (`view-layer/tables`). A folder is a chapter, described by
+    its `index.md`; folders of the same path in several modules form one chapter.
+  - Each file starts with a front matter block: `description` says when to read it (worded as a trigger
+    for an agent, naming the concrete tags / classes it covers), optional `order` places it in its chapter.
+  - A link to another article uses the `doc:` scheme with the article name relative to the `tl-docs` root:
+    `[spacing](doc:view-layer/basics#spacing-model)`, also across modules. `TestDocumentation` (run by
+    every module's `TestAll`) checks descriptions and links of the module's articles, see
+    [build-conformance.md](com.top_logic.basic/src/main/java/META-INF/tl-docs/engine/build-conformance.md).
+  - Keep an article to one theme (a few hundred lines); split a growing one into a chapter.
+  - An article that only matters for engine development belongs in the `engine/` chapter (in `com.top_logic.basic`).
 
 ## Trac Ticket System
 
@@ -322,7 +370,9 @@ Available tools include:
 - `get_ticket_actions` / `close_ticket` - Inspect the workflow steps of a ticket, or walk it to `closed`
 - `get_milestones` / `get_milestone` / `create_milestone` / `update_milestone` - Milestones
 
-**`update_ticket` silently ignores top-level status/owner fields — nest them under `attributes`.** `{"ticket_id": N, "status": "accepted"}` returns "Updated ticket #N" but changes nothing (the Modified timestamp stays untouched, and a later push is rejected by the ticket-status hook). Use `{"ticket_id": N, "attributes": {"status": "accepted", "owner": "…"}}` and verify with `get_ticket`.
+**Tickets for tl-engine always get the component `tl`.** Do not derive the component from the affected module (there is no component such as `tl-graphic-blocks`), even if an existing ticket carries a different value.
+
+**`update_ticket` silently ignores top-level fields (status, owner, description, …) — nest them under `attributes`.** `{"ticket_id": N, "status": "accepted"}` returns "Updated ticket #N" but changes nothing (the Modified timestamp stays untouched, and a later push is rejected by the ticket-status hook). Use `{"ticket_id": N, "attributes": {"status": "accepted", "owner": "…"}}` and verify with `get_ticket`; a landed change is echoed in the answer (e.g. `description='...'`).
 
 **Releases are not cut from this repository's tooling.** Building a release is the Jenkins job; the Trac bookkeeping around it (closing the release tickets, the milestone, the `relatedmilestones` marking, the migration keywords) is the `tl-release` command and the `tl-release` skill, both provided by the `tl-dev` plugin.
 
@@ -361,13 +411,17 @@ Commit messages in this project must follow a specific format:
 - Example: `Ticket #28934: Add data URI SVG support to SVGReplacedElementFactory.`
 - To get the correct issue/ticket for a PR it must be determined from the PR title. In rare cases, when the title is wrong, the correct issue can be determined from the commit messages.
 
-**CI:** Jenkins automatically builds each PR and posts the result as a review (APPROVED on success, REQUEST_CHANGES on failure).
+**CI:** Jenkins builds a PR only when a review is requested from the Gitea user `jenkins` — opening a PR or pushing to it
+starts nothing. Request it right after creating the PR and again after every push to its branch (Gitea MCP
+`pull_request_write method=add_reviewers reviewers=["jenkins"]`). Only a *new* request triggers a build: if a `jenkins`
+request is still pending, remove it (`remove_reviewers`) and add it again. Jenkins posts the result as a review
+(APPROVED on success, REQUEST_CHANGES on failure).
 
 **After merge:** The source branch is deleted automatically.
 
 ## msgbuf Library
 
-The project uses the [msgbuf](https://github.com/msgbuf/msgbuf) library for type-safe protocol message generation from `.proto` files. For the `JsonWriter` writer-type pitfall and the generator-plugin invocation, see [docs/faq/msgbuf.md](docs/faq/msgbuf.md).
+The project uses the [msgbuf](https://github.com/msgbuf/msgbuf) library for type-safe protocol message generation from `.proto` files. For the `JsonWriter` writer-type pitfall and the generator-plugin invocation, see [the msgbuf article](com.top_logic.basic/src/main/java/META-INF/tl-docs/engine/msgbuf.md).
 
 
 ## Additional Resources

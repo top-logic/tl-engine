@@ -7,6 +7,8 @@ package com.top_logic.layout.view.command;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
+import com.top_logic.basic.util.ResKey2;
+import com.top_logic.basic.util.ResKey3;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -45,12 +47,42 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey THEME_GROUP;
 
 	/**
+	 * @en Density
+	 */
+	public static ResKey DENSITY_GROUP;
+
+	/**
+	 * @en Normal
+	 */
+	public static ResKey DENSITY_NORMAL;
+
+	/**
+	 * @en Compact
+	 */
+	public static ResKey DENSITY_COMPACT;
+
+	/**
+	 * @en Tables
+	 */
+	public static ResKey TABLES_GROUP;
+
+	/**
+	 * @en Striped rows
+	 */
+	public static ResKey TABLE_STRIPED_ROWS;
+
+	/**
+	 * @en Column lines
+	 */
+	public static ResKey TABLE_COLUMN_LINES;
+
+	/**
 	 * @en Changed language of "{0}".
 	 */
 	public static ResKey1 CHANGED_LANGUAGE__USER;
 
 	/**
-	 * @en Reset the personal configuration of "{0}".
+	 * @en Reset personal configuration of "{0}".
 	 */
 	public static ResKey1 RESET_PERSONAL_CONFIGURATION__USER;
 
@@ -96,6 +128,46 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_FORM_HAS_VALIDATION_ERRORS;
 
 	/**
+	 * @en Please fix the validation errors before confirming.
+	 */
+	public static ResKey ERROR_EDIT_HAS_VALIDATION_ERRORS;
+
+	/**
+	 * @en Please fix the errors of the row before selecting another row.
+	 */
+	public static ResKey ERROR_ROW_HAS_VALIDATION_ERRORS;
+
+	/**
+	 * @en {0}: {1}
+	 */
+	public static ResKey2 ERROR_FORM_FIELD__LABEL_MESSAGE;
+
+	/**
+	 * @en {0}, {1}: {2}
+	 */
+	public static ResKey3 ERROR_FORM_CELL__ROW_COLUMN_MESSAGE;
+
+	/**
+	 * @en Row {0}
+	 */
+	public static ResKey1 FORM_ROW__POSITION;
+
+	/**
+	 * @en ... and {0} more.
+	 */
+	public static ResKey1 ERROR_FORM_MORE_ERRORS__COUNT;
+
+	/**
+	 * @en The form still has unsaved changes.
+	 */
+	public static ResKey ERROR_FORM_HAS_UNSAVED_CHANGES;
+
+	/**
+	 * @en The form cannot be edited.
+	 */
+	public static ResKey ERROR_FORM_NOT_EDITABLE;
+
+	/**
 	 * @en Upload of "{0}" failed.
 	 */
 	public static ResKey1 ERROR_UPLOAD_FAILED__FILE;
@@ -104,6 +176,26 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en A command of this dialog is still running.
 	 */
 	public static ResKey ERROR_DIALOG_COMMAND_RUNNING;
+
+	/**
+	 * @en There is no file to download.
+	 */
+	public static ResKey ERROR_NOTHING_TO_DOWNLOAD;
+
+	/**
+	 * @en "{0}" is no file and cannot be downloaded.
+	 */
+	public static ResKey1 ERROR_NOT_A_FILE__VALUE;
+
+	/**
+	 * @en Conflicting changes
+	 */
+	public static ResKey REVERT_CONFLICTS_TITLE;
+
+	/**
+	 * @en "{0}" has been reverted despite conflicting changes:
+	 */
+	public static ResKey1 REVERTED_DESPITE_CONFLICTS__REV;
 
 	static {
 		initConstants(I18NConstants.class);

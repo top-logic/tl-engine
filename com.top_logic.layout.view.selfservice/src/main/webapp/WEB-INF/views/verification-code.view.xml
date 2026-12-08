@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Dialog in which a person who is not logged in enters the verification code mailed to them, opened
+	by request-invitation-code, request-registration-code and request-password-reset. The request (an
+	invitation, a registration or a password reset) and the code stay on the server; what follows a
+	confirmed code is up to the request.
+-->
+<view>
+	<channels>
+		<!-- Transient OtpEntry model (the entered code) bound to the form. -->
+		<channel name="model"/>
+		<!-- The MailCodeRequest the code confirms. -->
+		<channel name="request"/>
+		<!-- The verification code that was mailed. -->
+		<channel name="verification"/>
+	</channels>
+	<window
+		resizable="false"
+		width="400px"
+	>
+		<title>
+			<en>Enter verification code</en>
+			<de>Bestätigungscode eingeben</de>
+		</title>
+		<form
+			initial-edit-mode="true"
+			input="model"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<text>
+				<label>
+					<en>Enter the verification code from the e-mail.</en>
+					<de>Geben Sie den Bestätigungscode aus der E-Mail ein.</de>
+				</label>
+			</text>
+			<field attribute="code"/>
+			<stack
+				align="center"
+				direction="row"
+				gap="compact"
+			>
+				<text tone="helper">
+					<label>
+						<en>Didn't receive a code?</en>
+						<de>Keinen Code erhalten?</de>
+					</label>
+				</text>
+				<button appearance="link">
+					<action class="com.top_logic.layout.view.command.GenericViewCommand">
+						<label>
+							<en>Send new code</en>
+							<de>Neuen Code senden</de>
+						</label>
+						<send-new-code/>
+					</action>
+				</button>
+			</stack>
+			<commands>
+				<generic-command placement="BUTTON_BAR">
+					<label>
+						<en>Continue</en>
+						<de>Weiter</de>
+					</label>
+					<store-form-state>
+						<with-result>
+							<check-verification-code/>
+						</with-result>
+					</store-form-state>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand">
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

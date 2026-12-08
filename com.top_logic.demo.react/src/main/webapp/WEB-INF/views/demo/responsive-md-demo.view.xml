@@ -5,6 +5,8 @@
 	
 	A single <adaptive-detail> configuration renders differently per display class:
 	- REGULAR (wide): cascading columns - project scopes | milestones | milestone detail.
+	The outer selector takes 45 % of the width (the detail the remaining 55 %); the nested
+	level keeps the default 32/68 split.
 	- COMPACT (narrow): step-by-step drill-in - scopes -> milestones -> detail, with a back bar.
 	
 	The level-2 selector lists the milestones of the scope selected in level 1 (its <rows>
@@ -28,7 +30,10 @@
 				<en>Project Scopes</en>
 				<de>Projekt-Scopes</de>
 			</home-label>
-			<selector>
+			<selector
+				min-size="280"
+				size="45"
+			>
 				<panel>
 					<title>
 						<en>Project Scopes</en>
@@ -43,16 +48,20 @@
 								<en>New Project Scope</en>
 								<de>Neuer Projekt-Scope</de>
 							</label>
-							<create-transient type="tl.demo.projectManagement:ProjectScope"/>
-							<open-dialog
-								bind-input-to="model"
-								dialog-view="demo/create-project-scope.view.xml"
-							>
-								<bind
-									channel="selection"
-									to="selectedScope"
-								/>
-							</open-dialog>
+							<create-transient type="tl.demo.projectManagement:ProjectScope">
+								<with-result as="p">
+									<execute-script function="$p.set(`tl.demo.projectManagement:ProjectScope#admins`, [currentUser()])"/>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/create-project-scope.view.xml"
+									>
+										<bind
+											channel="selection"
+											to="selectedScope"
+										/>
+									</open-dialog>
+								</with-result>
+							</create-transient>
 						</generic-command>
 					</commands>
 					<table
@@ -81,7 +90,7 @@
 							<commands>
 								<generic-command
 									image="css:bi bi-plus-lg"
-									input="selectedScope"
+									inputs="selectedScope"
 									placement="TOOLBAR"
 								>
 									<label>
@@ -95,20 +104,23 @@
 										container="selectedScope"
 										reference="milestones"
 										type="tl.demo.projectManagement:Milestone"
-									/>
-									<open-dialog
-										bind-input-to="model"
-										dialog-view="demo/create-milestone.view.xml"
 									>
-										<bind
-											channel="container"
-											to="selectedScope"
-										/>
-										<bind
-											channel="selection"
-											to="selectedMilestone"
-										/>
-									</open-dialog>
+										<with-result>
+											<open-dialog
+												bind-input-to="model"
+												dialog-view="demo/create-milestone.view.xml"
+											>
+												<bind
+													channel="container"
+													to="selectedScope"
+												/>
+												<bind
+													channel="selection"
+													to="selectedMilestone"
+												/>
+											</open-dialog>
+										</with-result>
+									</create-transient>
 								</generic-command>
 							</commands>
 							<table
@@ -122,7 +134,7 @@
 								<inputs>
 									<input channel="selectedScope"/>
 								</inputs>
-								<rows>scope -&gt; if($scope == null, list(), $scope.get(`tl.demo.projectManagement:ProjectScope#milestones`))</rows>
+								<rows>if($selectedScope == null, list(), $selectedScope.get(`tl.demo.projectManagement:ProjectScope#milestones`))</rows>
 							</table>
 						</panel>
 					</selector>
@@ -135,6 +147,7 @@
 						>
 							<field attribute="name"/>
 							<field attribute="dueDate"/>
+							<field attribute="approved"/>
 						</form>
 					</detail>
 				</adaptive-detail>

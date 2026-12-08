@@ -102,7 +102,7 @@ public class ThemeUtil {
 	 * <p>
 	 * Reads the {@link ThemeConfig} theme.xml in the given theme directory.
 	 * </p>
-	 * For example in webapp/WEB-INF/themes/${themeName}/
+	 * For example in <code>webapp/WEB-INF/themes/${themeName}/</code>
 	 */
 	public static Optional<ThemeConfig> readThemeConfig(List<? extends Content> themeConfigs) {
 		return readThemeConfig(getThemeName(themeConfigs), themeConfigs);
@@ -144,7 +144,7 @@ public class ThemeUtil {
 	 * Reads the {@link ThemeSettings} configuration theme-settings.xml in the given theme
 	 * directory.
 	 * </p>
-	 * For example in webapp/WEB-INF/themes/${themeName}/
+	 * For example in <code>webapp/WEB-INF/themes/${themeName}/</code>
 	 */
 	public static Optional<Config> readThemeSettingsConfiguration(Content themeDirectory) {
 		return readThemeSettingsConfiguration(Arrays.asList(themeDirectory));
@@ -155,7 +155,7 @@ public class ThemeUtil {
 	 * Reads the {@link ThemeSettings} configuration theme-settings.xml in the given theme
 	 * directories.
 	 * </p>
-	 * For example in webapp/WEB-INF/themes/${themeName}/
+	 * For example in <code>webapp/WEB-INF/themes/${themeName}/</code>
 	 */
 	public static Optional<Config> readThemeSettingsConfiguration(List<? extends Content> themeDirectories) {
 		return Optional.of(readThemeSettingsConfig(themeDirectories));
@@ -371,6 +371,25 @@ public class ThemeUtil {
 	 */
 	public static String getThemeResourcesPath(String theme) {
 		return PATH_SEPARATOR + Theme.ICONS_DIRECTORY + FileUtilities.PATH_SEPARATOR + theme + PATH_SEPARATOR;
+	}
+
+	/**
+	 * Makes all files of the given theme that were written or deleted directly in the file system
+	 * visible to subsequent lookups through the {@link FileManager}.
+	 *
+	 * <p>
+	 * Covers the {@link #getThemePath(String) theme directory}, the
+	 * {@link #getThemeStylePath(String) style directory}, and the
+	 * {@link #getThemeResourcesPath(String) resources directory} of the theme.
+	 * </p>
+	 *
+	 * @see FileManager#refresh(String)
+	 */
+	public static void refreshThemeFiles(String theme) {
+		FileManager fileManager = FileManager.getInstance();
+		fileManager.refresh(getThemePath(theme));
+		fileManager.refresh(getThemeStylePath(theme));
+		fileManager.refresh(getThemeResourcesPath(theme));
 	}
 
 	/**

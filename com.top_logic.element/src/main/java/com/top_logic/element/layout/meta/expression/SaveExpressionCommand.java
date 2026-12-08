@@ -16,7 +16,6 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.element.layout.meta.search.QueryUtils;
-import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.mapBasedPersistancy.MapBasedPersistancySupport;
 import com.top_logic.layout.form.FormContainer;
@@ -64,7 +63,16 @@ public abstract class SaveExpressionCommand extends AJAXCommandHandler {
 		super(context, config);
 	}
 
-	protected void publish(AbstractWrapper expression, FormContext parent) {
+	/**
+	 * Publishes the given expression to the groups selected in the publishing form group, or
+	 * withdraws the publication, if publishing is not selected.
+	 *
+	 * @param expression
+	 *        The saved search or report.
+	 * @param parent
+	 *        The form containing the publishing form group.
+	 */
+	protected void publish(Wrapper expression, FormContext parent) {
 		FormGroup publishGroup = getPublishGroup(parent);
 		if (!publishGroup.isVisible()) {
 			return;
@@ -79,7 +87,17 @@ public abstract class SaveExpressionCommand extends AJAXCommandHandler {
 		}
 	}
 
-	protected void updateGroups(AbstractWrapper expression, List<Group> currentGroups, List<Group> selectedGroups) {
+	/**
+	 * Updates the groups the given expression is published to.
+	 *
+	 * @param expression
+	 *        The published expression.
+	 * @param currentGroups
+	 *        The groups the expression is currently published to.
+	 * @param selectedGroups
+	 *        The groups the expression should be published to.
+	 */
+	protected void updateGroups(Wrapper expression, List<Group> currentGroups, List<Group> selectedGroups) {
 		List<Group> selected = CollectionUtil.modifiableList(selectedGroups);
 		List<Group> current = CollectionUtil.modifiableList(currentGroups);
 
@@ -95,10 +113,16 @@ public abstract class SaveExpressionCommand extends AJAXCommandHandler {
 		deleteGroups(expression, current);
 	}
 
-	protected List<Group> getAssociatedGroups(AbstractWrapper expression) {
+	/**
+	 * The groups the given expression is currently published to.
+	 */
+	protected List<Group> getAssociatedGroups(Wrapper expression) {
 		return asGroups(MapBasedPersistancySupport.getGroupAssociation(expression));
 	}
 
+	/**
+	 * Publishes the given expression to the given groups.
+	 */
 	public static void addGroups(Wrapper expression, List<Group> groups) {
 		for (int i = 0; i < groups.size(); i++) {
 			Group theGroup = groups.get(i);
@@ -106,27 +130,42 @@ public abstract class SaveExpressionCommand extends AJAXCommandHandler {
 		}
 	}
 
-	public static void deleteGroups(AbstractWrapper expression, List<Group> groups) {
+	/**
+	 * Withdraws the publication of the given expression from the given groups.
+	 */
+	public static void deleteGroups(Wrapper expression, List<Group> groups) {
 		for (int i = 0; i < groups.size(); i++) {
 			Group theGroup = groups.get(i);
 			MapBasedPersistancySupport.deleteGroupAssociation(expression, theGroup);
 		}
 	}
 
+	/**
+	 * The publishing form group within the given container.
+	 */
 	public static FormGroup getPublishGroup(FormContainer parent) {
 		return (FormGroup) parent.getMember(QueryUtils.FORM_GROUP);
 	}
 
+	/**
+	 * Whether publishing is selected in the given publishing form group.
+	 */
 	public static boolean shouldPublish(FormGroup publishGroup) {
 		BooleanField shouldPublishField = (BooleanField) publishGroup.getMember(QueryUtils.PUBLISH_QUERY_FIELD);
 		return shouldPublishField.getAsBoolean();
 	}
 
+	/**
+	 * The groups selected for publishing in the given publishing form group.
+	 */
 	public static List<Group> getSelectedGroups(FormGroup publishGroup) {
 		SelectField selectedGroupsField = (SelectField) publishGroup.getMember(QueryUtils.VISIBLE_GROUPS_FIELD);
 		return asGroups(selectedGroupsField.getSelection());
 	}
 
+	/**
+	 * A view of the given list as list of {@link Group}s.
+	 */
 	protected static List<Group> asGroups(List<?> untypedGroups) {
 		return CollectionUtil.dynamicCastView(Group.class, untypedGroups);
 	}

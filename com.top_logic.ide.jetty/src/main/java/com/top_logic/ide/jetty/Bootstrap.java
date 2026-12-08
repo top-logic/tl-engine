@@ -12,11 +12,13 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
+import java.net.UnknownHostException;
 import java.nio.CharBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,13 +31,15 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.jasper.servlet.TldScanner;
 import org.apache.tomcat.util.scan.StandardJarScanner;
-import org.eclipse.jetty.ee10.apache.jsp.JettyJasperInitializer;
-import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
-import org.eclipse.jetty.ee10.servlet.ServletHandler;
-import org.eclipse.jetty.ee10.servlet.ServletHolder;
-import org.eclipse.jetty.ee10.webapp.WebAppContext;
+import org.eclipse.jetty.ee11.apache.jsp.JettyJasperInitializer;
+import org.eclipse.jetty.ee11.servlet.ServletContextHandler;
+import org.eclipse.jetty.ee11.servlet.ServletHandler;
+import org.eclipse.jetty.ee11.servlet.ServletHolder;
+import org.eclipse.jetty.ee11.webapp.WebAppContext;
+import org.eclipse.jetty.ee11.websocket.jakarta.server.config.JakartaWebSocketServletContainerInitializer;
 import org.eclipse.jetty.http.UriCompliance;
 import org.eclipse.jetty.http.UriCompliance.Violation;
+import org.eclipse.jetty.server.ForwardedRequestCustomizer;
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.Server;
@@ -59,6 +63,24 @@ import com.top_logic.basic.core.workspace.Workspace;
  * {@link #openBrowser(String)}.
  * </p>
  *
+ * <p>
+ * The web application context is assembled explicitly: neither annotations are scanned nor
+ * {@link jakarta.servlet.ServletContainerInitializer}s are discovered. The JSP engine and Jakarta
+ * websocket are set up by hand. For websocket, the context provides a
+ * {@link jakarta.websocket.server.ServerContainer} in the servlet context attribute named after
+ * that interface, together with Jetty's websocket upgrade filter. Endpoints are registered by the
+ * application through the standard API
+ * ({@link jakarta.websocket.server.ServerContainer#addEndpoint(Class)}).
+ * </p>
+ *
+ * <p>
+ * The root of the server redirects <code>/</code> to the application and sends a well-known path
+ * of the application, which clients build by inserting <code>/.well-known/&lt;type&gt;</code>
+ * before the context path, to the application ({@link #wellKnownInContext(String, String)}). Every
+ * other path is answered with <code>404</code>, so that a client probing for a document gets no
+ * login page instead.
+ * </p>
+ *
  * @see Shutdown
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -66,6 +88,13 @@ import com.top_logic.basic.core.workspace.Workspace;
 public class Bootstrap {
 
 	private static final String OK_RESULT = "OK";
+
+	/**
+	 * Body of the answer to a stop request that does not come from the local machine.
+	 *
+	 * @see #isLocalRequest(HttpServletRequest)
+	 */
+	static final String STOP_REFUSED_RESULT = "Stop is accepted from the local machine only.";
 
 	/**
 	 * URI handling of the server: the default one, extended by the ambiguous path separator.
@@ -94,8 +123,9 @@ public class Bootstrap {
 	 * (protocol, host and port, e.g. {@code http://localhost:8080}).
 	 *
 	 * <p>
-	 * When not set, it is set to the local URL of the started server, because the application
-	 * configuration refers to it.
+	 * When not set, the application has no configured address and derives its address from each
+	 * request, so that it answers with the name and port under which a client reached it (e.g.
+	 * <code>localhost</code> on the developer machine, the machine name from another one).
 	 * </p>
 	 */
 	static final String HOST_VARIABLE = "tl_host";
@@ -160,12 +190,11 @@ public class Bootstrap {
 	private void start() throws Exception {
 		String externalIntf = Environment.getSystemPropertyOrEnvironmentVariable(HOST_VARIABLE, null);
 		if (externalIntf == null) {
-			// Set property normally configured to the external interface of the application.
+			// Only the browser opened below uses the local address.
 			externalIntf = "http://" + HOSTNAME + ":" + _port;
-			System.setProperty(HOST_VARIABLE, externalIntf);
 		}
 
-		String stopUrl = externalIntf + ADMIN_WEBAPP + STOP_SERVLET;
+		URL stopUrl = stopUrl(_port);
 		stopPreviousApp(stopUrl);
 
 		// This is an IDE run: mark the installation as a non-deployed developer workspace so that
@@ -178,6 +207,11 @@ public class Bootstrap {
 
 		HttpConfiguration httpConfig = new HttpConfiguration();
 		httpConfig.setUriCompliance(URI_COMPLIANCE);
+		// Behind a reverse proxy, scheme, host, port and remote address of a request follow the
+		// X-Forwarded-* / Forwarded headers, so that an absolute URL completed from the request (e.g.
+		// a relative login callback) names the origin the browser used. A request reaching the server
+		// directly carries no such headers and keeps its own values.
+		httpConfig.addCustomizer(new ForwardedRequestCustomizer());
 
 		ServerConnector connector = new ServerConnector(server, new HttpConnectionFactory(httpConfig));
 		connector.setPort(_port);
@@ -222,6 +256,10 @@ public class Bootstrap {
 		webapp.setAttribute(ServletContext.TEMPDIR, tmpDir);
 		webapp.addBean(new JspStarter(webapp));
 
+		// Provides the jakarta.websocket.server.ServerContainer and the websocket upgrade filter;
+		// the application registers its endpoints with that container.
+		JakartaWebSocketServletContainerInitializer.configure(webapp, null);
+
 		ServletContextHandler adminHandler = new ServletContextHandler(ADMIN_WEBAPP);
 
 		Thread shutdown = new Thread() {
@@ -241,22 +279,40 @@ public class Bootstrap {
 				@Override
 				protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException,
 						IOException {
+					resp.setContentType("text/plain");
+					resp.setCharacterEncoding("utf-8");
+					if (!isLocalRequest(req)) {
+						resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+						resp.getWriter().println(STOP_REFUSED_RESULT);
+						return;
+					}
+
 					shutdown.start();
 
 					resp.setStatus(HttpServletResponse.SC_OK);
-					resp.setContentType("text/plain");
-					resp.setCharacterEncoding("utf-8");
 					resp.getWriter().println(OK_RESULT);
 				}
 			}),
 			STOP_SERVLET);
 
 		ServletContextHandler rootContext = new ServletContextHandler("/");
-		rootContext.addServlet(new ServletHolder("redirect", new HttpServlet() {
+		rootContext.addServlet(new ServletHolder("root", new HttpServlet() {
 			@Override
 			protected void doGet(HttpServletRequest req, HttpServletResponse resp)
 					throws ServletException, IOException {
-				resp.sendRedirect(_contextPath);
+				String path = req.getPathInfo();
+				if (path == null || path.equals("/")) {
+					resp.sendRedirect(_contextPath);
+					return;
+				}
+				String wellKnown = wellKnownInContext(path, _contextPath);
+				if (wellKnown != null) {
+					String query = req.getQueryString();
+					resp.setStatus(HttpServletResponse.SC_TEMPORARY_REDIRECT);
+					resp.setHeader("Location", query == null ? wellKnown : wellKnown + '?' + query);
+					return;
+				}
+				resp.sendError(HttpServletResponse.SC_NOT_FOUND);
 			}
 		}), "/*");
 
@@ -315,8 +371,49 @@ public class Bootstrap {
 		}
 	}
 
-	private void stopPreviousApp(String stopUrl) throws MalformedURLException, InterruptedException {
-		URL url = new URL(stopUrl);
+	/**
+	 * The URL that stops a server started on the given port of the local machine.
+	 *
+	 * <p>
+	 * The URL addresses {@link #HOSTNAME} directly, not the external URL from
+	 * {@link #HOST_VARIABLE}: behind a reverse proxy, the external URL carries the host and port
+	 * of the proxy, and the stop servlet answers requests from the local machine only.
+	 * </p>
+	 *
+	 * @param port
+	 *        The port the server is bound to.
+	 */
+	static URL stopUrl(int port) throws MalformedURLException {
+		return new URL("http", HOSTNAME, port, ADMIN_WEBAPP + STOP_SERVLET);
+	}
+
+	/**
+	 * Whether the given request comes from the local machine, i.e. from a loopback address.
+	 */
+	static boolean isLocalRequest(HttpServletRequest req) {
+		return isLoopbackAddress(req.getRemoteAddr());
+	}
+
+	/**
+	 * Whether the given textual IP address is a loopback address ({@code 127.0.0.0/8} or
+	 * {@code ::1}).
+	 *
+	 * @param address
+	 *        The IP address literal as reported by {@link HttpServletRequest#getRemoteAddr()}.
+	 */
+	static boolean isLoopbackAddress(String address) {
+		if (address == null || address.isEmpty()) {
+			return false;
+		}
+		try {
+			// An IP literal is parsed without a name lookup.
+			return InetAddress.getByName(address).isLoopbackAddress();
+		} catch (UnknownHostException ex) {
+			return false;
+		}
+	}
+
+	private void stopPreviousApp(URL url) throws InterruptedException {
 		try {
 			URLConnection connection = url.openConnection();
 			try (InputStream in = connection.getInputStream()) {
@@ -401,4 +498,47 @@ public class Bootstrap {
 		}
 	}
 
+
+	/**
+	 * The path prefix of the well-known locations (RFC 8615).
+	 */
+	public static final String WELL_KNOWN_PREFIX = "/.well-known/";
+
+	/**
+	 * The location inside the application of a well-known document requested at the root of the
+	 * server for the application.
+	 *
+	 * <p>
+	 * OAuth authorization server metadata (RFC 8414, section 3.1) and protected resource metadata
+	 * (RFC 9728, section 3.1) of an application with a context path are requested by inserting the
+	 * well-known path between the host and the path of the issuer or resource:
+	 * <code>/.well-known/oauth-authorization-server/app</code> for the issuer
+	 * <code>https://host/app</code>. The application serves its well-known documents below its
+	 * context path, <code>/app/.well-known/oauth-authorization-server</code>, so the root of the
+	 * server sends such a request there.
+	 * </p>
+	 *
+	 * @param path
+	 *        The path requested at the root of the server.
+	 * @param contextPath
+	 *        The context path of the application, starting with a slash.
+	 * @return The context-relative location below the application, or <code>null</code> if the path
+	 *         is no well-known path of the application.
+	 */
+	public static String wellKnownInContext(String path, String contextPath) {
+		if (!path.startsWith(WELL_KNOWN_PREFIX)) {
+			return null;
+		}
+		String rest = path.substring(WELL_KNOWN_PREFIX.length());
+		int slash = rest.indexOf('/');
+		if (slash <= 0) {
+			return null;
+		}
+		String type = rest.substring(0, slash);
+		String tail = rest.substring(slash);
+		if (!(tail.equals(contextPath) || tail.startsWith(contextPath + '/'))) {
+			return null;
+		}
+		return contextPath + WELL_KNOWN_PREFIX + type + tail.substring(contextPath.length());
+	}
 }

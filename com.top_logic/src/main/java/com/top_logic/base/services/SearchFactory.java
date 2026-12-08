@@ -16,7 +16,9 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.module.ManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.ScriptingCategory;
 import com.top_logic.knowledge.searching.Filter;
 import com.top_logic.knowledge.searching.Precondition;
 import com.top_logic.knowledge.searching.QueryConfig;
@@ -34,6 +36,7 @@ import com.top_logic.knowledge.searching.SearchService;
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 @Label("Search service")
+@ServiceCategory.Of(ScriptingCategory.class)
 public class SearchFactory extends ManagedClass implements SearchService {
 
 	/**
@@ -46,7 +49,7 @@ public class SearchFactory extends ManagedClass implements SearchService {
 		/**
 		 * All {@link SearchEngine} that can be used.
 		 */
-		List<PolymorphicConfiguration<SearchEngine>> getSearchEngines();
+		List<PolymorphicConfiguration<? extends SearchEngine>> getSearchEngines();
 
 	}
 
@@ -60,6 +63,7 @@ public class SearchFactory extends ManagedClass implements SearchService {
 		_searchEngines = TypedConfiguration.getInstanceList(context, config.getSearchEngines());
 	}
 
+	/** The search service. */
 	public static final SearchService getSearchService() {
 		return Module.INSTANCE.getImplementationInstance();
 	}
@@ -179,8 +183,10 @@ public class SearchFactory extends ManagedClass implements SearchService {
 		return (new SearchResultSetImpl(someEngines));
 	}
 
+	/** Module for the {@link SearchFactory} service. */
 	public static final class Module extends TypedRuntimeModule<SearchFactory> {
 
+		/** Singleton {@link Module} instance. */
 		public static final Module INSTANCE = new Module();
 
 		@Override

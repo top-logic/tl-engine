@@ -6,12 +6,12 @@
     <relativePath>../tl-parent-core/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>tl-layout-view-selfservice</artifactId>
   <name>${project.artifactId}</name>
-  <description>Self-service flows (forgot password) for the React view UI.</description>
+  <description>Self-service flows (forgot password, invitation, registration) for the React view UI.</description>
   <url>https://github.com/top-logic/tl-engine/</url>
 
   <dependencies>
@@ -22,12 +22,47 @@
 
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-security-selfservice</artifactId>
+      <artifactId>tl-security-selfservice-core</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-security-captcha-view</artifactId>
     </dependency>
 
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-mail-smtp</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-basic</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-basic-db-schema</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-core</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-layout-react</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-layout-view</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
     </dependency>
   </dependencies>
 </project>

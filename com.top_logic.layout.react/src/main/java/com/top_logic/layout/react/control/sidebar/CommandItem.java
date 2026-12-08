@@ -8,8 +8,8 @@ package com.top_logic.layout.react.control.sidebar;
 import java.util.Map;
 
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * A sidebar item that executes a server-side command when clicked.
@@ -19,9 +19,9 @@ public class CommandItem extends SidebarItem {
 	/** Type discriminator for command items. */
 	public static final String TYPE_COMMAND = "command";
 
-	private final String _label;
+	private String _label;
 
-	private final String _icon;
+	private String _icon;
 
 	private final Command _action;
 
@@ -48,9 +48,10 @@ public class CommandItem extends SidebarItem {
 		 *
 		 * @param context
 		 *        The view display context.
-		 * @return The handler result.
+		 * @throws TopLogicException
+		 *         If the command fails in a way the user can act on.
 		 */
-		HandlerResult execute(ReactContext context);
+		void execute(ReactContext context);
 	}
 
 	/**
@@ -80,10 +81,24 @@ public class CommandItem extends SidebarItem {
 	}
 
 	/**
+	 * @see #getLabel()
+	 */
+	public void setLabel(String label) {
+		_label = label;
+	}
+
+	/**
 	 * The icon CSS class, or {@code null}.
 	 */
 	public String getIcon() {
 		return _icon;
+	}
+
+	/**
+	 * @see #getIcon()
+	 */
+	public void setIcon(String icon) {
+		_icon = icon;
 	}
 
 	/**

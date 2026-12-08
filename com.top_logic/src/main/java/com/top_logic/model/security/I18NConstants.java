@@ -6,6 +6,7 @@ package com.top_logic.model.security;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
+import com.top_logic.basic.util.ResKey2;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -16,16 +17,90 @@ import com.top_logic.layout.I18NConstantsBase;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * @en A type with an access parent has no access definition of its own: "{0}" must stay
-	 *     empty.
+	 * @en The value "{1}" of "{0}" names no operation: either list at least one operation, or leave
+	 *     the value empty to delegate all operations.
+	 */
+	public static ResKey2 ERROR_NO_OPERATION_NAMES__PROPERTY_VALUE;
+
+	/**
+	 * @en A type with an access parent leaves the access of its objects to that parent, which
+	 *     contradicts "{0}": either remove the access parent, or remove the mark.
 	 */
 	public static ResKey1 ACCESS_PARENT_EXCLUDES_OWN_DEFINITION__PROPERTY;
 
+
 	/**
-	 * @en An access parent that is the target of a reference needs the to-one reference leading to
-	 *     it.
+	 * @en Referring objects never decide "Create": nothing refers to an object being created.
+	 *     Remove "Create" from the operations, the grants of the type decide it.
 	 */
-	public static ResKey ACCESS_REFERENCE_REQUIRED;
+	public static ResKey ERROR_CREATE_FOR_REFERER;
+
+	/**
+	 * @en The access parent decides the operations {1} alone, so the grants of these operations in
+	 *     "{0}" are ignored: either add "Own decision" as a candidate of "Any of", so that they
+	 *     decide as well, or remove them.
+	 */
+	public static ResKey2 ACCESS_PARENT_IGNORES_GRANTED__PROPERTY_OPERATIONS;
+
+	/**
+	 * @en container
+	 */
+	public static ResKey ACCESS_PARENT_CONTAINER;
+
+	/**
+	 * @en the object itself
+	 */
+	public static ResKey ACCESS_PARENT_SELF;
+
+	/**
+	 * @en container (through {0}#{1})
+	 */
+	public static ResKey2 ACCESS_PARENT_CONTAINER_VIA__OWNER_COMPOSITION;
+
+	/**
+	 * @en target of {0}#{1}
+	 */
+	public static ResKey2 ACCESS_PARENT_TARGET__OWNER_REFERENCE;
+
+	/**
+	 * @en Objects referencing it via {1} of {0}
+	 */
+	public static ResKey2 ACCESS_PARENT_REFERER__OWNER_REFERENCE;
+
+	/**
+	 * @en One of: {0}
+	 */
+	public static ResKey1 ACCESS_PARENT_ANY_OF__CANDIDATES;
+
+	/**
+	 * @en {0}; {1}
+	 */
+	public static ResKey2 CANDIDATE_LIST__LIST_CANDIDATE;
+
+	/**
+	 * @en {0}, only for {1}
+	 */
+	public static ResKey2 ACCESS_PARENT_RESTRICTED__RELATION_OPERATIONS;
+
+	/**
+	 * @en {0}, only for {1}, Discover only through them
+	 */
+	public static ResKey2 ACCESS_PARENT_RESTRICTED_DISCOVER_IMPLIED__RELATION_OPERATIONS;
+
+	/**
+	 * @en {0}, {1}
+	 */
+	public static ResKey2 OPERATION_LIST__LIST_OPERATION;
+
+	/**
+	 * @en The value of "{1}" of "{0}" cannot be set to an object you may not discover.
+	 */
+	public static ResKey2 ERROR_TARGET_NOT_DISCOVERABLE__OBJECT_ATTRIBUTE;
+
+	/**
+	 * @en *****
+	 */
+	public static ResKey MASKED_VALUE;
 
 	static {
 		initConstants(I18NConstants.class);

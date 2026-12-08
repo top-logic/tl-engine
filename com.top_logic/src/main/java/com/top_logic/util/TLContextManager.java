@@ -18,13 +18,13 @@ import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.InteractionContext;
 import com.top_logic.basic.SessionContext;
+import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.thread.InContext;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.LayoutContext;
 import com.top_logic.layout.basic.DefaultDisplayContext;
@@ -45,6 +45,7 @@ public class TLContextManager extends ThreadContextManager {
 		super(context, configuration);
 	}
 
+	/** The {@link TLContextManager} of the application. */
 	public static TLContextManager getManager() {
 		return (TLContextManager) ThreadContextManager.getManager();
 	}
@@ -73,11 +74,6 @@ public class TLContextManager extends ThreadContextManager {
 	/**
 	 * Runs the given job in context of the given person.
 	 * 
-	 * <p>
-	 * If there is already an interaction, the job is just executed without setting the given
-	 * {@link Person}.
-	 * </p>
-	 * 
 	 * @see #inPersonContext(Person, ComputationEx2)
 	 */
 	public static void inPersonContext(Person p, InContext job) {
@@ -88,37 +84,32 @@ public class TLContextManager extends ThreadContextManager {
 	 * Implementation of {@link #inPersonContext(Person, InContext)}.
 	 */
 	protected void inPersonContextInternal(Person p, InContext job) {
-		TLInteractionContext interaction = getInteractionInternal();
-		if (interaction == null) {
-			interaction = newInteractionInternal();
-			registerSubSessionInSessionForInteraction(interaction);
-			setInteraction(interaction);
-			try {
-				TLSessionContext session = interaction.getSessionContext();
-				TLSubSessionContext subsession = interaction.getSubSessionContext();
-				try {
-					subsession.setPerson(p);
-					job.inContext();
-				} finally {
-					sessionUnbound(session);
-				}
-			} finally {
-				removeInteraction();
-			}
-		} else {
+		inPersonContextInternal(p, () -> {
 			job.inContext();
-		}
+			return null;
+		});
 	}
 
 	/**
-	 * Runs the given job in context of the given person.
+	 * Computes the given job in context of the given person.
 	 * 
 	 * <p>
-	 * If there is already an interaction, the job is just executed without setting the given
-	 * {@link Person}.
+	 * The job runs with the given {@link Person} and with
+	 * {@link ThreadContext#withSecurityChecks(boolean, ComputationEx2) security checks}, so that access is decided
+	 * for the given person. The person context is established in any case: If no interaction is
+	 * active, a new interaction is created for the job. Otherwise, the {@link TLSubSessionContext}
+	 * of the current interaction gets the given person for the job, keeping its session. After the
+	 * job, the previous state is restored.
 	 * </p>
 	 * 
-	 * @see #inPersonContext(Person, InContext)
+	 * @param p
+	 *        The person to run the job for, <code>null</code> for a context without a person, in
+	 *        which every access is denied.
+	 * @param job
+	 *        Callback to execute.
+	 * @return The result of the given job.
+	 * 
+	 * @see ThreadContext#inSystemContext(Class, ComputationEx2)
 	 */
 	public static <T, E1 extends Throwable, E2 extends Throwable> T inPersonContext(Person p,
 			ComputationEx2<T, E1, E2> job) throws E1, E2 {
@@ -130,28 +121,49 @@ public class TLContextManager extends ThreadContextManager {
 	 */
 	protected <T, E1 extends Throwable, E2 extends Throwable> T inPersonContextInternal(Person p,
 			ComputationEx2<T, E1, E2> job) throws E1, E2 {
-		TLInteractionContext interaction = getInteractionInternal();
-		if (interaction == null) {
-			interaction = newInteractionInternal();
-			registerSubSessionInSessionForInteraction(interaction);
-			setInteraction(interaction);
-			try {
-				TLSessionContext session = interaction.getSessionContext();
-				TLSubSessionContext subsession = interaction.getSubSessionContext();
-				try {
-					subsession.setPerson(p);
-					return job.run();
-				} finally {
-					sessionUnbound(session);
-				}
-			} finally {
-				removeInteraction();
-			}
+		return this.<T, E1, E2> inIdentity(subSession -> ((TLSubSessionContext) subSession).setPerson(p), true, job);
+	}
+
+	/**
+	 * Records the person, context id, locale, time zone and personal configuration of the given
+	 * sub-session.
+	 */
+	@Override
+	protected Runnable captureIdentity(ThreadContext subSession) {
+		if (subSession instanceof TLContext context) {
+			return context.captureIdentity();
+		}
+		return super.captureIdentity(subSession);
+	}
+
+	/**
+	 * Copies the person, context id, locale, time zone and personal configuration of the given
+	 * sub-session.
+	 */
+	@Override
+	protected void copyIdentity(SubSessionContext from, ThreadContext to) {
+		if (from instanceof TLContext origin && to instanceof TLContext derived) {
+			origin.copyIdentityTo(derived);
 		} else {
-			return job.run();
+			super.copyIdentity(from, to);
 		}
 	}
 
+	/**
+	 * Removes the person of the given sub-session before identifying it by the given context id.
+	 */
+	@Override
+	protected void applySystemIdentity(ThreadContext subSession, String contextId) {
+		if (subSession instanceof TLContext context) {
+			context.setSystemIdentity(contextId);
+		} else {
+			super.applySystemIdentity(subSession, contextId);
+		}
+	}
+
+	/**
+	 * Creates a new {@link TLInteractionContext} using the application's {@link TLContextManager}.
+	 */
 	protected static TLInteractionContext newInteraction() {
 		return getManager().newInteractionInternal();
 	}
@@ -159,54 +171,6 @@ public class TLContextManager extends ThreadContextManager {
 	@Override
 	protected TLInteractionContext newInteractionInternal() {
 		return (TLInteractionContext) super.newInteractionInternal();
-	}
-
-	/**
-	 * Executes the given job in context of the root user.
-	 */
-	public static void inRootPersonContext(InContext job) {
-		getManager().inRootPersonContextInternal(job);
-	}
-
-	private void inRootPersonContextInternal(InContext job) {
-		TLInteractionContext interaction = getInteractionInternal();
-		if (interaction == null) {
-			interaction = newInteractionInternal();
-			registerSubSessionInSessionForInteraction(interaction);
-			setInteraction(interaction);
-			try {
-				TLSessionContext session = interaction.getSessionContext();
-				TLSubSessionContext subsession = interaction.getSubSessionContext();
-				try {
-					// Do not fetch person before subsession is installed.
-					Person root = PersonManager.getManager().getRoot();
-					subsession.setPerson(root);
-					job.inContext();
-				} finally {
-					sessionUnbound(session);
-				}
-			} finally {
-				removeInteraction();
-			}
-		} else {
-			Person root = PersonManager.getManager().getRoot();
-			TLSubSessionContext subsession = interaction.getSubSessionContext();
-			Person currentPerson = subsession.getPerson();
-			boolean useContextID = currentPerson == null;
-			String formerContextId = null;
-			if (useContextID) {
-				formerContextId = subsession.getContextId();
-			}
-			subsession.setPerson(root);
-			try {
-				job.inContext();
-			} finally {
-				subsession.setPerson(currentPerson);
-				if (useContextID) {
-					subsession.setContextId(formerContextId);
-				}
-			}
-		}
 	}
 
 	/**
@@ -254,11 +218,30 @@ public class TLContextManager extends ThreadContextManager {
 		return (TLInteractionContext) super.getInteractionInternal();
 	}
 
+	/**
+	 * Executes the given job with the given session context installed in the display context of
+	 * the given request.
+	 *
+	 * @param sessionContext
+	 *        The session context to use while executing the job.
+	 * @param servlet
+	 *        The current servlet context.
+	 * @param req
+	 *        The current request.
+	 * @param resp
+	 *        The current response.
+	 * @param job
+	 *        The job to execute.
+	 */
 	public static void inInteraction(TLSessionContext sessionContext, ServletContext servlet,
 			HttpServletRequest req, HttpServletResponse resp, InContext job) {
 		getManager().inInteractionInternal(sessionContext, servlet, req, resp, job);
 	}
 
+	/**
+	 * Implementation of {@link #inInteraction(TLSessionContext, ServletContext, HttpServletRequest,
+	 * HttpServletResponse, InContext)}.
+	 */
 	protected void inInteractionInternal(TLSessionContext sessionContext, ServletContext servlet,
 			HttpServletRequest req,
 			HttpServletResponse resp, InContext job) {
@@ -291,11 +274,30 @@ public class TLContextManager extends ThreadContextManager {
 		}
 	}
 
+	/**
+	 * Executes the given job with the given sub-session context installed in the display context
+	 * of the given request.
+	 *
+	 * @param sessionContext
+	 *        The sub-session context to use while executing the job.
+	 * @param servlet
+	 *        The current servlet context.
+	 * @param req
+	 *        The current request.
+	 * @param resp
+	 *        The current response.
+	 * @param job
+	 *        The job to execute.
+	 */
 	public static void inInteraction(TLSubSessionContext sessionContext, ServletContext servlet,
 			HttpServletRequest req, HttpServletResponse resp, InContext job) {
 		getManager().inInteractionInternal(sessionContext, servlet, req, resp, job);
 	}
 
+	/**
+	 * Implementation of {@link #inInteraction(TLSubSessionContext, ServletContext,
+	 * HttpServletRequest, HttpServletResponse, InContext)}.
+	 */
 	protected void inInteractionInternal(TLSubSessionContext sessionContext, ServletContext servlet,
 			HttpServletRequest req, HttpServletResponse resp, InContext job) {
 		boolean existingDisplayContext = DefaultDisplayContext.hasDisplayContext(req);
@@ -366,7 +368,7 @@ public class TLContextManager extends ThreadContextManager {
 		if (user != null) {
 			// Take initial locale from user. This is relevant to display the change password page
 			// in the user's locale even after the first password change attempt has failed.
-			subSession.setCurrentLocale(user.getLocale());
+			subSession.setCurrentLocale(session.getLocale(user));
 		}
 
 		Random rand = new Random();

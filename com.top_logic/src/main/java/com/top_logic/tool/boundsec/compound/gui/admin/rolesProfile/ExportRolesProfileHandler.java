@@ -10,7 +10,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -90,18 +90,20 @@ public class ExportRolesProfileHandler extends AbstractDownloadHandler {
 		for (LayoutConfigTree layout : layoutTrees) {
 			addProfiles(securityConfig, layout);
 		}
+		new RolesProfileHandler().addNonLayoutProfilesFor(securityConfig, sortedRolesCopy(BoundedRole.getAll()),
+			layoutTrees);
 		return securityConfig;
 	}
 
 	private void addProfiles(SecurityConfig securityConfig, LayoutConfigTree layout) {
 		RolesProfileHandler rph = new RolesProfileHandler();
-		List roles = sortedRolesCopy(BoundedRole.getAll());
+		List<BoundedRole> roles = sortedRolesCopy(BoundedRole.getAll());
 		rph.addProfilesFor(securityConfig, roles, layout);
 	}
 
-	private List sortedRolesCopy(Collection possibleRoles) {
-		List copy = new ArrayList(possibleRoles);
-		Collections.sort(copy);
+	private List<BoundedRole> sortedRolesCopy(Collection<BoundedRole> possibleRoles) {
+		List<BoundedRole> copy = new ArrayList<>(possibleRoles);
+		copy.sort(Comparator.comparing(BoundedRole::getName));
 		return copy;
 	}
 

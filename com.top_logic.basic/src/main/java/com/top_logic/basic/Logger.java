@@ -13,6 +13,8 @@ import java.io.Writer;
 import java.net.URI;
 import java.net.URL;
 import java.util.Collection;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 import org.slf4j.LoggerFactory;
@@ -46,6 +48,11 @@ public class Logger {
 	private static final Marker FATAL_MARKER = MarkerFactory.getMarker("FATAL");
 
 	/**
+	 * The slf4j loggers by name, see {@link #getLogger(Object)}.
+	 */
+	private static final Map<String, org.slf4j.Logger> LOGGERS = new ConcurrentHashMap<>();
+
+	/**
 	 * Represents an entry in the log.
 	 * 
 	 * @author    <a href="mailto:jst@top-logic.com">Jan Stolzenburg</a>
@@ -72,6 +79,9 @@ public class Logger {
 			this(message, Maybe.toMaybe(exception), caller, priority);
 		}
 
+		/**
+		 * The logged message.
+		 */
 		public String getMessage() {
 			return message;
 		}
@@ -82,10 +92,16 @@ public class Logger {
 			return exception;
 		}
 
+		/**
+		 * The object or class that logged the entry.
+		 */
 		public Object getCaller() {
 			return caller;
 		}
 
+		/**
+		 * The level of the entry.
+		 */
 		public Level getPriority() {
 			return priority;
 		}
@@ -267,14 +283,14 @@ public class Logger {
    }
 
     /**
-     * Returns if debugging for the aCaller is enabled.
+     * Returns if debugging for the {@code aCaller} is enabled.
      *
      * @param aCaller the caller of the method
      *
      * @return true if debugging for the caller is enabled, else false
      */
     public static boolean isDebugEnabled (Object aCaller) {
-		return isEnabledFor(LoggerFactory.getLogger(getCallerName(aCaller)), Level.DEBUG);
+		return isEnabledFor(getLogger(aCaller), Level.DEBUG);
     }
 
     /**
@@ -344,8 +360,7 @@ public class Logger {
      *
      */
     private static void log(String aMessage, Throwable anException, Object aCaller, Level aPriority) {
-		String callerName = getCallerName(aCaller);
-		org.slf4j.Logger logger = LoggerFactory.getLogger(callerName);
+		org.slf4j.Logger logger = getLogger(aCaller);
 
 		if (isTraceExceptions()) {
 			if (anException == null && isTraceMessages()) {
@@ -434,6 +449,20 @@ public class Logger {
 		}
 	}
 
+	/**
+	 * The slf4j logger for the given caller.
+	 * <p>
+	 * The logger is looked up once per name. {@link LoggerFactory#getLogger(String)} is not cheap:
+	 * the log4j binding determines the logger context from the class loader of its caller and walks
+	 * the stack to find it on every call. Its caller is always this class, so the context, and
+	 * therefore the logger, never changes for a name. A reconfiguration of the logging system
+	 * updates the existing logger instances.
+	 * </p>
+	 */
+	private static org.slf4j.Logger getLogger(Object caller) {
+		return LOGGERS.computeIfAbsent(getCallerName(caller), LoggerFactory::getLogger);
+	}
+
     /**
      * Get an output name for the given object
      *
@@ -454,30 +483,53 @@ public class Logger {
         return aCaller.getClass ().getName ();
     }
 
+	/**
+	 * Whether exceptions are logged for messages of the given level.
+	 */
 	public static boolean isTraceExceptions(Level requestedLevel) {
 		return requestedLevel.ordinal() >= LogConfigurator.getInstance().getExceptionLevel().ordinal();
 	}
 
+	/**
+	 * The name of the minimum level for which exceptions are logged.
+	 */
 	public static String getExceptionLevel() {
 		return LogConfigurator.getInstance().getExceptionLevel().name();
 	}
 
+	/**
+	 * Sets the minimum level for which exceptions are logged.
+	 *
+	 * @see #getExceptionLevel()
+	 */
 	public static void setExceptionLevel(String aNewLevel) {
 		LogConfigurator.getInstance().setExceptionLevel(aNewLevel);
 	}
 
+	/**
+	 * Whether exceptions are logged.
+	 */
 	public static boolean isTraceExceptions() {
 		return LogConfigurator.getInstance().isTraceExceptions();
     }
 
+    /**
+     * Setter for {@link #isTraceExceptions()}.
+     */
     public static void setTraceExceptions(boolean aTraceExceptions) {
 		LogConfigurator.getInstance().setTraceExceptions(aTraceExceptions);
     }
 
+    /**
+     * Whether messages are logged.
+     */
     public static boolean isTraceMessages() {
 		return LogConfigurator.getInstance().isTraceMessages();
     }
 
+    /**
+     * Setter for {@link #isTraceMessages()}.
+     */
     public static void setTraceMessages(boolean aTraceMessages) {
 		LogConfigurator.getInstance().setTraceMessages(aTraceMessages);
     }

@@ -15,6 +15,38 @@
 			</instance>
 		</config>
 
+		<!-- Permissions for test.com.top_logic.element.accesstoken.TestAccessTokens. -->
+		<config service-class="com.top_logic.element.accesstoken.AccessTokenPermissions">
+			<instance>
+				<permissions>
+					<permission name="test-a"
+						label="test.accesstoken.permission.a"
+					/>
+					<permission name="test-b"
+						label="test.accesstoken.permission.b"
+						preselected="true"
+					/>
+					<permission name="test-c"
+						label="test.accesstoken.permission.c"
+					/>
+					<permission name="test-observe"
+						label="test.accesstoken.permission.observe"
+					>
+						<session-binding class="test.com.top_logic.element.accesstoken.TestingSessionBinding"/>
+					</permission>
+					<permission name="test-act"
+						implies="test-observe"
+						label="test.accesstoken.permission.act"
+					>
+						<session-binding class="test.com.top_logic.element.accesstoken.TestingSessionBinding"/>
+					</permission>
+				</permissions>
+				<contributors>
+					<contributor class="test.com.top_logic.element.accesstoken.TestingPermissionContributor"/>
+				</contributors>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocatorFactory">
 			<instance class="com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocatorFactory">
 				<locators>
@@ -45,8 +77,6 @@
 				<storage class="com.top_logic.element.boundsec.ElementSecurityStorage"/>
 
 				<reset-on-init>true</reset-on-init>
-
-				<group-mapper class="com.top_logic.tool.boundsec.manager.SimpleGroupMapper"/>
 
 				<structures>
 					<structure name="projElement"/>
@@ -82,12 +112,45 @@
 								<step attribute="TestSecurityCoverage:Covered#owner"/>
 							</path>
 						</rule>
+						<rule id="TestSecurityCoverage_named"
+							inherit="true"
+							meta-element="TestSecurityCoverage:Named"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:Named#owner"/>
+							</path>
+						</rule>
 						<rule id="TestSecurityCoverage_deadGrant"
 							meta-element="TestSecurityCoverage:DeadGrant"
 							role="TestSecurityCoverage.Reader"
 						>
 							<path>
 								<step attribute="TestSecurityCoverage:DeadGrant#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_partOnly"
+							meta-element="TestSecurityCoverage:PartOnly"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:PartOnly#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_withOperations"
+							meta-element="TestSecurityCoverage:WithOperations"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:WithOperations#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_impliedOperation"
+							meta-element="TestSecurityCoverage:ImpliedOperation"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:ImpliedOperation#owner"/>
 							</path>
 						</rule>
 						<!-- Shadowed by the access parent of the type. -->
@@ -108,6 +171,328 @@
 								<step attribute="TestSecurityCoverage:AnyContainerPart#owner"/>
 							</path>
 						</rule>
+						<rule id="TestSecurityCoverage_createdAtRoot"
+							meta-element="TestSecurityCoverage:CreatedAtRoot"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:CreatedAtRoot#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_createdBySelf"
+							meta-element="TestSecurityCoverage:CreatedBySelf"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:CreatedBySelf#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_readAtRoot"
+							meta-element="TestSecurityCoverage:ReadAtRoot"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:ReadAtRoot#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_createContainer"
+							meta-element="TestSecurityCoverage:CreateContainer"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:CreateContainer#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_createdAtReferenced"
+							meta-element="TestSecurityCoverage:CreatedAtReferenced"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:CreatedAtReferenced#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_createdAtInverse"
+							meta-element="TestSecurityCoverage:CreatedAtInverse"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:CreatedAtInverse#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_createdInContainer"
+							meta-element="TestSecurityCoverage:CreatedInContainer"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:CreatedInContainer#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_createdInContainerAtRoot"
+							meta-element="TestSecurityCoverage:CreatedInContainerAtRoot"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:CreatedInContainerAtRoot#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_createdGeneral"
+							inherit="true"
+							meta-element="TestSecurityCoverage:CreatedGeneral"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:CreatedGeneral#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_itemContainer"
+							inherit="true"
+							meta-element="TestSecurityCoverage:ItemContainer"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:ItemContainer#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_item"
+							inherit="true"
+							meta-element="TestSecurityCoverage:Item"
+							role="TestSecurityCoverage.Reader"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:Item#owner"/>
+							</path>
+						</rule>
+						<!-- Creators of the Create test types, each delivered at a single place. -->
+						<rule id="TestSecurityCoverage_itemCreator"
+							meta-element="TestSecurityCoverage:ContainerA"
+							role="TestSecurityCoverage.ItemCreator"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:ItemContainer#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_rootCreator"
+							meta-element="SecurityStructure:Root"
+							role="TestSecurityCoverage.RootCreator"
+						>
+							<path>
+								<step attribute="SecurityStructure:SecurityStructure.Root#Nutzer"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_containerCreator"
+							meta-element="TestSecurityCoverage:CreateContainer"
+							role="TestSecurityCoverage.ContainerCreator"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:CreateContainer#owner"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_selfCreator"
+							meta-element="TestSecurityCoverage:CreatedBySelf"
+							role="TestSecurityCoverage.SelfCreator"
+						>
+							<path>
+								<step attribute="TestSecurityCoverage:CreatedBySelf#owner"/>
+							</path>
+						</rule>
+						<!-- Role sources of TestClassicDiscoverForm: the owner edits a holder and discovers a target. -->
+						<rule id="TestDiscoverForm_holder"
+							inherit="true"
+							meta-element="TestDiscoverForm:Holder"
+							role="TestDiscoverForm.Editor"
+						>
+							<path>
+								<step attribute="TestDiscoverForm:Holder#owner"/>
+							</path>
+						</rule>
+						<rule id="TestDiscoverForm_target"
+							inherit="true"
+							meta-element="TestDiscoverForm:Target"
+							role="TestDiscoverForm.Editor"
+						>
+							<path>
+								<step attribute="TestDiscoverForm:Target#owner"/>
+							</path>
+						</rule>
+						<!-- Role source of TestLocalTypeSecurity: the owner is responsible for a holder. -->
+						<rule id="TestLocalTypeSecurity_holder"
+							meta-element="TestLocalTypeSecurity:Holder"
+							role="TestLocalTypeSecurity.Responsible"
+						>
+							<path>
+								<step attribute="TestLocalTypeSecurity:Holder#owner"/>
+							</path>
+						</rule>
+						<!-- Role sources of TestAccessParentOperations. -->
+						<rule id="TestAccessParentOperations_catalog"
+							meta-element="TestAccessParentOperations:Catalog"
+							role="TestAccessParentOperations.CatalogReader"
+						>
+							<path>
+								<step attribute="TestAccessParentOperations:Catalog#reader"/>
+							</path>
+						</rule>
+						<rule id="TestAccessParentOperations_entry"
+							inherit="true"
+							meta-element="TestAccessParentOperations:Entry"
+							role="TestAccessParentOperations.EntryEditor"
+						>
+							<path>
+								<step attribute="TestAccessParentOperations:Entry#editor"/>
+							</path>
+						</rule>
+						<!-- CatalogReader on the entry itself, where it admits nothing. -->
+						<rule id="TestAccessParentOperations_entryReader"
+							meta-element="TestAccessParentOperations:Entry"
+							role="TestAccessParentOperations.CatalogReader"
+						>
+							<path>
+								<step attribute="TestAccessParentOperations:Entry#entryReader"/>
+							</path>
+						</rule>
+						<rule id="TestAccessParentOperations_fullPart"
+							meta-element="TestAccessParentOperations:FullPart"
+							role="TestAccessParentOperations.EntryEditor"
+						>
+							<path>
+								<step attribute="TestAccessParentOperations:FullPart#editor"/>
+							</path>
+						</rule>
+						<!-- Role sources of TestChangeSetReverterRights. -->
+						<rule id="TestRevertWriteCheck_folder_readers"
+							meta-element="TestRevertWriteCheck:Folder"
+							role="TestRevertWriteCheck.Reader"
+						>
+							<path>
+								<step attribute="TestRevertWriteCheck:Folder#readers"/>
+							</path>
+						</rule>
+						<rule id="TestRevertWriteCheck_folder_creators"
+							meta-element="TestRevertWriteCheck:Folder"
+							role="TestRevertWriteCheck.Creator"
+						>
+							<path>
+								<step attribute="TestRevertWriteCheck:Folder#creators"/>
+							</path>
+						</rule>
+						<rule id="TestRevertWriteCheck_item_readers"
+							meta-element="TestRevertWriteCheck:Item"
+							role="TestRevertWriteCheck.Reader"
+						>
+							<path>
+								<step attribute="TestRevertWriteCheck:Item#readers"/>
+							</path>
+						</rule>
+						<rule id="TestRevertWriteCheck_item_editors"
+							meta-element="TestRevertWriteCheck:Item"
+							role="TestRevertWriteCheck.Editor"
+						>
+							<path>
+								<step attribute="TestRevertWriteCheck:Item#editors"/>
+							</path>
+						</rule>
+						<rule id="TestRevertWriteCheck_item_deleters"
+							meta-element="TestRevertWriteCheck:Item"
+							role="TestRevertWriteCheck.Deleter"
+						>
+							<path>
+								<step attribute="TestRevertWriteCheck:Item#deleters"/>
+							</path>
+						</rule>
+						<rule id="TestRevertWriteCheck_item_creators"
+							meta-element="TestRevertWriteCheck:Item"
+							role="TestRevertWriteCheck.Creator"
+						>
+							<path>
+								<step attribute="TestRevertWriteCheck:Item#creators"/>
+							</path>
+						</rule>
+						<!-- Roles on the security root, held by the members of a group. -->
+						<singleton-rule
+							id="TestAccessParentOperations_rootEditors"
+							target="SecurityStructure#ROOT"
+							role="TestAccessParentOperations.EntryEditor"
+						>
+							<group-with-name name="TestAccessParentOperationsRootEditors"/>
+						</singleton-rule>
+						<singleton-rule
+							id="TestAccessParentOperations_rootReaders"
+							target="SecurityStructure#ROOT"
+							role="TestAccessParentOperations.CatalogReader"
+						>
+							<group-with-name name="TestAccessParentOperationsRootReaders"/>
+						</singleton-rule>
+						<!-- Role sources of TestAccessParentAnyOf. -->
+						<rule id="TestAccessParentAnyOf_folderOwner"
+							meta-element="TestAccessParentAnyOf:Folder"
+							role="TestAccessParentAnyOf.FolderOwner"
+						>
+							<path>
+								<step attribute="TestAccessParentAnyOf:Folder#owner"/>
+							</path>
+						</rule>
+						<rule id="TestAccessParentAnyOf_folderReader"
+							meta-element="TestAccessParentAnyOf:Folder"
+							role="TestAccessParentAnyOf.FolderReader"
+						>
+							<path>
+								<step attribute="TestAccessParentAnyOf:Folder#reader"/>
+							</path>
+						</rule>
+						<rule id="TestAccessParentAnyOf_folderDiscoverer"
+							meta-element="TestAccessParentAnyOf:Folder"
+							role="TestAccessParentAnyOf.FolderDiscoverer"
+						>
+							<path>
+								<step attribute="TestAccessParentAnyOf:Folder#discoverer"/>
+							</path>
+						</rule>
+						<rule id="TestAccessParentAnyOf_docReader"
+							meta-element="TestAccessParentAnyOf:Document"
+							role="TestAccessParentAnyOf.DocReader"
+						>
+							<path>
+								<step attribute="TestAccessParentAnyOf:Document#reader"/>
+							</path>
+						</rule>
+						<rule id="TestAccessParentAnyOf_docEditor"
+							meta-element="TestAccessParentAnyOf:Document"
+							role="TestAccessParentAnyOf.DocEditor"
+						>
+							<path>
+								<step attribute="TestAccessParentAnyOf:Document#editor"/>
+							</path>
+						</rule>
+						<rule id="TestAccessParentAnyOf_sessionOwner"
+							meta-element="TestAccessParentAnyOf:Session"
+							role="TestAccessParentAnyOf.SessionOwner"
+						>
+							<path>
+								<step attribute="TestAccessParentAnyOf:Session#owner"/>
+							</path>
+						</rule>
+						<rule id="TestAccessParentAnyOf_taskOwner"
+							meta-element="TestAccessParentAnyOf:Task"
+							role="TestAccessParentAnyOf.TaskOwner"
+						>
+							<path>
+								<step attribute="TestAccessParentAnyOf:Task#owner"/>
+							</path>
+						</rule>
+						<singleton-rule
+							id="TestAccessParentAnyOf_rootOwners"
+							target="SecurityStructure#ROOT"
+							role="TestAccessParentAnyOf.FolderOwner"
+						>
+							<group-with-name name="TestAccessParentAnyOfRootOwners"/>
+						</singleton-rule>
+						<singleton-rule
+							id="TestAccessParentAnyOf_rootDocReaders"
+							target="SecurityStructure#ROOT"
+							role="TestAccessParentAnyOf.DocReader"
+						>
+							<group-with-name name="TestAccessParentAnyOfRootDocReaders"/>
+						</singleton-rule>
 					</rules>
 				</role-rules>
 
@@ -124,8 +509,36 @@
 								/>
 							</path>
 						</rule>
+						<rule id="TestSecurityCoverage_abstractParent"
+							inherit="true"
+							meta-element="TestSecurityCoverage:AbstractParent"
+						>
+							<path>
+								<singleton module="SecurityStructure"/>
+							</path>
+						</rule>
+						<rule id="TestSecurityCoverage_childOfAbstract"
+							inherit="true"
+							meta-element="TestSecurityCoverage:ChildOfAbstract"
+						>
+							<path>
+								<step
+									attribute="TestSecurityCoverage:AbstractParent#children"
+									inverse="true"
+								/>
+							</path>
+						</rule>
 					</rules>
 				</security-parents>
+			</instance>
+		</config>
+
+		<!-- An operation of the test model TestSecurityCoverage implied by Finish. -->
+		<config service-class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
+			<instance>
+				<group name="TestCoverageShow"
+					type="read"
+				/>
 			</instance>
 		</config>
 
@@ -144,45 +557,88 @@
 							roles="TestSecurityCoverage.Reader"
 						/>
 					</class>
-					<class name="TestSecurityCoverage:ExplicitPart"
-						access-parent="container"
-						access-reference="TestSecurityCoverage:Covered#explicitParts"
-					/>
-					<class name="TestSecurityCoverage:AnyContainerPart"
-						access-parent="container"
-					/>
-					<class name="TestSecurityCoverage:Recursive"
-						access-parent="container"
-						access-reference="TestSecurityCoverage:Recursive#detail"
-					/>
-					<class name="TestSecurityCoverage:Linked"
-						access-parent="target"
-						access-reference="TestSecurityCoverage:Linked#target"
-					/>
-					<class name="TestSecurityCoverage:LinkedSub"
-						access-parent="self"
-					>
+					<class name="TestSecurityCoverage:ExplicitPart">
+						<access-parent>
+							<container reference="TestSecurityCoverage:Covered#explicitParts"/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverage:AnyContainerPart">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverage:Recursive">
+						<access-parent>
+							<container reference="TestSecurityCoverage:Recursive#detail"/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverage:Linked">
+						<access-parent>
+							<target reference="TestSecurityCoverage:Linked#target"/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverage:RestrictedLinked">
+						<access-parent>
+							<target
+								operations="Read,TestCoverageShow"
+								reference="TestSecurityCoverage:RestrictedLinked#target"
+							/>
+						</access-parent>
+						<operations>
+							<!-- Decided by the type itself and granted to no role. -->
+							<operation name="Finish"/>
+							<!-- Delegated to the access parent. -->
+							<operation name="TestCoverageShow"/>
+						</operations>
+					</class>
+					<class name="TestSecurityCoverage:RestrictedWrite">
+						<access-parent>
+							<target
+								operations="Write"
+								reference="TestSecurityCoverage:RestrictedWrite#target"
+							/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverage:LinkedSub">
+						<access-parent>
+							<self/>
+						</access-parent>
 						<grant
 							operation="Read"
 							roles="TestSecurityCoverage.Reader"
 						/>
 					</class>
-					<class name="TestSecurityCoverage:SelfDeciding"
-						access-parent="self"
-					>
+					<class name="TestSecurityCoverage:SelfDeciding">
+						<access-parent>
+							<self/>
+						</access-parent>
 						<grant
 							operation="Read"
 							roles="TestSecurityCoverage.Reader"
 						/>
 					</class>
-					<class name="TestSecurityCoverage:Cyclic"
-						access-parent="target"
-						access-reference="TestSecurityCoverage:Cyclic#next"
-					/>
+					<class name="TestSecurityCoverage:Cyclic">
+						<access-parent>
+							<target reference="TestSecurityCoverage:Cyclic#next"/>
+						</access-parent>
+					</class>
 					<class name="TestSecurityCoverage:ChildOfCovered">
 						<grant
 							operation="Read"
 							roles="TestSecurityCoverage.Reader"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:ConcreteParent">
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.RootCreator"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:ChildOfAbstract">
+						<!-- Delivered on the security root, the role parent of the abstract end type. -->
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.RootCreator"
 						/>
 					</class>
 					<class name="TestSecurityCoverage:DeadGrant">
@@ -192,11 +648,186 @@
 							roles="TestSecurityCoverage.Reader, TestSecurityCoverage.Ghost"
 						/>
 					</class>
+					<class name="TestSecurityCoverage:WithOperations">
+						<operations>
+							<!-- Granted to no role. -->
+							<operation name="Finish"/>
+						</operations>
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:GrantedOperation">
+						<operations>
+							<operation name="Finish"/>
+							<operation name="TestCoverageShow"
+								implied-by="Finish"
+							/>
+						</operations>
+						<grant
+							operation="Finish"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:AnyOfPartOfGranted">
+						<access-parent>
+							<any-of>
+								<container/>
+								<target reference="TestSecurityCoverage:AnyOfPartOfGranted#related"/>
+							</any-of>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverage:ImpliedOperation">
+						<operations>
+							<operation name="Finish"
+								implied-by="Read"
+							/>
+						</operations>
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</class>
 					<class name="TestSecurityCoverage:DirectlyAssigned">
 						<!-- The direct role is delivered by no rule, only by a role assignment. -->
 						<grant
 							operation="Read"
 							roles="TestSecurityCoverage.Direct"
+						/>
+					</class>
+					<!-- No class grant: only the attribute grant implies Discover. -->
+					<class name="TestSecurityCoverage:Named"
+						discover-attributes="name"
+					>
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</class>
+					<part name="TestSecurityCoverage:Named#name">
+						<!-- Writing the name is denied to every role. -->
+						<grant operation="Write"/>
+					</part>
+					<part name="TestSecurityCoverage:Foo#name">
+						<!-- Applies to Foo and Sub, not to Named and Bar. -->
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</part>
+					<part name="TestSecurityCoverage:PartOnly#label">
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</part>
+					<!-- Create is checked on the security root, on a container, or on a referenced object. -->
+					<class name="TestSecurityCoverage:CreatedAtRoot">
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+						<grant
+							operation="Create"
+							roles="TestSecurityCoverage.RootCreator"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:CreatedBySelf">
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+						<grant
+							operation="Create"
+							roles="TestSecurityCoverage.SelfCreator"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:ReadAtRoot">
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader, TestSecurityCoverage.RootCreator"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:CreateContainer">
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:CreatedInContainer">
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+						<grant
+							operation="Create"
+							roles="TestSecurityCoverage.ContainerCreator"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:CreatedAtReferenced">
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+						<grant
+							operation="Create"
+							roles="TestSecurityCoverage.ContainerCreator"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:CreatedAtInverse">
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+						<grant
+							operation="Create"
+							roles="TestSecurityCoverage.ContainerCreator"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:CreatedInContainerAtRoot">
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+						<grant
+							operation="Create"
+							roles="TestSecurityCoverage.RootCreator"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:CreatedSpecial">
+						<grant
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+						<grant
+							operation="Create"
+							roles="TestSecurityCoverage.ContainerCreator"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:ItemContainer">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:Item">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="TestSecurityCoverage.ItemCreator"
 						/>
 					</class>
 					<class name="TestSecurityCoverage:Unsecured"
@@ -205,6 +836,491 @@
 					<class name="TestSecurityCoverage:Internal"
 						internal="true"
 					/>
+					<module name="TestSecurityCoverageInternal"
+						internal="true"
+					/>
+					<class name="TestSecurityCoverageInternal:MarkedInModule"
+						internal="true"
+					/>
+					<!-- Grants to all types of the module, the delegating ones included. -->
+					<module name="TestSecurityCoverageModuleGrant">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</module>
+					<class name="TestSecurityCoverageModuleGrant:ModulePart">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverageModuleGrant:OwnGrantPart">
+						<access-parent>
+							<container/>
+						</access-parent>
+						<grant
+							operation="Write"
+							roles="TestSecurityCoverage.Reader"
+						/>
+					</class>
+					<class name="TestSecurityCoverage:PartOfCovered">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverage:SubPart">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverage:PartOfGranted">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestSecurityCoverage:DoubleContained">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestLocalTypeSecurity:Item">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestLocalTypeSecurity:Holder">
+						<grant
+							operation="Read"
+							roles="TestLocalTypeSecurity.Responsible"
+						/>
+						<grant
+							operation="Write"
+							roles="TestLocalTypeSecurity.Responsible"
+						/>
+					</class>
+					<class name="TestLocalTypeSecurity:Free"
+						without-security="true"
+					/>
+					<class name="TestLocalTypeSecurity:Granted">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestLocalTypeSecurity.Responsible"
+						/>
+						<!-- Not passed on to the specializations. -->
+						<grant
+							operation="Write"
+							roles="TestLocalTypeSecurity.Responsible"
+						/>
+					</class>
+					<class name="TestAccessParentOperations:Catalog">
+						<grant
+							operation="Read"
+							roles="TestAccessParentOperations.CatalogReader"
+						/>
+						<grant
+							operation="Write"
+							roles="TestAccessParentOperations.CatalogReader"
+						/>
+					</class>
+					<class name="TestAccessParentOperations:EntryBase">
+						<!-- Dropped by Entry, which delegates Read to its catalog. -->
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestAccessParentOperations.EntryEditor"
+						/>
+						<!-- Kept by Entry, which does not delegate Export. -->
+						<grant
+							inherit="true"
+							operation="Export"
+							roles="TestAccessParentOperations.EntryEditor"
+						/>
+					</class>
+					<class name="TestAccessParentOperations:Entry">
+						<access-parent>
+							<target
+								operations="Read"
+								reference="TestAccessParentOperations:Entry#catalog"
+							/>
+						</access-parent>
+						<operations>
+							<!-- Not delegated, but implied by the delegated Read. -->
+							<operation name="Finish"
+								implied-by="Read"
+							/>
+						</operations>
+						<grant
+							operation="Write"
+							roles="TestAccessParentOperations.EntryEditor"
+						/>
+					</class>
+					<class name="TestAccessParentOperations:EntrySub">
+						<grant
+							operation="Write"
+							roles="TestAccessParentOperations.EntryEditor"
+						/>
+					</class>
+					<!-- Read is checked on the catalog, Write on the entry itself. -->
+					<part name="TestAccessParentOperations:Entry#name">
+						<grant
+							operation="Read"
+							roles="TestAccessParentOperations.CatalogReader"
+						/>
+						<grant
+							operation="Write"
+							roles="TestAccessParentOperations.EntryEditor"
+						/>
+					</part>
+					<class name="TestAccessParentOperations:Part">
+						<access-parent>
+							<container operations="Read,Write"/>
+						</access-parent>
+					</class>
+					<class name="TestAccessParentOperations:ListedPart">
+						<access-parent>
+							<container operations="Read,Create,Delete"/>
+						</access-parent>
+					</class>
+					<class name="TestAccessParentOperations:FullPart">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestRevertWriteCheck:Folder">
+						<grant
+							operation="Read"
+							roles="TestRevertWriteCheck.Reader"
+						/>
+						<grant
+							operation="Write"
+							roles="TestRevertWriteCheck.Reader"
+						/>
+					</class>
+					<class name="TestRevertWriteCheck:Item">
+						<grant
+							operation="Read"
+							roles="TestRevertWriteCheck.Reader"
+						/>
+						<grant
+							operation="Write"
+							roles="TestRevertWriteCheck.Editor"
+						/>
+						<grant
+							operation="Delete"
+							roles="TestRevertWriteCheck.Deleter"
+						/>
+						<grant
+							operation="Create"
+							roles="TestRevertWriteCheck.Creator"
+						/>
+					</class>
+					<class name="TestAccessParentAnyOf:Folder">
+						<grant
+							operation="Read"
+							roles="TestAccessParentAnyOf.FolderOwner, TestAccessParentAnyOf.FolderReader"
+						/>
+						<grant
+							operation="Write"
+							roles="TestAccessParentAnyOf.FolderOwner"
+						/>
+						<grant
+							operation="Create"
+							roles="TestAccessParentAnyOf.FolderOwner"
+						/>
+						<grant
+							operation="Delete"
+							roles="TestAccessParentAnyOf.FolderOwner"
+						/>
+						<grant
+							operation="Discover"
+							roles="TestAccessParentAnyOf.FolderDiscoverer"
+						/>
+					</class>
+					<class name="TestAccessParentAnyOf:Document">
+						<grant
+							operation="Read"
+							roles="TestAccessParentAnyOf.DocReader, TestAccessParentAnyOf.DocEditor"
+						/>
+						<grant
+							operation="Write"
+							roles="TestAccessParentAnyOf.DocEditor"
+						/>
+					</class>
+					<class name="TestAccessParentAnyOf:Task">
+						<grant
+							operation="Read"
+							roles="TestAccessParentAnyOf.TaskOwner"
+						/>
+					</class>
+					<!-- The grant has no role source, the folder still decides every operation. -->
+					<class name="TestAccessParentAnyOf:SelfPart">
+						<access-parent>
+							<any-of>
+								<self/>
+								<container/>
+							</any-of>
+						</access-parent>
+						<grant
+							operation="Read"
+							roles="TestAccessParentAnyOf.DocReader"
+						/>
+					</class>
+					<!-- Without grants, the object itself admits nobody: the folder decides as for Direct. -->
+					<class name="TestAccessParentAnyOf:BarePart">
+						<access-parent>
+							<any-of>
+								<self/>
+								<container/>
+							</any-of>
+						</access-parent>
+					</class>
+					<!-- The own grants decide together with the subject, which decides Read only. -->
+					<class name="TestAccessParentAnyOf:Session">
+						<access-parent>
+							<any-of>
+								<self/>
+								<target
+									operations="Read"
+									reference="TestAccessParentAnyOf:Session#subject"
+								/>
+							</any-of>
+						</access-parent>
+						<grant
+							operation="Read"
+							roles="TestAccessParentAnyOf.SessionOwner"
+						/>
+						<grant
+							operation="Write"
+							roles="TestAccessParentAnyOf.SessionOwner"
+						/>
+					</class>
+					<class name="TestAccessParentAnyOf:Contact">
+						<access-parent>
+							<any-of>
+								<referer
+									operations="Read"
+									reference="TestAccessParentAnyOf:Document#author"
+								/>
+								<referer
+									operations="Read"
+									reference="TestAccessParentAnyOf:Document#reviewers"
+								/>
+								<referer
+									operations="Read"
+									reference="TestAccessParentAnyOf:Task#assignee"
+								/>
+							</any-of>
+						</access-parent>
+					</class>
+					<class name="TestAccessParentAnyOf:Part">
+						<access-parent>
+							<any-of>
+								<container/>
+								<referer
+									operations="Read"
+									reference="TestAccessParentAnyOf:Document#relatedParts"
+								/>
+							</any-of>
+						</access-parent>
+					</class>
+					<!-- Read is granted on the documents relating the part only, Write on the folder only. -->
+					<part name="TestAccessParentAnyOf:Part#name">
+						<grant
+							operation="Read"
+							roles="TestAccessParentAnyOf.DocReader"
+						/>
+						<grant
+							operation="Write"
+							roles="TestAccessParentAnyOf.FolderOwner, TestAccessParentAnyOf.DocEditor"
+						/>
+					</part>
+					<class name="TestAccessParentAnyOf:Mixed">
+						<access-parent>
+							<any-of>
+								<container operations="Write"/>
+								<referer
+									operations="Read"
+									reference="TestAccessParentAnyOf:Document#relatedMixed"
+								/>
+							</any-of>
+						</access-parent>
+					</class>
+					<!-- Who may only discover the folder does not discover the shared objects in it. -->
+					<class name="TestAccessParentAnyOf:Shared">
+						<access-parent>
+							<any-of>
+								<container
+									discover="implied"
+									operations="Read,Write,Create,Delete"
+								/>
+								<referer
+									operations="Read"
+									reference="TestAccessParentAnyOf:Document#relatedShared"
+								/>
+							</any-of>
+						</access-parent>
+					</class>
+					<!-- No candidate delegates Discover: the grants of the type decide it beside Read and Write on the folder. -->
+					<class name="TestAccessParentAnyOf:Hidden">
+						<access-parent>
+							<container
+								discover="implied"
+								operations="Read,Write"
+							/>
+						</access-parent>
+					</class>
+					<class name="TestAccessParentAnyOf:Single">
+						<access-parent>
+							<any-of>
+								<container/>
+							</any-of>
+						</access-parent>
+					</class>
+					<class name="TestAccessParentAnyOf:Direct">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestAccessParentAnyOf:Node">
+						<access-parent>
+							<any-of>
+								<target reference="TestAccessParentAnyOf:Node#next"/>
+								<target reference="TestAccessParentAnyOf:Node#alt"/>
+							</any-of>
+						</access-parent>
+					</class>
+					<!-- No candidate leads to the container: Create is decided by the grants of the type itself. -->
+					<class name="TestAccessParentAnyOf:Note">
+						<access-parent>
+							<any-of>
+								<target reference="TestAccessParentAnyOf:Note#folder"/>
+								<referer reference="TestAccessParentAnyOf:Document#notes"/>
+							</any-of>
+						</access-parent>
+						<grant
+							operation="Create"
+							roles="TestAccessParentAnyOf.DocReader"
+						/>
+					</class>
+					<!-- A referer never decides Create: the grants of the type decide it. -->
+					<class name="TestAccessParentAnyOf:Annotation">
+						<access-parent>
+							<referer reference="TestAccessParentAnyOf:Document#annotations"/>
+						</access-parent>
+						<grant
+							operation="Create"
+							roles="TestAccessParentAnyOf.DocReader"
+						/>
+					</class>
+					<class name="TestAccessParentAnyOf:Comment">
+						<access-parent>
+							<any-of>
+								<referer reference="TestAccessParentAnyOf:Document#comments"/>
+								<referer reference="TestAccessParentAnyOf:Task#comments"/>
+							</any-of>
+						</access-parent>
+						<grant
+							operation="Create"
+							roles="TestAccessParentAnyOf.DocReader"
+						/>
+					</class>
+					<!-- The work of an access check is counted by test-counting, see TestAccessParentAnyOf. -->
+					<class name="TestAccessParentAnyOf:Mesh">
+						<access-parent>
+							<test-counting>
+								<any-of>
+									<target reference="TestAccessParentAnyOf:Mesh#links"/>
+									<target reference="TestAccessParentAnyOf:Mesh#exit"/>
+								</any-of>
+							</test-counting>
+						</access-parent>
+					</class>
+					<part name="TestAccessParentAnyOf:Mesh#name">
+						<grant
+							operation="Read"
+							roles="TestAccessParentAnyOf.FolderReader"
+						/>
+					</part>
+					<class name="TestAccessParentAnyOf:Holder">
+						<access-parent>
+							<target reference="TestAccessParentAnyOf:Holder#owners"/>
+						</access-parent>
+					</class>
+					<class name="TestAccessParentAnyOf:Both">
+						<access-parent>
+							<test-all-of>
+								<target reference="TestAccessParentAnyOf:Both#first"/>
+								<target reference="TestAccessParentAnyOf:Both#second"/>
+							</test-all-of>
+						</access-parent>
+					</class>
+					<class name="TestAccessParentAnyOf:Granting">
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="TestAccessParentAnyOf.FolderOwner"
+						/>
+						<grant
+							inherit="true"
+							operation="Export"
+							roles="TestAccessParentAnyOf.FolderOwner"
+						/>
+					</class>
+					<class name="TestAccessParentAnyOf:BothRestricted">
+						<access-parent>
+							<test-all-of>
+								<target
+									operations="Read"
+									reference="TestAccessParentAnyOf:Both#first"
+								/>
+								<target
+									operations="Write"
+									reference="TestAccessParentAnyOf:Both#second"
+								/>
+							</test-all-of>
+						</access-parent>
+					</class>
+					<class name="TestAccessParentAnyOf:Nested">
+						<access-parent>
+							<any-of>
+								<container operations="Write"/>
+								<test-all-of>
+									<target
+										operations="Read"
+										reference="TestAccessParentAnyOf:Nested#first"
+									/>
+									<target
+										operations="Read"
+										reference="TestAccessParentAnyOf:Nested#second"
+									/>
+								</test-all-of>
+							</any-of>
+						</access-parent>
+					</class>
+					<module name="TestDiscoverForm">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestDiscoverForm.Editor"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="TestDiscoverForm.Editor"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="TestDiscoverForm.Editor"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="TestDiscoverForm.Editor"
+						/>
+					</module>
 				</security-config>
 			</instance>
 		</config>
@@ -229,6 +1345,25 @@
 					<role name="TestSecurityCoverage.Reader"/>
 					<role name="TestSecurityCoverage.Ghost"/>
 					<role name="TestSecurityCoverage.Direct"/>
+					<role name="TestSecurityCoverage.RootCreator"/>
+					<role name="TestSecurityCoverage.ContainerCreator"/>
+					<role name="TestSecurityCoverage.SelfCreator"/>
+					<role name="TestSecurityCoverage.ItemCreator"/>
+					<role name="TestDiscoverForm.Editor"/>
+					<role name="TestLocalTypeSecurity.Responsible"/>
+					<role name="TestAccessParentOperations.CatalogReader"/>
+					<role name="TestAccessParentOperations.EntryEditor"/>
+					<role name="TestRevertWriteCheck.Reader"/>
+					<role name="TestRevertWriteCheck.Editor"/>
+					<role name="TestRevertWriteCheck.Deleter"/>
+					<role name="TestRevertWriteCheck.Creator"/>
+					<role name="TestAccessParentAnyOf.FolderOwner"/>
+					<role name="TestAccessParentAnyOf.FolderReader"/>
+					<role name="TestAccessParentAnyOf.FolderDiscoverer"/>
+					<role name="TestAccessParentAnyOf.DocReader"/>
+					<role name="TestAccessParentAnyOf.DocEditor"/>
+					<role name="TestAccessParentAnyOf.TaskOwner"/>
+					<role name="TestAccessParentAnyOf.SessionOwner"/>
 				</roles>
 			</instance>
 		</config>
@@ -242,8 +1377,15 @@
 					<declaration file="/WEB-INF/model/projElement.model.xml"/>
 					<declaration file="/WEB-INF/model/TestTypes.model.xml"/>
 					<declaration file="/WEB-INF/model/ticket28519.model.xml"/>
+					<declaration file="/WEB-INF/model/ticket30446.model.xml"/>
 					<declaration file="/WEB-INF/model/TestXMLInstanceImporter.model.xml"/>
 					<declaration file="/WEB-INF/model/TestSecurityCoverage.model.xml"/>
+					<declaration file="/WEB-INF/model/TestPathNavigation.model.xml"/>
+					<declaration file="/WEB-INF/model/TestDiscoverForm.model.xml"/>
+					<declaration file="/WEB-INF/model/TestLocalTypeSecurity.model.xml"/>
+					<declaration file="/WEB-INF/model/TestAccessParentOperations.model.xml"/>
+					<declaration file="/WEB-INF/model/TestRevertWriteCheck.model.xml"/>
+					<declaration file="/WEB-INF/model/TestAccessParentAnyOf.model.xml"/>
 				</declarations>
 				<settings>
 					<module name="TestXMLInstanceImporter"

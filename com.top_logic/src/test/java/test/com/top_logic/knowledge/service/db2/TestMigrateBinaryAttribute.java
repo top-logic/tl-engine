@@ -20,6 +20,7 @@ import com.top_logic.basic.db.model.DBColumn;
 import com.top_logic.basic.db.model.DBSchemaFactory;
 import com.top_logic.basic.db.model.DBTable;
 import com.top_logic.basic.db.model.util.DBSchemaUtils;
+import com.top_logic.basic.db.schema.setup.SchemaSetup;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.db.schema.setup.config.TypeProvider;
 import com.top_logic.basic.io.binary.BinaryData;
@@ -29,7 +30,6 @@ import com.top_logic.basic.io.blob.BlobStoreService;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.DBHelper;
-import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
@@ -442,7 +442,7 @@ public class TestMigrateBinaryAttribute extends AbstractBinaryMigrationTest {
 				inline.getNameColumn() }) {
 				query(dropColumn(table(tableName), column.getDBName())).toSql(sqlDialect).executeUpdate(connection);
 			}
-			query(modifyColumnName(table(tableName), inline.getDataColumn().getDBName(), DBType.BLOB,
+			query(modifyColumnName(table(tableName), SchemaSetup.createColumn(inline.getDataColumn()),
 				plainBlobAttribute().getDbMapping()[0].getDBName())).toSql(sqlDialect).executeUpdate(connection);
 			connection.commit();
 		} finally {

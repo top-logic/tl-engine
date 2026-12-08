@@ -11,6 +11,8 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 
 	private boolean _active = false;
 
+	private boolean _toggle = false;
+
 	private String _image = "";
 
 	private String _tooltip = "";
@@ -30,6 +32,8 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 	private boolean _navigateNewWindow = false;
 
 	private String _keyGesture = "";
+
+	private com.top_logic.layout.react.state.Badge _badge = null;
 
 	/**
 	 * Creates a {@link ButtonState_Impl} instance.
@@ -86,6 +90,22 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 	/** Internal setter for {@link #isActive()} without chain call utility. */
 	protected final void internalSetActive(boolean value) {
 		_active = value;
+	}
+
+	@Override
+	public final boolean isToggle() {
+		return _toggle;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.ButtonState setToggle(boolean value) {
+		internalSetToggle(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isToggle()} without chain call utility. */
+	protected final void internalSetToggle(boolean value) {
+		_toggle = value;
 	}
 
 	@Override
@@ -253,6 +273,27 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 	}
 
 	@Override
+	public final com.top_logic.layout.react.state.Badge getBadge() {
+		return _badge;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.ButtonState setBadge(com.top_logic.layout.react.state.Badge value) {
+		internalSetBadge(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getBadge()} without chain call utility. */
+	protected final void internalSetBadge(com.top_logic.layout.react.state.Badge value) {
+		_badge = value;
+	}
+
+	@Override
+	public final boolean hasBadge() {
+		return _badge != null;
+	}
+
+	@Override
 	public com.top_logic.layout.react.state.ButtonState setHidden(boolean value) {
 		internalSetHidden(value);
 		return this;
@@ -261,6 +302,12 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 	@Override
 	public com.top_logic.layout.react.state.ButtonState setCssClass(String value) {
 		internalSetCssClass(value);
+		return this;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.ButtonState setFocus(int value) {
+		internalSetFocus(value);
 		return this;
 	}
 
@@ -278,6 +325,8 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 		out.value(isDisabled());
 		out.name(ACTIVE__PROP);
 		out.value(isActive());
+		out.name(TOGGLE__PROP);
+		out.value(isToggle());
 		out.name(IMAGE__PROP);
 		out.value(getImage());
 		out.name(TOOLTIP__PROP);
@@ -298,6 +347,10 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 		out.value(isNavigateNewWindow());
 		out.name(KEY_GESTURE__PROP);
 		out.value(getKeyGesture());
+		if (hasBadge()) {
+			out.name(BADGE__PROP);
+			getBadge().writeTo(out);
+		}
 	}
 
 	@Override
@@ -306,6 +359,7 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 			case LABEL__PROP: setLabel(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case DISABLED__PROP: setDisabled(in.nextBoolean()); break;
 			case ACTIVE__PROP: setActive(in.nextBoolean()); break;
+			case TOGGLE__PROP: setToggle(in.nextBoolean()); break;
 			case IMAGE__PROP: setImage(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case TOOLTIP__PROP: setTooltip(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case DISPLAY_MODE__PROP: setDisplayMode(com.top_logic.layout.react.state.ButtonState.DisplayMode.readDisplayMode(in)); break;
@@ -316,6 +370,7 @@ public class ButtonState_Impl extends com.top_logic.layout.react.state.impl.Cont
 			case NAVIGATE_URL__PROP: setNavigateUrl(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case NAVIGATE_NEW_WINDOW__PROP: setNavigateNewWindow(in.nextBoolean()); break;
 			case KEY_GESTURE__PROP: setKeyGesture(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case BADGE__PROP: setBadge(com.top_logic.layout.react.state.Badge.readBadge(in)); break;
 			default: super.readField(in, field);
 		}
 	}

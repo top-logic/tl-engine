@@ -3,9 +3,11 @@ package com.top_logic.layout.react.state.impl;
 /**
  * Implementation of {@link com.top_logic.layout.react.state.NumberInputState}.
  */
-public class NumberInputState_Impl extends com.top_logic.layout.react.state.impl.TypingFieldState_Impl implements com.top_logic.layout.react.state.NumberInputState {
+public class NumberInputState_Impl extends com.top_logic.layout.react.state.impl.ClearableFieldState_Impl implements com.top_logic.layout.react.state.NumberInputState {
 
 	private com.top_logic.layout.react.state.NumberInputState.InputMode _inputMode = com.top_logic.layout.react.state.NumberInputState.InputMode.NUMERIC;
+
+	private String _unit = "";
 
 	/**
 	 * Creates a {@link NumberInputState_Impl} instance.
@@ -34,6 +36,28 @@ public class NumberInputState_Impl extends com.top_logic.layout.react.state.impl
 	}
 
 	@Override
+	public final String getUnit() {
+		return _unit;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.NumberInputState setUnit(String value) {
+		internalSetUnit(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getUnit()} without chain call utility. */
+	protected final void internalSetUnit(String value) {
+		_unit = value;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.NumberInputState setClearable(boolean value) {
+		internalSetClearable(value);
+		return this;
+	}
+
+	@Override
 	public com.top_logic.layout.react.state.NumberInputState setDebounceMs(long value) {
 		internalSetDebounceMs(value);
 		return this;
@@ -46,8 +70,8 @@ public class NumberInputState_Impl extends com.top_logic.layout.react.state.impl
 	}
 
 	@Override
-	public com.top_logic.layout.react.state.NumberInputState setCommitOnBlur(boolean value) {
-		internalSetCommitOnBlur(value);
+	public com.top_logic.layout.react.state.NumberInputState setCommitEdits(boolean value) {
+		internalSetCommitEdits(value);
 		return this;
 	}
 
@@ -124,6 +148,12 @@ public class NumberInputState_Impl extends com.top_logic.layout.react.state.impl
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.NumberInputState setCompact(boolean value) {
+		internalSetCompact(value);
+		return this;
+	}
+
+	@Override
 	public com.top_logic.layout.react.state.NumberInputState setHidden(boolean value) {
 		internalSetHidden(value);
 		return this;
@@ -132,6 +162,12 @@ public class NumberInputState_Impl extends com.top_logic.layout.react.state.impl
 	@Override
 	public com.top_logic.layout.react.state.NumberInputState setCssClass(String value) {
 		internalSetCssClass(value);
+		return this;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.NumberInputState setFocus(int value) {
+		internalSetFocus(value);
 		return this;
 	}
 
@@ -145,12 +181,15 @@ public class NumberInputState_Impl extends com.top_logic.layout.react.state.impl
 		super.writeFields(out);
 		out.name(INPUT_MODE__PROP);
 		getInputMode().writeTo(out);
+		out.name(UNIT__PROP);
+		out.value(getUnit());
 	}
 
 	@Override
 	protected void readField(de.haumacher.msgbuf.json.JsonReader in, String field) throws java.io.IOException {
 		switch (field) {
 			case INPUT_MODE__PROP: setInputMode(com.top_logic.layout.react.state.NumberInputState.InputMode.readInputMode(in)); break;
+			case UNIT__PROP: setUnit(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

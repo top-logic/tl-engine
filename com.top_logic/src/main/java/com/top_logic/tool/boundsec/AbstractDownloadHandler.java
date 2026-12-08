@@ -15,6 +15,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.io.binary.BinaryDataSourceProxy;
+import com.top_logic.basic.util.ResourceCleaner;
 import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.WindowScope;
@@ -31,10 +32,8 @@ import com.top_logic.util.error.TopLogicException;
 /**
  * Command preparing a custom export for download providing user feedback.
  * 
- * <p>
- * Note: A pure download without any additional user feedback can be triggered by
- * {@link WindowScope#deliverContent(BinaryDataSource, boolean)}.
- * </p>
+ * @implNote A pure download without any additional user feedback can be triggered by
+ *           {@link WindowScope#deliverContent(BinaryDataSource, boolean)}.
  * 
  * @author <a href="mailto:kha@top-logic.com">kha</a>
  */
@@ -85,7 +84,7 @@ public abstract class AbstractDownloadHandler extends AbstractCommandHandler {
 	
     /**
      * Prepare the download by fetching all the necessary data.
-     * dkh: return Object is "something" ... a HandlerResult, a Wrapper, null ...
+     * dkh: return Object is "something" ... a {@link HandlerResult}, a Wrapper, null ...
      *      take care when using it!
      * 
      * @param aComponent the model fetched from the underlying component.
@@ -128,13 +127,8 @@ public abstract class AbstractDownloadHandler extends AbstractCommandHandler {
 			public String getContentType() {
 				return contentType;
 			}
-
-			@Override
-			protected void finalize() throws Throwable {
-				super.finalize();
-				cleanupDownload(componentModel, download);
-			}
 		};
+		ResourceCleaner.register(dataItem, () -> cleanupDownload(componentModel, download));
 
 		return dataItem;
 	}
@@ -208,7 +202,7 @@ public abstract class AbstractDownloadHandler extends AbstractCommandHandler {
 	 * Return the contenttype delivered to the browser for downlaod.
 	 * 
 	 * Carefull here. IE sometimes tries to guess the contenttype int his case. There is at least
-	 * one problem eith ".pdf" and AdobeReader 5.0 where this results in a failure and a partially
+	 * one problem eith ".pdf" and Adobe Reader 5.0 where this results in a failure and a partially
 	 * loaded PDF-Document.
 	 * 
 	 * @param aFileName

@@ -23,6 +23,7 @@ import com.top_logic.model.search.expr.ContainsAll;
 import com.top_logic.model.search.expr.ContainsElement;
 import com.top_logic.model.search.expr.ContainsSome;
 import com.top_logic.model.search.expr.Desc;
+import com.top_logic.model.search.expr.Definition;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Flatten;
 import com.top_logic.model.search.expr.Foreach;
@@ -104,7 +105,7 @@ public class Copy extends DescendingVisitor<SearchExpression, Void> {
 
 	@Override
 	protected SearchExpression composeAll(All expr, Void arg) {
-		return all(expr.getInstanceType());
+		return all(expr.getInstanceType(), expr.usesSecurity());
 	}
 
 	@Override
@@ -126,8 +127,10 @@ public class Copy extends DescendingVisitor<SearchExpression, Void> {
 	}
 
 	@Override
-	protected SearchExpression composeSource(KBQuery expr, Void arg) {
-		return query(expr.getClassType(), expr.getQuery(), expr.getDynamicFilters());
+	protected SearchExpression composeSource(KBQuery expr, Void arg, List<SearchExpression> filtersResult,
+			SearchExpression unrestrictedResult) {
+		return query(expr.getClassType(), expr.getQuery(), expr.getDynamicFilters(), filtersResult,
+			(KBQuery) unrestrictedResult, expr.usesSecurity());
 	}
 
 	@Override
@@ -279,7 +282,15 @@ public class Copy extends DescendingVisitor<SearchExpression, Void> {
 
 	@Override
 	protected SearchExpression composeVar(Var expr, Void arg) {
-		return var(expr.getName());
+		Var result = var(expr.getName());
+		Definition def = expr.getDef();
+		if (def != null) {
+			// Keeps a variable of an enclosing expression accessible, if only a part of a resolved
+			// expression is copied. A variable bound within the copy is bound to the copied
+			// definition, when the copy is resolved.
+			result.setDef(def);
+		}
+		return result;
 	}
 
 	@Override

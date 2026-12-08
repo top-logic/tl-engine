@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!-- 
+	Configuration options for testing tl-ai-core with JUnit.
+ -->
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<!--
+			Objects made of parts, which tl-ai-core's own model does not have: TestObjectEditTool
+			creates them with createObject. Types with an agent-representation, for
+			TestAgentRepresentations.
+		-->
+		<config service-class="com.top_logic.util.model.ModelService">
+			<instance>
+				<declarations>
+					<declaration file="/WEB-INF/model/test.objectedit.model.xml"/>
+					<declaration file="/WEB-INF/model/test.agentrep.model.xml"/>
+				</declarations>
+			</instance>
+		</config>
+
+		<!--
+			The texts of the resource keys the test model test.objectedit uses. For TestObjectEditTool.
+		-->
+		<config service-class="com.top_logic.basic.util.ResourcesModule">
+			<instance>
+				<bundles>
+					<bundle name="testTlAiCoreMessages"/>
+				</bundles>
+			</instance>
+		</config>
+
+		<!--
+			Deliberately neither the shipped 30-minute default nor two equal values, so that
+			TestInteractionTimeoutService proves the configuration is really what the agent loop and
+			the askUser tool read.
+		-->
+		<config service-class="com.top_logic.ai.core.agent.approval.InteractionTimeoutService">
+			<instance class="com.top_logic.ai.core.agent.approval.InteractionTimeoutService"
+				approval-timeout-minutes="7"
+				question-timeout-minutes="11"
+			/>
+		</config>
+
+		<!--
+			A role that may read a conversation and a memory but not change them, given to an account
+			by an explicit role assignment on the object. For TestSessionScriptFunctions and
+			TestMemoryScriptFunctions: reading alone does not let an account rename or delete.
+		-->
+		<config service-class="com.top_logic.base.services.InitialRolesManager">
+			<instance>
+				<roles>
+					<role name="TestChatReader"/>
+				</roles>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="tl.ai.execution:AgentSession">
+						<grant
+							operation="Read"
+							roles="TestChatReader"
+						/>
+					</class>
+					<class name="tl.ai.execution:UserMemory">
+						<grant
+							operation="Read"
+							roles="TestChatReader"
+						/>
+					</class>
+				</security-config>
+			</instance>
+		</config>
+	</services>
+	<configs>
+		<!-- The table of test.objectedit:Book, whose shelf is a column of its own row. -->
+		<config config:interface="com.top_logic.basic.db.schema.setup.config.ApplicationTypes">
+			<type-systems>
+				<type-system name="Default">
+					<declarations>
+						<declaration resource="webinf://kbase/test.objecteditMeta.xml" />
+					</declarations>
+				</type-system>
+			</type-systems>
+		</config>
+
+		<config config:interface="test.com.top_logic.basic.util.AbstractBasicTestAll$GlobalConfig"
+			test-layouts-normalized="true"
+			test-jsp-content="true"
+		/>
+
+		<config config:interface="test.com.top_logic.basic.TestComment$Config">
+			<ignore>
+				<entry value="com.top_logic.ai.core.jsonschema.model"/>
+				<entry value="com.top_logic.ai.core.tools.model.messages" />
+				<entry value="com.top_logic.ai.core.tools.refusal.messages" />
+				<entry value="com.top_logic.ai.core.tools.script.messages" />
+				<entry value="com.top_logic.ai.core.tools.script.messages" />
+				<entry value="com.top_logic.ai.core.agent.handoff" />
+				<entry value="com.top_logic.ai.core.tools.config.messages" />
+				<entry value="com.top_logic.ai.core.tools.interaction.messages" />
+				<entry value="com.top_logic.ai.core.tools.integration.messages" />
+				<entry value="com.top_logic.ai.core.tools.web.messages" />
+				<entry value="com.top_logic.ai.core.session.persist.messages" />
+				<entry value="com.top_logic.ai.core.tools.web.WebSearchHit" />
+				<entry value="com.top_logic.ai.core.tools.web.WebSearchResults" />
+				<entry value="com.top_logic.ai.core.agent.skills.Skill" />
+				<entry value="com.top_logic.ai.core.memory.CompactionResult" />
+				<entry value="com.top_logic.ai.core.agent.subagent.SubagentResult" />
+				<entry value="com.top_logic.ai.core.message.SystemMessage" />
+				<entry value="com.top_logic.ai.core.message.TextContent" />
+				<entry value="com.top_logic.ai.core.message.ToolResultMessage" />
+				<entry value="com.top_logic.ai.core.message.ToolCall" />
+				<entry value="com.top_logic.ai.core.message.CompactionMarker" />
+				<entry value="com.top_logic.ai.core.message.TokenUsage" />
+				<entry value="com.top_logic.ai.core.message.AssistantMessage" />
+				<entry value="com.top_logic.ai.core.message.ThinkingContent" />
+				<entry value="com.top_logic.ai.core.message.ImageContent" />
+				<entry value="com.top_logic.ai.core.message.UserMessage" />
+				<entry value="com.top_logic.ai.core.message.PdfContent" />
+				<entry value="com.top_logic.ai.core.provider.ProviderRequest" />
+				<entry value="com.top_logic.ai.core.agent.AgentParams" />
+				<entry value="com.top_logic.ai.core.agent.AgentResult" />
+				<entry value="com.top_logic.ai.core.agent.approval.ApprovalRequest" />
+				<entry value="com.top_logic.ai.core.provider.anthropic.messages" />
+				<entry value="com.top_logic.ai.core.provider.openai.messages" />
+				<entry value="com.top_logic.ai.core.provider.chatcompletions.messages" />
+				<entry value="com.top_logic.ai.core.provider.catalog.ModelInfo" />
+				<entry value="com.top_logic.ai.core.provider.AgentModelAssignment" />
+				<entry value="com.top_logic.ai.core.agent.AgentDefinition" />
+				<entry value="com.top_logic.ai.core.agent.SkillDefinition" />
+				<entry value="com.top_logic.ai.core.tools.authoring.messages" />
+			</ignore>
+		</config>
+	</configs>
+</application>

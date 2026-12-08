@@ -11,38 +11,57 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import com.top_logic.base.services.InitialRolesManager;
+import com.top_logic.basic.Log;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.config.CommaSeparatedStrings;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Abstract;
+import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.NotBothTrue;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.ServiceExtensionPoint;
 import com.top_logic.basic.module.TypedRuntimeModule;
-import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.module.category.AccessControlCategory;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
+import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.layout.form.template.SelectionControlProvider;
-import com.top_logic.layout.form.values.edit.annotation.ControlProvider;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
-import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.mode.HideActiveIf;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModule;
@@ -55,10 +74,11 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.AccessRightsConfig;
 import com.top_logic.model.annotate.security.AccessRevoke;
 import com.top_logic.model.annotate.security.AccessRule;
+import com.top_logic.model.annotate.security.OperationDeclaration;
 import com.top_logic.model.annotate.security.RoleConfig;
 import com.top_logic.model.config.SingletonMapping;
+import com.top_logic.model.form.definition.NamedPartNames;
 import com.top_logic.model.config.TLModelPartMapping;
-import com.top_logic.model.resources.TLPartInOwnerResourceProvider;
 import com.top_logic.model.util.AllAttributes;
 import com.top_logic.model.util.AllClasses;
 import com.top_logic.model.util.AllSingletons;
@@ -68,7 +88,8 @@ import com.top_logic.tool.boundsec.BoundChecker;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.BoundObject;
-import com.top_logic.tool.boundsec.BoundRole;
+import com.top_logic.tool.boundsec.CommandGroupReference;
+import com.top_logic.tool.boundsec.CommandGroupType;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -87,6 +108,7 @@ import com.top_logic.util.model.ModelService;
 })
 @ServiceExtensionPoint(ModelService.Module.class)
 @Label("Model access rights")
+@ServiceCategory.Of(AccessControlCategory.class)
 public class SecurityConfigurationService extends ConfiguredManagedClass<SecurityConfigurationService.Config>
 		implements ModelAccessRights {
 
@@ -115,11 +137,40 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	}
 
 	/**
+	 * Base configuration of an entry declaring the operations that apply to its objects.
+	 *
+	 * @see ApplicableOperations
+	 */
+	@Abstract
+	public interface WithOperations extends ConfigurationItem {
+
+		/** Configuration name for {@link #getOperations()}. */
+		String OPERATIONS = "operations";
+
+		/**
+		 * The operations that apply to the objects of the configured element, in addition to the
+		 * {@link ApplicableOperations#BUILT_IN built-in operations}.
+		 *
+		 * <p>
+		 * An operation declared for a {@link TLClass} applies to the class and all its
+		 * specializations; one declared for a {@link TLModule} applies to every class of the module
+		 * and their specializations; one declared for a module singleton applies to that singleton.
+		 * Only an operation that applies may be granted. The declarations of all configuration
+		 * layers are appended.
+		 * </p>
+		 */
+		@Name(OPERATIONS)
+		@EntryTag(OperationDeclaration.TAG_NAME)
+		List<OperationDeclaration> getOperations();
+
+	}
+
+	/**
 	 * Base configuration for access rights on all objects of a {@link TLClass}, or of all
 	 * {@link TLClass}es of a {@link TLModule}.
 	 */
 	@Abstract
-	public interface TypeBasedAccessRights extends ModelAccessRights {
+	public interface TypeBasedAccessRights extends ModelAccessRights, WithOperations {
 
 		/** Configuration name for {@link #isWithoutSecurity()}. */
 		String WITHOUT_SECURITY = "without-security";
@@ -207,79 +258,163 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	 * identified by its qualified name.
 	 */
 	@TagName("class")
+	@DisplayOrder({
+		TLClassAccessRights.NAME_ATTRIBUTE,
+		TLClassAccessRights.WITHOUT_SECURITY,
+		TLClassAccessRights.INTERNAL,
+		TLClassAccessRights.ACCESS_PARENT,
+		TLClassAccessRights.DISCOVER_ATTRIBUTES,
+		TLClassAccessRights.OPERATIONS,
+		TLClassAccessRights.GRANTS
+	})
 	@Label("Class based access rights")
 	public static interface TLClassAccessRights extends TypeBasedAccessRights {
 
 		/** Configuration name for {@link #getAccessParent()}. */
 		String ACCESS_PARENT = "access-parent";
 
-		/** Configuration name for {@link #getAccessReference()}. */
-		String ACCESS_REFERENCE = "access-reference";
+		/** Configuration name for {@link #getDiscoverAttributes()}. */
+		String DISCOVER_ATTRIBUTES = "discover-attributes";
 
 		@Options(fun = AllClasses.class, mapping = TLModelPartMapping.class)
-		@ControlProvider(SelectionControlProvider.class)
 		@Override
 		String getName();
 
 		/**
-		 * The kind of access parent of the type: the object whose access definition decides access
-		 * to an object of the type.
+		 * The attributes of the class that a person may read who may discover the object.
+		 *
 		 * <p>
-		 * A type with an access parent has no grants, no marks and no roles of its own: whether a
-		 * user may read, write or export one of its objects is whether the user may do the same to
-		 * the access parent, and creating or deleting one of its objects is writing the access
-		 * parent. An object whose relation leads nowhere is not accessible.
+		 * A discoverable object shows its label only. The discover attributes show additional
+		 * properties of it, e.g. in an option list that presents the objects to choose from in a
+		 * table. Only reading is extended: writing such an attribute still requires the write right.
+		 * When a discover attribute is a reference, a target the person may not discover is still
+		 * hidden.
 		 * </p>
-		 * <ul>
-		 * <li>{@link AccessParentKind#CONTAINER container}: the container holding the object, through
-		 * whichever composition, or only through the composition named as
-		 * {@link #getAccessReference() access reference}.</li>
-		 * <li>{@link AccessParentKind#TARGET target}: the object the to-one
-		 * {@link #getAccessReference() access reference} of the type points to.</li>
-		 * <li>{@link AccessParentKind#SELF self}: the type decides for itself and does not delegate,
-		 * neither by default nor by a setting of its generalizations.</li>
-		 * <li>{@link AccessParentKind#AUTO auto}: the type inherits the setting of its
-		 * generalizations. Without one, a composition part without a role rule, without a role
-		 * parent rule and without marks delegates to its container by default, whichever
-		 * composition holds it.</li>
-		 * </ul>
+		 *
 		 * <p>
-		 * The specializations of the type inherit the setting unless they have one of their own.
+		 * An attribute with a read grant of its own (see {@link TLPartAccessRights}) is decided by
+		 * that grant, not by the discover attributes.
 		 * </p>
+		 *
+		 * <p>
+		 * The setting applies to the class and its specializations. A specialization with a setting
+		 * of its own replaces the setting of its generalizations, an empty setting withdraws all
+		 * discover attributes. Different settings of two independent generalizations of a class are
+		 * a configuration error, unless the class has a setting of its own.
+		 * </p>
+		 *
+		 * @see SimpleBoundCommandGroup#DISCOVER
+		 * @see SimpleBoundCommandGroup#WRITE
+		 */
+		@Name(DISCOVER_ATTRIBUTES)
+		@Format(CommaSeparatedStrings.class)
+		@Options(fun = ClassAttributes.class, args = @Ref(NAME_ATTRIBUTE), mapping = NamedPartNames.class)
+		List<String> getDiscoverAttributes();
+
+		/**
+		 * Setter for {@link #getDiscoverAttributes()}.
+		 */
+		void setDiscoverAttributes(List<String> value);
+
+		/**
+		 * The access parent of the type: the object whose access definition decides access to an
+		 * object of the type.
+		 * <p>
+		 * A type with a delegating access parent has no marks of its own. For every operation the
+		 * access parent decides, whether a user may perform it on one of its objects is whether the
+		 * user may do the same to the access parent, where creating or deleting one of its objects
+		 * is writing the access parent; an object whose relation leads nowhere is denied the
+		 * delegated operations, unless the own grants of the type imply them. Without a restriction
+		 * to some operations, the access parent decides all of them. Restricted to some
+		 * operations, the access parent decides these and Discover, and the grants of the type
+		 * together with the roles held on the object itself decide all other operations. A
+		 * restricted access parent with <code>discover="implied"</code> does not decide Discover
+		 * as an operation of its own: through it, the object is discoverable for a user only if it
+		 * allows one of the listed operations, otherwise the grants of the type decide. Grants of
+		 * the type for an operation the access parent decides are ignored and reported as a
+		 * warning, unless the access parent names the object itself as candidate
+		 * (<code>&lt;any-of&gt;&lt;self/&gt;...&lt;/any-of&gt;</code>): the grants of the type
+		 * then decide the delegated operations as well, together with the access parents.
+		 * </p>
+		 * <p>
+		 * Without a setting the type inherits the setting of its generalizations; without one, the
+		 * type decides for itself, even when a composition holds its objects. The specializations
+		 * of the type inherit the setting unless they have one of their own.
+		 * </p>
+		 *
+		 * @see ContainerAccessParent
+		 * @see TargetAccessParent
+		 * @see SelfAccessParent
 		 */
 		@Name(ACCESS_PARENT)
-		@Constraint(value = AccessParentStandsAlone.class, args = { @Ref(GRANTS), @Ref(WITHOUT_SECURITY), @Ref(INTERNAL) })
-		AccessParentKind getAccessParent();
+		@Constraint(value = AccessParentStandsAlone.class, args = { @Ref(WITHOUT_SECURITY), @Ref(INTERNAL) })
+		@Constraint(value = IgnoredGrants.class, args = { @Ref(GRANTS) }, asWarning = true)
+		@DynamicMode(fun = HideBesideOtherDefinition.class,
+			args = { @Ref(ACCESS_PARENT), @Ref(WITHOUT_SECURITY), @Ref(INTERNAL) })
+		AccessParentConfig getAccessParent();
 
 		/**
 		 * Setter for {@link #getAccessParent()}.
 		 */
-		void setAccessParent(AccessParentKind value);
+		void setAccessParent(AccessParentConfig value);
 
 		/**
-		 * The reference leading from an object of the type to its access parent.
-		 * <p>
-		 * For the {@link AccessParentKind#CONTAINER container}, a composition holding objects of the
-		 * type, navigated backwards: the container is the access parent only when it holds the
-		 * object through this composition. Without a reference, whichever composition holds the
-		 * object leads to the access parent. For the {@link AccessParentKind#TARGET target}, a
-		 * to-one reference of the type, navigated forwards; it is mandatory. The other kinds name no
-		 * reference.
-		 * </p>
+		 * @see HideBesideOtherDefinition.ForGrants The grants are not offered while the type is
+		 *      without security. They are offered beside an access parent: they decide the
+		 *      operations it does not delegate, and the delegated ones as well when it names the
+		 *      object itself as candidate; grants it ignores are reported by {@link IgnoredGrants}.
 		 */
-		@Name(ACCESS_REFERENCE)
-		@Nullable
-		@Options(fun = AccessReferenceOptions.class, args = { @Ref(NAME_ATTRIBUTE), @Ref(ACCESS_PARENT) },
-			mapping = TLModelPartRef.PartMapping.class)
-		@OptionLabels(TLPartInOwnerResourceProvider.class)
-		@DynamicMode(fun = AccessParentKind.ReferenceMode.class, args = @Ref(ACCESS_PARENT))
-		@Constraint(value = AccessReferenceRequired.class, args = @Ref(ACCESS_PARENT))
-		TLModelPartRef getAccessReference();
+		@Override
+		@DynamicMode(fun = HideBesideOtherDefinition.ForGrants.class, args = { @Ref(WITHOUT_SECURITY) })
+		List<AccessRule> getGrants();
 
 		/**
-		 * Setter for {@link #getAccessReference()}.
+		 * @see HideBesideOtherDefinition The mark is not offered while the type delegates to an
+		 *      access parent.
 		 */
-		void setAccessReference(TLModelPartRef value);
+		@Override
+		@DynamicMode(fun = HideBesideOtherDefinition.class,
+			args = { @Ref(WITHOUT_SECURITY), @Ref({ ACCESS_PARENT, AccessParentConfig.DEFINITION }) })
+		boolean isWithoutSecurity();
+
+		/**
+		 * @see HideBesideOtherDefinition The mark is not offered while the type delegates to an
+		 *      access parent.
+		 */
+		@Override
+		@DynamicMode(fun = HideBesideOtherDefinition.class,
+			args = { @Ref(INTERNAL), @Ref({ ACCESS_PARENT, AccessParentConfig.DEFINITION }) })
+		boolean isInternal();
+
+	}
+
+	/**
+	 * Options for {@link TLClassAccessRights#getDiscoverAttributes()}: the attributes of the class
+	 * with the given qualified name, including the inherited ones.
+	 *
+	 * <p>
+	 * A name that does not denote a class - it may still be incomplete while it is edited - has no
+	 * attributes.
+	 * </p>
+	 */
+	public static class ClassAttributes extends Function1<Collection<? extends TLStructuredTypePart>, String> {
+
+		@Override
+		public Collection<? extends TLStructuredTypePart> apply(String className) {
+			if (className == null || className.isEmpty()) {
+				return Collections.emptyList();
+			}
+			TLObject type;
+			try {
+				type = TLModelUtil.resolveQualifiedName(className);
+			} catch (I18NRuntimeException ex) {
+				return Collections.emptyList();
+			}
+			if (!(type instanceof TLClass clazz)) {
+				return Collections.emptyList();
+			}
+			return clazz.getAllParts();
+		}
 
 	}
 
@@ -287,11 +422,15 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	 * Configuration of access rights on a module singleton, identified by its qualified name.
 	 */
 	@TagName("singleton")
+	@DisplayOrder({
+		TLSingletonAccessRights.NAME_ATTRIBUTE,
+		TLSingletonAccessRights.OPERATIONS,
+		TLSingletonAccessRights.GRANTS
+	})
 	@Label("Singleton access rights")
-	public static interface TLSingletonAccessRights extends ModelAccessRights {
+	public static interface TLSingletonAccessRights extends ModelAccessRights, WithOperations {
 
 		@Options(fun = AllSingletons.class, mapping = SingletonMapping.class)
-		@ControlProvider(SelectionControlProvider.class)
 		@Override
 		String getName();
 
@@ -300,13 +439,24 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	/**
 	 * Configuration of access rights to values for a {@link TLStructuredTypePart}. The part is
 	 * identified by its qualified name.
+	 *
+	 * <p>
+	 * The rights apply to the attribute of the named type and of all its specializations, no matter
+	 * whether the named type defines, overrides or inherits the attribute. For an object, the most
+	 * specific entry on the way from its type to its generalizations decides. Entries of two
+	 * independent generalizations of a type that grant different rights for the same attribute
+	 * are a configuration error, unless the type has an entry of its own for the attribute.
+	 * </p>
 	 */
 	@TagName("part")
+	@DisplayOrder({
+		TLPartAccessRights.NAME_ATTRIBUTE,
+		TLPartAccessRights.GRANTS
+	})
 	@Label("Attribute value access rights")
 	public static interface TLPartAccessRights extends ModelAccessRights {
 
 		@Options(fun = AllAttributes.class, mapping = TLModelPartMapping.class)
-		@ControlProvider(SelectionControlProvider.class)
 		@Override
 		String getName();
 
@@ -317,11 +467,17 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	 * module is identified by the module name.
 	 */
 	@TagName("module")
+	@DisplayOrder({
+		TLModuleAccessRights.NAME_ATTRIBUTE,
+		TLModuleAccessRights.WITHOUT_SECURITY,
+		TLModuleAccessRights.INTERNAL,
+		TLModuleAccessRights.OPERATIONS,
+		TLModuleAccessRights.GRANTS
+	})
 	@Label("Module based access rights")
 	public static interface TLModuleAccessRights extends TypeBasedAccessRights {
 
 		@Options(fun = TLModelPartRef.AllModules.class, mapping = TLModelPartMapping.class)
-		@ControlProvider(SelectionControlProvider.class)
 		@Override
 		String getName();
 
@@ -329,25 +485,90 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 
 	private Map<TLObject, Map<BoundCommandGroup, Set<BoundedRole>>> _singletonRights = new HashMap<>();
 
-	private Map<TLStructuredTypePart, Map<BoundCommandGroup, Set<BoundedRole>>> _typePartRights = new HashMap<>();
-
-	private Map<TLClass, Map<BoundCommandGroup, Set<BoundedRole>>> _expandedClassRights = new HashMap<>();
-
-	private Set<TLClass> _typesWithoutSecurity = new HashSet<>();
-
-	private Set<TLClass> _internalTypes = new HashSet<>();
+	/**
+	 * The attribute rights of the {@link TLPartAccessRights part entries}, by the type named in the
+	 * entry and the attribute name.
+	 *
+	 * <p>
+	 * The type named in an entry is the type the rights are configured for, no matter whether it
+	 * defines, overrides or inherits the attribute.
+	 * </p>
+	 *
+	 * @see TypeEntry#_partRights
+	 */
+	private final Map<TLStructuredType, Map<String, Map<BoundCommandGroup, Set<BoundedRole>>>> _declaredPartRights =
+		new HashMap<>();
 
 	/**
-	 * The explicitly configured access parents, inherited by the specializations of a type.
+	 * The {@link TLClassAccessRights#getDiscoverAttributes() discover attributes} of the class
+	 * entries that set them, by class. An entry setting no attribute withdraws the discover
+	 * attributes of the generalizations of its class.
+	 *
+	 * @see TypeEntry#_discoverAttributes
+	 */
+	private final Map<TLClass, Set<String>> _declaredDiscoverAttributes = new HashMap<>();
+
+	/**
+	 * The rules of the {@link TLModuleAccessRights module entries}, by module.
+	 */
+	private final Map<TLModule, List<ResolvedRule>> _moduleRules = new HashMap<>();
+
+	/**
+	 * The types and modules whose definition excludes them from access control, collected while
+	 * the configuration is read, see {@link #markOrigin(TLClass, TypeEntry, Mark)}.
+	 */
+	private final Set<TLModelPart> _declaredWithoutSecurity = new HashSet<>();
+
+	/**
+	 * The types and modules whose definition declares them internal, collected while the
+	 * configuration is read, see {@link #markOrigin(TLClass, TypeEntry, Mark)}.
+	 */
+	private final Set<TLModelPart> _declaredInternal = new HashSet<>();
+
+	/**
+	 * The access control settings of the classes indexed at startup: the global classes and the
+	 * classes named in the configuration.
+	 *
+	 * @see #entry(TLClass)
+	 */
+	private final Map<TLClass, TypeEntry> _globalEntries = new HashMap<>();
+
+	/**
+	 * The access control settings of the classes not indexed at startup, computed on first access.
+	 *
 	 * <p>
-	 * A type {@link AccessParentKind#SELF deciding for itself} is mapped to <code>null</code>, which
-	 * also switches off the default of a composition part.
+	 * Such a class is a class declared locally in an object, which comes into existence with the
+	 * object, see {@link #entry(TLClass)}. The keys are held weakly, so that the settings of a
+	 * deleted local class are dropped with it. The settings depend on nothing but the configuration
+	 * of this service and the model, so they live as long as this service.
 	 * </p>
 	 */
-	private Map<TLClass, AccessParent> _accessParents = new HashMap<>();
+	private final Map<TLClass, TypeEntry> _localEntries = Collections.synchronizedMap(new WeakHashMap<>());
 
-	/** The types whose objects are held in a composition, indexed to the types of the containers. */
-	private Map<TLClass, Set<TLClass>> _containerTypes = new HashMap<>();
+	/**
+	 * Whether the settings of the classes indexed at startup are complete, so that the settings of
+	 * another class may be computed from them.
+	 */
+	private boolean _started;
+
+	/**
+	 * The operations applying to the singletons with declarations of their own.
+	 *
+	 * @see #getObjectOperations(TLObject)
+	 */
+	private final Map<TLObject, ApplicableOperations> _singletonOperations = new HashMap<>();
+
+	/**
+	 * The operations declared for a module, each mapped to the operations declared to imply it.
+	 */
+	private final Map<TLModule, Map<BoundCommandGroup, Set<BoundCommandGroup>>> _moduleDeclarations =
+		new HashMap<>();
+
+	/**
+	 * The roles a singleton with operations of its own holds an operation by, because they are
+	 * granted an operation implying it, see {@link #getRoles(TLObject, BoundCommandGroup)}.
+	 */
+	private final Map<TLObject, Map<BoundCommandGroup, Set<BoundedRole>>> _singletonImpliedRights = new HashMap<>();
 
 	private CommandGroupRegistry _commandGroups;
 
@@ -366,13 +587,35 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		_commandGroups = CommandGroupRegistry.getInstance();
 		_applicationModel = ModelService.getApplicationModel();
 
+		for (TLClass type : TLModelUtil.getAllGlobalClasses(_applicationModel)) {
+			_globalEntries.put(type, new TypeEntry());
+		}
 		indexContainerTypes();
 
-		Map<TLClass, List<ResolvedRule>> classRules = new HashMap<>();
-		Map<TLModule, List<ResolvedRule>> moduleRules = new HashMap<>();
-		Map<TLClass, AccessParent> explicitParents = new HashMap<>();
+		Map<ModelAccessRights, TLObject> modelParts = new LinkedHashMap<>();
+		Map<TLClass, Map<BoundCommandGroup, Set<BoundCommandGroup>>> classDeclarations = new HashMap<>();
+		Map<TLObject, Map<BoundCommandGroup, Set<BoundCommandGroup>>> singletonDeclarations = new HashMap<>();
 		for (ModelAccessRights modelConf : config.getSecurityConfig().values()) {
 			TLObject modelPart = TLModelUtil.resolveQualifiedName(_applicationModel, modelConf.getName());
+			modelParts.put(modelConf, modelPart);
+			if (modelConf instanceof TLClassAccessRights conf && modelPart instanceof TLClass clazz) {
+				indexEntry(clazz);
+				declareOperations(context, conf, classDeclarations.computeIfAbsent(clazz, unused -> new HashMap<>()));
+			} else if (modelConf instanceof TLModuleAccessRights conf && modelPart instanceof TLModule module) {
+				declareOperations(context, conf, _moduleDeclarations.computeIfAbsent(module, unused -> new HashMap<>()));
+			} else if (modelConf instanceof TLSingletonAccessRights conf && modelPart != null) {
+				declareOperations(context, conf,
+					singletonDeclarations.computeIfAbsent(modelPart, unused -> new HashMap<>()));
+			}
+		}
+		computeOperations(classDeclarations, singletonDeclarations);
+		checkImplications(context, classDeclarations, singletonDeclarations);
+
+		Map<TLClass, List<ResolvedRule>> classRules = new HashMap<>();
+		Map<TLClass, AccessParentFunction> explicitParents = new HashMap<>();
+		for (Map.Entry<ModelAccessRights, TLObject> entry : modelParts.entrySet()) {
+			ModelAccessRights modelConf = entry.getKey();
+			TLObject modelPart = entry.getValue();
 			if (modelConf instanceof TLClassAccessRights conf) {
 				handleTLClass(context, modelPart, conf, classRules, explicitParents);
 			} else if (modelConf instanceof TLSingletonAccessRights conf) {
@@ -380,16 +623,393 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 			} else if (modelConf instanceof TLPartAccessRights conf) {
 				handleTLPart(context, modelPart, conf);
 			} else if (modelConf instanceof TLModuleAccessRights conf) {
-				handleTLModule(context, modelPart, conf, moduleRules);
+				handleTLModule(context, modelPart, conf);
 			}
 		}
 
-		computeClassRights(classRules, moduleRules);
-		inheritAccessParents(explicitParents);
+		Set<TLClass> types = startupTypes();
+		for (TLClass type : types) {
+			TypeEntry entry = entry(type);
+			markOrigin(type, entry, Mark.WITHOUT_SECURITY);
+			markOrigin(type, entry, Mark.INTERNAL);
+		}
+		for (TLClass type : types) {
+			inheritAccessParent(type, entry(type), explicitParents);
+		}
+		for (TLClass type : types) {
+			computeClassRights(type, entry(type), classRules);
+		}
+		for (TLClass type : _globalEntries.keySet()) {
+			reportIgnoredRights(context, type, entry(type));
+		}
+		for (TLClass type : types) {
+			computePartRights(type, entry(type), context::error);
+		}
+		for (TLClass type : types) {
+			computeDiscoverAttributes(type, entry(type), context::error);
+		}
+		for (TLClass type : types) {
+			computeDiscoverRoles(type, entry(type));
+		}
+		for (TLClass type : types) {
+			applyImplications(entry(type));
+		}
+		applySingletonImplications();
+		_started = true;
 	}
 
 	/**
-	 * Indexes every type whose objects a composition holds to the types owning such a composition.
+	 * Indexes the given class at startup, see {@link #_globalEntries}.
+	 */
+	private void indexEntry(TLClass type) {
+		_globalEntries.computeIfAbsent(type, unused -> new TypeEntry());
+	}
+
+	/**
+	 * The classes indexed at startup, the global classes first.
+	 */
+	private Set<TLClass> startupTypes() {
+		Set<TLClass> result = new LinkedHashSet<>(TLModelUtil.getAllGlobalClasses(_applicationModel));
+		result.addAll(_globalEntries.keySet());
+		return result;
+	}
+
+	/**
+	 * The access control settings of the given class.
+	 *
+	 * <p>
+	 * This is the one place resolving a class to its settings. A class indexed at startup has the
+	 * settings computed there. A class declared locally in an object has no entry of its own in the
+	 * configuration, since it has no qualified name to be named by. It is treated as a global
+	 * specialization of its generalizations without a configuration of its own: its settings are
+	 * computed on first access by the same computation as the settings of such a class at startup,
+	 * and kept in {@link #_localEntries}. A global class created after startup has no settings,
+	 * until this service is started again.
+	 * </p>
+	 */
+	private TypeEntry entry(TLClass type) {
+		TypeEntry result = _globalEntries.get(type);
+		if (result != null) {
+			return result;
+		}
+		result = _localEntries.get(type);
+		if (result != null) {
+			return result;
+		}
+		if (!_started) {
+			// The settings of a local class are computed from the complete settings of the classes
+			// indexed at startup.
+			return TypeEntry.none();
+		}
+		// Computed without holding a lock, since the computation resolves the generalizations of the
+		// class, which may be local classes as well. Two threads computing the settings of the same
+		// class compute the same settings.
+		TypeEntry computed = TLModelUtil.isGlobal(type) ? TypeEntry.none() : computeLocalEntry(type);
+		result = _localEntries.putIfAbsent(type, computed);
+		return result != null ? result : computed;
+	}
+
+	/**
+	 * Computes the settings of a class not indexed at startup, see {@link #entry(TLClass)}.
+	 *
+	 * <p>
+	 * The steps are those of the startup in the same order, applied to the given class alone. The
+	 * class has no configuration of its own: no operations, no grants, no attribute rights, no marks
+	 * and no access parent are declared for it. A composition holding one of its generalizations
+	 * holds it as well, so its containers are the containers of its generalizations.
+	 * </p>
+	 */
+	private TypeEntry computeLocalEntry(TLClass type) {
+		TypeEntry entry = new TypeEntry();
+		mergeOperations(type, entry, Collections.emptyMap());
+		markOrigin(type, entry, Mark.WITHOUT_SECURITY);
+		markOrigin(type, entry, Mark.INTERNAL);
+		inheritAccessParent(type, entry, Collections.emptyMap());
+		computeClassRights(type, entry, Collections.emptyMap());
+		computePartRights(type, entry, message -> Logger.error(message, SecurityConfigurationService.class));
+		computeDiscoverAttributes(type, entry,
+			message -> Logger.error(message, SecurityConfigurationService.class));
+		computeDiscoverRoles(type, entry);
+		applyImplications(entry);
+		for (TLClass generalization : type.getGeneralizations()) {
+			entry._containerTypes.addAll(entry(generalization)._containerTypes);
+		}
+		return entry;
+	}
+
+	/**
+	 * Resolves the operations the given entry declares and enters them into the given
+	 * declarations, reporting an operation that does not exist or is
+	 * {@link ApplicableOperations#BUILT_IN built-in}.
+	 *
+	 * @param declarations
+	 *        The declarations of the configured element, each operation mapped to the operations
+	 *        declared to imply it.
+	 */
+	private void declareOperations(InstantiationContext context, WithOperations config,
+			Map<BoundCommandGroup, Set<BoundCommandGroup>> declarations) {
+		String name = ((ModelAccessRights) config).getName();
+		for (OperationDeclaration declaration : config.getOperations()) {
+			BoundCommandGroup operation = declaration.getName().resolve(_commandGroups);
+			if (operation == null) {
+				context.error("The command group " + declaration.getName().id() + " declared as operation for "
+					+ name + " does not exist.");
+				continue;
+			}
+			if (ApplicableOperations.isBuiltIn(operation)) {
+				context.error("The operation " + operation.getID() + " declared for " + name
+					+ " is built-in: it applies to every type and cannot be declared.");
+				continue;
+			}
+			Set<BoundCommandGroup> implying = declarations.computeIfAbsent(operation, unused -> new HashSet<>());
+			if (declaration.getImpliedBy() != null) {
+				BoundCommandGroup impliedBy = declaration.getImpliedBy().resolve(_commandGroups);
+				if (impliedBy == null) {
+					context.error("The command group " + declaration.getImpliedBy().id() + " implying the operation "
+						+ operation.getID() + " for " + name + " does not exist.");
+					continue;
+				}
+				implying.add(impliedBy);
+			}
+		}
+	}
+
+	/**
+	 * Computes the operations applying to every class indexed at startup and to every singleton with
+	 * declarations of its own.
+	 */
+	private void computeOperations(Map<TLClass, Map<BoundCommandGroup, Set<BoundCommandGroup>>> classDeclarations,
+			Map<TLObject, Map<BoundCommandGroup, Set<BoundCommandGroup>>> singletonDeclarations) {
+		for (TLClass type : startupTypes()) {
+			mergeOperations(type, entry(type), classDeclarations);
+		}
+		for (Map.Entry<TLObject, Map<BoundCommandGroup, Set<BoundCommandGroup>>> entry : singletonDeclarations
+			.entrySet()) {
+			TLObject singleton = entry.getKey();
+			Map<BoundCommandGroup, Set<BoundCommandGroup>> declared = new HashMap<>();
+			if (singleton.tType() instanceof TLClass type) {
+				addDeclarations(declared, mergeOperations(type, entry(type), classDeclarations));
+			}
+			addDeclarations(declared, entry.getValue());
+			_singletonOperations.put(singleton, new ApplicableOperations(declared));
+		}
+	}
+
+	/**
+	 * The operations declared for the given type, its generalizations and their modules.
+	 *
+	 * <p>
+	 * Enters the result and the {@link ApplicableOperations} built from it into the given entry of
+	 * the type.
+	 * </p>
+	 */
+	private Map<BoundCommandGroup, Set<BoundCommandGroup>> mergeOperations(TLClass type, TypeEntry entry,
+			Map<TLClass, Map<BoundCommandGroup, Set<BoundCommandGroup>>> classDeclarations) {
+		Map<BoundCommandGroup, Set<BoundCommandGroup>> result = entry._declaredOperations;
+		if (result != null) {
+			return result;
+		}
+		result = new HashMap<>();
+		// Guards against a cyclic generalization hierarchy.
+		entry._declaredOperations = result;
+		for (TLClass generalization : type.getGeneralizations()) {
+			addDeclarations(result, mergeOperations(generalization, entry(generalization), classDeclarations));
+		}
+		addDeclarations(result, _moduleDeclarations.getOrDefault(type.getModule(), Collections.emptyMap()));
+		addDeclarations(result, classDeclarations.getOrDefault(type, Collections.emptyMap()));
+		if (!result.isEmpty()) {
+			entry._operations = new ApplicableOperations(result);
+		}
+		return result;
+	}
+
+	private static void addDeclarations(Map<BoundCommandGroup, Set<BoundCommandGroup>> declarations,
+			Map<BoundCommandGroup, Set<BoundCommandGroup>> added) {
+		for (Map.Entry<BoundCommandGroup, Set<BoundCommandGroup>> entry : added.entrySet()) {
+			declarations.computeIfAbsent(entry.getKey(), unused -> new HashSet<>()).addAll(entry.getValue());
+		}
+	}
+
+	/**
+	 * Reports an operation implying a declared one that does not apply where the declaration is
+	 * made, and implications forming a cycle.
+	 */
+	private void checkImplications(InstantiationContext context,
+			Map<TLClass, Map<BoundCommandGroup, Set<BoundCommandGroup>>> classDeclarations,
+			Map<TLObject, Map<BoundCommandGroup, Set<BoundCommandGroup>>> singletonDeclarations) {
+		for (Map.Entry<TLClass, Map<BoundCommandGroup, Set<BoundCommandGroup>>> entry : classDeclarations.entrySet()) {
+			checkImplyingApply(context, TLModelUtil.qualifiedName(entry.getKey()), entry.getValue(),
+				getOperations(entry.getKey())::appliesTo);
+		}
+		for (Map.Entry<TLModule, Map<BoundCommandGroup, Set<BoundCommandGroup>>> entry : _moduleDeclarations
+			.entrySet()) {
+			checkImplyingApply(context, TLModelUtil.qualifiedName(entry.getKey()), entry.getValue(),
+				moduleOperations(entry.getKey()));
+		}
+		for (Map.Entry<TLObject, Map<BoundCommandGroup, Set<BoundCommandGroup>>> entry : singletonDeclarations
+			.entrySet()) {
+			checkImplyingApply(context, String.valueOf(entry.getKey()), entry.getValue(),
+				getObjectOperations(entry.getKey())::appliesTo);
+		}
+
+		Set<BoundCommandGroup> reported = new HashSet<>();
+		Map<TLClass, ApplicableOperations> classOperations = new LinkedHashMap<>();
+		for (TLClass type : startupTypes()) {
+			classOperations.put(type, getOperations(type));
+		}
+		checkCycles(context, classOperations, reported);
+		checkCycles(context, _singletonOperations, reported);
+	}
+
+	private static void checkImplyingApply(InstantiationContext context, String name,
+			Map<BoundCommandGroup, Set<BoundCommandGroup>> declarations, Predicate<BoundCommandGroup> applies) {
+		for (Map.Entry<BoundCommandGroup, Set<BoundCommandGroup>> entry : declarations.entrySet()) {
+			for (BoundCommandGroup implying : entry.getValue()) {
+				if (!applies.test(implying)) {
+					context.error("The operation " + implying.getID() + " implying the operation "
+						+ entry.getKey().getID() + " for " + name + " does not apply to " + name + ".");
+				}
+			}
+		}
+	}
+
+	private static void checkCycles(InstantiationContext context, Map<?, ApplicableOperations> operations,
+			Set<BoundCommandGroup> reported) {
+		for (Map.Entry<?, ApplicableOperations> entry : operations.entrySet()) {
+			ApplicableOperations applicable = entry.getValue();
+			for (BoundCommandGroup operation : applicable.getOperations()) {
+				if (applicable.isCyclic(operation) && reported.add(operation)) {
+					context.error("The operation " + operation.getID() + " is implied by itself on " + label(entry.getKey())
+						+ ": its implied-by declarations form a cycle.");
+				}
+			}
+		}
+	}
+
+	private static String label(Object modelPart) {
+		return modelPart instanceof TLModelPart part ? TLModelUtil.qualifiedName(part) : String.valueOf(modelPart);
+	}
+
+	/**
+	 * The operations a grant of a {@link TLModuleAccessRights module entry} may name: the
+	 * {@link ApplicableOperations#BUILT_IN built-in operations} and those declared for the module.
+	 */
+	private Predicate<BoundCommandGroup> moduleOperations(TLModule module) {
+		Map<BoundCommandGroup, Set<BoundCommandGroup>> declared =
+			_moduleDeclarations.getOrDefault(module, Collections.emptyMap());
+		return operation -> ApplicableOperations.isBuiltIn(operation) || declared.containsKey(operation);
+	}
+
+	/**
+	 * Adds to the rights of the given type the roles holding an operation because they are granted
+	 * an operation implying it.
+	 */
+	private static void applyImplications(TypeEntry entry) {
+		Map<BoundCommandGroup, Set<BoundedRole>> implied =
+			impliedRights(entry._operations, operation -> entry.roles(operation));
+		if (!implied.isEmpty()) {
+			Map<BoundCommandGroup, Set<BoundedRole>> rights = new HashMap<>(entry._rights);
+			addRights(rights, implied);
+			entry._rights = rights;
+		}
+	}
+
+	/**
+	 * Adds to the rights of every singleton with operations of its own the roles holding an
+	 * operation because they are granted an operation implying it.
+	 */
+	private void applySingletonImplications() {
+		for (Map.Entry<TLObject, ApplicableOperations> entry : _singletonOperations.entrySet()) {
+			TLObject singleton = entry.getKey();
+			Map<BoundCommandGroup, Set<BoundedRole>> implied =
+				impliedRights(entry.getValue(), operation -> getGrantedRoles(singleton, operation));
+			if (!implied.isEmpty()) {
+				_singletonImpliedRights.put(singleton, implied);
+			}
+		}
+	}
+
+	/**
+	 * The roles holding an operation because they are granted an operation implying it.
+	 *
+	 * @param roles
+	 *        The roles granted an operation, without implications.
+	 */
+	private static Map<BoundCommandGroup, Set<BoundedRole>> impliedRights(ApplicableOperations operations,
+			Function<BoundCommandGroup, Set<BoundedRole>> roles) {
+		Map<BoundCommandGroup, Set<BoundedRole>> result = new HashMap<>();
+		for (BoundCommandGroup operation : operations.getOperations()) {
+			for (BoundCommandGroup implying : operations.getImplying(operation)) {
+				if (implying == operation) {
+					continue;
+				}
+				Set<BoundedRole> granted = roles.apply(implying);
+				if (!granted.isEmpty()) {
+					result.computeIfAbsent(operation, unused -> new HashSet<>()).addAll(granted);
+				}
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Computes the roles holding {@link SimpleBoundCommandGroup#DISCOVER} on the instances of the
+	 * given class: the union of all roles of its class rights, of the rights of its attributes, and
+	 * of the {@link SimpleBoundCommandGroup#CREATE} rights of the types creatable in its
+	 * compositions.
+	 *
+	 * <p>
+	 * Of the types creatable in a composition, the classes indexed at startup count. A class
+	 * declared locally in an object holds the {@link SimpleBoundCommandGroup#CREATE} rights it
+	 * inherits, which enter the union through its concrete global generalizations.
+	 * </p>
+	 *
+	 * <p>
+	 * For a type whose access parent is restricted to some operations, the rights of its attributes
+	 * for a delegated operation do not count: they are checked on the access parent (see
+	 * {@link #getRoleHolders(TLObject, BoundCommandGroup)}), so that holding one of their roles on the
+	 * object itself admits nothing. Discover is delegated together with these operations, unless the
+	 * access parent leaves it to them (<code>discover="implied"</code>). An access
+	 * parent {@link AccessParentFunction#includesSelf() including} the object itself leaves them to
+	 * the object as well.
+	 * </p>
+	 */
+	private void computeDiscoverRoles(TLClass type, TypeEntry entry) {
+		AccessParentFunction parent = entry._accessParent;
+		AccessParentFunction restriction =
+			parent != null && !parent.delegatesAll() && !parent.includesSelf() ? parent : null;
+		Set<BoundedRole> roles = new HashSet<>();
+		for (Map<BoundCommandGroup, Set<BoundedRole>> partRights : entry._partRights.values()) {
+			for (Map.Entry<BoundCommandGroup, Set<BoundedRole>> right : partRights.entrySet()) {
+				if (restriction != null && restriction.delegates(right.getKey())) {
+					continue;
+				}
+				roles.addAll(right.getValue());
+			}
+		}
+		for (TLStructuredTypePart part : type.getAllParts()) {
+			if (part instanceof TLReference reference && reference.isComposite()
+				&& reference.getType() instanceof TLClass target) {
+				for (TLClass created : TLModelUtil.getConcreteSpecializations(target)) {
+					TypeEntry createdEntry = _globalEntries.get(created);
+					if (createdEntry != null) {
+						roles.addAll(createdEntry.roles(SimpleBoundCommandGroup.CREATE));
+					}
+				}
+			}
+		}
+		if (!roles.isEmpty()) {
+			entry._discoverRolesWithoutClassRights = new HashSet<>(roles);
+		}
+		entry._rights.values().forEach(roles::addAll);
+		if (!roles.isEmpty()) {
+			entry._discoverRoles = roles;
+		}
+	}
+
+	/**
+	 * Indexes every class indexed at startup whose objects a composition holds to the global classes
+	 * owning such a composition.
 	 * <p>
 	 * A composition holding a type holds its specializations as well, so each of them is indexed.
 	 * </p>
@@ -400,7 +1020,10 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 				if (part instanceof TLReference reference && reference.isComposite()
 					&& reference.getType() instanceof TLClass target) {
 					for (TLClass contained : TLModelUtil.getReflexiveTransitiveSpecializations(target)) {
-						_containerTypes.computeIfAbsent(contained, unused -> new HashSet<>()).add(owner);
+						TypeEntry entry = _globalEntries.get(contained);
+						if (entry != null) {
+							entry._containerTypes.add(owner);
+						}
 					}
 				}
 			}
@@ -408,60 +1031,213 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	}
 
 	/**
-	 * Resolves the access parent of every type: the one configured for it, or else the one its
-	 * generalizations pass on.
-	 */
-	private void inheritAccessParents(Map<TLClass, AccessParent> explicitParents) {
-		for (TLClass type : TLModelUtil.getAllGlobalClasses(_applicationModel)) {
-			inheritAccessParent(type, explicitParents);
-		}
-	}
-
-	/**
-	 * Enters the access parent of the given type into {@link #_accessParents}, see
-	 * {@link #inheritAccessParents(Map)}.
+	 * Resolves the access parent of the given type into its entry: the one configured for it, or
+	 * else the one its generalizations pass on.
 	 * 
 	 * @return Whether the type or one of its generalizations has a setting.
 	 */
-	private boolean inheritAccessParent(TLClass type, Map<TLClass, AccessParent> explicitParents) {
-		if (_accessParents.containsKey(type)) {
-			return true;
+	private boolean inheritAccessParent(TLClass type, TypeEntry entry,
+			Map<TLClass, AccessParentFunction> explicitParents) {
+		if (entry._accessParentResolved) {
+			return entry._hasAccessParent;
 		}
+		entry._accessParentResolved = true;
 		if (explicitParents.containsKey(type)) {
-			_accessParents.put(type, explicitParents.get(type));
+			entry._hasAccessParent = true;
+			entry._accessParent = explicitParents.get(type);
 			return true;
 		}
 		for (TLClass generalization : type.getGeneralizations()) {
-			if (inheritAccessParent(generalization, explicitParents)) {
-				_accessParents.put(type, _accessParents.get(generalization));
+			TypeEntry generalizationEntry = entry(generalization);
+			if (inheritAccessParent(generalization, generalizationEntry, explicitParents)) {
+				entry._hasAccessParent = true;
+				entry._accessParent = generalizationEntry._accessParent;
 				return true;
 			}
 		}
 		return false;
 	}
 
-	private void handleTLModule(InstantiationContext context, TLObject part, TLModuleAccessRights config,
-			Map<TLModule, List<ResolvedRule>> moduleRules) {
+	/**
+	 * Reports the grants of the given type that its access parent ignores, see
+	 * {@link TypeEntry#_ignoredRights}.
+	 *
+	 * <p>
+	 * They are no error: the grants may be declared by a module, and the access parent by the
+	 * application, in the same entry of the type merged from both. The application either names
+	 * the object itself as candidate of the access parent, so that the grants decide as well, or
+	 * revokes them.
+	 * </p>
+	 */
+	private static void reportIgnoredRights(InstantiationContext context, TLClass type, TypeEntry entry) {
+		if (entry._ignoredRights.isEmpty()) {
+			return;
+		}
+		String operations = entry._ignoredRights.keySet().stream()
+			.map(BoundCommandGroup::getID)
+			.sorted()
+			.collect(Collectors.joining(", "));
+		context.info("The access parent of " + TLModelUtil.qualifiedName(type) + " decides the operations "
+			+ operations + " alone, the grants of the type for them are ignored. Name <self/> as a candidate"
+			+ " in <any-of> of the access parent to let them decide as well, or revoke them.", Log.WARN);
+	}
+
+	private void handleTLModule(InstantiationContext context, TLObject part, TLModuleAccessRights config) {
 		if (!(part instanceof TLModule module)) {
 			context.error("The configured part " + part + " is not a module.");
 			return;
 		}
 		if (config.isWithoutSecurity()) {
-			module.getClasses().forEach(this::markWithoutSecurity);
+			_declaredWithoutSecurity.add(module);
 		}
 		if (config.isInternal()) {
-			module.getClasses().forEach(this::markInternal);
+			_declaredInternal.add(module);
 		}
-		moduleRules.computeIfAbsent(module, unused -> new ArrayList<>()).addAll(resolveRules(context, config));
+		_moduleRules.computeIfAbsent(module, unused -> new ArrayList<>())
+			.addAll(resolveRules(context, config, moduleOperations(module)));
 	}
 
+	/**
+	 * Enters the rights of a {@link TLPartAccessRights part entry} into {@link #_declaredPartRights}
+	 * under the type named in the entry, which may define, override or only inherit the attribute.
+	 */
 	private void handleTLPart(InstantiationContext context, TLObject part, TLPartAccessRights config) {
 		if (!(part instanceof TLStructuredTypePart typePart)) {
 			context.error("The configured part " + part + " is not a structured type part.");
 			return;
 		}
-		applyRules(resolveRules(context, config),
-			_typePartRights.computeIfAbsent(typePart.getDefinition(), unused -> new HashMap<>()));
+		String qualifiedName = config.getName();
+		String typeName =
+			qualifiedName.substring(0, qualifiedName.lastIndexOf(TLModelUtil.QUALIFIED_NAME_PART_SEPARATOR));
+		// The part was resolved in this type, which is therefore a structured type.
+		TLStructuredType type = (TLStructuredType) TLModelUtil.findType(_applicationModel, typeName);
+		Predicate<BoundCommandGroup> applies = type instanceof TLClass clazz
+			? getOperations(clazz)::appliesTo
+			: ApplicableOperations::isBuiltIn;
+		applyRules(resolveRules(context, config, applies),
+			_declaredPartRights.computeIfAbsent(type, unused -> new HashMap<>())
+				.computeIfAbsent(typePart.getName(), unused -> new HashMap<>()));
+	}
+
+	/**
+	 * Computes the attribute rights in effect for the given class, see {@link TypeEntry#_partRights}.
+	 *
+	 * <p>
+	 * Attribute rights that contradict each other, because two independent generalizations of a
+	 * class pass on different rights for the same attribute and the class has no rights of its own
+	 * for it, are reported as configuration error. The attribute then has no attribute rights.
+	 * </p>
+	 *
+	 * @param error
+	 *        Reports a configuration error.
+	 */
+	private void computePartRights(TLClass type, TypeEntry entry, Consumer<String> error) {
+		if (_declaredPartRights.isEmpty()) {
+			return;
+		}
+		Map<String, Map<BoundCommandGroup, Set<BoundedRole>>> rights = new HashMap<>();
+		for (Map.Entry<String, Set<TLClass>> origin : partRightOrigins(type, entry).entrySet()) {
+			String name = origin.getKey();
+			Set<TLClass> sources = origin.getValue();
+			if (contradicts(sources, name)) {
+				if (!inheritsContradiction(type, name)) {
+					error.accept("The attribute rights of " + TLModelUtil.qualifiedName(type)
+						+ TLModelUtil.QUALIFIED_NAME_PART_SEPARATOR + name
+						+ " are ambiguous: its generalizations "
+						+ sources.stream().map(TLModelUtil::qualifiedName).sorted().toList()
+						+ " define different rights for the attribute. Configure the attribute rights for "
+						+ TLModelUtil.qualifiedName(type) + " itself.");
+				}
+				continue;
+			}
+			rights.put(name, _declaredPartRights.get(sources.iterator().next()).get(name));
+		}
+		entry._partRights = rights;
+	}
+
+	/**
+	 * Whether the given types configure different attribute rights for the attribute with the given
+	 * name.
+	 */
+	private boolean contradicts(Set<TLClass> sources, String name) {
+		Map<BoundCommandGroup, Set<BoundedRole>> rights = null;
+		for (TLClass source : sources) {
+			Map<BoundCommandGroup, Set<BoundedRole>> sourceRights = _declaredPartRights.get(source).get(name);
+			if (rights == null) {
+				rights = sourceRights;
+			} else if (!rights.equals(sourceRights)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a generalization of the given type already has contradicting attribute rights for
+	 * the given attribute, so that the contradiction is reported there.
+	 */
+	private boolean inheritsContradiction(TLClass type, String name) {
+		for (TLClass generalization : type.getGeneralizations()) {
+			TypeEntry generalizationEntry = entry(generalization);
+			Set<TLClass> sources = partRightOrigins(generalization, generalizationEntry).get(name);
+			if (sources != null && contradicts(sources, name)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The types whose {@link #_declaredPartRights} are in effect for the given type, by attribute
+	 * name, entered into the given entry of the type.
+	 *
+	 * <p>
+	 * For an attribute the type has rights for itself, this is the type alone. Otherwise, the types
+	 * the generalizations of the type pass on, without those that are a generalization of another
+	 * one of them, since the rights of the more specific type win. More than one type remains only
+	 * if independent generalizations configure rights for the attribute.
+	 * </p>
+	 */
+	private Map<String, Set<TLClass>> partRightOrigins(TLClass type, TypeEntry typeEntry) {
+		Map<String, Set<TLClass>> result = typeEntry._partRightOrigins;
+		if (result != null) {
+			return result;
+		}
+		result = new HashMap<>();
+		for (TLClass generalization : type.getGeneralizations()) {
+			for (Map.Entry<String, Set<TLClass>> entry : partRightOrigins(generalization, entry(generalization))
+				.entrySet()) {
+				result.computeIfAbsent(entry.getKey(), unused -> new LinkedHashSet<>()).addAll(entry.getValue());
+			}
+		}
+		for (Set<TLClass> sources : result.values()) {
+			if (sources.size() > 1) {
+				List<TLClass> candidates = new ArrayList<>(sources);
+				sources.removeIf(source -> candidates.stream()
+					.anyMatch(other -> other != source && TLModelUtil.isGeneralization(source, other)));
+			}
+		}
+		for (String name : _declaredPartRights.getOrDefault(type, Collections.emptyMap()).keySet()) {
+			result.put(name, Collections.singleton(type));
+		}
+		typeEntry._partRightOrigins = result;
+		return result;
+	}
+
+	/**
+	 * The attribute rights in effect for the attribute with the given name on objects of the given
+	 * type, see {@link TypeEntry#_partRights}.
+	 *
+	 * @return The roles granted each operation; empty when no attribute rights apply.
+	 */
+	private Map<BoundCommandGroup, Set<BoundedRole>> partRights(TLStructuredType type, String name) {
+		Map<String, Map<BoundCommandGroup, Set<BoundedRole>>> rights = type instanceof TLClass clazz
+			? entry(clazz)._partRights
+			: _declaredPartRights.get(type);
+		if (rights == null) {
+			return Collections.emptyMap();
+		}
+		return rights.getOrDefault(name, Collections.emptyMap());
 	}
 
 	private void handleTLSingleton(InstantiationContext context, TLObject singleton, TLSingletonAccessRights config) {
@@ -471,123 +1247,325 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 			context.error("The configured singleton " + singleton + " is not a singleton.");
 			return;
 		}
-		applyRules(resolveRules(context, config),
+		applyRules(resolveRules(context, config, getObjectOperations(singleton)::appliesTo),
 			_singletonRights.computeIfAbsent(singleton, unused -> new HashMap<>()));
 	}
 
 	private void handleTLClass(InstantiationContext context, TLObject part, TLClassAccessRights config,
-			Map<TLClass, List<ResolvedRule>> classRules, Map<TLClass, AccessParent> explicitParents) {
+			Map<TLClass, List<ResolvedRule>> classRules, Map<TLClass, AccessParentFunction> explicitParents) {
 		if (!(part instanceof TLClass clazz)) {
 			context.error("The configured part " + part + " is not a TLClass.");
 			return;
 		}
 		if (config.isWithoutSecurity()) {
-			markWithoutSecurity(clazz);
+			_declaredWithoutSecurity.add(clazz);
 		}
 		if (config.isInternal()) {
-			markInternal(clazz);
+			_declaredInternal.add(clazz);
 		}
-		AccessParentKind kind = config.getAccessParent();
-		if (kind != AccessParentKind.AUTO) {
-			if (kind.delegates()
-				&& (!config.getGrants().isEmpty() || config.isWithoutSecurity() || config.isInternal())) {
-				context.error("The type " + config.getName()
-					+ " has an access parent and therefore must have neither grants nor marks of its own.");
+		AccessParentConfig accessParent = config.getAccessParent();
+		if (accessParent != null) {
+			resolveAccessParent(context, clazz, accessParent, explicitParents);
+			if (AccessParentConfig.delegates(accessParent)) {
+				checkOwnDefinition(context, config);
 			}
-			resolveAccessParent(context, clazz, kind, config.getAccessReference(), explicitParents);
 		}
-		classRules.computeIfAbsent(clazz, unused -> new ArrayList<>()).addAll(resolveRules(context, config));
+		if (config.valueSet(config.descriptor().getProperty(TLClassAccessRights.DISCOVER_ATTRIBUTES))) {
+			Set<String> discoverAttributes = new HashSet<>();
+			for (String name : config.getDiscoverAttributes()) {
+				if (clazz.getPart(name) == null) {
+					context.error("The class " + config.getName() + " has no attribute " + name
+						+ " declared as discover attribute.");
+					continue;
+				}
+				discoverAttributes.add(name);
+			}
+			_declaredDiscoverAttributes.put(clazz, Collections.unmodifiableSet(discoverAttributes));
+		}
+		classRules.computeIfAbsent(clazz, unused -> new ArrayList<>())
+			.addAll(resolveRules(context, config, getOperations(clazz)::appliesTo));
 	}
 
 	/**
-	 * Resolves the configured access parent of the given type.
+	 * Computes the discover attributes in effect for the given class, see
+	 * {@link TypeEntry#_discoverAttributes}.
+	 *
 	 * <p>
-	 * The {@link AccessParentKind#CONTAINER container} navigates a composition holding objects of
-	 * the type backwards, or any composition when no reference is named; the
-	 * {@link AccessParentKind#TARGET target} navigates a to-one reference of the type forwards. A
-	 * reference not fitting the kind is reported as a configuration error.
+	 * Discover attributes that contradict each other, because two independent generalizations of a
+	 * class pass on different settings and the class has no setting of its own, are reported as
+	 * configuration error. The class then has no discover attributes.
 	 * </p>
-	 * 
-	 * @param explicitParents
-	 *        The configured access parents to enter the resolved one into, <code>null</code> for a
-	 *        type {@link AccessParentKind#SELF deciding for itself}. An unusable setting is not
-	 *        entered.
+	 *
+	 * @param error
+	 *        Reports a configuration error.
 	 */
-	private void resolveAccessParent(InstantiationContext context, TLClass type, AccessParentKind kind,
-			TLModelPartRef ref, Map<TLClass, AccessParent> explicitParents) {
-		String typeName = TLModelUtil.qualifiedName(type);
-		if (!kind.delegates()) {
-			if (ref != null) {
-				context.error("The type " + typeName + " with access parent '" + kind.getExternalName()
-					+ "' must not name an access reference, but names " + ref + ".");
-			}
-			explicitParents.put(type, null);
+	private void computeDiscoverAttributes(TLClass type, TypeEntry entry, Consumer<String> error) {
+		if (_declaredDiscoverAttributes.isEmpty()) {
 			return;
 		}
-		if (ref == null) {
-			if (kind == AccessParentKind.CONTAINER) {
-				explicitParents.put(type, AccessParent.anyContainer());
-			} else {
-				context.error("The type " + typeName + " with access parent '" + kind.getExternalName()
-					+ "' must name the to-one access reference leading to it.");
+		Set<TLClass> sources = discoverAttributeOrigins(type, entry);
+		if (sources.isEmpty()) {
+			return;
+		}
+		if (contradictingDiscoverAttributes(sources)) {
+			if (!inheritsDiscoverAttributeContradiction(type)) {
+				error.accept("The discover attributes of " + TLModelUtil.qualifiedName(type)
+					+ " are ambiguous: its generalizations "
+					+ sources.stream().map(TLModelUtil::qualifiedName).sorted().toList()
+					+ " define different discover attributes. Configure "
+					+ TLClassAccessRights.DISCOVER_ATTRIBUTES + " for " + TLModelUtil.qualifiedName(type)
+					+ " itself.");
 			}
 			return;
 		}
-		TLModelPart part;
-		try {
-			part = ref.resolve(_applicationModel);
-		} catch (RuntimeException ex) {
-			context.error("The access reference " + ref + " of " + typeName + " does not exist.", ex);
-			return;
-		}
-		if (!(part instanceof TLReference reference)) {
-			context.error("The access reference " + ref + " of " + typeName + " is not a reference.");
-		} else if (kind == AccessParentKind.CONTAINER) {
-			if (reference.isComposite() && TLModelUtil.isCompatibleType(reference.getType(), type)) {
-				explicitParents.put(type, AccessParent.backward(reference));
-			} else {
-				context.error("The access reference " + ref + " of " + typeName
-					+ " is not a composition holding objects of the type.");
+		entry._discoverAttributes = _declaredDiscoverAttributes.get(sources.iterator().next());
+	}
+
+	/**
+	 * Whether the given types declare different discover attributes.
+	 */
+	private boolean contradictingDiscoverAttributes(Set<TLClass> sources) {
+		return sources.stream().map(_declaredDiscoverAttributes::get).distinct().count() > 1;
+	}
+
+	/**
+	 * Whether a generalization of the given type already has contradicting discover attributes, so
+	 * that the contradiction is reported there.
+	 */
+	private boolean inheritsDiscoverAttributeContradiction(TLClass type) {
+		for (TLClass generalization : type.getGeneralizations()) {
+			if (contradictingDiscoverAttributes(discoverAttributeOrigins(generalization, entry(generalization)))) {
+				return true;
 			}
+		}
+		return false;
+	}
+
+	/**
+	 * The types whose {@link #_declaredDiscoverAttributes} are in effect for the given type,
+	 * entered into the given entry of the type.
+	 *
+	 * <p>
+	 * For a type with a setting of its own, this is the type alone. Otherwise, the types the
+	 * generalizations of the type pass on, without those that are a generalization of another one
+	 * of them, since the setting of the more specific type wins. More than one type remains only
+	 * if independent generalizations have a setting.
+	 * </p>
+	 */
+	private Set<TLClass> discoverAttributeOrigins(TLClass type, TypeEntry typeEntry) {
+		Set<TLClass> result = typeEntry._discoverAttributeOrigins;
+		if (result != null) {
+			return result;
+		}
+		if (_declaredDiscoverAttributes.containsKey(type)) {
+			result = Collections.singleton(type);
 		} else {
-			if (!reference.isMultiple() && TLModelUtil.isCompatibleType(reference.getOwner(), type)) {
-				explicitParents.put(type, AccessParent.forward(reference));
-			} else {
-				context.error("The access reference " + ref + " of " + typeName
-					+ " is not a to-one reference of the type.");
+			result = new LinkedHashSet<>();
+			for (TLClass generalization : type.getGeneralizations()) {
+				result.addAll(discoverAttributeOrigins(generalization, entry(generalization)));
 			}
+			if (result.size() > 1) {
+				List<TLClass> candidates = new ArrayList<>(result);
+				result.removeIf(source -> candidates.stream()
+					.anyMatch(other -> other != source && TLModelUtil.isGeneralization(source, other)));
+			}
+		}
+		typeEntry._discoverAttributeOrigins = result;
+		return result;
+	}
+
+	@Override
+	public Set<String> getDiscoverAttributes(TLClass type) {
+		return entry(type)._discoverAttributes;
+	}
+
+	/**
+	 * Resolves the configured access parent of the given type and enters it into the given map.
+	 * <p>
+	 * A type {@link SelfAccessParent deciding for itself} is entered as <code>null</code>, which also
+	 * switches off an access parent inherited from a generalization. A definition restricted to some operations is entered as
+	 * {@link RestrictedRelation}. An unusable setting is reported and not entered.
+	 * </p>
+	 *
+	 * @return The entered relation, <code>null</code> for a type deciding for itself and for an
+	 *         unusable setting.
+	 */
+	private AccessParentFunction resolveAccessParent(InstantiationContext context, TLClass type,
+			AccessParentConfig config, Map<TLClass, AccessParentFunction> explicitParents) {
+		if (!AccessParentConfig.delegates(config)) {
+			explicitParents.put(type, null);
+			return null;
+		}
+		AccessParentFunction function = resolveAccessParentDefinition(context, type, config.getDefinition());
+		if (function == null) {
+			return null;
+		}
+		if (function == SelfRelation.INSTANCE) {
+			// The object itself as the only candidate: the type decides for itself.
+			explicitParents.put(type, null);
+			return null;
+		}
+		explicitParents.put(type, function);
+		return function;
+	}
+
+	/**
+	 * Resolves the given access parent definition of the given type, the definition configured for
+	 * the type as well as a candidate of a combining definition like {@link AnyOfAccessParent}.
+	 *
+	 * @return The relation of the definition, a {@link RestrictedRelation} when it is restricted to
+	 *         some operations; <code>null</code> for an unusable definition, which is reported,
+	 *         {@link SelfAccessParent} as candidate of a combination other than
+	 *         {@link AnyOfAccessParent} included.
+	 *
+	 * @see AccessParentDefinition.CandidateResolver
+	 */
+	private AccessParentFunction resolveAccessParentDefinition(InstantiationContext context, TLClass type,
+			PolymorphicConfiguration<? extends AccessParentDefinition> config) {
+		if (config instanceof SelfAccessParent.Config) {
+			// The setting of a type deciding for itself is handled before, and <any-of> resolves the
+			// candidate itself, so this is a candidate of another combining definition.
+			context.error("The access parent of " + TLModelUtil.qualifiedName(type)
+				+ " names <self/> as a candidate of a combination other than <any-of>.");
+			return null;
+		}
+		AccessParentDefinition definition = context.getInstance(config);
+		if (definition == null) {
+			return null;
+		}
+		AccessParentFunction function = definition.resolveWith(context, type, this::resolveAccessParentDefinition);
+		if (function == null) {
+			return null;
+		}
+		if (config instanceof OperationRestriction restriction
+			&& restriction.getDiscover() == DiscoverDelegation.IMPLIED
+			&& restriction.getOperations().isEmpty()) {
+			context.error("The access parent of " + TLModelUtil.qualifiedName(type) + " sets "
+				+ OperationRestriction.DISCOVER + "=\"" + DiscoverDelegation.IMPLIED.getExternalName()
+				+ "\" without listing the " + OperationRestriction.OPERATIONS + " Discover is implied by.");
+			return null;
+		}
+		if (config instanceof OperationRestriction restriction && !restriction.getOperations().isEmpty()) {
+			Set<BoundCommandGroup> operations = resolveDelegatedOperations(context, type, restriction);
+			if (operations == null) {
+				return null;
+			}
+			if (restriction.getDiscover() == DiscoverDelegation.IMPLIED
+				&& operations.contains(SimpleBoundCommandGroup.DISCOVER)) {
+				context.error("The access parent of " + TLModelUtil.qualifiedName(type) + " lists the operation "
+					+ SimpleBoundCommandGroup.DISCOVER_NAME + " and sets " + OperationRestriction.DISCOVER + "=\""
+					+ DiscoverDelegation.IMPLIED.getExternalName() + "\", which contradict each other.");
+				return null;
+			}
+			for (BoundCommandGroup operation : operations) {
+				if (!function.delegates(operation)) {
+					// E.g. Create for a referer: nothing refers to an object being created.
+					context.error("The access parent of " + TLModelUtil.qualifiedName(type) + " lists the operation "
+						+ operation.getID() + ", which it never decides: the grants of the type decide it.");
+					return null;
+				}
+			}
+			function = new RestrictedRelation(function, Set.copyOf(operations), restriction.getDiscover());
+		}
+		return function;
+	}
+
+	/**
+	 * Resolves the operations an access parent is restricted to, reporting a configuration error for
+	 * an operation that does not exist or does not apply to the type.
+	 *
+	 * @return The delegated operations, <code>null</code> when one of them is unusable.
+	 */
+	private Set<BoundCommandGroup> resolveDelegatedOperations(InstantiationContext context, TLClass type,
+			OperationRestriction restriction) {
+		String typeName = TLModelUtil.qualifiedName(type);
+		ApplicableOperations applicable = getOperations(type);
+		Set<BoundCommandGroup> result = new HashSet<>();
+		boolean valid = true;
+		for (CommandGroupReference reference : restriction.getOperations()) {
+			BoundCommandGroup operation = reference.resolve(_commandGroups);
+			if (operation == null) {
+				context.error("The command group " + reference.id() + " in the access parent of " + typeName
+					+ " does not exist.");
+				valid = false;
+				continue;
+			}
+			if (!applicable.appliesTo(operation)) {
+				context.error("The operation " + operation.getID() + " in the access parent of " + typeName
+					+ " does not apply there: declare it with <" + OperationDeclaration.TAG_NAME + " "
+					+ OperationDeclaration.NAME + "=\"" + operation.getID() + "\"/> in the <"
+					+ WithOperations.OPERATIONS + "> of the type, of a generalization or of the module.");
+				valid = false;
+				continue;
+			}
+			result.add(operation);
+		}
+		return valid ? result : null;
+	}
+
+	/**
+	 * Reports the marks of a type with a delegating access parent: a type deciding none of its
+	 * objects, or all of them, contradicts an access parent deciding for it.
+	 *
+	 * <p>
+	 * Grants of the type for an operation the access parent decides are no error, they are reported
+	 * as ignored, see {@link #reportIgnoredRights(InstantiationContext, TLClass, TypeEntry)}.
+	 * </p>
+	 */
+	private void checkOwnDefinition(InstantiationContext context, TLClassAccessRights config) {
+		if (config.isWithoutSecurity() || config.isInternal()) {
+			context.error("The type " + config.getName()
+				+ " has an access parent and therefore must not be marked internal or without security.");
 		}
 	}
 
 	/**
-	 * Excludes the given type and all its specializations from access control.
+	 * The part whose definition declares the given mark of the given type, entered into the given
+	 * entry of the type.
+	 *
+	 * <p>
+	 * A type is marked when its own definition declares the mark, when one of its generalizations
+	 * is marked, or when the definition of its module declares it. The part reported is decided in
+	 * this order, so that it does not depend on the order of the configuration: the type itself,
+	 * whose mark is the one to drop for the type alone; the part a marked generalization reports,
+	 * the generalizations taken in their declared order; the module of the type.
+	 * </p>
 	 *
 	 * @see TypeBasedAccessRights#isWithoutSecurity()
-	 */
-	private void markWithoutSecurity(TLClass type) {
-		if (_typesWithoutSecurity.add(type)) {
-			for (TLClass specialization : type.getSpecializations()) {
-				markWithoutSecurity(specialization);
-			}
-		}
-	}
-
-	/**
-	 * Marks the given type and all its specializations as used by the application's code only.
-	 *
 	 * @see TypeBasedAccessRights#isInternal()
 	 */
-	private void markInternal(TLClass type) {
-		if (_internalTypes.add(type)) {
-			for (TLClass specialization : type.getSpecializations()) {
-				markInternal(specialization);
+	private Optional<TLModelPart> markOrigin(TLClass type, TypeEntry entry, Mark mark) {
+		Optional<TLModelPart> known = mark.get(entry);
+		if (known != null) {
+			return known;
+		}
+		Set<TLModelPart> declared = mark == Mark.WITHOUT_SECURITY ? _declaredWithoutSecurity : _declaredInternal;
+		Optional<TLModelPart> result = Optional.empty();
+		if (declared.contains(type)) {
+			result = Optional.of(type);
+		} else {
+			for (TLClass generalization : type.getGeneralizations()) {
+				result = markOrigin(generalization, entry(generalization), mark);
+				if (result.isPresent()) {
+					break;
+				}
+			}
+			if (result.isEmpty() && declared.contains(type.getModule())) {
+				result = Optional.of(type.getModule());
 			}
 		}
+		mark.set(entry, result);
+		return result;
 	}
 
 	@Override
 	public boolean isInternal(TLClass type) {
-		return _internalTypes.contains(type);
+		return entry(type)._internal.isPresent();
+	}
+
+	@Override
+	public TLModelPart getInternalOrigin(TLClass type) {
+		return entry(type)._internal.orElse(null);
 	}
 
 	/**
@@ -608,50 +1586,68 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	 */
 	@Override
 	public boolean isWithoutSecurity(TLClass type) {
-		return _typesWithoutSecurity.contains(type);
+		return entry(type)._withoutSecurity.isPresent();
+	}
+
+	@Override
+	public TLModelPart getWithoutSecurityOrigin(TLClass type) {
+		return entry(type)._withoutSecurity.orElse(null);
 	}
 
 	/**
-	 * @implNote The configured access parents are resolved once at startup, the default of a
-	 *           composition part is decided per call: whether a rule delivers a role on the type is
-	 *           answered by the {@link AccessManager}, which is loaded after this service and may be
-	 *           reloaded independently of it.
+	 * @implNote The configured access parents are resolved once at startup. A type without a
+	 *           setting of its own or of its generalizations decides for itself, a composition part
+	 *           as well.
 	 */
 	@Override
-	public AccessParent getAccessParent(TLClass type) {
-		if (_accessParents.containsKey(type)) {
-			return _accessParents.get(type);
-		}
-		if (_containerTypes.containsKey(type) && !isWithoutSecurity(type) && !isInternal(type)
-			&& !accessManager().hasRoleSource(type)) {
-			return AccessParent.container();
-		}
-		return null;
+	public AccessParentFunction getAccessParent(TLClass type) {
+		return entry(type)._accessParent;
 	}
 
 	/**
-	 * The types the objects of the given type may delegate their access decision to.
-	 * 
-	 * @return Empty when the type has no access parent.
-	 * @see #getAccessParent(TLClass)
+	 * {@inheritDoc}
+	 *
+	 * @implNote The container, whichever composition holds the object, is followed to the types
+	 *           owning a composition of the type, which this service indexes. For an
+	 *           {@link AnyOfRelation}, the types of all its candidates are joined, see
+	 *           {@link AnyOfRelation#getParentTypes(Function)}, a container
+	 *           candidate contributing the indexed types as well.
 	 */
+	@Override
 	public Set<TLClass> getAccessParentTypes(TLClass type) {
-		AccessParent parent = getAccessParent(type);
+		AccessParentFunction parent = getAccessParent(type);
 		if (parent == null) {
 			return Collections.emptySet();
 		}
-		if (parent.isContainer()) {
-			return _containerTypes.getOrDefault(type, Collections.emptySet());
+		if (parent instanceof AnyOfRelation anyOf) {
+			return anyOf.getParentTypes(candidate -> parentTypes(type, candidate));
 		}
-		TLType parentType = parent.inverse() ? parent.reference().getOwner() : parent.reference().getType();
-		return parentType instanceof TLClass parentClass ? Set.of(parentClass) : Collections.emptySet();
+		return parentTypes(type, parent);
+	}
+
+	/**
+	 * The types the given relation may lead to from an object of the given type.
+	 *
+	 * @return <code>null</code> when they are not known statically.
+	 */
+	private Set<TLClass> parentTypes(TLClass type, AccessParentFunction relation) {
+		if (relation.getRelation() instanceof ContainerRelation container && container.composition() == null) {
+			return Collections.unmodifiableSet(entry(type)._containerTypes);
+		}
+		return relation.getParentTypes(type);
 	}
 
 	/**
 	 * Resolves the operation and the roles of each configured rule against the application,
-	 * reporting a configuration error for an operation or role that does not exist.
+	 * reporting a configuration error for an operation or role that does not exist, and for an
+	 * operation that does not apply to the configured element.
+	 *
+	 * @param applies
+	 *        Whether an operation applies to the configured element, see
+	 *        {@link #getOperations(TLClass)}.
 	 */
-	private List<ResolvedRule> resolveRules(InstantiationContext context, ModelAccessRights config) {
+	private List<ResolvedRule> resolveRules(InstantiationContext context, ModelAccessRights config,
+			Predicate<BoundCommandGroup> applies) {
 		KnowledgeBase kb = _applicationModel.tKnowledgeBase();
 		List<ResolvedRule> result = new ArrayList<>();
 		for (AccessRule rule : config.getGrants()) {
@@ -659,6 +1655,13 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 			if (operation == null) {
 				context.error("The command group " + rule.getOperation().id() + " in configuration for "
 						+ config.getName() + " does not exist.");
+				continue;
+			}
+			if (!applies.test(operation)) {
+				context.error("The operation " + operation.getID() + " in configuration for " + config.getName()
+					+ " does not apply there: declare it with <" + OperationDeclaration.TAG_NAME + " "
+					+ OperationDeclaration.NAME + "=\"" + operation.getID() + "\"/> in the <"
+					+ WithOperations.OPERATIONS + "> of the type, of a generalization or of the module.");
 				continue;
 			}
 			Set<BoundedRole> roles = new HashSet<>();
@@ -720,52 +1723,76 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	}
 
 	/**
-	 * Computes the rights of all types, processing each type after its generalizations, so that a
-	 * type sees the rights its generalizations pass on.
-	 */
-	private void computeClassRights(Map<TLClass, List<ResolvedRule>> classRules,
-			Map<TLModule, List<ResolvedRule>> moduleRules) {
-		Map<TLClass, Map<BoundCommandGroup, Set<BoundedRole>>> passedOn = new HashMap<>();
-		for (TLClass type : TLModelUtil.getAllGlobalClasses(_applicationModel)) {
-			computeClassRights(type, classRules, moduleRules, passedOn);
-		}
-		for (TLClass type : classRules.keySet()) {
-			computeClassRights(type, classRules, moduleRules, passedOn);
-		}
-	}
-
-	/**
-	 * Computes the rights of the given type and returns the rights it passes on to its
-	 * specializations.
+	 * Computes the rights of the given type into its entry and returns the rights it passes on to
+	 * its specializations. The rights of its generalizations are computed first.
 	 *
 	 * @implNote The rights a type requires start out as the union of the rights all its
 	 *           generalizations pass on. On top of that, the rules of the type's module are applied
 	 *           as an additive baseline, followed by the rules configured for the type itself. A
-	 *           rule marked as inherited adjusts the passed on rights as well.
+	 *           rule marked as inherited adjusts the passed on rights as well. A type whose access
+	 *           parent is {@link AccessParentFunction#getOperations() restricted} to some operations
+	 *           keeps only the rights of the other operations, unless the access parent
+	 *           {@link AccessParentFunction#includesSelf() includes} the object itself; the rights
+	 *           it passes on are not restricted. The rights the access parent decides alone are
+	 *           kept as {@link TypeEntry#_ignoredRights}, except those the type has from the entry of
+	 *           a module only: a module grants its rights to all of its types, whether a type
+	 *           delegates the operation or not. The access parent of the type must therefore be
+	 *           resolved before.
 	 */
-	private Map<BoundCommandGroup, Set<BoundedRole>> computeClassRights(TLClass type,
-			Map<TLClass, List<ResolvedRule>> classRules, Map<TLModule, List<ResolvedRule>> moduleRules,
-			Map<TLClass, Map<BoundCommandGroup, Set<BoundedRole>>> passedOn) {
-		Map<BoundCommandGroup, Set<BoundedRole>> inheritable = passedOn.get(type);
+	private Map<BoundCommandGroup, Set<BoundedRole>> computeClassRights(TLClass type, TypeEntry entry,
+			Map<TLClass, List<ResolvedRule>> classRules) {
+		Map<BoundCommandGroup, Set<BoundedRole>> inheritable = entry._passedOnRights;
 		if (inheritable != null) {
 			return inheritable;
 		}
 
 		Map<BoundCommandGroup, Set<BoundedRole>> effective = new HashMap<>();
 		inheritable = new HashMap<>();
+		// The same rights without the contributions of the module entries.
+		Map<BoundCommandGroup, Set<BoundedRole>> declared = new HashMap<>();
+		Map<BoundCommandGroup, Set<BoundedRole>> declaredInheritable = new HashMap<>();
 		for (TLClass generalization : type.getGeneralizations()) {
+			TypeEntry generalizationEntry = entry(generalization);
 			Map<BoundCommandGroup, Set<BoundedRole>> inherited =
-				computeClassRights(generalization, classRules, moduleRules, passedOn);
+				computeClassRights(generalization, generalizationEntry, classRules);
 			addRights(effective, inherited);
 			addRights(inheritable, inherited);
+			addRights(declared, generalizationEntry._passedOnDeclaredRights);
+			addRights(declaredInheritable, generalizationEntry._passedOnDeclaredRights);
 		}
-		applyRules(moduleRules.getOrDefault(type.getModule(), Collections.emptyList()), effective, inheritable);
-		applyRules(classRules.getOrDefault(type, Collections.emptyList()), effective, inheritable);
+		applyRules(_moduleRules.getOrDefault(type.getModule(), Collections.emptyList()), effective, inheritable);
+		Map<BoundCommandGroup, Set<BoundedRole>> inherited = new HashMap<>();
+		addRights(inherited, effective);
+		List<ResolvedRule> ownRules = classRules.getOrDefault(type, Collections.emptyList());
+		applyRules(ownRules, effective, inheritable);
+		applyRules(ownRules, declared, declaredInheritable);
+		entry._passedOnDeclaredRights = declaredInheritable;
 
-		if (!effective.isEmpty()) {
-			_expandedClassRights.put(type, effective);
+		AccessParentFunction parent = entry._accessParent;
+		if (parent != null && !parent.includesSelf()) {
+			// The access parent decides the delegated operations alone. A grant the type has from
+			// a module entry only is no grant of the type that could be ignored.
+			Map<BoundCommandGroup, Set<BoundedRole>> ignored = new HashMap<>();
+			for (Map.Entry<BoundCommandGroup, Set<BoundedRole>> right : effective.entrySet()) {
+				if (!parent.delegates(right.getKey())) {
+					continue;
+				}
+				Set<BoundedRole> roles = new HashSet<>(right.getValue());
+				roles.retainAll(declared.getOrDefault(right.getKey(), Collections.emptySet()));
+				if (!roles.isEmpty()) {
+					ignored.put(right.getKey(), roles);
+				}
+			}
+			entry._ignoredRights = ignored;
+			if (!parent.delegatesAll()) {
+				// The type decides the operations not delegated.
+				effective.keySet().removeIf(parent::delegates);
+				inherited.keySet().removeIf(parent::delegates);
+			}
 		}
-		passedOn.put(type, inheritable);
+		entry._inheritedRights = inherited;
+		entry._rights = effective;
+		entry._passedOnRights = inheritable;
 		return inheritable;
 	}
 
@@ -804,12 +1831,41 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	/**
 	 * Returns the roles required to perform the given command group on the given object, taking
 	 * singleton-specific rules into account before falling back to type-level rules.
+	 *
+	 * <p>
+	 * A singleton with operations of its own additionally admits the roles granted an operation
+	 * implying the given one.
+	 * </p>
 	 */
-	private Set<? extends BoundRole> getRoles(TLObject object, BoundCommandGroup group) {
+	private Set<BoundedRole> getRoles(TLObject object, BoundCommandGroup group) {
+		Set<BoundedRole> implied = _singletonImpliedRights.getOrDefault(object, Collections.emptyMap()).get(group);
+		if (implied == null) {
+			return getGrantedRoles(object, group);
+		}
+		Set<BoundedRole> result = new HashSet<>(getGrantedRoles(object, group));
+		result.addAll(implied);
+		return result;
+	}
+
+	/**
+	 * The roles granted the given command group on the given object, without the implications of
+	 * the operations of a singleton.
+	 */
+	private Set<BoundedRole> getGrantedRoles(TLObject object, BoundCommandGroup group) {
 		Map<BoundCommandGroup, Set<BoundedRole>> singletonRights =
 			_singletonRights.getOrDefault(object, Collections.emptyMap());
 		if (!singletonRights.isEmpty()) {
 			// Singleton!
+			if (SimpleBoundCommandGroup.DISCOVER.equals(group)) {
+				// The rights of the singleton replace the class rights, but not the rights on its
+				// attributes and compositions, which imply Discover as well.
+				Set<BoundedRole> all = new HashSet<>();
+				singletonRights.values().forEach(all::addAll);
+				if (object.tType() instanceof TLClass clazz) {
+					all.addAll(entry(clazz)._discoverRolesWithoutClassRights);
+				}
+				return all;
+			}
 			return singletonRights.getOrDefault(group, Collections.emptySet());
 		}
 		TLStructuredType tType = object.tType();
@@ -821,27 +1877,178 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		return getAllowedRoles(clazz, group);
 	}
 
+	@Override
+	public ApplicableOperations getOperations(TLClass type) {
+		return entry(type)._operations;
+	}
+
+	@Override
+	public ApplicableOperations getObjectOperations(TLObject object) {
+		ApplicableOperations singletonOperations = _singletonOperations.get(object);
+		if (singletonOperations != null) {
+			return singletonOperations;
+		}
+		return object.tType() instanceof TLClass type ? getOperations(type) : ApplicableOperations.BUILT_IN_ONLY;
+	}
+
 	/**
 	 * @implNote For a type {@link #isWithoutSecurity(TLClass) without security}, the result is the
 	 *           configured (typically empty) set of roles, which must not be mistaken for a denial.
+	 *           The roles granted an operation implying the given one on the type are included.
 	 */
 	@Override
 	public Set<BoundedRole> getAllowedRoles(TLClass type, BoundCommandGroup commandGroup) {
-		return _expandedClassRights
-			.getOrDefault(type, Collections.emptyMap())
-			.getOrDefault(commandGroup, Collections.emptySet());
+		return entry(type).roles(commandGroup);
+	}
+
+	@Override
+	public Set<BoundedRole> getInheritedRoles(TLClass type, BoundCommandGroup commandGroup) {
+		return entry(type)._inheritedRights.getOrDefault(commandGroup, Collections.emptySet());
+	}
+
+	@Override
+	public Set<BoundedRole> getIgnoredRoles(TLClass type, BoundCommandGroup commandGroup) {
+		return entry(type)._ignoredRights.getOrDefault(commandGroup, Collections.emptySet());
 	}
 
 	@Override
 	public Set<BoundedRole> getAllowedRoles(TLStructuredTypePart attribute, BoundCommandGroup commandGroup) {
-		return _typePartRights
-			.getOrDefault(attribute.getDefinition(), Collections.emptyMap())
-			.getOrDefault(commandGroup, Collections.emptySet());
+		return partRights(attribute.getOwner(), attribute.getName()).getOrDefault(commandGroup, Collections.emptySet());
+	}
+
+	@Override
+	public Set<BoundedRole> getAllowedRoles(TLClass type, TLStructuredTypePart attribute,
+			BoundCommandGroup commandGroup) {
+		return partRights(type, attribute.getName()).getOrDefault(commandGroup, Collections.emptySet());
+	}
+
+	@Override
+	public boolean hasGrant(TLClass type, TLStructuredTypePart attribute, BoundCommandGroup commandGroup) {
+		return partRights(type, attribute.getName()).containsKey(commandGroup);
+	}
+
+	@Override
+	public boolean hasSingletonRights(TLClass type) {
+		for (Map.Entry<TLObject, Map<BoundCommandGroup, Set<BoundedRole>>> entry : _singletonRights.entrySet()) {
+			if (entry.getValue().isEmpty()) {
+				// Without rights, the singleton is decided by its class rights, see getRoles().
+				continue;
+			}
+			if (entry.getKey().tType() instanceof TLClass singletonType
+				&& TLModelUtil.isGeneralization(type, singletonType)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	@Override
+	public boolean hasGrant(TLStructuredTypePart attribute, BoundCommandGroup commandGroup) {
+		TLStructuredType owner = attribute.getOwner();
+		if (!(owner instanceof TLClass ownerClass)) {
+			return partRights(owner, attribute.getName()).containsKey(commandGroup);
+		}
+		for (TLClass type : TLModelUtil.getReflexiveTransitiveSpecializations(ownerClass)) {
+			if (hasGrant(type, attribute, commandGroup)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	@Override
+	public boolean isAllowedInitial(Person person, TLObject draft, TLStructuredTypePart attribute,
+			BoundCommandGroup commandGroup) {
+		if (!(draft.tType() instanceof TLClass type) || isWithoutSecurity(type)) {
+			// Objects of a type without security are not access controlled, neither on the object,
+			// nor on its attribute values.
+			return true;
+		}
+		Set<BoundedRole> requiredPartRoles = partRights(type, attribute.getName()).get(commandGroup);
+		if (requiredPartRoles == null) {
+			// No attribute-level grant: the attribute is not restricted beyond the object. The right
+			// to create the object covers its initial values, independent of the person (a transient
+			// input object can be used without a person at all).
+			return true;
+		}
+		Boolean allowedBypass = BoundChecker.isAllowedBypass(person, commandGroup);
+		if (allowedBypass != null) {
+			return allowedBypass.booleanValue();
+		}
+		if (requiredPartRoles.isEmpty()) {
+			// A grant without roles denies the operation in every context.
+			return false;
+		}
+		return isAllowedInitial(person, draft, commandGroup, requiredPartRoles, new CyclicDecisions<>(),
+			new CyclicDecisions<>());
+	}
+
+	/**
+	 * Whether the given person holds one of the given roles, granted the given operation on an
+	 * attribute, for an object not committed yet.
+	 *
+	 * <p>
+	 * The access parents of an object not committed yet are followed up to the committed objects
+	 * deciding the operation, a transient object leading to its
+	 * {@link AccessParentFunction#resolveDraft(TLObject, BoundCommandGroup) draft parents}. The
+	 * roles the person holds there are checked, as for an attribute of a persistent object
+	 * delegating its access decision. One of the parents admitting the person suffices.
+	 * </p>
+	 *
+	 * @param initial
+	 *        The decisions on objects not committed yet made so far in this check; an object
+	 *        reached again while it is decided closes a cycle, see {@link CyclicDecisions}.
+	 * @param holds
+	 *        The decisions on committed objects made so far in this check, see
+	 *        {@link #holdsRole(Person, TLObject, BoundCommandGroup, Set, boolean, CyclicDecisions)}.
+	 */
+	private boolean isAllowedInitial(Person person, TLObject current, BoundCommandGroup operation,
+			Set<BoundedRole> requiredPartRoles, CyclicDecisions<ObjectOperation> initial,
+			CyclicDecisions<ObjectOperation> holds) {
+		if (isCommitted(current)) {
+			// From the first committed object on, the access parents are followed in the committed
+			// state, as for a check of a committed object.
+			return inCommittedState(() -> holdsRole(person, current, operation, requiredPartRoles, false, holds));
+		}
+		AccessParentFunction parent = accessParentOf(current);
+		if (AccessParentFunction.decidesItself(parent, operation)) {
+			// An object deciding the operation by its own roles, alone or beside its access
+			// parents: the roles it will hold are computed only once it exists.
+			return true;
+		}
+		return initial.decide(new ObjectOperation(current, operation), key -> {
+			Iterable<TLObject> parents =
+				current.tTransient() ? parent.resolveDraft(current, operation) : parent.resolveAll(current, operation);
+			boolean leadsAnywhere = false;
+			for (TLObject next : parents) {
+				leadsAnywhere = true;
+				if (isAllowedInitial(person, TLFormObjectBase.editedObject(next), operationOnParent(operation),
+					requiredPartRoles, initial, holds)) {
+					return true;
+				}
+			}
+			// A free-standing object is not accessible until it is put into a container, which is a
+			// write of the container checked in its own right.
+			return !leadsAnywhere;
+		}, () -> {
+			if (initial.reportOnce(current)) {
+				logCycle(current);
+			}
+		});
 	}
 
 	@Override
 	public boolean isAllowed(Person person, TLObject instance, BoundCommandGroup commandGroup) {
-		if (!(instance instanceof BoundObject)) {
+		if (!isPersistent(instance)) {
+			return true;
+		}
+		if (isDeleted(instance)) {
+			// A deleted object is accessible for nobody, and its type must not be read.
+			return false;
+		}
+		if (instance instanceof TLModelPart && isMetaDataAccess(commandGroup)) {
+			// A model element is meta-data, not a business object, see
+			// ModelAccessRights#isDiscoverAllowed(Person, TLObject).
 			return true;
 		}
 		if (!isCommitted(instance)) {
@@ -849,11 +2056,37 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 			// computed roles yet, so an instance-level check against it is not meaningful.
 			return true;
 		}
-		Boolean allowedBypass = isAllowedBypass(person, commandGroup);
+		Boolean allowedBypass = BoundChecker.isAllowedBypass(person, commandGroup);
 		if (allowedBypass != null) {
 			return allowedBypass;
 		}
 		return decide(decisionCache(), person, instance, commandGroup);
+	}
+
+	/**
+	 * Whether the given object is a persistent object, the object a {@link KnowledgeItem} stands
+	 * for.
+	 *
+	 * <p>
+	 * A transient object, a form object editing a persistent object, and <code>null</code> are no
+	 * persistent objects, they are not access controlled.
+	 * </p>
+	 */
+	private static boolean isPersistent(TLObject object) {
+		return object != null && !object.tTransient() && object.tHandle().getWrapper() == object;
+	}
+
+	/**
+	 * Whether the given operation only reads a {@link TLModelPart model element}, which every person
+	 * may do.
+	 *
+	 * <p>
+	 * Modifying, creating and deleting a model element is checked like any other operation.
+	 * </p>
+	 */
+	private static boolean isMetaDataAccess(BoundCommandGroup commandGroup) {
+		return SimpleBoundCommandGroup.DISCOVER.equals(commandGroup)
+			|| SimpleBoundCommandGroup.READ.equals(commandGroup);
 	}
 
 	/**
@@ -865,18 +2098,43 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	}
 
 	/**
+	 * Runs the given part of an access check in the committed state of the knowledge base.
+	 *
+	 * <p>
+	 * The roles a person holds are computed when a transaction commits, so a check reads the access
+	 * parents and role parents of committed objects in the committed state as well: a check in a
+	 * transaction with uncommitted changes decides as if the changes were not made yet. Whether an
+	 * object is deleted or created in the running transaction is settled before, in the state of
+	 * the transaction.
+	 * </p>
+	 *
+	 * @see KBUtils#inCommittedState(KnowledgeBase, ComputationEx2)
+	 */
+	private <T> T inCommittedState(ComputationEx2<T, RuntimeException, RuntimeException> job) {
+		return KBUtils.inCommittedState(_applicationModel.tKnowledgeBase(), job);
+	}
+
+	/**
 	 * Decides whether the given person may perform the given operation on the given committed
 	 * object, the bypasses being settled already.
 	 * <p>
 	 * The decision is answered from the memo where the interaction has made it before. Otherwise an
-	 * object of a type without security is accessible, an object with an access parent asks its
-	 * parent, and any other object requires the person to hold a role granted the operation on its
-	 * type.
+	 * object of a type without security is accessible, an object whose access parent delegates the
+	 * operation (or an operation implying it) asks its parent, and any other object requires the
+	 * person to hold a role granted the operation on its type. An object whose access parent is
+	 * restricted to some operations is also admitted by the roles held on itself, see
+	 * {@link #compute(AccessDecisionCache, Person, TLObject, BoundCommandGroup)}.
 	 * </p>
 	 * <p>
-	 * An object whose access parents lead back to itself is denied: the memo marks the decision as
-	 * being computed, and reaching that mark again means that the chain of access parents has a
-	 * cycle.
+	 * An object whose access parents lead back to itself is denied along that path: reaching a
+	 * decision under way again means that the chain of access parents has a cycle. A denial relying
+	 * on such a decision is kept provisionally until that decision is made, and discarded if it
+	 * allows the operation, since the decision may still allow the operation through another access
+	 * parent, see {@link CyclicDecisions}.
+	 * </p>
+	 * <p>
+	 * The decision is computed in the committed state of the knowledge base, see
+	 * {@link #inCommittedState(ComputationEx2)}.
 	 * </p>
 	 */
 	private boolean decide(AccessDecisionCache cache, Person person, TLObject instance,
@@ -885,45 +2143,119 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 			// An object of a type without security is not access controlled.
 			return true;
 		}
-		AccessDecisionCache.Key key = AccessDecisionCache.key(person, instance, commandGroup);
-		Boolean decision = cache.decision(key);
-		if (decision != null) {
-			return decision.booleanValue();
+		if (isModificationOfVersion(instance, commandGroup)) {
+			// A historic version cannot be modified: the operation is meant for the object that is
+			// actually written, and is decided as on the current object.
+			TLObject current = WrapperHistoryUtils.getCurrent(instance);
+			if (current != null) {
+				return decide(cache, person, current, commandGroup);
+			}
 		}
-		if (cache.isComputing(key)) {
+		return cache.decide(AccessDecisionCache.key(person, instance, commandGroup),
+			key -> inCommittedState(() -> compute(cache, person, instance, commandGroup)),
+			() -> {
+				if (cache.reportOnce(instance)) {
+					logCycle(instance);
+				}
+			});
+	}
+
+	/**
+	 * Logs that the access parents of the given object lead back to it.
+	 *
+	 * <p>
+	 * The cycle is logged once per object and top-level check, see
+	 * {@link CyclicDecisions#reportOnce(Object)}, not once per path closing it.
+	 * </p>
+	 *
+	 * <p>
+	 * Where the access parent of the object offers alternatives, a cycle is a matter of the data,
+	 * and another candidate may still decide. Otherwise the object is denied by the cycle.
+	 * </p>
+	 */
+	private void logCycle(TLObject instance) {
+		AccessParentFunction parent = accessParentOf(instance);
+		if (parent != null && parent.getRelation() instanceof AnyOfRelation anyOf && anyOf.candidates().size() > 1) {
+			Logger.info("The access parents of " + instance + " form a cycle, the path through it is denied.",
+				SecurityConfigurationService.class);
+		} else {
 			Logger.error("The access parents of " + instance + " form a cycle, access is denied.",
 				SecurityConfigurationService.class);
-			return false;
 		}
-		cache.computing(key);
-		boolean result = compute(cache, person, instance, commandGroup);
-		cache.decided(key, result);
-		return result;
 	}
 
 	/**
 	 * Computes the decision that {@link #decide(AccessDecisionCache, Person, TLObject, BoundCommandGroup)}
 	 * stores.
+	 *
+	 * <p>
+	 * The operation and each operation implying it on the object, as far as the access parent
+	 * delegates it, is checked on the access parents, mapped by
+	 * {@link #operationOnParent(BoundCommandGroup)}, for Discover every delegated operation when
+	 * the access parent {@link AccessParentFunction#impliesDiscover() leaves Discover to them}; one
+	 * of them
+	 * {@link AccessParentFunction#allows(TLObject, BoundCommandGroup, ParentCheck) allowed} by the
+	 * access parents allows the operation. An access parent delegating every operation decides
+	 * alone. For an access parent restricted to some operations, the roles the person holds on the
+	 * object itself, granted the operation on its type, allow it as well: the type holds a
+	 * delegated operation only where an operation it does not delegate implies it, so that this
+	 * decides the operations not delegated, and the delegated ones (Discover in particular) for a
+	 * person holding an own grant implying them. For an access parent
+	 * {@link AccessParentFunction#includesSelf() including} the object itself, the type holds the
+	 * delegated operations as well, so that its grants decide them beside the access parents.
+	 * </p>
 	 */
 	private boolean compute(AccessDecisionCache cache, Person person, TLObject instance,
 			BoundCommandGroup commandGroup) {
-		AccessParent parent = accessParentOf(instance);
+		AccessParentFunction parent = accessParentOf(instance);
 		if (parent != null) {
-			TLObject parentObject = parent.resolve(instance);
-			if (parentObject == null) {
-				// The relation leads nowhere: nobody decides for the object, so nobody may access it.
+			// The requested operation and the operations implying it on the object, as far as they
+			// are delegated, are checked on the parent.
+			Set<BoundCommandGroup> operations =
+				operationsCheckedOnParent(getObjectOperations(instance), commandGroup, parent);
+			ParentCheck check = (parentObject, operation) -> {
+				if (!CheckedObjects.isStored(parentObject)) {
+					// The parent is not access controlled, or it is being built in the current
+					// transaction and has no computed roles yet (see isAllowed(Person, TLObject,
+					// BoundCommandGroup)): its decision is not meaningful, and the object follows it.
+					return true;
+				}
+				return decide(cache, person, parentObject, operationOnParent(operation));
+			};
+			for (BoundCommandGroup operation : operations) {
+				if (parent.delegates(operation) && parent.allows(instance, operation, check)) {
+					return true;
+				}
+			}
+			if (parent.delegatesAll()) {
+				// Every operation is delegated: the object holds no rights of its own.
 				return false;
 			}
-			if (!(parentObject instanceof BoundObject) || !isCommitted(parentObject)) {
-				// The parent is not access controlled, or it is being built in the current
-				// transaction and has no computed roles yet (see isAllowed(Person, TLObject,
-				// BoundCommandGroup)): its decision is not meaningful, and the object follows it.
-				return true;
-			}
-			return decide(cache, person, parentObject, operationOnParent(commandGroup));
 		}
-		Set<? extends BoundRole> roles = getRoles(instance, commandGroup);
-		return accessManager().hasRole(person, (BoundObject) instance, roles);
+		if (!(instance instanceof BoundObject holder)) {
+			// A persistent object that cannot hold roles grants no role to anybody.
+			return false;
+		}
+		Set<BoundedRole> roles = getRoles(instance, commandGroup);
+		if (isModificationOfVersion(instance, commandGroup)) {
+			// A version of a deleted object, see decide(): no role that is only granted on historic
+			// versions admits a modification.
+			return accessManager().hasRoleOfIdentity(person, holder, roles);
+		}
+		return accessManager().hasRole(person, holder, roles);
+	}
+
+	/**
+	 * Whether the given operation modifies data and is checked on a historic version of an object.
+	 *
+	 * <p>
+	 * Such an operation is decided on the current object, see
+	 * {@link #decide(AccessDecisionCache, Person, TLObject, BoundCommandGroup)}. Operations of type
+	 * {@link CommandGroupType#READ} are decided on the version itself.
+	 * </p>
+	 */
+	private static boolean isModificationOfVersion(TLObject instance, BoundCommandGroup commandGroup) {
+		return commandGroup.getCommandType() != CommandGroupType.READ && !WrapperHistoryUtils.isCurrent(instance);
 	}
 
 	/**
@@ -931,7 +2263,7 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	 * 
 	 * @return <code>null</code> when the object decides for itself.
 	 */
-	private AccessParent accessParentOf(TLObject instance) {
+	private AccessParentFunction accessParentOf(TLObject instance) {
 		return instance.tType() instanceof TLClass type ? getAccessParent(type) : null;
 	}
 
@@ -951,101 +2283,344 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	}
 
 	/**
-	 * The object whose roles decide access to the given object: the end of its chain of access
-	 * parents, or the object itself when it has none.
-	 * 
-	 * @return <code>null</code> when the chain leads nowhere or runs in a cycle.
+	 * The operations on a delegating object whose decision by the access parent allows the given
+	 * operation on it: the operation itself and the operations implying it.
+	 *
+	 * <p>
+	 * For Discover and an access parent that {@link AccessParentFunction#impliesDiscover() leaves
+	 * Discover to the operations it delegates}, every operation applying to the object implies
+	 * Discover, as every right on an object does. Those the access parent does not delegate are
+	 * skipped by the caller, as for any other operation.
+	 * </p>
+	 *
+	 * @param applicable
+	 *        The operations applying to the delegating object.
+	 * @param operation
+	 *        The operation checked on the delegating object.
+	 * @param parent
+	 *        The access parent of the delegating object.
+	 * @return The operations, the given one first.
 	 */
-	private TLObject roleHolder(TLObject instance) {
-		Set<TLObject> seen = new HashSet<>();
-		TLObject current = instance;
-		while (seen.add(current)) {
-			AccessParent parent = accessParentOf(current);
-			if (parent == null) {
-				return current;
-			}
-			current = parent.resolve(current);
-			if (current == null) {
-				return null;
+	private static Set<BoundCommandGroup> operationsCheckedOnParent(ApplicableOperations applicable,
+			BoundCommandGroup operation, AccessParentFunction parent) {
+		Set<BoundCommandGroup> result = new LinkedHashSet<>();
+		result.add(operation);
+		result.addAll(applicable.getImplying(operation));
+		if (SimpleBoundCommandGroup.DISCOVER.equals(operation) && parent.impliesDiscover()) {
+			result.addAll(applicable.getOperations());
+		}
+		return result;
+	}
+
+	@Override
+	public Set<TLObject> getRoleHolders(TLObject object, BoundCommandGroup operation) {
+		Set<TLObject> result = new LinkedHashSet<>();
+		inCommittedState(() -> {
+			collectRoleHolders(object, operation, new HashSet<>(), result);
+			return null;
+		});
+		return result;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @implNote Maps the operation as {@link #isAllowed(Person, TLObject, BoundCommandGroup)} does
+	 *           when the access parent of the object delegates it. The mapping does not change the
+	 *           operation any further along the chains of access parents, so that the first step
+	 *           decides it for every chain.
+	 */
+	@Override
+	public BoundCommandGroup getOperationOnRoleHolder(TLObject object, BoundCommandGroup operation) {
+		return AccessParentFunction.isDelegated(accessParentOf(object), operation) ? operationOnParent(operation)
+			: operation;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @implNote Follows the delegation of
+	 *           {@link #isAllowed(Person, TLObject, BoundCommandGroup)}: an object with an access
+	 *           parent is admitted by the roles admitting the operation checked on the parent in its
+	 *           place, or an operation implying it on the object, as far as these are delegated. An
+	 *           object whose access parent is restricted to some operations is admitted by the roles
+	 *           granted the operation on itself as well.
+	 */
+	@Override
+	public Set<BoundedRole> getAdmittingRoles(TLObject object, BoundCommandGroup operation) {
+		Set<BoundedRole> result = new HashSet<>();
+		for (Set<BoundedRole> roles : getAdmittingRolesByHolder(object, operation).values()) {
+			result.addAll(roles);
+		}
+		return result;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @implNote Follows the delegation of {@link #isAllowed(Person, TLObject, BoundCommandGroup)}
+	 *           as {@link #getAdmittingRoles(TLObject, BoundCommandGroup)} does, keeping the roles
+	 *           apart by the object they are granted on.
+	 */
+	@Override
+	public Map<TLObject, Set<BoundedRole>> getAdmittingRolesByHolder(TLObject object, BoundCommandGroup operation) {
+		Map<TLObject, Set<BoundedRole>> result = new LinkedHashMap<>();
+		inCommittedState(() -> {
+			collectAdmittingRoles(object, operation, new HashSet<>(), result);
+			return null;
+		});
+		return result;
+	}
+
+	/**
+	 * Adds the roles admitting the given operation on the given object, by the object holding them.
+	 *
+	 * @param visited
+	 *        The steps along the chains of access parents taken so far. A step taken before adds
+	 *        nothing new, on the path to itself (a cycle, which admits nobody) as well as on another
+	 *        path.
+	 */
+	private void collectAdmittingRoles(TLObject instance, BoundCommandGroup operation,
+			Set<ObjectOperation> visited, Map<TLObject, Set<BoundedRole>> result) {
+		AccessParentFunction parent = accessParentOf(instance);
+		if (parent == null) {
+			addAdmittingRoles(result, instance, getRoles(instance, operation));
+			return;
+		}
+		if (!visited.add(new ObjectOperation(instance, operation))) {
+			return;
+		}
+		Set<BoundCommandGroup> operations = operationsCheckedOnParent(getObjectOperations(instance), operation, parent);
+		for (BoundCommandGroup delegated : operations) {
+			for (TLObject parentObject : parent.resolveAll(instance, delegated)) {
+				collectAdmittingRoles(parentObject, operationOnParent(delegated), visited, result);
 			}
 		}
-		return null;
+		if (!parent.delegatesAll()) {
+			// The object decides the operations not delegated by its own roles, see compute().
+			addAdmittingRoles(result, instance, getRoles(instance, operation));
+		}
+	}
+
+	private static void addAdmittingRoles(Map<TLObject, Set<BoundedRole>> result, TLObject holder,
+			Set<BoundedRole> roles) {
+		if (!roles.isEmpty()) {
+			result.computeIfAbsent(holder, x -> new HashSet<>()).addAll(roles);
+		}
+	}
+
+	/**
+	 * An operation on an object: a step along the chains of access parents.
+	 */
+	private record ObjectOperation(TLObject object, BoundCommandGroup operation) {
+		// Pure value.
+	}
+
+	/**
+	 * Adds the objects whose roles decide the given operation on the given object: the first
+	 * objects of its chains of access parents that do not delegate the operation (mapped by
+	 * {@link #operationOnParent(BoundCommandGroup)} at every step), or the object itself when it
+	 * does not delegate the operation. An object whose access parent
+	 * {@link AccessParentFunction#includesSelf() includes} it is a role holder beside the objects of
+	 * its chains. A chain leading nowhere or running in a cycle adds nothing.
+	 *
+	 * @param visited
+	 *        The steps along the chains of access parents taken so far. A step taken before adds
+	 *        nothing new, on the path to itself (a cycle) as well as on another path.
+	 */
+	private void collectRoleHolders(TLObject instance, BoundCommandGroup operation, Set<ObjectOperation> visited,
+			Set<TLObject> result) {
+		AccessParentFunction parent = accessParentOf(instance);
+		if (AccessParentFunction.decidesItself(parent, operation)) {
+			result.add(instance);
+		}
+		if (!AccessParentFunction.isDelegated(parent, operation)) {
+			return;
+		}
+		if (!visited.add(new ObjectOperation(instance, operation))) {
+			return;
+		}
+		for (TLObject parentObject : parent.resolveAll(instance, operation)) {
+			collectRoleHolders(parentObject, operationOnParent(operation), visited, result);
+		}
+	}
+
+	/**
+	 * Whether the given person holds one of the given roles on an object deciding the given
+	 * operation on the given object.
+	 *
+	 * <p>
+	 * An object deciding the operation for itself is checked by the roles held on itself. For an
+	 * object delegating the operation, the roles held on its access parents are checked instead,
+	 * combined as the access parent {@link AccessParentFunction#allows(TLObject, BoundCommandGroup,
+	 * ParentCheck) combines its decisions}; for the usual combination by OR, a role held on one of
+	 * the {@link #getRoleHolders(TLObject, BoundCommandGroup) role holders} suffices. An object
+	 * whose access parent {@link AccessParentFunction#includesSelf() includes} it is checked by the
+	 * roles held on itself as well.
+	 * </p>
+	 *
+	 * @param ofIdentity
+	 *        Whether only the roles held on the identity of the objects count, see
+	 *        {@link AccessManager#hasRoleOfIdentity(Person, BoundObject, Collection)}: for a
+	 *        modification checked on a historic version of a deleted object, no role that is only
+	 *        granted on historic versions admits it.
+	 * @param decisions
+	 *        The decisions made so far in this check, for the given person and roles. An object
+	 *        reached again while it is decided closes a cycle, which admits nobody along that path,
+	 *        see {@link CyclicDecisions}.
+	 */
+	private boolean holdsRole(Person person, TLObject instance, BoundCommandGroup operation,
+			Set<BoundedRole> roles, boolean ofIdentity, CyclicDecisions<ObjectOperation> decisions) {
+		AccessParentFunction parent = accessParentOf(instance);
+		if (AccessParentFunction.decidesItself(parent, operation) && instance instanceof BoundObject holder
+			&& (ofIdentity ? accessManager().hasRoleOfIdentity(person, holder, roles)
+				: accessManager().hasRole(person, holder, roles))) {
+			return true;
+		}
+		if (!AccessParentFunction.isDelegated(parent, operation)) {
+			return false;
+		}
+		return decisions.decide(new ObjectOperation(instance, operation),
+			key -> parent.allows(instance, operation,
+				(parentObject, delegated) -> holdsRole(person, parentObject, operationOnParent(delegated), roles,
+					ofIdentity, decisions)),
+			() -> {
+				// The cycle is logged by the decision of the object itself.
+			});
+	}
+
+	/**
+	 * Whether the given person may read the {@link Revision#AUTHOR_ATTR author} of the given
+	 * revision.
+	 *
+	 * <p>
+	 * A revision is readable for everybody (its type is without security), but the authors of all
+	 * commits would form an activity profile of every person. Therefore a person reads the author
+	 * of the own commits only; an administrator, who reads every author, does not reach this check.
+	 * </p>
+	 *
+	 * @implNote The rule is decided here and not by the security configuration, since the
+	 *           configuration cannot express it: the revision itself and its author would need
+	 *           different objects deciding the same operation Read (everybody for the revision, the
+	 *           author account for the attribute), whereas the attribute-level grants of a type are
+	 *           checked at the same object as the type. A revision cannot hold roles, and a type
+	 *           without security can have no access parent.
+	 */
+	private static boolean isRevisionAuthorReadable(Person person, Revision revision) {
+		return person.equals(revision.resolveAuthor());
 	}
 
 	@Override
 	public boolean isAllowed(Person person, TLObject instance, TLStructuredTypePart attribute,
 			BoundCommandGroup commandGroup) {
-		if (!(instance instanceof BoundObject)) {
+		if (!isPersistent(instance)) {
+			return true;
+		}
+		if (isDeleted(instance)) {
+			// A deleted object is accessible for nobody, and its type must not be read.
+			return false;
+		}
+		if (instance instanceof TLModelPart && isMetaDataAccess(commandGroup)) {
+			// The attribute values of a model element are meta-data like the element itself, see
+			// isAllowed(Person, TLObject, BoundCommandGroup).
 			return true;
 		}
 		if (!isCommitted(instance)) {
 			// See isAllowed(Person, TLObject, BoundCommandGroup): no check on not-yet-committed objects.
 			return true;
 		}
-		Boolean allowedBypass = isAllowedBypass(person, commandGroup);
+		Boolean allowedBypass = BoundChecker.isAllowedBypass(person, commandGroup);
 		if (allowedBypass != null) {
 			return allowedBypass;
+		}
+		if (instance instanceof Revision revision && Revision.AUTHOR_ATTR.equals(attribute.getName())) {
+			return isRevisionAuthorReadable(person, revision);
 		}
 		if (isWithoutSecurity(instance)) {
 			// An object of a type without security is not access controlled, neither on the object,
 			// nor on its attribute values.
 			return true;
 		}
-		boolean allowedOnInstance = decide(decisionCache(), person, instance, commandGroup);
-		if (!allowedOnInstance) {
-			return false;
+		boolean modificationOfVersion = isModificationOfVersion(instance, commandGroup);
+		if (modificationOfVersion) {
+			TLObject current = WrapperHistoryUtils.getCurrent(instance);
+			if (current != null) {
+				return isAllowed(person, current, attribute, commandGroup);
+			}
 		}
-		Map<BoundCommandGroup, Set<BoundedRole>> partRights =
-			_typePartRights.getOrDefault(attribute.getDefinition(), Collections.emptyMap());
+		Map<BoundCommandGroup, Set<BoundedRole>> partRights = partRights(instance.tType(), attribute.getName());
 		if (!partRights.containsKey(commandGroup)) {
-			// No attribute-level grant for this operation: the attribute inherits the (passed)
-			// class-level decision.
-			return true;
+			if (SimpleBoundCommandGroup.READ.equals(commandGroup) && instance.tType() instanceof TLClass type
+				&& getDiscoverAttributes(type).contains(attribute.getName())) {
+				// A discover attribute without a read grant of its own is readable for everybody
+				// who may discover the object.
+				return decide(decisionCache(), person, instance, SimpleBoundCommandGroup.DISCOVER);
+			}
+			// No grant of the attribute itself: the class decision applies.
+			return decide(decisionCache(), person, instance, commandGroup);
 		}
+		// The grants of the attribute replace the class grant for this attribute.
 		Set<BoundedRole> requiredPartRoles = partRights.get(commandGroup);
 		if (requiredPartRoles.isEmpty()) {
 			// An attribute-level grant is present but lists no roles: the operation is denied for
-			// every role. A role-based user can never satisfy it (only a bypassing super-user, which
-			// is already handled above, is unaffected).
+			// every role (only a bypassing super-user, handled above, is unaffected).
 			return false;
 		}
-		// An object with an access parent holds no roles itself: the roles the person holds on the
-		// object deciding for it are checked instead.
-		TLObject roleHolder = roleHolder(instance);
-		if (!(roleHolder instanceof BoundObject holder)) {
-			return false;
-		}
-		return accessManager().hasRole(person, holder, requiredPartRoles);
-	}
-
-	private static Boolean isAllowedBypass(Person person, BoundCommandGroup commandGroup) {
-		if (ThreadContext.isSystemContext()) {
-			// The current code deliberately runs in a system context (see
-			// ThreadContext.inSystemContext), i.e. it explicitly opted out of a user identity. Such
-			// code acts on behalf of the system and is granted full access. Note: a system context
-			// is only established when no user interaction is active; code running within a
-			// logged-in user's interaction is unaffected and stays subject to the regular checks.
-			return Boolean.TRUE;
-		}
-
-		return BoundChecker.isAllowedBypass(person, commandGroup);
+		// An object delegating the operation to an access parent holds no roles for it: the roles
+		// the person holds on the objects deciding the operation for it are checked instead.
+		return inCommittedState(() -> holdsRole(person, instance, commandGroup, requiredPartRoles,
+			modificationOfVersion, new CyclicDecisions<>()));
 	}
 
 	@Override
-	public boolean isAllowedCreate(Person person, TLObject parent, TLStructuredTypePart compositionAttribute) {
-		// Condition 1: CREATE right on the created type (the reference's target type) in the parent
-		// context.
+	public boolean isAllowedCreate(Person person, TLObject parent, TLStructuredTypePart compositionAttribute,
+			TLClass type) {
 		TLType targetType = compositionAttribute.getType();
-		if (targetType instanceof TLClass && !isAllowedCreate(person, (TLClass) targetType, parent)) {
+		TLType createdType;
+		if (type == null) {
+			createdType = targetType;
+		} else {
+			if (!TLModelUtil.isCompatibleType(targetType, type)) {
+				throw new IllegalArgumentException("Type '" + TLModelUtil.qualifiedName(type)
+					+ "' is not compatible with the type '" + TLModelUtil.qualifiedName(targetType)
+					+ "' of attribute '" + TLModelUtil.qualifiedName(compositionAttribute) + "'.");
+			}
+			createdType = type;
+		}
+		// Condition 1: CREATE right on the created type in the parent context.
+		if (createdType instanceof TLClass && !isAllowedCreate(person, (TLClass) createdType, parent)) {
 			return false;
 		}
 		// Condition 2: WRITE right on the composition reference of the parent.
 		return isAllowed(person, parent, compositionAttribute, SimpleBoundCommandGroup.WRITE);
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @implNote A type whose access parent {@link AccessParentFunction#delegatesCreation()
+	 *           delegates the creation} is decided by {@link SimpleBoundCommandGroup#WRITE} on the
+	 *           context, and by its own create grants as well when the access parent
+	 *           {@link AccessParentFunction#includesSelf() includes} the object itself; any other
+	 *           type, also one whose access parent is restricted to operations not including
+	 *           {@link SimpleBoundCommandGroup#CREATE}, by its own create grants, checked on the
+	 *           context.
+	 */
 	@Override
 	public boolean isAllowedCreate(Person person, TLClass type, TLObject context) {
-		Boolean allowedBypass = isAllowedBypass(person, SimpleBoundCommandGroup.CREATE);
+		if (context != null && isDeleted(context)) {
+			// Nobody may create an object in a deleted context.
+			return false;
+		}
+		if (context != null && isPersistent(context) && !WrapperHistoryUtils.isCurrent(context)) {
+			// Nothing can be created in a historic version: the creation is meant for the current
+			// object.
+			TLObject current = WrapperHistoryUtils.getCurrent(context);
+			if (current != null) {
+				return isAllowedCreate(person, type, current);
+			}
+		}
+		Boolean allowedBypass = BoundChecker.isAllowedBypass(person, SimpleBoundCommandGroup.CREATE);
 		if (allowedBypass != null) {
 			return allowedBypass.booleanValue();
 		}
@@ -1059,17 +2634,25 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 			// creation was already authorized, so creating into it is not checked here.
 			return true;
 		}
-		if (getAccessParent(type) != null) {
-			// Creating an object that delegates its access decision is writing the object it is
-			// created in, which is its access parent by construction for a composition part.
+		AccessParentFunction accessParent = getAccessParent(type);
+		if (accessParent != null && accessParent.delegatesCreation()) {
+			// Creating an object that delegates the creation to its access parent is writing the
+			// object it is created in, which is its access parent by construction for a composition
+			// part.
 			// Without a context the object is free-standing: nobody can access it until it is put
 			// into a container, and that is a write of the container checked in its own right, so
 			// the creation itself is not restricted.
 			if (!(context instanceof BoundObject)) {
 				return true;
 			}
-			return decide(decisionCache(), person, context, SimpleBoundCommandGroup.WRITE);
+			if (decide(decisionCache(), person, context, SimpleBoundCommandGroup.WRITE)) {
+				return true;
+			}
+			if (!accessParent.includesSelf()) {
+				return false;
+			}
 		}
+		// A type deciding for itself, or not delegating the creation, grants it by its own rights.
 		Set<BoundedRole> roles = getAllowedRoles(type, SimpleBoundCommandGroup.CREATE);
 		return accessManager().hasRole(person, createContext(context), roles);
 	}
@@ -1084,12 +2667,35 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	 * transient objects) are exempt from instance-level checks -- their creation was already gated
 	 * by the CREATE check against a committed context.
 	 * </p>
+	 *
+	 * <p>
+	 * An object deleted in a committed transaction still counts as committed here; the access
+	 * checks deny it before, see {@link #isDeleted(TLObject)}.
+	 * </p>
+	 *
+	 * <p>
+	 * Unlike {@link CheckedObjects#isStored(TLObject)}, an object that is no {@link BoundObject}
+	 * counts as committed: walking the access parents of an object to be created stops at the first
+	 * committed object, access controlled or not.
+	 * </p>
 	 */
-	private static boolean isCommitted(TLObject object) {
+	static boolean isCommitted(TLObject object) {
 		if (object == null || object.tTransient()) {
 			return false;
 		}
 		return object.tHandle().getState() == KnowledgeItem.State.PERSISTENT;
+	}
+
+	/**
+	 * Whether the given object has been deleted.
+	 *
+	 * <p>
+	 * A deleted object is accessible for nobody, not even for a person bypassing the model
+	 * security, and its type must not be read.
+	 * </p>
+	 */
+	private static boolean isDeleted(TLObject object) {
+		return !object.tValid();
 	}
 
 	/**
@@ -1105,7 +2711,7 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 
 	@Override
 	public Set<TLClass> getAccessibleTypes(Person person, BoundCommandGroup commandGroup) {
-		Boolean allowedBypass = isAllowedBypass(person, commandGroup);
+		Boolean allowedBypass = BoundChecker.isAllowedBypass(person, commandGroup);
 		if (allowedBypass != null) {
 			// The decision does not depend on per-type grants: an administrator may act on every
 			// object, so all types of the system are accessible; a restricted user gets none. In
@@ -1153,16 +2759,253 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		}
 		decisions.put(commandGroup, null);
 		boolean result;
-		if (getAccessParent(type) != null) {
-			BoundCommandGroup parentOperation = operationOnParent(commandGroup);
-			result = getAccessParentTypes(type).stream()
-				.anyMatch(parentType -> isAccessibleType(parentType, person, parentOperation, securityRoot, memo));
+		AccessParentFunction accessParent = getAccessParent(type);
+		if (accessParent != null) {
+			Set<TLClass> parentTypes = getAccessParentTypes(type);
+			result = false;
+			// The operation itself or one implying it on the type: a delegated one is checked on
+			// the parent types.
+			Set<BoundCommandGroup> operations = operationsCheckedOnParent(getOperations(type), commandGroup, accessParent);
+			for (BoundCommandGroup operation : operations) {
+				if (!accessParent.delegates(operation)) {
+					continue;
+				}
+				if (parentTypes == null) {
+					// Unknown parent types (a computed access parent): the type-level check is a
+					// pre-filter only, the check of each object follows the relation.
+					result = true;
+					break;
+				}
+				BoundCommandGroup parentOperation = operationOnParent(operation);
+				if (parentTypes.stream().anyMatch(
+					parentType -> isAccessibleType(parentType, person, parentOperation, securityRoot, memo))) {
+					result = true;
+					break;
+				}
+			}
+			if (!result && !accessParent.delegatesAll()) {
+				// An access parent not deciding every operation: the grants of the type itself
+				// decide the operations not delegated.
+				result = holdsOnRoot(person, securityRoot, getAllowedRoles(type, commandGroup));
+			}
 		} else {
-			Set<BoundedRole> roles = getAllowedRoles(type, commandGroup);
-			result = !roles.isEmpty() && accessManager().hasRole(person, securityRoot, roles);
+			result = holdsOnRoot(person, securityRoot, getAllowedRoles(type, commandGroup));
 		}
 		decisions.put(commandGroup, Boolean.valueOf(result));
 		return result;
+	}
+
+	private boolean holdsOnRoot(Person person, BoundObject securityRoot, Set<BoundedRole> roles) {
+		return !roles.isEmpty() && accessManager().hasRole(person, securityRoot, roles);
+	}
+
+	/**
+	 * The access control settings of a class, computed from the configuration of this service.
+	 *
+	 * <p>
+	 * The settings are written while they are computed, see {@link SecurityConfigurationService#entry(TLClass)},
+	 * and not changed afterwards. A setting computed from the settings of the generalizations is
+	 * <code>null</code> until it is computed.
+	 * </p>
+	 */
+	private static final class TypeEntry {
+
+		/**
+		 * The operations declared for the class, its generalizations and their modules, each mapped
+		 * to the operations declared to imply it.
+		 */
+		Map<BoundCommandGroup, Set<BoundCommandGroup>> _declaredOperations;
+
+		/**
+		 * The operations applying to the class.
+		 *
+		 * @see SecurityConfigurationService#getOperations(TLClass)
+		 */
+		ApplicableOperations _operations = ApplicableOperations.BUILT_IN_ONLY;
+
+		/**
+		 * The rights the class passes on to its specializations.
+		 */
+		Map<BoundCommandGroup, Set<BoundedRole>> _passedOnRights;
+
+		/**
+		 * The part of {@link #_passedOnRights} declared for the class or its generalizations
+		 * themselves, without the rights of the entries of their modules.
+		 */
+		Map<BoundCommandGroup, Set<BoundedRole>> _passedOnDeclaredRights = Collections.emptyMap();
+
+		/**
+		 * The rights of the class before the rules of its own entry are applied.
+		 *
+		 * @see SecurityConfigurationService#getInheritedRoles(TLClass, BoundCommandGroup)
+		 */
+		Map<BoundCommandGroup, Set<BoundedRole>> _inheritedRights = Collections.emptyMap();
+
+		/**
+		 * The rights of the class, including the roles granted an operation implying another one.
+		 */
+		Map<BoundCommandGroup, Set<BoundedRole>> _rights = Collections.emptyMap();
+
+		/**
+		 * The rights of the class for operations its access parent decides alone, which do not take
+		 * effect: the access parent neither restricts them away nor
+		 * {@link AccessParentFunction#includesSelf() includes} the object itself. Rights the class
+		 * has from the entry of a module only are not contained.
+		 */
+		Map<BoundCommandGroup, Set<BoundedRole>> _ignoredRights = Collections.emptyMap();
+
+		/**
+		 * The types whose attribute rights are in effect for the class, by attribute name.
+		 *
+		 * @see SecurityConfigurationService#partRightOrigins(TLClass, TypeEntry)
+		 */
+		Map<String, Set<TLClass>> _partRightOrigins;
+
+		/**
+		 * The attribute rights in effect for the class, by attribute name: the most specific entry
+		 * of {@link SecurityConfigurationService#_declaredPartRights} on the way from the class to
+		 * its generalizations.
+		 */
+		Map<String, Map<BoundCommandGroup, Set<BoundedRole>>> _partRights = Collections.emptyMap();
+
+		/**
+		 * The types whose discover attributes are in effect for the class.
+		 *
+		 * @see SecurityConfigurationService#discoverAttributeOrigins(TLClass, TypeEntry)
+		 */
+		Set<TLClass> _discoverAttributeOrigins;
+
+		/**
+		 * The names of the {@link TLClassAccessRights#getDiscoverAttributes() discover attributes}
+		 * in effect for the class: the setting of the most specific entry on the way from the class
+		 * to its generalizations.
+		 */
+		Set<String> _discoverAttributes = Collections.emptySet();
+
+		/**
+		 * The roles holding {@link SimpleBoundCommandGroup#DISCOVER} on the instances of the class.
+		 *
+		 * @see SecurityConfigurationService#computeDiscoverRoles(TLClass, TypeEntry)
+		 */
+		Set<BoundedRole> _discoverRoles = Collections.emptySet();
+
+		/**
+		 * The part of the {@link #_discoverRoles} that does not stem from the class rights: the
+		 * roles of the rights of its attributes and the {@link SimpleBoundCommandGroup#CREATE}
+		 * rights of the types creatable in its compositions.
+		 *
+		 * <p>
+		 * A singleton with rights of its own replaces the class rights by its own rights, but is
+		 * discoverable by the rights on its attributes and compositions as well.
+		 * </p>
+		 */
+		Set<BoundedRole> _discoverRolesWithoutClassRights = Collections.emptySet();
+
+		/**
+		 * The part whose definition excludes the class from access control, if any.
+		 *
+		 * @see SecurityConfigurationService#getWithoutSecurityOrigin(TLClass)
+		 */
+		Optional<TLModelPart> _withoutSecurity;
+
+		/**
+		 * The part whose definition declares the class internal, if any.
+		 *
+		 * @see SecurityConfigurationService#getInternalOrigin(TLClass)
+		 */
+		Optional<TLModelPart> _internal;
+
+		/**
+		 * Whether {@link #_hasAccessParent} and {@link #_accessParent} are resolved.
+		 */
+		boolean _accessParentResolved;
+
+		/**
+		 * Whether the class or one of its generalizations has an access parent setting.
+		 */
+		boolean _hasAccessParent;
+
+		/**
+		 * The access parent setting of the class; <code>null</code> for a class deciding for
+		 * itself.
+		 */
+		AccessParentFunction _accessParent;
+
+		/**
+		 * The global classes owning a composition that holds objects of the class.
+		 */
+		Set<TLClass> _containerTypes = new HashSet<>();
+
+		/**
+		 * The settings of a class without any: no operation declared, no right granted, no mark, no
+		 * access parent and no container.
+		 */
+		static TypeEntry none() {
+			TypeEntry result = new TypeEntry();
+			result._declaredOperations = Collections.emptyMap();
+			result._passedOnRights = Collections.emptyMap();
+			result._partRightOrigins = Collections.emptyMap();
+			result._discoverAttributeOrigins = Collections.emptySet();
+			result._withoutSecurity = Optional.empty();
+			result._internal = Optional.empty();
+			result._accessParentResolved = true;
+			result._containerTypes = Collections.emptySet();
+			return result;
+		}
+
+		/**
+		 * The roles granted the given operation on instances of the class.
+		 */
+		Set<BoundedRole> roles(BoundCommandGroup operation) {
+			if (SimpleBoundCommandGroup.DISCOVER.equals(operation)) {
+				return _discoverRoles;
+			}
+			return _rights.getOrDefault(operation, Collections.emptySet());
+		}
+	}
+
+	/**
+	 * The marks of a {@link TypeBasedAccessRights type based entry}, see
+	 * {@link SecurityConfigurationService#markOrigin(TLClass, TypeEntry, Mark)}.
+	 */
+	private enum Mark {
+
+		/** @see TypeBasedAccessRights#isWithoutSecurity() */
+		WITHOUT_SECURITY {
+			@Override
+			Optional<TLModelPart> get(TypeEntry entry) {
+				return entry._withoutSecurity;
+			}
+
+			@Override
+			void set(TypeEntry entry, Optional<TLModelPart> origin) {
+				entry._withoutSecurity = origin;
+			}
+		},
+
+		/** @see TypeBasedAccessRights#isInternal() */
+		INTERNAL {
+			@Override
+			Optional<TLModelPart> get(TypeEntry entry) {
+				return entry._internal;
+			}
+
+			@Override
+			void set(TypeEntry entry, Optional<TLModelPart> origin) {
+				entry._internal = origin;
+			}
+		};
+
+		/**
+		 * The part declaring this mark of the class of the given entry; <code>null</code> when not
+		 * yet computed.
+		 */
+		abstract Optional<TLModelPart> get(TypeEntry entry);
+
+		/**
+		 * Enters the part declaring this mark into the given entry.
+		 */
+		abstract void set(TypeEntry entry, Optional<TLModelPart> origin);
 	}
 
 	/**

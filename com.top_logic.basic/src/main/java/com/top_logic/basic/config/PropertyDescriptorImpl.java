@@ -37,6 +37,7 @@ import com.top_logic.basic.col.Mapping;
 import com.top_logic.basic.col.MutableInteger;
 import com.top_logic.basic.col.map.MultiMaps;
 import com.top_logic.basic.config.annotation.Abstract;
+import com.top_logic.basic.config.annotation.AllowedValues;
 import com.top_logic.basic.config.annotation.Container;
 import com.top_logic.basic.config.annotation.Derived;
 import com.top_logic.basic.config.annotation.DerivedRef;
@@ -62,6 +63,11 @@ import com.top_logic.basic.config.annotation.defaults.ShortDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.format.BuiltInFormats;
+import com.top_logic.basic.config.xml.AbstractListBinding;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.config.script.ScriptImplementationFormat;
+import com.top_logic.basic.config.script.ScriptImplementationProvider;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.func.GenericFunction;
 import com.top_logic.basic.func.Identity;
 import com.top_logic.basic.generate.CodeUtil;
@@ -178,6 +184,11 @@ public abstract class PropertyDescriptorImpl
 
 	private boolean _instanceValued;
 
+	/**
+	 * @see #acceptsScript()
+	 */
+	private boolean _acceptsScript;
+
 	private boolean _hasContainerAnnotation;
 
 	private boolean _hasLocalContainerAnnotation;
@@ -190,7 +201,7 @@ public abstract class PropertyDescriptorImpl
 
 	private AlgorithmSpec _algorithmSpec;
 
-	private boolean _encrypted;
+	private List<?> _allowedValues;
 
 	private boolean _localExplicitDefault;
 
@@ -241,7 +252,6 @@ public abstract class PropertyDescriptorImpl
 		Object inheritedSubConfigurations = null;
 		Object inheritedElementDescriptor = null;
 		PropertyDescriptorImpl firstSuperProperty = firstSuperProperty();
-		boolean inheritedEncryption = firstSuperProperty.isEncrypted();
 		
 		for (int n = 0, cnt = getSuperProperties().length; n < cnt; n++) {
 			PropertyDescriptorImpl inheritedProperty = getSuperProperties()[n];
@@ -268,19 +278,6 @@ public abstract class PropertyDescriptorImpl
 							+ inheritedProperty.getDescriptor().getConfigurationInterface() + "': '"
 							+ firstSuperProperty.isOrdered() + "' vs. '" + inheritedProperty.isOrdered() + "'.");
 				}
-				if (inheritedEncryption != inheritedProperty.isEncrypted()) {
-					StringBuilder encryptionMismatch = new StringBuilder();
-					encryptionMismatch.append("Encryption attribute mismatch of inherited property '");
-					encryptionMismatch.append(firstSuperProperty);
-					encryptionMismatch.append("' and '");
-					encryptionMismatch.append(inheritedProperty);
-					encryptionMismatch.append("': ");
-					encryptionMismatch.append(firstSuperProperty.isEncrypted() ? "encypted" : "non-encrypted");
-					encryptionMismatch.append(" vs. ");
-					encryptionMismatch.append(inheritedProperty.isEncrypted() ? "encrypted" : "non-encrypted");
-					encryptionMismatch.append(".");
-					error(protocol, encryptionMismatch.toString());
-				}
 			}
 			
 			if (inheritedConfigurationName == null) {
@@ -293,9 +290,9 @@ public abstract class PropertyDescriptorImpl
 			}
 			
 			if (inheritedValueProvider == null) {
-				inheritedValueProvider = inheritedProperty.getValueProvider();
+				inheritedValueProvider = inheritedProperty.getInheritableValueProvider();
 			} else {
-				if (! inheritedValueProvider.equals(inheritedProperty.getValueProvider())) {
+				if (! inheritedValueProvider.equals(inheritedProperty.getInheritableValueProvider())) {
 					inheritedValueProvider = MISMATCH;
 				}
 			}
@@ -406,7 +403,6 @@ public abstract class PropertyDescriptorImpl
 		if (inheritedElementDescriptor != MISMATCH) {
 			_elementDescriptor = (ConfigurationDescriptorImpl) inheritedElementDescriptor;
 		}
-		setEncryped(inheritedEncryption);
 	}
 
 	protected Class<?> initInheritedElementType(PropertyDescriptorImpl inheritedProperty) {
@@ -655,6 +651,64 @@ public abstract class PropertyDescriptorImpl
 				checkNullValue(property);
 			}
 		}
+		checkAllowedValues(property, value);
+	}
+
+	/**
+	 * Checks that the given value is one of the {@link PropertyDescriptor#getAllowedValues()
+	 * allowed values} of the given property.
+	 * 
+	 * <p>
+	 * For a property with multiple values (a list or an array), each element is checked.
+	 * </p>
+	 *
+	 * @param property
+	 *        The property to check the value for.
+	 * @param value
+	 *        The value of the property.
+	 * @throws IllegalArgumentException
+	 *         If the value (one of its elements) is not allowed.
+	 * 
+	 * @see AllowedValues
+	 */
+	public static void checkAllowedValues(PropertyDescriptor property, Object value)
+			throws IllegalArgumentException {
+		List<?> allowedValues = property.getAllowedValues();
+		if (allowedValues == null || value == null) {
+			return;
+		}
+		if (value.getClass().isArray()) {
+			for (Object element : arrayAsList(value)) {
+				checkAllowedValue(property, allowedValues, element);
+			}
+		} else if (value instanceof Collection<?> elements && isMultiValued(property.getType())) {
+			for (Object element : elements) {
+				checkAllowedValue(property, allowedValues, element);
+			}
+		} else {
+			checkAllowedValue(property, allowedValues, value);
+		}
+	}
+
+	private static void checkAllowedValue(PropertyDescriptor property, List<?> allowedValues, Object value) {
+		if (allowedValues.contains(value)) {
+			return;
+		}
+		String valueSpec = value instanceof Enum<?> literal ? ConfigUtil.getEnumExternalName(literal)
+			: String.valueOf(value);
+		String allowedSpec = String.join(", ", property.getAnnotation(AllowedValues.class).value());
+		throw new IllegalArgumentException(
+			message(property, "Value '" + valueSpec + "' is not one of the allowed values '" + allowedSpec + "'."),
+			new ConfigurationException(I18NConstants.ERROR_INVALID_VALUE__VALUE_OPTIONS.fill(valueSpec, allowedSpec),
+				property.getPropertyName(), valueSpec));
+	}
+
+	/**
+	 * Whether a property of the given type has multiple values, whose elements are restricted by
+	 * {@link AllowedValues}.
+	 */
+	private static boolean isMultiValued(Class<?> type) {
+		return type.isArray() || Collection.class.isAssignableFrom(type);
 	}
 
 	private static void checkNonNullValue(PropertyDescriptor property, Object value) throws IllegalArgumentException {
@@ -775,6 +829,10 @@ public abstract class PropertyDescriptorImpl
 			for (Object element : valuesToAdd) {
 				checkExpectedType(property, expectedElementType, element);
 				final Object keyValue = keyMapping.map(element);
+				if (ConfigUtil.isAnonymousKey(keyValue)) {
+					// Any number of anonymous entries may occur.
+					continue;
+				}
 				if (!knownKeys.add(keyValue)) {
 					// some previous item has same key
 					throw new IllegalArgumentException(
@@ -889,6 +947,30 @@ public abstract class PropertyDescriptorImpl
 	public ConfigurationValueProvider getValueProvider() {
 		return valueProvider;
 	}
+
+	/**
+	 * The value provider that an overriding property inherits.
+	 *
+	 * <p>
+	 * A {@link ScriptImplementationFormat} is bound to the property it was created for and is
+	 * therefore not inherited. An overriding property decides on its own, whether it
+	 * {@link #acceptsScript() accepts scripts}.
+	 * </p>
+	 */
+	private ConfigurationValueProvider<?> getInheritableValueProvider() {
+		return _acceptsScript ? null : valueProvider;
+	}
+
+	/**
+	 * Whether this property accepts values implemented by a script.
+	 *
+	 * @see ScriptImplementations#acceptsScript(PropertyDescriptor)
+	 * @see ScriptImplementationProvider#supports(PropertyDescriptor)
+	 */
+	@FrameworkInternal
+	public boolean acceptsScript() {
+		return _acceptsScript;
+	}
 	
 	/*package protected*/ void setValueBinding(ConfigurationValueBinding<?> valueBinding) {
 		this.valueBinding = valueBinding;
@@ -954,14 +1036,92 @@ public abstract class PropertyDescriptorImpl
 		}
 
 		initKind(protocol);
-		if (isEncrypted()) {
-			if (getValueProvider() != null) {
-				setValueProvider(EncodingConfigurationValueProvider.ensureEncodedConfigurationValue(getValueProvider()));
-			} else {
-				error(protocol, "Encryption can only be used for properties with a value provider.");
+		initScriptImplementation();
+		_nullable = new NullableAspect(this, protocol);
+		initAllowedValues(protocol);
+	}
+
+	/**
+	 * Parses the values of the {@link AllowedValues} annotation in the format of this property (of
+	 * its elements for a property with multiple values).
+	 */
+	private void initAllowedValues(Protocol protocol) {
+		_allowedValues = null;
+		AllowedValues annotation = getAnnotation(AllowedValues.class);
+		if (annotation == null) {
+			return;
+		}
+		boolean multiValued = isMultiValued(getType());
+		ConfigurationValueProvider<?> format;
+		boolean elementFormat;
+		if (kind() == PropertyKind.PLAIN) {
+			format = getValueProvider();
+			elementFormat = !multiValued;
+		} else if (kind() == PropertyKind.COMPLEX && getValueBinding() instanceof AbstractListBinding<?, ?> listBinding) {
+			format = listBinding.getElementFormat();
+			elementFormat = true;
+		} else {
+			error(protocol, "Allowed values can only be given for a property whose values have a text format.");
+			return;
+		}
+
+		List<Object> allowedValues = new ArrayList<>();
+		for (String literal : annotation.value()) {
+			try {
+				Object value = format.getValue(getPropertyName(), literal);
+				if (!elementFormat) {
+					value = singleElement(literal, value);
+				}
+				allowedValues.add(value);
+			} catch (ConfigurationException ex) {
+				error(protocol, "Allowed value '" + literal + "' cannot be read in the format of the property.", ex);
 			}
 		}
-		_nullable = new NullableAspect(this, protocol);
+		_allowedValues = Collections.unmodifiableList(allowedValues);
+
+		if (!multiValued && !allowedValues.isEmpty() && !hasExplicitDefault() && !isNullable()) {
+			setImplicitDefault(new LiteralDefault(allowedValues.get(0)));
+		}
+	}
+
+	private static Object singleElement(String literal, Object value) throws ConfigurationException {
+		List<?> elements = value.getClass().isArray() ? arrayAsList(value) : new ArrayList<>((Collection<?>) value);
+		if (elements.size() != 1) {
+			throw new ConfigurationException("Allowed value '" + literal + "' does not describe a single element.");
+		}
+		return elements.get(0);
+	}
+
+	@Override
+	public List<?> getAllowedValues() {
+		return _allowedValues;
+	}
+
+	/**
+	 * Decides whether this property {@link #acceptsScript() accepts scripts} and creates the
+	 * {@link ScriptImplementationFormat} of a property implementing a functional interface.
+	 */
+	private void initScriptImplementation() {
+		_acceptsScript = false;
+		if (kind() != PropertyKind.ITEM || getValueProvider() != null || getValueBinding() != null
+			|| isInstanceValued()) {
+			return;
+		}
+		if (!PolymorphicConfiguration.class.isAssignableFrom(getType())) {
+			return;
+		}
+		Class<?> instanceType = getInstanceType();
+		if (instanceType == null || !instanceType.isInterface()) {
+			return;
+		}
+		ScriptImplementationProvider provider = ScriptImplementations.getProvider();
+		if (provider == null || !provider.supports(this)) {
+			return;
+		}
+		_acceptsScript = true;
+		if (JavaTypeUtil.getAbstractMethods(instanceType).size() == 1) {
+			setValueProvider(new ScriptImplementationFormat(this, provider));
+		}
 	}
 
 	abstract void resolveFromDeclaredReturnType(Protocol protocol);
@@ -1015,7 +1175,10 @@ public abstract class PropertyDescriptorImpl
 	private Class<?> annotatedImplementationClassDefault() {
 		ImplementationClassDefault annotation = getAnnotation(ImplementationClassDefault.class);
 		if (annotation == null) {
-			return null;
+			annotation = TypedConfigUtil.instanceTypeImplementationClassDefault(this);
+			if (annotation == null) {
+				return null;
+			}
 		}
 		return annotation.value();
 	}
@@ -2313,14 +2476,6 @@ public abstract class PropertyDescriptorImpl
 		return isInstanceValued() ? InstanceAccess.INSTANCE : DirectConfigurationAccess.INSTANCE;
 	}
 
-	void setEncryped(boolean encryped) {
-		_encrypted = encryped;
-	}
-
-	private boolean isEncrypted() {
-		return _encrypted;
-	}
-
 	/**
 	 * Whether this {@link PropertyDescriptor} has a local (i.e. non-inherited) explicit default
 	 * value.
@@ -2351,6 +2506,51 @@ public abstract class PropertyDescriptorImpl
 		}
 		computedDefaultValue = defaultValue;
 		setHasMandatoryAnnotation(false);
+	}
+
+	/**
+	 * The part of the state of this {@link PropertyDescriptor} that
+	 * {@link #setConfiguredDefault(Object, boolean)} changes.
+	 *
+	 * @see #setDefaultState(DefaultState)
+	 */
+	DefaultState getDefaultState() {
+		return new DefaultState(_defaultSpec, computedDefaultValue, _isDefaultShared, _localExplicitDefault,
+			_explicitDefault, _hasMandatoryAnnotation, _hasLocalMandatoryAnnotation);
+	}
+
+	/**
+	 * Restores a state retrieved by {@link #getDefaultState()}.
+	 */
+	void setDefaultState(DefaultState state) {
+		_defaultSpec = state.defaultSpec();
+		computedDefaultValue = state.computedDefaultValue();
+		_isDefaultShared = state.isDefaultShared();
+		_localExplicitDefault = state.localExplicitDefault();
+		_explicitDefault = state.explicitDefault();
+		_hasMandatoryAnnotation = state.hasMandatoryAnnotation();
+		_hasLocalMandatoryAnnotation = state.hasLocalMandatoryAnnotation();
+	}
+
+	/**
+	 * Takes over the default of the given super property, as if this {@link PropertyDescriptor}
+	 * declared no default and no mandatory annotation of its own.
+	 */
+	void inheritDefaultState(PropertyDescriptorImpl superProperty) {
+		setDefaultState(new DefaultState(superProperty._defaultSpec, UNRESOLVED_DEFAULT,
+			superProperty._isDefaultShared, false, superProperty._explicitDefault,
+			superProperty._hasMandatoryAnnotation, false));
+	}
+
+	/**
+	 * Snapshot of the state that describes the default value of a {@link PropertyDescriptorImpl}.
+	 *
+	 * @see PropertyDescriptorImpl#getDefaultState()
+	 */
+	record DefaultState(DefaultSpec defaultSpec, Object computedDefaultValue, boolean isDefaultShared,
+			boolean localExplicitDefault, boolean explicitDefault, boolean hasMandatoryAnnotation,
+			boolean hasLocalMandatoryAnnotation) {
+		// Pure value.
 	}
 
 	@Override

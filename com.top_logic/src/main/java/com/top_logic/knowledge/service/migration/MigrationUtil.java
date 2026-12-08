@@ -13,6 +13,7 @@ import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -54,6 +55,7 @@ import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.shared.collection.CyclicDependencyException;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
+import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.tooling.ModuleLayout;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
@@ -74,7 +76,8 @@ public class MigrationUtil {
 	/** Suffix of migration files: .migration.xml */
 	public static final String MIGRATION_FILE_SUFFIX = ".migration" + FileUtilities.XML_FILE_ENDING;
 
-	private static final String ROOT_TAG_NAME = "migration";
+	/** Tag name of the root element of a migration file. */
+	public static final String ROOT_TAG_NAME = "migration";
 
 	/** Path to migration base bath relative to {@link ModuleLayout#getWebappDir()}. */
 	public static final String MIGRATION_BASE_PATH =
@@ -507,18 +510,59 @@ public class MigrationUtil {
 	/**
 	 * Checks that the modules on which {@link MigrationConfig} at position <code>index + 1</code>
 	 * bases, is a super set of the modules on which migration at position <code>index</code> bases.
+	 * 
+	 * <p>
+	 * A module missing in the follow-up migration is accepted, if the follow-up migration lists it
+	 * in its {@link MigrationConfig#getDroppedDependencies() dropped dependencies}. Any other
+	 * missing module is reported as error. A dropped dependency the predecessor migration does not
+	 * depend on is reported as warning.
+	 * </p>
+	 * 
+	 * <p>
+	 * A module listed in the {@link MigrationConfig#getAddedDependencies() added dependencies} of a
+	 * migration that its predecessor migration already depends on, or that the migration itself
+	 * does not depend on, is reported as warning.
+	 * </p>
 	 */
 	private static void checkNoLostDependency(Log log, List<MigrationConfig> sortedMigrations) {
 		Set<String> dependentModules = Collections.emptySet();
 		for (int i = 0; i < sortedMigrations.size(); i++) {
-			Set<String> tmp = dependentModules(sortedMigrations.get(i));
-			if (!tmp.containsAll(dependentModules)) {
-				Set<String> missingDependenModules = new HashSet<>(dependentModules);
-				missingDependenModules.removeAll(tmp);
+			MigrationConfig migration = sortedMigrations.get(i);
+			Set<String> tmp = dependentModules(migration);
+			Set<String> droppedModules = migration.getDroppedDependencies().keySet();
+
+			Set<String> missingDependenModules = new HashSet<>(dependentModules);
+			missingDependenModules.removeAll(tmp);
+			missingDependenModules.removeAll(droppedModules);
+			if (!missingDependenModules.isEmpty()) {
 				log.error("Lost module dependency: Migration for " + toString(version(sortedMigrations.get(i - 1)))
 					+ " bases on modules " + dependentModules + ". The follow-up migration (migration for "
-					+ toString(version(sortedMigrations.get(i))) + ")  bases on modules: " + tmp
-					+ ". Missing module dependencies: " + missingDependenModules);
+					+ toString(version(migration)) + ")  bases on modules: " + tmp
+					+ ". Missing module dependencies: " + missingDependenModules
+					+ ". If the module no longer depends on them, list them in '"
+					+ MigrationConfig.DROPPED_DEPENDENCIES_PROPERTY + "' of the follow-up migration.");
+			}
+
+			Set<String> unknownDroppedModules = new HashSet<>(droppedModules);
+			unknownDroppedModules.removeAll(dependentModules);
+			if (!unknownDroppedModules.isEmpty()) {
+				log.info("Migration for " + toString(version(migration)) + " drops dependencies to modules "
+					+ unknownDroppedModules + " its predecessor migration does not depend on.", Protocol.WARN);
+			}
+
+			Set<String> addedModules = migration.getAddedDependencies().keySet();
+			Set<String> knownAddedModules = new HashSet<>(addedModules);
+			knownAddedModules.retainAll(dependentModules);
+			if (!knownAddedModules.isEmpty()) {
+				log.info("Migration for " + toString(version(migration)) + " adds dependencies to modules "
+					+ knownAddedModules + " its predecessor migration already depends on.", Protocol.WARN);
+			}
+
+			Set<String> missingAddedModules = new HashSet<>(addedModules);
+			missingAddedModules.removeAll(tmp);
+			if (!missingAddedModules.isEmpty()) {
+				log.info("Migration for " + toString(version(migration)) + " adds dependencies to modules "
+					+ missingAddedModules + " it does not depend on.", Protocol.WARN);
 			}
 			dependentModules = tmp;
 		}
@@ -619,6 +663,16 @@ public class MigrationUtil {
 	 * A2.
 	 * </p>
 	 * 
+	 * <p>
+	 * No such dependency is introduced, if predecessor(B2) predates the adoption of the module of A2
+	 * (see {@link #adoptedLaterModules(Collection, Function)}): It never runs in the same upgrade
+	 * as the migrations of that module. This includes a module adopted by the module of a
+	 * dependency of B2 that is raised when ensuring transitivity: When the dependency is raised past
+	 * a migration listing a module in its {@link MigrationConfig#getAddedDependencies() added
+	 * dependencies}, B2 and its predecessors predate the adoption of that module, unless one of
+	 * them depends on it.
+	 * </p>
+	 * 
 	 * <h2>Module inversion</h2>
 	 * 
 	 * <img src="./03-rule-module-dependencies.svg"/>
@@ -685,7 +739,11 @@ public class MigrationUtil {
 			latestRef.initLocalOrder();
 		}
 
-		makeTransitive(log, migrations);
+		Map<MigrationConfig, Set<String>> adoptedLater = adoptedLaterModules(migrations);
+
+		makeTransitive(log, migrations, adoptedLater);
+
+		logModulesWithoutDataVersion(log, versionsByModule, dbVersion, applicationModules);
 
 		// Remember all migrations that need no longer be executed, because they are
 		// reflexive-transitive dependencies of the version currently stored in the database
@@ -715,6 +773,12 @@ public class MigrationUtil {
 					// The predecessor has the same dependency. This version is just an update of
 					// the predecessor version without new dependencies. Leaf the handling to the
 					// predecessor.
+					continue;
+				}
+				if (predecessorDependency == null && adoptedLater
+					.getOrDefault(predecessor.getConfig(), Collections.emptySet()).contains(dependency.getModule())) {
+					// The predecessor predates the adoption of the dependency module and never runs in
+					// the same upgrade as the migrations of that module.
 					continue;
 				}
 
@@ -799,20 +863,56 @@ public class MigrationUtil {
 
 	/**
 	 * Ensure transitivity of dependencies.
+	 *
+	 * <p>
+	 * A migration gets no transitive dependency to a module it or one of its predecessors lists in
+	 * its {@link MigrationConfig#getDroppedDependencies() dropped dependencies} (see
+	 * {@link #droppedModules(MigrationConfig, Function)}), even if a direct
+	 * dependency (e.g. its predecessor in the same module) depends on that module. The order is
+	 * still correct, since the direct dependency itself runs after the migrations of the dropped
+	 * module.
+	 * </p>
+	 *
+	 * <p>
+	 * Likewise, a migration gets no transitive dependency to a module that one of its successors in
+	 * the same module lists in its {@link MigrationConfig#getAddedDependencies() added
+	 * dependencies} (see {@link #adoptedLaterModules(Collection, Function)}). Such a migration and
+	 * the migrations of the adopted module never run in the same upgrade.
+	 * </p>
+	 *
+	 * <p>
+	 * When the dependency of a migration on another module is raised to a newer migration of that
+	 * module, and a migration of that module after the original dependency up to the raised one
+	 * lists a module in its {@link MigrationConfig#getAddedDependencies() added dependencies}, the
+	 * migration and its predecessors in the same module predate the adoption of this module, unless
+	 * one of them depends on it. They get no transitive dependency on the adopted module. The order
+	 * is still correct, since the raised dependency itself runs after the migrations of the adopted
+	 * module.
+	 * </p>
+	 *
+	 * @param adoptedLater
+	 *        For each migration the modules it predates the adoption of. Extended by the modules
+	 *        adopted through raised dependencies.
 	 */
-	private static void makeTransitive(Log log, Map<VersionID, MigrationRef> migrations) {
+	private static void makeTransitive(Log log, Map<VersionID, MigrationRef> migrations,
+			Map<MigrationConfig, Set<String>> adoptedLater) {
 		boolean changed;
 		do {
 			changed = false;
 
 			for (MigrationRef migration : migrations.values()) {
 				Map<String, MigrationRef> updates = new HashMap<>();
+				Set<String> droppedModules = new HashSet<>(droppedModules(migrations, migration));
+				droppedModules.addAll(adoptedLater.getOrDefault(migration.getConfig(), Collections.emptySet()));
 
 				check:
 				for (MigrationRef dependency : migration.getDependencies()) {
 					MigrationRef dependencySuccessor = dependency.getSuccessor();
 					for (MigrationRef dependency2 : dependency.getDependencies()) {
 						String module = dependency2.getModule();
+						if (droppedModules.contains(module)) {
+							continue;
+						}
 						MigrationRef limit =
 							dependencySuccessor == null ? null : dependencySuccessor.getDependency(module);
 						MigrationRef transitive = or(updates.get(module), migration.getDependency(module));
@@ -847,6 +947,7 @@ public class MigrationUtil {
 								MigrationRef newLimit = next == null ? null : next.getDependency(module);
 								if (newLimit == null || !transitive.isNewerThan(newLimit)) {
 									// Better dependency has been found.
+									adoptedByRaisedDependency(adoptedLater, migration, dependency, updated);
 
 									log.info(
 										"Upgrading dependency of '" + migration + "' from '" + dependency + "' to '"
@@ -856,7 +957,8 @@ public class MigrationUtil {
 											+ "' is to old since it would limit dependency to module '" + module
 											+ "' to versions from '" + dependency2 + "' to '" + limit
 											+ "' (the dependency of the successor '" + dependencySuccessor
-											+ "' of the dependency).",
+											+ "' of the dependency)."
+											+ adoptionHint(migration, dependency, adoptedLater),
 										Log.WARN);
 
 									updates.put(updated.getModule(), updated);
@@ -886,6 +988,102 @@ public class MigrationUtil {
 				}
 			}
 		} while (changed);
+	}
+
+	private static Map<MigrationConfig, Set<String>> adoptedLaterModules(Map<VersionID, MigrationRef> migrations) {
+		List<MigrationConfig> configs = migrations.values().stream()
+			.map(MigrationRef::getConfig)
+			.filter(Objects::nonNull)
+			.collect(Collectors.toList());
+		return adoptedLaterModules(configs, config -> {
+			MigrationRef predecessor = migrations.get(VersionID.of(config.getVersion())).getPredecessor();
+			return predecessor == null ? null : predecessor.getConfig();
+		});
+	}
+
+	/**
+	 * Records the modules adopted by the module of a raised dependency as adopted later for the
+	 * given migration and its predecessors.
+	 *
+	 * <p>
+	 * A module is adopted by the raised dependency, if a migration after the original dependency up
+	 * to and including the raised dependency lists it in its
+	 * {@link MigrationConfig#getAddedDependencies() added dependencies}. It is recorded only if
+	 * neither the given migration nor one of its predecessors depends on it.
+	 * </p>
+	 *
+	 * @param adoptedLater
+	 *        For each migration the modules it predates the adoption of. Extended by this method.
+	 * @param migration
+	 *        The migration whose dependency is raised.
+	 * @param dependency
+	 *        The dependency of the migration before raising it.
+	 * @param raised
+	 *        The successor of the dependency the migration depends on after raising it.
+	 */
+	private static void adoptedByRaisedDependency(Map<MigrationConfig, Set<String>> adoptedLater,
+			MigrationRef migration, MigrationRef dependency, MigrationRef raised) {
+		Set<String> adopted = new HashSet<>();
+		Set<MigrationRef> visited = new HashSet<>();
+		MigrationRef step = dependency.getSuccessor();
+		while (step != null && visited.add(step)) {
+			MigrationConfig config = step.getConfig();
+			if (config != null) {
+				adopted.addAll(config.getAddedDependencies().keySet());
+			}
+			if (step == raised) {
+				break;
+			}
+			step = step.getSuccessor();
+		}
+		if (adopted.isEmpty()) {
+			return;
+		}
+
+		List<MigrationConfig> chain = new ArrayList<>();
+		visited.clear();
+		MigrationRef current = migration;
+		while (current != null && visited.add(current)) {
+			MigrationConfig config = current.getConfig();
+			if (config != null) {
+				chain.add(config);
+				adopted.removeAll(config.getDependencies().keySet());
+			}
+			current = current.getPredecessor();
+		}
+		if (adopted.isEmpty()) {
+			return;
+		}
+
+		for (MigrationConfig config : chain) {
+			adoptedLater.computeIfAbsent(config, x -> new HashSet<>()).addAll(adopted);
+		}
+	}
+
+	private static String adoptionHint(MigrationRef migration, MigrationRef dependency,
+			Map<MigrationConfig, Set<String>> adoptedLater) {
+		String module = dependency.getModule();
+		if (!VersionID.of(initialVersion(module)).equals(dependency.getId())) {
+			return "";
+		}
+		if (adoptedLater.getOrDefault(migration.getConfig(), Collections.emptySet()).contains(module)) {
+			// The migration predates the adoption of the module by the module of a raised dependency.
+			return "";
+		}
+		return " If module '" + module + "' was added to the application later, list it in '"
+			+ MigrationConfig.ADDED_DEPENDENCIES_PROPERTY + "' of the first migration of module '"
+			+ migration.getModule() + "' that depends on it.";
+	}
+
+	private static Set<String> droppedModules(Map<VersionID, MigrationRef> migrations, MigrationRef migration) {
+		MigrationConfig config = migration.getConfig();
+		if (config == null) {
+			return Collections.emptySet();
+		}
+		return droppedModules(config, version -> {
+			MigrationRef ref = migrations.get(VersionID.of(version));
+			return ref == null ? null : ref.getConfig();
+		});
 	}
 
 	private static MigrationRef or(MigrationRef first, MigrationRef second) {
@@ -1147,17 +1345,58 @@ public class MigrationUtil {
 		return migrationModules.get(migrationModules.size() - 1);
 	}
 
-	private static Map<String, Map<Version, MigrationConfig>> readMigrationScripts(Log log, List<String> modules)
+	/**
+	 * Builds the {@link MigrationInfo} of the given versions of an interrupted migration.
+	 *
+	 * @param log
+	 *        The error reporter. A version without migration is reported as error.
+	 * @param migrationScripts
+	 *        All known migrations indexed by module and version, see
+	 *        {@link #readMigrationScripts(Log, List)}.
+	 * @param plan
+	 *        The versions of the migrations to apply in their order.
+	 * @return The migration of the given versions, {@link MigrationInfo#NO_MIGRATION} after
+	 *         reporting an error.
+	 */
+	public static MigrationInfo resumedMigrations(Log log, Map<String, Map<Version, MigrationConfig>> migrationScripts,
+			List<Version> plan) {
+		List<MigrationConfig> migrations = new ArrayList<>(plan.size());
+		for (Version version : plan) {
+			Map<Version, MigrationConfig> moduleMigrations = migrationScripts.get(version.getModule());
+			MigrationConfig migration = moduleMigrations == null ? null : moduleMigrations.get(version);
+			if (migration == null) {
+				log.error("The interrupted migration contains the migration '" + toString(version)
+					+ "' that is unknown to this application. The migration was started by another application"
+					+ " version, which must complete it.");
+				return MigrationInfo.NO_MIGRATION;
+			}
+			migrations.add(migration);
+		}
+		log.info("Resuming interrupted migration:");
+		for (MigrationConfig m : migrations) {
+			log.info("\t" + m.getVersion().getModule() + ": " + m.getVersion().getName());
+		}
+		return MigrationInfo.migrations(false, migrations);
+	}
+
+	/**
+	 * Reads all migrations of the given modules.
+	 *
+	 * @param log
+	 *        The error reporter.
+	 * @param modules
+	 *        The migration modules to read.
+	 * @return The migrations indexed by module and version. Each module contains a migration
+	 *         without processors for its {@link #initialVersion(String) initial version}.
+	 */
+	public static Map<String, Map<Version, MigrationConfig>> readMigrationScripts(Log log, List<String> modules)
 			throws DatabaseAccessException {
 		Set<String> modulesSet = new HashSet<>(modules);
 		Map<String, Map<Version, MigrationConfig>> migrationsByModule = new HashMap<>();
 		Map<String, Version> initialVersions = new HashMap<>();
-		Map<String, Set<String>> moduleDependencies = new HashMap<>();
 		for (String migrationFolder : FileManager.getInstance().getResourcePaths(MIGRATION_BASE_RESOURCE)) {
 			String moduleName =
 				migrationFolder.substring(MIGRATION_BASE_RESOURCE.length(), migrationFolder.length() - 1);
-			Set<String> baseModules = moduleDependencies.computeIfAbsent(moduleName, x -> new HashSet<>());
-			baseModules.add(moduleName);
 
 			if (!modulesSet.contains(moduleName)) {
 				log.info(
@@ -1183,25 +1422,81 @@ public class MigrationUtil {
 				MigrationConfig config = readMigrationConfig(log, version);
 				if (config != null) {
 					moduleMigrationConfigs.put(version, config);
-					baseModules.addAll(config.getDependencies().keySet());
 				}
 			}
 			migrationsByModule.put(moduleName, moduleMigrationConfigs);
 		}
 
-		// Complete migration scripts with synthesized initial versions.
+		addInitialDependencies(migrationsByModule, initialVersions);
+
+		return migrationsByModule;
+	}
+
+	/**
+	 * Completes the given migrations with dependencies to the initial versions of the modules their
+	 * module depends on.
+	 *
+	 * <p>
+	 * A module depends on all modules any of its migrations depends on. A migration not depending
+	 * on such a module gets a dependency to its initial version, unless the migration or one of its
+	 * predecessors lists the module in its {@link MigrationConfig#getDroppedDependencies() dropped
+	 * dependencies} (see {@link #droppedModules(MigrationConfig, Function)}), or one of its
+	 * successors lists the module in its {@link MigrationConfig#getAddedDependencies() added
+	 * dependencies} (see {@link #adoptedLaterModules(Collection, Function)}). The initial version
+	 * of a module is the predecessor of the first migration of the module.
+	 * </p>
+	 *
+	 * @param migrationsByModule
+	 *        All migrations indexed by module and version. The dependencies of the migrations are
+	 *        completed.
+	 * @param initialVersions
+	 *        The initial version of each module.
+	 */
+	public static void addInitialDependencies(Map<String, Map<Version, MigrationConfig>> migrationsByModule,
+			Map<String, Version> initialVersions) {
+		Map<String, Set<String>> moduleDependencies = new HashMap<>();
+		for (Entry<String, Map<Version, MigrationConfig>> moduleEntry : migrationsByModule.entrySet()) {
+			Set<String> baseModules = new HashSet<>();
+			baseModules.add(moduleEntry.getKey());
+			for (MigrationConfig migration : moduleEntry.getValue().values()) {
+				baseModules.addAll(migration.getDependencies().keySet());
+			}
+			moduleDependencies.put(moduleEntry.getKey(), baseModules);
+		}
+
 		for (Entry<String, Map<Version, MigrationConfig>> moduleEntry : migrationsByModule.entrySet()) {
 			String module = moduleEntry.getKey();
-			Set<String> baseModules = moduleDependencies.getOrDefault(module, Collections.emptySet());
-			
-			for (Entry<Version, MigrationConfig> migrationEntry : moduleEntry.getValue().entrySet()) {
+			Map<Version, MigrationConfig> moduleMigrations = moduleEntry.getValue();
+			Set<String> baseModules = moduleDependencies.get(module);
+
+			Map<MigrationConfig, Set<String>> droppedByMigration = new HashMap<>();
+			for (MigrationConfig migration : moduleMigrations.values()) {
+				droppedByMigration.put(migration, droppedModules(migration, moduleMigrations::get));
+			}
+
+			Version moduleInitial = initialVersions.get(module);
+			Map<MigrationConfig, Set<String>> adoptedLater =
+				adoptedLaterModules(moduleMigrations.values(), migration -> {
+					Version predecessor = migration.getDependencies().get(module);
+					if (predecessor != null) {
+						return moduleMigrations.get(predecessor);
+					}
+					if (moduleInitial == null || moduleInitial.equals(migration.getVersion())) {
+						return null;
+					}
+					return moduleMigrations.get(moduleInitial);
+				});
+
+			for (Entry<Version, MigrationConfig> migrationEntry : moduleMigrations.entrySet()) {
 				Version version = migrationEntry.getKey();
 				MigrationConfig migration = migrationEntry.getValue();
+				Set<String> dropped = new HashSet<>(droppedByMigration.get(migration));
+				dropped.addAll(adoptedLater.getOrDefault(migration, Collections.emptySet()));
 
 				// Add dependency to initial versions.
 				Map<String, Version> dependencies = migration.getDependencies();
 				for (String baseModule : baseModules) {
-					if (!dependencies.containsKey(baseModule)) {
+					if (!dependencies.containsKey(baseModule) && !dropped.contains(baseModule)) {
 						Version initial = initialVersions.get(baseModule);
 
 						// Do not add a cyclic dependency between initial versions.
@@ -1212,8 +1507,80 @@ public class MigrationUtil {
 				}
 			}
 		}
+	}
 
-		return migrationsByModule;
+	/**
+	 * The modules the given migration no longer depends on.
+	 *
+	 * <p>
+	 * These are the modules listed in the {@link MigrationConfig#getDroppedDependencies() dropped
+	 * dependencies} of the migration or of one of its predecessors in the same module, unless the
+	 * migration or a predecessor after the one dropping the module depends on the module again.
+	 * </p>
+	 *
+	 * @param migration
+	 *        The migration to compute the dropped modules for.
+	 * @param lookup
+	 *        Resolves the version of a predecessor to its migration, <code>null</code> if unknown.
+	 */
+	public static Set<String> droppedModules(MigrationConfig migration, Function<Version, MigrationConfig> lookup) {
+		Set<String> dropped = new HashSet<>();
+		Set<String> direct = new HashSet<>();
+		Set<Version> visited = new HashSet<>();
+		MigrationConfig current = migration;
+		while (current != null && current.getVersion() != null && visited.add(current.getVersion())) {
+			for (String module : current.getDroppedDependencies().keySet()) {
+				if (!direct.contains(module)) {
+					dropped.add(module);
+				}
+			}
+			direct.addAll(current.getDependencies().keySet());
+
+			Version predecessor = current.getDependencies().get(current.getVersion().getModule());
+			current = predecessor == null ? null : lookup.apply(predecessor);
+		}
+		return dropped;
+	}
+
+	/**
+	 * The modules the given migrations predate the adoption of.
+	 *
+	 * <p>
+	 * A migration predates the adoption of a module, if one of its successors in the same module
+	 * lists the module in its {@link MigrationConfig#getAddedDependencies() added dependencies}
+	 * and neither the migration nor a migration between it and that successor depends on the
+	 * module.
+	 * </p>
+	 *
+	 * <p>
+	 * When computing the migration order (see {@link #getMigrations(Log, Map, Map, Map, List)}), a
+	 * migration additionally predates the adoption of the modules adopted by the module of a
+	 * dependency that is raised when ensuring transitivity.
+	 * </p>
+	 *
+	 * @param migrations
+	 *        The migrations of a single module.
+	 * @param predecessor
+	 *        Resolves a migration to its predecessor in the same module, <code>null</code> if there
+	 *        is none or it is unknown.
+	 * @return For each migration that predates the adoption of a module, the adopted modules.
+	 *         Migrations predating no adoption are missing.
+	 */
+	public static Map<MigrationConfig, Set<String>> adoptedLaterModules(Collection<MigrationConfig> migrations,
+			Function<MigrationConfig, MigrationConfig> predecessor) {
+		Map<MigrationConfig, Set<String>> result = new HashMap<>();
+		for (MigrationConfig adopting : migrations) {
+			for (String module : adopting.getAddedDependencies().keySet()) {
+				Set<MigrationConfig> visited = new HashSet<>();
+				MigrationConfig current = predecessor.apply(adopting);
+				while (current != null && visited.add(current)
+					&& !current.getDependencies().containsKey(module)) {
+					result.computeIfAbsent(current, x -> new HashSet<>()).add(module);
+					current = predecessor.apply(current);
+				}
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -1237,6 +1604,67 @@ public class MigrationUtil {
 		Map<String, Map<Version, MigrationConfig>> migrationScripts = readMigrationScripts(log, migrationModules);
 		Map<String, List<Version>> versionByModule = getVersionsByModule(log, migrationScripts);
 		return getMaximalVersions(versionByModule);
+	}
+
+	/**
+	 * Logs the migrations skipped, because their module has no version in the given data version.
+	 * 
+	 * <p>
+	 * A module without data version is considered new to the application, its migrations are not
+	 * applied, see {@link #getMigrations(Log, Map, Map, Map, List)}. This is wrong if the module's
+	 * data already exists, which must then be declared in
+	 * {@link MigrationService.Config#getMinimumModules()}.
+	 * </p>
+	 * 
+	 * @param versionsByModule
+	 *        Totally ordered versions for each module, see {@link #getVersionsByModule(Log, Map)}.
+	 * @param dataVersion
+	 *        The versions stored for the data, indexed by module. When empty, nothing is logged.
+	 * @param modules
+	 *        The migration modules in dependency order.
+	 */
+	private static void logModulesWithoutDataVersion(Log log, Map<String, List<Version>> versionsByModule,
+			Map<String, Version> dataVersion, List<String> modules) {
+		if (dataVersion.isEmpty()) {
+			return;
+		}
+		for (String module : modules) {
+			if (dataVersion.containsKey(module)) {
+				continue;
+			}
+			List<Version> versions = versionsByModule.get(module);
+			if (versions == null) {
+				continue;
+			}
+			String initial = initialVersion(module).getName();
+			List<String> skipped = versions.stream()
+				.map(Version::getName)
+				.filter(name -> !initial.equals(name))
+				.collect(Collectors.toList());
+			if (skipped.isEmpty()) {
+				continue;
+			}
+			log.info("Skipping migrations of module '" + module + "', because no version of it is stored: "
+				+ skipped + ". The module is considered new to the application. If the data of module '" + module
+				+ "' already exists (e.g. for the first migration of an application whose database was created"
+				+ " without its migration folder), add it to '" + MigrationService.Config.MINIMUM_MODULES
+				+ "' of '" + MigrationService.class.getName() + "'.");
+		}
+	}
+
+	/**
+	 * The given versions whose module has no entry in the given stored versions.
+	 * 
+	 * @param versions
+	 *        The versions to filter, e.g. {@link #maximalVersions(Log)}.
+	 * @param storedVersions
+	 *        Versions indexed by module, e.g. {@link #readStoredVersions(PooledConnection, List)}.
+	 */
+	public static List<Version> versionsOfUnstoredModules(Collection<Version> versions,
+			Map<String, Version> storedVersions) {
+		return versions.stream()
+			.filter(v -> !storedVersions.containsKey(v.getModule()))
+			.collect(Collectors.toList());
 	}
 
 	/**
@@ -1326,6 +1754,29 @@ public class MigrationUtil {
 			log.error("Unable to read migration scripts for modules: " + migrationModules, ex);
 			return MigrationInfo.NO_MIGRATION;
 		}
+		return relevantMigrations(log, migrationScripts, migrationModules, allowDowngrade, dataVersion);
+	}
+
+	/**
+	 * Builds a {@link MigrationInfo} that describes the migration from the given data version to
+	 * the version of the given migrations.
+	 * 
+	 * @param log
+	 *        The error reporter. The resulting migration is only valid, if no errors have been
+	 *        reported.
+	 * @param migrationScripts
+	 *        All known migrations indexed by module and version, see
+	 *        {@link #readMigrationScripts(Log, List)}.
+	 * @param migrationModules
+	 *        All migration modules in dependency order.
+	 * @param allowDowngrade
+	 *        Whether a data version newer than the known migrations is accepted.
+	 * @param dataVersion
+	 *        The version of the data to migrate.
+	 * @return The migration.
+	 */
+	public static MigrationInfo relevantMigrations(Log log, Map<String, Map<Version, MigrationConfig>> migrationScripts,
+			List<String> migrationModules, boolean allowDowngrade, Map<String, Version> dataVersion) {
 		Map<String, List<Version>> appVersion = getVersionsByModule(log, migrationScripts);
 		boolean downGrade = isDowngrade(log, appVersion, dataVersion);
 		List<MigrationConfig> relevantMigrations;
@@ -1442,6 +1893,61 @@ public class MigrationUtil {
 			}
 		}
 		return storedVersions;
+	}
+
+	/**
+	 * Refreshes the planner statistics of the given tables.
+	 *
+	 * <p>
+	 * Re-defining the type of a column drops the planner statistics of the column on some databases
+	 * (e.g. {@code PostgreSQL}), so that queries run on default estimates until the database
+	 * analyzes the table again. A {@link MigrationProcessor} changing column types therefore calls
+	 * this method for the altered tables after all modifications.
+	 * </p>
+	 *
+	 * <p>
+	 * Does nothing if the dialect does not {@link DBHelper#supportsAnalyzeTable() support} analyzing
+	 * tables. The first failure is logged as error and stops the processing.
+	 * </p>
+	 *
+	 * @param log
+	 *        The log to report analyzed tables and errors to.
+	 * @param connection
+	 *        The connection to execute the analyze with.
+	 * @param dbTableNames
+	 *        The (unquoted) database names of the tables to analyze.
+	 *
+	 * @see DBHelper#analyzeTable(Statement, String)
+	 */
+	public static void analyzeTables(Log log, PooledConnection connection, Collection<String> dbTableNames) {
+		if (dbTableNames.isEmpty()) {
+			return;
+		}
+
+		DBHelper sqlDialect;
+		try {
+			sqlDialect = connection.getSQLDialect();
+		} catch (SQLException ex) {
+			log.error("Failed to access the SQL dialect: " + ex.getMessage(), ex);
+			return;
+		}
+		if (!sqlDialect.supportsAnalyzeTable()) {
+			return;
+		}
+
+		try (Statement statement = connection.createStatement()) {
+			for (String dbTableName : dbTableNames) {
+				try {
+					sqlDialect.analyzeTable(statement, dbTableName);
+				} catch (SQLException ex) {
+					log.error("Failed to analyze table '" + dbTableName + "': " + ex.getMessage(), ex);
+					return;
+				}
+				log.info("Analyzed table '" + dbTableName + "'.");
+			}
+		} catch (SQLException ex) {
+			log.error("Failed to analyze tables " + dbTableNames + ": " + ex.getMessage(), ex);
+		}
 	}
 
 }

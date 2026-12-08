@@ -31,23 +31,17 @@ import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.annotation.RegexpConstraint;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.func.And;
-import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.func.Function2;
 import com.top_logic.basic.func.Not;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.config.PartConfig;
 import com.top_logic.element.config.TypedPartAspect;
 import com.top_logic.html.i18n.DefaultHtmlResKey;
-import com.top_logic.layout.Control;
-import com.top_logic.layout.Renderer;
-import com.top_logic.layout.basic.ResourceRenderer;
-import com.top_logic.layout.form.FormField;
-import com.top_logic.layout.form.control.ValueDisplayControl;
 import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.values.edit.ConfigLabelProvider;
-import com.top_logic.layout.form.values.edit.annotation.ControlProvider;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
-import com.top_logic.layout.form.values.edit.editor.GroupInlineControlProvider;
+import com.top_logic.layout.form.values.edit.annotation.Inline;
+import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.mode.ActiveIf;
 import com.top_logic.layout.form.values.edit.mode.HideImmutableIf;
 import com.top_logic.model.TLModelPart;
@@ -59,7 +53,6 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
 import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
-import com.top_logic.model.annotate.TLTypeKind;
 import com.top_logic.model.config.FullQualifiedName;
 import com.top_logic.model.config.PartNameConstraints;
 import com.top_logic.model.config.TypeRef;
@@ -68,7 +61,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * Editor for {@link TLStructuredTypePart}s
+ * Editor for {@link TLStructuredTypePart}s.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -125,7 +118,7 @@ public class TLStructuredTypePartFormBuilder extends
 		 */
 		@Name(PART_MODEL)
 		@DynamicMode(fun = GroupActiveIf.class, args = @Ref(CREATING))
-		@ControlProvider(GroupInlineControlProvider.class)
+		@Inline
 		PartModel getPartModel();
 
 		/**
@@ -149,7 +142,8 @@ public class TLStructuredTypePartFormBuilder extends
 	 * Base edit properties of all {@link TLStructuredTypePart} configuration.
 	 */
 	@Abstract
-	public interface PartModel extends ConfigPart, PartConfig, TypedPartAspect, Internationalized, FullQualifiedName {
+	public interface PartModel
+			extends ConfigPart, PartConfig, TypedPartAspect, Internationalized, FullQualifiedName, ValueTypeModel {
 
 		/**
 		 * @see #getEditModel()
@@ -171,34 +165,10 @@ public class TLStructuredTypePartFormBuilder extends
 		 */
 		String MULTIPLE_AND_NEW = "multipleAndNew";
 
-		/**
-		 * @see #getResolvedType()
-		 */
-		String RESOLVED_TYPE = "resolved-type";
-
-		/**
-		 * @see #getTypeKind()
-		 */
-		String TYPE_KIND = "type-kind";
-
 		@Override
 		@Hidden(false)
-		@ControlProvider(ConfigLabel.class)
+		@OptionLabels(ConfigLabelProvider.class)
 		Class<?> getConfigurationInterface();
-
-		/**
-		 * {@link com.top_logic.layout.form.template.ControlProvider} displaying a label created
-		 * with {@link ConfigLabelProvider}.
-		 */
-		class ConfigLabel implements com.top_logic.layout.form.template.ControlProvider {
-
-			private final Renderer<Object> _renderer = ResourceRenderer.newResourceRenderer(new ConfigLabelProvider());
-
-			@Override
-			public Control createControl(Object model, String style) {
-				return new ValueDisplayControl((FormField) model, _renderer);
-			}
-		}
 
 		/**
 		 * Access to the top-level editor.
@@ -260,6 +230,7 @@ public class TLStructuredTypePartFormBuilder extends
 		/**
 		 * The resolved version of {@link #getTypeSpec()}
 		 */
+		@Override
 		@Name(RESOLVED_TYPE)
 		@InstanceFormat
 		@Hidden
@@ -284,28 +255,6 @@ public class TLStructuredTypePartFormBuilder extends
 			@Ref(MULTIPLE_AND_NEW) })
 		@Override
 		boolean isBag();
-
-		/**
-		 * Kind of this part model used to limit the set of annotations that can be applied.
-		 */
-		@Name(TYPE_KIND)
-		@Derived(fun = ResolveTypeKind.class, args = @Ref(RESOLVED_TYPE))
-		@Hidden
-		TLTypeKind getTypeKind();
-
-		/**
-		 * Function resolving the {@link TLTypeKind} for a given {@link TLType}.
-		 */
-		class ResolveTypeKind extends Function1<TLTypeKind, TLType> {
-			@Override
-			public TLTypeKind apply(TLType type) {
-				if (type != null) {
-					return TLTypeKind.getTLTypeKind(type);
-				}
-
-				return null;
-			}
-		}
 
 		/**
 		 * Function resolving a textual type description in the context of some {@link TLModelPart}.

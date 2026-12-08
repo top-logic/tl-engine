@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import junit.framework.TestCase;
@@ -24,6 +25,8 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.react.flow.data.Diagram;
+import com.top_logic.react.flow.data.GraphEdge;
+import com.top_logic.react.flow.data.GraphLayout;
 import com.top_logic.react.flow.data.SelectableBox;
 import com.top_logic.react.flow.data.Text;
 import com.top_logic.react.flow.data.VerticalLayout;
@@ -56,8 +59,17 @@ public class TestDiagramSelectionBinding extends TestCase {
 	/** Another node of the diagram under test. */
 	private static final String NODE_B = "b";
 
+	/** A third node of the diagram under test. */
+	private static final String NODE_C = "c";
+
 	/** An object no node of the diagram carries. */
 	private static final String ELSEWHERE = "elsewhere";
+
+	/** The object of an edge the user cannot select. */
+	private static final String FIXED_EDGE = "fixedEdge";
+
+	/** The object of an edge the user can select. */
+	private static final String SELECTABLE_EDGE = "selectableEdge";
 
 	private ReactContext _context;
 
@@ -110,6 +122,28 @@ public class TestDiagramSelectionBinding extends TestCase {
 		assertFalse(isMarked(NODE_B));
 		assertEquals(ELSEWHERE, _channel.get());
 		assertEquals(List.of(ELSEWHERE), _notifiedValues);
+	}
+
+	/**
+	 * Tests that an edge the user cannot select is not marked for the user object it carries: the
+	 * value is shown as no selection and stays on the channel, as one no element carries.
+	 */
+	public void testValueOfAnEdgeThatCannotBeSelectedMarksNothing() {
+		GraphEdge fixedEdge = edge(FIXED_EDGE, false);
+		GraphEdge selectableEdge = edge(SELECTABLE_EDGE, true);
+		bind(graph(fixedEdge, selectableEdge));
+
+		_channel.set(FIXED_EDGE);
+
+		assertEquals(Set.of(), selectedUserObjects());
+		assertFalse(SelectionUtil.isSelected(fixedEdge));
+		assertFalse(_control.hasElementFor(FIXED_EDGE));
+		assertEquals(FIXED_EDGE, _channel.get());
+
+		_channel.set(SELECTABLE_EDGE);
+
+		assertEquals(Set.of(SELECTABLE_EDGE), selectedUserObjects());
+		assertTrue(SelectionUtil.isSelected(selectableEdge));
 	}
 
 	/**
@@ -269,6 +303,186 @@ public class TestDiagramSelectionBinding extends TestCase {
 		assertNull("Nothing of the diagram writes the channel any more.", _channel.get());
 	}
 
+	/**
+	 * Tests that a diagram built anew without a displayed node keeps the selected object it never
+	 * displayed - the object a second selector over a larger set of elements selected.
+	 */
+	public void testReplacedDiagramKeepsTheUndisplayedObject() {
+		bind(diagram(true, NODE_A, NODE_B));
+		_channel.set(Set.of(NODE_A, ELSEWHERE));
+
+		_control.setModel(diagram(true, NODE_B));
+
+		assertEquals(Set.of(), selectedUserObjects());
+		assertEquals("Only the vanished node is given up.", ELSEWHERE, _channel.get());
+	}
+
+	/**
+	 * Tests that an update of the client not touching the selection (a zoom, a pan) leaves a
+	 * selected object alone the diagram does not display.
+	 */
+	public void testUpdateWithoutSelectionChangeKeepsTheUndisplayedObject() throws IOException {
+		bind(diagram(true, NODE_A, NODE_B));
+		Set<String> value = Set.of(NODE_A, ELSEWHERE);
+		_channel.set(value);
+
+		clientPatch(diagram -> diagram.setViewBoxWidth(500));
+
+		assertEquals(Set.of(NODE_A), selectedUserObjects());
+		assertEquals(value, _channel.get());
+	}
+
+	/**
+	 * Tests that a click with a modifier key adds the clicked node to the selection and keeps the
+	 * selected object the diagram does not display.
+	 */
+	public void testModifierClickKeepsTheUndisplayedObject() throws IOException {
+		bind(diagram(true, NODE_A, NODE_B));
+		_channel.set(ELSEWHERE);
+
+		clientPatch(diagram -> {
+			diagram.setIncrementalSelection(true);
+			select(diagram, NODE_A);
+		});
+
+		assertEquals(Set.of(NODE_A), selectedUserObjects());
+		assertEquals(Set.of(ELSEWHERE, NODE_A), _channel.get());
+	}
+
+	/**
+	 * Tests that a plain click replaces the whole selection, also the object the diagram does not
+	 * display.
+	 */
+	public void testPlainClickDropsTheUndisplayedObject() throws IOException {
+		bind(diagram(true, NODE_A, NODE_B));
+		_channel.set(Set.of(NODE_B, ELSEWHERE));
+
+		clientPatch(diagram -> {
+			diagram.setIncrementalSelection(false);
+			deselectAll(diagram);
+			select(diagram, NODE_A);
+		});
+
+		assertEquals(Set.of(NODE_A), selectedUserObjects());
+		assertEquals(NODE_A, _channel.get());
+	}
+
+	/**
+	 * Tests that a plain click on the diagram background drops the selected object the diagram
+	 * does not display, even if no node of the diagram was selected.
+	 */
+	public void testBackgroundClickDropsTheUndisplayedObject() throws IOException {
+		bind(diagram(true, NODE_A, NODE_B));
+		_channel.set(ELSEWHERE);
+
+		clientPatch(diagram -> {
+			diagram.setIncrementalSelection(false);
+			deselectAll(diagram);
+		});
+
+		assertNull(_channel.get());
+	}
+
+	/**
+	 * Tests that in a diagram showing one selected node at a time, the node clicked replaces the
+	 * selected object the diagram does not display, also with a modifier key.
+	 */
+	public void testSingleSelectClickReplacesTheUndisplayedObject() throws IOException {
+		_channel.set(ELSEWHERE);
+
+		clientPatch(diagram -> {
+			diagram.setIncrementalSelection(true);
+			select(diagram, NODE_A);
+		});
+
+		assertEquals(NODE_A, _channel.get());
+	}
+
+	/**
+	 * Tests that a context menu opened on an element outside the selection selects that element
+	 * alone, also giving up the selected objects the diagram does not display.
+	 */
+	public void testContextMenuOnUnselectedElementSelectsItAlone() throws IOException {
+		bind(diagram(true, NODE_A, NODE_B, NODE_C));
+		_channel.set(Set.of(NODE_A, NODE_B, ELSEWHERE));
+		_notifiedValues.clear();
+
+		contextMenuOn(NODE_C);
+
+		assertEquals(Set.of(NODE_C), selectedUserObjects());
+		assertTrue(isMarked(NODE_C));
+		assertFalse(isMarked(NODE_A));
+		assertFalse(isMarked(NODE_B));
+		assertEquals("The menu targets the element it was opened on.", NODE_C, _channel.get());
+		assertEquals(List.of(NODE_C), _notifiedValues);
+	}
+
+	/**
+	 * Tests that a context menu opened on an element of a selection of several elements keeps the
+	 * selection, so that the menu acts on all of them.
+	 */
+	public void testContextMenuOnSelectedElementKeepsTheSelection() throws IOException {
+		bind(diagram(true, NODE_A, NODE_B, NODE_C));
+		Set<String> value = Set.of(NODE_A, NODE_B, ELSEWHERE);
+		_channel.set(value);
+		_notifiedValues.clear();
+
+		contextMenuOn(NODE_B);
+
+		assertEquals(Set.of(NODE_A, NODE_B), selectedUserObjects());
+		assertTrue(isMarked(NODE_A));
+		assertTrue(isMarked(NODE_B));
+		assertFalse(isMarked(NODE_C));
+		assertEquals("The selection stays the target of the menu.", value, _channel.get());
+		assertEquals("Nothing is written.", List.of(), _notifiedValues);
+	}
+
+	/**
+	 * Tests that a context menu opened on the selected element of a single-select diagram keeps it
+	 * selected.
+	 */
+	public void testContextMenuOnSelectedElementOfSingleSelectKeepsIt() throws IOException {
+		_channel.set(NODE_A);
+		_notifiedValues.clear();
+
+		contextMenuOn(NODE_A);
+
+		assertEquals(Set.of(NODE_A), selectedUserObjects());
+		assertEquals(NODE_A, _channel.get());
+		assertEquals(List.of(), _notifiedValues);
+	}
+
+	/**
+	 * Tests that a context menu opened on the empty area of the diagram clears the selection, also
+	 * the selected objects the diagram does not display, so that the menu targets no object.
+	 */
+	public void testContextMenuOnEmptyAreaClearsTheSelection() throws IOException {
+		bind(diagram(true, NODE_A, NODE_B, NODE_C));
+		_channel.set(Set.of(NODE_A, NODE_B, ELSEWHERE));
+		_notifiedValues.clear();
+
+		contextMenuOn(null);
+
+		assertEquals(Set.of(), selectedUserObjects());
+		assertFalse(isMarked(NODE_A));
+		assertFalse(isMarked(NODE_B));
+		assertNull("The menu targets no object.", _channel.get());
+		assertEquals(Collections.singletonList(null), _notifiedValues);
+	}
+
+	/**
+	 * Tests that the client marks the element a context menu selected, through the diagram the
+	 * control serves.
+	 */
+	public void testContextMenuSelectionReachesTheClient() throws IOException {
+		bind(diagram(true, NODE_A, NODE_B, NODE_C));
+		_channel.set(Set.of(NODE_A, NODE_B));
+
+		contextMenuOn(NODE_C);
+
+		assertEquals(Set.of(NODE_C), markedCssClasses(readAsClient(_control.render())));
+	}
+
 	@Override
 	protected void tearDown() throws Exception {
 		_binding.dispose();
@@ -314,6 +528,28 @@ public class TestDiagramSelectionBinding extends TestCase {
 	}
 
 	/**
+	 * Opens the context menu on the node carrying the given user object the way the client does:
+	 * naming the node by the ID the client knows it by.
+	 *
+	 * @param userObject
+	 *        The user object of the node, or <code>null</code> for the empty area of the diagram.
+	 */
+	private void contextMenuOn(String userObject) throws IOException {
+		Map<String, Object> args;
+		if (userObject == null) {
+			args = Map.of();
+		} else {
+			DefaultScope clientScope = new DefaultScope(2, 1);
+			Diagram clientDiagram =
+				Diagram.readDiagram(clientScope, new JsonReader(new StringR(_control.render())));
+			Widget node = node(clientDiagram, widget -> userObject.equals(widget.getCssClass()));
+			assertNotNull("No node for '" + userObject + "' in the served diagram.", node);
+			args = Map.of(FlowDiagramControl.ARG_NODE_ID, Integer.valueOf(clientScope.id(node)));
+		}
+		_control.executeClientCommand(FlowDiagramControl.CMD_CONTEXT_MENU, args);
+	}
+
+	/**
 	 * The patch the client sends after selecting the node with the given user object in the given
 	 * serialized diagram.
 	 */
@@ -340,6 +576,38 @@ public class TestDiagramSelectionBinding extends TestCase {
 		StringW patch = new StringW();
 		clientScope.createPatch(new JsonWriter(patch));
 		return patch.toString();
+	}
+
+	/**
+	 * Applies the given change to the client's copy of the shared diagram and sends it back as a
+	 * msgbuf patch, the way the client does.
+	 */
+	private void clientPatch(Consumer<Diagram> change) throws IOException {
+		DefaultScope clientScope = new DefaultScope(2, 1);
+		Diagram clientDiagram = Diagram.readDiagram(clientScope, new JsonReader(new StringR(_control.render())));
+
+		change.accept(clientDiagram);
+
+		StringW patch = new StringW();
+		clientScope.createPatch(new JsonWriter(patch));
+		_control.executeClientCommand(FlowDiagramControl.CMD_UPDATE,
+			Map.of(FlowDiagramControl.ARG_PATCH, patch.toString()));
+	}
+
+	/** Adds the node drawn with the given CSS class to the selection of the client's diagram. */
+	private static void select(Diagram clientDiagram, String cssClass) {
+		Widget node = node(clientDiagram, widget -> cssClass.equals(widget.getCssClass()));
+		assertNotNull("No node for '" + cssClass + "' in the served diagram.", node);
+		clientDiagram.getSelection().add(node);
+		SelectionUtil.setSelected(node, true);
+	}
+
+	/** Deselects every node of the client's diagram. */
+	private static void deselectAll(Diagram clientDiagram) {
+		for (Widget selected : clientDiagram.getSelection()) {
+			SelectionUtil.setSelected(selected, false);
+		}
+		clientDiagram.setSelection(Collections.emptyList());
 	}
 
 	/** Reads a serialized diagram the way the client mounts on it. */
@@ -386,6 +654,29 @@ public class TestDiagramSelectionBinding extends TestCase {
 				.setUserObject(userObject));
 		}
 		return Diagram.create().setRoot(root).setMultiSelect(multiSelect);
+	}
+
+	/**
+	 * A multi-select diagram of a graph connecting the nodes {@link #NODE_A} and {@link #NODE_B} by
+	 * the given edges.
+	 */
+	private static Diagram graph(GraphEdge... edges) {
+		SelectableBox a = SelectableBox.create().setContent(Text.create().setValue(NODE_A)).setUserObject(NODE_A);
+		SelectableBox b = SelectableBox.create().setContent(Text.create().setValue(NODE_B)).setUserObject(NODE_B);
+		GraphLayout graph = GraphLayout.create();
+		graph.addNode(a);
+		graph.addNode(b);
+		for (GraphEdge edge : edges) {
+			graph.addEdge(edge.setSource(a).setTarget(b));
+		}
+		return Diagram.create().setRoot(graph).setMultiSelect(true);
+	}
+
+	/** An edge carrying the given user object. */
+	private static GraphEdge edge(String userObject, boolean selectable) {
+		GraphEdge edge = GraphEdge.create().setSelectable(selectable);
+		edge.setUserObject(userObject);
+		return edge;
 	}
 
 	/**

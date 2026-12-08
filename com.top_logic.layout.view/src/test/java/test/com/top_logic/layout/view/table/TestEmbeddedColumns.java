@@ -18,6 +18,8 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.container.ConfigPart;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.table.AttributeColumn;
@@ -98,8 +100,8 @@ public class TestEmbeddedColumns extends TestCase {
 		assertEquals("The embedded column keeps the type of the attribute it shows.",
 			_personType.getPart("name"), setup.type().part());
 		assertEquals("The label of the embedded column starts with the label of the reference.",
-			prefixed(TLModelNamingConvention.resourceKey(reference(_rowType, "assignee")),
-				TLModelNamingConvention.resourceKey(_personType.getPart("name"))),
+			prefixed(TLModelNamingConvention.getTypePartLabelKey(reference(_rowType, "assignee")),
+				TLModelNamingConvention.getTypePartLabelKey(_personType.getPart("name"))),
 			setup.label());
 		assertEquals("The value is read from the object the row points to.", "Alice",
 			setup.value().apply(row(person("Alice", null))));
@@ -114,9 +116,9 @@ public class TestEmbeddedColumns extends TestCase {
 			column(embedded("assignee.contact", attributeColumn("email")), "assignee.contact.email");
 
 		assertEquals(prefixed(
-			prefixed(TLModelNamingConvention.resourceKey(reference(_rowType, "assignee")),
-				TLModelNamingConvention.resourceKey(reference(_personType, "contact"))),
-			TLModelNamingConvention.resourceKey(_contactType.getPart("email"))), setup.label());
+			prefixed(TLModelNamingConvention.getTypePartLabelKey(reference(_rowType, "assignee")),
+				TLModelNamingConvention.getTypePartLabelKey(reference(_personType, "contact"))),
+			TLModelNamingConvention.getTypePartLabelKey(_contactType.getPart("email"))), setup.label());
 		assertEquals("alice@example.com",
 			setup.value().apply(row(person("Alice", contact("alice@example.com")))));
 	}
@@ -181,6 +183,20 @@ public class TestEmbeddedColumns extends TestCase {
 	}
 
 	/**
+	 * An embedded column declared not to be visible is offered under its embedded name, like the
+	 * attributes of the embedded type no declaration names.
+	 */
+	public void testInvisibleDeclarationIsOfferedUnderItsEmbeddedName() {
+		AttributeColumn.Config email = attributeColumn("email");
+		set(email, AttributeColumn.Config.VISIBLE, false);
+		List<ColumnSetup> columns = resolve(embedded("assignee.contact", email));
+
+		assertEquals(List.of("assignee.contact.email", "assignee.contact.phone"), names(columns));
+		assertEquals("The column declared not to be visible starts out hidden, too.",
+			List.of("assignee.contact.email", "assignee.contact.phone"), hidden(columns));
+	}
+
+	/**
 	 * An embedded object is displayed through the row, not edited through it - whatever the
 	 * embedded column would offer on its own.
 	 */
@@ -224,7 +240,7 @@ public class TestEmbeddedColumns extends TestCase {
 		ColumnSetup setup = column(embedding, "assignee.name");
 
 		assertEquals("The declared label is prefixed like any other.",
-			prefixed(TLModelNamingConvention.resourceKey(reference(_rowType, "assignee")),
+			prefixed(TLModelNamingConvention.getTypePartLabelKey(reference(_rowType, "assignee")),
 				ResKey.text("Assignee")),
 			setup.label());
 		assertEquals(180, setup.width());
@@ -241,7 +257,7 @@ public class TestEmbeddedColumns extends TestCase {
 		set(embedding, EmbeddedColumns.Config.LABEL, ResKey.text("Contact"));
 
 		assertEquals(prefixed(ResKey.text("Contact"),
-			TLModelNamingConvention.resourceKey(_contactType.getPart("email"))),
+			TLModelNamingConvention.getTypePartLabelKey(_contactType.getPart("email"))),
 			column(embedding, "assignee.contact.email").label());
 	}
 
@@ -257,7 +273,7 @@ public class TestEmbeddedColumns extends TestCase {
 		assertEquals("The declared type says which columns are embedded.",
 			_contactType.getPart("email"), setup.type().part());
 		assertEquals(prefixed(ResKey.text("Contact"),
-			TLModelNamingConvention.resourceKey(_contactType.getPart("email"))), setup.label());
+			TLModelNamingConvention.getTypePartLabelKey(_contactType.getPart("email"))), setup.label());
 		assertEquals("The columns are named after the declared name.",
 			List.of("contact.email"), declaredNames(embedding));
 	}
@@ -443,8 +459,15 @@ public class TestEmbeddedColumns extends TestCase {
 		return String.join("\n", log.getErrors());
 	}
 
-	/** The {@code <columns>} of a table declaring the given column. */
+	/**
+	 * The {@code <columns>} of a table declaring the given column, the ones it is already part of
+	 * when asked a second time.
+	 */
 	private static ColumnsConfig columns(PolymorphicConfiguration<? extends ColumnDeclaration> config) {
+		ConfigurationItem container = ((ConfigPart) config).container();
+		if (container instanceof ColumnsConfig table && !(container instanceof ColumnDeclaration.Config)) {
+			return table;
+		}
 		ColumnsConfig result = TypedConfiguration.newConfigItem(ColumnsConfig.class);
 		result.getColumns().add(config);
 		return result;
@@ -493,6 +516,18 @@ public class TestEmbeddedColumns extends TestCase {
 
 	private static void assertContains(String expected, String actual) {
 		assertTrue("Expected '" + expected + "' in: " + actual, actual != null && actual.contains(expected));
+	}
+
+	/**
+	 * Runs the test without access checks: it builds columns over a model of its own, for which no
+	 * security configuration exists, and tests their structure rather than the access rights.
+	 */
+	@Override
+	protected void runTest() throws Throwable {
+		ThreadContext.<Void, Throwable, RuntimeException> withoutSecurityChecks(() -> {
+			super.runTest();
+			return null;
+		});
 	}
 
 	/**

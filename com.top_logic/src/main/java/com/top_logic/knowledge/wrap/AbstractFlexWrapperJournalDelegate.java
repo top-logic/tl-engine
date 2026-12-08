@@ -16,18 +16,18 @@ import com.top_logic.knowledge.journal.JournalAttributeEntry;
 import com.top_logic.knowledge.journal.JournalAttributeEntryExtractor;
 import com.top_logic.knowledge.journal.JournalEntry;
 import com.top_logic.knowledge.objects.ChangeInspectable;
-import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.util.WrapperUtil;
 
 /**
- * Delegate to proviede journalling functionality for flex wrappers
+ * Delegate to proviede journalling functionality for flex wrappers.
  * 
  * @author    <a href="mailto:tsa@top-logic.com">Theo Sattler</a>
  */
 abstract public class AbstractFlexWrapperJournalDelegate implements JournalEntry {
 
-	/** The change event of the {@link KnowledgeObject} */
+	/** The change event of the {@link KnowledgeItem} */
 	final ItemChange _change;
 
     /** A collection of additional {@link JournalAttributeEntry}s */
@@ -36,12 +36,12 @@ abstract public class AbstractFlexWrapperJournalDelegate implements JournalEntry
     /**
      * the wrapper delegating the journalling
      */
-    protected abstract AbstractWrapper getWrapper();
+    protected abstract Wrapper getWrapper();
     
 	public AbstractFlexWrapperJournalDelegate() {
         // get storages of ko attributes
         Wrapper theWrapper = getWrapper();
-        KnowledgeObject theKO = theWrapper.tHandle();
+        KnowledgeItem theKO = theWrapper.tHandle();
         if (theKO instanceof ChangeInspectable) {
         	ChangeInspectable changeInspectable = (ChangeInspectable) theKO;
 			_change = changeInspectable.getChange();
@@ -65,7 +65,8 @@ abstract public class AbstractFlexWrapperJournalDelegate implements JournalEntry
         }
     }
     
-    public static String getJournalType(AbstractWrapper aWrapper) {
+    /** The journal type of the given wrapper, which is the name of its table. */
+    public static String getJournalType(Wrapper aWrapper) {
     	return aWrapper.tTable().getName();
     }
     

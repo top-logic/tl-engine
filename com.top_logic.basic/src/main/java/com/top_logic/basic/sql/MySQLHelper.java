@@ -8,7 +8,6 @@ package com.top_logic.basic.sql;
 import java.io.IOException;
 import java.sql.Blob;
 import java.sql.Connection;
-import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
@@ -31,10 +30,9 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.copy.ConfigCopier;
-import com.top_logic.basic.sql.MySQL55Helper.MySQL55WithBackslashEscape;
 
 /** 
- * This class helps using MySQL
+ * This class helps using <i>MySQL</i>
  * <p>
  *  It helps working around this _small_ differences in these drivers.
  *  The thin driver descends from this class since it needs more help.
@@ -53,8 +51,6 @@ public class MySQLHelper extends DBHelper {
 
 	/**
 	 * {@link MySQLHelper} with backslash as escape symbol.
-	 * 
-	 * @see MySQL55Helper.MySQL55WithBackslashEscape Version for MySQL 5.5
 	 */
 	public final static class MySQLWithBackslashEscape extends MySQLHelper {
 
@@ -100,7 +96,7 @@ public class MySQLHelper extends DBHelper {
 	}
 
     /** 
-     * Perform checks required for the DBHelper or TopLogic to function on aStm.
+     * Perform checks required for the DBHelper or TopLogic to function on {@code stmt}.
      */
     @Override
 	protected void internalCheck(Statement stmt) throws SQLException {
@@ -386,7 +382,7 @@ public class MySQLHelper extends DBHelper {
         internalEscape(out, getUnicodeCharsetName()); 
 	}
         
-    /** MySQL supports a C/Java like syntax */
+    /** <i>MySQL</i> supports a C/Java like syntax */
 	@Override
     public String fnBitAnd(String expr1, String expr2)
     {
@@ -396,7 +392,7 @@ public class MySQLHelper extends DBHelper {
     /** 
      * Truncate x to y number of decimal places. 
      * 
-     * @see "MySQL Manual 12.4.2. Mathematical Functions"
+     * See <i>MySQL</i> Manual 12.4.2, Mathematical Functions.
      */ 
     @Override
     public String fnTruncate(String x, int y)
@@ -407,7 +403,7 @@ public class MySQLHelper extends DBHelper {
     /** 
      * Round x to y number of decimal places. 
      * 
-     * @see "MySQL Manual 12.4.2. Mathematical Functions"
+     * See <i>MySQL</i> Manual 12.4.2, Mathematical Functions.
      */ 
     @Override
     public String fnRound(String x, int y)
@@ -441,6 +437,11 @@ public class MySQLHelper extends DBHelper {
         return super.canRetry(sqlX);
     }
     
+	@Override
+	public boolean supportsAnalyzeTable() {
+		return true;
+	}
+
     @Override
 	public void analyzeTable(Statement aStmt, String tableName) throws SQLException {
 		aStmt.execute("ANALYZE TABLE " + tableRef(tableName));
@@ -463,6 +464,15 @@ public class MySQLHelper extends DBHelper {
 
 	@Override
 	public boolean supportsDistinctLob() {
+		return true;
+	}
+
+	/**
+	 * The <i>MySQL</i> reference manual on <code>UPDATE</code>: "Single-table UPDATE assignments
+	 * are generally evaluated from left to right."
+	 */
+	@Override
+	public boolean updateAssignmentsSeeNewValues() {
 		return true;
 	}
 
@@ -590,13 +600,6 @@ public class MySQLHelper extends DBHelper {
 	 * Chooses the {@link MySQLHelper} according to the current settings of the server.
 	 */
 	public static Class<? extends MySQLHelper> getInstance(Connection connection) throws SQLException {
-		DatabaseMetaData meta = connection.getMetaData();
-		int major = meta.getDatabaseMajorVersion();
-		int minor = meta.getDatabaseMinorVersion();
-		boolean need55 = false;
-		if (major == 5 && minor <= 5) {
-			need55 = true;
-		}
 		Statement stmt = connection.createStatement();
 		try {
 			String modeString = "";
@@ -611,17 +614,9 @@ public class MySQLHelper extends DBHelper {
 
 			Set<String> modeSet = new HashSet<>(Arrays.asList(modeString.split("\\s*,\\s*")));
 			if (modeSet.contains("NO_BACKSLASH_ESCAPES")) {
-				if (need55) {
-					return MySQL55Helper.class;
-				} else {
-					return MySQLHelper.class;
-				}
+				return MySQLHelper.class;
 			} else {
-				if (need55) {
-					return MySQL55WithBackslashEscape.class;
-				} else {
-					return MySQLWithBackslashEscape.class;
-				}
+				return MySQLWithBackslashEscape.class;
 			}
 		} finally {
 			stmt.close();
@@ -653,7 +648,7 @@ public class MySQLHelper extends DBHelper {
 
 	@Override
 	public String dropForeignKey(String tableName, String foreignKeyName) {
-		return "ALTER TABLE " + tableRef(tableName) + " DROP FOREIGN KEY " + tableRef(foreignKeyName);
+		return "ALTER TABLE " + tableRef(tableName) + " DROP FOREIGN KEY " + columnRef(foreignKeyName);
 	}
 
 	/**

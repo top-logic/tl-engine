@@ -25,7 +25,9 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.ModelCategory;
 import com.top_logic.element.meta.kbbased.filtergen.GeneratorFactory.Config.GeneratorConfig;
 import com.top_logic.element.meta.kbbased.filtergen.GeneratorFactory.Config.GeneratorSpiConfig;
 
@@ -35,6 +37,7 @@ import com.top_logic.element.meta.kbbased.filtergen.GeneratorFactory.Config.Gene
  * @author <a href="mailto:kbu@top-logic.com>Karsten Buch</a>
  */
 @Label("Option generators")
+@ServiceCategory.Of(ModelCategory.class)
 public class GeneratorFactory extends ConfiguredManagedClass<GeneratorFactory.Config> {
 
 	/**
@@ -89,7 +92,7 @@ public class GeneratorFactory extends ConfiguredManagedClass<GeneratorFactory.Co
 			@Mandatory
 			@Name(IMPL)
 			@DefaultContainer
-			PolymorphicConfiguration<GeneratorSpi> getImpl();
+			PolymorphicConfiguration<? extends GeneratorSpi> getImpl();
 
 		}
 
@@ -112,7 +115,7 @@ public class GeneratorFactory extends ConfiguredManagedClass<GeneratorFactory.Co
 			@Mandatory
 			@Name(IMPL)
 			@DefaultContainer
-			PolymorphicConfiguration<Generator> getImpl();
+			PolymorphicConfiguration<? extends Generator> getImpl();
 
 		}
 
@@ -161,6 +164,9 @@ public class GeneratorFactory extends ConfiguredManagedClass<GeneratorFactory.Co
 		return getInstance().internalGetGenerator(generatorName);
 	}
 
+	/**
+	 * Implementation of {@link #getGenerator(String)}.
+	 */
 	protected Generator internalGetGenerator(String generatorName) throws ConfigurationException {
 		Generator result = generatorsByName.get(generatorName);
 		if (result == null) {
@@ -223,6 +229,9 @@ public class GeneratorFactory extends ConfiguredManagedClass<GeneratorFactory.Co
 		return getInstance().internalGetGeneratorName(generator);
 	}
 	
+	/**
+	 * Implementation of {@link #getGeneratorName(Generator)}.
+	 */
 	protected String internalGetGeneratorName(Generator generator) {
 		String result = nameByGenerator.get(generator);
 		if (result == null) {

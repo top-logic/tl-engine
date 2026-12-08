@@ -6,8 +6,28 @@
 >
     <display-name>TopLogic React Demo</display-name>
 
+    <context-param>
+        <param-name>websocket.endpoints</param-name>
+        <param-value>com.top_logic.demo.react.websocket.EchoEndpoint</param-value>
+    </context-param>
+
     <listener>
          <listener-class>com.top_logic.element.ElementStartStop</listener-class>
     </listener>
+
+    <listener>
+         <listener-class>com.top_logic.util.WebSocketEndpointListener</listener-class>
+    </listener>
+
+    <!-- Permalink of a ticket, answering a link that leads to no ticket with an error page. -->
+    <servlet>
+        <servlet-name>TicketLinkServlet</servlet-name>
+        <servlet-class>com.top_logic.demo.react.servlet.TicketLinkServlet</servlet-class>
+    </servlet>
+
+    <servlet-mapping>
+        <servlet-name>TicketLinkServlet</servlet-name>
+        <url-pattern>/servlet/ticket-link</url-pattern>
+    </servlet-mapping>
 
 </web-app>

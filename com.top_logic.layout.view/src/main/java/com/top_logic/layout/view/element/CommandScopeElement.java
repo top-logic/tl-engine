@@ -10,7 +10,9 @@ import java.util.List;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ToolbarControl;
@@ -19,8 +21,9 @@ import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.command.CliqueRegistry;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
+import com.top_logic.layout.view.command.ConfigFormScope;
 import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.ViewCommandModel;
 
@@ -34,6 +37,7 @@ import com.top_logic.layout.view.command.ViewCommandModel;
  * </p>
  * <ul>
  * <li>Creating a {@link CommandScope} and derived {@link ViewContext}</li>
+ * <li>Establishing the {@link #getContentTitle() title} as {@link TitleScope} for the content</li>
  * <li>Building clique-grouped toolbars for {@link CommandPlacement#TOOLBAR} and
  * {@link CommandPlacement#BUTTON_BAR} placed commands via {@link ToolbarBuilder}</li>
  * <li>Rebuilding the toolbars when the set of commands changes (implicit commands)</li>
@@ -53,6 +57,7 @@ public abstract class CommandScopeElement extends CommandCarrierElement {
 	 * scope.
 	 * </p>
 	 */
+	@TypeIcon("css:bi bi-window")
 	public interface Config extends CommandCarrierElement.Config {
 
 		/** Configuration name for {@link #getCommandDisplay()}. */
@@ -89,7 +94,16 @@ public abstract class CommandScopeElement extends CommandCarrierElement {
 	}
 
 	@Override
-	public IReactControl createControl(ViewContext context) {
+	public IReactControl createControl(ViewContext outerContext) {
+		// Phase 0: The commands are built before the content, so a configuration form within the
+		// content cannot be handed to the commands saving it; it registers in this scope instead.
+		ViewContext context = outerContext.withScope(ConfigFormScope.class,
+			new ConfigFormScope(outerContext.getScope(ConfigFormScope.class)));
+		ResKey title = getContentTitle();
+		if (title != null) {
+			context = context.withScope(TitleScope.class, new TitleScope(title));
+		}
+
 		// Phase 1: Build command models.
 		List<ViewCommandModel> commandModels = buildCommandModels(context);
 
@@ -101,32 +115,33 @@ public abstract class CommandScopeElement extends CommandCarrierElement {
 		ReactControl content = createContent(derivedContext);
 
 		// Phase 4: Build clique-grouped toolbars from placed commands. The controls are always
-		// created (even when empty) so implicit commands added later have a target for the
-		// reactive rebuild.
-		CliqueRegistry registry = new CliqueRegistry();
+		// created (even when empty) and follow the scope, so implicit commands added later show up
+		// in them.
+		CommandCliqueService cliques = CommandCliqueService.getInstance();
 		ReactToolbarControl toolbar =
-			ToolbarBuilder.buildOrEmpty(context, scope, CommandPlacement.TOOLBAR, registry, _commandDisplay);
+			ToolbarBuilder.buildLive(context, scope, CommandPlacement.TOOLBAR, cliques, _commandDisplay);
 		ReactToolbarControl buttonBar =
-			ToolbarBuilder.buildOrEmpty(context, scope, CommandPlacement.BUTTON_BAR, registry, _commandDisplay);
+			ToolbarBuilder.buildLive(context, scope, CommandPlacement.BUTTON_BAR, cliques, _commandDisplay);
 
 		// Phase 5: Let subclass create the chrome control.
 		ToolbarControl chrome = createChromeControl(derivedContext, content, toolbar, buttonBar);
 		chrome.setCssClass(_cssClass);
 
-		// Phase 6: Rebuild toolbars when implicit commands change. Groups are replaced in place so
-		// the existing toolbar controls keep their SSE registration.
-		scope.addListener(() -> {
-			toolbar.replaceGroups(
-				ToolbarBuilder.buildOrEmpty(context, scope, CommandPlacement.TOOLBAR, registry, _commandDisplay));
-			buttonBar.replaceGroups(
-				ToolbarBuilder.buildOrEmpty(context, scope, CommandPlacement.BUTTON_BAR, registry,
-					_commandDisplay));
-		});
-
-		// Phase 7: Lazy attach on render, cleanup on dispose.
+		// Phase 6: Lazy attach on render, cleanup on dispose.
 		registerLifecycle(context, commandModels, chrome);
 
 		return chrome;
+	}
+
+	/**
+	 * The title heading this element's content, {@code null} for none.
+	 *
+	 * <p>
+	 * A title is established as {@link TitleScope} for the content.
+	 * </p>
+	 */
+	public ResKey getContentTitle() {
+		return null;
 	}
 
 	/**

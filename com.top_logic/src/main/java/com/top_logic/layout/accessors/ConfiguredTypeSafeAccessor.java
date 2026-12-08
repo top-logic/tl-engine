@@ -14,7 +14,9 @@ import com.top_logic.layout.Accessor;
 import com.top_logic.layout.table.component.NullAccessor;
 
 /**
- * {@link TypeSafeAccessor} whose {@link #getType()} is configured.
+ * {@link TypeSafeAccessor} whose expected type of accessed objects is configured.
+ * 
+ * @implNote The configured type is reported by {@link #getType()}.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -50,7 +52,7 @@ public abstract class ConfiguredTypeSafeAccessor<T, C extends ConfiguredTypeSafe
 		 * {@link #getType()}.
 		 */
 		@Name("defaultAccessor")
-		PolymorphicConfiguration<Accessor<?>> getDefaultAccessor();
+		PolymorphicConfiguration<? extends Accessor<?>> getDefaultAccessor();
 
 	}
 
@@ -80,7 +82,7 @@ public abstract class ConfiguredTypeSafeAccessor<T, C extends ConfiguredTypeSafe
 	}
 
 	private Accessor<Object> createDefaultAccessor(InstantiationContext context, Config<?, T> config) {
-		PolymorphicConfiguration<Accessor<?>> defautConfig = config.getDefaultAccessor();
+		PolymorphicConfiguration<? extends Accessor<?>> defautConfig = config.getDefaultAccessor();
 		if (defautConfig == null) {
 			return NullAccessor.INSTANCE;
 		}

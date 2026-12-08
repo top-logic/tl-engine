@@ -8,15 +8,18 @@ package com.top_logic.reporting.layout.search;
 import com.top_logic.element.core.TraversalFactory;
 import com.top_logic.element.core.util.AllElementVisitor;
 import com.top_logic.element.layout.meta.search.SearchModelBuilder;
-import com.top_logic.element.meta.MetaElementHolder;
+import com.top_logic.element.meta.MetaElementFactory;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.element.structured.StructuredElementFactory;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLClass;
-import com.top_logic.util.error.TopLogicException;
 
 /**
- * TODO tbe, fsc: erweitern auf structuredElementModelBuilder ?
+ * {@link SearchModelBuilder} that searches all elements of the project structure.
+ * 
+ * <p>
+ * TODO tbe, fsc: extend to a structured element model builder?
+ * </p>
  * 
  * @author    <a href="mailto:tbe@top-logic.com">tbe</a>
  */
@@ -36,14 +39,8 @@ public class ReportingSearchModelBuilder implements SearchModelBuilder {
 	 */
 	@Override
 	public TLClass getMetaElement(String aMetaElement) throws IllegalArgumentException {
-		StructuredElement theRoot = this.getStructureRoot();
-
-		if (theRoot instanceof MetaElementHolder) {
-			return ((MetaElementHolder) theRoot).getMetaElement(aMetaElement);
-		}
-		else {
-			throw new TopLogicException(this.getClass(), "me.get.holder", new String[] {aMetaElement});
-		}
+		return MetaElementFactory.getInstance().getGlobalMetaElement(getStructureRoot().getStructureName(),
+			aMetaElement);
 	}
 
 	/**
@@ -67,6 +64,7 @@ public class ReportingSearchModelBuilder implements SearchModelBuilder {
 		return aModel instanceof TLClass;
 	}
 
+	/** The root of the structure whose elements are searched. */
 	protected StructuredElement getStructureRoot() {
 		return StructuredElementFactory.getInstanceForStructure("projElement").getRoot();
 	}

@@ -6,26 +6,33 @@
 package test.com.top_logic.table;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import junit.framework.TestCase;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
+import com.top_logic.table.ColumnAlignment;
 import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.ColumnOption;
 import com.top_logic.table.ColumnView;
 import com.top_logic.table.FilterInput;
 import com.top_logic.table.FilterCodec;
 import com.top_logic.table.FilterState;
+import com.top_logic.table.GroupSpec;
 import com.top_logic.table.NamedFilter;
 import com.top_logic.table.NamedFilterStore;
-import com.top_logic.table.NegatedFilterState;
+import com.top_logic.table.ColumnFilterState;
 import com.top_logic.table.Row;
+import com.top_logic.table.RowKind;
+import com.top_logic.table.Sort;
 import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortDirection;
 import com.top_logic.table.SortSpec;
@@ -38,8 +45,10 @@ import com.top_logic.table.filter.ComparableColumnFilter;
 import com.top_logic.table.filter.RangeFilterState;
 import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.filter.TextFilterState;
+import com.top_logic.table.filter.TextMatchMode;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
+import com.top_logic.table.impl.DelegatingColumn;
 import com.top_logic.table.impl.ListRowSource;
 import com.top_logic.table.impl.NamedFilterCodec;
 import com.top_logic.table.impl.TableViewStateCodec;
@@ -100,6 +109,7 @@ public class TestDefaultTableView extends TestCase {
 			.build();
 		Column<Person, Integer> age = DefaultColumn.<Person, Integer> builder("age", Person::age)
 			.sort(() -> Comparator.naturalOrder())
+			.alignment(ColumnAlignment.END)
 			.build();
 		return List.of(name, age);
 	}
@@ -137,6 +147,27 @@ public class TestDefaultTableView extends TestCase {
 		assertEquals(0, name.sortPriority());
 	}
 
+	/** The view of a column carries the alignment the column reports, the start by default. */
+	public void testColumnViewCarriesTheAlignment() {
+		List<ColumnView> columns = newView().columns();
+
+		assertEquals(ColumnAlignment.START, columns.get(0).alignment());
+		assertEquals(ColumnAlignment.END, columns.get(1).alignment());
+	}
+
+	/** The view of a column tells whether the column aggregates the rows of a group. */
+	public void testColumnViewCarriesWhetherTheColumnAggregates() {
+		List<Column<Person, ?>> columns = List.of(
+			DefaultColumn.<Person, String> builder("name", Person::name).build(),
+			DefaultColumn.<Person, Integer> builder("age", Person::age)
+				.aggregate(group -> CellContent.text(String.valueOf(group.size())))
+				.build());
+		TableView<Person> view = DefaultTableView.create(columns, new ListRowSource<>(people(), columns));
+
+		assertFalse(view.columns().get(0).aggregates());
+		assertTrue(view.columns().get(1).aggregates());
+	}
+
 	public void testCellRendering() {
 		TableView<Person> view = newView();
 		Row<Person> first = view.rows(0, 1).get(0);
@@ -155,6 +186,66 @@ public class TestDefaultTableView extends TestCase {
 		assertEquals(1, name.sortPriority());
 	}
 
+	/**
+	 * A view over people with a sortable "team" column that is empty for some of them, and holds
+	 * a {@link Sort#isTrailing(Object) trailing} value (starting with "#") for others.
+	 */
+	private TableView<Person> newViewWithEmptyCells() {
+		Map<String, String> teams =
+			Map.of("Charlie", "red", "Bob", "blue", "Dave", "green", "Eve", "#b", "Frank", "#a");
+		Sort<String> teamSort = new Sort<>() {
+			@Override
+			public Comparator<String> comparator() {
+				return Comparator.naturalOrder();
+			}
+
+			@Override
+			public boolean isTrailing(String value) {
+				return value.startsWith("#");
+			}
+		};
+		List<Column<Person, ?>> columns = List.of(
+			DefaultColumn.<Person, String> builder("name", Person::name)
+				.sort(() -> Comparator.naturalOrder())
+				.build(),
+			DefaultColumn.<Person, String> builder("team", p -> teams.get(p.name()))
+				.sort(teamSort)
+				.build());
+		List<Person> rows = List.of(
+			new Person("Charlie", 30),
+			new Person("alice", 25),
+			new Person("Eve", 35),
+			new Person("Bob", 40),
+			new Person("Frank", 45),
+			new Person("Dave", 20));
+		return DefaultTableView.create(columns, new ListRowSource<>(rows, columns));
+	}
+
+	public void testEmptyCellsSortLastAscending() {
+		TableView<Person> view = newViewWithEmptyCells();
+		view.sort(new SortSpec(List.of(new SortColumn("team", true), new SortColumn("name", true))));
+		assertEquals("Values ascending, then trailing values ascending, then empty cells.",
+			List.of("Bob", "Dave", "Charlie", "Frank", "Eve", "alice"), names(view));
+	}
+
+	public void testEmptyCellsSortLastDescending() {
+		TableView<Person> view = newViewWithEmptyCells();
+		view.sort(new SortSpec(List.of(new SortColumn("team", false), new SortColumn("name", true))));
+		assertEquals("Values descending, then trailing values still ascending, then empty cells.",
+			List.of("Charlie", "Dave", "Bob", "Frank", "Eve", "alice"), names(view));
+	}
+
+	public void testEmptyGroupLastInBothDirections() {
+		TableView<Person> view = newViewWithEmptyCells();
+		view.group(new GroupSpec(List.of("team")));
+
+		view.sort(new SortSpec(List.of(new SortColumn("team", true))));
+		assertEquals(Arrays.asList("blue", "green", "red", "#a", "#b", null), groupValues(view));
+
+		view.sort(new SortSpec(List.of(new SortColumn("team", false))));
+		assertEquals(Arrays.asList("red", "green", "blue", "#a", "#b", null), groupValues(view));
+	}
+
 	public void testFilterCommand() {
 		TableView<Person> view = newView();
 		view.filter("name", new Contains("li"));
@@ -168,7 +259,7 @@ public class TestDefaultTableView extends TestCase {
 	public void testInvertedFilterAcceptsNonMatching() {
 		TableView<Person> view = newView();
 		// "Charlie" and "alice" contain "li"; inverting keeps exactly the rest.
-		view.filter("name", new NegatedFilterState(new Contains("li")));
+		view.filter("name", ColumnFilterState.invert(new Contains("li")));
 		assertEquals(List.of("Bob"), names(view));
 	}
 
@@ -266,7 +357,7 @@ public class TestDefaultTableView extends TestCase {
 		TableId id = new TableId("t-search");
 
 		TableView<Person> view1 = newView(store, id);
-		view1.search(new TextFilterState("LI", false, false, false));
+		view1.search(new TextFilterState("LI", false, TextMatchMode.CONTAINS));
 		assertEquals(List.of("Charlie", "alice"), names(view1));
 
 		// A fresh view over the same store restores the persisted search (and re-applies it).
@@ -347,10 +438,11 @@ public class TestDefaultTableView extends TestCase {
 		assertEquals("The frozen prefix cannot reach beyond the remaining columns.", 1, view.frozenColumnCount());
 	}
 
-	public void testDefaultColumnOrderIsDeclarationOrder() {
+	public void testResetRestoresDeclarationOrder() {
 		TableView<Person> view = newView();
 		view.setColumnOrder(List.of("age"));
-		assertEquals(List.of("name", "age"), view.defaultColumnOrder());
+		view.resetToDefaults();
+		assertEquals(List.of("name", "age"), view.columns().stream().map(ColumnView::name).toList());
 	}
 
 	public void testColumnSelectionPersistedAndRestored() {
@@ -379,8 +471,11 @@ public class TestDefaultTableView extends TestCase {
 		List<ColumnOption> options = view.columnOptions();
 		assertEquals(List.of("name", "age"), options.stream().map(ColumnOption::name).toList());
 		assertFalse(options.get(1).visible());
+
+		view.setColumnOrder(List.of("age", "name"));
+		view.resetToDefaults();
 		assertEquals("Resetting must not show what the table only offers.", List.of("name"),
-			view.defaultColumnOrder());
+			view.columns().stream().map(ColumnView::name).toList());
 	}
 
 	public void testColumnHiddenByDefaultStaysHiddenOnRestore() {
@@ -585,6 +680,201 @@ public class TestDefaultTableView extends TestCase {
 	}
 
 
+	// ---- reset to defaults ----
+
+	/**
+	 * A table declared with an action column pinned to the end (listed first), a column hidden by
+	 * default that it is grouped by, a sort and one frozen column.
+	 */
+	private TableView<Person> newDeclaredView(ViewStateStore store, TableId id) {
+		List<Column<Person, ?>> columns = new ArrayList<>();
+		columns.add(DefaultColumn.<Person, Person> builder("_delete", row -> row)
+			.label(ResKey.text(""))
+			.pinnedEnd(true)
+			.build());
+		columns.add(DefaultColumn.<Person, String> builder("name", Person::name)
+			.sort(() -> Comparator.naturalOrder())
+			.filter(TextColumnFilter.forStrings())
+			.width(200)
+			.build());
+		columns.add(DefaultColumn.<Person, Integer> builder("age", Person::age)
+			.sort(() -> Comparator.naturalOrder())
+			.width(100)
+			.build());
+		columns.add(DefaultColumn.<Person, String> builder("initial", p -> p.name().substring(0, 1).toUpperCase())
+			.sort(() -> Comparator.naturalOrder())
+			.build());
+		TableViewState initial = DefaultTableView.initialState(columns, SortSpec.ascending("name"), List.of("initial"));
+		initial.setFrozenCount(1);
+		initial.setGrouping(new GroupSpec(List.of("initial")));
+		return new DefaultTableView<>(columns, new ListRowSource<>(people(), columns), initial, store, id,
+			List.of("initial"));
+	}
+
+	private static List<String> columnNames(TableView<?> view) {
+		return view.columns().stream().map(ColumnView::name).toList();
+	}
+
+	private static int width(TableView<?> view, String column) {
+		return view.columns().stream().filter(c -> c.name().equals(column)).findFirst().get().width();
+	}
+
+	/** The values of the group headers, in display order. */
+	private static List<Object> groupValues(TableView<Person> view) {
+		return view.rows(0, view.rowCount()).stream()
+			.filter(row -> row.kind() == RowKind.GROUP_HEADER)
+			.map(row -> row.group().key().values().get(0))
+			.toList();
+	}
+
+	/** The names of the displayed data rows, in display order. */
+	private static List<String> dataNames(TableView<Person> view) {
+		return view.rows(0, view.rowCount()).stream()
+			.filter(row -> row.kind() == RowKind.DATA)
+			.map(row -> row.data().name())
+			.toList();
+	}
+
+	/** Checks that the given view shows the arrangement {@link #newDeclaredView} declares. */
+	private static void assertDeclaredArrangement(TableView<Person> view) {
+		assertEquals("The pinned column trails the declared order.", List.of("name", "age", "_delete"),
+			columnNames(view));
+		assertEquals(Set.of("initial"), view.state().getHiddenColumns());
+		assertEquals(200, width(view, "name"));
+		assertEquals(100, width(view, "age"));
+		assertEquals(1, view.frozenColumnCount());
+		assertEquals(List.of(new SortColumn("name", true)), view.state().getSort());
+		assertEquals(new GroupSpec(List.of("initial")), view.state().getGrouping());
+	}
+
+	public void testResetRestoresTheDeclaredArrangement() {
+		MapViewStateStore store = new MapViewStateStore();
+		TableId id = new TableId("t-reset");
+		TableView<Person> view = newDeclaredView(store, id);
+		assertDeclaredArrangement(view);
+
+		view.group(new GroupSpec(List.of("age")));
+		view.sort(new SortSpec(List.of(new SortColumn("age", false))));
+		view.setColumnOrder(List.of("initial", "age"));
+		view.moveColumn("age", 0);
+		view.resizeColumn("age", 333);
+		view.setFrozenColumnCount(2);
+		view.filter("name", TextFilterState.contains("li"));
+		assertEquals(List.of("age", "initial", "_delete"), columnNames(view));
+		assertEquals(List.of(30, 25), groupValues(view));
+
+		int[] columnsChanged = { 0 };
+		view.addListener(new TableViewListener() {
+			@Override
+			public void columnsChanged() {
+				columnsChanged[0]++;
+			}
+		});
+		view.resetToDefaults();
+
+		assertDeclaredArrangement(view);
+		assertEquals(1, columnsChanged[0]);
+		assertEquals("The filter is no part of the arrangement.",
+			Map.of("name", TextFilterState.contains("li")), view.state().getFilters());
+		assertEquals("The declared grouping and sort are applied to the rows.", List.of("A", "C"),
+			groupValues(view));
+		assertEquals(List.of("alice", "Charlie"), dataNames(view));
+
+		TableViewState persisted = store.load(id, FilterCodec.NONE);
+		assertEquals(view.state().getColumnOrder(), persisted.getColumnOrder());
+		assertEquals(view.state().getHiddenColumns(), persisted.getHiddenColumns());
+		assertEquals(view.state().getWidths(), persisted.getWidths());
+		assertEquals(view.state().getFrozenCount(), persisted.getFrozenCount());
+		assertEquals(view.state().getSort(), persisted.getSort());
+		assertEquals(view.state().getGrouping(), persisted.getGrouping());
+
+		// The next visit starts from the reset arrangement, with the filter still in effect.
+		TableView<Person> restored = newDeclaredView(store, id);
+		assertDeclaredArrangement(restored);
+		assertEquals(List.of("alice", "Charlie"), dataNames(restored));
+	}
+
+	public void testResetRemovesTheUsersGroupingFromAnUngroupedTable() {
+		TableView<Person> view = newView();
+		view.group(new GroupSpec(List.of("age")));
+		assertEquals(3, groupValues(view).size());
+
+		view.resetToDefaults();
+		assertEquals(GroupSpec.NONE, view.state().getGrouping());
+		assertEquals("A table declared without grouping displays no group headers.", List.of(),
+			groupValues(view));
+		assertEquals(List.of("Charlie", "alice", "Bob"), names(view));
+	}
+
+	/**
+	 * Tests that an initial grouping and sort naming a column the table does not have - one withheld
+	 * from the user, for instance - take no effect, while the known sort column does, and that a
+	 * reset does not bring the unknown column back.
+	 */
+	public void testInitialGroupingAndSortByUnknownColumnHaveNoEffect() {
+		List<Column<Person, ?>> columns = personColumns();
+		TableViewState initial = DefaultTableView.initialState(columns,
+			new SortSpec(List.of(new SortColumn("missing", true), new SortColumn("age", false))), List.of());
+		initial.setGrouping(new GroupSpec(List.of("missing")));
+		TableView<Person> view = new DefaultTableView<>(columns, new ListRowSource<>(people(), columns), initial);
+
+		assertEquals(GroupSpec.NONE, view.state().getGrouping());
+		assertEquals(List.of(new SortColumn("age", false)), view.state().getSort());
+		assertEquals("The table is not grouped.", List.of(), groupValues(view));
+		assertEquals("The known sort column orders the rows.", List.of("Bob", "Charlie", "alice"), names(view));
+
+		view.group(new GroupSpec(List.of("age")));
+		view.sort(SortSpec.ascending("name"));
+		view.resetToDefaults();
+		assertEquals(GroupSpec.NONE, view.state().getGrouping());
+		assertEquals(List.of(new SortColumn("age", false)), view.state().getSort());
+		assertEquals(List.of(), groupValues(view));
+		assertEquals(List.of("Bob", "Charlie", "alice"), names(view));
+	}
+
+	/**
+	 * Tests that an initial grouping by a known column groups the table.
+	 */
+	public void testInitialGroupingByKnownColumnTakesEffect() {
+		List<Column<Person, ?>> columns = personColumns();
+		TableViewState initial = DefaultTableView.initialState(columns, SortSpec.NONE, List.of());
+		initial.setGrouping(new GroupSpec(List.of("age")));
+		TableView<Person> view = new DefaultTableView<>(columns, new ListRowSource<>(people(), columns), initial);
+
+		assertEquals(new GroupSpec(List.of("age")), view.state().getGrouping());
+		assertEquals(List.of(25, 30, 40), groupValues(view));
+	}
+
+	/**
+	 * Tests that grouping or sorting by a column the table does not have is rejected and leaves the
+	 * table as it was.
+	 */
+	public void testGroupAndSortByUnknownColumnAreRejected() {
+		TableView<Person> view = newView();
+		view.group(new GroupSpec(List.of("age")));
+		view.sort(SortSpec.ascending("name"));
+		List<Object> groups = groupValues(view);
+		List<String> rows = dataNames(view);
+
+		try {
+			view.group(new GroupSpec(List.of("missing")));
+			fail("A grouping by an unknown column must be rejected.");
+		} catch (IllegalArgumentException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("missing"));
+		}
+		try {
+			view.sort(new SortSpec(List.of(new SortColumn("age", false), new SortColumn("missing", true))));
+			fail("An order by an unknown column must be rejected.");
+		} catch (IllegalArgumentException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("missing"));
+		}
+
+		assertEquals(new GroupSpec(List.of("age")), view.state().getGrouping());
+		assertEquals(List.of(new SortColumn("name", true)), view.state().getSort());
+		assertEquals(groups, groupValues(view));
+		assertEquals(rows, dataNames(view));
+	}
+
 	// ---- named filters ----
 
 	/** Identifier of the declared filter selecting the rows older than 26. */
@@ -695,6 +985,91 @@ public class TestDefaultTableView extends TestCase {
 		view.filter("name", TextFilterState.contains("li"));
 		view.applyNamedFilter("missing");
 		assertEquals(List.of("Charlie", "alice"), names(view));
+	}
+
+	/**
+	 * Tests that {@link TableView#matchCount(NamedFilter)} counts the rows the named filter selects
+	 * on its own: the column filters and the search the table is filtered by do not change the
+	 * count, and counting changes neither the displayed rows nor the active named filter.
+	 */
+	public void testMatchCountOfANamedFilterIgnoresTheLiveCriteria() {
+		TableView<Person> view = newFilterBarView(null, null);
+		NamedFilter older = view.namedFilters().get(0);
+		assertEquals("Charlie (30) and Bob (40) are older than 26.", 2, view.matchCount(older));
+
+		view.filter("name", TextFilterState.contains("li"));
+		view.search(TextFilterState.contains("3"));
+		assertEquals(List.of("Charlie"), names(view));
+		assertEquals("The live column filter and search are replaced, not narrowed.", 2, view.matchCount(older));
+
+		view.applyNamedFilter(HOLDS_LI);
+		assertEquals(List.of("Charlie", "alice"), names(view));
+		assertEquals("The active named filter does not narrow the count of another one.", 2,
+			view.matchCount(older));
+
+		assertEquals("Counting does not apply the filter.", List.of("Charlie", "alice"), names(view));
+		assertEquals(HOLDS_LI, view.activeNamedFilter().id());
+		assertTrue(view.state().getFilters().isEmpty());
+		assertEquals(TextFilterState.contains("li"), view.state().getSearch());
+	}
+
+	/**
+	 * Tests that a named filter with a search term of its own is counted with that term, in place of
+	 * the term the table is searched for.
+	 */
+	public void testMatchCountOfANamedFilterCountsItsOwnSearch() {
+		TableView<Person> view = newFilterBarView(null, null);
+		NamedFilter holdsLi = view.namedFilters().get(1);
+		view.applyNamedFilter(OLDER);
+		view.search(TextFilterState.contains("Bob"));
+		assertEquals(List.of("Bob"), names(view));
+
+		assertEquals("Charlie and alice hold 'li', although neither is displayed.", 2, view.matchCount(holdsLi));
+		assertEquals(List.of("Bob"), names(view));
+
+		view.applyNamedFilter(HOLDS_LI);
+		assertEquals("The count is what applying the filter shows.", view.rowCount(), view.matchCount(holdsLi));
+	}
+
+	/**
+	 * Tests that a criterion for a column the table does not have, or does not filter by, is left
+	 * out of the count as {@link TableView#applyNamedFilter(String)} drops it.
+	 */
+	public void testMatchCountOfANamedFilterIgnoresCriteriaOfMissingColumns() {
+		List<Column<Person, ?>> columns = personColumns();
+		NamedFilter ghost = NamedFilter.declared("ghost", ResKey.text("Ghost"),
+			Map.of("ghost", new Contains("x"),
+				"age", RangeFilterState.between(Integer.valueOf(39), Integer.valueOf(50)),
+				"name", new Contains("li")),
+			null);
+		TableView<Person> view = DefaultTableView.create(columns, new ListRowSource<>(people(), columns), null, null,
+			SortSpec.NONE, List.of(), List.of(ghost), null);
+
+		assertEquals("Only the criterion on the filterable name counts: Charlie and alice.", 2,
+			view.matchCount(ghost));
+		assertEquals(3, view.rowCount());
+
+		view.applyNamedFilter("ghost");
+		assertEquals("The count is what applying the filter shows.", 2, view.rowCount());
+	}
+
+	/**
+	 * Tests that the presentation of a {@link NamedFilter} - its {@link NamedFilter#cssClass() CSS
+	 * class} and whether it is {@link NamedFilter#counted() counted} - takes no part in telling
+	 * whether it is the active one.
+	 */
+	public void testPresentationTakesNoPartInMatching() {
+		Map<String, FilterState> criteria =
+			Map.of("age", RangeFilterState.between(Integer.valueOf(26), Integer.valueOf(50)));
+		NamedFilter plain = NamedFilter.declared(OLDER, ResKey.text("Older"), criteria, null);
+		assertNull(plain.cssClass());
+		assertFalse(plain.counted());
+
+		NamedFilter styled = NamedFilter.declared(OLDER, ResKey.text("Older"), criteria, null, "tl-warn", true);
+		assertEquals("tl-warn", styled.cssClass());
+		assertTrue(styled.counted());
+		assertTrue(styled.matches(criteria, null));
+		assertTrue(styled.matches(criteria, TextFilterState.contains("li")));
 	}
 
 	public void testActiveNamedFilterEndsWithAnEdit() {
@@ -1135,6 +1510,270 @@ public class TestDefaultTableView extends TestCase {
 		view.setDeclaredFilters(List.of());
 		assertEquals(List.of(HOLDS_LI, HOLDS_LI, NO_FILTER), recorder._activeFilters);
 		assertEquals("The criteria of a withdrawn filter stay in effect.", List.of("Bob"), names(view));
+	}
+
+	/**
+	 * Tests that the data rows answer the row class function installed on the view, and that a
+	 * view without one answers none.
+	 */
+	public void testRowCssClass() {
+		List<Column<Person, ?>> columns = personColumns();
+		DefaultTableView<Person> view = DefaultTableView.create(columns, new ListRowSource<>(people(), columns));
+		for (Row<Person> row : view.rows(0, view.rowCount())) {
+			assertNull("A view without a row class function marks no row.", view.rowCssClass(row));
+		}
+
+		view.setRowCssClass(person -> person.age() > 35 ? "my-highlight" : null);
+		Map<String, String> classes = new java.util.HashMap<>();
+		for (Row<Person> row : view.rows(0, view.rowCount())) {
+			classes.put(row.data().name(), view.rowCssClass(row));
+		}
+		assertEquals("my-highlight", classes.get("Bob"));
+		assertNull(classes.get("alice"));
+		assertNull(classes.get("Charlie"));
+
+		view.setRowCssClass(null);
+		for (Row<Person> row : view.rows(0, view.rowCount())) {
+			assertNull("Removing the function removes the marks.", view.rowCssClass(row));
+		}
+	}
+
+	/**
+	 * Tests that the cells of a data row answer their column's class for the row object, and the
+	 * cells of a column without one answer none.
+	 */
+	public void testCellCssClass() {
+		List<Column<Person, ?>> columns = cssColumns();
+		DefaultTableView<Person> view = DefaultTableView.create(columns, new ListRowSource<>(people(), columns));
+		for (Row<Person> row : view.rows(0, view.rowCount())) {
+			String expected = row.data().age() < 30 ? "my-young" : null;
+			assertEquals(expected, view.cellCssClass(row, "age"));
+			assertNull("A column without a cell class marks no cell.", view.cellCssClass(row, "name"));
+			assertNull("An unknown column marks no cell.", view.cellCssClass(row, "unknown"));
+		}
+	}
+
+	/**
+	 * Tests that a group header row is marked neither as a row nor in its cells, whatever the
+	 * functions say about the row objects.
+	 */
+	public void testGroupRowsCarryNoCssClass() {
+		List<Column<Person, ?>> columns = cssColumns();
+		DefaultTableView<Person> view = DefaultTableView.create(columns, new ListRowSource<>(people(), columns));
+		view.setRowCssClass(person -> "my-marked");
+		view.group(new GroupSpec(List.of("name")));
+
+		int headers = 0;
+		int data = 0;
+		for (Row<Person> row : view.rows(0, view.rowCount())) {
+			if (row.kind() == RowKind.GROUP_HEADER) {
+				headers++;
+				assertNull(view.rowCssClass(row));
+				assertNull(view.cellCssClass(row, "age"));
+			} else if (row.kind() == RowKind.DATA) {
+				data++;
+				assertEquals("my-marked", view.rowCssClass(row));
+			}
+		}
+		assertTrue("The table shows group headers.", headers > 0);
+		assertTrue("The table shows data rows.", data > 0);
+	}
+
+	/**
+	 * Tests that the data rows answer the row color function installed on the view, and that a
+	 * view without one answers none.
+	 */
+	public void testRowColor() {
+		List<Column<Person, ?>> columns = personColumns();
+		DefaultTableView<Person> view = DefaultTableView.create(columns, new ListRowSource<>(people(), columns));
+		for (Row<Person> row : view.rows(0, view.rowCount())) {
+			assertNull("A view without a row color function colors no row.", view.rowColor(row));
+		}
+
+		view.setRowColor(person -> person.age() > 35 ? ValueColor.WARNING : null);
+		Map<String, ValueColor> colors = new java.util.HashMap<>();
+		for (Row<Person> row : view.rows(0, view.rowCount())) {
+			colors.put(row.data().name(), view.rowColor(row));
+		}
+		assertEquals(ValueColor.WARNING, colors.get("Bob"));
+		assertNull(colors.get("alice"));
+		assertNull(colors.get("Charlie"));
+
+		view.setRowColor(null);
+		for (Row<Person> row : view.rows(0, view.rowCount())) {
+			assertNull("Removing the function removes the colors.", view.rowColor(row));
+		}
+	}
+
+	/**
+	 * Tests that the row color and the row CSS class are independent of each other.
+	 */
+	public void testRowColorIndependentOfCssClass() {
+		List<Column<Person, ?>> columns = personColumns();
+		DefaultTableView<Person> view = DefaultTableView.create(columns, new ListRowSource<>(people(), columns));
+		view.setRowColor(person -> ValueColor.CATEGORY_2);
+		for (Row<Person> row : view.rows(0, view.rowCount())) {
+			assertEquals(ValueColor.CATEGORY_2, view.rowColor(row));
+			assertNull("A row color sets no CSS class.", view.rowCssClass(row));
+		}
+	}
+
+	/**
+	 * Tests that the cells of a data row answer their column's color for the row object, and the
+	 * cells of a column without one answer none.
+	 */
+	public void testCellColor() {
+		List<Column<Person, ?>> columns = colorColumns();
+		DefaultTableView<Person> view = DefaultTableView.create(columns, new ListRowSource<>(people(), columns));
+		for (Row<Person> row : view.rows(0, view.rowCount())) {
+			ValueColor expected = row.data().age() < 30 ? ValueColor.INFO : null;
+			assertEquals(expected, view.cellColor(row, "age"));
+			assertNull("A color sets no CSS class.", view.cellCssClass(row, "age"));
+			assertNull("A column without a cell color colors no cell.", view.cellColor(row, "name"));
+			assertNull("An unknown column colors no cell.", view.cellColor(row, "unknown"));
+		}
+	}
+
+	/**
+	 * Tests that a {@link DelegatingColumn} passes the cell color of the column it wraps on.
+	 */
+	public void testDelegatingColumnColor() {
+		Column<Person, ?> age = colorColumns().get(1);
+		Column<Person, ?> wrapped = new DelegatingColumn<>(age);
+		for (Person person : people()) {
+			assertEquals(age.color(person), wrapped.color(person));
+		}
+	}
+
+	/**
+	 * Tests that a group header row is colored neither as a row nor in its cells, whatever the
+	 * functions say about the row objects.
+	 */
+	public void testGroupRowsCarryNoColor() {
+		List<Column<Person, ?>> columns = colorColumns();
+		DefaultTableView<Person> view = DefaultTableView.create(columns, new ListRowSource<>(people(), columns));
+		view.setRowColor(person -> ValueColor.ERROR);
+		view.group(new GroupSpec(List.of("name")));
+
+		int headers = 0;
+		int data = 0;
+		for (Row<Person> row : view.rows(0, view.rowCount())) {
+			if (row.kind() == RowKind.GROUP_HEADER) {
+				headers++;
+				assertNull(view.rowColor(row));
+				assertNull(view.cellColor(row, "age"));
+			} else if (row.kind() == RowKind.DATA) {
+				data++;
+				assertEquals(ValueColor.ERROR, view.rowColor(row));
+			}
+		}
+		assertTrue("The table shows group headers.", headers > 0);
+		assertTrue("The table shows data rows.", data > 0);
+	}
+
+	/** The {@link #personColumns()} with a cell color on the age of a person younger than 30. */
+	private List<Column<Person, ?>> colorColumns() {
+		Column<Person, String> name = DefaultColumn.<Person, String> builder("name", Person::name)
+			.sort(() -> Comparator.naturalOrder())
+			.build();
+		Column<Person, Integer> age = DefaultColumn.<Person, Integer> builder("age", Person::age)
+			.sort(() -> Comparator.naturalOrder())
+			.color(person -> person.age() < 30 ? ValueColor.INFO : null)
+			.build();
+		return List.of(name, age);
+	}
+
+	/** The {@link #personColumns()} with a cell class on the age of a person younger than 30. */
+	private List<Column<Person, ?>> cssColumns() {
+		Column<Person, String> name = DefaultColumn.<Person, String> builder("name", Person::name)
+			.sort(() -> Comparator.naturalOrder())
+			.build();
+		Column<Person, Integer> age = DefaultColumn.<Person, Integer> builder("age", Person::age)
+			.sort(() -> Comparator.naturalOrder())
+			.css(person -> person.age() < 30 ? "my-young" : null)
+			.build();
+		return List.of(name, age);
+	}
+
+	/** A sale of a product in a region, the fixture of the nested grouping tests. */
+	private record Sale(String region, String product, int amount) {
+		// Test fixture.
+	}
+
+	/**
+	 * A view over sales grouped by region and product, displaying a sortable label first and the
+	 * amount summed up per group.
+	 */
+	private static TableView<Sale> nestedGroupingView() {
+		List<Column<Sale, ?>> columns = List.of(
+			DefaultColumn.<Sale, String> builder("label", sale -> sale.region() + " " + sale.product() + " " + sale.amount())
+				.sort(() -> Comparator.<String> naturalOrder())
+				.build(),
+			DefaultColumn.<Sale, Integer> builder("amount", Sale::amount)
+				.aggregate(group -> CellContent.text(
+					String.valueOf(group.members().stream().mapToInt(Sale::amount).sum())))
+				.build(),
+			DefaultColumn.<Sale, String> builder("region", Sale::region)
+				.sort(() -> Comparator.<String> naturalOrder())
+				.build(),
+			DefaultColumn.<Sale, String> builder("product", Sale::product)
+				.sort(() -> Comparator.<String> naturalOrder())
+				.build());
+		List<Sale> sales = List.of(
+			new Sale("North", "B", 1),
+			new Sale("South", "A", 2),
+			new Sale("North", "A", 3),
+			new Sale("North", "B", 4),
+			new Sale("South", "A", 5),
+			new Sale("South", "C", 6));
+		TableView<Sale> view = DefaultTableView.create(columns, new ListRowSource<>(sales, columns));
+		view.group(new GroupSpec(List.of("region", "product")));
+		return view;
+	}
+
+	/**
+	 * The group headers of the given view as text: depth, the value shown in the first column and
+	 * the aggregate of the amount column.
+	 */
+	private static List<String> groupHeaders(TableView<Sale> view) {
+		List<String> result = new ArrayList<>();
+		for (Row<Sale> row : view.rows(0, view.rowCount())) {
+			if (row.kind() == RowKind.GROUP_HEADER) {
+				result.add(row.depth() + ":" + ((CellContent.Text) view.cell(row, "label")).text() + "="
+					+ ((CellContent.Text) view.cell(row, "amount")).text());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Tests that the header of a nested group shows the value of its own level's grouping column
+	 * in the first column and the aggregates over its own rows.
+	 */
+	public void testNestedGroupHeadersShowTheirLevelsValueAndAggregates() {
+		TableView<Sale> view = nestedGroupingView();
+		assertEquals(List.of("0:North=8", "1:A=3", "1:B=5", "0:South=13", "1:A=7", "1:C=6"),
+			groupHeaders(view));
+		assertEquals("All levels are kept in the state.", new GroupSpec(List.of("region", "product")),
+			view.state().getGrouping());
+	}
+
+	/**
+	 * Tests that sorting the first displayed column orders the groups of every level in that
+	 * direction, unless the grouping column of a level is sorted itself.
+	 */
+	public void testFirstColumnSortDecidesDirectionOfAllGroupLevels() {
+		TableView<Sale> view = nestedGroupingView();
+		view.sort(new SortSpec(List.of(new SortColumn("label", false))));
+		assertEquals(List.of("0:South=13", "1:C=6", "1:A=7", "0:North=8", "1:B=5", "1:A=3"),
+			groupHeaders(view));
+
+		view.sort(new SortSpec(List.of(new SortColumn("label", false), new SortColumn("product", true))));
+		assertEquals("The product level keeps its own direction.",
+			List.of("0:South=13", "1:A=7", "1:C=6", "0:North=8", "1:A=3", "1:B=5"),
+			groupHeaders(view));
+		assertEquals(List.of(new SortColumn("label", false), new SortColumn("product", true)),
+			view.state().getSort());
 	}
 
 }

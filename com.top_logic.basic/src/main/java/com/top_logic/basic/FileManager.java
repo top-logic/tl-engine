@@ -77,6 +77,23 @@ public abstract class FileManager {
 	public abstract List<Path> getPaths();
 
 	/**
+	 * The web application folder of the application module.
+	 *
+	 * <p>
+	 * Files created by the running application and by development tools are placed here, see
+	 * {@link #getIDEFile(String)}. The folder need not exist yet.
+	 * </p>
+	 *
+	 * <p>
+	 * By default, the first of the {@link #getIDEPaths()}.
+	 * </p>
+	 */
+	@FrameworkInternal
+	public Path getTopLevelWebapp() {
+		return getIDEPaths().get(0).toPath();
+	}
+
+	/**
 	 * Checks whether a resource with the given name exists.
 	 */
 	public boolean exists(String name) {
@@ -134,7 +151,7 @@ public abstract class FileManager {
 	 * 
 	 * @param name
 	 *            The name of the file (including its path).
-	 * @return An InputStream for the requested file, or null
+	 * @return An {@link InputStream} for the requested file, or null
 	 * 
 	 * @see #getStream(String)
 	 */
@@ -263,7 +280,31 @@ public abstract class FileManager {
 	 *         If reading the contents or writing the destination fails.
 	 */
 	public void createData(String aName, BinaryContent content) throws IOException {
-		FileUtilities.copyToFile(content, getIDEFile(aName));
+		File destination = getIDEFile(aName);
+		destination.getParentFile().mkdirs();
+		FileUtilities.copyToFile(content, destination);
+		refresh(aName);
+	}
+
+	/**
+	 * Makes a resource that was written or deleted directly in the file system visible to
+	 * subsequent lookups through this {@link FileManager} immediately.
+	 * 
+	 * <p>
+	 * A {@link FileManager} may answer lookups from a cache that learns about file system changes
+	 * only asynchronously. Code that creates, changes or deletes a resource through the file
+	 * returned by {@link #getIDEFile(String)} calls this method afterwards, before it looks up the
+	 * resource again. {@link #createData(String, BinaryContent)} and {@link #delete(String)} do this
+	 * on their own.
+	 * </p>
+	 * 
+	 * @param resourceName
+	 *        The name of the resource (including its path relative to the web application root)
+	 *        starting with a '/' character. It may denote a single file or a directory, e.g. a
+	 *        directory tree that was deleted or extracted as a whole.
+	 */
+	public void refresh(String resourceName) {
+		// No cache by default.
 	}
 
 	/**
@@ -374,17 +415,18 @@ public abstract class FileManager {
     /**
 	 * Returns a file using the {@link #getIDEPaths()} setting.
 	 * 
-	 * In case aName starts with {@value #DIRECT_FILE_RESOLVING_PREFIX} it will be resolved directly
-	 * using whatever name is given, the <code>ignoreExistence</code> will not have any effect.
+	 * In case {@code aName} starts with {@value #DIRECT_FILE_RESOLVING_PREFIX} it will be resolved
+	 * directly using whatever name is given, the <code>ignoreExistence</code> will not have any
+	 * effect.
 	 * 
 	 * If <code>ignoreExistence</code> is set the potential file will be found in the very first
-	 * path known to the FileManager.
+	 * path known to the {@link FileManager}.
 	 * 
 	 * @param aName
 	 *        The name of the requested file.
 	 * @param ignoreExistence
-	 *        Returns the file found in the very first path known to the FileManager, even if it
-	 *        does not exist
+	 *        Returns the file found in the very first path known to the {@link FileManager}, even
+	 *        if it does not exist
 	 * @return The requested file or <code>null</code>, if no file could be found.
 	 * 
 	 * @deprecated Use {@link #getData(String)} or {@link #getDataOrNull(String)} depending on the
@@ -402,17 +444,18 @@ public abstract class FileManager {
 	/**
 	 * Returns a file using the {@link #getIDEPaths()} setting.
 	 * 
-	 * In case aName starts with {@value #DIRECT_FILE_RESOLVING_PREFIX} it will be resolved directly
-	 * using whatever name is given, the <code>ignoreExistence</code> will not have any effect.
+	 * In case {@code aName} starts with {@value #DIRECT_FILE_RESOLVING_PREFIX} it will be resolved
+	 * directly using whatever name is given, the <code>ignoreExistence</code> will not have any
+	 * effect.
 	 * 
 	 * If <code>ignoreExistence</code> is set the potential file will be found in the very first
-	 * path known to the FileManager.
+	 * path known to the {@link FileManager}.
 	 * 
 	 * @param aName
 	 *        The name of the requested file.
 	 * @param ignoreExistence
-	 *        Returns the file found in the very first path known to the FileManager, even if it
-	 *        does not exist
+	 *        Returns the file found in the very first path known to the {@link FileManager}, even
+	 *        if it does not exist
 	 * @return The requested file or <code>null</code>, if no file could be found.
 	 * 
 	 * @deprecated Use {@link #getData(String)} or {@link #getDataOrNull(String)} or
@@ -467,7 +510,7 @@ public abstract class FileManager {
     }
 
     /**
-     * Return the instance of the FileManager.
+     * Return the instance of the {@link FileManager}.
      * 
      * If there is no instance defined, this method will create a default
      * variant, which will use the filesystem for getting files and images.
@@ -502,7 +545,7 @@ public abstract class FileManager {
     }
 
 	/**
-	 * Ensures that the file with the given pathName relative to the top most path exists.
+	 * Ensures that the file with the given path name relative to the top most path exists.
 	 * 
 	 * In case name starts with {@value #DIRECT_FILE_RESOLVING_PREFIX} it will be resolved directly
 	 * using whatever name is given.

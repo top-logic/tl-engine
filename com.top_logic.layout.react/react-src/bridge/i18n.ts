@@ -1,4 +1,5 @@
 import React from 'react';
+import { getApiBase, getWindowName, isContextKnown, onMountContext } from './page-context';
 
 /**
  * Client-side i18n service for React controls.
@@ -6,6 +7,10 @@ import React from 'react';
  * Lazily fetches translations from the server and caches them. Uses microtask-batched
  * fetching so that multiple components requesting keys in the same render cycle trigger
  * only a single HTTP request.
+ *
+ * The first request reads the context path and the window name of the page at once (see
+ * page-context.ts), also before the first mount(). Only on a page whose body does not name its
+ * context, keys wait until the first mount() gives a context path, and are then requested together.
  */
 
 /** Resolved translations keyed by resource key. */
@@ -13,6 +18,16 @@ const _cache = new Map<string, string>();
 
 /** Keys waiting to be fetched in the next microtask. */
 const _pending = new Set<string>();
+
+/**
+ * Keys requested from the server whose answer has not arrived yet. A component rendering again
+ * before the answer requests none of them a second time: every answer re-renders all components
+ * using translations, so each duplicate request would cause another round of renders.
+ */
+const _inFlight = new Set<string>();
+
+/** Incremented by {@link clearI18NCache}: an answer to a request sent before is discarded. */
+let _generation = 0;
 
 /** Whether a microtask has been scheduled to flush pending keys. */
 let _fetchScheduled = false;
@@ -23,25 +38,14 @@ let _cacheVersion = 0;
 /** React re-render callbacks registered via useSyncExternalStore. */
 const _subscribers = new Set<() => void>();
 
-/** Base URL for the i18n endpoint (e.g. "/demo/react-api/i18n"). */
-let _apiBase = '';
-
-/** Window name to include in i18n requests so the server resolves the correct locale. */
-let _windowName = '';
-
-/**
- * Sets the API base URL. Called once from tl-react-bridge.ts during mount().
- */
-export function setI18NApiBase(base: string): void {
-  _apiBase = base;
-}
-
-/**
- * Sets the window name for i18n requests. Called from tl-react-bridge.ts on every mount().
- */
-export function setI18NWindowName(name: string): void {
-  _windowName = name;
-}
+// A mount() can make the context known: the keys that wait for it go out in the next microtask,
+// together with the keys that the components of the same mount() request.
+onMountContext(() => {
+  if (_pending.size > 0 && !_fetchScheduled) {
+    _fetchScheduled = true;
+    queueMicrotask(flushPending);
+  }
+});
 
 function notifySubscribers(): void {
   for (const cb of _subscribers) {
@@ -59,6 +63,9 @@ function getI18NVersion(): number {
 }
 
 function scheduleFetch(key: string): void {
+  if (_inFlight.has(key)) {
+    return;
+  }
   _pending.add(key);
   if (!_fetchScheduled) {
     _fetchScheduled = true;
@@ -68,29 +75,57 @@ function scheduleFetch(key: string): void {
 
 async function flushPending(): Promise<void> {
   _fetchScheduled = false;
-  if (_pending.size === 0) {
+  if (_pending.size === 0 || !isContextKnown()) {
+    // Without a known context path, the request would go to an address relative to the page. The
+    // keys stay pending until a mount() gives the context path.
     return;
   }
 
   const keys = Array.from(_pending);
   _pending.clear();
+  for (const key of keys) {
+    _inFlight.add(key);
+  }
+  const generation = _generation;
 
+  let data: Record<string, string>;
   try {
-    const url = _apiBase + 'react-api/i18n?keys=' + encodeURIComponent(keys.join(','))
-      + '&windowName=' + encodeURIComponent(_windowName);
+    // The window name lets the server answer in the locale of the session of the window. The page
+    // context is read now and not at the first mount(): the busy overlay asks for its text before
+    // any control is mounted.
+    const url = getApiBase() + 'react-api/i18n?keys=' + encodeURIComponent(keys.join(','))
+      + '&windowName=' + encodeURIComponent(getWindowName());
     const resp = await fetch(url);
     if (!resp.ok) {
       console.error('[TLReact] i18n fetch failed:', resp.status);
       return;
     }
-    const data = await resp.json() as Record<string, string>;
-    for (const [k, v] of Object.entries(data)) {
-      _cache.set(k, v);
-    }
-    _cacheVersion++;
-    notifySubscribers();
+    data = await resp.json() as Record<string, string>;
   } catch (e) {
     console.error('[TLReact] i18n fetch error:', e);
+    return;
+  } finally {
+    if (generation === _generation) {
+      for (const key of keys) {
+        _inFlight.delete(key);
+      }
+    }
+  }
+  if (generation !== _generation) {
+    // The cache was cleared while the request was under way; the keys are requested anew.
+    return;
+  }
+
+  let changed = false;
+  for (const [k, v] of Object.entries(data)) {
+    if (_cache.get(k) !== v) {
+      _cache.set(k, v);
+      changed = true;
+    }
+  }
+  if (changed) {
+    _cacheVersion++;
+    notifySubscribers();
   }
 }
 
@@ -123,6 +158,8 @@ export function useI18N(keys: Record<string, string>): Record<string, string> {
  */
 export function clearI18NCache(): void {
   _cache.clear();
+  _inFlight.clear();
+  _generation++;
   _cacheVersion++;
   notifySubscribers();
 }

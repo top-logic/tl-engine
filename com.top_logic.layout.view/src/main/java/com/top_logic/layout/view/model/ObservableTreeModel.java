@@ -6,8 +6,10 @@
 package com.top_logic.layout.view.model;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +18,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.layout.IndexPosition;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
@@ -32,8 +35,8 @@ import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
 
 /**
- * Keeps the {@link DefaultTreeUINodeModel} a {@link ReactTreeControl} displays in sync with the
- * model behind it: changes of the displayed objects arrive through a {@link ModelScope}, changes of
+ * Keeps the {@link DefaultTreeUINodeModel} a {@link Display} - a {@link ReactTreeControl}, a table
+ * whose rows form a tree - displays in sync with the model behind it: changes of the displayed objects arrive through a {@link ModelScope}, changes of
  * the input the tree is built from through the {@link ViewChannel}s it reads.
  *
  * <p>
@@ -52,15 +55,42 @@ import com.top_logic.model.listen.ModelScope;
  * longer a child, and nothing but the child list of the node it hung in says so - and that node is
  * reported as changed by nobody, since the change was made on the object. Where the tree says what
  * holds an object, the node of what holds it now is reconciled as well, so an object that moved
- * appears where it went. A created object of an observed type reconciles the whole computed tree,
- * because the function computing the children is opaque: where the new object appears is not known
- * here.
+ * appears where it went.
+ * </p>
+ *
+ * <p>
+ * An object the tree has no node for is followed only where its type is observed. Such an object
+ * that is created or changed is placed through the function saying what holds an object: the child
+ * list of the node of what holds it now is reconciled, and the object appears there. Where nothing
+ * holds it, or the node of what holds it has no computed children, nothing is done - that child
+ * list is computed when somebody opens the node. A deleted object the tree has no node for was in
+ * no displayed child list and needs nothing. The tree is never reconciled as a whole in answer to a
+ * change, since that computes every open child list of a tree that may be large.
  * </p>
  *
  * <p>
  * An input change is a different tree: the root object is computed from the new input and the model
- * is built anew. The subtrees that were open are opened again wherever the new tree holds their
- * objects.
+ * is built anew. A tree built from another root object starts afresh: its nodes are open down to
+ * the {@link #withInitialExpansionDepth(int) initial expansion depth}, the others closed. A tree
+ * built anew from the same root object keeps what was open and closed: the subtrees that were open
+ * are opened again wherever the new tree holds their objects, and only the nodes of objects the tree
+ * had no node for are opened down to the initial expansion depth. A change of a {@link #withRowIndependentInputs(Collection) row-independent input} - a
+ * channel the tree's functions receive but whose value cannot change the tree, such as the selection
+ * of the very table displaying it - builds nothing; the display is only told that the inputs changed,
+ * see {@link Display#inputsChanged()}. A change of a {@link #withCellInputs(Collection) cell input}
+ * - a channel the tree's functions do not receive, but what the display builds from the nodes
+ * reads - builds nothing either; the display is told that its nodes changed, see
+ * {@link Display#nodesChanged()}.
+ * </p>
+ *
+ * <p>
+ * A change of a persistent object held by a channel - the channel keeps its value, but an attribute
+ * of the object it points to is edited (see {@link ChannelObjectObserver}) - is answered as a change
+ * of that channel's value would be, except for an ordinary input: where the root object the input
+ * yields stays the same, the tree is reconciled in place, keeping its nodes, and every displayed node
+ * is {@link Display#invalidateNode(DefaultTreeUINode) invalidated}; only a changed root object
+ * builds the tree anew. An input object the tree displays as a node - the root of a tree built from
+ * its input, above all - is followed as every displayed object is.
  * </p>
  *
  * <p>
@@ -79,7 +109,86 @@ import com.top_logic.model.listen.ModelScope;
  */
 public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelListener, TreeModelListener {
 
-	private final ReactTreeControl _treeControl;
+	/**
+	 * What displays the tree an {@link ObservableTreeModel} keeps in sync, and is told about its
+	 * changes.
+	 */
+	public interface Display {
+
+		/**
+		 * The object of the given node changed, so what the display shows of it is stale.
+		 *
+		 * <p>
+		 * Every change reported this way is followed by {@link #nodesChanged()}.
+		 * </p>
+		 *
+		 * @param node
+		 *        A node of the displayed tree.
+		 */
+		void invalidateNode(DefaultTreeUINode node);
+
+		/**
+		 * The nodes of the tree changed: nodes were taken out, put in or moved, or the display of
+		 * a node was {@link #invalidateNode(DefaultTreeUINode) invalidated}.
+		 */
+		void nodesChanged();
+
+		/**
+		 * The tree was built anew; the given model replaces the one displayed so far.
+		 *
+		 * @param treeModel
+		 *        The model displayed from now on.
+		 * @param opened
+		 *        The nodes of the given model opened down to the
+		 *        {@link ObservableTreeModel#withInitialExpansionDepth(int) initial expansion depth}.
+		 * @param rootChanged
+		 *        Whether the tree was built from another root object. Such a tree starts afresh: the
+		 *        given nodes are the only open ones. A tree built from the same root object keeps
+		 *        the nodes that were open open, and the given nodes - nodes of objects the tree
+		 *        displayed so far had no node for - are opened in addition. A display keeping the
+		 *        expansion of its own follows suit.
+		 */
+		void treeReplaced(DefaultTreeUINodeModel treeModel, List<DefaultTreeUINode> opened, boolean rootChanged);
+
+		/**
+		 * A {@link ObservableTreeModel#withRowIndependentInputs(Collection) row-independent input}
+		 * changed: the tree is the same, but what the display computes from the inputs apart from
+		 * the tree may be stale.
+		 *
+		 * <p>
+		 * Does nothing by default.
+		 * </p>
+		 */
+		default void inputsChanged() {
+			// The tree is unchanged.
+		}
+
+		/**
+		 * The {@link Display} of the given tree control.
+		 */
+		static Display of(ReactTreeControl tree) {
+			return new Display() {
+				@Override
+				public void invalidateNode(DefaultTreeUINode node) {
+					tree.invalidateNodeControl(node);
+				}
+
+				@Override
+				public void nodesChanged() {
+					tree.updateVisibleState();
+				}
+
+				@Override
+				public void treeReplaced(DefaultTreeUINodeModel treeModel, List<DefaultTreeUINode> opened,
+						boolean rootChanged) {
+					tree.setTreeModel(treeModel);
+				}
+			};
+		}
+
+	}
+
+	private final Display _display;
 
 	private final Function<Object[], Object> _rootFunction;
 
@@ -92,13 +201,36 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 
 	private final List<ViewChannel> _inputChannels;
 
+	/** @see #withRowIndependentInputs(Collection) */
+	private Set<ViewChannel> _rowIndependentInputs = Set.of();
+
+	/** @see #withCellInputs(Collection) */
+	private List<ViewChannel> _cellInputs = List.of();
+
+	/** @see #withInitialExpansionDepth(int) */
+	private int _initialExpansionDepth;
+
 	private DefaultTreeUINodeModel _treeModel;
 
 	/** What to run when the tree changed, see {@link #addStructureListener(Runnable)}. */
 	private final List<Runnable> _structureListeners = new ArrayList<>();
 
-	/** The objects a listener is registered for, by their identity. */
-	private Map<ObjectKey, TLObject> _observed = new HashMap<>();
+	/** What to run before the tree is built anew, see {@link #addRebuildListener(Runnable)}. */
+	private final List<Runnable> _rebuildListeners = new ArrayList<>();
+
+	/** The registrations of this listener for the displayed objects, by their identity. */
+	private final Map<ObjectKey, Registration> _observed = new HashMap<>();
+
+	/**
+	 * Observers of the objects held by the input channels the tree depends on, by the
+	 * {@link #withRowIndependentInputs(Collection) row-independent inputs} and by the
+	 * {@link #withCellInputs(Collection) cell inputs}; created when the observation begins for the
+	 * first time, when the roles of the channels are known.
+	 */
+	private List<ChannelObjectObserver> _channelObjectObservers;
+
+	/** The registrations on the observed types and the input channels, while attached. */
+	private final List<Registration> _registrations = new ArrayList<>();
 
 	private ModelScope _modelScope;
 
@@ -116,8 +248,8 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	/**
 	 * Creates a new {@link ObservableTreeModel}.
 	 *
-	 * @param treeControl
-	 *        The tree control displaying the given model.
+	 * @param display
+	 *        What displays the given model.
 	 * @param treeModel
 	 *        The tree model the control was built with.
 	 * @param rootFunction
@@ -126,25 +258,92 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 *        Computes the children of a node, and creates the nodes of the tree.
 	 * @param parentFunction
 	 *        What holds a business object in the tree, {@code null} where the tree does not say. It
-	 *        is what tells where an object that moved went, see {@link NodeLocator#byParents(Function)}.
+	 *        is what tells where an object that moved went, see {@link NodeLocator#byParents(Function)},
+	 *        and where an object of an observed type the tree has no node for belongs.
 	 * @param observedTypes
-	 *        Types whose creates reconcile the tree, empty for a tree that expects none.
+	 *        Types whose created or changed objects are placed through the given parent function
+	 *        even while the tree has no node for them, empty for a tree that follows only the
+	 *        objects it displays.
 	 * @param inputChannels
 	 *        The channels whose values the root function is called with.
 	 */
-	public ObservableTreeModel(ReactTreeControl treeControl, DefaultTreeUINodeModel treeModel,
+	public ObservableTreeModel(Display display, DefaultTreeUINodeModel treeModel,
 			Function<Object[], Object> rootFunction,
 			TreeBuilder<DefaultTreeUINode> builder,
 			Function<Object, Object> parentFunction,
 			Set<TLStructuredType> observedTypes,
 			List<ViewChannel> inputChannels) {
-		_treeControl = treeControl;
+		_display = display;
 		_treeModel = treeModel;
 		_rootFunction = rootFunction;
 		_observedTypes = observedTypes;
 		_builder = builder;
 		_parentFunction = parentFunction;
 		_inputChannels = inputChannels;
+	}
+
+	/**
+	 * Declares input channels whose changes cannot change the tree.
+	 *
+	 * <p>
+	 * A change of such a channel does not build the tree anew; the {@link Display} is told by
+	 * {@link Display#inputsChanged()} instead. The functions of the tree still receive the channel's
+	 * value at its declared position. A channel that is not among the input channels is ignored.
+	 * </p>
+	 *
+	 * @param channels
+	 *        Input channels the tree does not depend on, e.g. the selection channel of the table
+	 *        displaying the tree.
+	 * @return This instance, for call chaining.
+	 */
+	public ObservableTreeModel withRowIndependentInputs(Collection<? extends ViewChannel> channels) {
+		_rowIndependentInputs = new HashSet<>(channels);
+		return this;
+	}
+
+	/**
+	 * Declares channels the functions of the tree do not receive, but what the display builds
+	 * from the nodes reads, e.g. the channels only the columns of a tree table read.
+	 *
+	 * <p>
+	 * A change of such a channel does not build the tree anew; the {@link Display} is told by
+	 * {@link Display#nodesChanged()} instead, so that it builds anew what it builds from the
+	 * nodes. A channel that is among the input channels is followed as an input channel and
+	 * ignored here.
+	 * </p>
+	 *
+	 * @param channels
+	 *        The channels whose changes make the display build its nodes anew.
+	 * @return This instance, for call chaining.
+	 */
+	public ObservableTreeModel withCellInputs(Collection<? extends ViewChannel> channels) {
+		List<ViewChannel> cellInputs = new ArrayList<>();
+		for (ViewChannel channel : channels) {
+			if (!_inputChannels.contains(channel) && !cellInputs.contains(channel)) {
+				cellInputs.add(channel);
+			}
+		}
+		_cellInputs = cellInputs;
+		return this;
+	}
+
+	/**
+	 * Sets how many levels of a tree built anew are opened: all nodes down to that depth in a tree
+	 * built from another root object, the nodes of objects the tree displayed before had no node
+	 * for in a tree built from the same root object.
+	 *
+	 * <p>
+	 * Unset, a tree built from another root object shows its top-level nodes closed, and a tree
+	 * built from the same root object opens only the subtrees that were open before.
+	 * </p>
+	 *
+	 * @param depth
+	 *        The number of levels, see {@link TreeNodes#openToDepth(DefaultTreeUINode, int, Set)}.
+	 * @return This instance, for call chaining.
+	 */
+	public ObservableTreeModel withInitialExpansionDepth(int depth) {
+		_initialExpansionDepth = depth;
+		return this;
 	}
 
 	/**
@@ -192,6 +391,48 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	}
 
 	/**
+	 * Registers what to run before the tree is built anew, while the display still shows the tree
+	 * built so far.
+	 *
+	 * <p>
+	 * A tree built anew has nodes of its own, which open what the tree built so far opened only
+	 * where it is built from the same root object. A listener learns here what the display shows
+	 * before that is lost; the {@link #addStructureListener(Runnable) structure listeners} are told
+	 * about the tree built anew afterwards.
+	 * </p>
+	 *
+	 * @param listener
+	 *        What to run, see {@link #removeRebuildListener(Runnable)}.
+	 */
+	public void addRebuildListener(Runnable listener) {
+		_rebuildListeners.add(listener);
+	}
+
+	/**
+	 * Drops a listener registered by {@link #addRebuildListener(Runnable)}.
+	 *
+	 * @param listener
+	 *        The listener to drop.
+	 */
+	public void removeRebuildListener(Runnable listener) {
+		_rebuildListeners.remove(listener);
+	}
+
+	/**
+	 * Observes the objects of the nodes whose children were computed since the tree last changed.
+	 *
+	 * <p>
+	 * A display computing the children of a node without {@link TreeModelEvent#AFTER_EXPAND
+	 * expanding} it in the model - a table whose rows form the tree keeps the expansion of its own -
+	 * calls this after it did, so that the objects it shows from then on are followed like every
+	 * other displayed object.
+	 * </p>
+	 */
+	public void nodesComputed() {
+		syncObjectListeners();
+	}
+
+	/**
 	 * Begins observing on the given {@link ModelScope}, and takes up what happened before.
 	 *
 	 * <p>
@@ -214,7 +455,32 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		syncObjectListeners();
 		registerTypeListeners();
 		registerChannelListeners();
+		for (ChannelObjectObserver observer : channelObjectObservers()) {
+			observer.attach(scope);
+		}
 		catchUp();
+	}
+
+	/**
+	 * The observers of the objects held by the channels, one for each role a channel plays.
+	 */
+	private List<ChannelObjectObserver> channelObjectObservers() {
+		if (_channelObjectObservers == null) {
+			List<ViewChannel> treeInputs = new ArrayList<>(_inputChannels);
+			treeInputs.removeAll(_rowIndependentInputs);
+			List<ViewChannel> rowIndependentInputs = new ArrayList<>(_inputChannels);
+			rowIndependentInputs.retainAll(_rowIndependentInputs);
+			List<ViewChannel> cellInputs = _cellInputs;
+
+			_channelObjectObservers = List.of(
+				new ChannelObjectObserver(treeInputs, Set.of(),
+					event -> onHeldObjectChange(event, treeInputs, true, this::inputObjectChanged)),
+				new ChannelObjectObserver(rowIndependentInputs, Set.of(),
+					event -> onHeldObjectChange(event, rowIndependentInputs, false, _display::inputsChanged)),
+				new ChannelObjectObserver(cellInputs, Set.of(),
+					event -> onHeldObjectChange(event, cellInputs, false, _display::nodesChanged)));
+		}
+		return _channelObjectObservers;
 	}
 
 	/**
@@ -229,8 +495,13 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 
 		_treeModel.removeTreeModelListener(this);
 		deregisterObjectListeners();
-		deregisterTypeListeners();
-		deregisterChannelListeners();
+		for (ChannelObjectObserver observer : _channelObjectObservers) {
+			observer.detach();
+		}
+		for (Registration registration : _registrations) {
+			registration.dispose();
+		}
+		_registrations.clear();
 
 		_modelScope = null;
 	}
@@ -246,9 +517,13 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 * </p>
 	 *
 	 * <p>
-	 * An observation that resumes - one that was stopped by {@link #detach()} - reconciles the tree
-	 * on top of that, because every change of the displayed objects passed unnoticed while the
-	 * display was suspended. An observation beginning for the first time needs none: the tree was
+	 * An observation that resumes - one that was stopped by {@link #detach()} - brings the whole
+	 * display up to date on top of that, because every change of the displayed objects passed
+	 * unnoticed while the display was suspended: it reconciles the child lists of the tree,
+	 * {@link Display#invalidateNode(DefaultTreeUINode) invalidates} every displayed node, since an
+	 * attribute shown for it may have changed without changing the tree, and tells the display and
+	 * the {@link #addStructureListener(Runnable) structure listeners} about it, whether the tree
+	 * changed or not. An observation beginning for the first time needs none of it: the tree was
 	 * just built from the objects as they are.
 	 * </p>
 	 */
@@ -263,6 +538,20 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		if (!resumed) {
 			return;
 		}
+		reconcileDisplayed(true);
+	}
+
+	/**
+	 * Brings the tree built from the current root object up to date with the objects it displays,
+	 * whatever they went through: reconciles the child lists of the tree,
+	 * {@link Display#invalidateNode(DefaultTreeUINode) invalidates} every displayed node, and tells
+	 * the display about it.
+	 *
+	 * @param announceUnchanged
+	 *        Whether the {@link #addStructureListener(Runnable) structure listeners} are told even
+	 *        where the tree did not change.
+	 */
+	private void reconcileDisplayed(boolean announceUnchanged) {
 		boolean changed;
 		boolean before = beginUpdate();
 		try {
@@ -272,8 +561,25 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		}
 		if (changed) {
 			syncObjectListeners();
-			_treeControl.updateVisibleState();
+		}
+		invalidateSubtree(_treeModel.getRoot());
+		_display.nodesChanged();
+		if (changed || announceUnchanged) {
 			notifyStructureChanged();
+		}
+	}
+
+	/**
+	 * {@link Display#invalidateNode(DefaultTreeUINode) Invalidates} the given node and every node
+	 * below it whose children were computed already.
+	 */
+	private void invalidateSubtree(DefaultTreeUINode node) {
+		_display.invalidateNode(node);
+		if (!node.isInitialized()) {
+			return;
+		}
+		for (DefaultTreeUINode child : node.getChildren()) {
+			invalidateSubtree(child);
 		}
 	}
 
@@ -324,15 +630,10 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		try {
 			changed = removeDeleted(event, toReconcile);
 			changed |= invalidateUpdated(event, toReconcile);
+			collectUndisplayed(event, toReconcile);
 
-			if (hasRelevantCreates(event)) {
-				// Where a created object appears is not known here, so the whole computed tree is
-				// checked.
-				changed |= reconcileSubtree(_treeModel.getRoot());
-			} else {
-				for (DefaultTreeUINode node : toReconcile) {
-					changed |= reconcileChildren(node);
-				}
+			for (DefaultTreeUINode node : toReconcile) {
+				changed |= reconcileChildren(node);
 			}
 		} finally {
 			endUpdate(before);
@@ -340,7 +641,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 
 		if (changed) {
 			syncObjectListeners();
-			_treeControl.updateVisibleState();
+			_display.nodesChanged();
 			notifyStructureChanged();
 		}
 	}
@@ -391,7 +692,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 			if (node == null) {
 				continue;
 			}
-			_treeControl.invalidateNodeControl(node);
+			_display.invalidateNode(node);
 			toReconcile.add(node);
 
 			DefaultTreeUINode parent = node.getParent();
@@ -401,23 +702,40 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 				// so, and nobody reports that node as changed.
 				toReconcile.add(parent);
 			}
-			collectNewParent(updated, toReconcile);
+			collectHolder(updated, toReconcile);
 			changed = true;
 		}
 		return changed;
 	}
 
 	/**
-	 * Collects the node of what holds the given object now, so that an object that moved appears
-	 * where it went.
+	 * Collects the nodes of what holds the created and changed objects of the observed types the
+	 * tree has no node for, so that such an object appears where it belongs now.
 	 */
-	private void collectNewParent(TLObject updated, Set<DefaultTreeUINode> toReconcile) {
+	private void collectUndisplayed(ModelChangeEvent event, Set<DefaultTreeUINode> toReconcile) {
+		for (TLStructuredType type : _observedTypes) {
+			Stream.concat(event.getCreated(type), event.getUpdated(type)).forEach(object -> {
+				if (!object.tValid() || isDisplayed(object)) {
+					// An object that is gone is in no child list; a displayed one is handled by its
+					// node.
+					return;
+				}
+				collectHolder(object, toReconcile);
+			});
+		}
+	}
+
+	/**
+	 * Collects the node of what holds the given object now, so that an object that moved or
+	 * appeared is displayed where it belongs.
+	 */
+	private void collectHolder(TLObject object, Set<DefaultTreeUINode> toReconcile) {
 		if (_parentFunction == null) {
 			// Without a function saying what holds an object, where it went is unknown; the node it
 			// came from loses it, and the place it went to is computed when somebody opens it.
 			return;
 		}
-		Object parentObject = _parentFunction.apply(updated);
+		Object parentObject = _parentFunction.apply(object);
 		if (parentObject == null) {
 			return;
 		}
@@ -433,31 +751,88 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	private List<TLObject> observedObjects(Stream<? extends TLObject> objects) {
 		List<TLObject> result = new ArrayList<>();
 		objects.forEach(object -> {
-			ObjectKey key = key(object);
-			if (key != null && _observed.containsKey(key)) {
+			if (isDisplayed(object)) {
 				result.add(object);
 			}
 		});
 		return result;
 	}
 
-	private boolean hasRelevantCreates(ModelChangeEvent event) {
-		if (_observedTypes.isEmpty()) {
-			return false;
-		}
-		for (TLStructuredType type : _observedTypes) {
-			if (event.getCreated(type).findAny().isPresent()) {
-				return true;
-			}
-		}
-		return false;
+	/**
+	 * Whether the tree has a node for the given object, and therefore observes it.
+	 */
+	private boolean isDisplayed(TLObject object) {
+		ObjectKey key = key(object);
+		return key != null && _observed.containsKey(key);
 	}
 
 	// --- ChannelListener ---
 
 	@Override
 	public void handleNewValue(ViewChannel sender, Object oldValue, Object newValue) {
+		if (_cellInputs.contains(sender)) {
+			_display.nodesChanged();
+			return;
+		}
+		if (_rowIndependentInputs.contains(sender)) {
+			_display.inputsChanged();
+			return;
+		}
 		reEvaluateTree();
+	}
+
+	/**
+	 * Runs the given reaction where the given event concerns an object one of the given channels
+	 * holds, and the tree is observed.
+	 *
+	 * <p>
+	 * The event is inspected, since the tree acts on the changes it is told about and not on every
+	 * notification: a scope may report more than the objects a listener was registered for.
+	 * </p>
+	 *
+	 * @param skipDisplayed
+	 *        Whether a held object the tree has a node for is left to the tree's own observation of
+	 *        its nodes (see {@link #notifyChange(ModelChangeEvent)}), which brings the tree up to
+	 *        date with that change already.
+	 */
+	private void onHeldObjectChange(ModelChangeEvent event, List<ViewChannel> channels, boolean skipDisplayed,
+			Runnable reaction) {
+		if (!_attached || !concernsHeldObject(event, channels, skipDisplayed)) {
+			return;
+		}
+		reaction.run();
+	}
+
+	/**
+	 * Whether the given event reports a change of an object one of the given channels holds.
+	 *
+	 * @param skipDisplayed
+	 *        Whether objects the tree has a node for are left out.
+	 */
+	private boolean concernsHeldObject(ModelChangeEvent event, List<ViewChannel> channels, boolean skipDisplayed) {
+		for (ViewChannel channel : channels) {
+			for (TLObject object : ChannelObjectObserver.objects(channel.get())) {
+				if (skipDisplayed && isDisplayed(object)) {
+					continue;
+				}
+				if (event.getChange(object) != ModelChangeEvent.ChangeType.NONE) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * An object held by an input the tree depends on changed: a tree whose root object stays is
+	 * reconciled in place, otherwise it is built anew.
+	 */
+	private void inputObjectChanged() {
+		if (rootUpToDate()) {
+			reconcileDisplayed(false);
+		} else {
+			reEvaluateTree();
+		}
 	}
 
 	// --- Reconciliation ---
@@ -489,12 +864,23 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 * @return Whether the tree changed.
 	 */
 	private boolean reconcileSubtree(DefaultTreeUINode node) {
+		return reconcileSubtree(node, _builder);
+	}
+
+	/**
+	 * Reconciles the given node and every node below it whose children were computed already, with
+	 * the child lists the given builder computes.
+	 *
+	 * @return Whether the tree changed.
+	 * @see #reconcileChildren(DefaultTreeUINode, TreeBuilder)
+	 */
+	public static boolean reconcileSubtree(DefaultTreeUINode node, TreeBuilder<DefaultTreeUINode> builder) {
 		if (!node.isInitialized()) {
 			return false;
 		}
-		boolean changed = reconcileChildren(node);
+		boolean changed = reconcileChildren(node, builder);
 		for (DefaultTreeUINode child : new ArrayList<>(node.getChildren())) {
-			changed |= reconcileSubtree(child);
+			changed |= reconcileSubtree(child, builder);
 		}
 		return changed;
 	}
@@ -506,10 +892,26 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 * @return Whether the children changed.
 	 */
 	private boolean reconcileChildren(DefaultTreeUINode node) {
+		return reconcileChildren(node, _builder);
+	}
+
+	/**
+	 * Brings the children of the given node in line with the child list the given builder computes
+	 * for it now, keeping the nodes of the objects that are still in that list - and with them
+	 * everything below them and everything a display holds on them.
+	 *
+	 * <p>
+	 * A node whose children were not computed yet, or that is no longer part of its tree, is left as
+	 * it is.
+	 * </p>
+	 *
+	 * @return Whether the children changed.
+	 */
+	public static boolean reconcileChildren(DefaultTreeUINode node, TreeBuilder<DefaultTreeUINode> builder) {
 		if (!node.isAlive() || !node.isInitialized()) {
 			return false;
 		}
-		List<Object> expected = childObjects(node);
+		List<Object> expected = childObjects(node, builder);
 		Set<Object> expectedObjects = new HashSet<>(expected);
 		boolean changed = false;
 
@@ -565,8 +967,8 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 *           of the tree: a node that stays is the one the tree has, keeping everything the
 	 *           display holds on it.
 	 */
-	private List<Object> childObjects(DefaultTreeUINode node) {
-		List<DefaultTreeUINode> children = _builder.createChildList(node);
+	private static List<Object> childObjects(DefaultTreeUINode node, TreeBuilder<DefaultTreeUINode> builder) {
+		List<DefaultTreeUINode> children = builder.createChildList(node);
 		List<Object> result = new ArrayList<>(children.size());
 		for (DefaultTreeUINode child : children) {
 			result.add(child.getBusinessObject());
@@ -575,26 +977,41 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	}
 
 	/**
-	 * Builds the tree anew from the root object the input names now, opening the subtrees that were
-	 * open again.
+	 * Builds the tree anew from the root object the input names now.
+	 *
+	 * <p>
+	 * A tree built from another root object opens its nodes down to the
+	 * {@link #withInitialExpansionDepth(int) initial expansion depth}. A tree built from the same
+	 * root object opens the subtrees that were open again, and the nodes of the objects the tree had
+	 * no node for down to the initial expansion depth.
+	 * </p>
 	 */
 	private void reEvaluateTree() {
-		Set<Object> expanded = TreeNodes.collectExpanded(_treeModel.getRoot());
+		for (Runnable listener : new ArrayList<>(_rebuildListeners)) {
+			listener.run();
+		}
+
+		DefaultTreeUINode oldRoot = _treeModel.getRoot();
+		Object newRoot = _rootFunction.apply(readChannelValues());
+		boolean rootChanged = !Objects.equals(newRoot, oldRoot.getBusinessObject());
+		Set<Object> expanded = rootChanged ? Set.of() : TreeNodes.collectExpanded(oldRoot);
+		Set<Object> known = rootChanged ? Set.of() : TreeNodes.collectComputedObjects(oldRoot);
 
 		_treeModel.removeTreeModelListener(this);
 		deregisterObjectListeners();
 
-		Object newRoot = _rootFunction.apply(readChannelValues());
 		_treeModel = new DefaultTreeUINodeModel(_builder, newRoot);
 		_treeModel.addTreeModelListener(this);
+		List<DefaultTreeUINode> opened;
 		boolean before = beginUpdate();
 		try {
 			TreeNodes.restoreExpansion(_treeModel.getRoot(), expanded);
+			opened = TreeNodes.openToDepth(_treeModel.getRoot(), _initialExpansionDepth, known);
 		} finally {
 			endUpdate(before);
 		}
 
-		_treeControl.setTreeModel(_treeModel);
+		_display.treeReplaced(_treeModel, opened, rootChanged);
 		syncObjectListeners();
 		notifyStructureChanged();
 	}
@@ -612,17 +1029,18 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		Map<ObjectKey, TLObject> displayed = new HashMap<>();
 		collectObjects(_treeModel.getRoot(), displayed);
 
-		for (Map.Entry<ObjectKey, TLObject> entry : _observed.entrySet()) {
+		for (Iterator<Map.Entry<ObjectKey, Registration>> it = _observed.entrySet().iterator(); it.hasNext();) {
+			Map.Entry<ObjectKey, Registration> entry = it.next();
 			if (!displayed.containsKey(entry.getKey())) {
-				_modelScope.removeModelListener(entry.getValue(), this);
+				entry.getValue().dispose();
+				it.remove();
 			}
 		}
 		for (Map.Entry<ObjectKey, TLObject> entry : displayed.entrySet()) {
 			if (!_observed.containsKey(entry.getKey())) {
-				_modelScope.addModelListener(entry.getValue(), this);
+				_observed.put(entry.getKey(), _modelScope.addModelListener(entry.getValue(), this));
 			}
 		}
-		_observed = displayed;
 	}
 
 	/**
@@ -643,35 +1061,24 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	}
 
 	private void deregisterObjectListeners() {
-		if (_modelScope != null) {
-			for (TLObject object : _observed.values()) {
-				_modelScope.removeModelListener(object, this);
-			}
+		for (Registration registration : _observed.values()) {
+			registration.dispose();
 		}
-		_observed = new HashMap<>();
+		_observed.clear();
 	}
 
 	private void registerTypeListeners() {
 		for (TLStructuredType type : _observedTypes) {
-			_modelScope.addModelListener(type, this);
-		}
-	}
-
-	private void deregisterTypeListeners() {
-		for (TLStructuredType type : _observedTypes) {
-			_modelScope.removeModelListener(type, this);
+			_registrations.add(_modelScope.addModelListener(type, this));
 		}
 	}
 
 	private void registerChannelListeners() {
 		for (ViewChannel channel : _inputChannels) {
-			channel.addListener(this);
+			_registrations.add(channel.addListener(this));
 		}
-	}
-
-	private void deregisterChannelListeners() {
-		for (ViewChannel channel : _inputChannels) {
-			channel.removeListener(this);
+		for (ViewChannel channel : _cellInputs) {
+			_registrations.add(channel.addListener(this));
 		}
 	}
 

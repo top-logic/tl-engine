@@ -8,7 +8,6 @@ package com.top_logic.knowledge.wrap;
 import java.io.IOError;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.Reader;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -16,7 +15,6 @@ import java.util.Date;
 import java.util.Iterator;
 import java.util.List;
 
-import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
@@ -25,8 +23,6 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.io.binary.AbstractBinaryData;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.convert.FormatConverterFactory;
-import com.top_logic.convert.converters.FormatConverter;
 import com.top_logic.dob.attr.NextCommitNumberFuture;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dsa.util.MimeTypes;
@@ -39,7 +35,6 @@ import com.top_logic.knowledge.indexing.IndexingService;
 import com.top_logic.knowledge.objects.DCMetaData;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.objects.LifecycleAttributes;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
@@ -47,6 +42,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.wrap.AbstractBoundWrapper;
 import com.top_logic.util.error.TopLogicException;
@@ -90,10 +86,19 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	private static final String UPDATE_REVISION_NUMBER = "updateRevisionNumber";
 
+	/** Name of the table storing {@link Document}s. */
 	public static final String OBJECT_NAME = "Document";
 
 	/** Full qualified name of the {@link TLType} of a {@link Document}. */
 	public static final String DOCUMENT_TYPE = "tl.folder:Document";
+
+	/**
+	 * Name of the derived attribute of {@link #DOCUMENT_TYPE} holding the content of the current
+	 * version of the document.
+	 *
+	 * @see #getData()
+	 */
+	public static final String CONTENT_ATTR = "content";
 
 	/**
 	 * Resolves {@link #DOCUMENT_TYPE}.
@@ -150,40 +155,20 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 		return (BinaryData) tGetData(CONTENT);
 	}
 
-	@Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		super.generateFullText(buffer);
-        addDocumentContent(buffer);
-    }
-
 	/**
-	 * Converts the content of this document to character like content and adds it to the given
-	 * {@link FullTextBuBuffer}.
+	 * The content of the current version of this document as {@link BinaryData} with the name and
+	 * content type of this document.
+	 *
+	 * <p>
+	 * Value of the derived attribute {@link #CONTENT_ATTR}.
+	 * </p>
+	 *
+	 * @return This document, or <code>null</code>, if it has no content.
+	 *
+	 * @see #exists()
 	 */
-	protected void addDocumentContent(FullTextBuBuffer buffer) {
-		try {
-            if (exists()) {
-				String mimeType = getContentType();
-                FormatConverterFactory factory = FormatConverterFactory.getInstance();
-                FormatConverter converter = factory.getFormatConverter(mimeType);
-                if(converter != null) {
-					try (InputStream content = getStream()) {
-						try (Reader reader = converter.convert(content, mimeType)) {
-							buffer.add(reader);
-						}
-					}
-                }else {
-					Logger.info("Unable to find a matching format converter for the document ('" + getName() + "').",
-						Document.class);
-                }
-            }
-            else {
-				Logger.info("Document has no content yet: " + this, Document.class);
-            }
-        }
-        catch (Exception ex) {
-			Logger.error("Failed to resolve full text: " + this, ex, Document.class);
-        }
+	public BinaryData getData() {
+		return exists() ? this : null;
 	}
 
 	/**
@@ -306,7 +291,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	/**
 	 * Returns a List with all {@link DocumentVersion} belonging to this document.
 	 * 
-	 * The list is ordered by the revision-attribute of the DocumentVersion.
+	 * The list is ordered by the revision-attribute of the {@link DocumentVersion}.
 	 */
 	public List<? extends DocumentVersion> getAllDocumentVersions() {
 		return DocumentVersion.getAllDocumentVersions(this);
@@ -574,7 +559,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
     }
 
     /**
-     * Returns the instance of the wrapper for the given KnowledgeObject.
+     * Returns the instance of the wrapper for the given {@link KnowledgeObject}.
      *
      * @param    anObject    The object to be wrapped.
      * @return   The wrapper for the object.
@@ -593,13 +578,14 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	}
 
     /**
-	 * Default security parent is the {@link WebFolder} which contains the document
+	 * The {@link WebFolder} which contains the document is a security parent in addition to the
+	 * configured ones.
 	 * 
-	 * @see com.top_logic.tool.boundsec.wrap.AbstractBoundWrapper#getSecurityParents()
+	 * @see com.top_logic.tool.boundsec.wrap.BoundWrapper#getSecurityParents()
 	 */
     @Override
 	public Collection<? extends BoundObject> getSecurityParents() {
-		return CollectionUtil.singletonOrEmptyList(WebFolder.getWebFolder(this));
+		return BoundHelper.withSecurityParent(super.getSecurityParents(), WebFolder.getWebFolder(this));
     }
 
 	/**

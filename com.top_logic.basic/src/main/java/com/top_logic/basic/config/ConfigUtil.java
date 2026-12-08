@@ -12,9 +12,11 @@ import static java.util.Collections.*;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -27,6 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.MapUtil;
+import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.basic.config.annotation.Name;
 
 import de.haumacher.msgbuf.data.ProtocolEnum;
@@ -39,6 +42,59 @@ import de.haumacher.msgbuf.data.ProtocolEnum;
 public class ConfigUtil {
 
 	/**
+	 * The generic type of the instances that the given instance-valued or
+	 * {@link PolymorphicConfiguration} valued property configures.
+	 *
+	 * <p>
+	 * This is the generic variant of {@link PropertyDescriptor#getInstanceType()}: For a property
+	 * <code>PolymorphicConfiguration&lt;Function&lt;Object, String&gt;&gt;</code> (or a list,
+	 * array or map of those), the result is <code>Function&lt;Object, String&gt;</code>. The type
+	 * argument of {@link PolymorphicConfiguration} is resolved through the declaration of the
+	 * property type, e.g. a property of type <code>MyConfig</code> with
+	 * <code>MyConfig extends PolymorphicConfiguration&lt;Function&lt;Object, String&gt;&gt;</code>
+	 * results in <code>Function&lt;Object, String&gt;</code> as well. The result may contain
+	 * wildcards (a wildcard type argument of {@link PolymorphicConfiguration} is resolved to its
+	 * capture, a type variable bounded by the wildcard's bound) and type variables, as declared.
+	 * </p>
+	 *
+	 * @param property
+	 *        A property with an {@link PropertyDescriptor#getInstanceType() instance type}.
+	 * @return The generic instance type, the {@link PropertyDescriptor#getInstanceType() instance
+	 *         type} itself, if no generic information is available.
+	 */
+	public static Type getGenericInstanceType(PropertyDescriptor property) {
+		Type type;
+		try {
+			type = property.getGenericType();
+		} catch (UnsupportedOperationException ex) {
+			return property.getInstanceType();
+		}
+		if (type == null) {
+			return property.getInstanceType();
+		}
+		Type element;
+		switch (property.kind()) {
+			case LIST:
+				element = JavaTypeUtil.resolve(type, Collection.class.getTypeParameters()[0]);
+				break;
+			case ARRAY:
+				element = type instanceof GenericArrayType array ? array.getGenericComponentType()
+					: ((Class<?>) type).getComponentType();
+				break;
+			case MAP:
+				element = JavaTypeUtil.resolve(type, Map.class.getTypeParameters()[1]);
+				break;
+			default:
+				element = type;
+				break;
+		}
+		if (PolymorphicConfiguration.class.isAssignableFrom(JavaTypeUtil.getRawClass(element))) {
+			return JavaTypeUtil.resolve(element, PolymorphicConfiguration.class.getTypeParameters()[0]);
+		}
+		return element;
+	}
+
+	/**
 	 * The default class property for
 	 * {@link #getConfiguredInstance(Class, Properties, String, Class)}.
 	 */
@@ -48,6 +104,24 @@ public class ConfigUtil {
 	 * {@link Constructor} signature for instantiating legacy configured instances.
 	 */
 	public static final Class<?>[] CONFIG_CONSTRUCTOR_SIGNATURE = {Properties.class};
+
+	/**
+	 * Whether the given value of the {@link PropertyDescriptor#getKeyProperty() key property} of
+	 * a list entry makes the entry anonymous.
+	 * 
+	 * <p>
+	 * An entry of a keyed list without key value (<code>null</code>, or the empty string) is
+	 * anonymous: It is part of the list in order, but no key lookup and no reference matches it,
+	 * and any number of anonymous entries may occur in one list.
+	 * </p>
+	 * 
+	 * @param key
+	 *        The key value of a list entry.
+	 * @return Whether the entry is anonymous.
+	 */
+	public static boolean isAnonymousKey(Object key) {
+		return key == null || "".equals(key);
+	}
 
 	/** 
 	 * Method name of singleton lookup methods.  
@@ -248,7 +322,7 @@ public class ConfigUtil {
 	 * Instantiates the configured class expecting a default constructor (public no-argument).
 	 * 
 	 * @param type
-	 *        Is allowed to be null, if the defaultClass is not null.
+	 *        Is allowed to be null, if the {@code defaultClass} is not null.
 	 * @param defaultClass
 	 *        The class to instantiate, if the parameter "type" is null. May be <code>null</code>.
 	 *        In that case, the parameter "type" is not allowed to be null.
@@ -316,7 +390,7 @@ public class ConfigUtil {
 	 * Instantiates the configured class expecting a default constructor (public no-argument).
 	 * 
 	 * @param type
-	 *        Is allowed to be null, if the defaultInstance is not null.
+	 *        Is allowed to be null, if the {@code defaultInstance} is not null.
 	 * @param defaultInstance
 	 *        The result, if the parameter "type" is null. May be <code>null</code>. In that case,
 	 *        the parameter "type" is not allowed to be null.
@@ -434,7 +508,7 @@ public class ConfigUtil {
 	 * default constructor (public no-argument), if the configured class is not a singleton class.
 	 * 
 	 * @param type
-	 *        Is allowed to be null, if the defaultClass is not null.
+	 *        Is allowed to be null, if the {@code defaultClass} is not null.
 	 * @param defaultClass
 	 *        The class to instantiate or look up the singleton from, if the parameter "type" is
 	 *        null. May be <code>null</code>. In that case, the parameter "type" is not allowed to
@@ -504,7 +578,7 @@ public class ConfigUtil {
 	 * default constructor (public no-argument), if the configured class is not a singleton class.
 	 * 
 	 * @param type
-	 *        Is allowed to be null, if the defaultInstance is not null.
+	 *        Is allowed to be null, if the {@code defaultInstance} is not null.
 	 * @param defaultInstance
 	 *        The result, if the parameter "type" is null. May be <code>null</code>. In that case,
 	 *        the parameter "type" is not allowed to be null.

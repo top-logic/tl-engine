@@ -15,6 +15,7 @@ import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.compile.SearchExpressionCompiler;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
@@ -24,7 +25,9 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * The configured function is compiled into a separate {@link QueryExecutor} that is shared by all
  * callers. The caller's {@link #usesSecurity() security setting} can therefore not be applied by
  * mutating that shared tree; instead the executor is resolved separately for the secured and the
- * unsecured variant, see {@link #getExecutor()}.
+ * unsecured variant at each call, see {@link #eval(Object[], EvalContext)}. A secured call of a
+ * {@link PrivilegedScript} runs the unsecured variant after the check of
+ * {@link ConfiguredTLScriptFunctions#call(String, boolean, Object[], Function)}.
  * </p>
  *
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
@@ -89,24 +92,15 @@ public class QueryExecutorMethod extends GenericMethodWithSecurity {
 	 *           result is an intermediate result of the calling script and must not be filtered for
 	 *           the current user's read rights, see
 	 *           {@link QueryExecutor#executeIntermediate(Object...)}. The result of the calling script is
-	 *           secured by the execution that started it.
+	 *           secured by the execution that started it. A secured call of a
+	 *           {@link PrivilegedScript} is checked and filtered by
+	 *           {@link ConfiguredTLScriptFunctions#call(String, boolean, Object[], Function)}.
 	 */
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		return getExecutor().executeIntermediate(arguments);
-	}
-
-	/**
-	 * The {@link QueryExecutor} to delegate evaluation to.
-	 *
-	 * <p>
-	 * Depending on {@link #usesSecurity()}, this resolves either the secured or the unsecured
-	 * variant of the configured function, so that a caller that has switched off security executes
-	 * the called function without security as well.
-	 * </p>
-	 */
-	public QueryExecutor getExecutor() {
-		return _executor.apply(getName(), usesSecurity());
+		return ConfiguredTLScriptFunctions.Module.INSTANCE.getImplementationInstance().call(getName(),
+			usesSecurity(), arguments,
+			secured -> _executor.apply(getName(), secured).executeIntermediate(arguments));
 	}
 
 	@Override
@@ -114,6 +108,17 @@ public class QueryExecutorMethod extends GenericMethodWithSecurity {
 		return getName();
 	}
 
+	/**
+	 * A call of a configured function counts as having a side effect, whatever its body does.
+	 *
+	 * <p>
+	 * The compiler decides on transformations that require freedom of side effects once, when
+	 * compiling an expression, see {@link SearchExpressionCompiler#compile(SearchExpression)}. The
+	 * configured function can be changed afterwards, without the compiled expressions calling it
+	 * being compiled again. Whether the configured function is free of side effects at the current
+	 * point in time is answered by {@link ConfiguredTLScriptFunctions#isSideEffectFree(String)}.
+	 * </p>
+	 */
 	@Override
 	public boolean isSideEffectFree() {
 		return false;

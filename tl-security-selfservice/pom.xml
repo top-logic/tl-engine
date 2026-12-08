@@ -6,15 +6,23 @@
 		<relativePath>../tl-parent-core/internal</relativePath>
 		<groupId>com.top-logic</groupId>
 		<artifactId>tl-parent-core-internal</artifactId>
-		<version>8.0.0-SNAPSHOT</version>
+		<version>8.1.0-SNAPSHOT</version>
 	</parent>
 	
 	<artifactId>tl-security-selfservice</artifactId>
 	<name>${project.artifactId}</name>
-	<description>Self-service for users</description>
+	<description>Self-service for users in the classic UI.</description>
 	<url>https://github.com/top-logic/tl-engine/</url>
 		
 	<dependencies>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-security-selfservice-core</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-security-captcha</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>com.top-logic</groupId>
 			<artifactId>tl-layout-formeditor</artifactId>

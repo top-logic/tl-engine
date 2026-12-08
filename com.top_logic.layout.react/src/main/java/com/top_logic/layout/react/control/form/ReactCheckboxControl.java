@@ -8,10 +8,14 @@ package com.top_logic.layout.react.control.form;
 import java.util.Set;
 
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
+import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
+import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.state.CheckboxState;
 import com.top_logic.model.annotate.ui.BooleanPresentation;
+import com.top_logic.util.Resources;
 
 /**
  * A {@link ReactFormFieldControl} for a boolean field displayed as a box that is ticked or a switch
@@ -20,8 +24,9 @@ import com.top_logic.model.annotate.ui.BooleanPresentation;
  * <p>
  * Both show the value in place and take a click to change it, and both name it by the label beside
  * them rather than by an option of their own; a boolean offered as a choice between labelled values
- * is {@link ReactBooleanChoiceControl} instead. Which of the two shapes it is, is the
- * {@link #getPresentation() presentation} of the field.
+ * is a {@link ReactDropdownSelectControl} choosing between yes and no instead (see
+ * {@link FieldControlRegistry#createBooleanControl(ReactContext, FieldModel, BooleanPresentation, boolean)}).
+ * Which of the two shapes it is, is the {@link #getPresentation() presentation} of the field.
  * </p>
  */
 public class ReactCheckboxControl extends ReactFormFieldControl {
@@ -80,6 +85,24 @@ public class ReactCheckboxControl extends ReactFormFieldControl {
 		if (_presentation == BooleanPresentation.SWITCH) {
 			putState(CheckboxState.DISPLAY__PROP, BooleanPresentation.SWITCH.getExternalName());
 		}
+	}
+
+	/**
+	 * A box has no place for a text, so it shows no placeholder.
+	 */
+	@Override
+	protected void showPlaceholder(String placeholder) {
+		super.showPlaceholder(null);
+	}
+
+	/**
+	 * Describes the inherited value, since a box has no place for a text: the description is
+	 * offered as tooltip and accessible description of the box while it holds no value of its own.
+	 */
+	@Override
+	protected void showFallbackText(String fallbackText) {
+		super.showFallbackText(
+			Resources.getInstance().getString(I18NConstants.VALUE_INHERITED__VALUE.fill(fallbackText)));
 	}
 
 	/**

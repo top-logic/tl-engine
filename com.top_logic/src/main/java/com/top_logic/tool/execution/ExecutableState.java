@@ -7,6 +7,7 @@ package com.top_logic.tool.execution;
 
 import java.util.Objects;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.col.TypedAnnotatable.Property;
@@ -346,7 +347,7 @@ public final class ExecutableState implements Comparable<ExecutableState> {
 	}
 
     /** 
-     * Create a new ExecutableState for some disabled case.
+     * Create a new {@link ExecutableState} for some disabled case.
      * 
      * @param aI18nReasonKey Resource explaining why something is disabled.
      */
@@ -367,23 +368,12 @@ public final class ExecutableState implements Comparable<ExecutableState> {
 	 *        avoided at all times.
 	 */
 	public static ExecutableState createErrorOccurredState(Throwable exception) {
-		String causeMessage = getMessageNullsafe(exception);
-		String message = "Calculating the ExecutableState failed. Cause: " + causeMessage;
-		logError(new RuntimeException(message, exception));
-		return createDisabledState(createErrorOccurredI18n(causeMessage));
-	}
-
-	private static ResKey createErrorOccurredI18n(String message) {
-		return I18NConstants.ERROR_OCCURRED__MESSAGE.fill(message);
-	}
-
-	private static String getMessageNullsafe(Throwable exception) {
 		if (exception == null) {
-			String message = "The exception must not be null.";
-			logError(new NullPointerException(message));
-			return "Unknown failure.";
+			logError(new NullPointerException("The exception must not be null."));
+			return createDisabledState(I18NConstants.ERROR_OCCURRED__MESSAGE.fill("Unknown failure."));
 		}
-		return exception.getMessage();
+		logError(new RuntimeException("Calculating the ExecutableState failed.", exception));
+		return createDisabledState(I18NConstants.ERROR_OCCURRED__MESSAGE.fill(ExceptionUtil.reasonKey(exception)));
 	}
 
 	private static void logError(Throwable exception) {

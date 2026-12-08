@@ -11,16 +11,24 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
+
+import com.top_logic.basic.exception.I18NFailure;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKeyUtil;
 
 /**
  * Methods and classes useful when working with {@link Throwable}s.
  * 
  * <p>
  * They are collected here even if they have their own class and file to easily find them.
- * It's not called ThrowableUtil as "Throwable" is a rarely used term.
+ * It's not called <code>ThrowableUtil</code> as "Throwable" is a rarely used term.
  * It's called "exception handling" after all, not "throwable handling".
  * </p>
  * 
@@ -184,6 +192,114 @@ public class ExceptionUtil {
 			cause = cause.getCause();
 		}
 		return result;
+	}
+
+	/**
+	 * The first (outermost) {@link I18NFailure} in the {@link #getCauseChain(Throwable) cause
+	 * chain} of the given exception.
+	 *
+	 * @param ex
+	 *        The exception to start the search at, may be <code>null</code>.
+	 * @return The outermost {@link I18NFailure}, or <code>null</code> if the chain holds none.
+	 */
+	public static I18NFailure findI18NFailure(Throwable ex) {
+		for (Throwable cause : getCauseChain(ex)) {
+			if (cause instanceof I18NFailure failure) {
+				return failure;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The reason of a failure that a user reads.
+	 *
+	 * <p>
+	 * The reason is
+	 * </p>
+	 * <ol>
+	 * <li>the {@link I18NFailure#getErrorKey() message} of the outermost {@link I18NFailure} of the
+	 * {@link #getCauseChain(Throwable) cause chain},</li>
+	 * <li>otherwise the message of the innermost exception in the chain with a non-blank message
+	 * (a wrapper often only repeats the context of the failure). A message equal to the
+	 * {@link Throwable#toString() description} of the exception's cause does not count: it is the
+	 * message a wrapper such as <code>new RuntimeException(cause)</code> gets from its cause and
+	 * names the class of the cause,</li>
+	 * <li>otherwise the simple class name of the innermost exception.</li>
+	 * </ol>
+	 *
+	 * @param ex
+	 *        The failure to describe, must not be <code>null</code>.
+	 * @return The reason, never <code>null</code>.
+	 *
+	 * @see #reason(Throwable)
+	 * @see #reasonsKey(Throwable)
+	 */
+	public static ResKey reasonKey(Throwable ex) {
+		I18NFailure failure = findI18NFailure(ex);
+		if (failure != null) {
+			return failure.getErrorKey();
+		}
+		List<Throwable> chain = getCauseChain(ex);
+		for (int n = chain.size() - 1; n >= 0; n--) {
+			Throwable current = chain.get(n);
+			String message = current.getMessage();
+			if (message != null && !message.isBlank() && !isCauseDescription(current, message)) {
+				return ResKey.text(message);
+			}
+		}
+		return ResKey.text(chain.get(chain.size() - 1).getClass().getSimpleName());
+	}
+
+	/**
+	 * Whether the given message is the {@link Throwable#toString() description} of the cause of
+	 * the given exception, the message {@link Throwable#Throwable(Throwable)} derives from it.
+	 */
+	private static boolean isCauseDescription(Throwable ex, String message) {
+		Throwable cause = ex.getCause();
+		return cause != null && cause != ex && message.equals(cause.toString());
+	}
+
+	/**
+	 * The {@link #reasonKey(Throwable) reason} of a failure as text in the
+	 * {@link ThreadContext#getLocale() locale of the current thread}.
+	 *
+	 * @param ex
+	 *        The failure to describe, must not be <code>null</code>.
+	 * @return The reason, never <code>null</code>.
+	 */
+	public static String reason(Throwable ex) {
+		return ResKeyUtil.getTranslation(reasonKey(ex), ThreadContext.getLocale());
+	}
+
+	/**
+	 * All reasons of a failure that a user reads, as one message.
+	 *
+	 * <p>
+	 * The {@link I18NFailure#getErrorKey() messages} of all {@link I18NFailure}s of the
+	 * {@link #getCauseChain(Throwable) cause chain}, outermost first, each text (in the
+	 * {@link ThreadContext#getLocale() locale of the current thread}) once, joined by
+	 * {@link I18NConstants#JOIN__A_B}. A chain without {@link I18NFailure} gives its
+	 * {@link #reasonKey(Throwable) reason}.
+	 * </p>
+	 *
+	 * @param ex
+	 *        The failure to describe, must not be <code>null</code>.
+	 * @return The joined reasons, never <code>null</code>.
+	 */
+	public static ResKey reasonsKey(Throwable ex) {
+		Locale locale = ThreadContext.getLocale();
+		Set<String> seen = new HashSet<>();
+		ResKey result = null;
+		for (Throwable cause : getCauseChain(ex)) {
+			if (cause instanceof I18NFailure failure) {
+				ResKey message = failure.getErrorKey();
+				if (seen.add(ResKeyUtil.getTranslation(message, locale))) {
+					result = result == null ? message : I18NConstants.JOIN__A_B.fill(result, message);
+				}
+			}
+		}
+		return result != null ? result : reasonKey(ex);
 	}
 
 	/**

@@ -33,11 +33,17 @@ public class I18NConstants extends I18NConstantsBase {
 	/** @en Must be set, if {0} is set. */
 	public static ResKey1 MUST_BE_SET_IF_OTHER_IS_SET__OTHER;
 
+	/** @en Must be set, if {0} is set. */
+	public static ResKey1 MUST_BE_SET_IF_OTHERS_ARE_SET__OTHERS;
+
 	/** @en The value {0} is none of the entries of {1}: {2} */
 	public static ResKey3 NOT_CONTAINED_IN__VALUE__OTHER__ENTRIES;
 
 	/** @en Must not be set together with {0}. */
 	public static ResKey1 MUST_NOT_BE_SET_TOGETHER_WITH__OTHER;
+
+	/** @en The value of {0} must not be empty. */
+	public static ResKey1 MUST_NOT_BE_EMPTY__PROPERTY;
 
 	/** @en The value {0} is not a valid URL: {1} */
 	public static ResKey2 NO_URL_FORMAT__VALUE__MESSAGE;

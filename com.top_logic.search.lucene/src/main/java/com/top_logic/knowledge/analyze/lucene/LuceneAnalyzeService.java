@@ -53,6 +53,7 @@ import com.top_logic.knowledge.analyze.DefaultAnalyzeService;
 import com.top_logic.knowledge.analyze.KnowledgeObjectResult;
 import com.top_logic.knowledge.analyze.KnowledgeObjectResultImpl;
 import com.top_logic.knowledge.indexing.lucene.LuceneIndex;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.WrapperFactory;
@@ -188,7 +189,7 @@ public class LuceneAnalyzeService extends DefaultAnalyzeService<LuceneAnalyzeSer
     }
     
 	@Override
-	public Collection<? extends KnowledgeObjectResult> findSimilarRanked(KnowledgeObject aDoc) throws AnalyzeException {
+	public Collection<? extends KnowledgeObjectResult> findSimilarRanked(KnowledgeItem aDoc) throws AnalyzeException {
 		if (DEBUG) {
 			String message = "Finding documents similar ranked as: " + aDoc.getObjectName();
 			Logger.debug(message, LuceneAnalyzeService.class);
@@ -306,10 +307,10 @@ public class LuceneAnalyzeService extends DefaultAnalyzeService<LuceneAnalyzeSer
 //    }
 
     /**
-     * @see com.top_logic.knowledge.analyze.AnalyzeService#extractKeywords(KnowledgeObject)
+     * @see com.top_logic.knowledge.analyze.AnalyzeService#extractKeywords(KnowledgeItem)
      */
     @Override
-	public List<String> extractKeywords (KnowledgeObject document) throws AnalyzeException {
+	public List<String> extractKeywords (KnowledgeItem document) throws AnalyzeException {
 		if (DEBUG) {
 			String message = "Extracting keywords from document: " + document.getObjectName();
 			Logger.debug(message, LuceneAnalyzeService.class);
@@ -467,7 +468,7 @@ public class LuceneAnalyzeService extends DefaultAnalyzeService<LuceneAnalyzeSer
 	 * The binary content of the given object, <code>null</code> if the object has no binary
 	 * content.
 	 */
-	private static BinaryData getBinaryContent(KnowledgeObject kObj) {
+	private static BinaryData getBinaryContent(KnowledgeItem kObj) {
 		Object wrapper = WrapperFactory.getWrapper(kObj);
 		return wrapper instanceof BinaryData ? (BinaryData) wrapper : null;
 	}

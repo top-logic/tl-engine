@@ -12,7 +12,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Map.Entry;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -25,6 +28,8 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.dob.meta.MOReference.HistoryType;
+import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.schema.config.DBColumnType;
 import com.top_logic.element.config.AssociationConfig;
 import com.top_logic.element.config.AssociationConfig.EndConfig;
@@ -39,7 +44,11 @@ import com.top_logic.element.config.PartConfig;
 import com.top_logic.element.config.ReferenceConfig;
 import com.top_logic.element.config.ReferenceConfig.ReferenceKind;
 import com.top_logic.element.config.SingletonConfig;
+import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.element.meta.StorageImplementation;
+import com.top_logic.element.meta.kbbased.StorageImplementationFactory;
+import com.top_logic.element.meta.kbbased.storage.LinkStorage;
 import com.top_logic.element.model.ModelResolver;
 import com.top_logic.element.model.diff.config.AddAnnotations;
 import com.top_logic.element.model.diff.config.AddGeneralization;
@@ -106,6 +115,10 @@ import com.top_logic.element.model.migration.model.UpdateTLDataTypeProcessor;
 import com.top_logic.element.model.migration.model.UpdateTLEnumerationProcessor;
 import com.top_logic.element.model.migration.model.UpdateTLPropertyProcessor;
 import com.top_logic.element.model.migration.model.UpdateTLReferenceProcessor;
+import com.top_logic.element.model.migration.model.refactor.MoveLinksProcessor;
+import com.top_logic.element.model.migration.model.refactor.RemoveDuplicatesProcessor;
+import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.model.TLAssociation;
 import com.top_logic.model.TLAssociationEnd;
@@ -133,7 +146,6 @@ import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.config.DatatypeConfig;
 import com.top_logic.model.config.EnumConfig;
 import com.top_logic.model.config.EnumConfig.ClassifierConfig;
-import com.top_logic.model.config.TypeConfig;
 import com.top_logic.model.factory.TLFactory;
 import com.top_logic.model.migration.data.QualifiedPartName;
 import com.top_logic.model.migration.data.QualifiedTypeName;
@@ -148,6 +160,15 @@ import com.top_logic.util.error.TopLogicException;
 public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, Void, RuntimeException> {
 
 	private List<? super PolymorphicConfiguration<? extends MigrationProcessor>> _processors;
+
+	/**
+	 * The links to move after all diffs are applied, indexed by the qualified name of the
+	 * reference whose {@link TLStructuredTypePart#isBag() bag} flag or
+	 * {@link TLReference#getDeletionPolicy() deletion policy} changes.
+	 *
+	 * @see #scheduleLinkMove(TLStructuredTypePart)
+	 */
+	private final Map<String, LinkMove> _linkMoves = new LinkedHashMap<>();
 
 	/**
 	 * {@link DiffVisitor} computing a priority to sort {@link DiffElement}s before applying a
@@ -515,6 +536,7 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 			log().info("Referenced generalization '" + before + "' not found in '" + diff.getType() + "', appending.");
 			index = 0;
 		}
+		Map<TLClassPart, TLStructuredTypePart> definitions = snapshotDefinitions(target);
 		generalizations.add(index, generalization);
 
 		if (createProcessors()) {
@@ -530,7 +552,76 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 				addReorderGeneralization(type, generalizationName, diff.getBefore());
 			}
 		}
+
+		updateDefinitions(definitions);
 		return null;
+	}
+
+	/**
+	 * Records the {@link TLStructuredTypePart#getDefinition() definitions} of all local parts of
+	 * the given class and its transitive specializations.
+	 *
+	 * <p>
+	 * Must be called before the generalizations of the given class change, since a change of the
+	 * generalizations may change the definitions of the recorded parts.
+	 * </p>
+	 *
+	 * @see #updateDefinitions(Map)
+	 */
+	private static Map<TLClassPart, TLStructuredTypePart> snapshotDefinitions(TLClass type) {
+		Map<TLClassPart, TLStructuredTypePart> definitions = new LinkedHashMap<>();
+		snapshotDefinitions(definitions, type);
+		return definitions;
+	}
+
+	private static void snapshotDefinitions(Map<TLClassPart, TLStructuredTypePart> definitions, TLClass type) {
+		for (TLClassPart part : TLModelUtil.getLocalParts(type)) {
+			definitions.put(part, part.getDefinition());
+		}
+		for (TLClass specialization : type.getSpecializations()) {
+			snapshotDefinitions(definitions, specialization);
+		}
+	}
+
+	/**
+	 * Recomputes the {@link TLStructuredTypePart#getDefinition() definitions} of the given parts
+	 * after the generalizations of their class (or one of its generalizations) have changed, and
+	 * creates a migration for each part whose definition differs from the given snapshot.
+	 *
+	 * <p>
+	 * A part whose definition changes either becomes an override of a part of a new
+	 * generalization, or becomes an own part again, if the generalization defining it was
+	 * removed. The part keeps its own characteristics in both cases.
+	 * </p>
+	 *
+	 * @param definitions
+	 *        The definitions before the change, see {@link #snapshotDefinitions(TLClass)}.
+	 */
+	private void updateDefinitions(Map<TLClassPart, TLStructuredTypePart> definitions) {
+		// Note: The live part lists of a persistent class must not be iterated while updating
+		// definitions, therefore the snapshot is used.
+		for (TLClassPart part : definitions.keySet()) {
+			part.updateDefinition();
+		}
+
+		for (Entry<TLClassPart, TLStructuredTypePart> entry : definitions.entrySet()) {
+			TLClassPart part = entry.getKey();
+			TLStructuredTypePart definition = part.getDefinition();
+			if (definition.equals(entry.getValue())) {
+				continue;
+			}
+
+			log().info("Changing definition of '" + TLModelUtil.qualifiedName(part) + "' from '"
+				+ TLModelUtil.qualifiedName(entry.getValue()) + "' to '" + TLModelUtil.qualifiedName(definition)
+				+ "'.");
+			if (createProcessors()) {
+				MarkTLTypePartOverride.Config config = newConfigItem(MarkTLTypePartOverride.Config.class);
+				config.setName(qTypePartName(part));
+				config.setDefinition(qTypePartName(definition));
+				config.setCopyValues(false);
+				addProcessor(config);
+			}
+		}
 	}
 
 	@Override
@@ -689,18 +780,17 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 		if (createProcessors()) {
 			String moduleName = module.getName();
 			if (config instanceof InterfaceConfig) {
-				addObjectType(moduleName, config, Boolean.TRUE, null, Collections.emptyList());
+				addObjectType(moduleName, config, Boolean.TRUE, null);
 			} else if (config instanceof ClassConfig) {
 				ClassConfig type = (ClassConfig) config;
-				addObjectType(moduleName, config, type.isAbstract(), type.isFinal(), type.getTypes());
+				addObjectType(moduleName, config, type.isAbstract(), type.isFinal());
 			} else {
 				throw new UnreachableAssertion("Unexpected type config: " + config);
 			}
 		}
 	}
 
-	private void addObjectType(String moduleName, ObjectTypeConfig type, Boolean isAbstract, Boolean isFinal,
-			Collection<TypeConfig> innerTypes) {
+	private void addObjectType(String moduleName, ObjectTypeConfig type, Boolean isAbstract, Boolean isFinal) {
 		QualifiedTypeName newClassName = qTypeName(moduleName, type.getName());
 		CreateTLClassProcessor.Config newClass = newConfigItem(CreateTLClassProcessor.Config.class);
 		newClass.setName(newClassName);
@@ -731,12 +821,6 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 		}
 
 		addProcessor(newClass);
-
-		if (!innerTypes.isEmpty()) {
-			log().info("Unable to create migration processors for inner types of type '" + newClassName + "'.",
-				Protocol.WARN);
-		}
-
 	}
 
 	private QualifiedTypeName getQualifiedTypeName(String moduleName, String typeName) {
@@ -769,6 +853,10 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 	public Void visit(UpdateStorageMapping diff, Void arg) throws RuntimeException {
 		TLPrimitive target = (TLPrimitive) TLModelUtil.findType(getModel(), diff.getType());
 		StorageMapping<?> storageMapping = createInstance(diff.getStorageMapping());
+		StorageMapping<?> oldMapping = target.getStorageMapping();
+		log().info("Updating storage mapping of '" + diff.getType() + "' from '"
+			+ (oldMapping == null ? null : oldMapping.getClass().getName()) + "' to '"
+			+ storageMapping.getClass().getName() + "'.");
 		target.setStorageMapping(storageMapping);
 		if (createProcessors()) {
 			UpdateTLDataTypeProcessor.Config config = newConfigItem(UpdateTLDataTypeProcessor.Config.class);
@@ -917,7 +1005,9 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 				log().error("Configured type " + type + " is not a " + TLType.class.getName());
 				return;
 			}
-			((TLTypePart) part).setType((TLType) type);
+			TLTypePart typePart = (TLTypePart) part;
+			logTypeChange(typePart, typePart.getType(), (TLType) type);
+			typePart.setType((TLType) type);
 		});
 
 		if (createProcessors()) {
@@ -934,6 +1024,29 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 			addProcessor(config);
 		}
 		return null;
+	}
+
+	/**
+	 * Reports the change of the type of the given part.
+	 *
+	 * <p>
+	 * Changing the type only changes the model, the values of the part are kept as they are. When
+	 * the old type is not a specialization of the new one, values may no longer match the new type,
+	 * which is reported as warning.
+	 * </p>
+	 */
+	private void logTypeChange(TLTypePart part, TLType oldType, TLType newType) {
+		String kind = part instanceof TLReference ? "reference" : "attribute";
+		String message = "Changing type of " + kind + " '" + TLModelUtil.qualifiedName(part) + "' from '"
+			+ (oldType == null ? null : TLModelUtil.qualifiedName(oldType)) + "' to '"
+			+ TLModelUtil.qualifiedName(newType) + "', existing values are kept";
+		if (oldType instanceof TLStructuredType && newType instanceof TLStructuredType
+			&& !TLModelUtil.isGeneralization((TLStructuredType) newType, (TLStructuredType) oldType)) {
+			log().info(message + ", but values that are not of type '" + TLModelUtil.qualifiedName(newType)
+				+ "' no longer match the " + kind + ".", Log.WARN);
+		} else {
+			log().info(message + ".");
+		}
 	}
 
 	@Override
@@ -1415,6 +1528,10 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 				Log.WARN);
 		}
 
+		if (createProcessors()) {
+			scheduleLinkMove(part);
+		}
+
 		part.setBag(diff.isBag());
 
 		if (createProcessors()) {
@@ -1519,6 +1636,9 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 			return null;
 		}
 		log().info("Updating deletion policy of '" + diff.getPart() + "' to '" + diff.getDeletionPolicy() + "'.");
+		if (createProcessors()) {
+			scheduleLinkMove(part);
+		}
 		part.setDeletionPolicy(diff.getDeletionPolicy());
 
 		if (createProcessors()) {
@@ -1705,6 +1825,7 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 		}
 
 		log().info("Removing generalization '" + diff.getGeneralization() + "' from '" + diff.getType() + "'.");
+		Map<TLClassPart, TLStructuredTypePart> definitions = snapshotDefinitions(type);
 		type.getGeneralizations().remove(generalization);
 
 		if (createProcessors()) {
@@ -1714,6 +1835,8 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 			config.getGeneralizations().add(newGeneralization(qTypeName(diff.getGeneralization())));
 			addProcessor(config);
 		}
+
+		updateDefinitions(definitions);
 		return null;
 	}
 
@@ -1869,6 +1992,178 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 	@Override
 	public void complete() {
 		super.complete();
+
+		if (createProcessors()) {
+			addLinkMoves();
+		}
+	}
+
+	/**
+	 * Records the table that stores the links of the reference whose
+	 * {@link TLStructuredTypePart#isBag() bag} flag or {@link TLReference#getDeletionPolicy()
+	 * deletion policy} is about to change.
+	 *
+	 * <p>
+	 * The default link table of a reference depends on these properties. When one of them
+	 * changes, the links are moved from the table used before the patch to the table used after
+	 * the patch, see {@link #addLinkMoves()}. The destination table is determined after all diffs
+	 * are applied, since other diffs of the same patch may also change the table.
+	 * </p>
+	 *
+	 * @param part
+	 *        The reference or the association end of a reference, before its property is
+	 *        changed.
+	 */
+	private void scheduleLinkMove(TLStructuredTypePart part) {
+		TLReference reference = linkReference(part);
+		if (reference == null) {
+			return;
+		}
+		String name = TLModelUtil.qualifiedName(reference);
+		if (_linkMoves.containsKey(name)) {
+			return;
+		}
+		if (!hasDefaultStorage(reference)) {
+			return;
+		}
+		String sourceTable = defaultLinkTable(reference);
+		if (sourceTable == null) {
+			return;
+		}
+		_linkMoves.put(name, new LinkMove(name, sourceTable, reference.isBag(), reference.getHistoryType()));
+	}
+
+	/**
+	 * Adds the processors moving the links of the references whose bag flag or deletion policy
+	 * has changed to the tables of their final storage.
+	 *
+	 * <p>
+	 * A reference that is no bag must not hold a value more than once. Before moving the links of
+	 * a former bag reference, its duplicate values are removed from the bag table.
+	 * </p>
+	 *
+	 * @see #scheduleLinkMove(TLStructuredTypePart)
+	 */
+	private void addLinkMoves() {
+		for (LinkMove move : _linkMoves.values()) {
+			TLReference reference;
+			try {
+				reference = (TLReference) resolvePart(move.reference());
+			} catch (TopLogicException | ClassCastException ex) {
+				// Deleted in the same patch, no links to move.
+				continue;
+			}
+			if (!hasDefaultStorage(reference)) {
+				continue;
+			}
+			String destTable = defaultLinkTable(reference);
+			if (destTable == null || destTable.equals(move.sourceTable())) {
+				continue;
+			}
+			if (reference.getHistoryType() != move.historyType()) {
+				log().info("Links of reference '" + move.reference() + "' are not moved from table '"
+					+ move.sourceTable() + "' to '" + destTable + "', since its history type changes from '"
+					+ move.historyType() + "' to '" + reference.getHistoryType()
+					+ "'. The links must be migrated manually.", Log.WARN);
+				continue;
+			}
+
+			if (move.bag() && !reference.isBag()) {
+				RemoveDuplicatesProcessor.Config<?> removeDuplicates =
+					newConfigItem(RemoveDuplicatesProcessor.Config.class);
+				removeDuplicates.setAssociationTable(move.sourceTable());
+				removeDuplicates.setReference(qTypePartName(move.reference()));
+				addProcessor(removeDuplicates);
+			}
+
+			MoveLinksProcessor.Config<?> moveLinks = newConfigItem(MoveLinksProcessor.Config.class);
+			moveLinks.setSourceTable(move.sourceTable());
+			moveLinks.setDestTable(destTable);
+			moveLinks.setReference(qTypePartName(move.reference()));
+			addProcessor(moveLinks);
+		}
+	}
+
+	/**
+	 * The reference whose links are stored for the given part, or <code>null</code> if the given
+	 * part is not a reference or the end of a reference.
+	 */
+	private static TLReference linkReference(TLStructuredTypePart part) {
+		if (part instanceof TLReference reference) {
+			return reference;
+		}
+		if (part instanceof TLAssociationEnd end) {
+			return end.getReference();
+		}
+		return null;
+	}
+
+	/**
+	 * Whether the storage of the given reference is computed from its own properties.
+	 *
+	 * <p>
+	 * A reference with an explicit {@link TLStorage} annotation keeps its table, when its bag
+	 * flag or deletion policy changes. If the table does not fit the new state, the links must be
+	 * moved manually. An override shares the links of the reference it overrides.
+	 * </p>
+	 */
+	private boolean hasDefaultStorage(TLReference reference) {
+		String name = TLModelUtil.qualifiedName(reference);
+		if (reference.getAnnotation(TLStorage.class) != null) {
+			log().info("Reference '" + name + "' has an explicit storage, its links are not moved when its bag"
+				+ " state or deletion policy changes. If its table does not fit the new state, the links must be"
+				+ " moved manually.",
+				Log.WARN);
+			return false;
+		}
+		if (reference.isOverride()) {
+			log().info("Reference '" + name + "' is an override, its links are not moved when its bag"
+				+ " state or deletion policy changes. If its table does not fit the new state, the links must be"
+				+ " moved manually.",
+				Log.WARN);
+			return false;
+		}
+		return !reference.isAbstract();
+	}
+
+	/**
+	 * The table, in which the default storage of the given reference stores its links, or
+	 * <code>null</code> if the default storage of the reference does not store links.
+	 */
+	private String defaultLinkTable(TLReference reference) {
+		boolean unversioned = StorageImplementationFactory.unversionedStorage(reference, repository());
+		PolymorphicConfiguration<? extends StorageImplementation> storage =
+			StorageImplementationFactory.defaultReferenceStorage(reference, unversioned);
+		if (storage instanceof LinkStorage.LinkStorageConfig linkStorage) {
+			return linkStorage.getTable();
+		}
+		return null;
+	}
+
+	/**
+	 * The repository defining the tables of the {@link #getModel() patched model}.
+	 */
+	private MORepository repository() {
+		TLModel model = getModel();
+		KnowledgeBase kb = model.tTransient() ? PersistencyLayer.getKnowledgeBase() : model.tKnowledgeBase();
+		return kb.getMORepository();
+	}
+
+	/**
+	 * The links of a reference that must be moved, because its bag flag or deletion policy
+	 * changes.
+	 *
+	 * @param reference
+	 *        The qualified name of the reference.
+	 * @param sourceTable
+	 *        The table storing the links before the patch.
+	 * @param bag
+	 *        Whether the reference is a bag before the patch.
+	 * @param historyType
+	 *        The history type of the reference before the patch.
+	 */
+	private record LinkMove(String reference, String sourceTable, boolean bag, HistoryType historyType) {
+		// Pure value.
 	}
 
 	private boolean addProcessor(PolymorphicConfiguration<? extends MigrationProcessor> p) {

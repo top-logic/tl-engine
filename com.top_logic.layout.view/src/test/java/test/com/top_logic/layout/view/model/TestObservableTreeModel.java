@@ -21,6 +21,7 @@ import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.LongID;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.dob.identifier.DefaultObjectKey;
@@ -152,11 +153,11 @@ public class TestObservableTreeModel extends TestCase {
 	}
 
 	/**
-	 * Tests that a created object of an observed type gets a node where the child list has it, while
-	 * the tree keeps its nodes and the subtrees the user opened.
+	 * Tests that a created object of an observed type gets a node where the child list of what
+	 * holds it has it, while the tree keeps its nodes and the subtrees the user opened.
 	 */
 	public void testCreatedObjectAppears() {
-		startTree(Set.of(_itemType));
+		startTree(Set.of(_itemType), this::parentOf);
 		DefaultTreeUINode nodeA = expand(_a);
 
 		Item c = item("c");
@@ -168,6 +169,140 @@ public class TestObservableTreeModel extends TestCase {
 		assertSame("The nodes that were there are the ones the display was working with.",
 			nodeA, node(_a));
 		assertTrue("The subtree the user opened stays open although the tree grew.", nodeA.isExpanded());
+	}
+
+	/**
+	 * Tests that a created object of an observed type is not placed by a tree that does not say
+	 * what holds an object: no child list is computed to find out where it belongs.
+	 */
+	public void testCreatedObjectWithoutAParentFunctionIsNotPlaced() {
+		startTree(Set.of(_itemType));
+		expand(_a);
+		int computedBefore = _childListsComputed.size();
+
+		Item c = item("c");
+		_children.put(_root, new ArrayList<>(List.of(_a, c, _b)));
+		_scope.report(ModelChangeEvent.ChangeType.CREATED, c);
+
+		assertEquals("The created object is not displayed.", List.of(_a, _b), childObjects(root()));
+		assertEquals("No child list was computed.", computedBefore, _childListsComputed.size());
+	}
+
+	/**
+	 * Tests that a created object of an observed type is placed under what holds it alone: the
+	 * child lists of the other open nodes are not computed again (the node of the created object
+	 * itself has its children computed to tell whether it is a leaf).
+	 */
+	public void testCreatedObjectReconcilesOnlyItsHolder() {
+		Item b1 = item("b1");
+		_children.put(_b, new ArrayList<>(List.of(b1)));
+		startTree(Set.of(_itemType), this::parentOf);
+		DefaultTreeUINode nodeA = expand(_a);
+		DefaultTreeUINode nodeB = expand(_b);
+		int computedBefore = _childListsComputed.size();
+
+		Item a3 = item("a3");
+		_children.get(_a).add(a3);
+		_scope.report(ModelChangeEvent.ChangeType.CREATED, a3);
+
+		assertEquals("The created object is displayed under what holds it.",
+			List.of(_a1, _a2, a3), childObjects(nodeA));
+		assertEquals(List.of(b1), childObjects(nodeB));
+		List<Object> computed = _childListsComputed.subList(computedBefore, _childListsComputed.size());
+		assertTrue("The child list of what holds the created object was computed.", computed.contains(_a));
+		assertFalse("The child list of the root was not computed again.", computed.contains(_root));
+		assertFalse("The child list of another open node was not computed again.", computed.contains(_b));
+	}
+
+	/**
+	 * Tests that an object of an observed type the tree has no node for appears under the open
+	 * node of what holds it, once a change makes it a child there - the object is in no displayed
+	 * child list, so nobody else reports anything the tree displays.
+	 */
+	public void testUpdatedUndisplayedObjectAppearsUnderItsHolder() {
+		Item device = item("device");
+		startTree(Set.of(_itemType), this::parentOf);
+		DefaultTreeUINode nodeA = expand(_a);
+		int[] announced = { 0 };
+		_observer.addStructureListener(() -> announced[0]++);
+
+		move(device, _a);
+		_scope.report(ModelChangeEvent.ChangeType.UPDATED, device);
+
+		assertEquals("The object is displayed under what holds it now.",
+			List.of(_a1, _a2, device), childObjects(nodeA));
+		assertTrue("The node it appeared in stays open.", nodeA.isExpanded());
+		assertEquals("The change of the tree is announced.", 1, announced[0]);
+	}
+
+	/**
+	 * Tests that an object of an observed type the tree has no node for computes nothing where the
+	 * tree has no computed node for what holds it, and appears when that node is opened.
+	 */
+	public void testUpdatedUndisplayedObjectUnderAHolderWithoutANode() {
+		Item device = item("device");
+		startTree(Set.of(_itemType), this::parentOf);
+		int computedBefore = _childListsComputed.size();
+
+		move(device, _a1);
+		_scope.report(ModelChangeEvent.ChangeType.UPDATED, device);
+
+		assertEquals("No child list was computed for a node the tree does not have.",
+			computedBefore, _childListsComputed.size());
+
+		expand(_a);
+		DefaultTreeUINode nodeA1 = expand(_a1);
+		assertEquals("The object is displayed when the node is opened.", List.of(device), childObjects(nodeA1));
+	}
+
+	/**
+	 * Tests that an object of an observed type the tree has no node for is placed under a collapsed
+	 * node of what holds it whose child list is computed already - a visible node of a finite tree
+	 * has its children computed to tell whether it is a leaf - and that the node stays collapsed.
+	 */
+	public void testUpdatedUndisplayedObjectUnderACollapsedComputedHolder() {
+		Item device = item("device");
+		startTree(Set.of(_itemType), this::parentOf);
+		DefaultTreeUINode nodeB = node(_b);
+
+		move(device, _b);
+		_scope.report(ModelChangeEvent.ChangeType.UPDATED, device);
+
+		assertEquals("The object is in the computed child list of what holds it.",
+			List.of(device), childObjects(nodeB));
+		assertFalse("The node stays collapsed.", nodeB.isExpanded());
+	}
+
+	/**
+	 * Tests that a change of an object the tree has no node for is ignored where its type is not
+	 * observed, although the tree says what holds it.
+	 */
+	public void testUpdatedUndisplayedObjectOfAnUnobservedTypeIsIgnored() {
+		Item device = item("device");
+		startTree(Set.of(), this::parentOf);
+		DefaultTreeUINode nodeA = expand(_a);
+		int computedBefore = _childListsComputed.size();
+
+		move(device, _a);
+		_scope.report(ModelChangeEvent.ChangeType.UPDATED, device);
+
+		assertEquals("Nothing was computed again.", computedBefore, _childListsComputed.size());
+		assertEquals(List.of(_a1, _a2), childObjects(nodeA));
+	}
+
+	/**
+	 * Tests that a deleted object the tree has no node for is ignored: it was in no displayed child
+	 * list.
+	 */
+	public void testDeletedUndisplayedObjectIsIgnored() {
+		startTree(Set.of(_itemType), this::parentOf);
+		expand(_a);
+		int computedBefore = _childListsComputed.size();
+
+		_scope.report(ModelChangeEvent.ChangeType.DELETED, item("gone"));
+
+		assertEquals("No child list was computed.", computedBefore, _childListsComputed.size());
+		assertEquals(List.of(_a, _b), childObjects(root()));
 	}
 
 	/**
@@ -186,10 +321,11 @@ public class TestObservableTreeModel extends TestCase {
 	}
 
 	/**
-	 * Tests that an input naming another root builds the tree anew, opening the subtrees that were
-	 * open again where the new tree holds their objects.
+	 * Tests that an input naming another root builds the tree anew, starting afresh: a subtree the
+	 * user opened in the tree before is closed in the new one, also where the new tree holds its
+	 * object.
 	 */
-	public void testInputChangeRebuildsAndKeepsTheOpenSubtrees() {
+	public void testInputChangeToAnotherRootStartsAfresh() {
 		startTree(Set.of());
 		DefaultTreeUINode nodeA = expand(_a);
 
@@ -202,8 +338,77 @@ public class TestObservableTreeModel extends TestCase {
 			otherRoot, root().getBusinessObject());
 		assertEquals(List.of(_a, c), childObjects(root()));
 		assertNotSame("The tree built anew has its own nodes.", nodeA, node(_a));
+		assertFalse("A tree of another root starts with its top level closed.", node(_a).isExpanded());
+	}
+
+	/**
+	 * Tests that an input change keeping the root builds the tree anew, opening the subtrees that
+	 * were open again where the new tree holds their objects.
+	 */
+	public void testInputChangeKeepingTheRootKeepsTheOpenSubtrees() {
+		ViewChannel other = new DefaultViewChannel("other");
+		startTree(Set.of(), null, List.of(_input, other), List.of(), Function.identity());
+		DefaultTreeUINode nodeA = expand(_a);
+
+		other.set("changed");
+
+		assertSame(_root, root().getBusinessObject());
+		assertNotSame("The tree built anew has its own nodes.", nodeA, node(_a));
 		assertTrue("The subtree the user opened is open again.", node(_a).isExpanded());
 		assertEquals(List.of(_a1, _a2), childObjects(node(_a)));
+	}
+
+	/**
+	 * Tests that a change of a row-independent input builds nothing: the tree, its nodes and its
+	 * open subtrees stay, and the display is only told that the inputs changed.
+	 */
+	public void testRowIndependentInputChangeKeepsTheTree() {
+		ViewChannel selection = new DefaultViewChannel("selection");
+		int[] replaced = { 0 };
+		int[] inputsChanged = { 0 };
+		startTree(Set.of(), null, List.of(_input, selection), List.of(selection), display -> new ObservableTreeModel.Display() {
+			@Override
+			public void invalidateNode(DefaultTreeUINode node) {
+				display.invalidateNode(node);
+			}
+
+			@Override
+			public void nodesChanged() {
+				display.nodesChanged();
+			}
+
+			@Override
+			public void treeReplaced(DefaultTreeUINodeModel treeModel, List<DefaultTreeUINode> opened,
+					boolean rootChanged) {
+				replaced[0]++;
+				display.treeReplaced(treeModel, opened, rootChanged);
+			}
+
+			@Override
+			public void inputsChanged() {
+				inputsChanged[0]++;
+			}
+		});
+		DefaultTreeUINode nodeA = expand(_a);
+		DefaultTreeUINode rootNode = root();
+		int callsBefore = _childListsComputed.size();
+
+		selection.set(_a1);
+
+		assertEquals("The tree is not built anew.", 0, replaced[0]);
+		assertEquals("The display is told that the inputs changed.", 1, inputsChanged[0]);
+		assertEquals("No child list is computed again.", callsBefore, _childListsComputed.size());
+		assertSame(rootNode, root());
+		assertSame(nodeA, node(_a));
+		assertTrue("The subtree the user opened stays open.", nodeA.isExpanded());
+
+		Item otherRoot = item("otherRoot");
+		_children.put(otherRoot, new ArrayList<>(List.of(_a)));
+		_input.set(otherRoot);
+
+		assertEquals("A change of another input builds the tree anew.", 1, replaced[0]);
+		assertSame(otherRoot, root().getBusinessObject());
+		assertEquals("Only a row-independent input tells about an input change.", 1, inputsChanged[0]);
 	}
 
 	/**
@@ -226,6 +431,63 @@ public class TestObservableTreeModel extends TestCase {
 		assertSame("The node of the object that stayed is the one the display was working with.",
 			nodeA, node(_a));
 		assertTrue("The subtree the user opened is still open.", nodeA.isExpanded());
+	}
+
+	/**
+	 * Tests that a change of an object made while nobody was observing reaches the display when the
+	 * observation begins again, although it leaves the tree as it is: what a display shows of an
+	 * object may be an attribute that changed.
+	 */
+	public void testAttributeChangeWhileDetachedReachesTheDisplay() {
+		RecordingDisplay recorder = new RecordingDisplay();
+		startTree(Set.of(), null, List.of(_input), List.of(), recorder);
+		DefaultTreeUINode nodeA = expand(_a);
+		DefaultTreeUINode nodeA1 = node(_a1);
+		DefaultTreeUINode nodeB = node(_b);
+
+		_observer.detach();
+		recorder.clear();
+		_observer.attach(_scope);
+
+		assertSame("The tree stays as it is.", nodeA, node(_a));
+		assertSame("The tree stays as it is.", nodeA1, node(_a1));
+		assertTrue("Every displayed node is invalidated.",
+			recorder._invalidated.containsAll(List.of(root(), nodeA, nodeB, nodeA1, node(_a2))));
+		assertEquals("The display is told that its nodes changed.", 1, recorder._nodesChanged);
+	}
+
+	/**
+	 * Tests that the structure listeners are told when the observation begins again, so that what
+	 * they compute from the tree follows what happened while nobody was observing.
+	 */
+	public void testResumeIsAnnounced() {
+		startTree(Set.of());
+		expand(_a);
+		int[] announced = { 0 };
+		_observer.addStructureListener(() -> announced[0]++);
+
+		_observer.detach();
+		_observer.attach(_scope);
+		assertEquals("Resuming announces the tree, even where it stays as it is.", 1, announced[0]);
+
+		_observer.detach();
+		_children.put(_root, new ArrayList<>(List.of(_a)));
+		_observer.attach(_scope);
+		assertEquals("Resuming announces the tree that changed meanwhile.", 2, announced[0]);
+		assertEquals(List.of(_a), childObjects(root()));
+	}
+
+	/**
+	 * Tests that an observation beginning for the first time tells the display nothing: the tree
+	 * was just built from the objects as they are.
+	 */
+	public void testFirstAttachTellsTheDisplayNothing() {
+		RecordingDisplay recorder = new RecordingDisplay();
+		startTree(Set.of(), null, List.of(_input), List.of(), recorder);
+
+		assertEquals("Nothing is invalidated.", List.of(), recorder._invalidated);
+		assertEquals("The display is not told about changed nodes.", 0, recorder._nodesChanged);
+		assertEquals("The tree is not replaced.", 0, recorder._replaced);
 	}
 
 	/**
@@ -346,7 +608,7 @@ public class TestObservableTreeModel extends TestCase {
 	 * Builds the tree over the structure the test holds and begins observing it.
 	 *
 	 * @param observedTypes
-	 *        The types whose creates the tree expects.
+	 *        The types whose objects the tree places even while it has no node for them.
 	 */
 	private void startTree(Set<TLStructuredType> observedTypes) {
 		startTree(observedTypes, null);
@@ -356,11 +618,31 @@ public class TestObservableTreeModel extends TestCase {
 	 * Builds the tree over the structure the test holds and begins observing it.
 	 *
 	 * @param observedTypes
-	 *        The types whose creates the tree expects.
+	 *        The types whose objects the tree places even while it has no node for them.
 	 * @param parentFunction
 	 *        What holds an object in the structure, {@code null} for a tree that does not say.
 	 */
 	private void startTree(Set<TLStructuredType> observedTypes, Function<Object, Object> parentFunction) {
+		startTree(observedTypes, parentFunction, List.of(_input), List.of(), Function.identity());
+	}
+
+	/**
+	 * Builds the tree over the structure the test holds and begins observing it.
+	 *
+	 * @param observedTypes
+	 *        The types whose objects the tree places even while it has no node for them.
+	 * @param parentFunction
+	 *        What holds an object in the structure, {@code null} for a tree that does not say.
+	 * @param inputs
+	 *        The input channels; the first one names the root.
+	 * @param rowIndependentInputs
+	 *        Those of the inputs whose changes cannot change the tree.
+	 * @param display
+	 *        Wraps the display of the tree control.
+	 */
+	private void startTree(Set<TLStructuredType> observedTypes, Function<Object, Object> parentFunction,
+			List<ViewChannel> inputs, List<ViewChannel> rowIndependentInputs,
+			Function<ObservableTreeModel.Display, ObservableTreeModel.Display> display) {
 		ReactContext reactContext =
 			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
 		TreeBuilder<DefaultTreeUINode> builder = builder();
@@ -369,8 +651,9 @@ public class TestObservableTreeModel extends TestCase {
 			new DefaultSingleSelectionModel<>(SelectionModelOwner.NO_OWNER),
 			(context, model) -> new ReactTextControl(context, String.valueOf(model)));
 
-		_observer = new ObservableTreeModel(_treeControl, treeModel, args -> args[0], builder,
-			parentFunction, observedTypes, List.of(_input));
+		_observer = new ObservableTreeModel(display.apply(ObservableTreeModel.Display.of(_treeControl)), treeModel,
+			args -> args[0], builder, parentFunction, observedTypes, inputs)
+				.withRowIndependentInputs(rowIndependentInputs);
 		_observer.attach(_scope);
 	}
 
@@ -500,6 +783,55 @@ public class TestObservableTreeModel extends TestCase {
 	}
 
 	/**
+	 * Wraps the display of the tree control and records what it is told.
+	 */
+	private static class RecordingDisplay
+			implements Function<ObservableTreeModel.Display, ObservableTreeModel.Display> {
+
+		/** The nodes invalidated, in the order they were. */
+		final List<DefaultTreeUINode> _invalidated = new ArrayList<>();
+
+		/** How often the display was told that its nodes changed. */
+		int _nodesChanged;
+
+		/** How often the tree was replaced. */
+		int _replaced;
+
+		/**
+		 * Forgets what was recorded so far.
+		 */
+		void clear() {
+			_invalidated.clear();
+			_nodesChanged = 0;
+			_replaced = 0;
+		}
+
+		@Override
+		public ObservableTreeModel.Display apply(ObservableTreeModel.Display display) {
+			return new ObservableTreeModel.Display() {
+				@Override
+				public void invalidateNode(DefaultTreeUINode node) {
+					_invalidated.add(node);
+					display.invalidateNode(node);
+				}
+
+				@Override
+				public void nodesChanged() {
+					_nodesChanged++;
+					display.nodesChanged();
+				}
+
+				@Override
+				public void treeReplaced(DefaultTreeUINodeModel treeModel, List<DefaultTreeUINode> opened,
+					boolean rootChanged) {
+					_replaced++;
+					display.treeReplaced(treeModel, opened, rootChanged);
+				}
+			};
+		}
+	}
+
+	/**
 	 * {@link ModelScope} the test delivers changes through.
 	 *
 	 * <p>
@@ -512,30 +844,36 @@ public class TestObservableTreeModel extends TestCase {
 		private final Set<ModelListener> _listeners = new LinkedHashSet<>();
 
 		@Override
-		public boolean addModelListener(ModelListener listener) {
-			return _listeners.add(listener);
+		public Registration addModelListener(ModelListener listener) {
+			_listeners.add(listener);
+			return Registration.onDispose(() -> removeModelListener(listener));
 		}
 
 		@Override
-		public boolean addModelListener(TLStructuredType type, ModelListener listener) {
-			return _listeners.add(listener);
+		public Registration addModelListener(TLStructuredType type, ModelListener listener) {
+			_listeners.add(listener);
+			return Registration.onDispose(() -> removeModelListener(type, listener));
 		}
 
 		@Override
-		public boolean addModelListener(TLObject object, ModelListener listener) {
-			return _listeners.add(listener);
+		public Registration addModelListener(TLObject object, ModelListener listener) {
+			_listeners.add(listener);
+			return Registration.onDispose(() -> removeModelListener(object, listener));
 		}
 
+		@Deprecated
 		@Override
 		public boolean removeModelListener(ModelListener listener) {
 			return _listeners.remove(listener);
 		}
 
+		@Deprecated
 		@Override
 		public boolean removeModelListener(TLStructuredType type, ModelListener listener) {
 			return true;
 		}
 
+		@Deprecated
 		@Override
 		public boolean removeModelListener(TLObject object, ModelListener listener) {
 			return true;

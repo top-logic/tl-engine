@@ -107,7 +107,7 @@ import com.top_logic.util.error.TopLogicException;
 
 
 /**
- * Helper und util functions for the layout package
+ * Helper and utility functions for the layout package.
  *
  * @author    <a href="mailto:dro@top-logic.com">Dieter Rothb&auml;cher</a>
  */
@@ -449,10 +449,20 @@ public class LayoutUtils {
 		setWindowScope(displayContext, windowScope);
 	}
 	
+	/**
+	 * Stores the current {@link WindowScope} in the given context.
+	 * 
+	 * @see #getWindowScope(DisplayContext)
+	 */
 	public static void setWindowScope(DisplayContext context, WindowScope windowScope) {
 		context.set(WINDOW_SCOPE, windowScope);
 	}
 	
+	/**
+	 * The current {@link WindowScope} stored in the given context.
+	 * 
+	 * @see #setWindowScope(DisplayContext, WindowScope)
+	 */
 	public static WindowScope getWindowScope(DisplayContext context) {
 		return context.get(WINDOW_SCOPE);
 	}
@@ -468,6 +478,15 @@ public class LayoutUtils {
 		return result;
 	}
 
+	/**
+	 * Instantiates the components of the given embedded layout.
+	 * 
+	 * <p>
+	 * If more than one component is configured, they are wrapped into a layout.
+	 * </p>
+	 * 
+	 * @return The single configured component, or a layout containing all configured components.
+	 */
 	public static LayoutComponent instantiateSubComponents(InstantiationContext context, EmbeddedLayoutConfig config) {
 		LayoutComponent.Config innerConfig;
 		List<LayoutComponent.Config> componentConfigs = config.getComponents();
@@ -482,6 +501,16 @@ public class LayoutUtils {
 		return context.getInstance(innerConfig);
 	}
 
+	/**
+	 * Creates a {@link DialogInfo} configuration from the given values.
+	 * 
+	 * @param anOpenHandlerClass
+	 *        The class of the command opening the dialog, {@code null} for
+	 *        {@link OpenModalDialogCommandHandler}.
+	 * @param executability
+	 *        The executability rules of the opener command in simplified format.
+	 * @return The new {@link DialogInfo}.
+	 */
 	public static DialogInfo createDialogInfo(boolean createOpenerButtons, ComponentName anOpeningButtonSecCompName,
 			BoundCommandGroup openerCommandGroup, Class anOpenHandlerClass, String aHandlerName,
 			DisplayDimension width, DisplayDimension height,
@@ -598,11 +627,33 @@ public class LayoutUtils {
 	 *         Thrown by {@link Appendable#append(CharSequence)}.
 	 */
 	public static void appendHostURL(DisplayContext renderContext, Appendable out) throws IOException {
+		appendHostURL(renderContext.asRequest(), out);
+	}
+
+	/**
+	 * Appends the full URL of the host of the application to the given output, e.g.
+	 * https://apps.top-logic.com:8080.
+	 * 
+	 * <p>
+	 * When a value for the alias {@link AliasManager#HOST} is present, it is used. Otherwise, the
+	 * host is taken from the given request.
+	 * </p>
+	 * 
+	 * @param req
+	 *        The current request, e.g. {@link com.top_logic.basic.InteractionContext#asRequest()}
+	 *        of the current interaction. Only accessed without a value for
+	 *        {@link AliasManager#HOST}.
+	 * @param out
+	 *        The output to append content to.
+	 * 
+	 * @throws IOException
+	 *         Thrown by {@link Appendable#append(CharSequence)}.
+	 */
+	public static void appendHostURL(HttpServletRequest req, Appendable out) throws IOException {
 		String configuredHost = AliasManager.getInstance().getAlias(AliasManager.HOST);
 		if (!StringServices.isEmpty(configuredHost)) {
 			out.append(configuredHost);
 		} else {
-			HttpServletRequest req = renderContext.asRequest();
 			out.append(req.getScheme());
 			out.append("://");
 			out.append(req.getServerName());
@@ -615,7 +666,7 @@ public class LayoutUtils {
 	 * Appends the full {@link URL} to display to the {@link TLLayoutServlet}.
 	 * 
 	 * <p>
-	 * E.g. http://localhost:8080/application/servlet/LayoutServlet
+	 * E.g. {@code http://localhost:8080/application/servlet/LayoutServlet}
 	 * </p>
 	 * 
 	 * @param renderContext
@@ -1024,7 +1075,7 @@ public class LayoutUtils {
 	 * Extract the title of the given dialog.
 	 */
 	public static ResKey getDialogTitle(LayoutComponent dialog) {
-		PolymorphicConfiguration<TitleProvider> titleConfig = dialog.getDialogInfo().getTitle();
+		PolymorphicConfiguration<? extends TitleProvider> titleConfig = dialog.getDialogInfo().getTitle();
 
 		if (titleConfig != null) {
 			InstantiationContext instantiationContext = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY;

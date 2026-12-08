@@ -3,6 +3,16 @@
 <model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
 	<modules>
 		<module name="TestTLScriptSecurity">
+			<annotations>
+				<singletons>
+					<singleton name="HOME"
+						type="PathHome"
+					/>
+					<singleton name="OFFICE"
+						type="PathOffice"
+					/>
+				</singletons>
+			</annotations>
 			<types>
 				<interface name="Record"/>
 
@@ -31,6 +41,12 @@
 							type="tl.accounts:Person"
 						/>
 					</attributes>
+				</class>
+
+				<class name="ExternalEmployee">
+					<generalizations>
+						<generalization type="Employee"/>
+					</generalizations>
 				</class>
 
 				<class name="UnsecuredData">
@@ -114,6 +130,401 @@
 				<class name="SpecialProject">
 					<generalizations>
 						<generalization type="Project"/>
+					</generalizations>
+				</class>
+
+				<!--
+					The access parent of a task is computed by a script (see
+					TestTLScriptSecurity-test.config.xml): the project its assignee is responsible
+					for, reached backwards over a reference that is no composition, through an
+					employee the users may not read.
+				-->
+				<class name="ProjectTask">
+					<annotations>
+						<table name="TLSecProjectTask"/>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="assignee"
+							type="Employee"
+						/>
+					</attributes>
+				</class>
+
+				<!-- A task whose access parent decides Read only. -->
+				<class name="RestrictedTask">
+					<generalizations>
+						<generalization type="ProjectTask"/>
+					</generalizations>
+				</class>
+
+				<!--
+					The constraint on name reads the derived reference, whose value is an employee
+					the users may not read: the commit check must see the value nevertheless.
+				-->
+				<class name="ConstrainedRecord">
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						>
+							<annotations>
+								<constraints>
+									<constraint-by-expression>
+										<check>value -&gt; obj -&gt; if ($obj.get(`TestTLScriptSecurity:ConstrainedRecord#derivedRef`) == null, "empty", null)</check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</property>
+						<reference name="stored"
+							type="Employee"
+						/>
+						<reference name="derivedRef"
+							type="Employee"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query expr="t -> $t.get(`TestTLScriptSecurity:ConstrainedRecord#stored`)"/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+
+				<class name="PathNode">
+					<annotations>
+						<table name="TLSecPathNode"/>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="computedName"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query expr="x -> $x.get(`TestTLScriptSecurity:PathNode#name`)"/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+
+				<class name="PathRoot">
+					<generalizations>
+						<generalization type="PathNode"/>
+					</generalizations>
+					<attributes>
+						<reference name="as"
+							multiple="true"
+							ordered="true"
+							type="PathA"
+						/>
+					</attributes>
+				</class>
+
+				<class name="PathA">
+					<generalizations>
+						<generalization type="PathNode"/>
+					</generalizations>
+					<attributes>
+						<reference name="bs"
+							multiple="true"
+							ordered="true"
+							type="PathB"
+						/>
+						<reference name="computedBs"
+							multiple="true"
+							ordered="true"
+							type="PathB"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query expr="a -> $a.get(`TestTLScriptSecurity:PathA#bs`)"/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+
+				<class name="PathB">
+					<generalizations>
+						<generalization type="PathNode"/>
+					</generalizations>
+					<attributes>
+						<reference name="cs"
+							multiple="true"
+							ordered="true"
+							type="PathC"
+						/>
+						<reference name="notes"
+							composite="true"
+							multiple="true"
+							type="PathNote"
+						/>
+						<reference name="writers"
+							multiple="true"
+							type="Employee"
+						/>
+						<reference name="editors"
+							multiple="true"
+							type="Employee"
+						/>
+						<reference name="priority"
+							type="PathPriority"
+						/>
+						<reference name="tags"
+							multiple="true"
+							ordered="true"
+							type="PathPriority"
+						/>
+					</attributes>
+				</class>
+
+				<!--
+					Values of an enumeration attribute: model elements every user may discover
+					(ticket #30016).
+				-->
+				<enum name="PathPriority">
+					<classifiers>
+						<classifier name="LOW"/>
+						<classifier name="HIGH"/>
+					</classifiers>
+				</enum>
+
+				<class name="PathC">
+					<generalizations>
+						<generalization type="PathNode"/>
+					</generalizations>
+					<attributes>
+						<reference name="readers"
+							multiple="true"
+							type="Employee"
+						/>
+					</attributes>
+				</class>
+
+				<!--
+					Type of the privileged script tests (ticket #29858): a reader reads it, an approver
+					reads it and may additionally approve it.
+				-->
+				<class name="Proposal">
+					<generalizations>
+						<generalization type="PathNode"/>
+					</generalizations>
+					<attributes>
+						<reference name="readers"
+							multiple="true"
+							type="Employee"
+						/>
+						<reference name="approvers"
+							multiple="true"
+							type="Employee"
+						/>
+					</attributes>
+				</class>
+
+				<class name="PathNote">
+					<generalizations>
+						<generalization type="PathNode"/>
+					</generalizations>
+				</class>
+
+				<!--
+					Singleton type whose class rights let a discoverable object read its attributes,
+					while the rights of its singleton grant Write without Read.
+				-->
+				<class name="PathHome">
+					<annotations>
+						<!-- A table of its own, so that a filter on the title is compiled into SQL. -->
+						<table name="TLSecPathHome"/>
+					</annotations>
+					<attributes>
+						<property name="title"
+							type="tl.core:String"
+						/>
+						<reference name="readers"
+							multiple="true"
+							type="Employee"
+						/>
+						<reference name="editors"
+							multiple="true"
+							type="Employee"
+						/>
+					</attributes>
+				</class>
+
+				<!--
+					Singleton type with an attribute grant and a composition: both imply Discover on
+					the singleton, besides the rights of the singleton.
+				-->
+				<class name="PathOffice">
+					<generalizations>
+						<generalization type="PathNode"/>
+					</generalizations>
+					<attributes>
+						<property name="title"
+							type="tl.core:String"
+						/>
+						<reference name="notes"
+							composite="true"
+							multiple="true"
+							type="PathNote"
+						/>
+						<reference name="viewers"
+							multiple="true"
+							type="Employee"
+						/>
+						<reference name="writers"
+							multiple="true"
+							type="Employee"
+						/>
+					</attributes>
+				</class>
+				<!--
+					Attribute rights per type: Named defines name, Foo overrides it, Bar and its
+					specializations inherit it unchanged. The attribute rights configured for
+					Foo#name and Sub#name apply only to these types and their specializations.
+				-->
+				<interface name="Named">
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="accountA"
+							type="tl.accounts:Person"
+						/>
+						<reference name="accountB"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</interface>
+
+				<class name="Foo">
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							override="true"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Bar">
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+					<attributes>
+						<reference name="writer"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Sub">
+					<generalizations>
+						<generalization type="Bar"/>
+					</generalizations>
+				</class>
+
+				<class name="SubSub">
+					<generalizations>
+						<generalization type="Sub"/>
+					</generalizations>
+				</class>
+
+				<class name="BarSibling">
+					<generalizations>
+						<generalization type="Bar"/>
+					</generalizations>
+				</class>
+
+				<!--
+					Two independent generalizations of LeftRight, for attribute rights that contradict
+					each other.
+				-->
+				<interface name="Left">
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+				</interface>
+
+				<interface name="Right">
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+				</interface>
+
+				<class name="LeftRight">
+					<generalizations>
+						<generalization type="Left"/>
+						<generalization type="Right"/>
+					</generalizations>
+				</class>
+
+				<!-- A Named type with discover attributes, see TestDiscoverAttributes. -->
+				<class name="DiscoverNamed">
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+					<attributes>
+						<reference name="related"
+							multiple="true"
+							type="Named"
+						/>
+					</attributes>
+				</class>
+
+				<!--
+					A Named type with attributes of its own in database columns, so that a filter on them
+					can be compiled into the database query, see TestDiscoverAttributes.
+				-->
+				<class name="DiscoverItem">
+					<annotations>
+						<table name="TLSecDiscoverItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+					<attributes>
+						<property name="code"
+							type="tl.core:String"
+						/>
+						<property name="secret"
+							type="tl.core:String"
+						/>
+						<property name="restricted"
+							type="tl.core:String"
+						/>
+						<property name="shared"
+							type="tl.core:String"
+						/>
+						<reference name="partner"
+							type="DiscoverItem"
+						>
+							<annotations>
+								<storage-algorithm>
+									<foreign-key-storage
+										storage-attribute="partner"
+										storage-type="TLSecDiscoverItem"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+
+				<!-- Withdraws the discover attribute shared of DiscoverItem, see TestDiscoverAttributes. -->
+				<class name="DiscoverItemSub">
+					<annotations>
+						<table name="TLSecDiscoverItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="DiscoverItem"/>
 					</generalizations>
 				</class>
 			</types>

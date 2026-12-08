@@ -15,7 +15,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.util.Resources;
 
 /**
  * Central coordination service for URL routing in the React view system.
@@ -40,13 +47,36 @@ import java.util.function.Supplier;
  * unregisters when it is detached. The composed URL is built from the participants the display
  * currently contains, in the order in which the display contains them - see
  * {@link #setDisplayedParticipants(Supplier)}. A deep link, in contrast, is resolved in registration
- * order, because its segments are consumed by the participants as they appear.
+ * order, because its segments are consumed by the participants as they appear. Only a registered
+ * participant contributes: one that is detached has left the display, even where the container
+ * that showed it still holds it in its state at that moment.
+ * </p>
+ *
+ * <p>
+ * Content shown on top of the page without being part of it - a modal dialog - has no address: a
+ * participant inside it does not register at all, see {@link #setOutsidePage(Predicate)}.
  * </p>
  *
  * <p>
  * A display that is not the application - a login page shown to a visitor in place of what the URL
  * names - takes up no URL at all: it {@link #holdUrl(String) holds} the requested one, so that the
  * address the user asked for survives a display that can neither reproduce nor describe it.
+ * </p>
+ *
+ * <p>
+ * Together with the URL, the manager composes the {@link #currentTitle() title} of the page it
+ * names, from the {@link RoutingParticipant#activeRouteLabel() labels} of the same participants -
+ * except those a participant around them keeps out of the title, see
+ * {@link #setTitlingParticipants(Supplier)} - and reports it with every URL change. A change of the
+ * title alone - the display renames what it shows without moving away from it - is reported as a
+ * replacement of the URL the client shows already.
+ * </p>
+ *
+ * <p>
+ * The routes of the participants address the inside of one page. A page that is not the
+ * application's default one is named by a {@link #setPagePath(String) page path} in front of them,
+ * which every URL the manager reports or answers carries and every URL it is handed is expected to
+ * carry - the URL as the client shows it. A URL naming another page addresses nothing of this one.
  * </p>
  *
  * @see RoutingParticipant
@@ -63,6 +93,15 @@ public final class RouteManager {
 	/** Separates the name of a query parameter from its value. */
 	private static final char VALUE_SEPARATOR = '=';
 
+	/** Separates the segments of a URL path from each other. */
+	private static final char PATH_SEPARATOR = '/';
+
+	/**
+	 * The path naming the page whose display the participants form, empty for the application's
+	 * default page.
+	 */
+	private String _pagePath = "";
+
 	private final List<RoutingParticipant> _participants = new ArrayList<>();
 
 	private final RouteChangeListener _internalListener = this::onParticipantRouteChange;
@@ -75,9 +114,27 @@ public final class RouteManager {
 
 	private boolean _suppressNotifications;
 
+	/**
+	 * The number of {@link #beginNavigation() navigations} open. While there is one, no URL change
+	 * is reported.
+	 */
+	private int _navigationDepth;
+
 	private String _lastNotifiedUrl;
 
+	/**
+	 * The title last reported with a URL, empty where the client shows the title its page was loaded
+	 * with - which is what an empty title asks the client to show.
+	 */
+	private String _lastNotifiedTitle = "";
+
+	private ResKey _applicationTitle;
+
 	private Supplier<List<RoutingParticipant>> _displayedParticipants;
+
+	private Supplier<List<RoutingParticipant>> _titlingParticipants;
+
+	private Predicate<RoutingParticipant> _outsidePage;
 
 	private boolean _adopting;
 
@@ -87,10 +144,31 @@ public final class RouteManager {
 
 	private long _adoptionId;
 
+	/**
+	 * The failure of a participant that registered while the URL was adopted to take up its segment
+	 * - a {@link ChannelVetoException} where unsaved changes refuse the URL -, {@code null} while
+	 * nothing failed.
+	 *
+	 * @see #register(RoutingParticipant)
+	 * @see #resolvePending()
+	 */
+	private RuntimeException _refusal;
+
 	private int _activationDepth;
 
 	private final Set<RoutingParticipant> _activatedWhileAdopting =
 		Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/**
+	 * The participants that have ever been registered with this manager.
+	 *
+	 * <p>
+	 * A participant registering for the first time while a URL is adopted belongs to a display built
+	 * for that URL, see {@link #register(RoutingParticipant)}. Held weakly, so that a display that is
+	 * gone is not kept alive.
+	 * </p>
+	 */
+	private final Set<RoutingParticipant> _known = Collections.newSetFromMap(new WeakHashMap<>());
 
 	private final Set<RoutingParticipant> _registeredWhileAdopting =
 		Collections.newSetFromMap(new IdentityHashMap<>());
@@ -111,27 +189,53 @@ public final class RouteManager {
 	 * is activated, which may trigger lazy materialization of child views.
 	 * </p>
 	 *
+	 * <p>
+	 * A participant registering for the first time while a URL is adopted belongs to a display built
+	 * for that URL - a page loaded into a window without a control tree - and keeps the value it
+	 * establishes itself where the URL names none for it. A participant registering again - a page
+	 * loaded into the control tree its window still holds - is
+	 * {@link RoutingParticipant#resetRoute() reset} where the URL names none for it, see
+	 * {@link #finishAdoption()}.
+	 * </p>
+	 *
+	 * <p>
+	 * A participant registering while a URL is adopted takes up its segment at once, and may refuse
+	 * it - the display holds unsaved changes the URL would leave ({@link ChannelVetoException}) - or
+	 * fail to take it up. The registration is part of attaching a display, which must not end
+	 * halfway, so the exception is recorded rather than thrown: nothing more of the URL is taken up,
+	 * and {@link #resolvePending()} reports the exception to the caller adopting the URL. A
+	 * participant registering from inside the activation of another one - a display the activation
+	 * brings in - passes the exception on to that activation, which is where the URL is taken up.
+	 * </p>
+	 *
 	 * @param participant
 	 *        The participant to register.
 	 */
 	public void register(RoutingParticipant participant) {
+		if (isOutsidePage(participant)) {
+			// Shown on top of the page, not as part of it: what it displays is no address of the page,
+			// so it neither takes up a segment of a URL nor contributes one.
+			return;
+		}
 		_participants.add(participant);
 		participant.addRouteChangeListener(_internalListener);
+		boolean firstRegistration = _known.add(participant);
 
 		if (_holding) {
 			// The display is not the application, so what it contains describes nothing about the
 			// held URL: the participant is neither offered a segment of it nor asked to complete the
-			// address bar from what it shows.
+			// address bar or the title from what it shows.
 			return;
 		}
 
-		if (_activationDepth > 0) {
-			// Brought into the display by an activation of the URL being adopted: it is part of the
-			// display the URL asked for, even where the URL says nothing about it, and must therefore
-			// not be reset in finishAdoption(). A participant that merely registers while a URL is
-			// adopted is not: a page loaded into the control tree its window still holds attaches that
-			// tree, and everything it re-registers displays what the previous page left, not what this
-			// URL asked for.
+		if (_activationDepth > 0 || (_adopting && firstRegistration)) {
+			// Brought into the display by an activation of the URL being adopted, or part of a display
+			// built for that URL: it is part of the display the URL asked for, even where the URL says
+			// nothing about it - its value is the one the display establishes itself - and must
+			// therefore not be reset in finishAdoption(). A participant that merely re-registers while
+			// a URL is adopted is not: a page loaded into the control tree its window still holds
+			// attaches that tree, and everything it re-registers displays what the previous page left,
+			// not what this URL asked for.
 			_registeredWhileAdopting.add(participant);
 		}
 
@@ -145,7 +249,19 @@ public final class RouteManager {
 			// composes in the middle of that describes neither the state the client asked for nor one
 			// it should be told about. The URL the display arrives at is reported once, by
 			// finishAdoption().
-			tryResolvePending(participant);
+			if (_activationDepth > 0) {
+				tryResolvePending(participant);
+			} else {
+				try {
+					tryResolvePending(participant);
+				} catch (RuntimeException ex) {
+					// The display keeps what it shows: nothing more of the URL is taken up, neither by
+					// the rest of the display attaching nor by resolvePending().
+					_pendingUrl = null;
+					_pendingQuery = Map.of();
+					_refusal = ex;
+				}
+			}
 		} else if (!_adopting) {
 			// A participant with a route of its own where no URL is being adopted - the item a sidebar
 			// selects by default. The address bar is completed with it as a replacement rather than a
@@ -154,7 +270,7 @@ public final class RouteManager {
 			// While a URL is adopted, nothing is reported: the display is still being built, and what
 			// it composes halfway through describes neither the state the client asked for nor one it
 			// should be told about. The URL the display arrives at is reported by finishAdoption().
-			if (contributes(participant.activeRouteSegment())) {
+			if (contributes(participant.activeRouteSegment()) || participant.activeRouteLabel() != null) {
 				notifyUrlChange(true);
 			}
 		}
@@ -163,13 +279,20 @@ public final class RouteManager {
 	/**
 	 * Unregisters a {@link RoutingParticipant} and unsubscribes from its route changes.
 	 *
+	 * <p>
+	 * A participant that is not registered - one displayed outside the page, see
+	 * {@link #setOutsidePage(Predicate)} - leaves nothing to correct.
+	 * </p>
+	 *
 	 * @param participant
 	 *        The participant to unregister.
 	 */
 	public void unregister(RoutingParticipant participant) {
 		participant.removeRouteChangeListener(_internalListener);
 
-		_participants.remove(participant);
+		if (!_participants.remove(participant)) {
+			return;
+		}
 
 		if (_holding) {
 			// A held URL stays the one the client shows, whatever leaves the display that holds it.
@@ -188,7 +311,9 @@ public final class RouteManager {
 		// The participant may have contributed a segment that is gone with it: a tab bar shown for
 		// one case of a <switch>, for instance, leaves the display when another case is selected.
 		// Its segment must not stay in the address bar, where it would point at something not
-		// displayed - and would be silently dropped on the next reload.
+		// displayed - and would be silently dropped on the next reload. The container may still hold
+		// it in its state at this moment (a closing dialog is detached before it is taken off the
+		// dialog stack); the URL is composed from the registered participants, which it no longer is.
 		//
 		// Replacing rather than pushing: what disappeared from the display is not a navigation the
 		// user should have to undo with the back button.
@@ -211,6 +336,82 @@ public final class RouteManager {
 	 */
 	public void setDisplayedParticipants(Supplier<List<RoutingParticipant>> source) {
 		_displayedParticipants = source;
+	}
+
+	/**
+	 * Installs the source of the participants the {@link #currentTitle() title of the page} is
+	 * composed from, in display order.
+	 *
+	 * <p>
+	 * These are the {@link #setDisplayedParticipants(Supplier) displayed participants} except those
+	 * inside the content of a participant whose {@link RoutingParticipant#titlesContent()} is
+	 * {@code false}: what such a participant displays below itself does not rename the page it
+	 * names.
+	 * </p>
+	 *
+	 * @param source
+	 *        Supplier of the participants that title the page, or {@code null} to title it from the
+	 *        participants the URL is composed from.
+	 */
+	public void setTitlingParticipants(Supplier<List<RoutingParticipant>> source) {
+		_titlingParticipants = source;
+	}
+
+	/**
+	 * Installs the test whether a participant is displayed outside the page the URL addresses.
+	 *
+	 * <p>
+	 * Content shown on top of the page without being part of it - a modal dialog - has no address
+	 * of its own and names nothing of the page. A participant inside it is not registered: it is not
+	 * offered a segment or the query of a URL that is adopted, and neither it nor its route changes
+	 * reach the URL or the title of the page. It keeps working for its own display - a tab bar in a
+	 * dialog switches its tabs - without the address bar following.
+	 * </p>
+	 *
+	 * <p>
+	 * Asked when a participant {@link #register(RoutingParticipant) registers}, which is when its
+	 * control is attached and therefore already displayed where it belongs.
+	 * </p>
+	 *
+	 * @param test
+	 *        Whether a participant is displayed outside the page, or {@code null} for a display that
+	 *        consists of the page alone.
+	 */
+	public void setOutsidePage(Predicate<RoutingParticipant> test) {
+		_outsidePage = test;
+	}
+
+	/**
+	 * Whether the given participant is displayed outside the page, see
+	 * {@link #setOutsidePage(Predicate)}.
+	 */
+	private boolean isOutsidePage(RoutingParticipant participant) {
+		Predicate<RoutingParticipant> test = _outsidePage;
+		return test != null && test.test(participant);
+	}
+
+	/**
+	 * Sets the path naming the page whose display the participants form.
+	 *
+	 * <p>
+	 * A page that is not the application's default one is addressed by a path of its own - the view
+	 * file it displays - in front of the routes of its participants. The {@link #currentUrl() current
+	 * URL} starts with this path, followed by the composed routes, and a URL the client hands over -
+	 * to {@link #adoptUrl(String)}, {@link #holdUrl(String)} or {@link #navigateToRoute(String)} - is
+	 * resolved from behind it. A URL that does not start with it names another page, and none of its
+	 * routes and parameters are offered to the display of this one.
+	 * </p>
+	 *
+	 * <p>
+	 * Set before a URL is taken up, because the URL is interpreted against it.
+	 * </p>
+	 *
+	 * @param viewFile
+	 *        The path naming the page (without leading slash, may consist of several segments), empty
+	 *        or {@code null} for the application's default page.
+	 */
+	public void setPagePath(String viewFile) {
+		_pagePath = viewFile == null ? "" : viewFile;
 	}
 
 	/**
@@ -238,20 +439,32 @@ public final class RouteManager {
 	 * resolved and to every one that registers while the adoption runs.
 	 * </p>
 	 *
+	 * <p>
+	 * A URL is taken up behind the {@link #setPagePath(String) page path}. A URL naming another page
+	 * is adopted as the empty route: nothing of it is offered to the display, which returns to the
+	 * state without a route and reports the URL it composes then.
+	 * </p>
+	 *
 	 * @param url
-	 *        The URL the client displays (without leading slash, with its query string), empty for
-	 *        none.
+	 *        The URL the client displays (without leading slash, with the page path and the query
+	 *        string), empty for none.
 	 */
 	public void adoptUrl(String url) {
 		_lastNotifiedUrl = url;
+		// A page loaded for the URL shows the title it was loaded with, not necessarily the one the
+		// display names: a title of its own is reported with the URL the adoption arrives at, even
+		// where that URL is the one the client shows already.
+		_lastNotifiedTitle = "";
 
-		int queryStart = url == null ? -1 : url.indexOf(QUERY_START);
-		_pendingUrl = queryStart < 0 ? url : url.substring(0, queryStart);
-		_pendingQuery = queryStart < 0 ? Map.of() : parseQuery(url.substring(queryStart + 1));
+		String route = routeOf(url);
+		int queryStart = route.indexOf(QUERY_START);
+		_pendingUrl = queryStart < 0 ? route : route.substring(0, queryStart);
+		_pendingQuery = queryStart < 0 ? Map.of() : parseQuery(route.substring(queryStart + 1));
 		_holding = false;
 		_heldUrl = "";
 		_adopting = true;
 		_adoptionId++;
+		_refusal = null;
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
 	}
@@ -277,8 +490,8 @@ public final class RouteManager {
 	 * </p>
 	 *
 	 * @param url
-	 *        The URL the client displays (without leading slash, with its query string), empty for
-	 *        none.
+	 *        The URL the client displays (without leading slash, with the page path and the query
+	 *        string), empty for none.
 	 */
 	public void holdUrl(String url) {
 		String held = url == null ? "" : url;
@@ -287,9 +500,11 @@ public final class RouteManager {
 		_adopting = false;
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
+		_refusal = null;
 		_holding = true;
 		_heldUrl = held;
 		_lastNotifiedUrl = held;
+		_lastNotifiedTitle = "";
 	}
 
 	/**
@@ -305,6 +520,23 @@ public final class RouteManager {
 	 */
 	public long adoptionId() {
 		return _adoptionId;
+	}
+
+	/**
+	 * Whether a URL is being adopted: the display is settling into the URL the client shows, from
+	 * {@link #adoptUrl(String)} or {@link #navigateToRoute(String)} until {@link #finishAdoption()}
+	 * or {@link #cancelAdoption()}.
+	 *
+	 * <p>
+	 * A participant tells by this a value written into the display by an address - a bookmark, a
+	 * typed URL, a move through the browser history - from one the user brought about inside the
+	 * display. An address may name a state the display does not offer as an address of its own, and
+	 * the display then settles into the nearest state that is one; the address bar is corrected to it
+	 * when the adoption finishes.
+	 * </p>
+	 */
+	public boolean isAdopting() {
+		return _adopting;
 	}
 
 	/**
@@ -325,12 +557,27 @@ public final class RouteManager {
 	 * rather than once for the pass, because an activation changes the display, and a participant
 	 * covered before it may be the one shown afterwards.
 	 * </p>
+	 *
+	 * <p>
+	 * A refusal or failure of a participant that registered while the URL was adopted - recorded by
+	 * {@link #register(RoutingParticipant)} - is thrown here, and nothing more is resolved.
+	 * </p>
+	 *
+	 * @throws ChannelVetoException
+	 *         If the display refuses the URL because it holds unsaved changes the URL would leave.
+	 * @throws RuntimeException
+	 *         If a participant fails to take up its segment of the URL.
 	 */
 	public void resolvePending() {
 		if (_holding) {
 			// Nothing is resolved against a display that is not the application: the held URL
 			// describes a page this display is not.
 			return;
+		}
+
+		if (_refusal != null) {
+			// Refused or failed already by a participant registering while the URL was adopted.
+			throw _refusal;
 		}
 
 		for (RoutingParticipant participant : new ArrayList<>(_participants)) {
@@ -390,8 +637,12 @@ public final class RouteManager {
 	 * refused the URL, with {@link #cancelAdoption()}.
 	 * </p>
 	 *
+	 * <p>
+	 * The URL is resolved behind the {@link #setPagePath(String) page path}, like an adopted one.
+	 * </p>
+	 *
 	 * @param url
-	 *        The target URL (without leading slash).
+	 *        The target URL (without leading slash, with the page path).
 	 */
 	public void navigateToRoute(String url) {
 		// The browser already displays this URL (it changed by popstate); adopting it is not a
@@ -404,7 +655,11 @@ public final class RouteManager {
 			holdUrl(url);
 			return;
 		}
+		// The client stays the page it is, and shows the title of the display it moved away from:
+		// the title is reported where the display arriving at the URL names another one.
+		String titleShown = _lastNotifiedTitle;
 		adoptUrl(url);
+		_lastNotifiedTitle = titleShown;
 		resolvePending();
 	}
 
@@ -426,21 +681,97 @@ public final class RouteManager {
 	 * ends, and {@link #finishAdoption()} reports what it composes then.
 	 * </p>
 	 *
+	 * <p>
+	 * The change is applied as a {@link #beginNavigation() navigation} of its own, which ends when the
+	 * change returns, normally or with an exception: what the display composes then is reported
+	 * either way, because the display shows what the change got to apply.
+	 * </p>
+	 *
 	 * @param displayChange
 	 *        The change to apply.
 	 */
 	public void navigate(Runnable displayChange) {
-		boolean before = _suppressNotifications;
-		_suppressNotifications = true;
+		Navigation navigation = beginNavigation();
 		try {
 			displayChange.run();
 		} finally {
-			_suppressNotifications = before;
+			navigation.end();
 		}
-		if (_adopting) {
-			return;
+	}
+
+	/**
+	 * Begins a change of the display that navigates and may take several steps to apply.
+	 *
+	 * <p>
+	 * The same as {@link #navigate(Runnable)}, for a change that does not complete within one call:
+	 * displaying an object opens container after container on the way to it, and may wait in between
+	 * for the user to decide about unsaved changes. Until the returned navigation
+	 * {@link Navigation#end() ends}, no URL change is reported; once it ends, the URL the display
+	 * composes then is reported as one history entry - nothing, where the display composes the URL
+	 * the client shows already, and a replacement, where only the query changed.
+	 * </p>
+	 *
+	 * <p>
+	 * Navigations nest: one begun while another is open - a container exchanging its content as a
+	 * step of an object display - reports nothing when it ends, and the outermost one reports what
+	 * all of them changed together.
+	 * </p>
+	 *
+	 * <p>
+	 * A URL {@link #adoptUrl(String) adopted} while a navigation is open - the user moving back in
+	 * the browser history while the navigation waits for an answer - is adopted as if no navigation
+	 * were open, except that the participants report nothing of their own on the way:
+	 * {@link #finishAdoption()} reports what the display composes then, as a replacement of the URL
+	 * the client moved to, including what the open navigation changed up to that point, because the
+	 * address bar has to name what is displayed. The navigation stays open; when it ends, what it
+	 * changed after the adoption becomes a history entry of its own.
+	 * </p>
+	 *
+	 * @return The navigation, to be {@link Navigation#end() ended} on every way the change completes,
+	 *         fails or is given up - an open navigation keeps every later change of the display from
+	 *         reaching the address bar.
+	 */
+	public Navigation beginNavigation() {
+		_navigationDepth++;
+		return new Navigation();
+	}
+
+	/**
+	 * A change of the display that navigates, begun by {@link RouteManager#beginNavigation()}.
+	 */
+	public final class Navigation {
+
+		private boolean _ended;
+
+		Navigation() {
+			// Created by the manager only.
 		}
-		notifyUrlChange(false);
+
+		/**
+		 * Ends this navigation, reporting the URL the display composes now as one history entry if
+		 * no other navigation is open any more.
+		 *
+		 * <p>
+		 * Ending a navigation that has ended already does nothing, so that every way a change can end
+		 * may end it without knowing whether another one did.
+		 * </p>
+		 */
+		public void end() {
+			if (_ended) {
+				return;
+			}
+			_ended = true;
+			_navigationDepth--;
+			if (_navigationDepth > 0) {
+				return;
+			}
+			if (_adopting) {
+				// The display settles into the URL the client shows; finishAdoption() reports what it
+				// composes once it is complete.
+				return;
+			}
+			notifyUrlChange(false);
+		}
 	}
 
 	/**
@@ -472,8 +803,11 @@ public final class RouteManager {
 
 		_pendingUrl = null;
 		_pendingQuery = Map.of();
+		_refusal = null;
 		resetUnnamedRoutes();
-		notifyUrlChange(true);
+		// Reported even while a navigation is open: the client moved to the URL adopted, and the
+		// address bar has to name the display that URL arrived at.
+		reportUrl(true);
 		_adopting = false;
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
@@ -496,14 +830,37 @@ public final class RouteManager {
 	 * Ending the adoption is what makes the user's next navigation a history entry again rather than
 	 * a replacement of the address the refusal restored.
 	 * </p>
+	 *
+	 * @see #refuseAdoption()
 	 */
 	public void cancelAdoption() {
+		endRefusedAdoption();
+		_lastNotifiedUrl = currentUrl();
+	}
+
+	/**
+	 * Ends the adoption of a URL that was refused, leaving the display as it is, and reports the URL
+	 * of the display kept as a replacement of the refused one.
+	 *
+	 * <p>
+	 * Like {@link #cancelAdoption()}, but for a caller that has no answer of its own to carry the
+	 * kept URL to the client - a page loaded for the refused URL into a display that already exists.
+	 * The client shows the refused URL, so the kept one replaces it rather than adding a history
+	 * entry, and the user's next navigation is a history entry again.
+	 * </p>
+	 */
+	public void refuseAdoption() {
+		endRefusedAdoption();
+		reportUrl(true);
+	}
+
+	private void endRefusedAdoption() {
+		_refusal = null;
 		_pendingUrl = null;
 		_pendingQuery = Map.of();
 		_adopting = false;
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
-		_lastNotifiedUrl = currentUrl();
 	}
 
 	/**
@@ -541,6 +898,50 @@ public final class RouteManager {
 	}
 
 	/**
+	 * Performs a change of the display that no client is told about, because no page displays it.
+	 *
+	 * <p>
+	 * The page of the window was unloaded - closed, or about to be reloaded - and its tree is
+	 * detached. The participants leaving the display with it describe no navigation: the URL the
+	 * client showed stays the one recorded ({@link #shownUrl()}), which is what a reload of that page
+	 * comes back with. Reporting the empty URL the detached display composes would make the reload
+	 * look like a move to another page, and would reach the reloaded page as a correction of its
+	 * address.
+	 * </p>
+	 *
+	 * @param change
+	 *        The change, e.g. the detach of the tree.
+	 */
+	public void unreported(Runnable change) {
+		boolean before = _suppressNotifications;
+		_suppressNotifications = true;
+		try {
+			change.run();
+		} finally {
+			_suppressNotifications = before;
+		}
+	}
+
+	/**
+	 * The URL the client shows, as far as it was told or reported it.
+	 *
+	 * <p>
+	 * Unlike {@link #currentUrl()}, this does not depend on the display being attached: a page that
+	 * is reloaded has its tree detached when the old page unloads, and until the tree is rendered
+	 * again it contains no participant and composes no URL. The URL the client shows is still the
+	 * one last {@link #adoptUrl(String) adopted}, {@link #holdUrl(String) held}, reported, or
+	 * restored when an adoption was {@link #cancelAdoption() cancelled} or
+	 * {@link #refuseAdoption() refused}.
+	 * </p>
+	 *
+	 * @return The URL (without leading slash, with the page path and the query string), empty if the
+	 *         client was never told one.
+	 */
+	public String shownUrl() {
+		return _lastNotifiedUrl == null ? "" : _lastNotifiedUrl;
+	}
+
+	/**
 	 * Composes the current URL from the active segments of the participants the display contains.
 	 *
 	 * <p>
@@ -550,13 +951,18 @@ public final class RouteManager {
 	 * </p>
 	 *
 	 * <p>
+	 * The path starts with the {@link #setPagePath(String) page path}, where one is set, so that the
+	 * URL names the page as well as the routes inside it.
+	 * </p>
+	 *
+	 * <p>
 	 * A {@link #holdUrl(String) held} URL is answered as it is: the display composing nothing of it
 	 * is not the application it addresses, and the address the user asked for is what the client
 	 * shows.
 	 * </p>
 	 *
-	 * @return The composed URL (without leading slash, with its query string), or empty string if no
-	 *         segments are active.
+	 * @return The composed URL (without leading slash, with the page path and the query string), or
+	 *         empty string if neither a page path is set nor segments are active.
 	 *
 	 * @see #setDisplayedParticipants(Supplier)
 	 */
@@ -565,7 +971,7 @@ public final class RouteManager {
 			return _heldUrl;
 		}
 
-		StringBuilder sb = new StringBuilder();
+		StringBuilder sb = new StringBuilder(_pagePath);
 		Map<String, String> query = new LinkedHashMap<>();
 		for (RoutingParticipant participant : composingParticipants()) {
 			RouteSegment segment = participant.activeRouteSegment();
@@ -574,7 +980,7 @@ public final class RouteManager {
 			}
 			if (!segment.path().isEmpty()) {
 				if (sb.length() > 0) {
-					sb.append('/');
+					sb.append(PATH_SEPARATOR);
 				}
 				sb.append(segment.path());
 			}
@@ -585,6 +991,105 @@ public final class RouteManager {
 	}
 
 	/**
+	 * The part of the given URL behind the {@link #setPagePath(String) page path}: the routes of the
+	 * participants and the query string.
+	 *
+	 * @param url
+	 *        A URL as the client shows it, {@code null} for none.
+	 * @return The routes and query of the URL, empty for a URL that names another page or none.
+	 */
+	private String routeOf(String url) {
+		if (url == null) {
+			return "";
+		}
+		if (_pagePath.isEmpty()) {
+			return url;
+		}
+		if (!url.startsWith(_pagePath)) {
+			return "";
+		}
+		int end = _pagePath.length();
+		if (end == url.length()) {
+			return "";
+		}
+		char next = url.charAt(end);
+		if (next == PATH_SEPARATOR) {
+			return url.substring(end + 1);
+		}
+		if (next == QUERY_START) {
+			return url.substring(end);
+		}
+		// A path that merely begins like the page path names another page.
+		return "";
+	}
+
+	/**
+	 * Composes the title of the page the {@link #currentUrl() current URL} names.
+	 *
+	 * <p>
+	 * The page is named by the {@link RoutingParticipant#activeRouteLabel() label} of the innermost
+	 * participant of the display that reports one - the last one in display order of the
+	 * {@link #setTitlingParticipants(Supplier) participants titling the page} - followed by the
+	 * {@link #setApplicationTitle(ResKey) application title}, joined by
+	 * {@link I18NConstants#PAGE_TITLE__LABEL_APP}. Without a label, the title is the application
+	 * title alone; without an application title, the label alone.
+	 * </p>
+	 *
+	 * <p>
+	 * A display {@link #holdUrl(String) holding} a URL is not the application the URL addresses and
+	 * names no page of it: its title is the application title.
+	 * </p>
+	 *
+	 * @return The title, resolved in the current locale, empty where neither a label nor an
+	 *         application title is given.
+	 *
+	 * @see #setTitlingParticipants(Supplier)
+	 */
+	public String currentTitle() {
+		ResKey label = _holding ? null : activeLabel();
+		ResKey application = _applicationTitle;
+		ResKey title;
+		if (label == null) {
+			if (application == null) {
+				return "";
+			}
+			title = application;
+		} else if (application == null) {
+			title = label;
+		} else {
+			title = I18NConstants.PAGE_TITLE__LABEL_APP.fill(label, application);
+		}
+		return Resources.getInstance().getString(title);
+	}
+
+	/**
+	 * The label of the innermost participant of the display that reports one, or {@code null} if
+	 * none does.
+	 */
+	private ResKey activeLabel() {
+		ResKey result = null;
+		for (RoutingParticipant participant : titlingParticipants()) {
+			ResKey label = participant.activeRouteLabel();
+			if (label != null) {
+				result = label;
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Sets the title of the application, which follows the label of the displayed page in the
+	 * {@link #currentTitle() page title}.
+	 *
+	 * @param title
+	 *        The application title, or {@code null} for a page title that consists of the label
+	 *        alone.
+	 */
+	public void setApplicationTitle(ResKey title) {
+		_applicationTitle = title;
+	}
+
+	/**
 	 * Whether the given segment describes anything the URL carries.
 	 */
 	private static boolean contributes(RouteSegment segment) {
@@ -592,9 +1097,16 @@ public final class RouteManager {
 	}
 
 	/**
-	 * Appends the given query parameters to the given URL, percent-encoded.
+	 * Appends the given query parameters to the given URL, percent-encoded, in the form a URL
+	 * {@link #adoptUrl(String) adopted} by a route manager carries them.
+	 *
+	 * @param url
+	 *        The URL without query string, to which the query is appended.
+	 * @param query
+	 *        The parameters, in the order they appear in the query; empty for none, which appends
+	 *        nothing.
 	 */
-	private static void appendQuery(StringBuilder url, Map<String, String> query) {
+	public static void appendQuery(StringBuilder url, Map<String, String> query) {
 		char separator = QUERY_START;
 		for (Map.Entry<String, String> parameter : query.entrySet()) {
 			url.append(separator);
@@ -712,13 +1224,13 @@ public final class RouteManager {
 	}
 
 	/**
-	 * The first route of the given participant that matches the given path, or {@code null} if none
-	 * does.
+	 * The first route of the given participant that matches the given path and that the participant
+	 * {@link RoutingParticipant#acceptsRoute(RouteMatch) accepts}, or {@code null} if none does.
 	 */
 	private static RouteMatch firstMatch(RoutingParticipant participant, String path) {
 		for (RoutePattern pattern : participant.declaredRoutes()) {
 			RouteMatch match = pattern.match(path);
-			if (match != null) {
+			if (match != null && participant.acceptsRoute(match)) {
 				return match;
 			}
 		}
@@ -746,7 +1258,31 @@ public final class RouteManager {
 
 	private List<RoutingParticipant> composingParticipants() {
 		Supplier<List<RoutingParticipant>> source = _displayedParticipants;
-		return source == null ? _participants : source.get();
+		return source == null ? _participants : registered(source.get());
+	}
+
+	private List<RoutingParticipant> titlingParticipants() {
+		Supplier<List<RoutingParticipant>> source = _titlingParticipants;
+		return source == null ? composingParticipants() : registered(source.get());
+	}
+
+	/**
+	 * The given participants of the display that are registered, in the given order.
+	 *
+	 * <p>
+	 * A participant that has unregistered is detached and has left the display, even where the
+	 * display still reaches it: a container may detach what it drops before it removes it from its
+	 * state.
+	 * </p>
+	 */
+	private List<RoutingParticipant> registered(List<RoutingParticipant> displayed) {
+		List<RoutingParticipant> result = new ArrayList<>(displayed.size());
+		for (RoutingParticipant participant : displayed) {
+			if (_participants.contains(participant)) {
+				result.add(participant);
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -759,6 +1295,17 @@ public final class RouteManager {
 	}
 
 	private void notifyUrlChange(boolean replace) {
+		if (_navigationDepth > 0) {
+			// Part of a navigation that reports the URL the display arrives at once it ends.
+			return;
+		}
+		reportUrl(replace);
+	}
+
+	/**
+	 * Tells the client the URL the display composes, unless it shows that URL already.
+	 */
+	private void reportUrl(boolean replace) {
 		if (_suppressNotifications) {
 			return;
 		}
@@ -768,19 +1315,23 @@ public final class RouteManager {
 			return;
 		}
 		String url = currentUrl();
-		if (url.equals(_lastNotifiedUrl)) {
-			// The client already shows this URL - notifying again would either pollute the history
-			// or repeat a replacement that changes nothing.
+		// Without a client to tell, there is no page in a browser tab to name.
+		String title = _urlChangeHandler == null ? "" : currentTitle();
+		if (url.equals(_lastNotifiedUrl) && title.equals(_lastNotifiedTitle)) {
+			// The client already shows this URL under this title - notifying again would either
+			// pollute the history or repeat a replacement that changes nothing.
 			return;
 		}
 		// A change of the query alone refines what the page shows - a filter the user narrows, a
 		// sorting they pick - and stays on that page: the address bar has to name what is shown, but
 		// the back button belongs to the page the user came from, not to the term they typed before
-		// the current one.
-		boolean queryOnly = _lastNotifiedUrl != null && pathOf(url).equals(pathOf(_lastNotifiedUrl));
+		// the current one. A change of the title alone renames the page the user is on, and stays
+		// on it all the more.
+		boolean samePage = _lastNotifiedUrl != null && pathOf(url).equals(pathOf(_lastNotifiedUrl));
 		_lastNotifiedUrl = url;
+		_lastNotifiedTitle = title;
 		if (_urlChangeHandler != null) {
-			_urlChangeHandler.onUrlChange(url, replace || queryOnly);
+			_urlChangeHandler.onUrlChange(url, title, replace || samePage);
 		}
 	}
 }

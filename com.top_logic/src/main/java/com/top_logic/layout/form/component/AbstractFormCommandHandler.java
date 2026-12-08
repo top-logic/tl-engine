@@ -8,6 +8,7 @@ package com.top_logic.layout.form.component;
 import java.util.Map;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.Decision;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Name;
@@ -37,7 +38,7 @@ import com.top_logic.util.error.TopLogicException;
 public abstract class AbstractFormCommandHandler extends AbstractCommandHandler {
 
 	/**
-	 * Configuration options for {@link AbstractFormCommandHandler}
+	 * Configuration options for {@link AbstractFormCommandHandler}.
 	 */
 	public interface Config extends AbstractCommandHandler.Config {
 
@@ -171,7 +172,7 @@ public abstract class AbstractFormCommandHandler extends AbstractCommandHandler 
 	 *        The error received.
 	 */
 	protected ResKey errorKeyApplyFailed(Exception ex) {
-		return I18NConstants.ERROR_APPLY_FAILED__MSG.fill(ex.getMessage());
+		return I18NConstants.ERROR_APPLY_FAILED__MSG.fill(ExceptionUtil.reasonKey(ex));
 	}
 
 	/**

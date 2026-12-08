@@ -27,8 +27,10 @@ import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.exception.I18NException;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.AuthenticationCategory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.monitor.FailedLogin;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -55,6 +57,7 @@ import com.top_logic.util.Resources;
  */
 @ServiceDependencies(CommandGroupRegistry.Module.class)
 @Label("Login")
+@ServiceCategory.Of(AuthenticationCategory.class)
 public class Login extends ConfiguredManagedClass<Login.Config> {
 
 	/**
@@ -74,7 +77,7 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 		@ItemDefault
 		@ImplementationClassDefault(PasswordHashingService.class)
 		@Name("password-hashing")
-		PolymorphicConfiguration<PasswordHashingService> getPasswordHashing();
+		PolymorphicConfiguration<? extends PasswordHashingService> getPasswordHashing();
 
 		/**
 		 * Component name that allows switching off maintenance mode.
@@ -103,7 +106,7 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 		 * Configuration of a {@link LoginHook} which is instantiated to perform additional
 		 *         checks during the login process. May be <code>null</code>.
 		 */
-		PolymorphicConfiguration<LoginHook> getLoginHook();
+		PolymorphicConfiguration<? extends LoginHook> getLoginHook();
 
 	}
 
@@ -116,13 +119,28 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 	 */
 	public static class LoginDeniedException extends RuntimeException {
 
+		private final ResKey _reason;
+
 		/**
 		 * @param message
 		 *        Must not be <code>null</code>.
 		 */
 		public LoginDeniedException(String message) {
+			this(null, message);
+		}
+
+		/**
+		 * Creates a {@link LoginDeniedException} with a reason to show the user.
+		 *
+		 * @param reason
+		 *        See {@link #getReason()}.
+		 * @param message
+		 *        The technical message for the log. Must not be <code>null</code>.
+		 */
+		public LoginDeniedException(ResKey reason, String message) {
 			super(message);
 			assert message != null;
+			_reason = reason;
 		}
 
 		/**
@@ -132,6 +150,7 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 		 */
 		public LoginDeniedException(Throwable cause) {
 			super(causeMessage(cause), cause);
+			_reason = null;
 		}
 
 		private static String causeMessage(Throwable cause) {
@@ -151,6 +170,21 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 			super(message, cause);
 			assert message != null;
 			assert cause != null;
+			_reason = null;
+		}
+
+		/**
+		 * The reason of the denial to tell the user, <code>null</code> if the user only learns that
+		 * the login failed.
+		 *
+		 * <p>
+		 * A reason must not disclose anything an attacker could use, e.g. whether an account
+		 * exists for a login whose identity is not established. Details belong into the
+		 * {@link #getMessage() message} for the log.
+		 * </p>
+		 */
+		public ResKey getReason() {
+			return _reason;
 		}
 
 	}
@@ -192,6 +226,29 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 		 */
 		public String getLoginName() {
 			return _loginName;
+		}
+
+	}
+
+	/**
+	 * A {@link LoginDeniedException} reporting that the account logging in is
+	 * {@link Person#isLocked() locked}.
+	 * 
+	 * <p>
+	 * Its {@link #getReason() reason} tells the user that the account is locked. It is thrown only
+	 * after the identity of the user is established (e.g. the password was verified), so that the
+	 * answer does not disclose the state of an account to someone who does not own it.
+	 * </p>
+	 * 
+	 * @see Login#checkNotLocked(Person)
+	 */
+	public static class AccountLockedException extends LoginDeniedException {
+
+		/**
+		 * Creates a {@link AccountLockedException} for the given account.
+		 */
+		public AccountLockedException(Person account) {
+			super(I18NConstants.ERROR_ACCOUNT_LOCKED, "Account '" + account.getName() + "' is locked.");
 		}
 
 	}
@@ -320,9 +377,12 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 	 *         {@link SessionService#loginUser(HttpServletRequest, HttpServletResponse, Person)
 	 *         logged in}. If <code>null</code>, then the combination of username and password does
 	 *         not authorize login to the application.
+	 * @throws AccountLockedException
+	 *         If the password is correct, but the account is {@link Person#isLocked() locked}.
 	 */
 	public boolean checkUserPassword(String userName, char[] password, HttpServletRequest aRequest,
-			HttpServletResponse response) throws InMaintenanceModeException, LoginHookFailedException {
+			HttpServletResponse response)
+			throws InMaintenanceModeException, LoginHookFailedException, AccountLockedException {
 		if (StringServices.isEmpty(userName)) {
 			// don't authenticate for empty UserName
 			return noLogin(userName, aRequest, FailedLogin.REASON_NO_PERSON);
@@ -357,32 +417,33 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 	}
 
 	/**
-     * Attempt to login the specified user **after** successful NTLM Authentication.
-     *
-     * That means no further authentication is done here. This method just assumes
-     * authentication was okay before it was called and now just creates a user object and a
-     * new session for the given userid
-     *
-     * @param aRequest
-     *        the request of the user; must not be null
+	 * Logs the specified user in for the whole session of the given request **after** a successful
+	 * external authentication.
+	 *
+	 * <p>
+	 * No further authentication is done here; the authentication is assumed to have succeeded
+	 * before. Only {@link #checkMayLogIn(Person) whether the account may log in} is checked. The
+	 * login itself is
+	 * {@link SessionService#loginUser(HttpServletRequest, HttpServletResponse, Person)}.
+	 * </p>
+	 *
+	 * @param aRequest
+	 *        the request of the user; must not be null
 	 * @param response
 	 *        the current response
-     * @param aUser
-     *        the user logging in
-     * @throws Exception
-     *         if the system is in maintenance mode and the user is not member of one of the
-     *         specified groups
-     *
-     * #author Thomas Richter
-     */
+	 * @param aUser
+	 *        the user logging in
+	 * @throws Exception
+	 *         if the account is locked, or the system is in maintenance mode and the user is not
+	 *         member of one of the specified groups
+	 */
 	public void loginFromExternalAuth(HttpServletRequest aRequest, HttpServletResponse response, Person aUser)
 			throws Exception {
         boolean debug = Logger.isDebugEnabled(this);
-		checkAllowedGroups(aUser);
+		checkMayLogIn(aUser);
         if (debug) {
-			Logger.debug("Get new Session for user " + aUser.getName(), this);
+			Logger.debug("Log in user " + aUser.getName(), this);
         }
-        // always get a new session for the User...
         SessionService.getInstance().loginUser(aRequest, response, aUser);
     }
 
@@ -393,7 +454,8 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 	 * @throws InMaintenanceModeException
 	 *         If the user is not allowed to login, because the system is in maintenance mode.
 	 * @throws LoginDeniedException
-	 *         If the user is not allowed to login because the given password is wrong.
+	 *         If the user is not allowed to login because the given password is wrong, or the
+	 *         password is correct but the account is locked (an {@link AccountLockedException}).
 	 * @throws LoginFailedException
 	 *         If checking the password fails with an (unexpected) error.
 	 */
@@ -403,7 +465,7 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 		if (!authenticated) {
 			throw new LoginDeniedException(FailedLogin.REASON_PWD_VALIDATION_FAILED);
 		}
-		checkAllowedGroups(credentials.getPerson());
+		checkMayLogIn(credentials.getPerson());
 	}
 
 	private AuthenticationDevice getAuthenticationDevice(LoginCredentials credentials)
@@ -431,11 +493,13 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 	 *         to indicate that login failed because of maintenance mode
 	 * @throws LoginHookFailedException
 	 *         to indicate that login failed because of configured hook
+	 * @throws AccountLockedException
+	 *         to indicate that the credentials are correct, but the account is locked
 	 *
 	 *         #author Michael Eriksson #author Thomas Richter
 	 */
 	public boolean checkLoginCredentials(LoginCredentials login, HttpServletRequest aRequest, HttpServletResponse response)
-			throws InMaintenanceModeException, LoginHookFailedException {
+			throws InMaintenanceModeException, LoginHookFailedException, AccountLockedException {
 		Person person = login.getPerson();
 		AuthenticationDevice authDevice = person.getAuthenticationDevice();
 		if (authDevice == null) {
@@ -445,12 +509,15 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 		try {
 			boolean authenticated = authDevice.authentify(login);
 			if (authenticated) {
-				checkAllowedGroups(person);
+				checkMayLogIn(person);
 				checkConfiguredHook(aRequest, response);
 				return true;
 			} else {
 				return noLogin(person, aRequest, FailedLogin.REASON_PWD_VALIDATION_FAILED);
 			}
+		} catch (AccountLockedException e) {
+			noLogin(person, aRequest, FailedLogin.REASON_ACCOUNT_LOCKED);
+			throw e;
 		} catch (InMaintenanceModeException e) {
 			noLogin(person, aRequest, FailedLogin.REASON_MAINTENANCE_MODE);
 			throw e;
@@ -481,6 +548,46 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 			if (reason != null) {
 				throw new LoginHookFailedException(reason);
 			}
+		}
+	}
+
+	/**
+	 * Checks whether the given account may log in at all.
+	 * 
+	 * <p>
+	 * Called on every login after the identity of the user is established: refuses a
+	 * {@link #checkNotLocked(Person) locked} account and, while a maintenance window is active, an
+	 * account that is not {@link #checkAllowedGroups(Person) allowed in maintenance mode}.
+	 * </p>
+	 * 
+	 * @param account
+	 *        The authenticated account.
+	 * @throws AccountLockedException
+	 *         If the account is locked.
+	 * @throws InMaintenanceModeException
+	 *         If the account is not allowed to log in during maintenance mode.
+	 */
+	public void checkMayLogIn(Person account) throws AccountLockedException, InMaintenanceModeException {
+		checkNotLocked(account);
+		checkAllowedGroups(account);
+	}
+
+	/**
+	 * Refuses a {@link Person#isLocked() locked} account.
+	 * 
+	 * <p>
+	 * The check of {@link #checkMayLogIn(Person)} that also applies to a request that authenticates
+	 * an account without a login, e.g. a call of an API with a token.
+	 * </p>
+	 * 
+	 * @param account
+	 *        The authenticated account.
+	 * @throws AccountLockedException
+	 *         If the account is locked.
+	 */
+	public static void checkNotLocked(Person account) throws AccountLockedException {
+		if (account.isLocked()) {
+			throw new AccountLockedException(account);
 		}
 	}
 
@@ -677,7 +784,7 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 		private final Person person;
 
         /**
-		 * Creates a new InMaintenanceModeException without a message.
+		 * Creates a new {@link InMaintenanceModeException} without a message.
 		 * 
 		 * @param person
 		 *        The person that tried to login. If the person is not known, <code>null</code>.
@@ -688,7 +795,7 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
         }
 
         /**
-         * Creates a new InMaintenanceModeException with the given message.
+         * Creates a new {@link InMaintenanceModeException} with the given message.
          *
          * @param aMessage
          *        the message of the Exception

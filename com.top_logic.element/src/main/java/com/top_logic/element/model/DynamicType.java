@@ -9,7 +9,6 @@ import java.util.Set;
 
 import com.top_logic.element.meta.kbbased.PersistentObjectImpl;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
@@ -61,11 +60,6 @@ public abstract class DynamicType extends PersistentType {
 	}
 
 	@Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		PersistentObjectImpl.generateFullText(buffer, this);
-	}
-
-	@Override
 	public void setValue(String aKey, Object aValue) {
 		PersistentObjectImpl.setValue(this, aKey, aValue);
 	}
@@ -83,6 +77,11 @@ public abstract class DynamicType extends PersistentType {
 	@Override
 	public void tRemove(TLStructuredTypePart part, Object value) {
 		PersistentObjectImpl.removeValue(this, part, value);
+	}
+
+	@Override
+	public boolean tContains(TLStructuredTypePart part, Object value) {
+		return PersistentObjectImpl.containsValue(this, part, value);
 	}
 
 }

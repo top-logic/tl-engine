@@ -8,13 +8,14 @@ package com.top_logic.knowledge.objects.label;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.dob.DataObject;
 import com.top_logic.dob.ex.NoSuchAttributeException;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.PersistencyLayer;
 
 /**
  * Label assignment to a persistent object.
  * 
- * @see #createLabel(String, KnowledgeObject)
+ * @see #createLabel(String, KnowledgeItem)
  * @see #getLabeledObject(String)
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -35,7 +36,7 @@ public class ObjectLabel {
 	 * @param object
 	 *        The object to label.
 	 */
-	public static final void createLabel(String label, KnowledgeObject object) {
+	public static final void createLabel(String label, KnowledgeItem object) {
 		{
 			KnowledgeObject tag = PersistencyLayer.getKnowledgeBase().createKnowledgeObject(KO_TYPE);
 			tag.setAttributeValue(LABEL_ATTR, label);

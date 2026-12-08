@@ -13,8 +13,11 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.IReactControl;
@@ -26,8 +29,12 @@ import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.TLInputControl;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.model.annotate.LabelPositionAnnotation;
+import com.top_logic.model.util.TLModelUtil;
 
 /**
  * Declarative {@link UIElement} that creates an {@link AttributeFieldControl} for a single model
@@ -44,8 +51,12 @@ public class FieldElement implements UIElement {
 	/**
 	 * Configuration for {@link FieldElement}.
 	 */
-	@TagName("field")
+	@TagName(Config.TAG_NAME)
+	@TypeIcon("css:bi bi-input-cursor")
 	public interface Config extends UIElement.Config {
+
+		/** Tag name of the element in a view configuration. */
+		String TAG_NAME = "field";
 
 		@Override
 		@ClassDefault(FieldElement.class)
@@ -97,6 +108,12 @@ public class FieldElement implements UIElement {
 		 * label-less field.
 		 *
 		 * <p>
+		 * With {@code placeholder}, the label is not shown beside the field but as placeholder in
+		 * the empty input, and remains the accessible name of the input. An input that shows no
+		 * placeholder - a checkbox, a slider, a table - shows no label, as with {@code hide-label}.
+		 * </p>
+		 *
+		 * <p>
 		 * If not set, the position falls back to a {@link LabelPositionAnnotation} on the model
 		 * attribute, and without one to the responsive default of the enclosing form layout.
 		 * </p>
@@ -116,11 +133,14 @@ public class FieldElement implements UIElement {
 		 * </p>
 		 *
 		 * <p>
-		 * Three-valued on purpose: left unset, a
-		 * {@link com.top_logic.model.annotate.RenderWholeLineAnnotation} on the model attribute
-		 * still decides, so a view says something here only where it wants to depart from what the
-		 * model already says.
+		 * Three-valued on purpose: left unset, the model attribute still decides, as in the classic
+		 * user interface - its annotation, else the kind of its value, e.g. a multi-line text - so
+		 * a view says something here only where it wants to depart from what the model already
+		 * says.
 		 * </p>
+		 *
+		 * @implNote The model's decision is
+		 *           {@link com.top_logic.element.meta.AttributeOperations#renderWholeLine(com.top_logic.model.TLStructuredTypePart, com.top_logic.element.meta.form.EditContext)}.
 		 */
 		@Name(FULL_LINE)
 		@Nullable
@@ -145,6 +165,7 @@ public class FieldElement implements UIElement {
 		@Name(INPUT_CONTROL)
 		@Nullable
 		@Options(fun = AllInAppImplementations.class)
+		@TreeProperty
 		PolymorphicConfiguration<? extends ReactFieldControlProvider> getInputControl();
 	}
 
@@ -167,8 +188,9 @@ public class FieldElement implements UIElement {
 				"FieldElement must be nested inside a FormElement. No FormModel found in ViewContext.");
 		}
 
-		// FormElement always sets a FormControl as the FormModel.
-		FormControl formControl = (FormControl) formModel;
+		// The form whose edit session the field takes part in - the model itself, or the form a
+		// nested model (e.g. the fields of a referenced object) belongs to.
+		FormControl formControl = formModel.getFormControl();
 
 		// 2. Create AttributeFieldControl (self-registers as FormModelListener).
 		AttributeFieldControl fieldControl =
@@ -182,4 +204,36 @@ public class FieldElement implements UIElement {
 
 		return chrome;
 	}
+
+	/**
+	 * Writes a <code>&lt;field&gt;</code> element for each attribute of the given type, including
+	 * the inherited ones.
+	 *
+	 * <p>
+	 * The inherited attributes come first, starting with the root of the type hierarchy, see
+	 * {@link TLModelUtil#getAllPartsInheritedFirst(TLClass)}.
+	 * </p>
+	 *
+	 * <p>
+	 * Attributes {@link DisplayAnnotations#isHidden(com.top_logic.model.annotate.AnnotationLookup)
+	 * hidden} by the model get no field, as they get no column in a table.
+	 * </p>
+	 *
+	 * @param out
+	 *        The writer of the XML text of a view, positioned inside a form or a
+	 *        <code>&lt;fields&gt;</code> grid.
+	 * @param type
+	 *        The type whose attributes are edited.
+	 */
+	public static void writeFields(TagWriter out, TLClass type) {
+		for (TLStructuredTypePart part : TLModelUtil.getAllPartsInheritedFirst(type)) {
+			if (DisplayAnnotations.isHidden(part)) {
+				continue;
+			}
+			out.beginBeginTag(Config.TAG_NAME);
+			out.writeAttribute(Config.ATTRIBUTE, part.getName());
+			out.endEmptyTag();
+		}
+	}
+
 }

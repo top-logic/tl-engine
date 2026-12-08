@@ -18,8 +18,6 @@ import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.SelectableBox;
 import com.top_logic.react.flow.data.Widget;
 
-import de.haumacher.msgbuf.graph.AbstractSharedGraphNode;
-
 /**
  * Operations for {@link SelectableBox} model.
  */
@@ -65,12 +63,6 @@ public interface SelectableBoxOperations extends DecorationOperations, SVGClickH
 		}
 		out.writeCssClass(cssClass);
 
-		int id = ((AbstractSharedGraphNode) self()).id();
-		if (id != 0) {
-			// See HTMLConstants#TL_CONTEXT_MENU_ATTR, which is not available here.
-			out.writeAttribute("data-context-menu", Integer.toString(id));
-		}
-
 		self().setClickHandler(out.attachOnClick(this, self()));
 
 		drawContent(out);
@@ -88,12 +80,14 @@ public interface SelectableBoxOperations extends DecorationOperations, SVGClickH
 		if (self().isSelected()) {
 			if (event.isCtrlKey()) {
 				// Toggle off.
+				diagram.setIncrementalSelection(true);
 				diagram.getSelection().remove(self());
 				self().setSelected(false);
 			} else if (event.isShiftKey()) {
 				// Ignore.
 			} else {
 				// Make unique.
+				diagram.setIncrementalSelection(false);
 				for (Widget selected : diagram.getSelection()) {
 					if (selected != self()) {
 						SelectionUtil.setSelected(selected, false);
@@ -103,9 +97,11 @@ public interface SelectableBoxOperations extends DecorationOperations, SVGClickH
 			}
 		} else {
 			if (diagram.isMultiSelect() && (event.isShiftKey() || event.isCtrlKey())) {
+				diagram.setIncrementalSelection(true);
 				diagram.getSelection().add(self());
 			} else {
 				// Make unique.
+				diagram.setIncrementalSelection(false);
 				for (Widget selected : diagram.getSelection()) {
 					SelectionUtil.setSelected(selected, false);
 				}

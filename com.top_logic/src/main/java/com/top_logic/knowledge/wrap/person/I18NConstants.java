@@ -44,7 +44,7 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey CREATED_ANONYMOUS_ACCOUNT;
 
 	/**
-	 * @en Resetting password of root account.
+	 * @en Reset password of root account.
 	 */
 	public static ResKey RESETTING_ROOT_PASSWORD;
 
@@ -57,6 +57,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en The account name "{0}" is invalid. Allowed are letters, digits and the characters . @ + ~ - _ (no whitespace).
 	 */
 	public static ResKey1 ERROR_INVALID_ACCOUNT_NAME__NAME;
+
+	/**
+	 * @en The anonymous account cannot be deleted, it represents visitors that are not logged in.
+	 */
+	public static ResKey ERROR_ANONYMOUS_ACCOUNT_CANNOT_BE_DELETED;
 
 	static {
 		initConstants(I18NConstants.class);

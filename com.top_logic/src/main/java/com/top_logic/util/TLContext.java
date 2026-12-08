@@ -8,6 +8,7 @@ package com.top_logic.util;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.function.Consumer;
 
 import com.top_logic.base.context.SubSessionListener;
 import com.top_logic.base.context.TLSessionContext;
@@ -16,6 +17,7 @@ import com.top_logic.basic.AbstractSubSessionContext;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.SessionContext;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.col.CopyOnChangeListProvider;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -24,6 +26,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.thread.InContext;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.Utils;
 import com.top_logic.knowledge.service.Branch;
 import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.db2.UpdateChainLink;
@@ -38,7 +41,7 @@ import com.top_logic.layout.LayoutContext;
  * This class is attached to the JSPSession and every Thread.
  *
  * {@link com.top_logic.util.TopLogicJspBase} looks up this class in the context
- *  and attaches it to the ThreadInfo. The class itself just is a value holder 
+ *  and attaches it to the thread info. The class itself just is a value holder 
  *  and provides some static utility functions.
  *
  * @author    <a href="mailto:kha@top-logic.com">Klaus Halfmann</a>
@@ -80,7 +83,7 @@ public class TLContext extends ThreadContext implements TLSubSessionContext {
 	private final CopyOnChangeListProvider<SubSessionListener> _listeners = new CopyOnChangeListProvider<>();
 
 	/**
-	 * Need a default C'tor to be create via Class.newInstance().
+	 * Need a default C'tor to be create via {@link Class#newInstance()}.
 	 */
 	@CalledByReflection
     public TLContext () {
@@ -108,7 +111,8 @@ public class TLContext extends ThreadContext implements TLSubSessionContext {
 			newTimeZone = null;
 		} else {
 			newContextId = TLSessionContext.contextId(person);
-			newLocale = Resources.findBestLocale(person);
+			TLSessionContext session = getSessionContext();
+			newLocale = session != null ? session.getLocale(person) : Resources.findBestLocale(person);
 			newTimeZone = person.getTimeZone();
 		}
 		resetPersonalConfiguration();
@@ -129,6 +133,64 @@ public class TLContext extends ThreadContext implements TLSubSessionContext {
 		super.setContextId(contextID);
 	}
 
+	/**
+	 * Records the identity of this context: its {@link #getPerson() person},
+	 * {@link #getContextId() context id}, {@link #getCurrentLocale() locale},
+	 * {@link #getCurrentTimeZone() time zone} and personal configuration.
+	 *
+	 * @return Restores the recorded identity of this context.
+	 */
+	@FrameworkInternal
+	public Runnable captureIdentity() {
+		Consumer<TLContext> identity = identity();
+		return () -> identity.accept(this);
+	}
+
+	/**
+	 * Gives the given context the identity of this context, as recorded by
+	 * {@link #captureIdentity()}.
+	 *
+	 * @param target
+	 *        The context that receives the identity of this context.
+	 */
+	@FrameworkInternal
+	public void copyIdentityTo(TLContext target) {
+		identity().accept(target);
+	}
+
+	/**
+	 * Records the identity of this context.
+	 *
+	 * @return Establishes the recorded identity on a given context.
+	 */
+	private Consumer<TLContext> identity() {
+		Person person = _person;
+		String contextId = getContextId();
+		Locale locale = getCurrentLocale();
+		TimeZone timeZone = getCurrentTimeZone();
+		TransientPersonalConfiguration personalConfig = _personalConfig;
+		return target -> {
+			target._person = person;
+			target.internalSetContextId(contextId);
+			target.setCurrentLocale(locale);
+			target.setCurrentTimeZone(timeZone);
+			target._personalConfig = personalConfig;
+		};
+	}
+
+	/**
+	 * Removes the {@link #getPerson() person} of this context and identifies it by the given
+	 * context id.
+	 *
+	 * @param contextId
+	 *        The new {@link #getContextId() context id}.
+	 */
+	@FrameworkInternal
+	public void setSystemIdentity(String contextId) {
+		setPerson(null);
+		setContextId(contextId);
+	}
+
 	@Override
 	public void resetPersonalConfiguration() {
 		_personalConfig = null;
@@ -143,12 +205,23 @@ public class TLContext extends ThreadContext implements TLSubSessionContext {
 	 * others. The transient personal configuration is kept instead, so that the settings made in
 	 * this session stay in effect until the session ends.
 	 * </p>
+	 * 
+	 * <p>
+	 * For an account that has been deleted, nothing is stored either: its personal configuration
+	 * went away with it. This happens when the sessions of a deleted account are ended.
+	 * </p>
 	 */
 	@Override
 	public void storePersonalConfiguration() {
 		TransientPersonalConfiguration config = _personalConfig;
 
 		if (config == null) {
+			return;
+		}
+
+		Person person = getPerson();
+		if (person != null && !person.tValid()) {
+			_personalConfig = null;
 			return;
 		}
 
@@ -208,20 +281,6 @@ public class TLContext extends ThreadContext implements TLSubSessionContext {
 		return getPerson();
    }
 
-   /** 
-    * Set the the Person currently logged in.
-    *
-    * Take care that this does not conflict with the current User.
-    *
-    * This should not be done by normal code, but Person related
-    * Objects.
-    * 
-    * @param aPerson the person to be set. May be <code>null</code>.
-    */
-	public final void setCurrentPerson(Person aPerson) {
-		setPerson(aPerson);
-   }
-   
 	@Override
 	public final String getCurrentUserName() {
 		return TLContextManager.getCurrentUserName(this);
@@ -239,8 +298,13 @@ public class TLContext extends ThreadContext implements TLSubSessionContext {
 		throw new UnsupportedOperationException("Username must not be set. Set Person to SessionContext.");
     }
 
+	/**
+	 * Whether the {@link #getPerson() person} of this context is an administrator.
+	 *
+	 * @see Person#isAdmin(Person)
+	 */
 	@Override
-	protected boolean isAdminContext() {
+	protected boolean isUserAdministrator() {
 		return Person.isAdmin(getPerson());
 	}
 
@@ -255,7 +319,7 @@ public class TLContext extends ThreadContext implements TLSubSessionContext {
 		return _sessionBranch;
 	}
 
-	/** Extract the TLContext from the perThread context, may return null. */
+	/** Extract the TLContext from the per-thread context, may return null. */
     public static TLContext getContext() {
         return (TLContext) ThreadContext.getThreadContext();
     }
@@ -345,7 +409,13 @@ public class TLContext extends ThreadContext implements TLSubSessionContext {
 	}
 
 	/**
-	 * The user currently logged in.
+	 * The user the current interaction acts for.
+	 *
+	 * <p>
+	 * The user is the one of the sub-session the interaction runs in, i.e. of the browser window a
+	 * request addresses. It is <code>null</code> when no sub-session is installed, e.g. in a
+	 * request that addresses no window, see {@link TopLogicServlet}, or in a background thread.
+	 * </p>
 	 */
 	public static Person currentUser() {
 		TLContext context = getContext();
@@ -354,6 +424,28 @@ public class TLContext extends ThreadContext implements TLSubSessionContext {
 			return context.getPerson();
 	    }
 		return null;
+	}
+
+	/**
+	 * Whether the given person has administrative rights in the current context.
+	 *
+	 * <p>
+	 * An {@link Person#isAdmin(Person) administrator} has administrative rights in every context.
+	 * {@link ThreadContext#isSecurityBypassed() Bypassed security checks} of the current context
+	 * give administrative rights only to the {@link #currentUser() person of the current context}
+	 * (which is <code>null</code> in a {@link ThreadContext#isSystemContext() system context}), not
+	 * to another person whose rights are checked in that context.
+	 * </p>
+	 *
+	 * @param person
+	 *        The person whose rights are checked, may be <code>null</code>.
+	 * @see ThreadContext#isAdmin()
+	 */
+	public static boolean hasAdministrativeRights(Person person) {
+		if (Person.isAdmin(person)) {
+			return true;
+		}
+		return ThreadContext.isSecurityBypassed() && Utils.equals(person, currentUser());
 	}
 
 	/**

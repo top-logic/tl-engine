@@ -15,10 +15,12 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.IReactControl;
@@ -34,7 +36,7 @@ import com.top_logic.layout.react.control.nav.ReactAppBarControl.AppBarVariant;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.command.CliqueRegistry;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.ViewCommand;
@@ -58,6 +60,7 @@ public class AppBarElement implements UIElement {
 	 * Configuration for {@link AppBarElement}.
 	 */
 	@TagName("app-bar")
+	@TypeIcon("css:bi bi-window-dock")
 	public interface Config extends UIElement.Config {
 
 		@Override
@@ -119,11 +122,15 @@ public class AppBarElement implements UIElement {
 		 * bar (e.g. a breadcrumb or a context-specific control group), but any UIElement can be
 		 * placed here.
 		 * </p>
+		 *
+		 * @implNote Keyed by {@link UIElement.Config#ID} so that a same-path overlay can address
+		 *           an element.
 		 */
+		@Key(UIElement.Config.ID)
 		@Name(CHILDREN)
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getChildren();
+		List<UIElement.Config> getChildren();
 
 		/**
 		 * Elements rendered in the leading slot before the title (e.g. a mobile drawer-toggle
@@ -133,11 +140,15 @@ public class AppBarElement implements UIElement {
 		 * Typically a single {@code <slot>} placeholder; if multiple elements are configured, they
 		 * render in the order given inside the leading area.
 		 * </p>
+		 *
+		 * @implNote Keyed by {@link UIElement.Config#ID} so that a same-path overlay can address
+		 *           an element.
 		 */
+		@Key(UIElement.Config.ID)
 		@Name(LEADING)
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getLeading();
+		List<UIElement.Config> getLeading();
 
 		/**
 		 * Elements closing the bar, right of the actions area (e.g. the account area).
@@ -146,11 +157,15 @@ public class AppBarElement implements UIElement {
 		 * This is the right end of the bar, past the buttons of toolbar-placed commands. Several
 		 * elements render side by side in the order given.
 		 * </p>
+		 *
+		 * @implNote Keyed by {@link UIElement.Config#ID} so that a same-path overlay can address
+		 *           an element.
 		 */
+		@Key(UIElement.Config.ID)
 		@Name(TRAILING)
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getTrailing();
+		List<UIElement.Config> getTrailing();
 	}
 
 	private final ResKey _title;
@@ -241,8 +256,9 @@ public class AppBarElement implements UIElement {
 		// Build inline children (e.g. a <slot> for content projected by descendant views).
 		List<ReactControl> childControls = new ArrayList<>(_children.size());
 		for (int i = 0; i < _children.size(); i++) {
-			ViewContext childContext = derivedContext.withChildSlotPath(Integer.toString(i));
-			childControls.add((ReactControl) _children.get(i).createControl(childContext));
+			String segment = Integer.toString(i);
+			ViewContext childContext = derivedContext.childContext(segment).withChildSlotPath(segment);
+			childControls.add((ReactControl) childContext.createControl(_children.get(i)));
 		}
 
 		// Build the two ends of the bar.
@@ -252,8 +268,8 @@ public class AppBarElement implements UIElement {
 		// Build the bar's actions as one toolbar, so that the commands that do not fit fold into
 		// its overflow menu. The control is created even while there is no command, so that a
 		// command contributed later has a target for the reactive rebuild.
-		CliqueRegistry registry = new CliqueRegistry();
-		ReactToolbarControl actions = buildActions(derivedContext, scope, registry);
+		CommandCliqueService cliques = CommandCliqueService.getInstance();
+		ReactToolbarControl actions = buildActions(derivedContext, scope, cliques);
 
 		// Create the app bar control.
 		ReactAppBarControl appBar = new ReactAppBarControl(derivedContext, title, _variant, leadingControl,
@@ -263,7 +279,7 @@ public class AppBarElement implements UIElement {
 		// Rebuild the actions when the commands of the scope change (commands contributed by
 		// descendants come and go). Groups are replaced in place, so the toolbar on display keeps
 		// its SSE registration.
-		scope.addListener(() -> actions.replaceGroups(buildActions(derivedContext, scope, registry)));
+		scope.addListener(() -> actions.replaceGroups(buildActions(derivedContext, scope, cliques)));
 
 		// Register cleanup for command model lifecycle. When using a shared scope,
 		// also remove our contributed commands.
@@ -303,8 +319,9 @@ public class AppBarElement implements UIElement {
 		}
 		List<ReactControl> controls = new ArrayList<>(elements.size());
 		for (int i = 0; i < elements.size(); i++) {
-			ViewContext elementContext = context.withChildSlotPath(slot + "-" + i);
-			controls.add((ReactControl) elements.get(i).createControl(elementContext));
+			String segment = slot + "-" + i;
+			ViewContext elementContext = context.childContext(segment).withChildSlotPath(segment);
+			controls.add((ReactControl) elementContext.createControl(elements.get(i)));
 		}
 		return controls.size() == 1
 			? controls.get(0)
@@ -334,7 +351,7 @@ public class AppBarElement implements UIElement {
 	 * </p>
 	 */
 	private static ReactToolbarControl buildActions(ViewContext context, CommandScope scope,
-			CliqueRegistry registry) {
-		return ToolbarBuilder.buildOrEmpty(context, scope, CommandPlacement.TOOLBAR, registry, null);
+			CommandCliqueService cliques) {
+		return ToolbarBuilder.buildOrEmpty(context, scope, CommandPlacement.TOOLBAR, cliques, null);
 	}
 }

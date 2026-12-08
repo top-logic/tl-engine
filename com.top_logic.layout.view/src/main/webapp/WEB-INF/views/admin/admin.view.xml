@@ -1,22 +1,41 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Administration area for the React view UI. A self-contained view: the outer tab-bar groups admin
-	sections; each inner tab-bar holds that section's views. A depending module adds a section by
-	dropping a same-path overlay (WEB-INF/views/admin/admin.view.xml) into its own module; the
-	ViewLoader merges all copies in dependency order, so this view is extended - and its sections
-	repositioned - without this module depending on the contributor. See tl-model-search-react and
-	tl-dev-tools.
+	Administration area for the React view UI. A self-contained view: the outer tab-bar "sections"
+	groups admin sections; each inner tab-bar holds that section's views. A depending module adds a
+	section by dropping a same-path overlay (WEB-INF/views/admin/admin.view.xml) into its own
+	module; the ViewLoader merges all copies in dependency order, so this view is extended - and its
+	sections repositioned - without this module depending on the contributor. The overlay addresses
+	the tab bar by its id and lists its tab:
+	
+	<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<tab-bar config:ref="sections">
+	<tabs>
+	<tab id="my-section" config:position="after" config:reference="system">
+	...
+	
+	See tl-model-search-react and tl-dev-tools. A view inside an existing section is contributed
+	the same way: the inner tab bars carry the ids "access-control-views", "monitoring-views" and
+	"system-views", so the overlay addresses the one of its section:
+	
+	<tab-bar config:ref="system-views">
+	<tabs>
+	<tab id="my-view" config:position="after" config:reference="locks">
+	...
 -->
-<view>
-	<tab-bar active-tab="access-control">
+<view help="admin">
+	<tab-bar id="sections"
+		active-tab="access-control"
+	>
 		<tabs>
 			<tab id="access-control">
 				<label>
 					<en>Access control</en>
 					<de>Zugriffskontrolle</de>
 				</label>
-				<tab-bar active-tab="accounts">
+				<tab-bar id="access-control-views"
+					active-tab="accounts"
+				>
 					<tabs>
 						<tab id="accounts">
 							<label>
@@ -24,6 +43,19 @@
 								<de>Konten</de>
 							</label>
 							<view-ref view="admin/access-control/accounts.view.xml"/>
+						</tab>
+						<!--
+							Every access token of every account, to revoke a leaked one or to withdraw
+							all clients of an account at once. Present only where a module offers a
+							permission for a token, since otherwise no token can be created.
+						-->
+						<tab id="access-tokens">
+							<label>
+								<en>Access tokens</en>
+								<de>Zugriffstokens</de>
+							</label>
+							<visibility expr="!accessTokenPermissions().isEmpty()"/>
+							<view-ref view="admin/access-control/access-tokens.view.xml"/>
 						</tab>
 						<tab id="groups">
 							<label>
@@ -39,12 +71,12 @@
 							</label>
 							<view-ref view="admin/access-control/roles.view.xml"/>
 						</tab>
-						<tab id="permissions">
+						<tab id="grants">
 							<label>
-								<en>Permissions</en>
-								<de>Berechtigungen</de>
+								<en>Grants</en>
+								<de>Rechte</de>
 							</label>
-							<view-ref view="admin/access-control/permissions.view.xml"/>
+							<view-ref view="admin/access-control/grants.view.xml"/>
 						</tab>
 						<tab id="coverage">
 							<label>
@@ -52,6 +84,13 @@
 								<de>Abdeckung</de>
 							</label>
 							<view-ref view="admin/access-control/coverage.view.xml"/>
+						</tab>
+						<tab id="effective-access">
+							<label>
+								<en>Effective access</en>
+								<de>Wirksame Rechte</de>
+							</label>
+							<view-ref view="admin/access-control/effective-access.view.xml"/>
 						</tab>
 					</tabs>
 				</tab-bar>
@@ -61,7 +100,9 @@
 					<en>Monitoring</en>
 					<de>Überwachung</de>
 				</label>
-				<tab-bar active-tab="system-environment">
+				<tab-bar id="monitoring-views"
+					active-tab="system-environment"
+				>
 					<tabs>
 						<tab id="system-environment">
 							<label>
@@ -112,6 +153,13 @@
 							</label>
 							<view-ref view="admin/monitoring/revision-monitor.view.xml"/>
 						</tab>
+						<tab id="logs">
+							<label>
+								<en>Logs</en>
+								<de>Protokolle</de>
+							</label>
+							<view-ref view="admin/monitoring/logs.view.xml"/>
+						</tab>
 					</tabs>
 				</tab-bar>
 			</tab>
@@ -120,7 +168,9 @@
 					<en>System</en>
 					<de>System</de>
 				</label>
-				<tab-bar active-tab="services">
+				<tab-bar id="system-views"
+					active-tab="services"
+				>
 					<tabs>
 						<tab id="services">
 							<label>
@@ -128,6 +178,27 @@
 								<de>Dienste</de>
 							</label>
 							<view-ref view="admin/system/services.view.xml"/>
+						</tab>
+						<tab id="scheduler">
+							<label>
+								<en>Scheduler</en>
+								<de>Steuerprogramm</de>
+							</label>
+							<view-ref view="admin/system/scheduler.view.xml"/>
+						</tab>
+						<tab id="secrets">
+							<label>
+								<en>Secrets</en>
+								<de>Geheimnisse</de>
+							</label>
+							<view-ref view="admin/system/secrets.view.xml"/>
+						</tab>
+						<tab id="config-variables">
+							<label>
+								<en>Configuration variables</en>
+								<de>Konfigurationsvariablen</de>
+							</label>
+							<view-ref view="admin/system/config-variables.view.xml"/>
 						</tab>
 						<tab id="locks">
 							<label>
@@ -143,12 +214,19 @@
 							</label>
 							<view-ref view="admin/system/maintenance.view.xml"/>
 						</tab>
-						<tab id="logs">
+						<tab id="database">
 							<label>
-								<en>Logs</en>
-								<de>Protokolle</de>
+								<en>Database</en>
+								<de>Datenbank</de>
 							</label>
-							<view-ref view="admin/system/logs.view.xml"/>
+							<view-ref view="admin/system/database.view.xml"/>
+						</tab>
+						<tab id="sql-console">
+							<label>
+								<en>SQL console</en>
+								<de>SQL-Konsole</de>
+							</label>
+							<view-ref view="admin/system/sql-console.view.xml"/>
 						</tab>
 						<tab id="logger-levels">
 							<label>

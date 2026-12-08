@@ -5,12 +5,12 @@
     <relativePath>../tl-parent-core/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>tl-monitoring</artifactId>
 	<name>${project.artifactId}</name>
-	<description>TopLogic monitoring components.</description>
+	<description>TopLogic monitoring components of the classic UI.</description>
 	<url>https://github.com/top-logic/tl-engine/</url>
 
   <dependencies>
@@ -25,6 +25,10 @@
       <artifactId>tl-core</artifactId>
       <type>test-jar</type>
       <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-monitoring-core</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>

@@ -399,7 +399,7 @@ public class TestMigrateDocumentContent extends AbstractBinaryMigrationTest {
 					continue;
 				}
 				DBColumn definition = SchemaSetup.createColumn(column);
-				sql.execute(addColumn(table(tableName), definition, null));
+				sql.execute(addColumn(table(tableName), definition));
 			}
 			connection.commit();
 		} finally {

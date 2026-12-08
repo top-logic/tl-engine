@@ -15,11 +15,9 @@ import java.util.Set;
 import javax.swing.DefaultListModel;
 import javax.swing.ListModel;
 
-import com.top_logic.basic.util.ResKey;
-import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.layout.meta.search.quick.AbstractSearchCommand;
 import com.top_logic.knowledge.searching.DefaultFullTextBuffer;
-import com.top_logic.knowledge.searching.FullTextSearchable;
+import com.top_logic.knowledge.searching.FullTexts;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.LabelComparator;
@@ -31,7 +29,6 @@ import com.top_logic.model.TLClassPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.tool.boundsec.HandlerResult;
-import com.top_logic.util.Resources;
 
 /**
  * Command to perform a full-text object search.
@@ -118,27 +115,10 @@ public class ObjectSearchCommand extends AbstractSearchCommand {
 	 */
 	private boolean hasMatchingAttribute(List<TLClassPart> searchAttributes, TLObject object) {
 		for (TLClassPart searchAttribute : searchAttributes) {
-			Object value = object.tValue(searchAttribute);
-			if (value instanceof String) {
-				String stringValue = (String) value;
-				if (matchesSearchText(stringValue)) {
-					return true;
-				}
-			} else if (value instanceof FullTextSearchable) {
-				FullTextSearchable ftsValue = (FullTextSearchable) value;
-				DefaultFullTextBuffer buffer = new DefaultFullTextBuffer();
-				ftsValue.generateFullText(buffer);
-				if (matchesSearchText(buffer.toString())) {
-					return true;
-				}
-			} else if (value instanceof ResKey) {
-				for (String language : ResourcesModule.getInstance().getSupportedLocaleNames()) {
-					Resources resources = Resources.getInstance(language);
-					String stringValue = resources.getString((ResKey) value);
-					if (matchesSearchText(stringValue)) {
-						return true;
-					}
-				}
+			DefaultFullTextBuffer buffer = new DefaultFullTextBuffer();
+			FullTexts.addValue(searchAttribute, object.tValue(searchAttribute), buffer);
+			if (matchesSearchText(buffer.toString())) {
+				return true;
 			}
 		}
 		return false;

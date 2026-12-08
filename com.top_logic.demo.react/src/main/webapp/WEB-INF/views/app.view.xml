@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
-<view>
+<!--
+	The pages of the demo in the application shell that tl-layout-view defines
+	(WEB-INF/views/app.view.xml): a same-path overlay that names the application, adds the channel
+	its items read, and places its items in the sidebar - the data pages and the demos into the
+	application section of the shell, the "About" command after the system section. The sidebar
+	and the app bar are addressed by their ids; where the shell puts them is its business.
+-->
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<!--
 		The number of tickets: the badge of the "tickets" item, and what the "About" item asks whether
 		it is within reach. The expression reads no channel, so the type it counts is named as an
@@ -13,68 +20,49 @@
 			expr="{ tickets = all(`demo.tickets:Ticket`).size(); if($tickets == 0, null, $tickets); }"
 			observed-types="demo.tickets:Ticket"
 		/>
+		<!--
+			The number of open tickets: the badge of the "badge-demo" item, in the role error. A zero
+			shows no badge.
+		-->
+		<derived-channel name="openTicketCount"
+			expr="all(`demo.tickets:Ticket`).filter(t -> $t.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#open`).size()"
+			observed-types="demo.tickets:Ticket"
+		/>
 	</channels>
 
-	<app-shell>
-		<!--
-			System-wide notices, shown between app bar and content. Each element decides for itself
-			whether it has anything to announce; the area occupies no space while all of them stay
-			silent, so nothing is reserved during normal operation.
-		-->
-		<notices>
-			<maintenance-notice/>
-			<session-timeout-notice/>
-		</notices>
-		<content>
-			<sidebar
-				active-item="attributes"
-				drawer-open-slot-name="appbar-leading"
-			>
-				<!--
-					The chrome of the rail itself: what stands above and below the items, outside
-					the list. The folded rail has room for an abbreviation, not for a name, so it
-					shows the collapsed variants instead.
-				-->
-				<header>
-					<text>
-						<label>
-							<en>TL Demo</en>
-							<de>TL Demo</de>
-						</label>
-					</text>
-				</header>
-				<header-collapsed>
-					<text>
-						<label>
-							<en>TL</en>
-							<de>TL</de>
-						</label>
-					</text>
-				</header-collapsed>
-				<footer>
-					<text>
-						<label>
-							<en>TopLogic · Demo</en>
-							<de>TopLogic · Demo</de>
-						</label>
-					</text>
-				</footer>
-				<footer-collapsed>
-					<text>
-						<label>
-							<en>TL</en>
-							<de>TL</de>
-						</label>
-					</text>
-				</footer-collapsed>
-				<items>
-					<!-- A caption naming the section that follows it; it leads nowhere. -->
-					<header-item id="data">
-						<label>
-							<en>Data</en>
-							<de>Daten</de>
-						</label>
-					</header-item>
+	<sidebar
+		config:ref="sidebar"
+		active-item="attributes"
+	>
+		<!-- Replaces the neutral texts of the shell rather than adding to them. -->
+		<header config:override="true">
+			<text>
+				<label>
+					<en>TL Demo</en>
+					<de>TL Demo</de>
+				</label>
+			</text>
+		</header>
+		<footer config:override="true">
+			<text>
+				<label>
+					<en>TopLogic · Demo</en>
+					<de>TopLogic · Demo</de>
+				</label>
+			</text>
+		</footer>
+		<items>
+			<!--
+				The section of the shell holding the pages of the application. The data pages
+				stand in a section of their own, under the caption "Data", and are set off from
+				the demos group by a divider.
+			-->
+			<section id="application">
+				<section id="data">
+					<label>
+						<en>Data</en>
+						<de>Daten</de>
+					</label>
 					<nav-item id="attributes"
 						icon="css:bi bi-card-list"
 					>
@@ -94,6 +82,33 @@
 							<de>Objektliste</de>
 						</label>
 					</nav-item>
+					<nav-item id="board"
+						icon="css:bi bi-columns-gap"
+					>
+						<view-ref view="board.view.xml"/>
+						<label>
+							<en>Board</en>
+							<de>Board</de>
+						</label>
+					</nav-item>
+					<nav-item id="keywords"
+						icon="css:bi bi-tags"
+					>
+						<view-ref view="keywords.view.xml"/>
+						<label>
+							<en>Keywords</en>
+							<de>Schlagwörter</de>
+						</label>
+					</nav-item>
+					<nav-item id="currencies"
+						icon="css:bi bi-currency-exchange"
+					>
+						<view-ref view="currencies.view.xml"/>
+						<label>
+							<en>Currencies</en>
+							<de>Währungen</de>
+						</label>
+					</nav-item>
 					<nav-item id="projects"
 						icon="css:bi bi-kanban"
 					>
@@ -103,423 +118,521 @@
 							<de>Projekte</de>
 						</label>
 					</nav-item>
-					<!--
-						The technical demo pages, folded away under one heading. A group holds
-						items, not content: the pages inside it are reached and addressed exactly as
-						they are at the top level of the rail. Whether it is folded is remembered
-						per user under the group id.
-					-->
-					<group id="demos"
-						expanded="false"
-						icon="css:bi bi-collection"
+					<nav-item id="baselines"
+						icon="css:bi bi-bookmark-check"
 					>
+						<view-ref view="baselines.view.xml"/>
 						<label>
-							<en>Demos</en>
-							<de>Demos</de>
-						</label>
-						<nav-item id="table-columns"
-							icon="css:bi bi-layout-three-columns"
-						>
-							<view-ref view="demo/table-columns.view.xml"/>
-							<label>
-								<en>Table columns</en>
-								<de>Tabellenspalten</de>
-							</label>
-						</nav-item>
-						<nav-item id="tree-demo"
-							icon="css:bi bi-diagram-2"
-						>
-							<view-ref view="demo/tree-demo.view.xml"/>
-							<label>
-								<en>Tree Demo</en>
-								<de>Baum-Demo</de>
-							</label>
-						</nav-item>
-						<nav-item id="charts"
-							icon="css:bi bi-bar-chart-line"
-						>
-							<view-ref view="demo/chart-demo.view.xml"/>
-							<label>
-								<en>Chart Demo</en>
-								<de>Diagramm-Demo</de>
-							</label>
-						</nav-item>
-						<nav-item id="flow-diagram"
-							icon="css:bi bi-diagram-3"
-						>
-							<view-ref view="demo/flow-diagram-demo.view.xml"/>
-							<label>
-								<en>Flow Diagram</en>
-								<de>Flow-Diagramm</de>
-							</label>
-						</nav-item>
-						<nav-item id="gantt-demo"
-							icon="css:bi bi-bar-chart-steps"
-						>
-							<view-ref view="demo/gantt-demo.view.xml"/>
-							<label>
-								<en>Gantt Demo</en>
-								<de>Gantt-Demo</de>
-							</label>
-						</nav-item>
-						<nav-item id="pdf"
-							icon="css:bi bi-file-earmark-pdf"
-						>
-							<view-ref view="demo/pdf-demo.view.xml"/>
-							<label>
-								<en>Document Viewer</en>
-								<de>Dokumentanzeige</de>
-							</label>
-						</nav-item>
-						<nav-item id="html"
-							icon="css:bi bi-filetype-html"
-						>
-							<view-ref view="demo/html-demo.view.xml"/>
-							<label>
-								<en>HTML content</en>
-								<de>HTML-Inhalte</de>
-							</label>
-						</nav-item>
-						<nav-item id="config-editor"
-							icon="css:bi bi-sliders"
-						>
-							<view-ref view="demo/config-editor-demo.view.xml"/>
-							<label>
-								<en>Config Editor</en>
-								<de>Konfigurationseditor</de>
-							</label>
-						</nav-item>
-						<nav-item id="tlscript"
-							icon="css:bi bi-code-square"
-						>
-							<view-ref view="demo/tlscript-editor-demo.view.xml"/>
-							<label>
-								<en>TL-Script Editor</en>
-								<de>TL-Script-Editor</de>
-							</label>
-						</nav-item>
-						<nav-item id="constraints"
-							icon="css:bi bi-check-circle"
-						>
-							<view-ref view="demo/constraint-test.view.xml"/>
-							<label>
-								<en>Constraint Test</en>
-								<de>Constraint-Test</de>
-							</label>
-						</nav-item>
-						<nav-item id="tiles-demo"
-							icon="css:bi bi-layers"
-						>
-							<view-ref view="demo/tiles-demo.view.xml"/>
-							<label>
-								<en>Tiles Demo</en>
-								<de>Tiles-Demo</de>
-							</label>
-						</nav-item>
-						<nav-item id="tiles-multi-demo"
-							icon="css:bi bi-columns-gap"
-						>
-							<view-ref view="demo/tiles-multi-demo.view.xml"/>
-							<label>
-								<en>Tiles Multi-Tab Demo</en>
-								<de>Tiles Mehr-Tab-Demo</de>
-							</label>
-						</nav-item>
-						<nav-item id="responsive-md-demo"
-							icon="css:bi bi-layout-sidebar-inset"
-						>
-							<view-ref view="demo/responsive-md-demo.view.xml"/>
-							<label>
-								<en>Responsive Master-Detail Demo</en>
-								<de>Responsive Master-Detail-Demo</de>
-							</label>
-						</nav-item>
-						<nav-item id="detail-drawer-demo"
-							icon="css:bi bi-layout-sidebar-inset-reverse"
-						>
-							<view-ref view="demo/detail-drawer-demo.view.xml"/>
-							<label>
-								<en>Detail Drawer Demo</en>
-								<de>Detail-Schublade-Demo</de>
-							</label>
-						</nav-item>
-						<nav-item id="columns-demo"
-							icon="css:bi bi-layout-split"
-						>
-							<view-ref view="demo/columns-demo.view.xml"/>
-							<label>
-								<en>Columns Demo</en>
-								<de>Spalten-Demo</de>
-							</label>
-						</nav-item>
-						<nav-item id="table-card-demo"
-							icon="css:bi bi-layout-text-sidebar"
-						>
-							<view-ref view="demo/table-card-demo.view.xml"/>
-							<label>
-								<en>Table and Card</en>
-								<de>Tabelle und Karte</de>
-							</label>
-						</nav-item>
-						<nav-item id="errors"
-							icon="css:bi bi-exclamation-triangle"
-						>
-							<view-ref view="demo/error-handling-demo.view.xml"/>
-							<label>
-								<en>Errors and Notices</en>
-								<de>Fehler und Hinweise</de>
-							</label>
-						</nav-item>
-						<nav-item id="switch-demo"
-							icon="css:bi bi-signpost-split"
-						>
-							<view-ref view="switch-demo.view.xml"/>
-							<label>
-								<en>Switch demo</en>
-								<de>Switch-Demo</de>
-							</label>
-						</nav-item>
-						<nav-item id="repeater"
-							icon="css:bi bi-grid-3x3-gap"
-						>
-							<view-ref view="demo/repeater-demo.view.xml"/>
-							<label>
-								<en>Repeater</en>
-								<de>Repeater</de>
-							</label>
-						</nav-item>
-						<nav-item id="images"
-							icon="css:bi bi-image"
-						>
-							<view-ref view="demo/image-demo.view.xml"/>
-							<label>
-								<en>Images</en>
-								<de>Bilder</de>
-							</label>
-						</nav-item>
-						<nav-item id="long-job"
-							icon="css:bi bi-hourglass-split"
-						>
-							<view-ref view="demo/long-job-demo.view.xml"/>
-							<label>
-								<en>Long-running job</en>
-								<de>Lang laufender Auftrag</de>
-							</label>
-						</nav-item>
-						<nav-item id="wizard"
-							icon="css:bi bi-signpost-2"
-						>
-							<view-ref view="demo/wizard-demo.view.xml"/>
-							<label>
-								<en>Wizard</en>
-								<de>Assistent</de>
-							</label>
-						</nav-item>
-						<nav-item id="form-fill"
-							icon="css:bi bi-layout-text-window-reverse"
-						>
-							<view-ref view="demo/form-fill-demo.view.xml"/>
-							<label>
-								<en>Page form</en>
-								<de>Seitenformular</de>
-							</label>
-						</nav-item>
-						<nav-item id="form-cards"
-							icon="css:bi bi-card-list"
-						>
-							<view-ref view="demo/form-cards-demo.view.xml"/>
-							<label>
-								<en>Page form with cards</en>
-								<de>Seitenformular mit Karten</de>
-							</label>
-						</nav-item>
-						<nav-item id="calendar"
-							icon="css:bi bi-calendar3"
-						>
-							<view-ref view="demo/calendar.view.xml"/>
-							<label>
-								<en>Calendar</en>
-								<de>Kalender</de>
-							</label>
-						</nav-item>
-						<nav-item id="styling-demo"
-							icon="css:bi bi-palette"
-						>
-							<view-ref view="demo/styling-demo.view.xml"/>
-							<label>
-								<en>Styling</en>
-								<de>Gestaltung</de>
-							</label>
-						</nav-item>
-					</group>
-					<separator/>
-					<nav-item id="administration"
-						icon="css:bi bi-shield-lock"
-						route="none"
-					>
-						<access-control scope="administration"/>
-						<view-ref view="admin/admin.view.xml"/>
-						<label>
-							<en>Administration</en>
-							<de>Administration</de>
+							<en>Baselines</en>
+							<de>Abnahmestände</de>
 						</label>
 					</nav-item>
-
-					<!--
-						An item that runs a command instead of leading to a page. Label and icon are
-						the ones the command carries, and the item follows what the command's
-						executability rules decide: without a ticket the count is nothing, so the
-						item is shown out of reach until the ticket page generates its samples.
-					-->
-					<command-item id="about">
-						<action class="com.top_logic.layout.view.command.GenericViewCommand"
-							image="css:bi bi-info-circle"
-							input="ticketCount"
-						>
-							<label>
-								<en>About</en>
-								<de>Info</de>
-							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
-							<notify expr="count -> #('TopLogic React demo, {0} tickets.'@en, 'TopLogic React Demo, {0} Tickets.'@de).fill($count)"/>
-						</action>
-					</command-item>
-				</items>
-			</sidebar>
-		</content>
-		<header>
-			<app-bar variant="flat">
-				<commands>
-					<open-designer
-						image="css:bi bi-easel"
-						placement="TOOLBAR"
+				</section>
+				<!--
+					The technical demo pages, folded away under one heading. A group holds
+					items, not content: the pages inside it are reached and addressed exactly as
+					they are at the top level of the rail. Whether it is folded is remembered
+					per user under the group id.
+				-->
+				<group id="demos"
+					expanded="false"
+					icon="css:bi bi-collection"
+				>
+					<label>
+						<en>Demos</en>
+						<de>Demos</de>
+					</label>
+					<nav-item id="table-columns"
+						icon="css:bi bi-layout-three-columns"
 					>
+						<view-ref view="demo/table-columns.view.xml"/>
 						<label>
-							<en>Designer</en>
-							<de>Designer</de>
+							<en>Table columns</en>
+							<de>Tabellenspalten</de>
 						</label>
-						<tooltip>
-							<en>Open the view designer to edit the current page.</en>
-							<de>Öffnet den View-Designer zur Bearbeitung der aktuellen Seite.</de>
-						</tooltip>
-					</open-designer>
-
-					<!--
-						Pops out the script-recorder side-window: a generic open-window command configured
-						with the recorder view.
-					-->
-					<open-window
-						height="320"
-						image="css:bi bi-record-circle"
-						placement="TOOLBAR"
-						singleton-key="script-recorder"
-						view="script-recorder.view.xml"
-						width="420"
+					</nav-item>
+					<nav-item id="tree-demo"
+						icon="css:bi bi-diagram-2"
 					>
-						<title>
-							<en>Script Recorder</en>
-							<de>Skript-Rekorder</de>
-						</title>
+						<view-ref view="demo/tree-demo.view.xml"/>
 						<label>
-							<en>Record</en>
-							<de>Aufzeichnen</de>
+							<en>Tree Demo</en>
+							<de>Baum-Demo</de>
 						</label>
-						<tooltip>
-							<en>Open the script recorder to capture interactions as a replayable script.</en>
-							<de>Öffnet den Skript-Rekorder, um Interaktionen als abspielbares Skript aufzuzeichnen.</de>
-						</tooltip>
-						<executability>
-							<authenticated-only/>
-						</executability>
-					</open-window>
-
-					<!--
-						Pops out the UI-inspector side-window: pick an element of this window and see the
-						control behind it. Developer tooling, shown only where UI inspection is switched on.
-					-->
-					<open-window
-						height="640"
-						image="css:bi bi-search"
-						placement="TOOLBAR"
-						singleton-key="ui-inspector"
-						view="ui-inspector.view.xml"
-						width="720"
+					</nav-item>
+					<nav-item id="tree-grid-demo"
+						icon="css:bi bi-grid-3x3"
 					>
-						<title>
-							<en>UI inspector</en>
-							<de>UI-Inspektor</de>
-						</title>
+						<view-ref view="demo/tree-grid-demo.view.xml"/>
 						<label>
-							<en>Inspect</en>
-							<de>Untersuchen</de>
+							<en>Tree grid</en>
+							<de>Baum-Raster</de>
 						</label>
-						<tooltip>
-							<en>Open the UI inspector to examine the elements of this window.</en>
-							<de>Öffnet den UI-Inspektor zur Untersuchung der Elemente dieses Fensters.</de>
-						</tooltip>
-						<executability>
-							<inspect-enabled/>
-						</executability>
-					</open-window>
-
-					<!--
-						Opens the agent access administration: issue an access token that lets an
-						agent outside the browser drive this session, and withdraw issued ones.
-					-->
-					<generic-command
-						image="css:bi bi-robot"
-						placement="TOOLBAR"
+					</nav-item>
+					<nav-item id="tree-table-display-demo"
+						icon="css:bi bi-list-nested"
 					>
+						<view-ref view="demo/tree-table-display-demo.view.xml"/>
 						<label>
-							<en>Agent access</en>
-							<de>Agentenzugriff</de>
+							<en>Tree table display</en>
+							<de>Baumtabellen-Anzeige</de>
 						</label>
-						<tooltip>
-							<en>Issue and withdraw the access tokens through which an agent drives this session.</en>
-							<de>Stellt Zugriffstokens aus, mit denen ein Agent diese Sitzung bedient, und zieht sie zurück.</de>
-						</tooltip>
-						<executability>
-							<authenticated-only/>
-						</executability>
-						<open-dialog dialog-view="agent-access.view.xml"/>
-					</generic-command>
-				</commands>
-				<title>
-					<en>TopLogic React Demo</en>
-					<de>TopLogic React Demo</de>
-				</title>
-				<leading>
-					<!--
-						Mobile drawer-toggle target. The sidebar above is configured with
-						drawer-open-slot-name="appbar-leading", which makes it contribute a
-						hamburger button into this slot via the slot-content registry; CSS makes
-						it visible only at small viewports. The two names must match.
-					-->
-					<slot name="appbar-leading"/>
-				</leading>
-				<children>
-					<!--
-						Inline projection slot. Any descendant view in the shell may push content
-						here by declaring <slot-content to="appbar-content">...</slot-content>; the
-						slot routes contributions to the nearest matching <slot> by tree distance.
-						The tiles demos use it to raise their drill-down breadcrumb to the app bar.
-					-->
-					<slot name="appbar-content"/>
-				</children>
-				<trailing>
-					<!--
-						The account area: who is logged in, plus logout and the theme entries.
-						Provided by tl-layout-view, which also declares the channel feeding it, so
-						nothing here wires it. It closes the bar, right of the command buttons,
-						where an application's account area is looked for. Its login button belongs
-						to an anonymous session, which this application never displays - a visitor
-						sees the login page instead (see the login-view of demoReactConf.config.xml).
-					-->
-					<view-ref view="user-menu.view.xml"/>
-				</trailing>
-			</app-bar>
-		</header>
-	</app-shell>
+					</nav-item>
+					<nav-item id="charts"
+						icon="css:bi bi-bar-chart-line"
+					>
+						<view-ref view="demo/chart-demo.view.xml"/>
+						<label>
+							<en>Chart Demo</en>
+							<de>Diagramm-Demo</de>
+						</label>
+					</nav-item>
+					<nav-item id="flow-diagram"
+						icon="css:bi bi-diagram-3"
+					>
+						<view-ref view="demo/flow-diagram-demo.view.xml"/>
+						<label>
+							<en>Flow Diagram</en>
+							<de>Flow-Diagramm</de>
+						</label>
+					</nav-item>
+					<nav-item id="gantt-demo"
+						icon="css:bi bi-bar-chart-steps"
+					>
+						<view-ref view="demo/gantt-demo.view.xml"/>
+						<label>
+							<en>Gantt Demo</en>
+							<de>Gantt-Demo</de>
+						</label>
+					</nav-item>
+					<nav-item id="gantt-schedule-demo"
+						icon="css:bi bi-bar-chart-steps"
+					>
+						<view-ref view="demo/gantt-schedule-demo.view.xml"/>
+						<label>
+							<en>Gantt Schedule</en>
+							<de>Gantt-Terminplan</de>
+						</label>
+					</nav-item>
+					<nav-item id="graph-demo"
+						icon="css:bi bi-diagram-2"
+					>
+						<view-ref view="demo/graph-demo.view.xml"/>
+						<label>
+							<en>Graph Demo</en>
+							<de>Graph-Demo</de>
+						</label>
+					</nav-item>
+					<nav-item id="flow-clip-demo"
+						icon="css:bi bi-crop"
+					>
+						<view-ref view="demo/flow-clip-demo.view.xml"/>
+						<label>
+							<en>Clipped diagrams</en>
+							<de>Beschnittene Diagramme</de>
+						</label>
+					</nav-item>
+					<nav-item id="pdf"
+						icon="css:bi bi-file-earmark-pdf"
+					>
+						<view-ref view="demo/pdf-demo.view.xml"/>
+						<label>
+							<en>Document Viewer</en>
+							<de>Dokumentanzeige</de>
+						</label>
+					</nav-item>
+					<nav-item id="media"
+						icon="css:bi bi-camera-reels"
+					>
+						<view-ref view="demo/media-demo.view.xml"/>
+						<label>
+							<en>Media</en>
+							<de>Medien</de>
+						</label>
+					</nav-item>
+					<nav-item id="html"
+						icon="css:bi bi-filetype-html"
+					>
+						<view-ref view="demo/html-demo.view.xml"/>
+						<label>
+							<en>HTML content</en>
+							<de>HTML-Inhalte</de>
+						</label>
+					</nav-item>
+					<nav-item id="alert-demo"
+						icon="css:bi bi-exclamation-triangle"
+					>
+						<view-ref view="demo/alert-demo.view.xml"/>
+						<label>
+							<en>Alerts</en>
+							<de>Hinweisboxen</de>
+						</label>
+					</nav-item>
+					<nav-item id="config-editor"
+						icon="css:bi bi-sliders"
+					>
+						<view-ref view="demo/config-editor-demo.view.xml"/>
+						<label>
+							<en>Config Editor</en>
+							<de>Konfigurationseditor</de>
+						</label>
+					</nav-item>
+					<nav-item id="tlscript"
+						icon="css:bi bi-code-square"
+					>
+						<view-ref view="demo/tlscript-editor-demo.view.xml"/>
+						<label>
+							<en>TL-Script Editor</en>
+							<de>TL-Script-Editor</de>
+						</label>
+					</nav-item>
+					<nav-item id="constraints"
+						icon="css:bi bi-check-circle"
+					>
+						<view-ref view="demo/constraint-test.view.xml"/>
+						<label>
+							<en>Constraint Test</en>
+							<de>Constraint-Test</de>
+						</label>
+					</nav-item>
+					<nav-item id="tiles-demo"
+						icon="css:bi bi-layers"
+					>
+						<view-ref view="demo/tiles-demo.view.xml"/>
+						<label>
+							<en>Tiles Demo</en>
+							<de>Tiles-Demo</de>
+						</label>
+					</nav-item>
+					<nav-item id="tiles-multi-demo"
+						icon="css:bi bi-columns-gap"
+					>
+						<view-ref view="demo/tiles-multi-demo.view.xml"/>
+						<label>
+							<en>Tiles Multi-Tab Demo</en>
+							<de>Tiles Mehr-Tab-Demo</de>
+						</label>
+					</nav-item>
+					<nav-item id="tiles-typed-demo"
+						icon="css:bi bi-funnel"
+					>
+						<view-ref view="demo/tiles-typed-demo.view.xml"/>
+						<label>
+							<en>Tiles Typed Demo</en>
+							<de>Tiles-Demo nach Typ</de>
+						</label>
+					</nav-item>
+					<nav-item id="responsive-md-demo"
+						icon="css:bi bi-layout-sidebar-inset"
+					>
+						<view-ref view="demo/responsive-md-demo.view.xml"/>
+						<label>
+							<en>Responsive Master-Detail Demo</en>
+							<de>Responsive Master-Detail-Demo</de>
+						</label>
+					</nav-item>
+					<nav-item id="detail-drawer-demo"
+						icon="css:bi bi-layout-sidebar-inset-reverse"
+					>
+						<view-ref view="demo/detail-drawer-demo.view.xml"/>
+						<label>
+							<en>Detail Drawer Demo</en>
+							<de>Detail-Schublade-Demo</de>
+						</label>
+					</nav-item>
+					<nav-item id="columns-demo"
+						icon="css:bi bi-layout-split"
+					>
+						<view-ref view="demo/columns-demo.view.xml"/>
+						<label>
+							<en>Columns Demo</en>
+							<de>Spalten-Demo</de>
+						</label>
+					</nav-item>
+					<nav-item id="accordion-demo"
+						icon="css:bi bi-chevron-bar-expand"
+					>
+						<view-ref view="demo/accordion-demo.view.xml"/>
+						<label>
+							<en>Accordion</en>
+							<de>Akkordeon</de>
+						</label>
+					</nav-item>
+					<nav-item id="badge-demo"
+						badge="openTicketCount"
+						badge-role="error"
+						icon="css:bi bi-app-indicator"
+					>
+						<view-ref view="demo/badge-demo.view.xml"/>
+						<label>
+							<en>Badges</en>
+							<de>Badges</de>
+						</label>
+					</nav-item>
+					<nav-item id="tabs-overflow-demo"
+						icon="css:bi bi-segmented-nav"
+					>
+						<view-ref view="demo/tabs-overflow-demo.view.xml"/>
+						<label>
+							<en>Tab Overflow</en>
+							<de>Reiterüberlauf</de>
+						</label>
+					</nav-item>
+					<nav-item id="popover-demo"
+						icon="css:bi bi-chat-square-text"
+					>
+						<view-ref view="demo/popover-demo.view.xml"/>
+						<label>
+							<en>Popover</en>
+							<de>Popover</de>
+						</label>
+					</nav-item>
+					<nav-item id="table-card-demo"
+						icon="css:bi bi-layout-text-sidebar"
+					>
+						<view-ref view="demo/table-card-demo.view.xml"/>
+						<label>
+							<en>Table and Card</en>
+							<de>Tabelle und Karte</de>
+						</label>
+					</nav-item>
+					<nav-item id="panel-stack-demo"
+						icon="css:bi bi-view-stacked"
+					>
+						<view-ref view="demo/panel-stack-demo.view.xml"/>
+						<label>
+							<en>Panels in a Tab</en>
+							<de>Panels im Reiter</de>
+						</label>
+					</nav-item>
+					<nav-item id="errors"
+						icon="css:bi bi-exclamation-triangle"
+					>
+						<view-ref view="demo/error-handling-demo.view.xml"/>
+						<label>
+							<en>Errors and Notices</en>
+							<de>Fehler und Hinweise</de>
+						</label>
+					</nav-item>
+					<nav-item id="switch-demo"
+						icon="css:bi bi-signpost-split"
+					>
+						<view-ref view="switch-demo.view.xml"/>
+						<label>
+							<en>Switch demo</en>
+							<de>Switch-Demo</de>
+						</label>
+					</nav-item>
+					<nav-item id="type-fields"
+						icon="css:bi bi-ui-checks-grid"
+					>
+						<view-ref view="demo/type-fields-demo.view.xml"/>
+						<label>
+							<en>Fields of the type</en>
+							<de>Felder des Typs</de>
+						</label>
+					</nav-item>
+					<nav-item id="repeater"
+						icon="css:bi bi-grid-3x3-gap"
+					>
+						<view-ref view="demo/repeater-demo.view.xml"/>
+						<label>
+							<en>Repeater</en>
+							<de>Repeater</de>
+						</label>
+					</nav-item>
+					<nav-item id="openable-cards"
+						icon="css:bi bi-box-arrow-up-right"
+					>
+						<view-ref view="demo/openable-cards-demo.view.xml"/>
+						<label>
+							<en>Openable cards</en>
+							<de>Öffenbare Karten</de>
+						</label>
+					</nav-item>
+					<nav-item id="images"
+						icon="css:bi bi-image"
+					>
+						<view-ref view="demo/image-demo.view.xml"/>
+						<label>
+							<en>Images</en>
+							<de>Bilder</de>
+						</label>
+					</nav-item>
+					<nav-item id="symbols"
+						icon="css:bi bi-bookmark-star"
+					>
+						<view-ref view="demo/symbols-demo.view.xml"/>
+						<label>
+							<en>Icons from pictures</en>
+							<de>Icons aus Bildern</de>
+						</label>
+					</nav-item>
+					<nav-item id="long-job"
+						icon="css:bi bi-hourglass-split"
+					>
+						<view-ref view="demo/long-job-demo.view.xml"/>
+						<label>
+							<en>Long-running job</en>
+							<de>Lang laufender Auftrag</de>
+						</label>
+					</nav-item>
+					<nav-item id="live-channel"
+						icon="css:bi bi-broadcast"
+					>
+						<view-ref view="demo/live-channel-demo.view.xml"/>
+						<label>
+							<en>Live channel</en>
+							<de>Live-Kanal</de>
+						</label>
+					</nav-item>
+					<nav-item id="wizard"
+						icon="css:bi bi-signpost-2"
+					>
+						<view-ref view="demo/wizard-demo.view.xml"/>
+						<label>
+							<en>Wizard</en>
+							<de>Assistent</de>
+						</label>
+					</nav-item>
+					<nav-item id="form-fill"
+						icon="css:bi bi-layout-text-window-reverse"
+					>
+						<view-ref view="demo/form-fill-demo.view.xml"/>
+						<label>
+							<en>Page form</en>
+							<de>Seitenformular</de>
+						</label>
+					</nav-item>
+					<nav-item id="form-cards"
+						icon="css:bi bi-card-list"
+					>
+						<view-ref view="demo/form-cards-demo.view.xml"/>
+						<label>
+							<en>Page form with cards</en>
+							<de>Seitenformular mit Karten</de>
+						</label>
+					</nav-item>
+					<nav-item id="calendar"
+						icon="css:bi bi-calendar3"
+					>
+						<view-ref view="demo/calendar.view.xml"/>
+						<label>
+							<en>Calendar</en>
+							<de>Kalender</de>
+						</label>
+					</nav-item>
+					<nav-item id="live-options"
+						icon="css:bi bi-ui-radios"
+					>
+						<view-ref view="demo/live-options-demo.view.xml"/>
+						<label>
+							<en>Live options</en>
+							<de>Mitlaufende Auswahl</de>
+						</label>
+					</nav-item>
+					<nav-item id="dnd-demo"
+						icon="css:bi bi-arrows-move"
+					>
+						<view-ref view="demo/dnd-demo.view.xml"/>
+						<label>
+							<en>Drag and drop</en>
+							<de>Drag and Drop</de>
+						</label>
+					</nav-item>
+					<nav-item id="temperature-demo"
+						icon="css:bi bi-thermometer-half"
+					>
+						<view-ref view="demo/temperature-demo.view.xml"/>
+						<label>
+							<en>Temperatures</en>
+							<de>Temperaturen</de>
+						</label>
+					</nav-item>
+					<nav-item id="data-list-demo"
+						icon="css:bi bi-person-lines-fill"
+					>
+						<view-ref view="demo/data-list-demo.view.xml"/>
+						<label>
+							<en>List</en>
+							<de>Liste</de>
+						</label>
+					</nav-item>
+					<nav-item id="side-rail-demo"
+						icon="css:bi bi-layout-sidebar"
+					>
+						<view-ref view="demo/side-rail-demo.view.xml"/>
+						<label>
+							<en>Side rail</en>
+							<de>Seitenspalte</de>
+						</label>
+					</nav-item>
+					<nav-item id="data-list-status-demo"
+						icon="css:bi bi-card-checklist"
+					>
+						<view-ref view="demo/data-list-status-demo.view.xml"/>
+						<label>
+							<en>Status list</en>
+							<de>Statusliste</de>
+						</label>
+					</nav-item>
+					<nav-item id="sensor-locking"
+						icon="css:bi bi-lock"
+					>
+						<view-ref view="demo/sensor-locking.view.xml"/>
+						<label>
+							<en>Sensor locking</en>
+							<de>Sperren von Sensoren</de>
+						</label>
+					</nav-item>
+					<nav-item id="styling-demo"
+						icon="css:bi bi-palette"
+					>
+						<view-ref view="demo/styling-demo.view.xml"/>
+						<label>
+							<en>Styling</en>
+							<de>Gestaltung</de>
+						</label>
+					</nav-item>
+					<nav-item id="processes"
+						icon="css:bi bi-list-check"
+					>
+						<view-ref view="bpe/tasks.view.xml"/>
+						<label>
+							<en>Processes</en>
+							<de>Prozesse</de>
+						</label>
+					</nav-item>
+				</group>
+			</section>
+			<!--
+				An item that runs a command instead of leading to a page. Label and icon are
+				the ones the command carries, and the item follows what the command's
+				executability rules decide: without a ticket the count is nothing, so the
+				item is shown out of reach until the ticket page generates its samples. Written
+				directly into the items of the sidebar, it follows the system section of the shell.
+			-->
+			<command-item id="about">
+				<action class="com.top_logic.layout.view.command.GenericViewCommand"
+					image="css:bi bi-info-circle"
+					inputs="ticketCount as count"
+				>
+					<label>
+						<en>About</en>
+						<de>Info</de>
+					</label>
+					<executability>
+						<null-input-disabled/>
+					</executability>
+					<notify expr="#('TopLogic React demo, {0} tickets.'@en, 'TopLogic React Demo, {0} Tickets.'@de).fill($count)"/>
+				</action>
+			</command-item>
+		</items>
+	</sidebar>
+	<app-bar config:ref="app-bar">
+		<title>
+			<en>TopLogic React Demo</en>
+			<de>TopLogic React Demo</de>
+		</title>
+	</app-bar>
 </view>

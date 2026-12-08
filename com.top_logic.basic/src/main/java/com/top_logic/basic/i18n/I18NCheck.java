@@ -18,8 +18,10 @@ import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.I18NCategory;
 import com.top_logic.basic.util.ResourcesModule;
 
 /**
@@ -31,6 +33,7 @@ import com.top_logic.basic.util.ResourcesModule;
 	ResourcesModule.Module.class,
 })
 @Label("Resource key check")
+@ServiceCategory.Of(I18NCategory.class)
 public class I18NCheck extends ConfiguredManagedClass<I18NCheck.Config> {
 
 	/**
@@ -43,7 +46,7 @@ public class I18NCheck extends ConfiguredManagedClass<I18NCheck.Config> {
 		 */
 		@DefaultContainer
 		@Key(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME)
-		Map<Class<?>, PolymorphicConfiguration<I18NChecker>> getCheckers();
+		Map<Class<?>, PolymorphicConfiguration<? extends I18NChecker>> getCheckers();
 	}
 
 	/**
@@ -63,7 +66,7 @@ public class I18NCheck extends ConfiguredManagedClass<I18NCheck.Config> {
 	protected void startUp() {
 		super.startUp();
 
-		Map<Class<?>, PolymorphicConfiguration<I18NChecker>> checkerConfigs = getConfig().getCheckers();
+		Map<Class<?>, PolymorphicConfiguration<? extends I18NChecker>> checkerConfigs = getConfig().getCheckers();
 		DefaultInstantiationContext ctx = new DefaultInstantiationContext(I18NCheck.class);
 		Map<Class<?>, I18NChecker> checkers = TypedConfiguration.getInstanceMap(ctx, checkerConfigs);
 		try {

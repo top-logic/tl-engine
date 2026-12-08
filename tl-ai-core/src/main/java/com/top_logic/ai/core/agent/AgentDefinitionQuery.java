@@ -1,0 +1,435 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.agent;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.wrap.WrapperFactory;
+import com.top_logic.model.TLNamed;
+import com.top_logic.model.TLObject;
+import com.top_logic.ai.core.model.Agent;
+import com.top_logic.ai.core.model.Skill;
+import com.top_logic.ai.core.model.impl.AgentBase;
+import com.top_logic.ai.core.model.impl.SkillBase;
+import com.top_logic.ai.core.security.ModelSecurity;
+
+/**
+ * Unified resolution layer for agent and skill definitions.
+ *
+ * <p>
+ * Queries both service configuration (via {@link TopLogicAgentDefinitions}) and the knowledge base,
+ * merging results with the "KB wins by name" rule. All public methods return source-agnostic
+ * {@link AgentDefinition} and {@link SkillDefinition} records.
+ * </p>
+ *
+ * <p>
+ * Each lookup takes a {@link ModelSecurity reader} and answers for one account: a stored agent or
+ * skill that the reader may not read is unknown to it, and a configured definition of the same name
+ * answers in its place. Every run and every list that a person sees passes the model rights of that
+ * person. A check of the configuration, for example of the agent names of the tool access policy,
+ * must see every definition and passes {@link ModelSecurity#UNCHECKED}, so that each lookup without
+ * a check is visible at its call. The older methods without a reader are deprecated, because they
+ * skip the check and the call does not show it.
+ * </p>
+ *
+ * <p>
+ * A stored record is found by its name for every reader. Names are unique for the whole
+ * application ({@link UniqueNameConstraint}), so the name of a record that a reader may not read is
+ * not free for that reader either.
+ * </p>
+ */
+public class AgentDefinitionQuery {
+
+	/** Meta table name for agent objects. */
+	public static final String AGENT_TABLE = "AIAgent";
+
+	/** Meta table name for skill objects. */
+	public static final String SKILL_TABLE = "AISkill";
+
+	private static final AgentDefinitionQuery INSTANCE = new AgentDefinitionQuery();
+
+	/** Singleton accessor. */
+	public static AgentDefinitionQuery getInstance() {
+		return INSTANCE;
+	}
+
+	private AgentDefinitionQuery() {
+		// Singleton
+	}
+
+	/**
+	 * Finds an agent definition by name using layered lookup (KB first, then config), without a
+	 * check of the model rights.
+	 *
+	 * @return the merged {@link AgentDefinition}, or {@code null} if not found in either source
+	 * @deprecated Skips the check of the model rights, and the call does not show it. Use
+	 *             {@link #findAgentByName(String, ModelSecurity)} with the model rights of the account
+	 *             the answer is for, or with {@link ModelSecurity#UNCHECKED} for a check of the
+	 *             configuration.
+	 */
+	@Deprecated
+	public AgentDefinition findAgentByName(String name) {
+		return findAgentByName(name, ModelSecurity.UNCHECKED);
+	}
+
+	/**
+	 * Finds an agent definition by name for the given reader, using layered lookup (KB first, then
+	 * config).
+	 *
+	 * @param name
+	 *        The agent name.
+	 * @param reader
+	 *        The model rights of the account the answer is for, usually
+	 *        {@link SecurityContext#modelSecurity()} of a run. A stored agent that the reader may not
+	 *        read is unknown: the configured agent of the same name answers in its place, if there is
+	 *        one.
+	 * @return The merged {@link AgentDefinition}, or {@code null} if the reader knows no agent of
+	 *         this name.
+	 */
+	public AgentDefinition findAgentByName(String name, ModelSecurity reader) {
+		Agent kbAgent = findStoredAgent(name, reader);
+		if (kbAgent != null) {
+			AgentSource source = hasConfigAgent(name) ? AgentSource.KB_OVERRIDE : AgentSource.KB;
+			return toAgentDefinition(kbAgent, source);
+		}
+		if (isConfigServiceActive()) {
+			return getConfigService().getConfigAgent(name);
+		}
+		return null;
+	}
+
+	/**
+	 * All agent definitions merged from config and KB, with KB overriding config by name, without a
+	 * check of the model rights.
+	 *
+	 * @deprecated Skips the check of the model rights, and the call does not show it. Use
+	 *             {@link #getAllAgents(ModelSecurity)} with the model rights of the account the
+	 *             answer is for, or with {@link ModelSecurity#UNCHECKED} for a check of the
+	 *             configuration.
+	 */
+	@Deprecated
+	public Collection<AgentDefinition> getAllAgents() {
+		return getAllAgents(ModelSecurity.UNCHECKED);
+	}
+
+	/**
+	 * All agent definitions the given reader knows, merged from config and KB, with KB overriding
+	 * config by name.
+	 *
+	 * @param reader
+	 *        The model rights of the account the answer is for. A stored agent that the reader may
+	 *        not read is left out.
+	 * @see #findAgentByName(String, ModelSecurity)
+	 */
+	public Collection<AgentDefinition> getAllAgents(ModelSecurity reader) {
+		Map<String, AgentDefinition> result = new LinkedHashMap<>();
+
+		if (isConfigServiceActive()) {
+			result.putAll(getConfigService().getAllConfigAgents());
+		}
+
+		for (Agent kbAgent : reader.filterReadable(getAllKBAgents())) {
+			String name = kbAgent.getName();
+			String overridden = sameName(result.keySet(), name);
+			AgentSource source = overridden != null ? AgentSource.KB_OVERRIDE : AgentSource.KB;
+			result.put(overridden != null ? overridden : name, toAgentDefinition(kbAgent, source));
+		}
+
+		return result.values();
+	}
+
+	/**
+	 * Finds a skill definition by name using layered lookup (KB first, then config), without a
+	 * check of the model rights.
+	 *
+	 * @return the merged {@link SkillDefinition}, or {@code null} if not found in either source
+	 * @deprecated Skips the check of the model rights, and the call does not show it. Use
+	 *             {@link #findSkillByName(String, ModelSecurity)} with the model rights of the
+	 *             account the answer is for, or with {@link ModelSecurity#UNCHECKED} for a check of
+	 *             the configuration.
+	 */
+	@Deprecated
+	public SkillDefinition findSkillByName(String name) {
+		return findSkillByName(name, ModelSecurity.UNCHECKED);
+	}
+
+	/**
+	 * Finds a skill definition by name for the given reader, using layered lookup (KB first, then
+	 * config).
+	 *
+	 * @param name
+	 *        The skill name.
+	 * @param reader
+	 *        The model rights of the account the answer is for. A stored skill that the reader may
+	 *        not read is unknown: the configured skill of the same name answers in its place, if there
+	 *        is one.
+	 * @return The merged {@link SkillDefinition}, or {@code null} if the reader knows no skill of
+	 *         this name.
+	 */
+	public SkillDefinition findSkillByName(String name, ModelSecurity reader) {
+		Skill kbSkill = findStoredSkill(name, reader);
+		if (kbSkill != null) {
+			AgentSource source = hasConfigSkill(name) ? AgentSource.KB_OVERRIDE : AgentSource.KB;
+			return toSkillDefinition(kbSkill, source);
+		}
+		if (isConfigServiceActive()) {
+			return getConfigService().getConfigSkill(name);
+		}
+		return null;
+	}
+
+	/**
+	 * All skill definitions merged from config and KB, with KB overriding config by name, without a
+	 * check of the model rights.
+	 *
+	 * @deprecated Skips the check of the model rights, and the call does not show it. Use
+	 *             {@link #getAllSkills(ModelSecurity)} with the model rights of the account the
+	 *             answer is for, or with {@link ModelSecurity#UNCHECKED} for a check of the
+	 *             configuration.
+	 */
+	@Deprecated
+	public Collection<SkillDefinition> getAllSkills() {
+		return getAllSkills(ModelSecurity.UNCHECKED);
+	}
+
+	/**
+	 * All skill definitions the given reader knows, merged from config and KB, with KB overriding
+	 * config by name.
+	 *
+	 * @param reader
+	 *        The model rights of the account the answer is for. A stored skill that the reader may
+	 *        not read is left out.
+	 * @see #findSkillByName(String, ModelSecurity)
+	 */
+	public Collection<SkillDefinition> getAllSkills(ModelSecurity reader) {
+		Map<String, SkillDefinition> result = new LinkedHashMap<>();
+
+		if (isConfigServiceActive()) {
+			result.putAll(getConfigService().getAllConfigSkills());
+		}
+
+		for (Skill kbSkill : reader.filterReadable(getAllKBSkills())) {
+			String name = kbSkill.getName();
+			String overridden = sameName(result.keySet(), name);
+			AgentSource source = overridden != null ? AgentSource.KB_OVERRIDE : AgentSource.KB;
+			result.put(overridden != null ? overridden : name, toSkillDefinition(kbSkill, source));
+		}
+
+		return result.values();
+	}
+
+	/**
+	 * All raw KB agent wrapper objects.
+	 *
+	 * <p>
+	 * Package-private — needed by migration tooling.
+	 * </p>
+	 */
+	Collection<Agent> getAllKBAgents() {
+		KnowledgeBase kb = knowledgeBase();
+		if (kb == null) {
+			return List.of();
+		}
+		Collection<KnowledgeObject> kos = kb.getAllKnowledgeObjects(AGENT_TABLE);
+		return WrapperFactory.getWrappersForKOs(Agent.class, kos);
+	}
+
+	/**
+	 * All raw KB skill wrapper objects.
+	 *
+	 * <p>
+	 * Package-private — needed by migration tooling.
+	 * </p>
+	 */
+	Collection<Skill> getAllKBSkills() {
+		KnowledgeBase kb = knowledgeBase();
+		if (kb == null) {
+			return List.of();
+		}
+		Collection<KnowledgeObject> kos = kb.getAllKnowledgeObjects(SKILL_TABLE);
+		return WrapperFactory.getWrappersForKOs(Skill.class, kos);
+	}
+
+	/**
+	 * The stored agent of the given name, if the given reader may read it.
+	 *
+	 * <p>
+	 * The one lookup of a stored agent record by its name. The database compares the name column by
+	 * its collation, which can also ignore accents or trailing blanks; the result is therefore
+	 * filtered with the comparison of the name rule ({@link UniqueNameConstraint}), which ignores the
+	 * case and nothing else. Otherwise a record "chät" could answer for "chat" on one database and not
+	 * on another.
+	 * </p>
+	 *
+	 * @param reader
+	 *        The model rights of the account the answer is for.
+	 * @return The record, or <code>null</code> if no stored agent has this name or the reader may not
+	 *         read it.
+	 */
+	public Agent findStoredAgent(String name, ModelSecurity reader) {
+		return readable(findStoredAgent(name), reader);
+	}
+
+	/**
+	 * The stored skill of the given name, if the given reader may read it.
+	 *
+	 * @param reader
+	 *        The model rights of the account the answer is for.
+	 * @return The record, or <code>null</code> if no stored skill has this name or the reader may not
+	 *         read it.
+	 * @see #findStoredAgent(String, ModelSecurity)
+	 */
+	public Skill findStoredSkill(String name, ModelSecurity reader) {
+		return readable(findStoredSkill(name), reader);
+	}
+
+	/** The stored agent of the given name, for every account: the reader decides after this. */
+	private Agent findStoredAgent(String name) {
+		KnowledgeBase kb = knowledgeBase();
+		if (kb == null || name == null) {
+			return null;
+		}
+		return named(WrapperFactory.getWrappersByAttribute(AGENT_TABLE, kb, AgentBase.NAME_ATTR, name), name);
+	}
+
+	/** The stored skill of the given name, for every account: the reader decides after this. */
+	private Skill findStoredSkill(String name) {
+		KnowledgeBase kb = knowledgeBase();
+		if (kb == null || name == null) {
+			return null;
+		}
+		return named(WrapperFactory.getWrappersByAttribute(SKILL_TABLE, kb, SkillBase.NAME_ATTR, name), name);
+	}
+
+	private static <T extends TLObject> T readable(T record, ModelSecurity reader) {
+		return record != null && reader.canRead(record) ? record : null;
+	}
+
+	/**
+	 * The first of the given records whose name is the given name, with the case ignored.
+	 *
+	 * <p>
+	 * The comparison of the name rule ({@link UniqueNameConstraint}), whatever the database answered.
+	 * </p>
+	 */
+	static <T extends TLNamed> T named(Collection<T> candidates, String name) {
+		for (T candidate : candidates) {
+			if (name.equalsIgnoreCase(candidate.getName())) {
+				return candidate;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The one of the given names that is the given name with the case ignored, or <code>null</code>.
+	 */
+	private static String sameName(Collection<String> names, String name) {
+		for (String candidate : names) {
+			if (candidate.equalsIgnoreCase(name)) {
+				return candidate;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The application's {@link KnowledgeBase}, or <code>null</code> if the persistency layer is not
+	 * running.
+	 *
+	 * <p>
+	 * A deployment always has one; a unit test that only exercises the configured half of the layered
+	 * lookup does not. Answering <code>null</code> rather than throwing makes the KB half behave like
+	 * the configuration half, which is already guarded by {@code isConfigServiceActive()}: a source
+	 * that is not there contributes no definitions.
+	 * </p>
+	 */
+	private static KnowledgeBase knowledgeBase() {
+		return PersistencyLayer.Module.INSTANCE.isActive() ? PersistencyLayer.getKnowledgeBase() : null;
+	}
+
+	private AgentDefinition toAgentDefinition(Agent agent, AgentSource source) {
+		List<String> skillNames = agent.getSkills() != null
+			? new ArrayList<>(agent.getSkills()) : List.of();
+
+		List<String> delegationNames = agent.getDelegations() != null
+			? new ArrayList<>(agent.getDelegations()) : List.of();
+
+		return new AgentDefinition(
+			agent.getName(),
+			literal(agent.getDisplayName()),
+			agent.getDescription(),
+			summaryOf(agent),
+			agent.getSystemPrompt(),
+			new ArrayList<>(agent.getTools()),
+			new ArrayList<>(agent.getMcpServers()),
+			skillNames,
+			delegationNames,
+			source,
+			agent.getInfrastructure());
+	}
+
+	/**
+	 * The one line an agent record says about itself to the person choosing it.
+	 *
+	 * <p>
+	 * Whoever wrote the record wrote it in their own language, so it is carried as literal text rather
+	 * than as a key into a bundle nobody maintains for it. An empty attribute says nothing, which is a
+	 * different thing from saying an empty sentence.
+	 * </p>
+	 */
+	private static ResKey summaryOf(Agent agent) {
+		return literal(agent.getSummary());
+	}
+
+	/**
+	 * The given attribute value as a resource, or <code>null</code> if it says nothing.
+	 *
+	 * <p>
+	 * Literal text rather than a key into a bundle: whoever typed it into the record typed it in their
+	 * own language, and there is no bundle anybody maintains for a record.
+	 * </p>
+	 */
+	private static ResKey literal(String value) {
+		return value == null || value.isBlank() ? null : ResKey.text(value);
+	}
+
+	private SkillDefinition toSkillDefinition(
+			com.top_logic.ai.core.model.Skill skill, AgentSource source) {
+		return new SkillDefinition(
+			skill.getName(),
+			skill.getDescription(),
+			skill.getContent(),
+			List.copyOf(skill.getTools()),
+			source);
+	}
+
+	/** Whether a configured agent has the given name, with the case ignored as in the name rule. */
+	private boolean hasConfigAgent(String name) {
+		return isConfigServiceActive() && sameName(getConfigService().getAllConfigAgents().keySet(), name) != null;
+	}
+
+	/** Whether a configured skill has the given name, with the case ignored as in the name rule. */
+	private boolean hasConfigSkill(String name) {
+		return isConfigServiceActive() && sameName(getConfigService().getAllConfigSkills().keySet(), name) != null;
+	}
+
+	private boolean isConfigServiceActive() {
+		return TopLogicAgentDefinitions.Module.INSTANCE.isActive();
+	}
+
+	private TopLogicAgentDefinitions getConfigService() {
+		return TopLogicAgentDefinitions.getInstance();
+	}
+}

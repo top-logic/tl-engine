@@ -7,51 +7,85 @@ package com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
+import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.react.LabelDescription;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.ButtonAppearance;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
+import com.top_logic.layout.react.control.button.ButtonSize;
+import com.top_logic.layout.react.control.button.CommandModel;
+import com.top_logic.layout.react.control.button.CommandPlacement;
+import com.top_logic.layout.react.control.button.CommandTrigger;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.button.SimpleCommandModel;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
+import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
+import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
+import com.top_logic.layout.react.control.overlay.ContextMenuOpener.Targeted;
 import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.control.table.CellContentReactAdapter;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
+import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.CompositionTableElement;
-import com.top_logic.layout.view.model.RowSourceObserver;
+import com.top_logic.layout.view.model.DisplayedRowsBinding;
 import com.top_logic.layout.view.model.TableFilterBinding;
-import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.layout.view.table.CellEditing;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
+import com.top_logic.layout.view.table.ColumnExistence;
+import com.top_logic.layout.view.table.ColumnFilterFieldFactory;
+import com.top_logic.layout.view.table.ColumnHeader;
 import com.top_logic.layout.view.table.ColumnResolution;
 import com.top_logic.layout.view.table.ColumnSetup;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.form.OverlayLookup;
+import com.top_logic.model.form.TracingScope;
+import com.top_logic.model.util.Pointer;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.table.Aggregator;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.CellExistence;
 import com.top_logic.table.CellRenderer;
 import com.top_logic.table.Column;
+import com.top_logic.table.ColumnAlignment;
 import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.Group;
 import com.top_logic.table.GroupKey;
@@ -61,29 +95,33 @@ import com.top_logic.table.SelectionMode;
 import com.top_logic.table.Sort;
 import com.top_logic.table.NamedFilter;
 import com.top_logic.table.NamedFilterStore;
+import com.top_logic.table.RowSource;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.TableId;
 import com.top_logic.table.TableViewState;
 import com.top_logic.table.ViewStateStore;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
-import com.top_logic.table.impl.ListRowSource;
-import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.tool.export.ExcelCellRenderer;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Table presentation of a row set edited within a form.
  *
  * <p>
  * Renders as a {@code TLPanel} React component with a {@link TableViewControl} as content. The
- * editing lifecycle (row overlays, per-cell field models, validation, participation in the form's
- * save) is inherited from {@link AbstractCompositionControl}; the membership semantics (row
- * objects, add, remove, commit) come from the configured {@link RowSetBinding}.
+ * editing (row overlays, per-cell field models, validation, participation in the form's save) is
+ * the {@link RowSetEditSession} the table displays, see {@link AbstractCompositionControl}; the
+ * membership semantics (row objects, add, remove, commit) come from the configured
+ * {@link RowSetBinding}.
  * </p>
  *
  * <p>
- * Data columns come from the declarations the table is built with (sortable, filterable, cells
- * displayed through the view-mode field display of the column's values). While the form is in edit
+ * Data columns come from the declarations the table is built with, and from the
+ * {@link ColumnDeclarations#mainColumns(TLStructuredType) main columns} of the row type for a table
+ * declaring none (sortable, filterable, cells displayed through the view-mode field display of the
+ * column's values). While the form is in edit
  * mode, the cells of rows covered by the {@link RowEditPolicy} render the input the column's
  * {@link CellEditing} builds, where it offers one.
  * An action column for row removal is appended in edit mode when the binding supports removal; a
@@ -91,25 +129,52 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * A {@link #setFramed framed} table shows the bound attribute's label as panel title and offers row
- * creation as an Add button in its own toolbar; a frameless table shows neither, and its creator
- * offers row creation through the enclosing command scope instead. Optional wiring - column
+ * A {@link #setFramed framed} table shows the bound attribute's label as panel title, offers row
+ * creation as an Add button in its own toolbar and is sized by its rows; a frameless table shows
+ * neither, fills the height its container offers, and its creator offers row creation through the
+ * enclosing command scope instead. Optional wiring - column
  * personalization, a two-way selection channel, and automatic row refresh on model or input changes
  * - is configured through setters before {@link #init()}. While an edit session is running, the row
  * set is frozen (no automatic re-query), so edited rows stay in place; after save or cancel the rows
  * are re-read.
  * </p>
+ *
+ * <p>
+ * Where the rows come from, how they follow the model and how the selection is bound to them is
+ * the {@link RowArrangement} of the table: a {@link ListRowArrangement} configured through
+ * {@link #setRowRefresh(Function, Set, List, List, List, List)}, or the arrangement set by
+ * {@link #setRowArrangement(RowArrangement)}.
+ * </p>
+ *
+ * <p>
+ * A table over a bound attribute follows the display mode of the attribute, see
+ * {@link AbstractCompositionControl}: a hidden attribute hides the table with its title, an
+ * attribute that may not be edited shows its rows view only while the form is edited, without
+ * row commands, removal column and cell inputs.
+ * </p>
  */
 public class RowSetTableControl extends AbstractCompositionControl {
+
+	/** The React module rendering this control. */
+	private static final String REACT_MODULE = "TLPanel";
 
 	/** Column name for the detail-open action column. */
 	static final String COLUMN_DETAIL = "_detail";
 
 	/** Column name for the row-removal action column. */
-	static final String COLUMN_DELETE = "_delete";
+	public static final String COLUMN_DELETE = "_delete";
 
-	/** Command name for {@link #handleAddRow()}. */
+	/** Display width in pixels of the detail and the row-removal action columns. */
+	public static final int ACTION_COLUMN_WIDTH = 48;
+
+	/** Command name for {@link #handleAddRow(ReactContext)}. */
 	private static final String CMD_ADD_ROW = "addRow";
+
+	/** Name of the {@link #getAddRowCommand() add-row command}. */
+	public static final String COMMAND_ADD_ROW = "tableAddRow";
+
+	/** Name of the {@link #getRemoveSelectedRowsCommand() command removing the selected rows}. */
+	public static final String COMMAND_REMOVE_SELECTED_ROWS = "tableRemoveSelectedRows";
 
 	/** Panel state: the validation error of the bound attribute, or {@code null}. */
 	private static final String ERROR_MESSAGE = "errorMessage";
@@ -134,17 +199,20 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	private TableId _tableId;
 
-	/** @see #setNamedFilters(Function, NamedFilterStore, String) */
-	private Function<List<? extends Column<?, ?>>, List<NamedFilter>> _declaredFilters;
+	/** @see #setNamedFilters(BiFunction, NamedFilterStore, String) */
+	private BiFunction<List<? extends Column<?, ?>>, Set<String>, List<NamedFilter>> _declaredFilters;
 
-	/** @see #setNamedFilters(Function, NamedFilterStore, String) */
+	/** @see #setNamedFilters(BiFunction, NamedFilterStore, String) */
 	private NamedFilterStore _filterStore;
 
-	/** @see #setNamedFilters(Function, NamedFilterStore, String) */
+	/** @see #setNamedFilters(BiFunction, NamedFilterStore, String) */
 	private String _initialFilter;
 
 	/** @see #setFilterBar(boolean) */
 	private boolean _filterBar;
+
+	/** @see #setRowCount(boolean) */
+	private boolean _rowCount = true;
 
 	private SortSpec _defaultSort = SortSpec.NONE;
 
@@ -157,9 +225,6 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	/** @see #setSelectionChannel(ViewChannel) */
 	private ViewChannel _selectionChannel;
 
-	/** Binds {@link #_selectionChannel} to the current {@link #_tableControl}. */
-	private TableSelectionBinding _selectionBinding;
-
 	/** @see #setFilterChannels(ViewChannel, ViewChannel) */
 	private ViewChannel _activePresetChannel;
 
@@ -169,19 +234,39 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	/** Binds the filter channels to the current {@link #_tableControl}. */
 	private TableFilterBinding _filterBinding;
 
-	private Function<Object[], Collection<?>> _rowFunction;
+	/** @see #setDisplayedRowsChannel(ViewChannel) */
+	private ViewChannel _displayedRowsChannel;
 
-	private Set<TLStructuredType> _observedTypes = Set.of();
+	/** Publishes the rows of the current {@link #_tableControl} on {@link #_displayedRowsChannel}. */
+	private DisplayedRowsBinding _displayedRowsBinding;
 
-	private List<ViewChannel> _inputChannels = List.of();
+	/**
+	 * How the rows are arranged, followed and selected.
+	 *
+	 * @see #setRowRefresh(Function, Set, List, List, List, List)
+	 * @see #setRowArrangement(RowArrangement)
+	 */
+	private RowArrangement _arrangement = new ListRowArrangement();
 
 	private TableViewControl<TLObject> _tableControl;
+
+	/**
+	 * The setups of the data columns currently displayed.
+	 *
+	 * @see #getExportRenderers()
+	 */
+	private List<ColumnSetup> _dataSetups = List.of();
 
 	/** What a row activation runs, {@code null} for a table whose rows cannot be opened. */
 	private TableViewControl.ActivationHandler<TLObject> _activationHandler;
 
-	/** The grouping the table starts with, until a personalization of its own exists. */
-	private GroupSpec _grouping = GroupSpec.NONE;
+	/**
+	 * Computes the grouping the table starts with, until a personalization of its own exists, from
+	 * the columns built for the current user.
+	 *
+	 * @see #setGrouping(Function)
+	 */
+	private Function<List<? extends Column<?, ?>>, GroupSpec> _grouping = columns -> GroupSpec.NONE;
 
 	/** @see #setSelectionMode(SelectionMode) */
 	private SelectionMode _selectionMode = SelectionMode.SINGLE;
@@ -189,17 +274,86 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	/** Columns appended behind the data and action columns, see {@link #setTrailingColumns(List)}. */
 	private List<? extends Column<TLObject, ?>> _trailingColumns = List.of();
 
-	private ListRowSource<TLObject> _rowSource;
+	/** @see #setRowCssClass(Function) */
+	private Function<? super TLObject, String> _rowCssClass;
 
-	private RowSourceObserver<TLObject> _observer;
+	/** @see #setRowColor(Function) */
+	private Function<? super TLObject, ValueColor> _rowColor;
+
+	/** @see #setRowEditable(Predicate) */
+	private Predicate<Object> _rowEditable;
+
+	/**
+	 * The observation of the conditions deciding which of the data columns of the current
+	 * {@link #_tableControl} exist, {@link Registration#NONE} while there is none.
+	 */
+	private Registration _existence = Registration.NONE;
+
+	/**
+	 * Asks again which of the data columns of the current {@link #_tableControl} exist and which
+	 * declared filters are offered, see
+	 * {@link #refreshColumnsAndDeclaredFilters(ColumnExistence, DefaultTableView, List)}; does
+	 * nothing while there is no table.
+	 */
+	private Runnable _columnRefresh = () -> {
+		// No table.
+	};
+
+	/**
+	 * The observation of the channels the headings of the data columns of the current
+	 * {@link #_tableControl} read, {@link Registration#NONE} while there is none.
+	 */
+	private Registration _headers = Registration.NONE;
 
 	private final Set<Object> _selectedKeys = new java.util.LinkedHashSet<>();
 
-	/** The Add button in the toolbar, or {@code null} if not in edit mode. */
-	private ReactButtonControl _addButton;
+	/**
+	 * For each row, the attribute values its read-only cells were built from while the table is
+	 * edited, see {@link #renderAsEdited(TLObject, Supplier)}.
+	 *
+	 * <p>
+	 * The objects of the values are the objects that are edited, never their buffers, so that a
+	 * change of a row is found whichever of the two was read.
+	 * </p>
+	 */
+	private final Map<TLObject, Set<Pointer>> _cellDependencies = new IdentityHashMap<>();
 
-	/** The panel toolbar holding the Add button, or {@code null} if not in edit mode. */
+	/**
+	 * For each row of the edited table, the decisions taken when its cells were built - whether a
+	 * cell is edited, whether the row can be removed - and the attribute values they were taken
+	 * from, see {@link #decide(TLObject, String, BooleanSupplier)}.
+	 */
+	private final Map<TLObject, EditDecisions> _editDecisions = new IdentityHashMap<>();
+
+	/**
+	 * The rows whose read-only cells are built again when the current interaction has completed,
+	 * see {@link #rowValueChanged(TLObject, TLStructuredTypePart)}.
+	 */
+	private final Set<TLObject> _staleRows = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/**
+	 * The model types of the rows the columns are resolved against, empty for the type of the
+	 * binding, see {@link #setRowTypes(List)}.
+	 */
+	private List<TLStructuredType> _rowTypes = List.of();
+
+	/** How the {@link #getAddRowCommand() add command} creates a row, see {@link #setRowCreation(RowCreation)}. */
+	private RowCreation _creation = RowCreation.BINDING;
+
+	/** The command adding a row, see {@link #getAddRowCommand()}. */
+	private SimpleCommandModel _addRowCommand;
+
+	/** The command removing the selected rows, see {@link #getRemoveSelectedRowsCommand()}. */
+	private SimpleCommandModel _removeSelectedRowsCommand;
+
+	/** The panel toolbar holding the row commands, or {@code null} if it shows none. */
 	private ReactToolbarControl _toolbar;
+
+	/**
+	 * The edit of the rows one by one of a table editing its rows without a form, {@code null} for
+	 * a table edited in a form.
+	 */
+	private final RowByRowEdit _rowEdit;
 
 	/**
 	 * Creates a new {@link RowSetTableControl}.
@@ -217,32 +371,145 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 */
 	public RowSetTableControl(ViewContext context, FormControl formControl, RowSetBinding binding,
 			List<ColumnDeclaration> columns, RowEditPolicy policy) {
-		super(context, formControl, binding, "TLPanel");
+		super(context, formControl, binding, REACT_MODULE);
 		_context = context;
 		_columns = columns;
 		_policy = policy;
+		_rowEdit = null;
+		initState();
+	}
+
+	/**
+	 * Creates a {@link RowSetTableControl} of a table that edits its rows itself, without a form:
+	 * each row is an edit of its own, see {@link RowByRowEdit}.
+	 *
+	 * @param context
+	 *        The view context (channels, model scope, React wiring).
+	 * @param lockHandler
+	 *        Locks the object of the edited row, owned by the table alone.
+	 * @param binding
+	 *        The row-set semantics (row objects, add, remove).
+	 * @param columns
+	 *        The declarations of the data columns to display and edit.
+	 * @param policy
+	 *        Which rows are editable.
+	 */
+	public static RowSetTableControl forTable(ViewContext context, LockHandler lockHandler, RowSetBinding binding,
+			List<ColumnDeclaration> columns, RowEditPolicy policy) {
+		RowByRowEdit rowEdit = new RowByRowEdit(context, lockHandler);
+		RowSetOwner owner = RowSetOwner.ofTable(rowEdit::rowStateChanged, rowEdit::rowStateChanged);
+		return new RowSetTableControl(context, owner, rowEdit, binding, columns, policy);
+	}
+
+	private RowSetTableControl(ViewContext context, RowSetOwner owner, RowByRowEdit rowEdit, RowSetBinding binding,
+			List<ColumnDeclaration> columns, RowEditPolicy policy) {
+		super(context, owner, binding, REACT_MODULE);
+		_context = context;
+		_columns = columns;
+		_policy = policy;
+		_rowEdit = rowEdit;
+		rowEdit.setDisplay(new RowByRowEdit.Display() {
+			@Override
+			public RowSetEditSession session() {
+				return RowSetTableControl.this.session();
+			}
+
+			@Override
+			public void rowsChanged(Collection<TLObject> rows) {
+				invalidateRows(rows);
+			}
+
+			@Override
+			public void restart(RowByRowEdit.Focus focus) {
+				restartRows(focus);
+			}
+
+			@Override
+			public String description() {
+				return _fallbackTitle != null ? _fallbackTitle : getID();
+			}
+		});
+		initState();
+	}
+
+	/**
+	 * Creates a {@link RowSetTableControl} displaying the given running session.
+	 *
+	 * <p>
+	 * The table displays and edits the rows of the session, which outlives the table.
+	 * </p>
+	 *
+	 * @param context
+	 *        The view context (channels, model scope, React wiring).
+	 * @param session
+	 *        The session editing the rows.
+	 * @param columns
+	 *        The declarations of the data columns to display and edit.
+	 * @param policy
+	 *        Which rows are editable while the session runs.
+	 */
+	public RowSetTableControl(ViewContext context, RowSetEditSession session, List<ColumnDeclaration> columns,
+			RowEditPolicy policy) {
+		super(context, session, REACT_MODULE);
+		_context = context;
+		_columns = columns;
+		_policy = policy;
+		_rowEdit = null;
+		initState();
+	}
+
+	/**
+	 * Sets the model types of the rows, which the columns are resolved against.
+	 *
+	 * <p>
+	 * A table displaying rows of several types resolves an attribute column at the first of these
+	 * types holding the attribute, see {@link ColumnResolution}. Without types, the columns are
+	 * resolved against the {@link RowSetBinding#getRowType() row type of the binding}.
+	 * </p>
+	 *
+	 * @param rowTypes
+	 *        The model types of the rows, in their order, or an empty list.
+	 */
+	public void setRowTypes(List<TLStructuredType> rowTypes) {
+		_rowTypes = List.copyOf(rowTypes);
+	}
+
+	private void initState() {
+		_addRowCommand = SimpleCommandModel.create(COMMAND_ADD_ROW,
+			Resources.getInstance().getString(I18NConstants.COMPOSITION_TABLE_ADD), this::addRowOfChosenType)
+			.setImage(Icons.COMPOSITION_TABLE_ADD)
+			.setPlacement(CommandPlacement.TOOLBAR)
+			.setVisible(this::offersRowCreation)
+			.setExecutable(() -> !createTypes().isEmpty());
+		_removeSelectedRowsCommand = SimpleCommandModel.create(COMMAND_REMOVE_SELECTED_ROWS,
+			Resources.getInstance().getString(I18NConstants.TABLE_REMOVE_SELECTED_ROWS),
+			context -> removeSelectedRows())
+			.setImage(Icons.COMPOSITION_TABLE_DELETE)
+			.setPlacement(CommandPlacement.TOOLBAR)
+			.setVisible(this::offersSelectedRowsRemoval)
+			.setExecutable(() -> offersSelectedRowsRemoval() && !_selectedKeys.isEmpty() && selectionRemovable());
 
 		// Row-set tables should span the full form row.
 		putState("fullLine", Boolean.TRUE);
 
 		putState(ERROR_ICON,
-			com.top_logic.layout.react.control.layout.Icons.VALIDATION_ERROR.resolve().toEncodedForm());
+			ReactImages.encode(_context, com.top_logic.layout.react.control.layout.Icons.VALIDATION_ERROR));
+
+		updateFill();
 	}
 
 	@Override
 	protected void onAttach() {
 		super.onAttach();
-		attachObserver();
+		_arrangement.attach(_context.getModelScope());
 	}
 
 	@Override
 	protected void onDetach() {
-		// Pause the observer rather than dropping it: the table keeps its rows while it is not
+		// Pause the observation rather than dropping it: the table keeps its rows while it is not
 		// displayed, and becoming displayed again resumes observing. Dropping it is reserved for a
-		// table rebuild and for disposal, where a new observer is created (or none at all).
-		if (_observer != null) {
-			_observer.detach();
-		}
+		// table rebuild and for disposal, where a new observation begins (or none at all).
+		_arrangement.detach();
 		super.onDetach();
 	}
 
@@ -277,13 +544,23 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * creator offers row creation through the enclosing command scope.
 	 *
 	 * <p>
-	 * A frameless table is a region of its own rather than a field among others: it fills the
-	 * height its container offers, so the table bounds its scroll viewport and scrolls internally.
+	 * A framed table is a field among others: its panel is sized by its content and ends the fill
+	 * chain, so the table shows all its rows and the enclosing form or dialog scrolls. A frameless
+	 * table is a region of its own: it fills the height its container offers, so the table bounds
+	 * its scroll viewport and scrolls internally.
 	 * </p>
 	 */
 	public void setFramed(boolean framed) {
 		_framed = framed;
-		putState(ReactPanelControl.FILL, Boolean.valueOf(!framed));
+		updateFill();
+	}
+
+	/**
+	 * Pushes the panel's {@link ReactPanelControl#FILL} state for the current {@link #setFramed
+	 * framed} setting: a framed table is content-sized, a frameless one fills.
+	 */
+	private void updateFill() {
+		putState(ReactPanelControl.FILL, Boolean.valueOf(!_framed));
 	}
 
 	/**
@@ -309,7 +586,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * @param declaredFilters
 	 *        Materializes the declared filters over the table's columns, called whenever the columns
 	 *        are rebuilt and whenever the rows are refreshed - the criteria a table declares can
-	 *        depend on the inputs it is refreshed for.
+	 *        depend on the inputs it is refreshed for. It is given the names of the columns the
+	 *        access rights of the user withhold now, see {@link ColumnExistence#withheldColumns()},
+	 *        on which no declared filter may filter.
 	 * @param filterStore
 	 *        Where the filters the user saves under a name are persisted, or {@code null} to offer
 	 *        only the declared ones.
@@ -317,7 +596,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 *        The {@link NamedFilter#id() identifier} of the filter the table is filtered by until a
 	 *        personalization of its own exists, or {@code null} to start out unfiltered.
 	 */
-	public void setNamedFilters(Function<List<? extends Column<?, ?>>, List<NamedFilter>> declaredFilters,
+	public void setNamedFilters(
+			BiFunction<List<? extends Column<?, ?>>, Set<String>, List<NamedFilter>> declaredFilters,
 			NamedFilterStore filterStore, String initialFilter) {
 		_declaredFilters = declaredFilters;
 		_filterStore = filterStore;
@@ -345,12 +625,38 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
+	 * Publishes the row objects the table displays, in display order, on the given channel
+	 * through a {@link DisplayedRowsBinding}.
+	 *
+	 * <p>
+	 * To be called before {@link #init()}: the binding is established for each
+	 * {@link TableViewControl} this control builds.
+	 * </p>
+	 *
+	 * @param displayedRows
+	 *        The channel receiving the displayed row objects, {@code null} to leave them
+	 *        unpublished.
+	 */
+	public void setDisplayedRowsChannel(ViewChannel displayedRows) {
+		_displayedRowsChannel = displayedRows;
+	}
+
+	/**
 	 * Whether the table displays its filter bar.
 	 *
 	 * @see TableViewControl#setFilterBar(boolean)
 	 */
 	public void setFilterBar(boolean filterBar) {
 		_filterBar = filterBar;
+	}
+
+	/**
+	 * Whether the table tells below its rows how many it has.
+	 *
+	 * @see TableViewControl#setRowCount(boolean)
+	 */
+	public void setRowCount(boolean rowCount) {
+		_rowCount = rowCount;
 	}
 
 	/**
@@ -373,8 +679,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
-	 * Binds the table's selection two-way to the given channel through a
-	 * {@link TableSelectionBinding}.
+	 * Binds the table's selection two-way to the given channel, see
+	 * {@link RowArrangement#bindSelection(TableViewControl, ViewChannel)}.
 	 *
 	 * <p>
 	 * To be called before {@link #init()}: the binding is established for each
@@ -403,18 +709,65 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * Enables automatic row refresh outside edit sessions: the row function is re-evaluated when an
 	 * observed object or input channel changes.
 	 *
+	 * <p>
+	 * An input change that leaves the rows as they are - a change of a row-independent input, or
+	 * of a cell-independent input yielding the same rows - keeps the cells: only the criteria of
+	 * the declared filters are resolved again, and the rows are pushed again for their
+	 * {@link #setRowCssClass(Function) CSS class} and their {@link #setRowColor(Function) color
+	 * role}, where one is set. A change of any other input builds the cells again.
+	 * </p>
+	 *
 	 * @param rowFunction
-	 *        Computes the row objects from the input channel values.
+	 *        Computes the row objects from the values of all input channels, in their order.
 	 * @param observedTypes
 	 *        Types whose object changes trigger a refresh.
 	 * @param inputChannels
-	 *        Channels whose changes trigger a refresh.
+	 *        Channels whose values the row function is called with.
+	 * @param rowIndependentInputs
+	 *        Those of the input channels whose changes cannot change the rows, e.g. the table's
+	 *        own selection channel; their changes do not re-evaluate the row function.
+	 * @param cellIndependentInputs
+	 *        Those of the input channels no cell reads; a change of one of them that yields the
+	 *        same rows keeps the cells.
+	 * @param cellInputs
+	 *        Channels the cells read that are no input channels; a change of one of them builds
+	 *        the cells again and filters the rows anew, without computing the rows again.
+	 *
+	 * @see ListRowArrangement#ListRowArrangement(Function, Set, List, List, List, List)
 	 */
 	public void setRowRefresh(Function<Object[], Collection<?>> rowFunction,
-			Set<TLStructuredType> observedTypes, List<ViewChannel> inputChannels) {
-		_rowFunction = rowFunction;
-		_observedTypes = observedTypes;
-		_inputChannels = inputChannels;
+			Set<TLStructuredType> observedTypes, List<ViewChannel> inputChannels,
+			List<ViewChannel> rowIndependentInputs, List<ViewChannel> cellIndependentInputs,
+			List<ViewChannel> cellInputs) {
+		_arrangement = new ListRowArrangement(rowFunction, observedTypes, inputChannels, rowIndependentInputs,
+			cellIndependentInputs, cellInputs);
+	}
+
+	/**
+	 * Sets how the rows are arranged: where the {@link RowSource} of each table this control builds
+	 * takes them from, how they follow the model outside an edit session, and how the selection is
+	 * bound to them.
+	 *
+	 * <p>
+	 * To be called before {@link #init()}, instead of
+	 * {@link #setRowRefresh(Function, Set, List, List, List, List)}, which sets a
+	 * {@link ListRowArrangement}.
+	 * </p>
+	 */
+	public void setRowArrangement(RowArrangement arrangement) {
+		_arrangement = arrangement;
+	}
+
+	/**
+	 * Sets how the {@link #getAddRowCommand() add command} creates a row, {@link RowCreation#BINDING}
+	 * by default.
+	 *
+	 * <p>
+	 * To be called before {@link #init()}.
+	 * </p>
+	 */
+	public void setRowCreation(RowCreation creation) {
+		_creation = creation;
 	}
 
 	/**
@@ -426,8 +779,14 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * {@link TableViewControl} this control builds, so a grouping the user chose (and which is
 	 * persisted under the table's identity) wins over it.
 	 * </p>
+	 *
+	 * @param grouping
+	 *        Computes the grouping from the columns built for the current user, called whenever the
+	 *        columns are rebuilt - a declared grouping column the access rights of the user withhold
+	 *        is not among them, see
+	 *        {@link ColumnDeclarations#grouping(com.top_logic.basic.Log, String, GroupSpec, Collection, List)}.
 	 */
-	public void setGrouping(GroupSpec grouping) {
+	public void setGrouping(Function<List<? extends Column<?, ?>>, GroupSpec> grouping) {
 		_grouping = grouping;
 	}
 
@@ -467,6 +826,86 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
+	 * The renderers writing the values of the data columns into an Excel export, by column name; a
+	 * column without an entry is written by the default renderer.
+	 *
+	 * <p>
+	 * Follows the columns the table is currently built with, which differ between view and edit
+	 * mode.
+	 * </p>
+	 */
+	public Map<String, ExcelCellRenderer> getExportRenderers() {
+		return ColumnDeclarations.exportRenderers(_dataSetups);
+	}
+
+	/**
+	 * Sets the function computing the CSS class of a data row from its row object.
+	 *
+	 * <p>
+	 * To be called before {@link #init()}: the function is installed on each
+	 * {@link DefaultTableView} this control builds, so it survives the switch between view and
+	 * edit mode.
+	 * </p>
+	 *
+	 * @param rowCssClass
+	 *        The function answering the class of a row object, or {@code null} for none.
+	 *
+	 * @see DefaultTableView#setRowCssClass(Function)
+	 */
+	public void setRowCssClass(Function<? super TLObject, String> rowCssClass) {
+		_rowCssClass = rowCssClass;
+	}
+
+	/**
+	 * Sets the function computing the color role of a data row from its row object.
+	 *
+	 * <p>
+	 * To be called before {@link #init()}: the function is installed on each
+	 * {@link DefaultTableView} this control builds, so it survives the switch between view and
+	 * edit mode.
+	 * </p>
+	 *
+	 * @param rowColor
+	 *        The function answering the role of a row object, or {@code null} for none.
+	 *
+	 * @see DefaultTableView#setRowColor(Function)
+	 */
+	public void setRowColor(Function<? super TLObject, ValueColor> rowColor) {
+		_rowColor = rowColor;
+	}
+
+	/**
+	 * Sets which rows can be edited at all.
+	 *
+	 * <p>
+	 * A refused row shows all of its cells read-only, whatever its columns offer, and cannot be
+	 * removed: it has no delete button, and the {@link #getRemoveSelectedRowsCommand() removal of
+	 * the selected rows} cannot be executed while it is selected. Rows can still be added below
+	 * it. Takes effect when the columns are built next.
+	 * </p>
+	 *
+	 * @param rowEditable
+	 *        Whether a row can be edited, {@code null} for every row the columns offer the edit
+	 *        on.
+	 */
+	public void setRowEditable(Predicate<Object> rowEditable) {
+		_rowEditable = rowEditable;
+	}
+
+	/**
+	 * Whether the given row can be removed from the table while it is edited.
+	 *
+	 * <p>
+	 * The {@link #setRowEditable(Predicate) row condition} must accept the row. A table editing its
+	 * rows itself deletes a removed row at once, which additionally needs the user's right to
+	 * delete it, see {@link RowByRowEdit#mayDelete(Object)}.
+	 * </p>
+	 */
+	public boolean isRemovable(Object row) {
+		return (_rowEditable == null || _rowEditable.test(row)) && (_rowEdit == null || _rowEdit.mayDelete(row));
+	}
+
+	/**
 	 * The inner {@link TableViewControl}, or {@code null} if not yet initialized.
 	 */
 	public TableViewControl<TLObject> getTableControl() {
@@ -474,37 +913,366 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
-	 * Adds a new row to the table.
+	 * Activates the row displaying the given object in the current inner table, as a double-click
+	 * on that row does: the row becomes the selection, then the
+	 * {@link #setActivationHandler(TableViewControl.ActivationHandler) activation handler} runs.
+	 *
+	 * @param row
+	 *        The object of the row to activate.
+	 * <p>
+	 * Before {@link #init()} or when no row displays the object, nothing happens.
+	 * </p>
+	 *
+	 * @see TableViewControl#activate(Object)
 	 */
-	@ReactCommandHandler(CMD_ADD_ROW)
-	void handleAddRow() {
-		addRow();
+	public void activate(TLObject row) {
+		TableViewControl<TLObject> table = _tableControl;
+		if (table == null) {
+			return;
+		}
+		table.activate(row);
 	}
 
 	/**
-	 * Adds a new transient row of the binding's create type to the table and selects it, so it is
-	 * immediately editable under the {@link RowEditPolicy#SELECTED} policy.
+	 * Adds a new row to the table, see {@link #getAddRowCommand()}.
+	 */
+	@ReactCommandHandler(CMD_ADD_ROW)
+	void handleAddRow(ReactContext context) {
+		_addRowCommand.executeCommand(context);
+	}
+
+	/**
+	 * The command adding a row to the table while it is edited.
+	 *
+	 * <p>
+	 * The command is offered while the table creates rows in the running session (see
+	 * {@link RowCreation#offersCreation(RowSetEditSession)}), and executable while the
+	 * {@link #createTypes() types offered for new rows} are not empty. With a single type, it adds
+	 * a row of that type. With several, it opens a menu listing the types by their labels, placed
+	 * at the button the command was triggered from (see {@link CommandTrigger}), and adds a row of
+	 * the type the user chooses. The new row is selected and displayed: the rows holding it are
+	 * expanded, see {@link RowArrangement#ancestorKeys(TLObject)}.
+	 * </p>
+	 *
+	 * <p>
+	 * A {@link #setFramed framed} table shows the command as Add button in its own toolbar; the
+	 * creator of a frameless table offers it through the enclosing command scope.
+	 * </p>
+	 */
+	public CommandModel getAddRowCommand() {
+		return _addRowCommand;
+	}
+
+	private boolean offersRowCreation() {
+		RowSetEditSession session = session();
+		return isEditing() && session.isEditable() && _creation.offersCreation(session);
+	}
+
+	/**
+	 * The types the user may choose from for a new row, for the rows selected now, see
+	 * {@link RowCreation#createTypes(RowSetEditSession, List)}; empty while no edit session is
+	 * running.
+	 */
+	@Override
+	public List<TLClass> createTypes() {
+		if (!isEditing()) {
+			return List.of();
+		}
+		return _creation.createTypes(session(), selectedRows());
+	}
+
+	/**
+	 * The row objects of the selected rows, in the order of their selection.
+	 */
+	private List<TLObject> selectedRows() {
+		List<TLObject> rows = new ArrayList<>(_selectedKeys.size());
+		for (Object selected : _selectedKeys) {
+			TLObject row = _arrangement.row(selected);
+			if (row != null) {
+				rows.add(row);
+			}
+		}
+		return rows;
+	}
+
+	/**
+	 * The command saving the edited row of a table that edits its rows itself, see
+	 * {@link RowByRowEdit#getSaveCommand()}; {@code null} for a table edited in a form.
+	 */
+	public CommandModel getSaveRowCommand() {
+		return _rowEdit == null ? null : _rowEdit.getSaveCommand();
+	}
+
+	/**
+	 * The command discarding the changes of the edited row of a table that edits its rows itself,
+	 * see {@link RowByRowEdit#getDiscardCommand()}; {@code null} for a table edited in a form.
+	 */
+	public CommandModel getDiscardRowCommand() {
+		return _rowEdit == null ? null : _rowEdit.getDiscardCommand();
+	}
+
+	/**
+	 * The edit of the rows one by one of a table that edits its rows itself, {@code null} for a
+	 * table edited in a form.
+	 */
+	public RowByRowEdit getRowEdit() {
+		return _rowEdit;
+	}
+
+	/**
+	 * Removes the given row: in a table edited in a form, from the row set, which applies its
+	 * remove semantics when the form is saved; in a table editing its rows itself, by deleting it at
+	 * once, after asking the user, see {@link RowByRowEdit#delete(Collection)}.
+	 */
+	@Override
+	public void removeRow(TLObject rowObject) {
+		if (_rowEdit != null) {
+			_rowEdit.delete(List.of(rowObject));
+			return;
+		}
+		super.removeRow(rowObject);
+	}
+
+	/**
+	 * Removes the given rows at once, see {@link #removeRow(TLObject)}.
+	 */
+	@Override
+	public void removeRows(Collection<? extends TLObject> rowObjects) {
+		if (_rowEdit != null) {
+			_rowEdit.delete(rowObjects);
+			return;
+		}
+		super.removeRows(rowObjects);
+	}
+
+	/**
+	 * Builds the cells of the given rows again.
+	 */
+	private void invalidateRows(Collection<TLObject> rows) {
+		if (_tableControl == null) {
+			return;
+		}
+		List<Object> keys = new ArrayList<>(rows.size());
+		for (TLObject row : rows) {
+			_cellDependencies.remove(row);
+			_editDecisions.remove(row);
+			keys.add(_arrangement.key(row));
+		}
+		_tableControl.invalidateRowCells(keys);
+	}
+
+	/**
+	 * Reads the rows of a table editing its rows itself anew in a new session, keeping the selected
+	 * rows selected.
+	 *
+	 * @param focus
+	 *        Where the keyboard focus goes afterwards, {@code null} to leave it where it is.
+	 */
+	private void restartRows(RowByRowEdit.Focus focus) {
+		RowSetEditSession before = session();
+		List<TLObject> selectedObjects = new ArrayList<>();
+		for (TLObject row : selectedRows()) {
+			TLObject base = row instanceof TLObjectOverlay overlay ? overlay.getBase() : row;
+			if (base != null && base.tTransient() && before != null) {
+				base = before.savedObject(row);
+			}
+			if (base != null && base.tValid()) {
+				selectedObjects.add(base);
+			}
+		}
+		restartSession();
+		RowSetEditSession session = session();
+		if (_tableControl == null || session == null) {
+			return;
+		}
+		List<Object> keys = new ArrayList<>(selectedObjects.size());
+		TLObject firstSelected = null;
+		for (TLObject object : selectedObjects) {
+			TLObject row = session.findRow(object);
+			if (row != null) {
+				keys.add(_arrangement.key(row));
+				if (firstSelected == null) {
+					firstSelected = row;
+				}
+			}
+		}
+		_tableControl.selectRows(keys);
+		if (focus != null) {
+			TLObject target = focus.row() == null ? null : session.findRow(focus.row());
+			focusRow(target != null ? target : firstSelected, focus.column());
+		}
+	}
+
+	/**
+	 * Moves the keyboard focus to the given row: into the editor of the given column, its first
+	 * editor without a column, or onto the row where it shows no editor.
+	 */
+	private void focusRow(TLObject row, String column) {
+		if (row == null || _tableControl == null) {
+			return;
+		}
+		_tableControl.focusRow(row, isEditable() && isRowEditable(row), column);
+	}
+
+	/**
+	 * The command removing all selected rows from the table while it is edited, with the
+	 * {@link RowSetBinding#getRemoveMode() remove semantics} the per-row delete buttons apply.
+	 *
+	 * <p>
+	 * The command is offered in edit mode of a table that removes rows and lets the user
+	 * {@link SelectionMode#MULTI select several rows} (the header checkbox selects all of them);
+	 * it is executable while rows are selected that can all be {@link #isRemovable(Object)
+	 * removed}. Like the {@link #getAddRowCommand() add-row command}, a {@link #setFramed framed}
+	 * table shows it in its own toolbar, the creator of a frameless table offers it through the
+	 * enclosing command scope.
+	 * </p>
+	 */
+	public CommandModel getRemoveSelectedRowsCommand() {
+		return _removeSelectedRowsCommand;
+	}
+
+	/**
+	 * Whether the table offers the {@link #getRemoveSelectedRowsCommand() removal of the selected
+	 * rows}.
+	 */
+	public boolean offersSelectedRowsRemoval() {
+		return isEditable() && _selectionMode == SelectionMode.MULTI
+			&& binding().getRemoveMode() != RowSetBinding.RemoveMode.NONE;
+	}
+
+	private void removeSelectedRows() {
+		if (!offersSelectedRowsRemoval() || !selectionRemovable()) {
+			return;
+		}
+		removeRows(selectedRows());
+	}
+
+	/**
+	 * Whether every selected row {@link #isRemovable(Object) can be removed}.
+	 */
+	private boolean selectionRemovable() {
+		for (TLObject row : selectedRows()) {
+			if (!isRemovable(row)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private void addRowOfChosenType(ReactContext context) {
+		List<TLClass> types = createTypes();
+		if (types.size() <= 1) {
+			if (!types.isEmpty()) {
+				addRowOfType(types.get(0));
+			}
+			return;
+		}
+
+		ContextMenuOpener opener = context != null ? context.getContextMenuOpener() : null;
+		if (opener == null) {
+			opener = _context.getContextMenuOpener();
+		}
+		if (opener == null) {
+			Logger.warn("No context menu overlay available to choose the type of a new row.",
+				RowSetTableControl.class);
+			return;
+		}
+
+		List<CommandModel> choices = new ArrayList<>(types.size());
+		for (TLClass type : types) {
+			choices.add(SimpleCommandModel.create(null, MetaLabelProvider.INSTANCE.getLabel(type), ctx -> {
+				addRowOfType(type);
+			}));
+		}
+		// Without a triggering button, the menu hangs off the table.
+		String trigger = CommandTrigger.currentId();
+		String anchorId = trigger != null ? trigger : getID();
+		opener.open(anchorId, List.of(new Targeted(new ContextMenuContribution(target -> {
+			// The entries carry their type, nothing to publish.
+		}, choices), null)), null);
+	}
+
+	/**
+	 * Adds a new transient row of the only type offered for new rows to the table and selects it,
+	 * so it is immediately editable under the {@link RowEditPolicy#SELECTED} policy.
 	 */
 	@Override
 	public TLObject addRow() {
-		TLObject newRow = super.addRow();
+		List<TLClass> types = createTypes();
+		return types.size() == 1 ? addRowOfType(types.get(0)) : null;
+	}
+
+	/**
+	 * Adds a new transient row of the given type to the table, as the {@link RowCreation} of the
+	 * table does for the selected rows, and selects it, so it is immediately editable under the
+	 * {@link RowEditPolicy#SELECTED} policy.
+	 *
+	 * @return The new row, {@code null} if the type is none of the {@link #createTypes() types
+	 *         offered} for the selected rows.
+	 */
+	@Override
+	public TLObject addRowOfType(TLClass type) {
+		if (!createTypes().contains(type)) {
+			return null;
+		}
+		// The new row is selected, which leaves the edited row: the row must not be added if it
+		// cannot be selected.
+		checkLeaving(_selectedKeys);
+		if (_rowEdit != null) {
+			// A row left without selecting another one, the focus having moved on, say.
+			_rowEdit.saveEditedRow();
+		}
+		TLObject newRow = _creation.addRow(session(), type, selectedRows());
+		if (newRow != null && _rowEdit != null) {
+			_rowEdit.added(newRow);
+		}
+		selected(newRow);
+		// The user goes on with the new row: typing right away enters its first value.
+		focusRow(newRow, null);
+		return newRow;
+	}
+
+	private TLObject selected(TLObject newRow) {
 		if (newRow != null && _tableControl != null) {
-			_tableControl.selectRow(newRow);
+			_tableControl.expandRows(_arrangement.ancestorKeys(newRow));
+			_tableControl.selectRow(_arrangement.key(newRow));
 		}
 		return newRow;
+	}
+
+	@Override
+	public void onFormStateChanged(FormModel source) {
+		super.onFormStateChanged(source);
+		// The types offered for new rows and the removal of rows follow the edit session.
+		_addRowCommand.fireStateChanged();
+		_removeSelectedRowsCommand.fireStateChanged();
 	}
 
 	/**
 	 * Sets the panel title: the bound attribute's display label if available, else the fallback
 	 * title. A frameless table shows no title.
+	 *
+	 * <p>
+	 * The {@link LabelDescription description} of the bound attribute explains the table: a framed
+	 * table offers it at its title, a frameless one through an info icon beside the table. In edit
+	 * mode it is offered as help text as well, as the help of a field.
+	 * </p>
+	 *
+	 * @param editMode
+	 *        Whether the table is edited.
 	 */
-	private void updateTitle() {
+	private void updateTitle(boolean editMode) {
+		TLStructuredTypePart boundPart = binding().getBoundPart();
+		String explanation =
+			boundPart == null ? null : LabelDescription.description(TLModelI18N.getI18NKey(boundPart));
+		putState(ReactPanelControl.EXPLANATION, explanation);
+		putState(ReactPanelControl.EXPLANATION_HELP, Boolean.valueOf(explanation != null && editMode));
+
 		if (!_framed) {
 			putState("title", null);
 			return;
 		}
 		String title = _fallbackTitle;
-		TLStructuredTypePart boundPart = binding().getBoundPart();
 		if (boundPart != null) {
 			String label = MetaLabelProvider.INSTANCE.getLabel(boundPart);
 			if (label != null) {
@@ -518,7 +1286,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	@Override
 	protected void buildContent(List<? extends TLObject> rowObjects, boolean editMode) {
-		updateTitle();
+		updateTitle(editMode);
 
 		List<Column<TLObject, ?>> columns = new ArrayList<>();
 
@@ -529,27 +1297,34 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			columns.add(DefaultColumn.<TLObject, TLObject> builder(COLUMN_DETAIL, row -> row)
 				.label(ResKey.text(""))
 				.renderer(row -> new CellContent.Raw((CellControlFactory) (ctx -> createDetailButton(ctx, row))))
-				.width(48)
+				.width(ACTION_COLUMN_WIDTH)
 				.frozenEligible(false)
 				// Holds a per-row button, not data: nothing to offer in the column selection.
 				.selectable(false)
 				.build());
 		}
 
+		ColumnResolution scope = columnResolution();
+		if (scope == null) {
+			// The type of the rows was deleted while the table is displayed: its rows went with it.
+			rowObjects = List.of();
+		}
 		List<ColumnSetup> setups = new ArrayList<>(_columns.size());
-		columns.addAll(createDataColumns(editMode, setups));
+		columns.addAll(createDataColumns(scope, editMode, isEditing(), setups));
 		_hiddenByDefault = ColumnDeclarations.hiddenByDefault(setups);
+		_dataSetups = setups;
 
-		// Removal action column (edit mode only, when the binding supports removal, last, no header
-		// label - see detail column).
+		// Removal action column (edit mode only, when the binding supports removal, no header label -
+		// see detail column). Like every per-row command column it is pinned to the end of the
+		// table: it keeps its width, and the last data column takes the room the columns leave.
 		if (editMode && binding().getRemoveMode() != RowSetBinding.RemoveMode.NONE) {
 			columns.add(DefaultColumn.<TLObject, TLObject> builder(COLUMN_DELETE, row -> row)
 				.label(ResKey.text(""))
-				.renderer(row -> new CellContent.Raw((CellControlFactory) (ctx -> createDeleteButton(ctx, row))))
-				.width(48)
-				.frozenEligible(false)
-				// Holds a per-row button, not data: nothing to offer in the column selection.
-				.selectable(false)
+				.renderer(row -> decide(row, COLUMN_DELETE, () -> isRemovable(row))
+					? new CellContent.Raw((CellControlFactory) (ctx -> createDeleteButton(ctx, row)))
+					: CellContent.empty())
+				.width(ACTION_COLUMN_WIDTH)
+				.pinnedEnd(true)
 				.build());
 		}
 
@@ -557,10 +1332,13 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 		// Create or replace the row source and table control (column set may change between
 		// edit/view mode).
-		_rowSource = new ListRowSource<>(new ArrayList<>(rowObjects), columns);
+		_cellDependencies.clear();
+		_editDecisions.clear();
+		RowSource<TLObject> source =
+			_arrangement.createSource(rowObjects, isEditing() ? session() : null, columns);
 		TableViewState initialState =
 			DefaultTableView.initialState(columns, _defaultSort, _hiddenByDefault);
-		initialState.setGrouping(_grouping);
+		initialState.setGrouping(_grouping.apply(columns));
 		initialState.setSelection(Selection.none(_selectionMode));
 		if (_fixedColumns > 0) {
 			// The configured number counts data columns; a leading action column has to be added on
@@ -575,30 +1353,81 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			}
 			initialState.setFrozenCount(Math.min(_fixedColumns + leadingActions, columns.size()));
 		}
+		// The columns that do not exist must not be displayed from the first state on, and no
+		// declared filter may refer to a column withheld from the user.
+		ColumnExistence existence = ColumnExistence.of(setups);
 		List<NamedFilter> declaredFilters =
-			_declaredFilters == null ? List.of() : _declaredFilters.apply(columns);
-		DefaultTableView<TLObject> view = new DefaultTableView<>(columns, _rowSource, initialState, _store,
+			_declaredFilters == null ? List.of() : _declaredFilters.apply(columns, existence.withheldColumns());
+		DefaultTableView<TLObject> view = new DefaultTableView<>(columns, source, initialState, _store,
 			_tableId, _hiddenByDefault, declaredFilters, _filterStore, _initialFilter);
+		view.setRowCssClass(_rowCssClass);
+		view.setRowColor(_rowColor);
+		view.setAbsentColumns(existence.absentColumns());
 
-		disposeSelectionBinding();
+		disposeExistence();
+		disposeHeaders();
+		_arrangement.release();
 		disposeFilterBinding();
+		disposeDisplayedRowsBinding();
 		if (_tableControl != null) {
 			_tableControl.cleanupTree();
 		}
-		_tableControl = new TableViewControl<>(_context, view, false);
+		_tableControl = new TableViewControl<>(_context, view, view.hierarchy() != null);
+		TableViewControl<TLObject> shown = _tableControl;
+		_columnRefresh = () -> refreshColumnsAndDeclaredFilters(existence, view, columns);
+		_existence = existence.observe(absent -> {
+			// A notification in progress may still reach the observation of a replaced table.
+			if (_tableControl == shown) {
+				shown.setAbsentColumns(absent);
+			}
+		});
+		_headers = ColumnHeader.observe(setups, () -> {
+			// A notification in progress may still reach the observation of a replaced table.
+			if (_tableControl == shown) {
+				shown.refreshColumnHeaders();
+			}
+		});
 		_tableControl.setFilterBar(_filterBar);
+		_tableControl.setFilterFieldFactory(ColumnFilterFieldFactory.of(setups));
+		// Where all rows are edited, the row of the focused editor is the row the commands act on.
+		_tableControl.setSelectOnEditorFocus(_policy == RowEditPolicy.ALL && editMode);
+		if (_rowEdit != null && editMode) {
+			// Enter saves the row edited, Escape discards its changes.
+			_tableControl.setRowEditHandler(new TableViewControl.RowEditHandler<>() {
+				@Override
+				public void commitRow(TLObject row, String column) {
+					if (row == _rowEdit.editedRow()) {
+						_rowEdit.saveEditedRow(column);
+					}
+				}
+
+				@Override
+				public void discardRow(TLObject row, String column) {
+					if (row == _rowEdit.editedRow()) {
+						_rowEdit.discardEditedRow(column);
+					}
+				}
+			});
+		}
+		_tableControl.setRowCount(_rowCount);
 		_tableControl.setActivationHandler(_activationHandler);
 
 		// Set panel child to the table.
 		putState("child", _tableControl);
 
 		_tableControl.addSelectionListener(this::handleSelectionChanged);
-		if (_selectionChannel != null) {
-			_selectionBinding = new TableSelectionBinding(_tableControl, _selectionChannel);
-		}
+		// The new table selects what the table before selected as far as it has these rows - the
+		// rows of a tree are keyed alike in view and edit mode -, so that the rows editable under
+		// the SELECTED policy are the ones displayed as selected. The selection channel bound next
+		// has the last word.
+		_tableControl.selectRows(new ArrayList<>(_selectedKeys));
+		_arrangement.bindSelection(_tableControl, _selectionChannel);
 		if (_activePresetChannel != null || _searchTermChannel != null) {
 			_filterBinding =
 				new TableFilterBinding(_tableControl, _activePresetChannel, _searchTermChannel);
+		}
+		if (_displayedRowsChannel != null) {
+			_displayedRowsBinding = new DisplayedRowsBinding(view, _displayedRowsChannel);
 		}
 
 		// Let each column contribute any per-session UI (e.g. a custom filter dialog).
@@ -607,60 +1436,156 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		}
 
 		// Refresh rows on model or input changes - but only outside edit sessions: while editing,
-		// the row set is frozen so edited rows (overlays) stay in place until save or cancel.
-		detachObserver();
-		if (_rowFunction != null && !editMode) {
-			TableViewControl<TLObject> table = _tableControl;
-			_observer = new RowSourceObserver<>(_rowSource, _rowFunction, _observedTypes, _inputChannels,
-				() -> {
-					// The criteria a table declares can depend on the inputs it is refreshed for, so
-					// they are resolved again for their new values.
-					if (_declaredFilters != null) {
-						view.setDeclaredFilters(_declaredFilters.apply(columns));
+		// the row set is frozen so edited rows (overlays) stay in place until save or cancel, and
+		// changes only as the arrangement computes it from the edited values.
+		TableViewControl<TLObject> table = _tableControl;
+		RowArrangement.Display display = new RowArrangement.Display() {
+			@Override
+			public void rowsReplaced() {
+				// The criteria a table declares can depend on the inputs it is refreshed for, so
+				// they are resolved again for their new values; whether a column exists may depend
+				// on the access rights of the user, which change with the model.
+				refreshColumnsAndDeclaredFilters(existence, view, columns);
+				_cellDependencies.clear();
+				_editDecisions.clear();
+				table.refreshData();
+			}
+
+			@Override
+			public void inputsChanged() {
+				// The rows and their cells stay; what is computed from the inputs apart from the
+				// rows is computed again.
+				if (refreshColumnsAndDeclaredFilters(existence, view, columns)) {
+					// Pushes the rows again as well, for their row class and role.
+					table.refreshFilters();
+				} else if (_rowCssClass != null || _rowColor != null) {
+					table.repaintRows();
+				}
+			}
+		};
+		if (isEditing()) {
+			_arrangement.followSession(display);
+			if (_rowEdit != null) {
+				// The session of a table editing its rows itself runs while the table is displayed,
+				// so its rows follow the model and the inputs as well.
+				_arrangement.followModel(new RowArrangement.Display() {
+					@Override
+					public void rowsReplaced() {
+						_rowEdit.rowsOutdated();
 					}
-					table.refreshData();
-					if (_selectionBinding != null) {
-						_selectionBinding.rowsRefreshed();
+
+					@Override
+					public void inputsChanged() {
+						display.inputsChanged();
 					}
 				});
+				if (isAttached()) {
+					_arrangement.attach(_context.getModelScope());
+				}
+			}
+		} else {
+			_arrangement.observe(display);
 			if (isAttached()) {
-				attachObserver();
+				_arrangement.attach(_context.getModelScope());
 			}
 		}
 
-		// Update toolbar: a framed table offers an own Add button in edit mode, when the binding
-		// offers row creation.
-		updateToolbar(_framed && editMode && !binding().getCreateTypes().isEmpty());
+		// Update toolbar: a framed table offers its row commands in edit mode in its own toolbar.
+		updateToolbar(_framed && editMode);
+		_addRowCommand.fireStateChanged();
+		_removeSelectedRowsCommand.fireStateChanged();
 	}
 
 	/**
-	 * Builds the data columns for the current mode, resolving the declarations against the binding's
-	 * current row type (the bound attribute may resolve only once the form has an object).
+	 * Asks again which columns exist, see {@link ColumnExistence#recheck()}, and resolves the
+	 * criteria of the declared filters again for the current input values and the columns withheld
+	 * from the user now.
 	 *
+	 * @return Whether the table declares filters, so that they were replaced on the given view.
+	 */
+	private boolean refreshColumnsAndDeclaredFilters(ColumnExistence existence, DefaultTableView<TLObject> view,
+			List<Column<TLObject, ?>> columns) {
+		existence.recheck();
+		if (_declaredFilters == null) {
+			return false;
+		}
+		view.setDeclaredFilters(_declaredFilters.apply(columns, existence.withheldColumns()));
+		return true;
+	}
+
+	/**
+	 * What the data columns are resolved against: the {@link #setRowTypes(List) row types}, or the
+	 * binding's current row type (the bound attribute may resolve only once the form has an
+	 * object), without the types deleted meanwhile.
+	 *
+	 * @return The resolution against the row types still alive, {@code null} when all row types
+	 *         are deleted - the table then shows neither data columns nor rows until it is built
+	 *         for other types.
+	 */
+	private ColumnResolution columnResolution() {
+		List<? extends TLStructuredType> types;
+		if (_rowTypes.isEmpty()) {
+			TLStructuredType rowType = binding().getRowType();
+			types = rowType == null ? List.of() : List.of(rowType);
+		} else {
+			types = _rowTypes;
+		}
+		List<TLStructuredType> alive = new ArrayList<>(types.size());
+		for (TLStructuredType type : types) {
+			if (type.tValid()) {
+				alive.add(type);
+			}
+		}
+		if (alive.isEmpty() && !types.isEmpty()) {
+			return null;
+		}
+		return new ColumnResolution(alive, _context);
+	}
+
+	/**
+	 * Builds the data columns for the current mode.
+	 *
+	 * @param scope
+	 *        What the columns are resolved against, see {@link #columnResolution()}; {@code null}
+	 *        builds no data columns.
+	 * @param editMode
+	 *        Whether the rows may be changed, so that editable cells render their inputs.
+	 * @param edited
+	 *        Whether the rows are edited, so that read-only cells show the pending changes.
 	 * @param setups
 	 *        Collects the resolved {@link ColumnSetup}s, for per-session UI installation.
 	 */
-	private List<Column<TLObject, ?>> createDataColumns(boolean editMode, List<ColumnSetup> setups) {
+	private List<Column<TLObject, ?>> createDataColumns(ColumnResolution scope, boolean editMode, boolean edited,
+			List<ColumnSetup> setups) {
+		if (scope == null) {
+			return List.of();
+		}
 		List<Column<TLObject, ?>> columns = new ArrayList<>(_columns.size());
-		ColumnResolution scope = new ColumnResolution(binding().getRowType(), _context);
-		for (ColumnSetup setup : ColumnDeclarations.resolve(_columns, scope)) {
+		List<ColumnDeclaration> declarations =
+			_columns.isEmpty() ? ColumnDeclarations.mainColumns(scope.rowType()) : _columns;
+		for (ColumnSetup resolved : ColumnDeclarations.resolve(declarations, scope)) {
+			ColumnSetup setup = _rowEditable == null ? resolved : resolved.restrictedTo(_rowEditable);
 			setups.add(setup);
-			columns.add(adapt(setup.buildColumn(), setup, editMode));
+			columns.add(adapt(setup.buildColumn(), setup, editMode, edited));
 		}
 		return columns;
 	}
 
-	private <V> Column<TLObject, V> adapt(Column<Object, V> inner, ColumnSetup setup, boolean editable) {
-		return new EditAwareColumn<>(inner, setup, editable);
+	private <V> Column<TLObject, V> adapt(Column<Object, V> inner, ColumnSetup setup, boolean editable,
+			boolean edited) {
+		return new EditAwareColumn<>(inner, setup, editable, edited);
 	}
 
 	@Override
 	protected void refreshRows() {
-		if (_rowSource == null || !isEditing()) {
+		if (!isEditing()) {
 			return;
 		}
-		_rowSource.setElements(new ArrayList<>(fieldModel().getCurrentList()));
+		_arrangement.setRows(fieldModel().getCurrentList());
 		if (_tableControl != null) {
+			_columnRefresh.run();
+			_cellDependencies.clear();
+			_editDecisions.clear();
 			_tableControl.refreshData();
 		}
 	}
@@ -670,14 +1595,32 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * {@link RowEditPolicy#ALL}, exactly the selected row under {@link RowEditPolicy#SELECTED}.
 	 */
 	private boolean isRowEditable(TLObject row) {
+		if (_rowEdit != null && _rowEdit.isReadOnly(row)) {
+			return false;
+		}
 		if (_policy == RowEditPolicy.SELECTED) {
-			// The row source keys rows by identity, so the selected keys are the row objects.
-			return _selectedKeys.contains(row);
+			return _selectedKeys.contains(_arrangement.key(row));
 		}
 		return true;
 	}
 
 	private void handleSelectionChanged(Set<Object> selectedKeys) {
+		if (_tableControl != null && _tableControl.isUserSelectionChange()) {
+			Set<Object> left = new java.util.LinkedHashSet<>(_selectedKeys);
+			left.removeAll(selectedKeys);
+			checkLeaving(left);
+		}
+		if (_rowEdit != null && isEditing()) {
+			for (Object key : selectedKeys) {
+				if (!_selectedKeys.contains(key)) {
+					TLObject row = _arrangement.row(key);
+					if (row != null) {
+						_rowEdit.enter(row);
+					}
+				}
+			}
+		}
+
 		// Rows whose selection state flips change their editability under the SELECTED policy, so
 		// their cells must re-render.
 		Set<Object> flipped = new java.util.LinkedHashSet<>(_selectedKeys);
@@ -688,6 +1631,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 		_selectedKeys.clear();
 		_selectedKeys.addAll(selectedKeys);
+		_removeSelectedRowsCommand.fireStateChanged();
+		// The types offered for a new row may depend on the selected rows.
+		_addRowCommand.fireStateChanged();
 
 		if (_policy == RowEditPolicy.SELECTED && isEditing() && _tableControl != null
 			&& !flipped.isEmpty()) {
@@ -696,13 +1642,66 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
-	 * Detaches the {@link TableSelectionBinding} from the table it was created for.
+	 * Refuses to leave edited rows that have errors.
+	 *
+	 * <p>
+	 * Under the {@link RowEditPolicy#SELECTED} policy, only the selected row is editable. A row
+	 * whose cells show errors would no longer show them once another row is selected, so the user
+	 * cannot leave it: the rows are {@link RowSetEditSession#checkRowErrors(TLObject) checked},
+	 * which also reveals errors the user has not seen yet, and the first row with errors refuses
+	 * with its errors. Rows that are gone from the session, e.g. because they were removed, are not
+	 * checked.
+	 * </p>
+	 *
+	 * @param leftKeys
+	 *        The keys of the rows that are no longer selected after the change.
+	 * @throws TopLogicException
+	 *         If a row has errors.
 	 */
-	private void disposeSelectionBinding() {
-		if (_selectionBinding != null) {
-			_selectionBinding.dispose();
-			_selectionBinding = null;
+	private void checkLeaving(Collection<Object> leftKeys) {
+		if (_rowEdit != null && isEditing()) {
+			for (Object key : leftKeys) {
+				TLObject row = _arrangement.row(key);
+				if (row != null) {
+					_rowEdit.leave(row);
+				}
+			}
+			return;
 		}
+		if (_policy != RowEditPolicy.SELECTED || !isEditing()) {
+			return;
+		}
+		RowSetEditSession session = session();
+		for (Object key : leftKeys) {
+			TLObject row = _arrangement.row(key);
+			if (row == null) {
+				continue;
+			}
+			List<ResKey> errors = session.checkRowErrors(row);
+			if (!errors.isEmpty()) {
+				throw ValidationErrors.refusal(
+					com.top_logic.layout.view.command.I18NConstants.ERROR_ROW_HAS_VALIDATION_ERRORS, errors);
+			}
+		}
+	}
+
+	/**
+	 * Stops following the conditions deciding which columns of the current table exist.
+	 */
+	private void disposeExistence() {
+		_existence.dispose();
+		_existence = Registration.NONE;
+		_columnRefresh = () -> {
+			// No table.
+		};
+	}
+
+	/**
+	 * Stops following the channels the headings of the current table read.
+	 */
+	private void disposeHeaders() {
+		_headers.dispose();
+		_headers = Registration.NONE;
 	}
 
 	/**
@@ -715,41 +1714,49 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		}
 	}
 
-	private void attachObserver() {
-		if (_observer != null) {
-			_observer.attach(_context.getModelScope());
+	/**
+	 * Detaches the {@link DisplayedRowsBinding} from the table it was created for.
+	 */
+	private void disposeDisplayedRowsBinding() {
+		if (_displayedRowsBinding != null) {
+			_displayedRowsBinding.dispose();
+			_displayedRowsBinding = null;
 		}
 	}
 
-	private void detachObserver() {
-		if (_observer != null) {
-			_observer.detach();
-			_observer = null;
-		}
-	}
-
-	private void updateToolbar(boolean showAddButton) {
+	/**
+	 * Shows the commands changing the rows of a framed table in its toolbar: the
+	 * {@link #getAddRowCommand() add-row command} and the
+	 * {@link #getRemoveSelectedRowsCommand() removal of the selected rows}, as far as the table
+	 * offers them.
+	 */
+	private void updateToolbar(boolean showRowCommands) {
 		if (_toolbar != null) {
 			_toolbar.cleanupTree();
 			_toolbar = null;
-			_addButton = null;
 		}
 
-		if (showAddButton) {
-			String addLabel = Resources.getInstance().getString(I18NConstants.COMPOSITION_TABLE_ADD);
-			_addButton = new ReactButtonControl(_context, addLabel, ctx -> {
-				addRow();
-				return HandlerResult.DEFAULT_RESULT;
-			});
-			_addButton.setImage(Icons.COMPOSITION_TABLE_ADD);
-
-			// TLPanel renders a single `toolbar` child control (a TLToolbar), so wrap the Add
-			// button in a toolbar rather than pushing a bare button list.
-			_toolbar = new ReactToolbarControl(_context);
-			_toolbar.addGroup("add", ToolbarGroupDisplay.INLINE, null, null, List.of(_addButton));
-			putState("toolbar", _toolbar);
-		} else {
+		List<ReactControl> buttons = new ArrayList<>();
+		if (showRowCommands) {
+			if (offersRowCreation()) {
+				buttons.add(_addRowCommand.createButton(_context));
+			}
+			if (offersSelectedRowsRemoval()) {
+				buttons.add(_removeSelectedRowsCommand.createButton(_context));
+			}
+			if (_rowEdit != null) {
+				buttons.add(_rowEdit.getSaveCommand().createButton(_context));
+				buttons.add(_rowEdit.getDiscardCommand().createButton(_context));
+			}
+		}
+		if (buttons.isEmpty()) {
 			putState("toolbar", null);
+		} else {
+			// TLPanel renders a single `toolbar` child control (a TLToolbar), so wrap the buttons in
+			// a toolbar rather than pushing a bare button list.
+			_toolbar = new ReactToolbarControl(_context);
+			_toolbar.addGroup("rows", ToolbarGroupDisplay.INLINE, null, null, buttons);
+			putState("toolbar", _toolbar);
 		}
 	}
 
@@ -757,10 +1764,11 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		String label = Resources.getInstance().getString(I18NConstants.COMPOSITION_TABLE_DETAIL);
 		ReactButtonControl button = new ReactButtonControl(ctx, label, context -> {
 			openDetailDialog(rowObject);
-			return HandlerResult.DEFAULT_RESULT;
 		});
 		button.setImage(Icons.COMPOSITION_TABLE_DETAIL);
 		button.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
+		button.setAppearance(ButtonAppearance.GHOST);
+		button.setSize(ButtonSize.SMALL);
 		return button;
 	}
 
@@ -774,7 +1782,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * </p>
 	 *
 	 * @param rowObject
-	 *        The row object (overlay or transient) to display in the dialog.
+	 *        The row object (the overlay it is edited in) to display in the dialog.
 	 */
 	private void openDetailDialog(Object rowObject) {
 		if (_detailDialogConfig == null) {
@@ -789,7 +1797,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		}
 
 		// Load the dialog view from the configured layout path.
-		String viewPath = ViewLoader.VIEW_BASE_PATH + _detailDialogConfig.getLayout();
+		String viewPath = _detailDialogConfig.getLayout().fullPath();
 		ViewElement dialogView;
 		try {
 			dialogView = ViewLoader.getOrLoadView(viewPath);
@@ -799,6 +1807,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 		// Create a fresh ViewContext for the dialog scope.
 		ViewContext dialogContext = new DefaultViewContext(_context);
+		List<ViewChannel> dialogChannels = new ArrayList<>();
 
 		// Inject the row object into the configured input channel.
 		String inputChannelName = _detailDialogConfig.getInputChannel();
@@ -806,18 +1815,22 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			DefaultViewChannel inputChannel = new DefaultViewChannel(inputChannelName);
 			inputChannel.set(rowObject);
 			dialogContext.registerChannel(inputChannelName, inputChannel);
+			dialogChannels.add(inputChannel);
 		}
 
 		// Inject the edit mode state into the configured edit-mode channel.
 		String editModeChannelName = _detailDialogConfig.getEditModeChannel();
 		if (editModeChannelName != null && !editModeChannelName.isEmpty()) {
 			DefaultViewChannel editModeChannel = new DefaultViewChannel(editModeChannelName);
-			editModeChannel.set(Boolean.valueOf(formControl().isEditMode()));
+			// A table that is displayed view only while the form is edited opens its rows view only.
+			editModeChannel.set(Boolean.valueOf(isEditable()));
 			dialogContext.registerChannel(editModeChannelName, editModeChannel);
+			dialogChannels.add(editModeChannel);
 		}
 
 		// Create the dialog control tree from the view definition.
-		ReactControl dialogControl = (ReactControl) dialogView.createControl(dialogContext);
+		ReactControl dialogControl = ViewUnitControl.forView(dialogContext, viewPath, dialogView);
+		ObservingChannels.observeWhileDisplayed(dialogControl, dialogChannels, dialogContext);
 
 		// Open the dialog.
 		mgr.openDialog(false, dialogControl, result -> {
@@ -834,37 +1847,267 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		});
 	}
 
+	/**
+	 * Renders a read-only cell of the given row of the edited table as the objects it shows are
+	 * currently edited.
+	 *
+	 * <p>
+	 * A cell shows stored objects, also when they are edited in the same form as rows of this
+	 * table: the cell of a container showing its parts, say. The cell is built in a
+	 * {@link TracingScope} over the overlays of the form, which answers the read of an edited
+	 * object from its buffer, so the cell shows the pending changes. The scope records the
+	 * attribute values read, so a later change of one of them through the cell of another row
+	 * builds the cell again, see {@link #rowValueChanged(TLObject, TLStructuredTypePart)}. A cell
+	 * control built later on, when the cell is displayed, is built in such a scope as well.
+	 * </p>
+	 */
+	private CellContent renderAsEdited(TLObject row, Supplier<CellContent> render) {
+		OverlayLookup overlays = isEditing() ? session().overlays() : null;
+		if (overlays == null) {
+			return render.get();
+		}
+		CellContent content = traced(row, overlays, render);
+		if (content instanceof CellContent.Raw raw && raw.payload() instanceof CellControlFactory factory) {
+			return new CellContent.Raw((CellControlFactory) context -> traced(row, overlays, () -> factory.create(context)),
+				raw.tooltip());
+		}
+		return content;
+	}
+
+	private <T> T traced(TLObject row, OverlayLookup overlays, Supplier<T> render) {
+		return traced(_cellDependencies.computeIfAbsent(row, x -> new HashSet<>()), overlays, render);
+	}
+
+	/**
+	 * Computes something in a {@link TracingScope} over the given overlays, recording the
+	 * attribute values read in the given dependencies.
+	 */
+	private static <T> T traced(Set<Pointer> dependencies, OverlayLookup overlays, Supplier<T> render) {
+		try (TracingScope scope = TracingScope.open(
+			pointer -> dependencies.add(Pointer.create(editedObject(pointer.object()), pointer.attribute())),
+			overlays)) {
+			return render.get();
+		}
+	}
+
+	/**
+	 * Takes a decision about the edit of the given row while its cells are built - whether a cell
+	 * of it is edited, whether it can be removed - and records it, together with the attribute
+	 * values it was taken from.
+	 *
+	 * <p>
+	 * A decision may depend on values of the row that are edited - the condition of a
+	 * {@link ColumnSetup#editing() column} or the {@link #setRowEditable(Predicate) row
+	 * condition} reading an attribute of the row. When one of these values changes, the decision
+	 * is taken again, and the cells of the row are built again if it turns out differently, see
+	 * {@link #rowValueChanged(TLObject, TLStructuredTypePart)}.
+	 * </p>
+	 *
+	 * @param row
+	 *        The row the decision is about.
+	 * @param key
+	 *        What the decision is about, the name of the column whose cell it decides.
+	 * @param decision
+	 *        Takes the decision.
+	 * @return The decision taken.
+	 */
+	private boolean decide(TLObject row, String key, BooleanSupplier decision) {
+		OverlayLookup overlays = isEditing() ? session().overlays() : null;
+		if (overlays == null) {
+			return decision.getAsBoolean();
+		}
+		EditDecisions decisions = _editDecisions.computeIfAbsent(row, x -> new EditDecisions(overlays));
+		return decisions.take(key, decision);
+	}
+
+	/**
+	 * The decisions taken about the edit of a row, and the attribute values they were taken from,
+	 * see {@link RowSetTableControl#decide(TLObject, String, BooleanSupplier)}.
+	 */
+	private static final class EditDecisions {
+
+		private final OverlayLookup _overlays;
+
+		private final Set<Pointer> _dependencies = new HashSet<>();
+
+		private final Map<String, BooleanSupplier> _decisions = new HashMap<>();
+
+		private final Map<String, Boolean> _taken = new HashMap<>();
+
+		EditDecisions(OverlayLookup overlays) {
+			_overlays = overlays;
+		}
+
+		/**
+		 * Takes the given decision, recording what it was taken from.
+		 */
+		boolean take(String key, BooleanSupplier decision) {
+			boolean result = evaluate(decision);
+			_decisions.put(key, decision);
+			_taken.put(key, Boolean.valueOf(result));
+			return result;
+		}
+
+		/**
+		 * Whether one of the decisions was taken from the given value.
+		 */
+		boolean dependsOn(Pointer value) {
+			return _dependencies.contains(value);
+		}
+
+		/**
+		 * Whether one of the decisions turns out differently when taken again now.
+		 */
+		boolean changed() {
+			for (Map.Entry<String, BooleanSupplier> entry : _decisions.entrySet()) {
+				if (evaluate(entry.getValue()) != _taken.get(entry.getKey()).booleanValue()) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		private boolean evaluate(BooleanSupplier decision) {
+			return traced(_dependencies, _overlays, decision::getAsBoolean).booleanValue();
+		}
+	}
+
+	/**
+	 * The object the given object edits: the base of a buffer, the object itself otherwise.
+	 */
+	private static TLObject editedObject(TLObject object) {
+		return object instanceof TLObjectOverlay overlay ? overlay.getBase() : object;
+	}
+
+	/**
+	 * Builds the read-only cells of the rows again that were built from the changed value, so they
+	 * show it; the cells of rows being edited are kept, so their inputs stay as they are.
+	 *
+	 * <p>
+	 * The cells are built again when the interaction has completed
+	 * ({@link DeliveryScope#afterInteraction(Runnable)}): the change is reported while the value
+	 * entered is still being applied, and the input it was entered in takes it into its state only
+	 * afterwards. Pushing the rows earlier would send that input with the value it had before.
+	 * </p>
+	 */
+	@Override
+	protected void rowValueChanged(TLObject row, TLStructuredTypePart part) {
+		if (_tableControl == null) {
+			return;
+		}
+		boolean scheduled = !_staleRows.isEmpty();
+		addDependentRows(row, part);
+		scheduleRebuild(scheduled);
+	}
+
+	/**
+	 * Builds the read-only cells of the changed row again, and those of the rows that were built
+	 * from the changed values, see {@link #rowValueChanged(TLObject, TLStructuredTypePart)}.
+	 */
+	@Override
+	protected void rowChanged(TLObject row, Collection<TLStructuredTypePart> parts) {
+		if (_tableControl == null) {
+			return;
+		}
+		boolean scheduled = !_staleRows.isEmpty();
+		_staleRows.add(row);
+		for (TLStructuredTypePart part : parts) {
+			addDependentRows(row, part);
+		}
+		scheduleRebuild(scheduled);
+	}
+
+	/**
+	 * A value written into a row of a table editing its rows itself is an input in that row, see
+	 * {@link RowByRowEdit#onRowValueChanged(TLObject)}.
+	 */
+	@Override
+	protected void valueWritten(TLObject buffer, TLStructuredTypePart part) {
+		if (_rowEdit != null && findRowModel(buffer) != null) {
+			_rowEdit.onRowValueChanged(buffer);
+		}
+	}
+
+	private void addDependentRows(TLObject row, TLStructuredTypePart part) {
+		Pointer changed = Pointer.create(editedObject(row), part);
+		for (Map.Entry<TLObject, Set<Pointer>> entry : _cellDependencies.entrySet()) {
+			TLObject dependent = entry.getKey();
+			if (dependent != row && entry.getValue().contains(changed)) {
+				_staleRows.add(dependent);
+			}
+		}
+		// The decisions about the edit of a row - the row itself among them - may follow the value.
+		for (Map.Entry<TLObject, EditDecisions> entry : _editDecisions.entrySet()) {
+			if (entry.getValue().dependsOn(changed)) {
+				_staleRows.add(entry.getKey());
+			}
+		}
+	}
+
+	private void scheduleRebuild(boolean scheduled) {
+		if (!scheduled && !_staleRows.isEmpty()) {
+			DeliveryScope.afterInteraction(this::rebuildStaleRows);
+		}
+	}
+
+	private void rebuildStaleRows() {
+		List<Object> stale = new ArrayList<>();
+		for (TLObject row : _staleRows) {
+			EditDecisions decisions = _editDecisions.get(row);
+			if (!isRowEditable(row) || (decisions != null && decisions.changed())) {
+				// Recorded anew when the cells are built again.
+				_cellDependencies.remove(row);
+				_editDecisions.remove(row);
+				stale.add(_arrangement.key(row));
+			}
+		}
+		_staleRows.clear();
+		if (_tableControl != null && !stale.isEmpty()) {
+			_tableControl.invalidateRowCells(stale);
+		}
+	}
+
 	private ReactButtonControl createDeleteButton(ReactContext ctx, Object rowObject) {
 		String label = Resources.getInstance().getString(I18NConstants.COMPOSITION_TABLE_DELETE);
 		ReactButtonControl button = new ReactButtonControl(ctx, label, context -> {
 			if (rowObject instanceof TLObject row) {
 				removeRow(row);
 			}
-			return HandlerResult.DEFAULT_RESULT;
 		});
 		button.setImage(Icons.COMPOSITION_TABLE_DELETE);
 		button.setDisplayMode(ButtonDisplayMode.ICON_ONLY);
+		button.setAppearance(ButtonAppearance.GHOST);
+		button.setSize(ButtonSize.SMALL);
 		return button;
 	}
 
 	@Override
 	protected void onCleanup() {
-		detachObserver();
-		disposeSelectionBinding();
+		_arrangement.release();
+		disposeExistence();
+		disposeHeaders();
 		disposeFilterBinding();
+		disposeDisplayedRowsBinding();
 		// The toolbar and the table itself are part of the state and are disposed with it; only the
 		// references are dropped here, so a trailing event cannot reach a torn-down control.
 		_toolbar = null;
-		_addButton = null;
 		_tableControl = null;
+		_cellDependencies.clear();
+		_editDecisions.clear();
+		_staleRows.clear();
+		if (_rowEdit != null) {
+			_rowEdit.dispose();
+		}
 		super.onCleanup();
 	}
 
 	/**
 	 * Adapts a type-derived {@link Column} (rows typed {@code Object}) to the {@link TLObject} row
 	 * type of this table, rendering cells editable when the enclosing form edits and the
-	 * {@link RowEditPolicy} covers the row, and read-only cells through the view-mode field display
-	 * of the column's values (so value types keep their interactive display, e.g. a download link).
+	 * {@link RowEditPolicy} covers the row, and read-only cells exactly as the column built from its
+	 * {@link ColumnSetup} renders them - with the display, the tooltip, the CSS class and the color
+	 * role it declares, and the view-mode field display of the values' type otherwise (so value
+	 * types keep their interactive display, e.g. a download link).
 	 */
 	private final class EditAwareColumn<V> implements Column<TLObject, V> {
 
@@ -872,13 +2115,20 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 		private final ColumnSetup _setup;
 
-		/** Whether the enclosing form is editing, so that an editable cell renders its input. */
+		/** Whether the rows may be changed, so that an editable cell renders its input. */
 		private final boolean _editable;
 
-		EditAwareColumn(Column<Object, V> inner, ColumnSetup setup, boolean editable) {
+		/**
+		 * Whether the rows are edited, so that a read-only cell shows the pending changes, also
+		 * while the rows may not be changed.
+		 */
+		private final boolean _edited;
+
+		EditAwareColumn(Column<Object, V> inner, ColumnSetup setup, boolean editable, boolean edited) {
 			_inner = inner;
 			_setup = setup;
 			_editable = editable;
+			_edited = edited;
 		}
 
 		@Override
@@ -889,6 +2139,26 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		@Override
 		public ResKey label() {
 			return _inner.label();
+		}
+
+		@Override
+		public ColumnAlignment alignment() {
+			return _inner.alignment();
+		}
+
+		@Override
+		public boolean pinnedEnd() {
+			return _inner.pinnedEnd();
+		}
+
+		@Override
+		public boolean required() {
+			return _editable && _setup != null && _setup.editing() != null && _setup.editing().required();
+		}
+
+		@Override
+		public String cssClass() {
+			return _inner.cssClass();
 		}
 
 		@Override
@@ -903,18 +2173,23 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 		@Override
 		public CellContent renderCell(TLObject row) {
-			if (_editable && row != null && isRowEditable(row) && offersEdit(row)) {
+			if (_editable && row != null && decide(row, name(), () -> isRowEditable(row) && offersEdit(row))) {
 				return new CellContent.Raw((CellControlFactory) context -> {
 					ReactControl editControl = buildEditCellControl(context, row, _setup);
 					return editControl != null
 						? editControl
-						: readOnlyControl(context, row);
+						: CellContentReactAdapter.toControl(context, _inner.renderCell(row));
 				});
 			}
-			if (_setup.type().resolved() && row != null) {
-				return new CellContent.Raw((CellControlFactory) context -> readOnlyControl(context, row));
+			if (_edited && row != null) {
+				return renderAsEdited(row, () -> _inner.renderCell(row));
 			}
 			return _inner.renderCell(row);
+		}
+
+		@Override
+		public String searchText(TLObject row) {
+			return _inner.searchText(row);
 		}
 
 		/**
@@ -925,22 +2200,14 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			return editing != null && editing.canEdit(row);
 		}
 
-		/**
-		 * The read-only cell control: the view-mode field display of the column's values.
-		 *
-		 * <p>
-		 * The value is read through the column's own value function, so a column showing something
-		 * else than an attribute of the row displays that.
-		 * </p>
-		 */
-		private ReactControl readOnlyControl(ReactContext context, TLObject row) {
-			return FieldControlService.getInstance()
-				.createDisplayControl(context, _setup.type(), _setup.value().apply(row));
-		}
-
 		@Override
 		public Optional<Sort<V>> sort() {
 			return _inner.sort();
+		}
+
+		@Override
+		public List<ColumnFilter<V>> filters() {
+			return _inner.filters();
 		}
 
 		@Override
@@ -959,6 +2226,16 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		}
 
 		@Override
+		public boolean exportable() {
+			return _inner.exportable();
+		}
+
+		@Override
+		public Object exportValue(TLObject row) {
+			return _inner.exportValue(row);
+		}
+
+		@Override
 		public boolean frozenEligible() {
 			return _inner.frozenEligible();
 		}
@@ -966,6 +2243,21 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		@Override
 		public String cssClass(TLObject row) {
 			return _inner.cssClass(row);
+		}
+
+		@Override
+		public ValueColor color(TLObject row) {
+			return _inner.color(row);
+		}
+
+		@Override
+		public String headerClass() {
+			return _inner.headerClass();
+		}
+
+		@Override
+		public ValueColor headerRole() {
+			return _inner.headerRole();
 		}
 
 		@Override

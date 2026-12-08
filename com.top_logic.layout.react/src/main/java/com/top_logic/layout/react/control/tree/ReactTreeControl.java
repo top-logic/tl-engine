@@ -6,22 +6,41 @@
 package com.top_logic.layout.react.control.tree;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import com.top_logic.layout.component.model.SelectionEvent;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.ScriptingItem;
+import com.top_logic.layout.react.control.ScriptingModelKey;
+import com.top_logic.layout.react.control.dnd.DragSourceControl;
+import com.top_logic.layout.react.control.dnd.DropArguments;
+import com.top_logic.layout.react.control.dnd.DropLocation;
+import com.top_logic.layout.react.control.dnd.DropMode;
+import com.top_logic.layout.react.control.dnd.DropPlace;
+import com.top_logic.layout.react.control.dnd.DropProbeArguments;
+import com.top_logic.layout.react.control.dnd.DropSupport;
+import com.top_logic.layout.react.control.dnd.DropTarget;
+import com.top_logic.layout.react.control.dnd.DropTreeNavigation;
+import com.top_logic.layout.react.control.dnd.DropZone;
+import com.top_logic.layout.react.control.dnd.TreeDropPlace;
+import com.top_logic.layout.react.control.identity.ObjectIdIndex;
+import com.top_logic.layout.react.control.identity.ObjectIdentities;
+import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
-import com.top_logic.layout.tree.dnd.TreeDropTarget;
 import com.top_logic.layout.tree.model.TreeUIModel;
 import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.table.SelectionMode;
-import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Server-side React control that renders a tree with lazy-loaded children.
@@ -35,16 +54,30 @@ import com.top_logic.tool.boundsec.HandlerResult;
  * where the application shows it. Expansion, collapse, selection and activation are handled
  * server-side via commands.
  * </p>
+ *
+ * <p>
+ * Nodes are dragged and dropped through the seam of {@link com.top_logic.layout.react.control.dnd}:
+ * {@link #setDragSource(String, Predicate)} makes the nodes draggable as drags of a kind - a
+ * selected node drags the whole selection -, {@link #setDropTarget(DropTarget)} accepts a drop of
+ * the kinds its target accepts and applies it. The objects of a drag and the reference objects of a
+ * drop are the business objects of the nodes.
+ * </p>
+ *
+ * <p>
+ * The tree resolves a node and a {@link DropZone zone} into the {@link DropLocation} of each
+ * {@link DropMode} by the rules of a {@link TreeDropPlace}, which it shares with every control
+ * displaying a tree.
+ * </p>
  */
-public class ReactTreeControl extends ReactControl {
+public class ReactTreeControl extends ReactControl implements DragSourceControl {
 
 	// -- Command names --
 
-	/** @see #handleExpand(ExpandNodeArguments) */
-	private static final String EXPAND_COMMAND = "expand";
+	/** Id of the command expanding a node, see {@link #handleExpand(ExpandNodeArguments)}. */
+	public static final String EXPAND_COMMAND = "expand";
 
-	/** @see #handleCollapse(CollapseNodeArguments) */
-	private static final String COLLAPSE_COMMAND = "collapse";
+	/** Id of the command collapsing a node, see {@link #handleCollapse(CollapseNodeArguments)}. */
+	public static final String COLLAPSE_COMMAND = "collapse";
 
 	/** Id of the command a click on a node sends, see {@link #handleSelect(SelectNodeArguments)}. */
 	public static final String SELECT_COMMAND = "select";
@@ -55,38 +88,47 @@ public class ReactTreeControl extends ReactControl {
 	public static final String ACTIVATE_COMMAND = "activate";
 
 	/** @see #handleContextMenu(ContextMenuArguments) */
-	private static final String CONTEXT_MENU_COMMAND = "contextMenu";
-
-	/** @see #handleDragOver(DragOverArguments) */
-	private static final String DRAG_OVER_COMMAND = "dragOver";
+	public static final String CONTEXT_MENU_COMMAND = "contextMenu";
 
 	/** @see #handleDrop(DropArguments) */
-	private static final String DROP_COMMAND = "drop";
+	private static final String CMD_DROP = DropSupport.CMD_DROP;
+
+	/** @see #handleDropProbe(DropProbeArguments) */
+	private static final String CMD_DROP_PROBE = DropSupport.CMD_DROP_PROBE;
 
 	// -- State keys --
 
 	/** State key of the list of the displayed nodes, in display order. */
 	public static final String NODES = "nodes";
 
+	/**
+	 * Role of the node of a tree node in the headless projection, which holds the operable controls
+	 * of the node's content, see {@link #scriptingItems()}.
+	 */
+	public static final String ITEM_NODE = "node";
+
 	/** @see #setSelectionMode(SelectionMode) */
 	private static final String SELECTION_MODE = "selectionMode";
 
-	/** @see #setDragEnabled(boolean) */
-	private static final String DRAG_ENABLED = "dragEnabled";
+	/** @see DropSupport#DRAG_ENABLED */
+	private static final String DRAG_ENABLED = DropSupport.DRAG_ENABLED;
 
-	/** @see #setDropEnabled(boolean) */
-	private static final String DROP_ENABLED = "dropEnabled";
+	/** @see DropSupport#DRAG_KIND */
+	private static final String DRAG_KIND = DropSupport.DRAG_KIND;
 
-	/** @see #handleDragOver(DragOverArguments) */
-	private static final String DROP_INDICATOR_NODE_ID = "dropIndicatorNodeId";
-
-	/** @see #handleDragOver(DragOverArguments) */
-	private static final String DROP_INDICATOR_POSITION = "dropIndicatorPosition";
+	/** @see DropSupport#DROP_VERDICTS */
+	private static final String DROP_VERDICTS = DropSupport.DROP_VERDICTS;
 
 	// -- Node state keys (used in {@link #addNodeState}) --
 
 	/** Node state key of the id the client sends back with a gesture on that node. */
 	public static final String NODE_ID = "id";
+
+	/**
+	 * Key of the business identity of a node in the headless projection of the {@link #NODES}, see
+	 * {@link #scriptingScalarState(ProjectionMode)}.
+	 */
+	public static final String NODE_KEY = ScriptingModelKey.KEY;
 
 	/** Nesting depth (0 for top-level visible nodes). */
 	private static final String NODE_DEPTH = "depth";
@@ -108,6 +150,12 @@ public class ReactTreeControl extends ReactControl {
 
 	/** The child {@link ReactControl} rendering the node content. */
 	private static final String NODE_CONTENT = "content";
+
+	/**
+	 * Whether the node may be dragged, present while the nodes are
+	 * {@link #setDragSource(String, Predicate) draggable} at all.
+	 */
+	private static final String NODE_DRAGGABLE = "draggable";
 
 	// -- Nested interfaces --
 
@@ -143,9 +191,11 @@ public class ReactTreeControl extends ReactControl {
 		 *
 		 * @param node
 		 *        The activated node, as the tree model holds it.
-		 * @return The outcome reported to the client (and to a scripted replay).
+		 * @throws TopLogicException
+		 *         If the reaction fails in a way the user can act on; reported to the client (and
+		 *         to a scripted replay).
 		 */
-		HandlerResult nodeActivated(Object node);
+		void nodeActivated(Object node);
 	}
 
 	// -- Fields --
@@ -159,28 +209,43 @@ public class ReactTreeControl extends ReactControl {
 
 	private SelectionMode _selectionMode = SelectionMode.SINGLE;
 
+	/** Whether nodes may be dragged at all. */
 	private boolean _dragEnabled;
 
-	private boolean _dropEnabled;
+	/** The kind of a drag of nodes, {@code null} for a drag without a kind. */
+	private String _dragKind;
+
+	/**
+	 * Which business objects may be dragged while {@link #_dragEnabled} is set, {@code null} when
+	 * every node may be.
+	 */
+	private Predicate<Object> _draggable;
+
+	/** The drop protocol shared with every control accepting drops. */
+	private final DropSupport _dropSupport = new DropSupport(this);
+
+	/** The nodes as the drop rules see them. */
+	private final DropTreeNavigation<Object> _navigation = new Navigation();
 
 	private ContextMenuProvider _contextMenuProvider;
 
 	/** What a node activation runs, {@code null} for a tree whose nodes cannot be opened. */
 	private ActivationHandler _activationHandler;
 
-	private List<TreeDropTarget> _dropTargets = new ArrayList<>();
-
-	/** The node ID currently showing a drop indicator, or null. */
-	private String _dropIndicatorNodeId;
-
-	/** The current drop position indicator. */
-	private String _dropIndicatorPosition;
-
 	/** Index into the flat visible node list of the last anchor-setting click, or -1. */
 	private int _selectionAnchor = -1;
 
 	/** Whether the last anchor-setting action was an add or remove. */
 	private boolean _anchorAdded = true;
+
+	/**
+	 * Ids of the displayed nodes, the {@link #NODE_ID} the client sends back with a gesture on a
+	 * node; a node keeps its id while it is displayed.
+	 */
+	private final ObjectIdIndex _nodeIds = new ObjectIdIndex(() -> getReactContext().allocateId());
+
+	/** @see #objectIdentities() */
+	private final ObjectIdentities _identities = new NodeIdentities();
 
 	/** Cache of content controls for visible nodes. Keyed by node object. */
 	private final Map<Object, ReactControl> _nodeControlCache = new LinkedHashMap<>();
@@ -205,8 +270,8 @@ public class ReactTreeControl extends ReactControl {
 		_contentProvider = contentProvider;
 
 		setSelectionMode(_selectionMode);
-		setDragEnabled(false);
-		setDropEnabled(false);
+		putState(DRAG_ENABLED, Boolean.FALSE);
+		refreshDropTarget();
 		buildFullState();
 	}
 
@@ -253,19 +318,88 @@ public class ReactTreeControl extends ReactControl {
 	}
 
 	/**
-	 * Enables or disables drag from tree nodes.
+	 * Makes the nodes draggable as drags of the given kind.
+	 *
+	 * <p>
+	 * Dragging a selected node drags the whole selection, an unselected node drags itself. What a
+	 * receiving {@link DropTarget} gets are the business objects of the nodes; the kind is what it
+	 * accepts the drop by.
+	 * </p>
+	 *
+	 * <p>
+	 * A node whose business object the given predicate refuses offers no drag, and a drag of a
+	 * selection including such a node is refused as a whole (see
+	 * {@link DragSourceControl#isDraggable(Object)}).
+	 * </p>
+	 *
+	 * @param dragKind
+	 *        The {@link #dragKind() kind} of a drag, {@code null} for a drag without a kind.
+	 * @param draggable
+	 *        Which business objects may be dragged, {@code null} for all of them. Asked whenever
+	 *        nodes are rendered; when its answer changes for other reasons, call
+	 *        {@link #refreshDragSource()}.
+	 *
+	 * @see #setDragEnabled(boolean)
 	 */
-	public void setDragEnabled(boolean enabled) {
-		_dragEnabled = enabled;
-		putState(DRAG_ENABLED, Boolean.valueOf(enabled));
+	public void setDragSource(String dragKind, Predicate<Object> draggable) {
+		Object update = beginUpdate();
+		try {
+			_dragKind = dragKind;
+			_draggable = draggable;
+			putState(DRAG_KIND, dragKind);
+			setDragEnabled(true);
+		} finally {
+			commitUpdate(update);
+		}
 	}
 
 	/**
-	 * Enables or disables drop onto tree nodes.
+	 * Switches dragging of nodes on or off, keeping the kind and the predicate given to
+	 * {@link #setDragSource(String, Predicate)}.
 	 */
-	public void setDropEnabled(boolean enabled) {
-		_dropEnabled = enabled;
-		putState(DROP_ENABLED, Boolean.valueOf(enabled));
+	public void setDragEnabled(boolean enabled) {
+		Object update = beginUpdate();
+		try {
+			_dragEnabled = enabled;
+			putState(DRAG_ENABLED, Boolean.valueOf(enabled));
+			buildFullState();
+		} finally {
+			commitUpdate(update);
+		}
+	}
+
+	/**
+	 * Asks the {@link #setDragSource(String, Predicate) draggable predicate} again for the displayed
+	 * nodes, after its answer may have changed.
+	 */
+	public void refreshDragSource() {
+		buildFullState();
+	}
+
+	/**
+	 * Makes the tree accept a drop of the objects the given target accepts, and applies such a drop
+	 * through it.
+	 *
+	 * @param dropTarget
+	 *        What dropped objects are done with, or {@code null} to accept no drop again.
+	 */
+	public void setDropTarget(DropTarget dropTarget) {
+		_dropSupport.setTarget(dropTarget);
+		refreshDropTarget();
+	}
+
+	/**
+	 * Announces the {@link DropTarget#acceptedKinds() accepted kinds} and the
+	 * {@link DropTarget#dropModes() modes} of the drop operations to the client again, after the
+	 * {@link #setDropTarget(DropTarget) drop target's} answers changed.
+	 */
+	public void refreshDropTarget() {
+		Object update = beginUpdate();
+		try {
+			_dropSupport.targetState().forEach(this::putState);
+		} finally {
+			commitUpdate(update);
+		}
 	}
 
 	/**
@@ -288,13 +422,6 @@ public class ReactTreeControl extends ReactControl {
 	 */
 	public void setActivationHandler(ActivationHandler handler) {
 		_activationHandler = handler;
-	}
-
-	/**
-	 * Adds a drop target to this tree.
-	 */
-	public void addDropTarget(TreeDropTarget target) {
-		_dropTargets.add(target);
 	}
 
 	/**
@@ -347,7 +474,7 @@ public class ReactTreeControl extends ReactControl {
 	private void buildFullState() {
 		// Collect the new set of visible nodes and build their state.
 		List<Map<String, Object>> nodeStates = new ArrayList<>();
-		Set<Object> newVisibleNodes = new HashSet<>();
+		Set<Object> newVisibleNodes = new LinkedHashSet<>();
 		Object root = _treeModel.getRoot();
 		if (_treeModel.isRootVisible()) {
 			newVisibleNodes.add(root);
@@ -370,6 +497,8 @@ public class ReactTreeControl extends ReactControl {
 				control.cleanupTree();
 			}
 		}
+		// Nodes no longer displayed lose their ids.
+		_nodeIds.setObjects(newVisibleNodes);
 
 		putState(NODES, nodeStates);
 	}
@@ -393,7 +522,7 @@ public class ReactTreeControl extends ReactControl {
 		ReactControl contentControl = getOrCreateNodeControl(node);
 
 		Map<String, Object> nodeState = new LinkedHashMap<>();
-		nodeState.put(NODE_ID, getNodeId(node));
+		nodeState.put(NODE_ID, nodeId(node));
 		nodeState.put(NODE_DEPTH, Integer.valueOf(depth));
 		nodeState.put(NODE_EXPANDABLE, Boolean.valueOf(hasChildren));
 		nodeState.put(NODE_EXPANDED, Boolean.valueOf(expanded));
@@ -401,6 +530,9 @@ public class ReactTreeControl extends ReactControl {
 		nodeState.put(NODE_LOADING, Boolean.FALSE);
 		nodeState.put(NODE_SELECTED, Boolean.valueOf(_selectionModel.isSelected(node)));
 		nodeState.put(NODE_CONTENT, contentControl);
+		if (_dragEnabled) {
+			nodeState.put(NODE_DRAGGABLE, Boolean.valueOf(isDraggable(_treeModel.getBusinessObject(node))));
+		}
 
 		nodeStates.add(nodeState);
 	}
@@ -414,66 +546,156 @@ public class ReactTreeControl extends ReactControl {
 		return control;
 	}
 
-	private String getNodeId(Object node) {
-		return String.valueOf(System.identityHashCode(node));
-	}
-
-	private Object findNodeById(String nodeId) {
-		for (Object node : _nodeControlCache.keySet()) {
-			if (getNodeId(node).equals(nodeId)) {
-				return node;
+	/**
+	 * The children of the tree without the content controls of its nodes, which are the controls
+	 * of its {@link #scriptingItems() items}.
+	 */
+	@Override
+	public List<ReactControl> scriptingChildren() {
+		List<ReactControl> children = super.scriptingChildren();
+		if (_nodeControlCache.isEmpty()) {
+			return children;
+		}
+		Set<ReactControl> contents = Collections.newSetFromMap(new IdentityHashMap<>());
+		contents.addAll(_nodeControlCache.values());
+		List<ReactControl> result = new ArrayList<>(children.size());
+		for (ReactControl child : children) {
+			if (!contents.contains(child)) {
+				result.add(child);
 			}
 		}
-		return null;
+		return result;
 	}
 
 	/**
-	 * Returns the index of the given node in the current flat visible node list.
+	 * The displayed nodes with their content controls, as items of the role {@link #ITEM_NODE}.
+	 *
+	 * <p>
+	 * The projected {@link #NODES} identify each node with the label of its object, so the
+	 * projection shows the content of a node only where the user can operate it - a link, a button
+	 * -, addressed under the node by its {@link #NODE_ID}, e.g. {@code treeView/node[v12]/...}.
+	 * </p>
 	 */
-	private int findNodeIndex(Object node) {
-		int index = 0;
-		Object root = _treeModel.getRoot();
-		if (_treeModel.isRootVisible()) {
-			if (root == node) {
-				return 0;
-			}
-			index++;
+	@Override
+	public List<ScriptingItem> scriptingItems() {
+		if (_nodeControlCache.isEmpty()) {
+			return List.of();
 		}
-		if (!_treeModel.isRootVisible() || _treeModel.isExpanded(root)) {
-			int result = findNodeIndexRecursive(root, node, index);
-			if (result >= 0) {
-				return result;
+		List<ScriptingItem> result = new ArrayList<>();
+		for (Object node : collectVisibleNodes()) {
+			ReactControl content = _nodeControlCache.get(node);
+			if (content != null) {
+				result.add(new ScriptingItem(ITEM_NODE, nodeId(node), _treeModel.getBusinessObject(node),
+					List.of(content)));
 			}
 		}
-		return -1;
+		return result;
 	}
 
-	private int findNodeIndexRecursive(Object parent, Object target, int currentIndex) {
-		for (Object child : _treeModel.getChildren(parent)) {
-			if (child == target) {
-				return currentIndex;
+	/**
+	 * Adds an agent-facing {@link #NODES} projection to the headless state.
+	 *
+	 * <p>
+	 * The regular {@link #NODES} state holds the content <em>controls</em> of the nodes, so it is
+	 * left out of the projection, which omits control-bearing state; the content controls are
+	 * projected as {@link #scriptingItems() items} where the user can operate them. Here each displayed node is projected in display order with
+	 * its {@link #NODE_DEPTH}, {@link #NODE_EXPANDABLE}, {@link #NODE_EXPANDED},
+	 * {@link #NODE_SELECTED} and its identity: in {@link ProjectionMode#AGENT} the {@link #NODE_ID}
+	 * the commands take the node by, with the label of its object; in {@link ProjectionMode#KEY} the
+	 * {@link #NODE_KEY business identity} of its object, or its {@link #NODE_ID} if the object has
+	 * none. See
+	 * {@link ScriptingModelKey#putIdentity(Map, ProjectionMode, ObjectIdentities, Object, Object, String, Object)}.
+	 * </p>
+	 */
+	@Override
+	public Map<String, Object> scriptingScalarState(ProjectionMode mode) {
+		Map<String, Object> result = super.scriptingScalarState(mode);
+		List<Map<String, Object>> nodes = new ArrayList<>();
+		Map<Object, Integer> depths = new HashMap<>();
+		for (Object node : collectVisibleNodes()) {
+			Object parent = _treeModel.getParent(node);
+			Integer parentDepth = parent == null ? null : depths.get(parent);
+			int depth = parentDepth == null ? 0 : parentDepth.intValue() + 1;
+			depths.put(node, Integer.valueOf(depth));
+
+			Map<String, Object> nodeState = new LinkedHashMap<>();
+			ScriptingModelKey.putIdentity(nodeState, mode, objectIdentities(), null,
+				_treeModel.getBusinessObject(node), NODE_ID, nodeId(node));
+			boolean hasChildren = !_treeModel.isLeaf(node);
+			nodeState.put(NODE_DEPTH, Integer.valueOf(depth));
+			nodeState.put(NODE_EXPANDABLE, Boolean.valueOf(hasChildren));
+			nodeState.put(NODE_EXPANDED, Boolean.valueOf(hasChildren && _treeModel.isExpanded(node)));
+			nodeState.put(NODE_SELECTED, Boolean.valueOf(_selectionModel.isSelected(node)));
+			nodes.add(nodeState);
+		}
+		result.put(NODES, nodes);
+		return result;
+	}
+
+	/**
+	 * The id of the given displayed node, allocated when the node is first displayed.
+	 */
+	private String nodeId(Object node) {
+		return _nodeIds.add(node);
+	}
+
+	/**
+	 * The displayed node with the given id, {@code null} if no displayed node has it.
+	 */
+	private Object findNodeById(String nodeId) {
+		return nodeId == null ? null : _nodeIds.objectOf(nodeId);
+	}
+
+	/**
+	 * The identities of the displayed nodes: the {@link #NODE_ID} the commands take a node by, and
+	 * the global business key of the node's object.
+	 *
+	 * <p>
+	 * An id names a node, not its object: an object the tree displays at two places has two ids.
+	 * A key names the object, so it resolves to the first displayed node of that object in display
+	 * order - the topmost one. A key resolves only to a displayed node, one whose ancestors are all
+	 * expanded; resolving it expands nothing.
+	 * </p>
+	 *
+	 * @see com.top_logic.layout.react.control.identity.DisplayedObjectId
+	 */
+	@Override
+	public ObjectIdentities objectIdentities() {
+		return _identities;
+	}
+
+	/**
+	 * {@link ObjectIdentities} of the displayed nodes over {@link ReactTreeControl#_nodeIds}, see
+	 * {@link ReactTreeControl#objectIdentities()}.
+	 */
+	private final class NodeIdentities implements ObjectIdentities {
+
+		/**
+		 * The business object of the displayed node with the given id.
+		 */
+		@Override
+		public Object objectOf(String id) {
+			Object node = findNodeById(id);
+			return node == null ? null : _treeModel.getBusinessObject(node);
+		}
+
+		/**
+		 * The id of the first displayed node, in display order, that stands for the given business
+		 * object.
+		 */
+		@Override
+		public String idOf(Object object) {
+			if (object == null) {
+				return null;
 			}
-			currentIndex++;
-			if (_treeModel.isExpanded(child)) {
-				int result = findNodeIndexRecursive(child, target, currentIndex);
-				if (result >= 0) {
-					return result;
+			for (Object node : collectVisibleNodes()) {
+				if (object.equals(_treeModel.getBusinessObject(node))) {
+					return nodeId(node);
 				}
-				currentIndex += countVisibleDescendants(child);
 			}
+			return null;
 		}
-		return -1;
-	}
 
-	private int countVisibleDescendants(Object node) {
-		int count = 0;
-		for (Object child : _treeModel.getChildren(node)) {
-			count++;
-			if (_treeModel.isExpanded(child)) {
-				count += countVisibleDescendants(child);
-			}
-		}
-		return count;
 	}
 
 	/**
@@ -524,8 +746,10 @@ public class ReactTreeControl extends ReactControl {
 	 */
 	@ReactCommandHandler(EXPAND_COMMAND)
 	void handleExpand(ExpandNodeArguments args) {
-		String nodeId = args.getNodeId();
-		Object node = findNodeById(nodeId);
+		expand(findNodeById(args.getNodeId()));
+	}
+
+	private void expand(Object node) {
 		if (node != null && !_treeModel.isLeaf(node) && !_treeModel.isExpanded(node)) {
 			_treeModel.setExpanded(node, true);
 
@@ -546,8 +770,10 @@ public class ReactTreeControl extends ReactControl {
 	 */
 	@ReactCommandHandler(COLLAPSE_COMMAND)
 	void handleCollapse(CollapseNodeArguments args) {
-		String nodeId = args.getNodeId();
-		Object node = findNodeById(nodeId);
+		collapse(findNodeById(args.getNodeId()));
+	}
+
+	private void collapse(Object node) {
 		if (node != null && _treeModel.isExpanded(node)) {
 			_treeModel.setExpanded(node, false);
 			buildFullState();
@@ -560,55 +786,74 @@ public class ReactTreeControl extends ReactControl {
 	@SuppressWarnings("unchecked")
 	@ReactCommandHandler(SELECT_COMMAND)
 	void handleSelect(SelectNodeArguments args) {
-		String nodeId = args.getNodeId();
 		boolean ctrlKey = args.isCtrlKey();
 		boolean shiftKey = args.isShiftKey();
 
-		Object node = findNodeById(nodeId);
+		Object node = findNodeById(args.getNodeId());
 		if (node == null || !_selectionModel.isSelectable(node)) {
 			return;
 		}
 
-		if (multiSelection()) {
-			if (shiftKey && _selectionAnchor >= 0) {
-				// Range selection.
-				List<Object> visibleNodes = collectVisibleNodes();
-				int clickedIndex = visibleNodes.indexOf(node);
-				if (clickedIndex >= 0) {
-					int from = Math.min(_selectionAnchor, clickedIndex);
-					int to = Math.max(_selectionAnchor, clickedIndex);
-					List<Object> rangeNodes = new ArrayList<>();
-					for (int i = from; i <= to; i++) {
-						Object rangeNode = visibleNodes.get(i);
-						if (_selectionModel.isSelectable(rangeNode)) {
-							rangeNodes.add(rangeNode);
-						}
-					}
-					// The whole range is applied in one step, so that a single SelectionEvent
-					// carries it to everything following the selection.
-					if (_anchorAdded) {
-						_selectionModel.addToSelection(rangeNodes);
-					} else {
-						_selectionModel.removeFromSelection(rangeNodes);
-					}
-				}
-			} else if (ctrlKey) {
-				// Toggle selection.
-				boolean wasSelected = _selectionModel.isSelected(node);
-				_selectionModel.setSelected(node, !wasSelected);
-				_anchorAdded = !wasSelected;
-				List<Object> visibleNodes = collectVisibleNodes();
-				_selectionAnchor = visibleNodes.indexOf(node);
-			} else {
-				// Single click in multi mode: replace selection.
-				selectOnly(node);
-			}
-		} else {
-			// Single select mode.
-			selectOnly(node);
+		Set<Object> selection = clickSelection(node, ctrlKey, shiftKey);
+		if (multiSelection() && !(shiftKey && _selectionAnchor >= 0)) {
+			// A click without a range sets the anchor - a toggle to the side it toggled the node to.
+			_anchorAdded = selection.contains(node);
+			_selectionAnchor = collectVisibleNodes().indexOf(node);
+		} else if (!multiSelection()) {
+			_anchorAdded = true;
+			_selectionAnchor = collectVisibleNodes().indexOf(node);
 		}
+		// The whole change is applied in one step, so that a single SelectionEvent carries it to
+		// everything following the selection.
+		_selectionModel.setSelection(selection);
 
 		buildFullState();
+	}
+
+	/**
+	 * The nodes a click on the given node selects, without changing the selection.
+	 *
+	 * <p>
+	 * In {@link SelectionMode#MULTI}, a click with {@code Shift} adds the selectable nodes from the
+	 * range anchor up to the clicked one to the selection - or takes them out of it, when the click
+	 * setting the anchor took its node out -, a click with {@code Ctrl} toggles the clicked node,
+	 * and a plain click selects the clicked node only. In {@link SelectionMode#SINGLE}, a click
+	 * selects the clicked node only.
+	 * </p>
+	 */
+	@SuppressWarnings("unchecked")
+	private Set<Object> clickSelection(Object node, boolean ctrlKey, boolean shiftKey) {
+		if (!multiSelection()) {
+			return Set.of(node);
+		}
+		if (shiftKey && _selectionAnchor >= 0) {
+			Set<Object> result = new LinkedHashSet<>(_selectionModel.getSelection());
+			List<Object> visibleNodes = collectVisibleNodes();
+			int clickedIndex = visibleNodes.indexOf(node);
+			if (clickedIndex >= 0) {
+				int from = Math.min(_selectionAnchor, clickedIndex);
+				int to = Math.min(Math.max(_selectionAnchor, clickedIndex), visibleNodes.size() - 1);
+				for (int i = from; i <= to; i++) {
+					Object rangeNode = visibleNodes.get(i);
+					if (_selectionModel.isSelectable(rangeNode)) {
+						if (_anchorAdded) {
+							result.add(rangeNode);
+						} else {
+							result.remove(rangeNode);
+						}
+					}
+				}
+			}
+			return result;
+		}
+		if (ctrlKey) {
+			Set<Object> result = new LinkedHashSet<>(_selectionModel.getSelection());
+			if (!result.remove(node)) {
+				result.add(node);
+			}
+			return result;
+		}
+		return Set.of(node);
 	}
 
 	/**
@@ -620,21 +865,24 @@ public class ReactTreeControl extends ReactControl {
 	 * naming no displayed node activates nothing.
 	 * </p>
 	 */
-	@SuppressWarnings("unchecked")
 	@ReactCommandHandler(ACTIVATE_COMMAND)
-	HandlerResult handleActivate(ActivateNodeArguments args) {
-		Object node = findNodeById(args.getNodeId());
+	void handleActivate(ActivateNodeArguments args) {
+		activate(findNodeById(args.getNodeId()));
+	}
+
+	@SuppressWarnings("unchecked")
+	private void activate(Object node) {
 		if (node == null || !_selectionModel.isSelectable(node)) {
-			return HandlerResult.DEFAULT_RESULT;
+			return;
 		}
 		selectOnly(node);
 		buildFullState();
 
 		ActivationHandler handler = _activationHandler;
 		if (handler == null) {
-			return HandlerResult.DEFAULT_RESULT;
+			return;
 		}
-		return handler.nodeActivated(node);
+		handler.nodeActivated(node);
 	}
 
 	/**
@@ -659,63 +907,167 @@ public class ReactTreeControl extends ReactControl {
 	 */
 	@ReactCommandHandler(CONTEXT_MENU_COMMAND)
 	void handleContextMenu(ContextMenuArguments args) {
-		String nodeId = args.getNodeId();
-		Object node = findNodeById(nodeId);
+		openContextMenu(findNodeById(args.getNodeId()), args.getX(), args.getY());
+	}
+
+	private void openContextMenu(Object node, int x, int y) {
 		if (node != null && _contextMenuProvider != null) {
-			int x = args.getX();
-			int y = args.getY();
 			_contextMenuProvider.openContextMenu(this, node, x, y);
 		}
 	}
 
-	/**
-	 * Evaluates whether a drop is allowed at the given position and updates the drop indicator
-	 * state.
-	 */
-	@ReactCommandHandler(DRAG_OVER_COMMAND)
-	void handleDragOver(DragOverArguments args) {
-		String nodeId = args.getNodeId();
-		String position = args.getPosition();
-		Object node = findNodeById(nodeId);
-		if (node != null) {
-			_dropIndicatorNodeId = nodeId;
-			_dropIndicatorPosition = position;
-			putState(DROP_INDICATOR_NODE_ID, nodeId);
-			putState(DROP_INDICATOR_POSITION, position);
+	// -- Drag and drop --
+
+	@Override
+	public boolean isDragEnabled() {
+		return _dragEnabled;
+	}
+
+	@Override
+	public String dragKind() {
+		return _dragKind;
+	}
+
+	@Override
+	public boolean isDraggable(Object object) {
+		return _dragEnabled && (_draggable == null || _draggable.test(object));
+	}
+
+	@Override
+	public List<?> dragObjects(List<String> keys) {
+		if (keys == null) {
+			return List.of();
 		}
+		List<Object> result = new ArrayList<>(keys.size());
+		for (String key : keys) {
+			Object node = findNodeById(key);
+			if (node != null) {
+				result.add(_treeModel.getBusinessObject(node));
+			}
+		}
+		return result;
 	}
 
 	/**
-	 * Handles a drop event on a tree node. Clears drop indicators and processes the drop.
+	 * The business objects of the selected nodes: the displayed ones in display order, followed by
+	 * those of selected nodes that are currently hidden in a collapsed subtree.
 	 */
-	@ReactCommandHandler(DROP_COMMAND)
+	@Override
+	public List<?> dragSelection() {
+		Set<?> selection = _selectionModel.getSelection();
+		Set<Object> nodes = new LinkedHashSet<>();
+		for (Object node : collectVisibleNodes()) {
+			if (selection.contains(node)) {
+				nodes.add(node);
+			}
+		}
+		nodes.addAll(selection);
+		List<Object> result = new ArrayList<>(nodes.size());
+		for (Object node : nodes) {
+			result.add(_treeModel.getBusinessObject(node));
+		}
+		return result;
+	}
+
+	/**
+	 * Applies a drop the client made on this tree.
+	 *
+	 * <p>
+	 * The node the drop names is resolved into the place the drop was made at (see
+	 * {@link #dropPlace(String, DropZone)}), everything else is
+	 * {@link DropSupport#drop(DropArguments, DropPlace.Resolver) shared} with every control accepting
+	 * drops.
+	 * </p>
+	 */
+	@ReactCommandHandler(CMD_DROP)
 	void handleDrop(DropArguments args) {
-		String nodeId = args.getNodeId();
-		String position = args.getPosition();
-		Object node = findNodeById(nodeId);
-
-		// Clear drop indicators.
-		_dropIndicatorNodeId = null;
-		_dropIndicatorPosition = null;
-		putState(DROP_INDICATOR_NODE_ID, null);
-		putState(DROP_INDICATOR_POSITION, null);
-
-		if (node != null) {
-			// TODO: Integrate with full DnD framework (DndData, TreeDropTarget.handleDrop).
-			// For now, the drop event is received but not processed. Full integration
-			// requires a TreeData adapter for the React tree.
-		}
+		_dropSupport.drop(args, this::dropPlace);
 	}
 
 	/**
-	 * Clears the drop indicator state when a drag operation ends.
+	 * Answers whether a drop right where a drag hovers would be accepted, without applying it.
+	 *
+	 * <p>
+	 * The verdict is added to {@link #DROP_VERDICTS} under the {@link DropProbeArguments#getProbe()
+	 * probe's identifier}, see {@link DropSupport#probe(DropProbeArguments, DropPlace.Resolver)}. The
+	 * probe is technical: it is neither recorded nor offered as an action, and it never fails, since
+	 * a refusal is its answer.
+	 * </p>
 	 */
-	@ReactCommandHandler("dragEnd")
-	void handleDragEnd() {
-		_dropIndicatorNodeId = null;
-		_dropIndicatorPosition = null;
-		putState(DROP_INDICATOR_NODE_ID, null);
-		putState(DROP_INDICATOR_POSITION, null);
+	@ReactCommandHandler(value = CMD_DROP_PROBE, technical = true)
+	void handleDropProbe(DropProbeArguments args) {
+		putState(DROP_VERDICTS, _dropSupport.probe(args, this::dropPlace));
+	}
+
+	/**
+	 * The place of a drop made in the given zone of the node with the given client-side id, or
+	 * beside the nodes.
+	 *
+	 * @return The place, {@code null} if the id names a node this tree no longer displays.
+	 *
+	 * @see DropPlace.Resolver#place(String, DropZone)
+	 */
+	private DropPlace dropPlace(String nodeId, DropZone zone) {
+		if (nodeId == null) {
+			return TreeDropPlace.beside(_navigation);
+		}
+		Object node = findNodeById(nodeId);
+		if (node == null) {
+			return null;
+		}
+		return new TreeDropPlace<>(_navigation, node, nodeId, zone);
+	}
+
+	/**
+	 * The nodes of this tree as the {@link TreeDropPlace drop rules} see them: the top-level nodes
+	 * are the root, where it is displayed, and its children otherwise.
+	 */
+	private final class Navigation implements DropTreeNavigation<Object> {
+
+		@Override
+		public List<?> topLevel() {
+			Object root = _treeModel.getRoot();
+			return _treeModel.isRootVisible() ? List.of(root) : children(root);
+		}
+
+		@Override
+		public Object topLevelParent() {
+			return _treeModel.isRootVisible() ? null : _treeModel.getBusinessObject(_treeModel.getRoot());
+		}
+
+		@Override
+		public Object parent(Object node) {
+			Object parent = _treeModel.getParent(node);
+			if (parent == _treeModel.getRoot() && !_treeModel.isRootVisible()) {
+				return null;
+			}
+			return parent;
+		}
+
+		@Override
+		public List<?> children(Object node) {
+			return _treeModel.isLeaf(node) ? List.of() : _treeModel.getChildren(node);
+		}
+
+		@Override
+		public boolean isExpanded(Object node) {
+			return _treeModel.isExpanded(node);
+		}
+
+		@Override
+		public Object businessObject(Object node) {
+			return _treeModel.getBusinessObject(node);
+		}
+
+	}
+
+	/**
+	 * The answer to a drop probe names a node by its client-side id and is only of use to the client
+	 * rendering the drag, so it is left out of the headless projection.
+	 */
+	@Override
+	protected Set<String> scriptingPresentationKeys() {
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS);
 	}
 
 }

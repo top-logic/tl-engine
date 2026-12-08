@@ -9,11 +9,10 @@ package com.top_logic.layout.component.configuration;
 import static com.top_logic.layout.form.template.model.Templates.*;
 
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
-import com.top_logic.base.accesscontrol.LoginFailure;
 import com.top_logic.base.accesscontrol.LoginFailuresModule;
+import com.top_logic.base.accesscontrol.RetryDeniedException;
 import com.top_logic.base.security.util.Password;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -26,6 +25,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.DisplayUnit;
+import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.CommandModel;
 import com.top_logic.layout.form.model.FormContext;
@@ -39,12 +39,6 @@ import com.top_logic.layout.toolbar.ToolBar;
 import com.top_logic.layout.toolbar.ToolBarGroup;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.HandlerResult;
-
-import dev.samstevens.totp.code.DefaultCodeGenerator;
-import dev.samstevens.totp.code.DefaultCodeVerifier;
-import dev.samstevens.totp.code.HashingAlgorithm;
-import dev.samstevens.totp.time.SystemTimeProvider;
-import dev.samstevens.totp.time.TimeProvider;
 
 /**
  * A dialog to check a one time password.
@@ -75,9 +69,15 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 
 	private final Password _secret;
 
-	private final LoginFailuresModule<?> _loginFailures =
-		LoginFailuresModule.Module.INSTANCE.getImplementationInstance();
+	private final LoginFailuresModule<?> _loginFailures = LoginFailuresModule.getInstance();
 
+	private LoginDeadline _deadline = LoginDeadline.NONE;
+
+	/**
+	 * Whether the {@link Config#getToolbarCommands() configured toolbar commands} are still to be
+	 * added when the dialog opens.
+	 */
+	private boolean _addToolbarCommands = true;
 
 	/**
 	 * Creates a new {@link CheckOTPDialog}.
@@ -98,7 +98,6 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 		_continuation = continuation;
 		_account = account;
 		_secret = secret;
-		initToolbarCommands();
 	}
 
 	/**
@@ -109,7 +108,49 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 		_continuation = continuation;
 		_account = account;
 		_secret = secret;
-		initToolbarCommands();
+	}
+
+	/**
+	 * Sets the time by which the login this dialog confirms must be completed.
+	 *
+	 * <p>
+	 * A code confirmed after the deadline is refused with its
+	 * {@link LoginDeadline#getExpiredMessage() expired message}, and the dialog closes, so that the
+	 * user starts anew. Without a deadline - when the dialog confirms the set-up of a second factor
+	 * by a user logged in - the dialog does not expire.
+	 * </p>
+	 *
+	 * @return This dialog, for opening it.
+	 */
+	public CheckOTPDialog setDeadline(LoginDeadline deadline) {
+		_deadline = deadline;
+		return this;
+	}
+
+	/**
+	 * Opens the dialog without the {@link Config#getToolbarCommands() configured toolbar commands}.
+	 *
+	 * <p>
+	 * The commands offer other ways to prove the account, e.g. resetting the second factor with a
+	 * code mailed to the account. A dialog that confirms the second factor in addition to such a
+	 * proof - e.g. in the reset of a forgotten password, which the mailed code has already started -
+	 * must not offer them: otherwise the mailbox alone would replace both factors.
+	 * </p>
+	 *
+	 * @return This dialog, for opening it.
+	 */
+	public CheckOTPDialog withoutToolbarCommands() {
+		_addToolbarCommands = false;
+		return this;
+	}
+
+	@Override
+	public HandlerResult open(WindowScope windowScope) {
+		if (_addToolbarCommands) {
+			_addToolbarCommands = false;
+			initToolbarCommands();
+		}
+		return super.open(windowScope);
 	}
 
 	private void initToolbarCommands() {
@@ -142,34 +183,24 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 	@Override
 	public Command getApplyClosure() {
 		return checkContextCommand()
+			.andThen(ctx -> _deadline.check(ctx, getDiscardClosure(), _account))
 			.andThen(this::checkOTP);
 	}
 
 	private HandlerResult checkOTP(DisplayContext context) {
-		String failureKey = failureKey();
-		LoginFailure failure = _loginFailures.getFailureFor(failureKey);
-		if (failure != null && !failure.allowRetry()) {
-			long retryTimeout = TimeUnit.MILLISECONDS.toSeconds(failure.retryTimeout());
-			InfoService.showError(I18NConstants.CHECK_OTP_TOO_MANY_ATTEMPTS__TIMEOUT.fill(retryTimeout));
-			return HandlerResult.DEFAULT_RESULT;
-		}
-
 		StringField field = (StringField) getFormContext().getField(OTP_FIELD);
 		String code = field.getAsString();
 
-		MFAConfig mfaConfig = ApplicationConfig.getInstance().getConfig(MFAConfig.class);
-		TimeProvider timeProvider = new SystemTimeProvider();
-		DefaultCodeGenerator codeGenerator = new DefaultCodeGenerator(HashingAlgorithm.SHA1, mfaConfig.getDigits());
-		DefaultCodeVerifier verifier = new DefaultCodeVerifier(codeGenerator, timeProvider);
-		verifier.setTimePeriod(mfaConfig.getPeriod());
-		verifier.setAllowedTimePeriodDiscrepancy(mfaConfig.getAllowedTimePeriodDiscrepancy());
-		
-		boolean successful = verifier.isValidCode(_secret.decrypt(), code);
+		boolean successful;
+		try {
+			successful = _loginFailures.attempt(LoginFailuresModule.secretKey(_secret),
+				I18NConstants.CHECK_OTP_TOO_MANY_ATTEMPTS__TIMEOUT, () -> isValidCode(code));
+		} catch (RetryDeniedException ex) {
+			InfoService.showError(ex.getErrorKey());
+			return HandlerResult.DEFAULT_RESULT;
+		}
 		if (successful) {
-			_loginFailures.notifyLoginSuccessed(failureKey);
 			return getDiscardClosure().andThen(_continuation).executeCommand(context);
-		} else {
-			_loginFailures.notifyLoginFailed(failureKey);
 		}
 		InfoService.showError(I18NConstants.INVALID_OTP);
 		return HandlerResult.DEFAULT_RESULT;
@@ -180,8 +211,8 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 		buttons.add(MessageBox.button(ButtonType.OK, getApplyClosure()));
 	}
 
-	private String failureKey() {
-		return _secret.getCryptedValue() + "@" + "OTP";
+	private boolean isValidCode(String code) {
+		return TotpVerifier.getInstance().verify(_account, _secret, code);
 	}
 
 }

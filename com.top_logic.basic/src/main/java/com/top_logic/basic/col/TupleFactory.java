@@ -325,9 +325,9 @@ public class TupleFactory {
 	}
 
 	/**
-	 * This method compares two {@link Tuple}s in lexicographic order. It is assumed that the
-	 * objects in the tuple are instances of {@link Comparable}. The entries of the tuple will be
-	 * compared via {@link ArrayUtil#compareObjects(Comparable, Comparable)}.
+	 * This method compares two {@link Tuple}s in lexicographic order. Two {@link Comparable}
+	 * entries are compared via {@link ArrayUtil#compareObjects(Comparable, Comparable)}, other
+	 * entries via {@link ComparableComparator}.
 	 * 
 	 * @return a negative integer if <code>t1</code> is lexicographic smaller than <code>t2</code>,
 	 *         0 if they are equal and a positive integer if <code>t1</code> is lexicographic
@@ -339,7 +339,7 @@ public class TupleFactory {
 
 		int result = 0;
 		for (int i = 0, length = Math.min(size1, size2); i < length; i++) {
-			result = ArrayUtil.compareObjects((Comparable) t1.get(i), (Comparable) t2.get(i));
+			result = compareEntries(t1.get(i), t2.get(i));
 			if (result != 0) {
 				return result;
 			}
@@ -347,8 +347,16 @@ public class TupleFactory {
 		return size1 - size2;
 	}
 
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	private static int compareEntries(Object entry1, Object entry2) {
+		if (entry1 == null || entry2 == null || (entry1 instanceof Comparable && entry2 instanceof Comparable)) {
+			return ArrayUtil.compareObjects((Comparable) entry1, (Comparable) entry2);
+		}
+		return ComparableComparator.INSTANCE.compare(entry1, entry2);
+	}
+
     /** 
-     * Shared toString() method for {@link Pair} and {@link CompositeObjectKey} 
+     * Shared {@link Object#toString()} method for {@link Pair} and {@link CompositeObjectKey} 
      */
     public static final String toString(Tuple tuple) {
         int size = tuple.size();

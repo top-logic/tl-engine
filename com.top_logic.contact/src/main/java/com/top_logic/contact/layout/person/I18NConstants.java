@@ -31,6 +31,16 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("tl.import.tab.missing.values")
 	public static ResKey MISSIN_VALUES__SHEET;
 
+	/**
+	 * @en The anonymous account cannot be edited.
+	 */
+	public static ResKey ERROR_ANONYMOUS_ACCOUNT_NOT_EDITABLE;
+
+	/**
+	 * @en Assigned contact data to account.
+	 */
+	public static ResKey ASSIGNED_CONTACT_TO_ACCOUNT;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

@@ -13,18 +13,17 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import com.top_logic.base.accesscontrol.IdentityVerifications.Outcome;
 import com.top_logic.base.accesscontrol.Login.InMaintenanceModeException;
 import com.top_logic.base.accesscontrol.Login.LoginDeniedException;
 import com.top_logic.base.accesscontrol.Login.LoginFailedException;
 import com.top_logic.base.accesscontrol.Login.UnknownAccountException;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethod;
 import com.top_logic.base.context.TLSessionContext;
+import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.DebugHelper;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.SessionContext;
 import com.top_logic.basic.StringServices;
-import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.thread.ThreadContextManager;
@@ -32,7 +31,6 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.StopWatch;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.URLPathBuilder;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.util.DeferredBootUtil;
@@ -40,7 +38,7 @@ import com.top_logic.util.NoContextServlet;
 import com.top_logic.util.Resources;
 
 /**
- * Authenticate against external Systems (NTLN, GROPS, SiteMinder, LDAP, ...)
+ * Authenticate against external Systems (NTLM, GROPS, Site Minder, LDAP, ...).
  * 
  * @author <a href="mailto:jst@top-logic.com">Jan Stolzenburg</a>
  */
@@ -91,15 +89,45 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 	 * completes.
 	 *
 	 * <p>
-	 * A request carrying it is not a login: it brings back the proof that the user of the running
-	 * session has authenticated again, and the session it arrives in is the one it confirms. The
-	 * token is issued by {@link IdentityVerifications#register(Person, Runnable)} and travels to the
+	 * A request carrying it is not a login: it brings back the identity the external authentication
+	 * has just confirmed for the user of the running session, and the session it arrives in is the
+	 * one that asked. The token is issued by
+	 * {@link IdentityVerifications#register(Person, IdentityVerificationHandler)} and travels to the
 	 * external authentication and back.
 	 * </p>
 	 *
 	 * @see LoginMethod#getReauthenticationUrl(String)
+	 * @see LoginMethod#getIdentificationUrl(String)
 	 */
 	public static final String VERIFICATION_PARAM = "verification";
+
+	/**
+	 * Name of the request parameter naming the browser window a login applies to.
+	 *
+	 * <p>
+	 * Its value is the ID of a {@link TLSubSessionContext sub-session} of the session the login
+	 * arrives in, see {@link TLSessionContext#getSubSession(String)}. The user is then logged in
+	 * within that window only
+	 * ({@link SessionService#loginUserInWindow(HttpServletRequest, HttpServletResponse, Person)}):
+	 * the other windows of the session keep their user. Without it, or for a window the session does
+	 * not know, the user is logged in for the whole session
+	 * ({@link SessionService#loginUser(HttpServletRequest, HttpServletResponse, Person)}).
+	 * </p>
+	 *
+	 * <p>
+	 * Like the start page, the parameter travels to the external authentication and back.
+	 * </p>
+	 *
+	 * @see LoginMethod#getInitiationUrl(String, String)
+	 */
+	public static final String WINDOW_PARAM = "loginWindow";
+
+	/**
+	 * Request attribute holding the resolved message for the visitor when the
+	 * {@link ApplicationPages.Config#getLoginRetrySSOPage() login retry page} is shown after a failed
+	 * login.
+	 */
+	public static final String ERROR_MESSAGE_ATTRIBUTE = "errorMessage";
 
 	/**
 	 * Name of the query parameter under which the
@@ -175,26 +203,76 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 			String userName = exception.getPerson() == null ? "null" : getLoginName(exception.getPerson());
 			String message = "User " + userName + " tried to login while the system was in maintenance mode.";
 			Logger.debug(message, ExternalAuthenticationServlet.class);
-			request.setAttribute("errorMessage", Login.getI18NedMaintenanceMessage(userName));
-			forwardToSSOLoginFailed(request, response);
+			rejectAuthentication(request, response);
+			forwardToSSOLoginFailed(request, response, ResKey.text(Login.getI18NedMaintenanceMessage(userName)));
 		} catch (UnknownAccountException exception) {
 			Logger.info("No account for externally authenticated user: " + exception.getMessage(),
 				ExternalAuthenticationServlet.class);
+			rejectAuthentication(request, response);
 			redirectToUnknownAccountPage(exception.getLoginName(), request, response);
 		} catch (LoginDeniedException exception) {
 			Logger.debug("Access denied: " + exception.getMessage(), exception, ExternalAuthenticationServlet.class);
-			request.setAttribute("errorMessage", Resources.getInstance().getString(I18NConstants.ERROR_NTLM_AUTHEMTICATION_FAILED));
-			forwardToSSOLoginFailed(request, response);
+			rejectAuthentication(request, response);
+			ResKey reason = exception.getReason();
+			forwardToSSOLoginFailed(request, response,
+				reason != null ? reason : I18NConstants.ERROR_EXTERNAL_LOGIN_FAILED);
 		} catch (LoginFailedException exception) {
 			Logger.error("Login failed: " + exception.getMessage(), exception, ExternalAuthenticationServlet.class);
-			request.setAttribute("errorMessage", Resources.getInstance().getString(I18NConstants.ERROR_NTLM_AUTHEMTICATION_FAILED));
-			forwardToSSOLoginFailed(request, response);
+			rejectAuthentication(request, response);
+			forwardToSSOLoginFailed(request, response, I18NConstants.ERROR_EXTERNAL_LOGIN_FAILED);
 		} catch (Throwable exception) {
 			Logger.error("Problem during login: " + exception.getMessage(), exception,
 				ExternalAuthenticationServlet.class);
-			request.setAttribute("errorMessage", Resources.getInstance().getString(I18NConstants.ERROR_NTLM_AUTHEMTICATION_FAILED));
-			forwardToSSOLoginFailed(request, response);
+			rejectAuthentication(request, response);
+			forwardToSSOLoginFailed(request, response, I18NConstants.ERROR_EXTERNAL_LOGIN_FAILED);
 		}
+	}
+
+	/**
+	 * Calls {@link #discardRejectedAuthentication(HttpServletRequest, HttpServletResponse)} for a
+	 * rejected login, before the rejection is shown.
+	 *
+	 * <p>
+	 * A failure of the hook is only logged: the visitor is told about the rejection anyway.
+	 * </p>
+	 */
+	private void rejectAuthentication(HttpServletRequest request, HttpServletResponse response) {
+		try {
+			discardRejectedAuthentication(request, response);
+		} catch (Throwable ex) {
+			if (ex instanceof VirtualMachineError) {
+				throw ex;
+			}
+			Logger.error("Failed to discard the authentication of a rejected login.", ex,
+				ExternalAuthenticationServlet.class);
+		}
+	}
+
+	/**
+	 * Hook for subclasses: Discards what the external authentication has left for the given request
+	 * after the login has been rejected.
+	 *
+	 * <p>
+	 * Called once for every rejected login (no account, a denied or failed login, maintenance mode,
+	 * an unexpected error), before the rejection is shown to the visitor. Not called when the login
+	 * is forwarded elsewhere ({@link ForwardRequiredException}), breaks off
+	 * ({@link BreakCheckRequestException}), or succeeds.
+	 * </p>
+	 *
+	 * <p>
+	 * An authentication that keeps the identity it has established (e.g. in the HTTP session)
+	 * removes it here, so that the next login attempt asks the external authentication again
+	 * instead of presenting the rejected identity once more. The HTTP session itself must be kept: it
+	 * carries the reason of the rejection to the page that shows it (see
+	 * {@link ExternalLoginFailure}).
+	 * </p>
+	 *
+	 * <p>
+	 * By default nothing is discarded.
+	 * </p>
+	 */
+	protected void discardRejectedAuthentication(HttpServletRequest request, HttpServletResponse response) {
+		// Nothing kept by default.
 	}
 
 	private synchronized void internalCheckRequest(HttpServletRequest request, HttpServletResponse response)
@@ -206,16 +284,15 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 			Logger.warn(message, ExternalAuthenticationServlet.class);
 			throw new LoginDeniedException(message);
 		}
-		LoginCredentials credentials = retrieveLoginCredentials(request, response);
 		String verificationToken = getVerificationToken(request);
 		if (verificationToken != null) {
-			completeIdentityVerification(verificationToken, credentials, request, response);
+			completeIdentityVerification(verificationToken, request, response);
 			return;
 		}
+		LoginCredentials credentials = retrieveLoginCredentials(request, response);
 		checkLoginCredentials(credentials, request, response);
 		if (reuseSession) {
-			HttpSession existingSession = SessionService.getInstance().getSession(request);
-			if (existingSession != null && isAuthenticatedSession(existingSession)) {
+			if (SessionService.getInstance().getLoggedInUser(request) != null) {
 				String message = "Reusing an existing session for user '" + credentials.getUsername() + "'.";
 				Logger.debug(message, ExternalAuthenticationServlet.class);
 				redirectToStartPage(request, response);
@@ -229,8 +306,61 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 				Logger.debug(message, ExternalAuthenticationServlet.class);
 			}
 		}
-		loginUser(credentials.getPerson(), request, response);
+		String sessionBefore = sessionId(request);
+		boolean loggedIn = false;
+		try {
+			loginUser(credentials.getPerson(), request, response);
+			loggedIn = true;
+		} finally {
+			if (!loggedIn) {
+				abortLogin(sessionBefore, request);
+			}
+		}
 		redirectToStartPage(request, response);
+	}
+
+	/**
+	 * The ID of the session of the given request, or <code>null</code> if the request has none.
+	 */
+	private static String sessionId(HttpServletRequest request) {
+		HttpSession session = request.getSession(false);
+		return session == null ? null : session.getId();
+	}
+
+	/**
+	 * Ends the session of the given request, if the failed login has already changed it.
+	 *
+	 * <p>
+	 * Every login changes the session: it creates a session or changes the ID of the existing one,
+	 * before it sets the user and announces the login. A session whose ID still is the given one
+	 * has not been touched and is kept, whatever made the login fail (e.g. a denied login). A
+	 * changed session misses what the login would have installed afterwards (e.g. the
+	 * {@link #userTokens() tokens} of the external authentication). It must not stay logged in,
+	 * since a later request would reuse it (see {@link ExternalAuthentication#getReuseSession()}).
+	 * </p>
+	 *
+	 * <p>
+	 * Called while the exception of the failed login propagates, so a failure of its own is only
+	 * logged and does not replace that exception.
+	 * </p>
+	 *
+	 * @param sessionBefore
+	 *        The {@link #sessionId(HttpServletRequest) session ID} of the request before the login.
+	 */
+	private static void abortLogin(String sessionBefore, HttpServletRequest request) {
+		try {
+			HttpSession session = request.getSession(false);
+			if (session == null || session.getId().equals(sessionBefore)) {
+				return;
+			}
+			Logger.warn("Ending the session of a failed login.", ExternalAuthenticationServlet.class);
+			SessionService.getInstance().invalidateSession(session);
+		} catch (Throwable ex) {
+			if (ex instanceof VirtualMachineError) {
+				throw ex;
+			}
+			Logger.error("Failed to end the session of a failed login.", ex, ExternalAuthenticationServlet.class);
+		}
 	}
 
 	/**
@@ -254,28 +384,42 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 	 * <p>
 	 * Deliberately none of the login steps: the session is already established and stays as it is.
 	 * Logging in here would replace the HTTP session, which is right for a login and wrong for a
-	 * confirmation - every window of the session would lose its ground.
+	 * confirmation - every window of the session would lose its ground. The identity is handed to
+	 * the handler of the verification as {@link #retrieveVerifiedIdentity(HttpServletRequest,
+	 * HttpServletResponse) the authentication confirmed it}; an account is resolved only if that
+	 * handler asks for it.
 	 * </p>
 	 *
 	 * @param token
 	 *        The token from {@link #getVerificationToken(HttpServletRequest)}.
-	 * @param credentials
-	 *        What the external authentication produced, naming the account that just authenticated.
 	 *
 	 * @throws LoginDeniedException
 	 *         If there is no authenticated session the confirmation could belong to.
 	 */
-	protected void completeIdentityVerification(String token, LoginCredentials credentials,
-			HttpServletRequest request, HttpServletResponse response) throws IOException, LoginDeniedException {
-		HttpSession existingSession = SessionService.getInstance().getSession(request);
-		if (existingSession == null || !isAuthenticatedSession(existingSession)) {
-			throw new LoginDeniedException(
-				"Identity confirmation for user '" + credentials.getUsername() + "' without an authenticated session.");
+	protected void completeIdentityVerification(String token, HttpServletRequest request,
+			HttpServletResponse response) throws IOException, LoginDeniedException {
+		if (SessionService.getInstance().getLoggedInUser(request) == null) {
+			throw new LoginDeniedException("Identity confirmation without an authenticated session.");
 		}
-		Outcome outcome = IdentityVerifications.forCurrentSession().complete(token, credentials.getPerson());
-		Logger.debug("Identity confirmation for user '" + credentials.getUsername() + "': " + outcome,
-			ExternalAuthenticationServlet.class);
-		writeVerificationResult(response, outcome);
+		VerifiedIdentity identity = retrieveVerifiedIdentity(request, response);
+		VerificationResult result = IdentityVerifications.forCurrentSession().complete(token, identity);
+		Logger.debug("Identity confirmation of " + identity + ": " + result, ExternalAuthenticationServlet.class);
+		writeVerificationResult(response, result);
+	}
+
+	/**
+	 * The identity the external authentication of the given request has confirmed, when the request
+	 * {@link #getVerificationToken(HttpServletRequest) completes an identity verification}.
+	 *
+	 * <p>
+	 * By default an identity known only by its account, which
+	 * {@link #retrieveLoginCredentials(HttpServletRequest, HttpServletResponse)} resolves when the
+	 * handler of the verification asks for it. An authentication that knows the client and subject
+	 * of the user names them, so that a handler can use them without resolving an account.
+	 * </p>
+	 */
+	protected VerifiedIdentity retrieveVerifiedIdentity(HttpServletRequest request, HttpServletResponse response) {
+		return new VerifiedIdentity(null, null, () -> retrieveLoginCredentials(request, response).getPerson());
 	}
 
 	/**
@@ -283,17 +427,21 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 	 *
 	 * <p>
 	 * A page of its own, with nothing to click and nowhere to go: the work the confirmation unblocks
-	 * continues in the window that asked for it. The page tries to close itself, and reads as a
-	 * complete answer where the browser refuses to close a window the user opened.
+	 * continues in the window that asked for it. A result that has been
+	 * {@link VerificationResult#isDelivered() delivered} there - accepted, refused, or expired - is
+	 * shown in that window, and the page closes itself; it reads as a complete answer where the
+	 * browser refuses to close a window. A result that reached no window (an unknown token, or a
+	 * window that is gone) is told by this page alone.
 	 * </p>
 	 */
-	protected void writeVerificationResult(HttpServletResponse response, Outcome outcome) throws IOException {
+	protected void writeVerificationResult(HttpServletResponse response, VerificationResult result)
+			throws IOException {
 		response.setCharacterEncoding(StringServices.UTF8);
 		response.setContentType(HTMLConstants.CONTENT_TYPE_TEXT_HTML);
 
 		Resources resources = Resources.getInstance();
 		String title = resources.getString(I18NConstants.IDENTITY_VERIFICATION_TITLE);
-		String message = resources.getString(verificationMessage(outcome));
+		String message = resources.getString(result.getMessage());
 
 		TagWriter out = new TagWriter(response.getWriter());
 		out.writeContent(HTMLConstants.DOCTYPE_HTML);
@@ -321,7 +469,7 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 				out.writeText(message);
 				out.endTag(HTMLConstants.PARAGRAPH);
 
-				if (outcome == Outcome.VERIFIED) {
+				if (result.isDelivered()) {
 					out.beginScript();
 					out.append("window.close();");
 					out.endScript();
@@ -333,44 +481,24 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 		out.flush();
 	}
 
-	/**
-	 * What the page written by
-	 * {@link #writeVerificationResult(HttpServletResponse, Outcome) the result page} says about the
-	 * given outcome.
-	 */
-	private static ResKey verificationMessage(Outcome outcome) {
-		switch (outcome) {
-			case VERIFIED:
-				return I18NConstants.IDENTITY_VERIFIED;
-			case MISMATCH:
-				return I18NConstants.ERROR_IDENTITY_MISMATCH;
-			case UNKNOWN:
-				return I18NConstants.ERROR_IDENTITY_VERIFICATION_UNKNOWN;
-		}
-		throw new UnreachableAssertion("No such outcome: " + outcome);
-	}
-
-	/**
-	 * Whether the given session belongs to an authenticated (non-anonymous) user.
-	 */
-	private static boolean isAuthenticatedSession(HttpSession session) {
-		TLSessionContext context = SessionService.getInstance().getSession(session);
-		if (context == null) {
-			return false;
-		}
-		Person user = context.getOriginalUser();
-		return user != null && !PersonManager.getManager().isAnonymous(user);
-	}
-
+	/** Whether external authentication is enabled. */
 	protected boolean isExtAuthEnabled() {
 		return extAuthEnabled;
 	}
 
 	/**
-	 * Forwards the configured login failed page for SSO logins
+	 * Forwards to the configured login failed page for SSO logins, which tells the visitor the
+	 * given message.
+	 *
+	 * <p>
+	 * The message is given to the page both as request attribute {@value #ERROR_MESSAGE_ATTRIBUTE}
+	 * and as {@link ExternalLoginFailure} of the session.
+	 * </p>
 	 */
-	protected void forwardToSSOLoginFailed(HttpServletRequest req, HttpServletResponse res)
+	protected void forwardToSSOLoginFailed(HttpServletRequest req, HttpServletResponse res, ResKey message)
 			throws IOException, ServletException {
+		req.setAttribute(ERROR_MESSAGE_ATTRIBUTE, Resources.getInstance().getString(message));
+		ExternalLoginFailure.report(req, message);
 		forwardToPage(ApplicationPages.getInstance().getLoginRetrySSOPage(), req, res);
 	}
 
@@ -443,11 +571,17 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 	protected void checkLoginCredentials(LoginCredentials credentials, HttpServletRequest request,
 			HttpServletResponse response)
 			throws InMaintenanceModeException, ForwardRequiredException, LoginDeniedException, LoginFailedException {
-		Login.getInstance().checkAllowedGroups(credentials.getPerson());
+		Login.getInstance().checkMayLogIn(credentials.getPerson());
 	}
 
 	/**
 	 * Login the given {@link Person}.
+	 * 
+	 * <p>
+	 * A request naming a window of its session in {@link #WINDOW_PARAM} logs the user in within that
+	 * window, any other request for the whole session.
+	 * </p>
+	 * 
 	 * @param response The current response.
 	 * 
 	 * @throws LoginFailedException
@@ -457,7 +591,14 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 	protected void loginUser(Person person, HttpServletRequest request, HttpServletResponse response)
 			throws InMaintenanceModeException {
 		try {
-			Login.getInstance().loginFromExternalAuth(request, response, person);
+			TLSubSessionContext window = loginWindow(request);
+			if (window == null) {
+				Login.getInstance().loginFromExternalAuth(request, response, person);
+			} else {
+				Login.getInstance().checkMayLogIn(person);
+				ThreadContextManager.inContext(window,
+					() -> SessionService.getInstance().loginUserInWindow(request, response, person));
+			}
 			String message = "The user with the loginName '" + getLoginName(person) + "' logged in successfully.";
 			Logger.debug(message, ExternalAuthenticationServlet.class);
 		} catch (InMaintenanceModeException exception) {
@@ -471,6 +612,28 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 				+ "' had passed all checks and was about to be logged in. But an error occurred!";
 			throw new LoginFailedException(message, exception);
 		}
+	}
+
+	/**
+	 * The window of the current session the login of the given request applies to, or
+	 * <code>null</code> if the login applies to the whole session.
+	 *
+	 * @see #WINDOW_PARAM
+	 */
+	private static TLSubSessionContext loginWindow(HttpServletRequest request) {
+		String windowName = request.getParameter(WINDOW_PARAM);
+		if (StringServices.isEmpty(windowName)) {
+			return null;
+		}
+		HttpSession session = request.getSession(false);
+		if (session == null) {
+			return null;
+		}
+		TLSessionContext sessionContext = SessionService.getInstance().getSession(session);
+		if (sessionContext == null) {
+			return null;
+		}
+		return sessionContext.getSubSession(windowName);
 	}
 
 	/**

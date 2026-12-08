@@ -16,9 +16,12 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.GlobalKey;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
@@ -27,14 +30,18 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
+import com.top_logic.layout.react.control.overlay.MenuPage;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.CommandGroupSource;
 import com.top_logic.layout.view.command.MenuRegionControl;
 import com.top_logic.layout.view.command.MenuTrigger;
+import com.top_logic.layout.view.command.PageCommandSource;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommandSource;
@@ -50,9 +57,11 @@ import com.top_logic.util.Resources;
  * and the enclosing frame's {@link ContextMenuOpener} renders and dispatches them.
  * </p>
  *
- * @implNote A subclass contributes the two decisions that separate the concrete menus:
- *           {@link #getTrigger()} names the gesture opening the menu, and
- *           {@link #menuCommands(List)} picks which of the built models become entries.
+ * @implNote A subclass contributes the decisions that separate the concrete menus:
+ *           {@link #getTrigger()} names the gesture opening the menu,
+ *           {@link #menuCommands(List)} picks which of the built models become entries, and
+ *           {@link #hideWhileEmpty()} decides whether the region disappears while the menu has no
+ *           entry to offer.
  *
  * @see ContextMenuElement
  * @see MenuElement
@@ -67,6 +76,7 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 	/**
 	 * Configuration for {@link AbstractMenuElement}.
 	 */
+	@TypeIcon("css:bi bi-menu-button-wide")
 	public interface Config extends CommandCarrierElement.Config {
 
 		/** Configuration name for {@link #getInput()}. */
@@ -95,25 +105,49 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		 *
 		 * <p>
 		 * The entries declared in {@link #getCommands()} are the first group; these follow it, and
-		 * the {@link #getCommandSources() sources} follow them. A group none of whose entries are
-		 * currently available is left out together with its separator and heading, so a menu never
-		 * opens on a dividing line with nothing beneath it.
+		 * the {@link #getCommandSources() sources} follow them. A group to be placed among the
+		 * sources, e.g. after them, is written there as a {@link CommandGroupSource}. A group none
+		 * of whose entries are currently available is left out together with its separator and
+		 * heading, so a menu never opens on a dividing line with nothing beneath it.
+		 * </p>
+		 *
+		 * <p>
+		 * A group is addressed by its {@link CommandGroup#getId() ID}: a same-path overlay of the
+		 * view names the ID of an existing group to add entries to it, or a new one to add a group.
 		 * </p>
 		 */
 		@Name(GROUPS)
+		@Key(CommandGroup.ID)
 		@EntryTag("group")
+		@TreeProperty
 		List<CommandGroup> getGroups();
 
 		/**
 		 * A group of menu entries, separated from the groups around it.
 		 */
-		interface CommandGroup extends ConfigurationItem {
+		interface CommandGroup extends GroupCommands {
+
+			/** Configuration name for {@link #getId()}. */
+			String ID = "id";
 
 			/** Configuration name for {@link #getLabel()}. */
 			String LABEL = "label";
 
-			/** Configuration name for {@link #getCommands()}. */
-			String COMMANDS = "commands";
+			/**
+			 * The name by which the group is addressed, unique in the whole view, see
+			 * {@link UIElement.Config#getId()}.
+			 *
+			 * <p>
+			 * A module contributing to a menu defined elsewhere writes a same-path overlay of the
+			 * view that names the group by this ID; the entries it lists there are added at the end
+			 * of that group. A group without ID is anonymous: a fragment adds groups beside it, but
+			 * cannot address the group itself.
+			 * </p>
+			 */
+			@Name(ID)
+			@Nullable
+			@GlobalKey
+			String getId();
 
 			/**
 			 * The heading shown above the group's entries; none when unset.
@@ -121,16 +155,34 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 			@Name(LABEL)
 			@Nullable
 			ResKey getLabel();
+		}
+
+		/**
+		 * The commands of a group of menu entries.
+		 *
+		 * @see CommandGroup
+		 * @see CommandGroupSource
+		 */
+		interface GroupCommands extends ConfigurationItem {
+
+			/** Configuration name for {@link #getCommands()}. */
+			String COMMANDS = "commands";
 
 			/**
 			 * The commands offered as this group's entries.
+			 *
+			 * @implNote Keyed by {@link ViewCommand.Config#NAME} like the
+			 *           {@link CommandCarrierElement.Config#getCommands() commands} of an element,
+			 *           so that a same-path overlay addresses a named entry within its group. An
+			 *           entry without name is anonymous and appended in order.
 			 */
 			@Name(COMMANDS)
+			@Key(ViewCommand.Config.NAME)
 			@DefaultContainer
 			@EntryTag("command")
 			@TreeProperty
 			@Options(fun = AllInAppImplementations.class)
-			List<PolymorphicConfiguration<? extends ViewCommand>> getCommands();
+			List<ViewCommand.Config> getCommands();
 		}
 
 		/** Configuration name for {@link #getCommandSources()}. */
@@ -142,18 +194,21 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		 *
 		 * <p>
 		 * Their entries follow the ones declared in {@link #getCommands()}, each source's in the
-		 * order it supplies them.
+		 * order it supplies them. A {@link PageCommandSource page} shows the entries of its sources
+		 * behind one row of the menu instead. A {@link CommandGroupSource command group} offers
+		 * commands written in the view at its place among the sources.
 		 * </p>
 		 */
 		@Name(COMMAND_SOURCES)
 		@EntryTag("command-source")
 		@Options(fun = AllInAppImplementations.class)
+		@TreeProperty
 		List<PolymorphicConfiguration<? extends ViewCommandSource>> getCommandSources();
 	}
 
 	private final Config _config;
 
-	private final List<Group> _groups;
+	private final List<CommandGroupSource> _groups;
 
 	private final List<ViewCommandSource> _commandSources;
 
@@ -165,7 +220,7 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		_config = config;
 		_groups = new ArrayList<>(config.getGroups().size());
 		for (Config.CommandGroup groupConfig : config.getGroups()) {
-			_groups.add(new Group(context, groupConfig.getLabel(), groupConfig.getCommands()));
+			_groups.add(CommandGroupSource.create(context, groupConfig.getLabel(), groupConfig.getCommands()));
 		}
 
 		_commandSources = new ArrayList<>(config.getCommandSources().size());
@@ -190,6 +245,24 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 	 */
 	protected abstract List<CommandModel> menuCommands(List<ViewCommandModel> models);
 
+	/**
+	 * Whether the region built from this element's children is hidden while the menu has no entry
+	 * to offer.
+	 *
+	 * <p>
+	 * An entry is offered exactly when the menu would show it: a command hidden by its
+	 * executability rule is not, a visible but disabled one is. The region follows the state of its
+	 * commands and shows again as soon as one of them is offered.
+	 * </p>
+	 *
+	 * <p>
+	 * The answer depends on what the region is: where the children serve only to open the menu,
+	 * they have no purpose without entries; where they are content in their own right that also
+	 * carries a menu, they stay.
+	 * </p>
+	 */
+	protected abstract boolean hideWhileEmpty();
+
 	@Override
 	public IReactControl createControl(ViewContext context) {
 		ContextMenuOpener opener = context.getContextMenuOpener();
@@ -210,7 +283,8 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 
 		// One contribution per group of entries, because the opener draws a separator between
 		// contributions and heads each labelled one: the commands written in the view are one
-		// group, each configured group is another, and so is each source. A group that currently
+		// group, each configured group is another, and so is each source; the sources of a page
+		// are contributions of one page. A group that currently
 		// offers nothing is skipped along with its separator and heading. Headings are resolved
 		// here, per rendering, in the language of the session being served.
 		List<ContextMenuContribution> contributions =
@@ -218,19 +292,27 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		contributions.add(new ContextMenuContribution(setter, menuCommands(commandModels)));
 
 		List<ViewCommandModel> groupModels = new ArrayList<>();
-		for (Group group : _groups) {
-			List<ViewCommandModel> models = group.buildModels(context);
-			groupModels.addAll(models);
-			contributions.add(new ContextMenuContribution(setter, menuCommands(models), heading(group._label)));
+		for (CommandGroupSource group : _groups) {
+			contributions.add(new ContextMenuContribution(setter, commands(context, group, groupModels),
+				heading(group.getLabel())));
 		}
 
 		for (ViewCommandSource source : _commandSources) {
-			contributions.add(
-				new ContextMenuContribution(setter, source.getCommands(context), heading(source.getLabel())));
+			if (source instanceof PageCommandSource pageSource) {
+				// The sources of a page share one page, so the menu shows them behind one row.
+				MenuPage page = new MenuPage(heading(pageSource.getLabel()), pageSource.getImage());
+				for (ViewCommandSource inner : pageSource.getSources()) {
+					contributions.add(new ContextMenuContribution(setter, commands(context, inner, groupModels),
+						heading(inner.getLabel()), page));
+				}
+			} else {
+				contributions.add(new ContextMenuContribution(setter, commands(context, source, groupModels),
+					heading(source.getLabel())));
+			}
 		}
 
 		MenuRegionControl region = new MenuRegionControl(context, content, contributions, targetSupplier,
-			opener, getTrigger());
+			opener, getTrigger(), hideWhileEmpty());
 		region.setCssClass(_config.getCssClass());
 
 		// Lazy attach on render, cleanup on dispose. The grouped entries are commands of this
@@ -238,6 +320,12 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		List<ViewCommandModel> allModels = new ArrayList<>(commandModels);
 		allModels.addAll(groupModels);
 		registerLifecycle(context, allModels, region);
+
+		if (_config.getInput() == null) {
+			// The default target channel is the menu's own; a configured input belongs to the view
+			// declaring it.
+			ObservingChannels.observeWhileDisplayed(region, List.of(targetChannel), context);
+		}
 
 		return region;
 	}
@@ -251,34 +339,25 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 	}
 
 	/**
-	 * The commands of one configured group, kept beside their configurations so that their models
-	 * can be built per rendering.
+	 * The entries the given source contributes to the menu.
+	 *
+	 * <p>
+	 * The commands of a {@link CommandGroupSource} are written in the view like the ones of this
+	 * element: they are offered as {@link #menuCommands(List)} picks them, and their models are
+	 * added to the given list, so that they follow their input while the menu is displayed.
+	 * </p>
+	 *
+	 * @param groupModels
+	 *        The models of written commands built so far; extended by the ones of the given source.
 	 */
-	private static class Group {
-
-		final ResKey _label;
-
-		private final List<ViewCommand> _commands = new ArrayList<>();
-
-		private final List<ViewCommand.Config> _configs = new ArrayList<>();
-
-		Group(InstantiationContext context, ResKey label,
-				List<PolymorphicConfiguration<? extends ViewCommand>> configs) {
-			_label = label;
-			for (PolymorphicConfiguration<? extends ViewCommand> cmdConfig : configs) {
-				ViewCommand cmd = context.getInstance(cmdConfig);
-				if (cmd != null) {
-					_commands.add(cmd);
-					if (cmdConfig instanceof ViewCommand.Config) {
-						_configs.add((ViewCommand.Config) cmdConfig);
-					}
-				}
-			}
+	private List<CommandModel> commands(ViewContext context, ViewCommandSource source,
+			List<ViewCommandModel> groupModels) {
+		if (source instanceof CommandGroupSource group) {
+			List<ViewCommandModel> models = group.buildModels(context);
+			groupModels.addAll(models);
+			return menuCommands(models);
 		}
-
-		List<ViewCommandModel> buildModels(ViewContext context) {
-			return buildCommandModels(context, _commands, _configs);
-		}
+		return source.getCommands(context);
 	}
 
 	/**

@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.annotation.InApp;
@@ -17,6 +18,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
@@ -49,6 +51,7 @@ public class AnchorElement implements UIElement {
 	 * Configuration for {@link AnchorElement}.
 	 */
 	@TagName("anchor")
+	@TypeIcon("css:bi bi-bookmark")
 	public interface Config extends UIElement.Config {
 
 		/** Configuration name for {@link #getInput()}. */
@@ -111,7 +114,7 @@ public class AnchorElement implements UIElement {
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		ReactControl child = (ReactControl) _content.createControl(context.withChildSlotPath("content"));
+		ReactControl child = (ReactControl) context.withChildSlotPath("content").createControl(_content);
 
 		if (_config.getInput() != null) {
 			ViewChannel channel = context.resolveChannel(_config.getInput());
@@ -119,8 +122,8 @@ public class AnchorElement implements UIElement {
 			control.setCssClass(_config.getCssClass());
 			ChannelListener listener =
 				(sender, oldValue, newValue) -> control.setKey(AnchorControl.anchorId(newValue));
-			channel.addListener(listener);
-			control.addCleanupAction(() -> channel.removeListener(listener));
+			Registration registration = channel.addListener(listener);
+			control.addCleanupAction(registration::dispose);
 			return control;
 		}
 		AnchorControl result = new AnchorControl(context, child, _config.getName());

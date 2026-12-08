@@ -32,35 +32,47 @@ import com.top_logic.dob.simple.GenericDataObject;
 @ServiceDependencies(ConnectionPoolRegistry.Module.class)
 public abstract class AbstractDataManager extends DataManager {
 
+	/** Type tag of a stored {@link String} value. */
 	protected static final byte STRING_TYPE = 's';
 
+	/** Type tag of a stored {@link Integer} value. */
 	protected static final byte INTEGER_TYPE = 'i';
 
+	/** Type tag of a stored {@link Long} value. */
 	protected static final byte LONG_TYPE = 'l';
 
+	/** Type tag of a stored {@link Float} value. */
 	protected static final byte FLOAT_TYPE = 'f';
 
+	/** Type tag of a stored {@link Double} value. */
 	protected static final byte DOUBLE_TYPE = 'd';
 
+	/** Type tag of the stored boolean value <code>true</code>. */
 	protected static final byte BOOLEAN_TRUE = 'T';
 
+	/** Type tag of the stored boolean value <code>false</code>. */
 	protected static final byte BOOLEAN_FALSE = 'F';
 
+	/** Type tag of a stored date value. */
 	protected static final byte DATE_TYPE = 'D';
 
+	/** Type tag of a stored link to another object. */
 	protected static final byte LINK_TYPE = 'L';
 
+	/** Type tag of a stored value of an unsupported type. */
 	protected static final byte UNKNOWN_TYPE = 'U';
 
+	/** Type tag of a stored <code>null</code> value. */
 	protected static final byte NULL_TYPE = 'N';
 
 
-	/** A DataSource to fork of new Database Connections */
+	/** A {@link DataSource} to fork of new Database Connections */
 	protected DataSource dataSource;
 
 	/** The DBHeloper to maneuver around the differnces in these Databases */
 	protected DBHelper dbHelper;
 
+	/** The connection pool to access the database. */
 	protected final ConnectionPool connectionPool;
 
 	/**
@@ -100,16 +112,51 @@ public abstract class AbstractDataManager extends DataManager {
 
 	@Override
 	public final boolean store(DataObject anObject) throws SQLException {
-		PooledConnection connection = connectionPool.borrowWriteConnection();
-		try {
-			CommitContextWrapper commitContext = new CommitContextWrapper(connection);
-			boolean result = optimizedStore(commitContext, anObject);
-			
-			connection.commit();
-			return result;
-		} finally {
-			connectionPool.releaseWriteConnection(connection);
+		return inWriteTransaction(context -> optimizedStore(context, anObject));
+	}
+
+	/**
+	 * Runs the given operation in a transaction of its own and commits it.
+	 * 
+	 * <p>
+	 * If the operation or the commit fails with an exception the {@link DBHelper#canRetry(SQLException)
+	 * SQL dialect reports as retryable} (e.g. a deadlock), the transaction is rolled back and the
+	 * operation is run again on a new connection, up to {@link DBHelper#retryCount()} attempts.
+	 * </p>
+	 * 
+	 * @param operation
+	 *        The operation to run, must not commit itself.
+	 * @return The result of the operation.
+	 * @throws SQLException
+	 *         If the operation fails with a non-retryable exception, or the last attempt fails.
+	 */
+	protected final boolean inWriteTransaction(WriteOperation operation) throws SQLException {
+		int retry = dbHelper.retryCount();
+		while (true) {
+			PooledConnection connection = connectionPool.borrowWriteConnection();
+			try {
+				boolean result = operation.run(new CommitContextWrapper(connection));
+				connection.commit();
+				return result;
+			} catch (SQLException ex) {
+				if (--retry > 0 && dbHelper.canRetry(ex)) {
+					discard(connection, ex);
+					continue;
+				}
+				throw ex;
+			} finally {
+				connectionPool.releaseWriteConnection(connection);
+			}
 		}
+	}
+
+	private static void discard(PooledConnection connection, SQLException problem) {
+		try {
+			connection.rollback();
+		} catch (SQLException ex) {
+			// The connection is closed in any case, which ends its transaction.
+		}
+		connection.closeConnection(problem);
 	}
 
 	@Override
@@ -137,6 +184,23 @@ public abstract class AbstractDataManager extends DataManager {
 	protected abstract boolean internalStore(CommitContext context, String type, TLID id, NamedValues values)
 			throws SQLException;
 
+
+	/**
+	 * Operation of {@link AbstractDataManager#inWriteTransaction(WriteOperation)}.
+	 */
+	@FunctionalInterface
+	protected interface WriteOperation {
+
+		/**
+		 * Performs the operation in the transaction of the given context.
+		 * 
+		 * @param context
+		 *        The context of the transaction to use, must not be committed by the operation.
+		 * @return The result of the operation.
+		 */
+		boolean run(CommitContext context) throws SQLException;
+
+	}
 
 	@Override
 	public void close() {

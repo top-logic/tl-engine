@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+	Configuration options for testing tl-ai-vector-index with JUnit.
+ -->
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<!-- The types of the hits TestVectorIndexSearchTool renders. -->
+		<config service-class="com.top_logic.util.model.ModelService">
+			<instance>
+				<declarations>
+					<declaration file="/WEB-INF/model/test.aivector.model.xml"/>
+				</declarations>
+			</instance>
+		</config>
+	</services>
+	<configs />
+</application>

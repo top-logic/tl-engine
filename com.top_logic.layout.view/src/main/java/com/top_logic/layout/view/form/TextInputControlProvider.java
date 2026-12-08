@@ -5,10 +5,15 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.List;
+
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.layout.form.model.FieldModel;
@@ -18,6 +23,10 @@ import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.react.control.form.InputType;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
+import com.top_logic.layout.react.field.FieldControlRegistry;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.annotate.TLTypeKind;
+import com.top_logic.model.annotate.TargetType;
 
 /**
  * {@link ReactFieldControlProvider} for string, tristate, binary, and other text-representable
@@ -35,7 +44,19 @@ import com.top_logic.layout.react.control.form.ReactTextInputControl;
  * Also serves as the ultimate fallback when no other provider matches, where the text is a plain
  * one.
  * </p>
+ *
+ * <p>
+ * With {@link Config#getSuggestions() suggestions}, the field offers a list of suggestions while
+ * the user types, computed by a configured function, see {@link ScriptSuggestionSource}.
+ * </p>
+ *
+ * @implNote A text displayed on {@link FieldControlRegistry#isMultiline(FieldSpec) several rows}
+ *           is {@link #isLarge(FieldSpec) large}: where it has no room, its first line stands for
+ *           it.
  */
+@Label("Text input")
+@InApp
+@TargetType(TLTypeKind.STRING)
 public class TextInputControlProvider implements ReactFieldControlProvider {
 
 	/**
@@ -48,6 +69,9 @@ public class TextInputControlProvider implements ReactFieldControlProvider {
 
 		/** The {@link #getInputType()} of a field that states none. */
 		String DEFAULT_INPUT_TYPE = "TEXT";
+
+		/** Configuration name for {@link #getSuggestions()}. */
+		String SUGGESTIONS = "suggestions";
 
 		@Override
 		@ClassDefault(TextInputControlProvider.class)
@@ -64,9 +88,60 @@ public class TextInputControlProvider implements ReactFieldControlProvider {
 		@Name(INPUT_TYPE)
 		@FormattedDefault(DEFAULT_INPUT_TYPE)
 		InputType getInputType();
+
+		/**
+		 * Function computing the suggestions offered while the user types.
+		 *
+		 * <p>
+		 * A TL-Script function has the signature {@code self -> text -> caret -> entries}, see
+		 * {@link SuggestionFunction}.
+		 * </p>
+		 *
+		 * <p>
+		 * The function decides which suggestions fit what is typed: its entries are offered as
+		 * they are, in their order. Without a function, the field offers no suggestions.
+		 * </p>
+		 *
+		 * @implNote The function is called through
+		 *           {@link SuggestionFunction#getSuggestions(TLObject, String, int)}.
+		 */
+		@Name(SUGGESTIONS)
+		@Nullable
+		PolymorphicConfiguration<? extends SuggestionFunction> getSuggestions();
+
+		/**
+		 * Computation of the suggestions a text field offers while the user types.
+		 *
+		 * @see Config#getSuggestions()
+		 */
+		interface SuggestionFunction {
+
+			/**
+			 * The suggestions for the text typed so far.
+			 *
+			 * @param self
+			 *        The edited object, <code>null</code> for a field editing no attribute of an
+			 *        object.
+			 * @param text
+			 *        The text typed so far.
+			 * @param caret
+			 *        The position of the caret in the text, counted in characters from the start.
+			 * @return The suggestions, in the order they are offered. Each entry is either a
+			 *         dictionary
+			 *         <code>{"label": ..., "text": ..., "from": ..., "to": ...}</code> - the text
+			 *         replacing the characters from position <code>from</code> up to (excluding)
+			 *         position <code>to</code> of the typed text, shown by its label - or a plain
+			 *         string, which is inserted at the caret. The label defaults to the text, the
+			 *         positions default to the caret. A malformed entry is skipped.
+			 */
+			List<?> getSuggestions(TLObject self, String text, int caret);
+
+		}
 	}
 
 	private final InputType _inputType;
+
+	private final Config.SuggestionFunction _suggestions;
 
 	/**
 	 * Creates a configured {@link TextInputControlProvider}.
@@ -74,6 +149,7 @@ public class TextInputControlProvider implements ReactFieldControlProvider {
 	@CalledByReflection
 	public TextInputControlProvider(InstantiationContext context, Config config) {
 		_inputType = config.getInputType();
+		_suggestions = context.getInstance(config.getSuggestions());
 	}
 
 	/**
@@ -91,11 +167,19 @@ public class TextInputControlProvider implements ReactFieldControlProvider {
 			// is built.
 			control.setInputType(_inputType);
 		}
+		if (_suggestions != null) {
+			control.setSuggestionSource(new ScriptSuggestionSource(_suggestions, model));
+		}
 		int rows = field.getMultilineRows();
 		if (rows > 0) {
 			control.setMultiline(rows);
+			control.setPreformatted(field.isPreformatted());
 		}
 		return control;
 	}
 
+	@Override
+	public boolean isLarge(FieldSpec field) {
+		return FieldControlRegistry.isMultiline(field);
+	}
 }

@@ -28,10 +28,9 @@ import com.top_logic.element.layout.meta.TLPropertyFormBuilder.PropertyModel;
 import com.top_logic.layout.form.model.utility.DefaultListOptionModel;
 import com.top_logic.layout.form.model.utility.DefaultTreeOptionModel;
 import com.top_logic.layout.form.model.utility.OptionModel;
-import com.top_logic.layout.form.values.edit.annotation.ControlProvider;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
+import com.top_logic.layout.form.values.edit.annotation.Inline;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.layout.form.values.edit.editor.GroupInlineControlProvider;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLProperty;
@@ -43,7 +42,7 @@ import com.top_logic.model.util.AllTypes;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
- * Editor for overriding {@link TLProperty}s
+ * Editor for overriding {@link TLProperty}s.
  *
  * @author <a href="mailto:sfo@top-logic.com">Sven Förster</a>
  */
@@ -169,6 +168,8 @@ public class TLOverrideFormBuilder extends TLStructuredTypePartFormBuilder {
 	}
 
 	/**
+	 * Form model for editing an overriding {@link TLProperty}.
+	 * 
 	 * @see TLStructuredTypePartFormBuilder.EditModel
 	 *
 	 * @author <a href="mailto:sfo@top-logic.com">Sven Förster</a>
@@ -181,7 +182,7 @@ public class TLOverrideFormBuilder extends TLStructuredTypePartFormBuilder {
 		@Override
 		@ItemDefault(OverrideModel.class)
 		@DynamicMode(fun = GroupActiveIf.class, args = @Ref(CREATING))
-		@ControlProvider(GroupInlineControlProvider.class)
+		@Inline
 		PartModel getPartModel();
 
 	}

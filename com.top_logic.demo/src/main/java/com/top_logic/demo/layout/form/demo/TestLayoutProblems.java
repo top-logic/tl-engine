@@ -19,6 +19,7 @@ import java.util.Map;
 import org.w3c.dom.Document;
 
 import com.top_logic.base.services.simpleajax.JSSnipplet;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.ListBuilder;
@@ -188,7 +189,7 @@ public class TestLayoutProblems extends FormComponent {
 					method.setAccessible(true);
 					method.invoke(mainLayout);
 				} catch (Exception ex) {
-					InfoService.showError(ResKey.text(ex.getMessage()));
+					InfoService.showError(ExceptionUtil.reasonKey(ex));
 				}
 			}
 		});
@@ -1413,6 +1414,7 @@ public class TestLayoutProblems extends FormComponent {
 		removeFormContext();
 	}
 	
+	/** Command that takes five seconds to complete. */
 	public static final class Ticket2725_Command extends AbstractCommandHandler {
 		
 		public Ticket2725_Command(InstantiationContext context, Config config) {

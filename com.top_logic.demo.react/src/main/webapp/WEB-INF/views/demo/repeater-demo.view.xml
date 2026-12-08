@@ -33,7 +33,7 @@
 		<channel name="search"/>
 	</channels>
 
-	<panel>
+	<panel with-inset="true">
 		<title>
 			<en>Repeater</en>
 			<de>Repeater</de>
@@ -46,7 +46,7 @@
 			</label>
 		</text>
 
-		<fields with-inset="true">
+		<fields>
 			<value-input
 				type="tl.core:String"
 				value="search"
@@ -61,7 +61,7 @@
 		<object-list
 			gap="default"
 			inputs="search"
-			items="search -> all(`test.flowchart:FlowNode`).filter(n -> $search.isEmpty() || $n.get(`test.flowchart:FlowNode#name`).stringContains($search))"
+			items="all(`test.flowchart:FlowNode`).filter(n -> $search.isEmpty() || $n.get(`test.flowchart:FlowNode#name`).stringContains($search))"
 			layout="grid"
 			max-columns="3"
 			min-column-width="16rem"

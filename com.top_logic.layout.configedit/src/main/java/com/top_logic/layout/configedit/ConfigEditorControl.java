@@ -5,49 +5,80 @@
  */
 package com.top_logic.layout.configedit;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
-import com.top_logic.basic.config.ConfigurationAccess;
+import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.util.Resources;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.ReadOnly;
 import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.order.DefaultOrderStrategy;
+import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.layout.form.model.FieldMode;
+import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.form.values.DerivedProperty;
 import com.top_logic.layout.form.values.ListenerBinding;
 import com.top_logic.layout.form.values.Value;
 import com.top_logic.layout.form.values.edit.Labels;
+import com.top_logic.layout.form.values.edit.ScriptImplementationLabels;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
+import com.top_logic.layout.form.values.edit.annotation.Inline;
+import com.top_logic.layout.form.values.edit.annotation.RenderWholeLine;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.layout.LabelPosition;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
-import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl.GroupBorder;
+import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
 import com.top_logic.layout.react.control.layout.ReactFormLayoutControl;
+import com.top_logic.util.Resources;
 
 /**
  * A {@link ReactControl} that renders a form for all PLAIN, REF, ITEM, LIST, ARRAY, and MAP
- * properties of a {@link ConfigurationItem}, plus a COMPLEX property whose value
- * {@link ConfigControlService#hasTextForm(ConfigurationItem, PropertyDescriptor) has a text form}
- * (e.g. a {@link com.top_logic.basic.util.ResKey} property).
+ * properties of a {@link ConfigurationItem}, plus a COMPLEX property that is
+ * {@link ConfigControlService#isEditedInField(ConfigurationItem, PropertyDescriptor) edited in a
+ * field} (e.g. a {@link com.top_logic.basic.util.ResKey} property).
  *
  * <p>
- * Each PLAIN/REF property, and a COMPLEX property whose value has a text form, is wrapped in a
+ * Each PLAIN/REF property, and a COMPLEX property edited in a field, is wrapped in a
  * {@link ReactFormFieldChromeControl} with label, mandatory indicator, and help text. ITEM
  * properties are rendered as collapsible {@link ReactFormGroupControl} sections containing a
  * nested {@link ConfigEditorControl} - unless the configuration writes the item as text, a
- * TL-Script expression for instance, in which case that text is edited as a field. LIST, ARRAY,
+ * TL-Script expression for instance, in which case that text is edited as a field. A polymorphic
+ * ITEM property, also one implemented either in Java or in TL-Script, gets a
+ * {@link PolymorphicItemControl}, see
+ * {@link ConfigControlService#isEditedAsText(ConfigurationItem, PropertyDescriptor)}. LIST, ARRAY,
  * and MAP properties are rendered as collapsible sections containing nested editors for each
  * element - the same editor for all three, MAP differing only in the value's shape and in being
- * unordered. DERIVED and a COMPLEX property without a text form are skipped.
+ * unordered. DERIVED and a COMPLEX property not edited in a field are skipped.
+ * </p>
+ *
+ * <p>
+ * An ITEM property annotated with {@link Inline} that holds an item is rendered without a group:
+ * a nested {@link ConfigEditorControl} for the item is laid out {@link #setInline(boolean) inline},
+ * so that the item's fields take their places in this form among the fields of this editor. It
+ * offers no type selector and no button to remove the item. An {@link Inline} property without an
+ * item is rendered as without the annotation, so that the item can be created.
+ * </p>
+ *
+ * <p>
+ * The properties are displayed in the order of a {@link DisplayOrder} annotation of the item's
+ * interface, the same as in other configuration forms. Without one, the properties of a super
+ * interface come before the ones the interface declares itself.
  * </p>
  *
  * <p>
@@ -82,6 +113,18 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	private final boolean _editable;
 
 	private final ConfigurationItem _formModel;
+
+	/**
+	 * The property whose value the edited item is, {@code null} if unknown.
+	 */
+	private final PropertyDescriptor _owner;
+
+	/**
+	 * How this editor displays properties of the edited item, beyond what the properties declare
+	 * themselves - unlike a {@link ReadOnly} or {@link Hidden} property, which is displayed so
+	 * wherever it is edited.
+	 */
+	private final Map<PropertyDescriptor, FieldDisplay> _displays;
 
 	/**
 	 * Creates a {@link ConfigEditorControl} for all visible properties.
@@ -198,19 +241,58 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	public ConfigEditorControl(ReactContext context, ConfigurationItem config,
 			Set<PropertyDescriptor> hiddenProperties, boolean skipTreeProperties, ConfigFieldIndex index,
 			boolean editable, ConfigurationItem formModel) {
+		this(context, config, hiddenProperties, Collections.emptyMap(), skipTreeProperties, index, editable,
+			formModel);
+	}
+
+	/**
+	 * Creates a {@link ConfigEditorControl} displaying properties as the user interface wants them.
+	 *
+	 * @param displays
+	 *        How to display properties of the given item, see {@link #_displays}.
+	 *
+	 * @see #ConfigEditorControl(ReactContext, ConfigurationItem, Set, boolean, ConfigFieldIndex,
+	 *      boolean, ConfigurationItem)
+	 */
+	public ConfigEditorControl(ReactContext context, ConfigurationItem config,
+			Set<PropertyDescriptor> hiddenProperties, Map<PropertyDescriptor, FieldDisplay> displays,
+			boolean skipTreeProperties, ConfigFieldIndex index, boolean editable, ConfigurationItem formModel) {
+		this(context, config, hiddenProperties, displays, skipTreeProperties, index, editable, formModel, null);
+	}
+
+	/**
+	 * Creates a {@link ConfigEditorControl} for an item that is the value of the given property.
+	 *
+	 * @param owner
+	 *        The property whose value the edited item is, {@code null} if unknown. If the item is a
+	 *        script implementation of this property, its scripts are labelled and documented as
+	 *        described in {@link ScriptImplementationLabels}.
+	 *
+	 * @see #ConfigEditorControl(ReactContext, ConfigurationItem, Set, Map, boolean,
+	 *      ConfigFieldIndex, boolean, ConfigurationItem)
+	 */
+	public ConfigEditorControl(ReactContext context, ConfigurationItem config,
+			Set<PropertyDescriptor> hiddenProperties, Map<PropertyDescriptor, FieldDisplay> displays,
+			boolean skipTreeProperties, ConfigFieldIndex index, boolean editable, ConfigurationItem formModel,
+			PropertyDescriptor owner) {
 		super(context);
+		_owner = owner;
 		_index = index;
 		_editable = editable;
 		_formModel = formModel;
+		_displays = displays;
 
-		for (PropertyDescriptor property : config.descriptor().getProperties()) {
+		for (PropertyDescriptor property : displayProperties(config)) {
 			if (hiddenProperties.contains(property)) {
 				continue;
 			}
-			if (!isSupportedKind(config, property)) {
+			FieldDisplay display = _displays.get(property);
+			if (display != null && !display.isVisible()) {
 				continue;
 			}
-			if (isHidden(property)) {
+			// A group in a mode that does not accept input offers nothing to add or remove.
+			boolean groupEditable = _editable && (display == null || display.isAccepting());
+			if (!isDisplayed(config, property)) {
 				continue;
 			}
 			if (skipTreeProperties && isTreeProperty(property)) {
@@ -220,27 +302,46 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 			// An item the configuration writes as text - a TL-Script expression, for instance - is
 			// edited as that text below, instead of as a form over its syntax tree. An item whose
 			// format cannot express the value it currently holds has no such text and gets the
-			// structured editor, the same as an item without a format at all.
+			// structured editor, the same as an item without a format at all. So does an item
+			// implemented either in Java or in TL-Script: its implementation is chosen in the type
+			// selector, see ConfigControlService#isEditedAsText.
 			if (property.kind() == PropertyKind.ITEM
-				&& !ConfigControlService.hasTextForm(config, property)) {
-				if (PolymorphicConfiguration.class.isAssignableFrom(property.getType())) {
+				&& !ConfigControlService.isEditedAsText(config, property)) {
+				ConfigurationItem nested = property.getConfigurationAccess().getConfig(config.value(property));
+				if (nested != null && isInline(property)) {
+					// The configuration of an instance that already exists cannot be changed.
+					ConfigEditorControl inline = newEditor(context, nested, Collections.emptySet(), false,
+						_index, groupEditable && !property.isInstanceValued(), _formModel, property);
+					inline.setInline(true);
+					addChild(inline);
+					followMode(config, property, inline, null);
+					disableIfDisabled(config, property, display);
+				} else if (PolymorphicConfiguration.class.isAssignableFrom(property.getType())) {
 					String label = resolveLabel(property);
 					PolymorphicItemControl polyGroup =
-						createPolymorphicGroup(context, label, config, property, _editable);
+						createPolymorphicGroup(context, label, config, property, groupEditable);
 					polyGroup.setHeader(createGroupHeader(context, property));
 					addChild(polyGroup);
 					followMode(config, property, polyGroup, null);
+					disableIfDisabled(config, property, display);
 				} else {
-					ConfigurationAccess configAccess = property.getConfigurationAccess();
-					ConfigurationItem nested = configAccess.getConfig(config.value(property));
-					if (nested != null) {
-						ConfigEditorControl nestedEditor = createNestedEditor(context, nested);
+					// A read-only form has nothing to show for an item without value; an editable
+					// one offers to create it, since the item could not be entered otherwise. The
+					// item is edited as a list of at most one entry, so that creating and removing
+					// it looks the same as for an entry of a list.
+					if (nested != null || groupEditable) {
+						ConfigListEditorControl itemEditor = new ConfigListEditorControl(context,
+							new ConfigItemValue(config, property), PolymorphicOptions.Choices.NONE, _index,
+							groupEditable, _formModel);
+						// No heading of its own: the entry of the item is headed by the property
+						// already, see ConfigItemValue#entryTitle(ConfigurationItem). The group only
+						// gives the editor the whole row.
 						ReactFormGroupControl group = new ReactFormGroupControl(
-							context, null, true, false, GroupBorder.SUBTLE, true,
-							List.of(), List.of(nestedEditor));
-						group.setHeader(createGroupHeader(context, property));
+							context, null, false, false, GroupBorder.NONE, true,
+							List.of(), List.of(itemEditor));
 						addChild(group);
 						followMode(config, property, group, null);
+						disableIfDisabled(config, property, display);
 					}
 				}
 				continue;
@@ -248,45 +349,92 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 
 			if (property.kind() == PropertyKind.LIST || property.kind() == PropertyKind.ARRAY
 				|| property.kind() == PropertyKind.MAP) {
-				ConfigListEditorControl listEditor =
-					new ConfigListEditorControl(context, config, property, _index, _editable, _formModel);
+				// The configurations of instances that already exist cannot be changed.
+				ConfigListEditorControl listEditor = new ConfigListEditorControl(context, config, property,
+					_index, groupEditable && !property.isInstanceValued(), _formModel);
 				// Over the full row, like the nested-item group above: a collection holds whole
 				// forms - one per entry, each with its own header and actions - and a third of the
 				// row is not a place to put a form. It also keeps a collection recognizable as one
 				// section rather than as a column of the surrounding grid.
+				// The button adding an entry stands next to the name of the collection, so that it is
+				// clear which collection it adds to - see ConfigListEditorControl#headerAddButton().
+				ReactButtonControl addButton = listEditor.headerAddButton();
 				ReactFormGroupControl listGroup = new ReactFormGroupControl(
 					context, null, true, false, GroupBorder.SUBTLE, true,
-					List.of(), List.of(listEditor));
+					addButton == null ? List.of() : List.of(addButton), List.of(listEditor));
 				listGroup.setHeader(createGroupHeader(context, property));
 				addChild(listGroup);
 				followMode(config, property, listGroup, null);
+				disableIfDisabled(config, property, display);
 				continue;
 			}
 
 			ConfigFieldModel model =
 				ConfigControlService.getInstance().createModel(config, property, _formModel);
 			// A read-only value is displayed, but cannot be changed.
-			model.setEditable(_editable && !isReadOnly(property));
+			model.setEditable(_editable && !readOnly(property));
+			if (display != null) {
+				model.setDisabled(display.mode() == FieldMode.DISABLED);
+				if (display.mandatory()) {
+					model.setMandatory(true);
+				}
+			}
 			index(config, property, model);
 			addCleanupAction(model::detach);
 
 			ReactControl input = ConfigControlService.getInstance().createControl(context, model);
 
-			String label = resolveLabel(property);
-			String tooltip = resolveTooltip(property);
+			String scriptLabel = ScriptImplementationLabels.label(_owner, config, property);
+			String label = scriptLabel != null ? scriptLabel : resolveLabel(property);
+			String scriptTooltip = ScriptImplementationLabels.tooltip(_owner, config, property);
+			String tooltip = scriptTooltip != null ? scriptTooltip : resolveTooltip(property);
 
 			LabelPosition labelPosition = (property.getType() == boolean.class || property.getType() == Boolean.class)
 				? LabelPosition.AFTER : null;
 
 			ReactFormFieldChromeControl chrome = new ReactFormFieldChromeControl(
 				context, label, model.isMandatory(), false, null, null, labelPosition,
-				false, true, input);
+				rendersWholeLine(model), true, input);
 			if (tooltip != null && !tooltip.isEmpty()) {
 				chrome.setTooltip(tooltip, label, true);
+			}
+			if (!(input instanceof ReactFormFieldControl)) {
+				// A form field displays the error of its model itself; any other control - an editor
+				// of its own, such as the TL-Script editor - leaves that to the chrome around it.
+				showErrorInChrome(model, chrome);
 			}
 			addChild(chrome);
 			followMode(config, property, chrome, model);
 		}
+	}
+
+	/**
+	 * Displays the error of the given field in the given chrome, for a field whose control does not
+	 * display it itself.
+	 */
+	private void showErrorInChrome(ConfigFieldModel model, ReactFormFieldChromeControl chrome) {
+		Runnable update = () -> chrome.setError(
+			model.hasError() ? Resources.getInstance().getString(model.getError()) : null);
+		update.run();
+		FieldModelListener listener = new FieldModelListener() {
+			@Override
+			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+				// The error is reported separately.
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel source, boolean editable) {
+				// An error is only shown while the field is editable, see the model.
+				update.run();
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel source) {
+				update.run();
+			}
+		};
+		model.addListener(listener);
+		addCleanupAction(() -> model.removeListener(listener));
 	}
 
 	/**
@@ -344,7 +492,20 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 * @return A new editor control for the nested item.
 	 */
 	protected ConfigEditorControl createNestedEditor(ReactContext context, ConfigurationItem nested) {
-		return newEditor(context, nested, Collections.emptySet(), false, _index, _editable, _formModel);
+		return createNestedEditor(context, nested, null);
+	}
+
+	/**
+	 * Creates a nested {@link ConfigEditorControl} for the value of the given ITEM property.
+	 *
+	 * @param owner
+	 *        The property whose value the nested item is, {@code null} if unknown.
+	 *
+	 * @see #createNestedEditor(ReactContext, ConfigurationItem)
+	 */
+	protected ConfigEditorControl createNestedEditor(ReactContext context, ConfigurationItem nested,
+			PropertyDescriptor owner) {
+		return newEditor(context, nested, Collections.emptySet(), false, _index, _editable, _formModel, owner);
 	}
 
 	/**
@@ -373,13 +534,15 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 *        nobody is collecting.
 	 * @param editable
 	 *        Whether the built editor's fields and collection actions accept input.
+	 * @param owner
+	 *        The property whose value the given item is, {@code null} if unknown.
 	 * @return A new editor control.
 	 */
 	protected ConfigEditorControl newEditor(ReactContext context, ConfigurationItem config,
 			Set<PropertyDescriptor> hiddenProperties, boolean skipTreeProperties, ConfigFieldIndex index,
-			boolean editable, ConfigurationItem formModel) {
-		return new ConfigEditorControl(context, config, hiddenProperties, skipTreeProperties, index, editable,
-			formModel);
+			boolean editable, ConfigurationItem formModel, PropertyDescriptor owner) {
+		return new ConfigEditorControl(context, config, hiddenProperties, Collections.emptyMap(),
+			skipTreeProperties, index, editable, formModel, owner);
 	}
 
 	/**
@@ -403,7 +566,50 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 */
 	protected PolymorphicItemControl createPolymorphicGroup(ReactContext context, String label,
 			ConfigurationItem parentConfig, PropertyDescriptor property, boolean editable) {
-		return new PolymorphicItemControl(context, label, parentConfig, property, this::createNestedEditor, editable);
+		return new PolymorphicItemControl(context, label, parentConfig, property,
+			(nestedContext, nested) -> createNestedEditor(nestedContext, nested, property), editable, _index);
+	}
+
+	/**
+	 * Whether a {@link ConfigEditorControl} over the given item displays anything at all.
+	 *
+	 * <p>
+	 * An item without a {@link #isDisplayed(ConfigurationItem, PropertyDescriptor) displayed}
+	 * property is shown as an empty form, which has nothing to offer for editing either.
+	 * </p>
+	 *
+	 * @param config
+	 *        The item to display.
+	 * @return Whether the item has a property the editor displays.
+	 */
+	public static boolean hasDisplayedProperty(ConfigurationItem config) {
+		for (PropertyDescriptor property : displayProperties(config)) {
+			if (isDisplayed(config, property)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a {@link ConfigEditorControl} displays the given property of the given item, unless a
+	 * form hides it in particular.
+	 *
+	 * <p>
+	 * Not displayed are a {@link Hidden} property, a {@link PropertyKind#DERIVED derived} one and a
+	 * {@link PropertyKind#COMPLEX complex} one not
+	 * {@link ConfigControlService#isEditedInField(ConfigurationItem, PropertyDescriptor) edited in a
+	 * field}.
+	 * </p>
+	 *
+	 * @param config
+	 *        The item holding the property.
+	 * @param property
+	 *        The property to display.
+	 * @return Whether the editor has a field or a group for the property.
+	 */
+	public static boolean isDisplayed(ConfigurationItem config, PropertyDescriptor property) {
+		return isSupportedKind(config, property) && !isHidden(property);
 	}
 
 	/**
@@ -419,7 +625,10 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 * form} and is edited as that text, by the same service the other fields go through. A
 	 * {@link PropertyKind#COMPLEX} property - e.g. a {@link com.top_logic.basic.util.ResKey}
 	 * property, whose type carries both a {@code @Format} and a {@code ConfigurationValueBinding} -
-	 * is supported only when its value has such a text form: exactly the subset
+	 * is supported only when it is
+	 * {@link ConfigControlService#isEditedInField(ConfigurationItem, PropertyDescriptor) edited in
+	 * a field}, by a control claiming its typed value or as the text of its value: exactly the
+	 * subset
 	 * {@link ConfigControlService#createModel(ConfigurationItem, PropertyDescriptor)} and
 	 * {@link ConfigControlService#createControl(ReactContext, ConfigFieldModel)} accept.
 	 * Admitting more here would hand them a property they reject with an
@@ -434,7 +643,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 		PropertyKind kind = property.kind();
 		return kind == PropertyKind.PLAIN || kind == PropertyKind.REF || kind == PropertyKind.ITEM
 			|| kind == PropertyKind.LIST || kind == PropertyKind.ARRAY || kind == PropertyKind.MAP
-			|| (kind == PropertyKind.COMPLEX && ConfigControlService.hasTextForm(config, property));
+			|| (kind == PropertyKind.COMPLEX && ConfigControlService.isEditedInField(config, property));
 	}
 
 	/**
@@ -483,7 +692,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 		}
 		if (model != null) {
 			boolean accepting = mode == null || mode == FieldMode.ACTIVE;
-			model.setEditable(_editable && !isReadOnly(property) && accepting);
+			model.setEditable(_editable && !readOnly(property) && accepting);
 		}
 	}
 
@@ -512,9 +721,135 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 		}
 	}
 
+	/**
+	 * Whether the field of the given model takes the whole row of the form instead of a column.
+	 *
+	 * <p>
+	 * As in a form the {@link com.top_logic.layout.form.values.edit.EditorFactory} builds, the
+	 * property, or else the type of its value, may be annotated with {@link RenderWholeLine} - a
+	 * TL-Script expression, for instance, whose type declares that its text needs the width.
+	 * Without such an annotation, the provider of the
+	 * field's control decides, see {@link ConfigControlService#rendersWholeLine(ConfigFieldModel)}:
+	 * a control editing a text that spans several lines takes the whole row.
+	 * </p>
+	 */
+	private static boolean rendersWholeLine(ConfigFieldModel model) {
+		PropertyDescriptor property = model.getProperty();
+		RenderWholeLine annotation = annotation(property, RenderWholeLine.class);
+		if (annotation == null) {
+			ConfigurationDescriptor valueDescriptor = property.getValueDescriptor();
+			if (valueDescriptor != null) {
+				annotation =
+					ConfigPropertyOptions.customizations().getAnnotation(valueDescriptor, RenderWholeLine.class);
+			}
+		}
+		if (annotation != null) {
+			return annotation.value();
+		}
+		return ConfigControlService.getInstance().rendersWholeLine(model);
+	}
+
+	/**
+	 * Whether the item of the given ITEM property is displayed without a group, see
+	 * {@link Inline}.
+	 */
+	private static boolean isInline(PropertyDescriptor property) {
+		return annotation(property, Inline.class) != null;
+	}
+
 	private static boolean isHidden(PropertyDescriptor property) {
 		Hidden annotation = annotation(property, Hidden.class);
 		return annotation != null && annotation.value();
+	}
+
+	/**
+	 * Whether the field of the given property displays its value without accepting a change: the
+	 * property is {@link ReadOnly}, or {@link FieldMode#IMMUTABLE immutable} in this editor.
+	 */
+	private boolean readOnly(PropertyDescriptor property) {
+		FieldDisplay display = _displays.get(property);
+		return isReadOnly(property) || (display != null && display.mode() == FieldMode.IMMUTABLE);
+	}
+
+	/**
+	 * Displays the fields inside the group of the given property as
+	 * {@link FieldMode#DISABLED disabled}, if that is the property's display.
+	 *
+	 * <p>
+	 * The group is built without accepting input already, so that it offers nothing to add or
+	 * remove; its fields would show their values only. Disabling them shows them as inputs that
+	 * cannot be used instead. They are found through the {@link ConfigFieldIndex} by the items
+	 * the property holds: a group not accepting input is never rebuilt, so the fields found are
+	 * the ones displayed. Without an index, the fields keep showing their values only.
+	 * </p>
+	 */
+	private void disableIfDisabled(ConfigurationItem config, PropertyDescriptor property, FieldDisplay display) {
+		if (display == null || display.mode() != FieldMode.DISABLED || _index == null) {
+			return;
+		}
+		Set<ConfigurationItem> items = Collections.newSetFromMap(new IdentityHashMap<>());
+		collectItems(config.value(property), items);
+		for (ConfigurationItem item : items) {
+			for (ConfigFieldModel field : _index.fieldsOf(item)) {
+				field.setDisabled(true);
+			}
+		}
+	}
+
+	/**
+	 * Puts the given field before the fields of the properties, so that it is laid out with them.
+	 *
+	 * <p>
+	 * For a field this editor does not create itself: the type selector of an entry, which chooses
+	 * the configuration interface of the item rather than a value of one of its properties.
+	 * </p>
+	 */
+	public void addLeadingField(ReactControl field) {
+		List<ReactControl> children = new ArrayList<>(getChildren());
+		children.add(0, field);
+		replaceChildren(children);
+	}
+
+	/**
+	 * The properties of the given item in the order they are displayed.
+	 *
+	 * @see DisplayOrder
+	 */
+	static List<PropertyDescriptor> displayProperties(ConfigurationItem config) {
+		return new DefaultOrderStrategy.Collector(ConfigPropertyOptions.customizations(), config.descriptor())
+			.collect();
+	}
+
+	/**
+	 * Adds the items the given property value holds, and all items nested in them, to the given
+	 * set.
+	 */
+	private static void collectItems(Object value, Set<ConfigurationItem> items) {
+		if (value instanceof ConfigurationItem item) {
+			if (!items.add(item)) {
+				return;
+			}
+			for (PropertyDescriptor nested : item.descriptor().getProperties()) {
+				switch (nested.kind()) {
+					case ITEM:
+					case LIST:
+					case ARRAY:
+					case MAP:
+						collectItems(item.value(nested), items);
+						break;
+					default:
+						break;
+				}
+			}
+		} else if (value instanceof Collection<?> collection) {
+			for (Object entry : collection) {
+				collectItems(entry, items);
+			}
+		} else if (value instanceof Map<?, ?> map) {
+			collectItems(map.values(), items);
+		} else if (value instanceof Object[] array) {
+			collectItems(Arrays.asList(array), items);
+		}
 	}
 
 	/**
@@ -525,32 +860,29 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	}
 
 	/**
-	 * The given annotation of the property, or of the property it overrides.
+	 * The given annotation of the property, of the property it overrides, or of its value type.
 	 *
 	 * <p>
-	 * A configuration overriding a property of its base configuration - narrowing the implementation
-	 * class of a {@link com.top_logic.basic.config.PolymorphicConfiguration PolymorphicConfiguration},
-	 * for instance - repeats neither the documentation nor the annotations of the declaration it
-	 * overrides, so an annotation is looked up along that chain rather than on the override alone.
+	 * Resolved through the {@link ConfigPropertyOptions#customizations() customizations of the
+	 * application}, as the {@link com.top_logic.layout.form.values.edit.EditorFactory} does: an
+	 * annotation given there for the property takes precedence over the one in code. A configuration overriding a property of its base
+	 * configuration - narrowing the implementation class of a
+	 * {@link com.top_logic.basic.config.PolymorphicConfiguration PolymorphicConfiguration}, for
+	 * instance - repeats neither the documentation nor the annotations of the declaration it
+	 * overrides, so an annotation is also looked up along that chain.
 	 * </p>
 	 */
 	private static <T extends java.lang.annotation.Annotation> T annotation(PropertyDescriptor property,
 			Class<T> annotationType) {
-		T found = property.getAnnotation(annotationType);
-		if (found != null) {
-			return found;
-		}
-		for (PropertyDescriptor superProperty : property.getSuperProperties()) {
-			T inherited = annotation(superProperty, annotationType);
-			if (inherited != null) {
-				return inherited;
-			}
-		}
-		return null;
+		return ConfigPropertyOptions.customizations().getAnnotation(property, annotationType);
 	}
 
-	private static boolean isTreeProperty(PropertyDescriptor property) {
-		TreeProperty annotation = property.getAnnotation(TreeProperty.class);
+	/**
+	 * Whether the given property holds the children of the item in the design tree, see
+	 * {@link TreeProperty}.
+	 */
+	public static boolean isTreeProperty(PropertyDescriptor property) {
+		TreeProperty annotation = annotation(property, TreeProperty.class);
 		return annotation != null && annotation.value();
 	}
 

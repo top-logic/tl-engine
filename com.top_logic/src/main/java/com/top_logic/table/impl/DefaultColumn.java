@@ -5,16 +5,23 @@
  */
 package com.top_logic.table.impl;
 
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.table.Aggregator;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.CellExistence;
 import com.top_logic.table.CellRenderer;
 import com.top_logic.table.Column;
+import com.top_logic.table.ColumnAlignment;
 import com.top_logic.table.ColumnFilter;
+import com.top_logic.table.FilterState;
 import com.top_logic.table.Sort;
 
 /**
@@ -42,11 +49,15 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 
 	private final CellRenderer<V> _renderer;
 
-	private final Function<? super V, String> _searchText;
+	private final BiFunction<? super R, ? super V, CellContent> _rowRenderer;
+
+	private final BiFunction<? super R, ? super V, String> _searchText;
+
+	private final Function<? super V, ?> _exportValue;
 
 	private final Sort<V> _sort;
 
-	private final ColumnFilter<V> _filter;
+	private final List<ColumnFilter<V>> _filters;
 
 	private final Aggregator<R, V> _aggregate;
 
@@ -58,9 +69,13 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 
 	private final boolean _pinnedEnd;
 
+	private final ColumnAlignment _alignment;
+
 	private final String _cssClass;
 
 	private final Function<? super R, String> _css;
+
+	private final Function<? super R, ValueColor> _color;
 
 	private final CellExistence<R> _existence;
 
@@ -70,9 +85,11 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 		_value = builder._value;
 		_renderer = builder._renderer != null ? builder._renderer
 			: value -> CellContent.text(String.valueOf(value));
+		_rowRenderer = builder._rowRenderer;
 		_searchText = builder._searchText;
+		_exportValue = builder._exportValue;
 		_sort = builder._sort;
-		_filter = builder._filter;
+		_filters = builder._filters;
 		_aggregate = builder._aggregate;
 		_width = builder._width;
 		_pinnedEnd = builder._pinnedEnd;
@@ -80,8 +97,10 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 		// is visible there at every scroll position already.
 		_frozenEligible = builder._frozenEligible && !_pinnedEnd;
 		_selectable = builder._selectable && !_pinnedEnd;
+		_alignment = builder._alignment;
 		_cssClass = builder._cssClass;
 		_css = builder._css;
+		_color = builder._color;
 		_existence = builder._existence;
 	}
 
@@ -106,12 +125,32 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 	}
 
 	/**
+	 * The content of the row's cell as the {@link Builder#rowRenderer(BiFunction) row renderer}
+	 * renders it, or as the {@link #renderer()} renders the cell value where this column configures
+	 * none.
+	 */
+	@Override
+	public CellContent renderCell(R row) {
+		return _rowRenderer != null ? _rowRenderer.apply(row, value(row)) : Column.super.renderCell(row);
+	}
+
+	/**
 	 * The text of the cell value as {@link Builder#searchText(Function) configured}, or the text of
 	 * the rendered cell content when this column configures none.
 	 */
 	@Override
 	public String searchText(R row) {
-		return _searchText != null ? _searchText.apply(value(row)) : Column.super.searchText(row);
+		return _searchText != null ? _searchText.apply(row, value(row)) : Column.super.searchText(row);
+	}
+
+	/**
+	 * The export value of the cell value as {@link Builder#exportValue(Function) configured}, or
+	 * the cell value itself when this column configures none.
+	 */
+	@Override
+	public Object exportValue(R row) {
+		V value = value(row);
+		return _exportValue != null ? _exportValue.apply(value) : value;
 	}
 
 	@Override
@@ -120,8 +159,13 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 	}
 
 	@Override
+	public List<ColumnFilter<V>> filters() {
+		return _filters;
+	}
+
+	@Override
 	public Optional<ColumnFilter<V>> filter() {
-		return Optional.ofNullable(_filter);
+		return _filters.isEmpty() ? Optional.empty() : Optional.of(_filters.get(0));
 	}
 
 	@Override
@@ -150,6 +194,11 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 	}
 
 	@Override
+	public ColumnAlignment alignment() {
+		return _alignment;
+	}
+
+	@Override
 	public String cssClass() {
 		return _cssClass;
 	}
@@ -157,6 +206,11 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 	@Override
 	public String cssClass(R row) {
 		return _css == null ? null : _css.apply(row);
+	}
+
+	@Override
+	public ValueColor color(R row) {
+		return _color == null ? null : _color.apply(row);
 	}
 
 	@Override
@@ -194,15 +248,21 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 
 		CellRenderer<V> _renderer;
 
-		Function<? super V, String> _searchText;
+		BiFunction<? super R, ? super V, CellContent> _rowRenderer;
+
+		BiFunction<? super R, ? super V, String> _searchText;
+
+		Function<? super V, ?> _exportValue;
 
 		Sort<V> _sort;
 
-		ColumnFilter<V> _filter;
+		List<ColumnFilter<V>> _filters = List.of();
 
 		Aggregator<R, V> _aggregate;
 
 		int _width = 150;
+
+		ColumnAlignment _alignment = ColumnAlignment.START;
 
 		String _cssClass;
 
@@ -213,6 +273,8 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 		boolean _pinnedEnd;
 
 		Function<? super R, String> _css;
+
+		Function<? super R, ValueColor> _color;
 
 		CellExistence<R> _existence;
 
@@ -238,6 +300,20 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 		}
 
 		/**
+		 * Sets the renderer of a data cell, computing its content from the row and the cell value.
+		 *
+		 * <p>
+		 * For a column whose display depends on the row beyond the cell value. The
+		 * {@link #renderer(CellRenderer) renderer} still renders a value without a row, such as
+		 * the value a group of rows is formed by.
+		 * </p>
+		 */
+		public Builder<R, V> rowRenderer(BiFunction<? super R, ? super V, CellContent> renderer) {
+			_rowRenderer = renderer;
+			return this;
+		}
+
+		/**
 		 * Sets the text of a cell value the free-text {@link com.top_logic.table.SearchSpec search}
 		 * examines.
 		 *
@@ -249,7 +325,36 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 		 * </p>
 		 */
 		public Builder<R, V> searchText(Function<? super V, String> searchText) {
+			return rowSearchText(searchText == null ? null : (row, value) -> searchText.apply(value));
+		}
+
+		/**
+		 * Sets the text of a row's cell the free-text {@link com.top_logic.table.SearchSpec search}
+		 * examines, computed from the row and the cell value.
+		 *
+		 * <p>
+		 * For a column whose text depends on more than the cell value, as its
+		 * {@link #rowRenderer(BiFunction) row renderer} does, see {@link #searchText(Function)}.
+		 * </p>
+		 */
+		public Builder<R, V> rowSearchText(BiFunction<? super R, ? super V, String> searchText) {
 			_searchText = searchText;
+			return this;
+		}
+
+		/**
+		 * Sets the value an export of the table writes for a cell value.
+		 *
+		 * <p>
+		 * For a column whose cell value is no value of its own - a carrier pairing the displayed
+		 * value with its row, for a filter that needs both - this unwraps the displayed value, so
+		 * that an export writes that one.
+		 * </p>
+		 *
+		 * @see Column#exportValue(Object)
+		 */
+		public Builder<R, V> exportValue(Function<? super V, ?> exportValue) {
+			_exportValue = exportValue;
 			return this;
 		}
 
@@ -262,10 +367,29 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 		}
 
 		/**
-		 * Makes the column filterable with the given filter capability.
+		 * Makes the column filterable with the given filter capability as its only kind of
+		 * filter, or not filterable for {@code null}.
 		 */
 		public Builder<R, V> filter(ColumnFilter<V> filter) {
-			_filter = filter;
+			return filters(filter == null ? List.of() : List.of(filter));
+		}
+
+		/**
+		 * Makes the column filterable with the given kinds of filter, see {@link Column#filters()}.
+		 *
+		 * @param filters
+		 *        The kinds of filter, the first being the one a plain {@link FilterState} applies
+		 *        to; their {@link ColumnFilter#kind() kinds} must be unique.
+		 */
+		public Builder<R, V> filters(List<? extends ColumnFilter<V>> filters) {
+			Set<String> kinds = new HashSet<>();
+			for (ColumnFilter<V> filter : filters) {
+				if (!kinds.add(filter.kind())) {
+					throw new IllegalArgumentException(
+						"Two filters of the kind '" + filter.kind() + "' for column '" + _name + "'.");
+				}
+			}
+			_filters = List.copyOf(filters);
 			return this;
 		}
 
@@ -319,6 +443,16 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 		}
 
 		/**
+		 * Sets the side of its cells the column puts its content on.
+		 *
+		 * @see Column#alignment()
+		 */
+		public Builder<R, V> alignment(ColumnAlignment alignment) {
+			_alignment = alignment;
+			return this;
+		}
+
+		/**
 		 * Sets the CSS class every cell of the column carries.
 		 *
 		 * @see Column#cssClass()
@@ -335,6 +469,16 @@ public final class DefaultColumn<R, V> implements Column<R, V> {
 		 */
 		public Builder<R, V> css(Function<? super R, String> css) {
 			_css = css;
+			return this;
+		}
+
+		/**
+		 * Sets a per-row color role provider.
+		 *
+		 * @see Column#color(Object)
+		 */
+		public Builder<R, V> color(Function<? super R, ValueColor> color) {
+			_color = color;
 			return this;
 		}
 

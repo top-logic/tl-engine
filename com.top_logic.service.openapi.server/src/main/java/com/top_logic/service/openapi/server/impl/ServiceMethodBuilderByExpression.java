@@ -20,7 +20,6 @@ import com.top_logic.layout.form.component.Editor;
 import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
 import com.top_logic.layout.form.values.edit.editor.PlainEditor;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.dom.Expr.Define;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.search.ui.TLScriptPropertyEditor;
@@ -41,7 +40,8 @@ public class ServiceMethodBuilderByExpression extends AbstractConfiguredInstance
 	 */
 	@DisplayOrder({
 		Config.OPERATION,
-		Config.TRANSACTION
+		Config.TRANSACTION,
+		Config.WITHOUT_SECURITY,
 	})
 	@TagName("method-by-expression")
 	public interface Config extends PolymorphicConfiguration<ServiceMethodBuilderByExpression>, ConfigPart {
@@ -55,6 +55,11 @@ public class ServiceMethodBuilderByExpression extends AbstractConfiguredInstance
 		 * @see #isTransaction()
 		 */
 		String TRANSACTION = "transaction";
+
+		/**
+		 * @see #isWithoutSecurity()
+		 */
+		String WITHOUT_SECURITY = "without-security";
 
 		/**
 		 * The operation to execute upon request.
@@ -94,6 +99,39 @@ public class ServiceMethodBuilderByExpression extends AbstractConfiguredInstance
 		 */
 		@Name(TRANSACTION)
 		boolean isTransaction();
+
+		/**
+		 * Whether {@link #getOperation()} is executed without checking the access rights of the
+		 * calling user.
+		 *
+		 * <p>
+		 * By default, the operation is executed with the rights of the authenticated user: it only
+		 * finds objects the user may discover, reads only attributes the user may read, changes
+		 * only what the user may write, and its result is filtered for the objects the user may
+		 * discover.
+		 * </p>
+		 *
+		 * <p>
+		 * If set, none of these checks is applied. The operation is still executed in the context
+		 * of the authenticated user, and it is responsible for checking the access rights itself,
+		 * e.g. with the functions <code>canRead</code>, <code>canWrite</code>,
+		 * <code>canReadAttribute</code> and <code>filterSecurity</code>. If the check can be
+		 * expressed as an operation the user must hold on an object computed from the arguments,
+		 * call a privileged TL-Script function instead of switching off the security of the whole
+		 * operation.
+		 * </p>
+		 *
+		 * <p>
+		 * A request without authenticated user is always executed in the system context.
+		 * </p>
+		 */
+		@Name(WITHOUT_SECURITY)
+		boolean isWithoutSecurity();
+
+		/**
+		 * Setter for {@link #isWithoutSecurity()}.
+		 */
+		void setWithoutSecurity(boolean value);
 	}
 
 	/**
@@ -111,20 +149,15 @@ public class ServiceMethodBuilderByExpression extends AbstractConfiguredInstance
 
 	@Override
 	public ServiceMethod build(String path, List<String> parameters) {
-		Expr expr = getConfig().getOperation();
-
-		// Note: The last argument is passed to the innermost function. Therefore, the lambdas must
-		// be constructed in reverse order.
-		for (int n = parameters.size() - 1; n >= 0; n--) {
-			expr = Define.create(parameters.get(n), expr);
-		}
-
 		QueryExecutor operation;
 		try {
-			operation = QueryExecutor.compile(expr);
+			operation = QueryExecutor.compile(getConfig().getOperation(), parameters);
 		} catch (RuntimeException ex) {
 			throw new TopLogicException(
 				I18NConstants.ERROR_COMPILING_EXPRESSION__PATH_PARAMETERS.fill(path, parameters), ex);
+		}
+		if (getConfig().isWithoutSecurity()) {
+			operation.disableSecurity();
 		}
 		boolean transaction = getConfig().isTransaction();
 

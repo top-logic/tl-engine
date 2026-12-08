@@ -16,6 +16,7 @@ import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -320,12 +321,17 @@ public class DefaultViewContext implements ViewContext {
 
 	@Override
 	public com.top_logic.model.listen.ModelScope getModelScope() {
-		return _reactContext.getModelScope();
+		return _reactContext == null ? null : _reactContext.getModelScope();
 	}
 
 	@Override
 	public com.top_logic.layout.react.routing.RouteManager getRouteManager() {
 		return _reactContext.getRouteManager();
+	}
+
+	@Override
+	public DisplayClassModel getDisplayClassModel() {
+		return _reactContext.getDisplayClassModel();
 	}
 
 	/**

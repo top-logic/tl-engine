@@ -5,15 +5,15 @@
  */
 package com.top_logic.layout.view.channel;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.form.StateHandler;
-import com.top_logic.layout.view.model.ChannelObjectObserver;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.listen.ModelScope;
 
@@ -30,8 +30,8 @@ import com.top_logic.model.listen.ModelScope;
  * </p>
  *
  * <p>
- * By default, a derived channel is read-only: calling {@link #set(Object)} throws
- * {@link UnsupportedOperationException}. When bound with a reverse function via
+ * By default, a derived channel is read-only: it is not {@link #isWritable() writable}, and calling
+ * {@link #set(Object)} throws {@link UnsupportedOperationException}. When bound with a reverse function via
  * {@link #bind(List, Function, Function)}, the channel becomes bidirectional: setting a value
  * applies the reverse function and propagates the result to the first input channel.
  * </p>
@@ -54,27 +54,22 @@ public class DerivedViewChannel implements ObservingChannel {
 
 	private final String _name;
 
+	private final TLClass _valueType;
+
 	private Object _value;
 
-	private final CopyOnWriteArrayList<ChannelListener> _listeners = new CopyOnWriteArrayList<>();
+	private final ChannelListeners _listeners = new ChannelListeners(this);
 
 	private Function<Object, Object> _reverseFunction;
 
-	private List<ViewChannel> _inputs;
-
 	private Function<Object[], Object> _evaluator;
 
-	private ChannelObjectObserver _inputObserver;
+	/**
+	 * The connection to the input channels, {@code null} while the channel is not bound.
+	 */
+	private ChannelInputBinding _binding;
 
 	private final CopyOnWriteArrayList<VetoListener> _vetoListeners = new CopyOnWriteArrayList<>();
-
-	private final List<Runnable> _vetoForwarderRemovers = new ArrayList<>();
-
-	/**
-	 * The listener recomputing the value, registered on every one of {@link #_inputs}, or
-	 * {@code null} while the channel is not bound.
-	 */
-	private ChannelListener _refreshListener;
 
 	/**
 	 * Creates a {@link DerivedViewChannel}.
@@ -83,12 +78,35 @@ public class DerivedViewChannel implements ObservingChannel {
 	 *        The channel name (for error messages and debugging).
 	 */
 	public DerivedViewChannel(String name) {
+		this(name, null);
+	}
+
+	/**
+	 * Creates a {@link DerivedViewChannel} with a declared value type.
+	 *
+	 * @param name
+	 *        The channel name (for error messages and debugging).
+	 * @param valueType
+	 *        See {@link #getValueType()}, {@code null} for none.
+	 */
+	public DerivedViewChannel(String name, TLClass valueType) {
 		_name = name;
+		_valueType = valueType;
+	}
+
+	@Override
+	public TLClass getValueType() {
+		return _valueType;
 	}
 
 	/**
 	 * Wires this channel to its input channels, computes the initial value, and attaches change
 	 * listeners for automatic recomputation.
+	 *
+	 * <p>
+	 * Listeners registered before are told about the initial value if it differs from the value
+	 * held before, {@code null} for a channel bound the first time.
+	 * </p>
 	 *
 	 * <p>
 	 * The channel is read-only: calling {@link #set(Object)} throws
@@ -144,8 +162,8 @@ public class DerivedViewChannel implements ObservingChannel {
 	 *        hold, which are always observed; empty for a function reading nothing but those
 	 *        objects.
 	 *
-	 * @implNote Registers a listener and a {@link VetoForwarder} on every input, replacing the ones
-	 *           of a previous binding.
+	 * @implNote Connects to the inputs through a {@link ChannelInputBinding}, replacing the one of
+	 *           a previous binding.
 	 *
 	 * @see #attach(ModelScope)
 	 */
@@ -153,17 +171,10 @@ public class DerivedViewChannel implements ObservingChannel {
 			Function<Object, Object> reverse, Set<TLStructuredType> observedTypes) {
 		release();
 
-		_inputs = inputs;
 		_evaluator = evaluator;
 		_reverseFunction = reverse;
-		_value = evaluate(evaluator, inputs);
-		_inputObserver = new ChannelObjectObserver(inputs, observedTypes, this::recompute);
-
-		_refreshListener = (sender, oldVal, newVal) -> recompute();
-		for (ViewChannel input : inputs) {
-			input.addListener(_refreshListener);
-			_vetoForwarderRemovers.add(VetoForwarder.forward(input, this));
-		}
+		_binding = new ChannelInputBinding(_name, this, inputs, observedTypes, this::recompute, this::recompute);
+		recompute();
 	}
 
 	/**
@@ -172,23 +183,9 @@ public class DerivedViewChannel implements ObservingChannel {
 	 */
 	@Override
 	public void release() {
-		if (_refreshListener != null) {
-			for (ViewChannel input : _inputs) {
-				input.removeListener(_refreshListener);
-			}
-			_refreshListener = null;
+		if (_binding != null) {
+			_binding.release();
 		}
-		removeVetoForwarders();
-		if (_inputObserver != null) {
-			_inputObserver.detach();
-		}
-	}
-
-	private void removeVetoForwarders() {
-		for (Runnable remover : _vetoForwarderRemovers) {
-			remover.run();
-		}
-		_vetoForwarderRemovers.clear();
 	}
 
 	/**
@@ -196,7 +193,7 @@ public class DerivedViewChannel implements ObservingChannel {
 	 */
 	@Override
 	public void attach(ModelScope scope) {
-		_inputObserver.attach(scope);
+		_binding.attach(scope);
 		recompute();
 	}
 
@@ -205,12 +202,21 @@ public class DerivedViewChannel implements ObservingChannel {
 	 */
 	@Override
 	public void detach() {
-		_inputObserver.detach();
+		_binding.detach();
 	}
 
 	@Override
 	public Object get() {
 		return _value;
+	}
+
+	/**
+	 * Whether this channel was {@link #bind(List, Function, Function) bound} with a reverse function
+	 * mapping a written value back to its first input.
+	 */
+	@Override
+	public boolean isWritable() {
+		return _reverseFunction != null;
 	}
 
 	@Override
@@ -219,29 +225,24 @@ public class DerivedViewChannel implements ObservingChannel {
 			throw new UnsupportedOperationException("Derived channel '" + _name + "' is read-only.");
 		}
 		Object sourceValue = _reverseFunction.apply(newValue);
-		return _inputs.get(0).set(sourceValue);
+		return _binding.inputs().get(0).set(sourceValue);
 	}
 
 	@Override
-	public void addListener(ChannelListener listener) {
-		_listeners.add(listener);
+	public Registration addListener(ChannelListener listener) {
+		return _listeners.register(listener);
 	}
 
+	@SuppressWarnings("deprecation")
 	@Override
+	@Deprecated
 	public void removeListener(ChannelListener listener) {
-		_listeners.remove(listener);
+		_listeners.removeListener(listener);
 	}
 
 	@Override
 	public List<StateHandler> dirtyHandlers() {
-		if (_vetoListeners.isEmpty()) {
-			return List.of();
-		}
-		VetoCollector dirtyHandlers = new VetoCollector();
-		for (VetoListener vetoListener : _vetoListeners) {
-			dirtyHandlers.addAll(vetoListener.checkDirty(this));
-		}
-		return dirtyHandlers.toList();
+		return VetoCollector.ask(this, _vetoListeners, vetoListener -> vetoListener.checkDirty(this));
 	}
 
 	@Override
@@ -255,28 +256,12 @@ public class DerivedViewChannel implements ObservingChannel {
 	}
 
 	private void recompute() {
-		Object newValue = evaluate(_evaluator, _inputs);
+		Object newValue = _evaluator.apply(_binding.arguments());
 		Object oldValue = _value;
 		if (!Objects.equals(oldValue, newValue)) {
 			_value = newValue;
-			ChannelNotificationScope scope = ChannelNotificationScope.current();
-			scope.enter();
-			try {
-				for (ChannelListener listener : _listeners) {
-					listener.handleNewValue(this, oldValue, newValue);
-				}
-			} finally {
-				scope.exit();
-			}
+			_listeners.notifyChange(oldValue, newValue);
 		}
-	}
-
-	private static Object evaluate(Function<Object[], Object> evaluator, List<ViewChannel> inputs) {
-		Object[] args = new Object[inputs.size()];
-		for (int i = 0; i < args.length; i++) {
-			args[i] = inputs.get(i).get();
-		}
-		return evaluator.apply(args);
 	}
 
 	@Override

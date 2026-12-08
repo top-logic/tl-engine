@@ -22,9 +22,8 @@ import com.top_logic.basic.TLID;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.sql.CommitContext;
-import com.top_logic.basic.sql.CommitContextWrapper;
 import com.top_logic.basic.sql.DBHelper;
-import com.top_logic.basic.sql.MSSQLHelper;
+import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.DataObject;
 import com.top_logic.dob.NamedValues;
@@ -36,7 +35,7 @@ import com.top_logic.dob.simple.GenericDataObject;
  * searching.
  * 
  * Null values will not be stored, but indicate the removal of an Attribute.
- * Support for nested DataObjects is incomplete.
+ * Support for nested {@link DataObject}s is incomplete.
  * 
  * 
  * @author <a href="mailto:kha@top-logic.com">kha</a>
@@ -54,6 +53,9 @@ public class NewDataManager extends AbstractDataManager {
 
 		private static final String TYPE_COLUMN_NAME = "TYPE";
 
+		/** Size of the column {@link #TYPE_COLUMN_NAME}. */
+		public static final int TYPE_COLUMN_SIZE = 63;
+
 		private static final String TVAL_COLUMN_NAME = "TVAL";
 
 		private static final String SVAL_COLUMN_NAME = "SVAL";
@@ -65,6 +67,12 @@ public class NewDataManager extends AbstractDataManager {
 		private static final String VAL_TYPE_COLUMN_NAME = "VAL_TYPE";
 
 		private static final String ATTR_COLUMN_NAME = "ATTR";
+
+		/** Size of the column {@link #ATTR_COLUMN_NAME}. */
+		public static final int ATTR_COLUMN_SIZE = 254;
+
+		/** Placeholder for a statement parameter. */
+		private static final String PARAMETER = "?";
 
 		private static final String DO_STORAGE_TABLE_NAME = "DO_STORAGE";
 
@@ -83,7 +91,7 @@ public class NewDataManager extends AbstractDataManager {
 		/** SQL statement to update an attribute. */
 		protected final String DO_UPDATE_ATTR;
 
-		/** SQL statement to select all attributes for a single DataObject. */
+		/** SQL statement to select all attributes for a single {@link DataObject}. */
 		protected final String DO_SELECT;
 
 		/**
@@ -107,8 +115,11 @@ public class NewDataManager extends AbstractDataManager {
 
 			sb.append("INSERT INTO ");
 			sb.append(sqlDialect.tableRef(DO_STORAGE_TABLE_NAME));
-			sb.append(lockHintCreate(sqlDialect));
-			sb.append(" VALUES(?,?,?,?,?,?,?,?)");
+			sb.append(" VALUES(");
+			appendTypeParameter(sqlDialect, sb);
+			sb.append(",?,");
+			appendAttrParameter(sqlDialect, sb);
+			sb.append(",?,?,?,?,?)");
 
 			return sb.toString();
 		}
@@ -131,13 +142,14 @@ public class NewDataManager extends AbstractDataManager {
 			sb.append(sqlDialect.columnRef(SVAL_COLUMN_NAME));
 			sb.append(",");
 			sb.append(sqlDialect.columnRef(TVAL_COLUMN_NAME));
-			sb.append(lockHintRead(sqlDialect));
 			sb.append(" FROM ");
 			sb.append(sqlDialect.tableRef(DO_STORAGE_TABLE_NAME));
 			sb.append(" ");
 			sb.append(" WHERE ");
 			sb.append(sqlDialect.columnRef(TYPE_COLUMN_NAME));
-			sb.append("=? AND ");
+			sb.append("=");
+			appendTypeParameter(sqlDialect, sb);
+			sb.append(" AND ");
 			sb.append(sqlDialect.columnRef(IDENTIFIER_COLUMN_NAME));
 			sb.append("=?");
 
@@ -152,8 +164,6 @@ public class NewDataManager extends AbstractDataManager {
 
 			sb.append("UPDATE ");
 			sb.append(sqlDialect.tableRef(DO_STORAGE_TABLE_NAME));
-			sb.append(" ");
-			sb.append(lockHintModify(sqlDialect));
 			sb.append(" SET ");
 			sb.append(sqlDialect.columnRef(VAL_TYPE_COLUMN_NAME));
 			sb.append("=?, ");
@@ -167,11 +177,14 @@ public class NewDataManager extends AbstractDataManager {
 			sb.append("=?");
 			sb.append(" WHERE ");
 			sb.append(sqlDialect.columnRef(TYPE_COLUMN_NAME));
-			sb.append("=? AND ");
+			sb.append("=");
+			appendTypeParameter(sqlDialect, sb);
+			sb.append(" AND ");
 			sb.append(sqlDialect.columnRef(IDENTIFIER_COLUMN_NAME));
 			sb.append("=? AND ");
 			sb.append(sqlDialect.columnRef(ATTR_COLUMN_NAME));
-			sb.append("=?");
+			sb.append("=");
+			appendAttrParameter(sqlDialect, sb);
 
 			return sb.toString();
 		}
@@ -184,14 +197,16 @@ public class NewDataManager extends AbstractDataManager {
 
 			sb.append("DELETE FROM ");
 			sb.append(sqlDialect.tableRef(DO_STORAGE_TABLE_NAME));
-			sb.append(lockHintModify(sqlDialect));
 			sb.append(" WHERE ");
 			sb.append(sqlDialect.columnRef(TYPE_COLUMN_NAME));
-			sb.append("=? AND ");
+			sb.append("=");
+			appendTypeParameter(sqlDialect, sb);
+			sb.append(" AND ");
 			sb.append(sqlDialect.columnRef(IDENTIFIER_COLUMN_NAME));
 			sb.append("=? AND ");
 			sb.append(sqlDialect.columnRef(ATTR_COLUMN_NAME));
-			sb.append("=?");
+			sb.append("=");
+			appendAttrParameter(sqlDialect, sb);
 
 			return sb.toString();
 		}
@@ -204,64 +219,48 @@ public class NewDataManager extends AbstractDataManager {
 
 			sb.append("DELETE FROM ");
 			sb.append(sqlDialect.tableRef(DO_STORAGE_TABLE_NAME));
-			sb.append(lockHintModify(sqlDialect));
 			sb.append(" WHERE ");
 			sb.append(sqlDialect.columnRef(TYPE_COLUMN_NAME));
-			sb.append("=? AND ");
+			sb.append("=");
+			appendTypeParameter(sqlDialect, sb);
+			sb.append(" AND ");
 			sb.append(sqlDialect.columnRef(IDENTIFIER_COLUMN_NAME));
 			sb.append("=?");
 
 			return sb.toString();
 		}
 
-		
+
 		/**
-		 * Locking hint for data access operations to prevent deadlocks of
-		 * concurrent updates.
-		 * 
-		 * @param sqlDialect
-		 *        The current SQL dialect.
-		 * @return The lock hint SQL fragment for the given SQL dialect.
+		 * Appends the parameter for a value of the column {@link #TYPE_COLUMN_NAME}.
 		 */
-		protected String lockHintRead(DBHelper sqlDialect) {
-			return "";
-		}
-		
-		/**
-		 * Locking hint for data creation operations to prevent deadlocks of
-		 * concurrent updates.
-		 * 
-		 * @param sqlDialect
-		 *        The current SQL dialect.
-		 * @return The lock hint SQL fragment for the given SQL dialect.
-		 */
-		protected String lockHintCreate(DBHelper sqlDialect) {
-			return "";
+		private static void appendTypeParameter(DBHelper sqlDialect, StringBuilder sb) {
+			appendKeyParameter(sqlDialect, sb, TYPE_COLUMN_SIZE);
 		}
 
 		/**
-		 * Locking hint for data modification operations to prevent deadlocks of
-		 * concurrent updates.
-		 * 
-		 * @param sqlDialect
-		 *        The current SQL dialect.
-		 * @return The lock hint SQL fragment for the given SQL dialect.
+		 * Appends the parameter for a value of the column {@link #ATTR_COLUMN_NAME}.
 		 */
-		protected String lockHintModify(DBHelper sqlDialect) {
-			if (sqlDialect instanceof MSSQLHelper) {
-				// Changes produce locks in the primary index of the table that
-				// block searches that are performed during other parallel
-				// modifications, even if independent identifier ranges are affected.
-				//
-				// Alternative wäre " WITH(TABLOCK HOLDLOCK)" in lockHintModify() und lockHintCreate().
-				return " WITH(READPAST)";
-			} else {
-				return "";
-			}
+		private static void appendAttrParameter(DBHelper sqlDialect, StringBuilder sb) {
+			appendKeyParameter(sqlDialect, sb, ATTR_COLUMN_SIZE);
 		}
-		
+
+		/**
+		 * Appends a parameter for a value of a binary string key column of the given size.
+		 * 
+		 * <p>
+		 * The parameter is cast to the type of the column, so that the database finds the rows by
+		 * the primary key and locks only the rows of the accessed object, even if the driver sends
+		 * string parameters with another type than the column.
+		 * </p>
+		 */
+		private static void appendKeyParameter(DBHelper sqlDialect, StringBuilder sb, int columnSize) {
+			sqlDialect.appendCastExpression(sb, PARAMETER, DBType.STRING, columnSize, 0, true);
+		}
+
 	}
 	
+	/** The SQL statements used by this data manager. */
 	protected final Statements statements;
 
 	/**
@@ -277,7 +276,7 @@ public class NewDataManager extends AbstractDataManager {
 	}
 
 	/**
-	 * Create a new GenericDataObject with the given Attributes.
+	 * Create a new {@link GenericDataObject} with the given Attributes.
 	 */
 	@Override
 	public DataObject createDataObject(String aType, TLID anID, int size) {
@@ -285,7 +284,7 @@ public class NewDataManager extends AbstractDataManager {
 	}
 
 	/**
-	 * Load a new DataObject from the database.
+	 * Load a new {@link DataObject} from the database.
 	 * 
 	 * As of now this will NOT work with inner Objcts only ...
 	 * 
@@ -336,7 +335,7 @@ public class NewDataManager extends AbstractDataManager {
 	}
 
 	/**
-	 * Fill a GenericDataObject from a ResultSet.
+	 * Fill a {@link GenericDataObject} from a ResultSet.
 	 * 
 	 * must be called from a synchronized context.
 	 * 
@@ -407,7 +406,7 @@ public class NewDataManager extends AbstractDataManager {
 	}
 
 	/**
-	 * Store some arbitrary DataObject by inserting the values.
+	 * Store some arbitrary {@link DataObject} by inserting the values.
 	 */
 	private boolean storeAny(CommitContext context, DataObject anObject) throws UnreachableAssertion, SQLException {
 		TLID theID = anObject.getIdentifier();
@@ -729,7 +728,7 @@ public class NewDataManager extends AbstractDataManager {
 		}
 	}
 
-	/** Lowlevel part of DataObject deletion */
+	/** Lowlevel part of {@link DataObject} deletion */
 	private boolean deleteFlat(CommitContext context, DataObject anObject) throws SQLException {
 		TLID theId = anObject.getIdentifier();
 		String theType;
@@ -753,7 +752,7 @@ public class NewDataManager extends AbstractDataManager {
 		}
 	}
 
-	/** Called to remove all SubObjects of a given DataObject. */
+	/** Called to remove all sub objects of a given {@link DataObject}. */
 	protected boolean deleteChildren(CommitContext context, NamedValues anObject)
 			throws SQLException {
 
@@ -775,28 +774,20 @@ public class NewDataManager extends AbstractDataManager {
 	}
 
 	/**
-	 * Delete the given DataObject from the Storage.
+	 * Delete the given {@link DataObject} from the Storage.
 	 */
 	@Override
 	public boolean delete(DataObject anObject) throws SQLException {
-		PooledConnection connection = connectionPool.borrowWriteConnection();
 		try {
-			CommitContextWrapper commitContext = new CommitContextWrapper(connection);
-			
-			boolean result = deleteChildren(commitContext, anObject) | deleteFlat(commitContext, anObject);
-			connection.commit();
-			
-			return result;
+			return inWriteTransaction(context -> deleteChildren(context, anObject) | deleteFlat(context, anObject));
 		} catch (SQLException ex) {
 			Logger.error("failed to delete " + anObject, ex, this);
 			throw ex;
-		} finally {
-			connectionPool.releaseWriteConnection(connection);
 		}
 	}
 
 	/**
-	 * Delete the given DataObject from the Storage using given Context.
+	 * Delete the given {@link DataObject} from the Storage using given Context.
 	 */
 	@Override
 	public boolean delete(DataObject anObject, CommitContext context) throws SQLException {

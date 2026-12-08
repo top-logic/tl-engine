@@ -5,10 +5,12 @@
  */
 package com.top_logic.table;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.model.annotate.ui.ValueColor;
 
 /**
  * A declarative, type-safe column definition.
@@ -43,6 +45,19 @@ public interface Column<R, V> {
 	V value(R row);
 
 	/**
+	 * The value an export of the table writes for the given row, e.g. into an Excel cell.
+	 *
+	 * <p>
+	 * The default is the {@link #value(Object) cell value}. A column whose cell value is no value
+	 * of its own - a pair of the value and its row, built for a filter that needs both - answers the
+	 * value it displays.
+	 * </p>
+	 */
+	default Object exportValue(R row) {
+		return value(row);
+	}
+
+	/**
 	 * Describes how to render a cell value into UI-neutral {@link CellContent}.
 	 */
 	CellRenderer<V> renderer();
@@ -68,7 +83,8 @@ public interface Column<R, V> {
 	 * <p>
 	 * The default implementation takes the text from the {@link #renderCell(Object) rendered
 	 * cell content}, so the search finds what the user sees: the
-	 * {@link CellContent.Text} and {@link CellContent.Labeled} variants carry text, while
+	 * {@link CellContent.Text}, {@link CellContent.Labeled} and {@link CellContent.Placeholder}
+	 * variants carry text, while
 	 * {@link CellContent.Editable}, {@link CellContent.Raw} and {@link CellContent.Empty}
 	 * carry none - a column rendering those never matches a search. A column that can produce
 	 * its text more cheaply than by rendering, or that renders a bespoke control over a
@@ -83,6 +99,9 @@ public interface Column<R, V> {
 		if (content instanceof CellContent.Labeled labeled) {
 			return labeled.text();
 		}
+		if (content instanceof CellContent.Placeholder placeholder) {
+			return placeholder.text();
+		}
 		return null;
 	}
 
@@ -95,8 +114,46 @@ public interface Column<R, V> {
 
 	/**
 	 * The filter capability, or empty if the column is not filterable.
+	 *
+	 * <p>
+	 * A column offering a single kind of filter overrides this method. A column offering several
+	 * kinds overrides {@link #filters()} and answers its first one here.
+	 * </p>
 	 */
 	default Optional<ColumnFilter<V>> filter() {
+		return Optional.empty();
+	}
+
+	/**
+	 * The kinds of filter this column offers, empty if the column is not filterable.
+	 *
+	 * <p>
+	 * The column is filtered by one of them at a time, the one its {@link ColumnFilterState}
+	 * names; a plain {@link FilterState} is one of the first. Their {@link ColumnFilter#kind()
+	 * kinds} are unique within the list. The default is the single {@link #filter()}.
+	 * </p>
+	 */
+	default List<ColumnFilter<V>> filters() {
+		Optional<ColumnFilter<V>> filter = filter();
+		return filter.isPresent() ? List.of(filter.get()) : List.of();
+	}
+
+	/**
+	 * The filter of the given {@link ColumnFilter#kind() kind}, or empty if this column offers no
+	 * such filter.
+	 *
+	 * @param kind
+	 *        The kind of filter, {@code null} for the {@link #filter() first} one.
+	 */
+	default Optional<ColumnFilter<V>> filter(String kind) {
+		if (kind == null) {
+			return filter();
+		}
+		for (ColumnFilter<V> filter : filters()) {
+			if (filter.kind().equals(kind)) {
+				return Optional.of(filter);
+			}
+		}
 		return Optional.empty();
 	}
 
@@ -142,6 +199,21 @@ public interface Column<R, V> {
 	}
 
 	/**
+	 * Whether this column is part of an export of the table, e.g. to Excel.
+	 *
+	 * <p>
+	 * An export holds the data the table shows, so a column that is part of what the table
+	 * <em>does</em> - a per-row button, an action opening a row - is left out, whatever place it
+	 * has in the display. The default follows {@link #selectable()}, which draws exactly that line
+	 * for the column selection. A data column the application does not want to hand out of the
+	 * application switches this off.
+	 * </p>
+	 */
+	default boolean exportable() {
+		return selectable();
+	}
+
+	/**
 	 * Whether this column keeps its place at the end of the table.
 	 *
 	 * <p>
@@ -162,6 +234,32 @@ public interface Column<R, V> {
 	}
 
 	/**
+	 * Whether a value is required in every cell of this column the user edits, so that its heading
+	 * marks the column as mandatory.
+	 *
+	 * <p>
+	 * Only a column that edits its cells can require a value. A value that is required in some rows
+	 * only is marked at the input of the cell, not at the heading.
+	 * </p>
+	 */
+	default boolean required() {
+		return false;
+	}
+
+	/**
+	 * The side of its cells this column puts its content on, its heading included.
+	 *
+	 * <p>
+	 * A column of numbers ends at the end of its cells, so that the digits of the values below each
+	 * other line up; any other column starts at the beginning, which is what this method answers
+	 * unless a column says otherwise.
+	 * </p>
+	 */
+	default ColumnAlignment alignment() {
+		return ColumnAlignment.START;
+	}
+
+	/**
 	 * Optional CSS class put on every cell of this column, its heading included, or {@code null}
 	 * for none.
 	 *
@@ -176,6 +274,36 @@ public interface Column<R, V> {
 	}
 
 	/**
+	 * Optional CSS class put on the heading of this column only, or {@code null} for none.
+	 *
+	 * <p>
+	 * In contrast to {@link #cssClass()}, the data cells do not carry it: it is the hook for an
+	 * application's own stylesheet to mark the heading. It is asked whenever the columns are
+	 * displayed, so it may follow a state that changes while the table is shown.
+	 * </p>
+	 *
+	 * @see #headerRole() The color role of the heading.
+	 */
+	default String headerClass() {
+		return null;
+	}
+
+	/**
+	 * Optional color role the heading of this column is tinted in, or {@code null} for none.
+	 *
+	 * <p>
+	 * A UI tier draws the heading in that role, independently of the roles of the data cells
+	 * ({@link #color(Object)}). It is asked whenever the columns are displayed, so it may follow a
+	 * state that changes while the table is shown.
+	 * </p>
+	 *
+	 * @see #headerClass() The application's own styling hook for the heading.
+	 */
+	default ValueColor headerRole() {
+		return null;
+	}
+
+	/**
 	 * Optional CSS class for a cell in the given row, or {@code null} for none.
 	 *
 	 * @see #cssClass() The class the whole column carries.
@@ -185,11 +313,47 @@ public interface Column<R, V> {
 	}
 
 	/**
+	 * Optional color role of the cell in the given row, or {@code null} for none.
+	 *
+	 * <p>
+	 * A UI tier draws the cell tinted in that role, so that a single cell can be marked by what its
+	 * row object is (e.g. by its state). The role is independent of the CSS class
+	 * {@link #cssClass(Object)}, which stays the application's own styling hook.
+	 * </p>
+	 *
+	 * @see TableView#cellColor(Row, String)
+	 */
+	default ValueColor color(R row) {
+		return null;
+	}
+
+	/**
 	 * Optional cell-existence test gating filter visibility, or empty if cells always
 	 * exist.
 	 */
 	default Optional<CellExistence<R>> existence() {
 		return Optional.empty();
+	}
+
+	/**
+	 * The text the header row of a group shows in place of the value the group stands for when
+	 * the rows of the group have {@link #isNoValue(Object) no value} in this column.
+	 *
+	 * <p>
+	 * The default is the neutral {@link I18NConstants#EMPTY_GROUP}. A column whose missing value
+	 * means something to the user names it, e.g. "Not assigned" for a column of persons.
+	 * </p>
+	 */
+	default ResKey emptyGroupLabel() {
+		return I18NConstants.EMPTY_GROUP;
+	}
+
+	/**
+	 * Whether the given cell value shows nothing: no value at all, or an empty collection of a
+	 * column over several values.
+	 */
+	static boolean isNoValue(Object value) {
+		return value == null || value instanceof Collection<?> collection && collection.isEmpty();
 	}
 
 }

@@ -9,7 +9,6 @@ package com.top_logic.model.search.expr;
 import java.util.List;
 
 import com.top_logic.basic.treexf.TreeMaterializer.NoFactory;
-import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.model.TLAssociationEnd;
@@ -36,8 +35,21 @@ public class SearchExpressionFactory {
 	 * @param type
 	 *        See {@link All#getInstanceType()}.
 	 */
+	@NoFactory
 	public static All all(TLStructuredType type) {
-		return new All(type);
+		return all(type, true);
+	}
+
+	/**
+	 * Creates an {@link All} expression.
+	 * 
+	 * @param type
+	 *        See {@link All#getInstanceType()}.
+	 * @param usesSecurity
+	 *        See {@link All#usesSecurity()}.
+	 */
+	public static All all(TLStructuredType type, boolean usesSecurity) {
+		return new All(type, usesSecurity);
 	}
 
 	/**
@@ -90,23 +102,24 @@ public class SearchExpressionFactory {
 	}
 
 	/**
-	 * Creates a pre-compiled expression that evaluates the given knowledge base query.
-	 * 
-	 * <p>
-	 * The query must be formulated in a way to ensure only to retrieve instances of the given type
-	 * or its subtypes.
-	 * </p>
-	 * 
+	 * Creates a {@link KBQuery}.
+	 *
 	 * @param classType
-	 *        The type of items retrieved.
+	 *        See {@link KBQuery#getClassType()}.
 	 * @param query
 	 *        The knowledge base query to execute.
 	 * @param compiled
-	 *        Factories to create an additional filter {@link Expression} that could not be created
-	 *        during compile time to use at execution time.
+	 *        See {@link KBQuery#getDynamicFilters()}.
+	 * @param filters
+	 *        See {@link KBQuery#getFilters()}.
+	 * @param unrestricted
+	 *        See {@link KBQuery#getUnrestricted()}.
+	 * @param usesSecurity
+	 *        See {@link KBQuery#usesSecurity()}.
 	 */
-	public static KBQuery query(TLClass classType, SetExpression query, List<CompiledValue> compiled) {
-		return new KBQuery(classType, query, compiled);
+	public static KBQuery query(TLClass classType, SetExpression query, List<CompiledValue> compiled,
+			List<SearchExpression> filters, KBQuery unrestricted, boolean usesSecurity) {
+		return new KBQuery(classType, query, compiled, filters, unrestricted, usesSecurity);
 	}
 
 	/**

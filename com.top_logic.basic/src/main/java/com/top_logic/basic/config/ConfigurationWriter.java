@@ -27,6 +27,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.customization.NoCustomizations;
 import com.top_logic.basic.config.order.DefaultOrderStrategy;
 import com.top_logic.basic.config.order.DisplayInherited.DisplayStrategy;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.util.Utils;
 import com.top_logic.basic.xml.TagUtil;
 
@@ -137,7 +138,33 @@ public class ConfigurationWriter implements AutoCloseable {
 		write(localName, descriptor, item);
 	}
 
+	/**
+	 * Writes the given configuration as complete XML document.
+	 *
+	 * @param localName
+	 *        Configuration element name that should be used as root element.
+	 * @param staticType
+	 *        The expected type of the configuration.
+	 * @param item
+	 *        The configuration to write.
+	 */
 	public void write(String localName, ConfigurationDescriptor staticType, ConfigurationItem item) throws XMLStreamException {
+		startDocument();
+		writeRootElement(localName, staticType, item);
+		out.writeEndDocument();
+	}
+
+	/**
+	 * Binds the namespace prefixes and writes the XML header, if requested.
+	 *
+	 * <p>
+	 * The root element is written next, the document is completed with
+	 * {@link XMLStreamWriter#writeEndDocument()}.
+	 * </p>
+	 *
+	 * @see #setXMLHeaderWriting(boolean)
+	 */
+	protected void startDocument() throws XMLStreamException {
 		if (_ns != null) {
 			out.setPrefix(_prefix, _ns);
 		}
@@ -145,12 +172,13 @@ public class ConfigurationWriter implements AutoCloseable {
 		if (_writeXMLHeader) {
 			out.writeStartDocument();
 		}
-		
-		writeRootElement(localName, staticType, item);
-
-		out.writeEndDocument();
 	}
 
+	/**
+	 * Writes the given configuration as root element.
+	 *
+	 * @see #write(String, ConfigurationDescriptor, ConfigurationItem)
+	 */
 	public void writeRootElement(String localName, ConfigurationDescriptor staticType, ConfigurationItem item)
 			throws XMLStreamException {
 		writeStartElement(localName);
@@ -160,7 +188,12 @@ public class ConfigurationWriter implements AutoCloseable {
 		out.writeEndElement();
 	}
 
-	private void writeNamespace() throws XMLStreamException {
+	/**
+	 * Declares the namespaces of the written configuration on the current element, if requested.
+	 *
+	 * @see #setNamespaceWriting(boolean)
+	 */
+	protected void writeNamespace() throws XMLStreamException {
 		if (_writeNamespace) {
 			if (_ns != null) {
 				out.writeNamespace(_prefix, _ns);
@@ -170,7 +203,32 @@ public class ConfigurationWriter implements AutoCloseable {
 		}
 	}
 	
+	/**
+	 * Writes the attributes and contents of the given configuration into the current element.
+	 *
+	 * @param tagName
+	 *        The name of the current element.
+	 * @param staticType
+	 *        The expected type of the configuration.
+	 * @param item
+	 *        The configuration to write.
+	 */
 	protected void writeContent(String tagName, ConfigurationDescriptor staticType, ConfigurationItem item) throws XMLStreamException {
+		writeContent(tagName, staticType, item, false);
+	}
+
+	/**
+	 * Writes the attributes and contents of the element representing the given item.
+	 *
+	 * @param impliedType
+	 *        Whether the type of the item is implied by the property it is written for, so that
+	 *        neither a configuration interface nor an implementation class is written, see
+	 *        {@link ScriptImplementations#isImpliedScriptElement(PropertyDescriptor, ConfigurationItem)}.
+	 *
+	 * @see #writeContent(String, ConfigurationDescriptor, ConfigurationItem)
+	 */
+	protected void writeContent(String tagName, ConfigurationDescriptor staticType, ConfigurationItem item,
+			boolean impliedType) throws XMLStreamException {
 		ConfigurationDescriptor descriptor = item.descriptor();
 		Class<?> concreteConfigInterface = descriptor.getConfigurationInterface();
 		TagName tagNameAnnotation = concreteConfigInterface.getAnnotation(TagName.class);
@@ -185,7 +243,9 @@ public class ConfigurationWriter implements AutoCloseable {
 		} else {
 			implClassProperty = null;
 		}
-		if (tagNameAnnotation != null && tagName.equals(tagNameAnnotation.value())) {
+		if (impliedType) {
+			typeAnnotationRequired = false;
+		} else if (tagNameAnnotation != null && tagName.equals(tagNameAnnotation.value())) {
 			typeAnnotationRequired = false;
 		} else if (implClassProperty != null) {
 			if (item.value(implClassProperty) != null) {
@@ -219,37 +279,13 @@ public class ConfigurationWriter implements AutoCloseable {
 			out.writeAttribute(ConfigurationSchemaConstants.CONFIG_NS, ConfigurationSchemaConstants.CONFIG_INTERFACE_ATTR, concreteConfigInterface.getName());
 		}
 		
-		List<PropertyDescriptor> properties =
-			new DefaultOrderStrategy.Collector(NoCustomizations.INSTANCE, descriptor) {
-				@Override
-				protected boolean isHidden(PropertyDescriptor property) {
-					// All properties must be dumped, esp. the configuration-interface
-					return false;
-				}
-
-				@Override
-				protected boolean collectUnorderedProperties() {
-					// All properties must be dumped, esp. the properties not in @DisplayOrder
-					return true;
-				}
-
-				@Override
-				protected DisplayStrategy getDisplayStrategy(ConfigurationDescriptor desc) {
-					DisplayStrategy displayStrategy = super.getDisplayStrategy(desc);
-					if (displayStrategy == DisplayStrategy.IGNORE) {
-						// All properties must be dumped, esp. the super properties
-						displayStrategy = defaultDisplayStrategy();
-					}
-					return displayStrategy;
-				}
-
-			}.collect();
+		List<PropertyDescriptor> properties = getWrittenProperties(descriptor);
 
 		// Values of properties that are produced by a @Format annotation but not
 		// serialized as attribute value because the value contains a special character.
 		Map<NamedConstant, String> formattedValues = Collections.emptyMap();
 
-		if (implClassProperty != null) {
+		if (implClassProperty != null && !impliedType) {
 			// The implementation class property must be written first to prevent it from being
 			// serialized as sub-tag, if another property serialized before cannot be written as
 			// attribute.
@@ -257,7 +293,7 @@ public class ConfigurationWriter implements AutoCloseable {
 		}
 		for (PropertyDescriptor property : properties) {
 			if (property == implClassProperty) {
-				// Already written as first property.
+				// Already written as first property, or implied by the context property.
 				continue;
 			}
 			switch (property.kind()) {
@@ -298,7 +334,47 @@ public class ConfigurationWriter implements AutoCloseable {
 		}
 	}
 
-	private void writeStringAsTagContent(String specification) throws XMLStreamException {
+	/**
+	 * All properties of the given type in the order they are written.
+	 *
+	 * @param descriptor
+	 *        The type of the written item.
+	 * @return All properties of the given type, including hidden and inherited ones.
+	 */
+	protected List<PropertyDescriptor> getWrittenProperties(ConfigurationDescriptor descriptor) {
+		return new DefaultOrderStrategy.Collector(NoCustomizations.INSTANCE, descriptor) {
+			@Override
+			protected boolean isHidden(PropertyDescriptor property) {
+				// All properties must be dumped, esp. the configuration-interface
+				return false;
+			}
+
+			@Override
+			protected boolean collectUnorderedProperties() {
+				// All properties must be dumped, esp. the properties not in @DisplayOrder
+				return true;
+			}
+
+			@Override
+			protected DisplayStrategy getDisplayStrategy(ConfigurationDescriptor desc) {
+				DisplayStrategy displayStrategy = super.getDisplayStrategy(desc);
+				if (displayStrategy == DisplayStrategy.IGNORE) {
+					// All properties must be dumped, esp. the super properties
+					displayStrategy = defaultDisplayStrategy();
+				}
+				return displayStrategy;
+			}
+
+		}.collect();
+	}
+
+	/**
+	 * Writes the given property value as content of the current element.
+	 *
+	 * @param specification
+	 *        The formatted property value.
+	 */
+	protected void writeStringAsTagContent(String specification) throws XMLStreamException {
 		int last = 0, cr;
 		while ((cr = specification.indexOf('\r', last)) >= 0) {
 			// Note: Produce at least one CData section to mark this value as not
@@ -454,6 +530,9 @@ public class ConfigurationWriter implements AutoCloseable {
 		return false;
 	}
 
+	/**
+	 * Writes the complex value of the given property.
+	 */
 	protected void writeComplex(ConfigurationItem item, PropertyDescriptor property) throws XMLStreamException {
 		Object value = item.value(property);
 		ConfigurationValueProvider<?> valueProvider = property.getValueProvider();
@@ -619,6 +698,9 @@ public class ConfigurationWriter implements AutoCloseable {
 		return property.getPropertyName().equals(ConfigurationItem.CONFIGURATION_INTERFACE_NAME);
 	}
 
+	/**
+	 * Writes the configuration item value of the given property.
+	 */
 	protected void writeItem(ConfigurationItem item, PropertyDescriptor property) throws XMLStreamException {
 		Object value = item.value(property);
 		ConfigurationValueProvider<?> format = property.getValueProvider();
@@ -628,19 +710,40 @@ public class ConfigurationWriter implements AutoCloseable {
 		}
 		if (value != null) {
 			ConfigurationItem config = property.getConfigurationAccess().getConfig(value);
-			writeItemTag(property, config);
+			writeItemTag(property, config, false);
 		} else {
-			String tagName = property.getPropertyName();
-			writeStartElement(tagName);
-			if (PolymorphicConfiguration.class
-				.isAssignableFrom(property.getDefaultDescriptor().getConfigurationInterface())) {
-				out.writeAttribute(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME, "");
-			} else {
-				out.writeAttribute(ConfigurationSchemaConstants.CONFIG_NS,
-					ConfigurationSchemaConstants.CONFIG_INTERFACE_ATTR, "");
-			}
-			out.writeEndElement();
+			writeNullItem(property);
 		}
+	}
+
+	/**
+	 * Writes the element stating that the given item valued property has no value.
+	 *
+	 * @param property
+	 *        A property of {@link PropertyDescriptor#kind() kind} {@link PropertyKind#ITEM}.
+	 */
+	protected void writeNullItem(PropertyDescriptor property) throws XMLStreamException {
+		String tagName = property.getPropertyName();
+		writeStartElement(tagName);
+		if (PolymorphicConfiguration.class
+			.isAssignableFrom(property.getDefaultDescriptor().getConfigurationInterface())) {
+			out.writeAttribute(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME, "");
+		} else {
+			out.writeAttribute(ConfigurationSchemaConstants.CONFIG_NS,
+				ConfigurationSchemaConstants.CONFIG_INTERFACE_ATTR, "");
+		}
+		out.writeEndElement();
+	}
+
+	/**
+	 * Marks the current element as replacing the value of the earlier configuration sources
+	 * instead of being merged into it.
+	 *
+	 * @see ConfigurationSchemaConstants#CONFIG_OVERLOADING_OVERRIDE
+	 */
+	protected void writeOverride() throws XMLStreamException {
+		out.writeAttribute(ConfigurationSchemaConstants.CONFIG_NS,
+			ConfigurationSchemaConstants.CONFIG_OVERLOADING_OVERRIDE, Boolean.TRUE.toString());
 	}
 
 	private boolean needsToBeWritten(ConfigurationItem item, PropertyDescriptor property) {
@@ -652,31 +755,67 @@ public class ConfigurationWriter implements AutoCloseable {
 		return valueSet || isModified(item, property);
 	}
 
-	private void writeItemTag(PropertyDescriptor property, ConfigurationItem valueConfig) throws XMLStreamException {
+	/**
+	 * Writes the element holding the given value of the given item valued property.
+	 *
+	 * @param property
+	 *        A property of {@link PropertyDescriptor#kind() kind} {@link PropertyKind#ITEM}.
+	 * @param valueConfig
+	 *        The configuration of the value.
+	 * @param override
+	 *        Whether the element is marked to replace the value of the earlier configuration
+	 *        sources, see {@link #writeOverride()}.
+	 */
+	protected void writeItemTag(PropertyDescriptor property, ConfigurationItem valueConfig, boolean override)
+			throws XMLStreamException {
+		String customTag = getCustomItemTag(property, valueConfig);
 		String tagName;
 		ConfigurationDescriptor valueDescriptor;
-
-		selectDescriptor:
-		{
-			if (property.isDefaultContainer()) {
-				valueDescriptor = valueConfig.descriptor();
-				tagName = property.getElementName(valueDescriptor);
-				if (tagName != null) {
-					// Custom tag found, use custom expected descriptor.
-					break selectDescriptor;
-				}
-			}
-
+		if (customTag != null) {
+			// Custom tag found, use custom expected descriptor.
+			tagName = customTag;
+			valueDescriptor = valueConfig.descriptor();
+		} else {
 			// The expected value descriptor is the general descriptor of the context property.
 			tagName = property.getPropertyName();
 			valueDescriptor = property.getDefaultDescriptor();
 		}
 
 		writeStartElement(tagName);
-		writeContent(tagName, valueDescriptor, valueConfig);
+		if (override) {
+			writeOverride();
+		}
+		writeContent(tagName, valueDescriptor, valueConfig,
+			ScriptImplementations.isImpliedScriptElement(property, valueConfig));
 		out.writeEndElement();
 	}
 
+	/**
+	 * The name of the element holding the given value of the given item valued property.
+	 *
+	 * @param property
+	 *        A property of {@link PropertyDescriptor#kind() kind} {@link PropertyKind#ITEM}.
+	 * @param valueConfig
+	 *        The configuration of the value.
+	 * @return The tag of the value type, if the property is a
+	 *         {@link PropertyDescriptor#isDefaultContainer() default container} with such a tag,
+	 *         the property name otherwise.
+	 */
+	protected String getItemTag(PropertyDescriptor property, ConfigurationItem valueConfig) {
+		String customTag = getCustomItemTag(property, valueConfig);
+		return customTag != null ? customTag : property.getPropertyName();
+	}
+
+	private String getCustomItemTag(PropertyDescriptor property, ConfigurationItem valueConfig) {
+		if (!property.isDefaultContainer()) {
+			return null;
+		}
+		return property.getElementName(valueConfig.descriptor());
+	}
+
+	/**
+	 * Writes the map value of the given property.
+	 */
 	protected void writeMap(ConfigurationItem item, PropertyDescriptor property) throws XMLStreamException {
 		writeMap(property, (Map<?, ?>) item.value(property));
 	}
@@ -709,7 +848,15 @@ public class ConfigurationWriter implements AutoCloseable {
 		}
 	}
 
-	private void writeMapContents(PropertyDescriptor property, Map<?, ?> value) throws XMLStreamException {
+	/**
+	 * Writes the entries of the given map value of the given property into the current element.
+	 *
+	 * @param property
+	 *        A property of {@link PropertyDescriptor#kind() kind} {@link PropertyKind#MAP}.
+	 * @param value
+	 *        The value to write.
+	 */
+	protected void writeMapContents(PropertyDescriptor property, Map<?, ?> value) throws XMLStreamException {
 		for (Iterator<? extends Entry<?, ?>> it = value.entrySet().iterator(); it.hasNext(); ) {
 			Entry<?, ?> entry = it.next();
 			ConfigurationItem entryValue = property.getConfigurationAccess().getConfig(entry.getValue());
@@ -721,6 +868,9 @@ public class ConfigurationWriter implements AutoCloseable {
 		}
 	}
 
+	/**
+	 * Writes the array value of the given property.
+	 */
 	protected void writeArray(ConfigurationItem item, PropertyDescriptor property) throws XMLStreamException {
 		Object value = item.value(property);
 
@@ -734,6 +884,9 @@ public class ConfigurationWriter implements AutoCloseable {
 		writeList(property, listValue);
 	}
 
+	/**
+	 * Writes the list value of the given property.
+	 */
 	protected void writeList(ConfigurationItem item, PropertyDescriptor property) throws XMLStreamException {
 		List<?> value = (List<?>) item.value(property);
 
@@ -768,7 +921,16 @@ public class ConfigurationWriter implements AutoCloseable {
 		}
 	}
 
-	private void writeCollectionContents(PropertyDescriptor property, List<?> value) throws XMLStreamException {
+	/**
+	 * Writes the entries of the given list value of the given property into the current element.
+	 *
+	 * @param property
+	 *        A property of {@link PropertyDescriptor#kind() kind} {@link PropertyKind#LIST} or
+	 *        {@link PropertyKind#ARRAY}.
+	 * @param value
+	 *        The value to write.
+	 */
+	protected void writeCollectionContents(PropertyDescriptor property, List<?> value) throws XMLStreamException {
 		for (int n = 0, cnt = value.size(); n < cnt; n++) {
 			ConfigurationItem entry = property.getConfigurationAccess().getConfig(value.get(n));
 			
@@ -780,7 +942,12 @@ public class ConfigurationWriter implements AutoCloseable {
 		}
 	}
 
-	private void writeStartElement(String elementTag) throws XMLStreamException {
+	/**
+	 * Starts an element with the given name in the namespace of the written configuration.
+	 *
+	 * @see #setNamespace(String, String)
+	 */
+	protected void writeStartElement(String elementTag) throws XMLStreamException {
 		if (_ns != null) {
 			out.writeStartElement(_ns, elementTag);
 		} else {
@@ -788,6 +955,9 @@ public class ConfigurationWriter implements AutoCloseable {
 		}
 	}
 
+	/**
+	 * The element name for the given entry of the given property.
+	 */
 	protected String getElementTag(PropertyDescriptor property, ConfigurationItem entry) {
 		return property.getElementName(entry.descriptor());
 	}

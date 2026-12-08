@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.command;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import junit.framework.Test;
@@ -12,6 +14,7 @@ import junit.framework.TestCase;
 
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.layout.react.control.CommandFailures;
 
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.exception.ErrorSeverity;
@@ -24,15 +27,18 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.NullInputDisabled;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests for {@link ViewCommandModel}.
@@ -41,6 +47,9 @@ public class TestViewCommandModel extends TestCase {
 
 	/** The command a {@link ReactButtonControl} receives when clicked. */
 	private static final String CLICK = "click";
+
+	/** Name of a channel known only to the context a command is created in. */
+	private static final String DECLARED_CHANNEL = "declared";
 
 	/** The tooltip configured for a command whose own tooltip a test inspects. */
 	private static final ResKey CONFIGURED_TOOLTIP = ResKey.text("The configured tooltip.");
@@ -66,8 +75,8 @@ public class TestViewCommandModel extends TestCase {
 	public void testReactiveExecutability() {
 		ViewChannel channel = new DefaultViewChannel("test");
 
-		ViewCommandModel model = new ViewCommandModel(
-			(context, input) -> HandlerResult.DEFAULT_RESULT,
+		ViewCommandModel model = new ViewCommandModel(null,
+			(context, input) -> {},
 			createMinimalConfig(), channel, NullInputDisabled.INSTANCE);
 		model.attach(null);
 
@@ -91,8 +100,8 @@ public class TestViewCommandModel extends TestCase {
 	 */
 	public void testNoInputChannel() {
 		// null input channel -> always resolves null
-		ViewCommandModel model = new ViewCommandModel(
-			(context, input) -> HandlerResult.DEFAULT_RESULT,
+		ViewCommandModel model = new ViewCommandModel(null,
+			(context, input) -> {},
 			createMinimalConfig(), null,
 			ViewExecutabilityRule.ALWAYS_EXECUTABLE);
 		model.attach(null);
@@ -108,8 +117,8 @@ public class TestViewCommandModel extends TestCase {
 		ViewChannel channel = new DefaultViewChannel("test");
 		int[] callCount = {0};
 
-		ViewCommandModel model = new ViewCommandModel(
-			(context, input) -> HandlerResult.DEFAULT_RESULT,
+		ViewCommandModel model = new ViewCommandModel(null,
+			(context, input) -> {},
 			createMinimalConfig(), channel, NullInputDisabled.INSTANCE);
 		model.addStateChangeListener(() -> callCount[0]++);
 		model.attach(null);
@@ -136,8 +145,8 @@ public class TestViewCommandModel extends TestCase {
 	public void testDetach() {
 		ViewChannel channel = new DefaultViewChannel("test");
 
-		ViewCommandModel model = new ViewCommandModel(
-			(context, input) -> HandlerResult.DEFAULT_RESULT,
+		ViewCommandModel model = new ViewCommandModel(null,
+			(context, input) -> {},
 			createMinimalConfig(), channel, NullInputDisabled.INSTANCE);
 		model.attach(null);
 
@@ -161,20 +170,18 @@ public class TestViewCommandModel extends TestCase {
 		ViewChannel channel = new DefaultViewChannel("test");
 		boolean[] commandCalled = {false};
 
-		ViewCommandModel model = new ViewCommandModel(
+		ViewCommandModel model = new ViewCommandModel(null,
 			(context, input) -> {
 				commandCalled[0] = true;
-				return HandlerResult.DEFAULT_RESULT;
 			},
 			createMinimalConfig(), channel, NullInputDisabled.INSTANCE);
 		model.attach(null);
 
 		// Channel is null -> not executable -> command should not be called
-		HandlerResult result = model.executeCommand(null);
+		TopLogicException result = CommandFailures.failure("A refused command is reported as failure.", () -> model.executeCommand(null));
 		assertFalse("Command should not be called when not executable", commandCalled[0]);
-		assertFalse("A refused command is reported as failure.", result.isSuccess());
-		assertEquals(ErrorSeverity.WARNING, result.getErrorSeverity());
-		assertEquals(ExecutableState.NO_EXEC_NO_MODEL.getI18NReasonKey(), result.getErrorMessage());
+		assertEquals(ErrorSeverity.WARNING, result.getSeverity());
+		assertEquals(ExecutableState.NO_EXEC_NO_MODEL.getI18NReasonKey(), result.getDetails());
 	}
 
 	/**
@@ -186,20 +193,19 @@ public class TestViewCommandModel extends TestCase {
 		ViewChannel channel = new DefaultViewChannel("test");
 		boolean[] commandCalled = { false };
 
-		ViewCommandModel model = new ViewCommandModel(
+		ViewCommandModel model = new ViewCommandModel(null,
 			(context, input) -> {
 				commandCalled[0] = true;
-				return HandlerResult.DEFAULT_RESULT;
 			},
 			createMinimalConfig(), channel, NullInputDisabled.INSTANCE);
 
 		assertTrue("The state of a model never attached is not evaluated.",
 			model.getExecutableState().isExecutable());
 
-		HandlerResult result = model.executeCommand(null);
+		TopLogicException result = CommandFailures.failure(() -> model.executeCommand(null));
 		assertFalse("The rule rejects the current input, so the command must not run.", commandCalled[0]);
-		assertEquals(ErrorSeverity.WARNING, result.getErrorSeverity());
-		assertEquals(ExecutableState.NO_EXEC_NO_MODEL.getI18NReasonKey(), result.getErrorMessage());
+		assertEquals(ErrorSeverity.WARNING, result.getSeverity());
+		assertEquals(ExecutableState.NO_EXEC_NO_MODEL.getI18NReasonKey(), result.getDetails());
 	}
 
 	/**
@@ -210,10 +216,9 @@ public class TestViewCommandModel extends TestCase {
 		ViewChannel channel = new DefaultViewChannel("test");
 		boolean[] commandCalled = { false };
 
-		ViewCommandModel model = new ViewCommandModel(
+		ViewCommandModel model = new ViewCommandModel(null,
 			(context, input) -> {
 				commandCalled[0] = true;
-				return HandlerResult.DEFAULT_RESULT;
 			},
 			createMinimalConfig(), channel, SWITCHABLE_REASON);
 		model.attach(null);
@@ -221,12 +226,11 @@ public class TestViewCommandModel extends TestCase {
 		assertEquals("The state carries the rule's reason.", REASON_A,
 			model.getExecutableState().getI18NReasonKey());
 
-		HandlerResult result = model.execute(null, REASON_B_INPUT);
+		TopLogicException result = CommandFailures.failure(() -> model.execute(REASON_B_INPUT));
 		assertFalse("The rejected command must not run.", commandCalled[0]);
-		assertFalse(result.isSuccess());
-		assertEquals(ErrorSeverity.WARNING, result.getErrorSeverity());
-		assertEquals(com.top_logic.layout.basic.I18NConstants.ERROR_COMMAND_NOT_EXECUTABLE, result.getErrorTitle());
-		assertEquals("The refusal reports the reason for the input executed.", REASON_B, result.getErrorMessage());
+		assertEquals(ErrorSeverity.WARNING, result.getSeverity());
+		assertEquals(com.top_logic.layout.basic.I18NConstants.ERROR_COMMAND_NOT_EXECUTABLE, result.getErrorKey());
+		assertEquals("The refusal reports the reason for the input executed.", REASON_B, result.getDetails());
 	}
 
 	/**
@@ -237,21 +241,20 @@ public class TestViewCommandModel extends TestCase {
 		ViewChannel channel = new DefaultViewChannel("test");
 		boolean[] commandCalled = { false };
 
-		ViewCommandModel model = new ViewCommandModel(
+		ViewCommandModel model = new ViewCommandModel(null,
 			(context, input) -> {
 				commandCalled[0] = true;
-				return HandlerResult.DEFAULT_RESULT;
 			},
 			createMinimalConfig(), channel, SWITCHABLE_REASON);
 		model.attach(null);
 		ReactButtonControl button = new ReactButtonControl(createReactContext(), model);
 
-		HandlerResult result = button.executeClientCommand(CLICK, Map.of());
+		TopLogicException result = CommandFailures.outcome(() -> button.executeClientCommand(CLICK, Map.of()));
 
 		assertFalse("The rejected command must not run.", commandCalled[0]);
-		assertFalse(result.isSuccess());
-		assertEquals(ErrorSeverity.WARNING, result.getErrorSeverity());
-		assertEquals("The refusal reports the rule's reason.", REASON_A, result.getErrorMessage());
+		assertNotNull(result);
+		assertEquals(ErrorSeverity.WARNING, result.getSeverity());
+		assertEquals("The refusal reports the rule's reason.", REASON_A, result.getDetails());
 	}
 
 	/**
@@ -262,19 +265,45 @@ public class TestViewCommandModel extends TestCase {
 		channel.set("someValue");
 		Object[] receivedInput = { null };
 
-		ViewCommandModel model = new ViewCommandModel(
+		ViewCommandModel model = new ViewCommandModel(null,
 			(context, input) -> {
 				receivedInput[0] = input;
-				return HandlerResult.DEFAULT_RESULT;
 			},
 			createMinimalConfig(), channel, NullInputDisabled.INSTANCE);
 		model.attach(null);
 		ReactButtonControl button = new ReactButtonControl(createReactContext(), model);
 
-		HandlerResult result = button.executeClientCommand(CLICK, Map.of());
+		TopLogicException result = CommandFailures.outcome(() -> button.executeClientCommand(CLICK, Map.of()));
 
-		assertTrue(result.isSuccess());
+		assertNull(result);
 		assertEquals("someValue", receivedInput[0]);
+	}
+
+	/**
+	 * Tests that a command runs in the context it was created in, whatever context the place
+	 * showing it - a toolbar of an enclosing element, a context menu of the window - runs it with.
+	 */
+	public void testRunsInTheContextItWasCreatedIn() {
+		ViewContext declaring = new DefaultViewContext(createReactContext());
+		ViewChannel declared = new DefaultViewChannel(DECLARED_CHANNEL);
+		declared.set("declared value");
+		declaring.registerChannel(DECLARED_CHANNEL, declared);
+
+		List<Object> seen = new ArrayList<>();
+		ViewCommandModel model = new ViewCommandModel(declaring,
+			(context, input) -> {
+				seen.add(((ViewContext) context).resolveChannel(new ChannelRef(DECLARED_CHANNEL)).get());
+			},
+			createMinimalConfig(), null, ViewExecutabilityRule.ALWAYS_EXECUTABLE);
+		model.attach(null);
+
+		ReactContext showing = new DefaultViewContext(createReactContext());
+		model.executeCommand(showing);
+		model.execute("row");
+		new ReactButtonControl(showing, model).executeClientCommand(CLICK, Map.of());
+
+		assertEquals("Every run sees the channel of the context the command was created in.",
+			List.of("declared value", "declared value", "declared value"), seen);
 	}
 
 	private static ReactContext createReactContext() {
@@ -289,18 +318,16 @@ public class TestViewCommandModel extends TestCase {
 		channel.set("someValue");
 		Object[] receivedInput = {null};
 
-		ViewCommandModel model = new ViewCommandModel(
+		ViewCommandModel model = new ViewCommandModel(null,
 			(context, input) -> {
 				receivedInput[0] = input;
-				return HandlerResult.DEFAULT_RESULT;
 			},
 			createMinimalConfig(), channel, NullInputDisabled.INSTANCE);
 		model.attach(null);
 
 		// Channel has value -> executable -> command should be called
-		HandlerResult result = model.executeCommand(null);
+		model.executeCommand(null);
 		assertEquals("Command should receive channel value", "someValue", receivedInput[0]);
-		assertSame(HandlerResult.DEFAULT_RESULT, result);
 	}
 
 	/**
@@ -313,8 +340,8 @@ public class TestViewCommandModel extends TestCase {
 		ViewCommand.Config config = createMinimalConfig();
 		config.update(config.descriptor().getProperty(ViewCommand.Config.TOOLTIP), CONFIGURED_TOOLTIP);
 
-		ViewCommandModel model = new ViewCommandModel(
-			(context, input) -> HandlerResult.DEFAULT_RESULT,
+		ViewCommandModel model = new ViewCommandModel(null,
+			(context, input) -> {},
 			config, channel, NullInputDisabled.INSTANCE);
 		model.attach(null);
 
@@ -339,8 +366,8 @@ public class TestViewCommandModel extends TestCase {
 		ViewChannel channel = new DefaultViewChannel("test");
 		channel.set("someValue");
 
-		ViewCommandModel model = new ViewCommandModel(
-			(context, input) -> HandlerResult.DEFAULT_RESULT,
+		ViewCommandModel model = new ViewCommandModel(null,
+			(context, input) -> {},
 			createMinimalConfig(), channel, NullInputDisabled.INSTANCE);
 		model.attach(null);
 
@@ -354,8 +381,8 @@ public class TestViewCommandModel extends TestCase {
 		ViewChannel channel = new DefaultViewChannel("test");
 		int[] callCount = { 0 };
 
-		ViewCommandModel model = new ViewCommandModel(
-			(context, input) -> HandlerResult.DEFAULT_RESULT,
+		ViewCommandModel model = new ViewCommandModel(null,
+			(context, input) -> {},
 			createMinimalConfig(), channel, SWITCHABLE_REASON);
 		model.addStateChangeListener(() -> callCount[0]++);
 		model.attach(null);
@@ -380,8 +407,8 @@ public class TestViewCommandModel extends TestCase {
 		ViewChannel channel = new DefaultViewChannel("test");
 		int[] callCount = { 0 };
 
-		ViewCommandModel model = new ViewCommandModel(
-			(context, input) -> HandlerResult.DEFAULT_RESULT,
+		ViewCommandModel model = new ViewCommandModel(null,
+			(context, input) -> {},
 			createMinimalConfig(), channel, SWITCHABLE_REASON);
 		model.addStateChangeListener(() -> callCount[0]++);
 		model.attach(null);

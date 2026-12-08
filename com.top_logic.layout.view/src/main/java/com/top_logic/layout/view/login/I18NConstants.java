@@ -65,7 +65,7 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey EXPIRE_PASSWORD_NOT_SUPPORTED;
 
 	/**
-	 * @en The password of "{0}" has been expired.
+	 * @en Marked password of "{0}" as expired.
 	 */
 	public static ResKey1 EXPIRE_PASSWORD_DONE__USER;
 
@@ -85,6 +85,27 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey VERIFY_PASSWORD_FIELD_LABEL;
 
 	/**
+	 * @en Please confirm your identity with one of the ways offered. A sign-in opens in a new
+	 *     window, and this dialog closes by itself once you are confirmed.
+	 */
+	public static ResKey VERIFY_IDENTITY_MESSAGE;
+
+	/**
+	 * @en Confirm with your authenticator app
+	 */
+	public static ResKey VERIFY_SECOND_FACTOR_TITLE;
+
+	/**
+	 * @en Please enter the code your authenticator app currently shows to confirm this change.
+	 */
+	public static ResKey VERIFY_SECOND_FACTOR_MESSAGE;
+
+	/**
+	 * @en Code
+	 */
+	public static ResKey VERIFY_SECOND_FACTOR_FIELD_LABEL;
+
+	/**
 	 * @en The password is not correct. Please try again.
 	 */
 	public static ResKey ERROR_WRONG_PASSWORD;
@@ -99,6 +120,27 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     window, and this dialog closes by itself once you are confirmed.
 	 */
 	public static ResKey REAUTHENTICATION_MESSAGE;
+
+	/**
+	 * @en Sign in at the identity provider
+	 */
+	public static ResKey IDENTIFY_EXTERNALLY_TITLE;
+
+	/**
+	 * @en Sign in at the identity provider. The button below opens the sign-in in a new window, and
+	 *     this dialog closes by itself once the sign-in is complete.
+	 */
+	public static ResKey IDENTIFY_EXTERNALLY_MESSAGE;
+
+	/**
+	 * @en This login cannot be used here.
+	 */
+	public static ResKey ERROR_LOGIN_METHOD_NOT_IDENTIFYING;
+
+	/**
+	 * @en The sign-in at the identity provider could not be taken over.
+	 */
+	public static ResKey ERROR_IDENTIFICATION_FAILED;
 
 	/**
 	 * @en Your password cannot be verified. The change was not applied.
@@ -121,19 +163,35 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 MFA_ENABLED__USER;
 
 	/**
+	 * @en Changed the authenticator app of "{0}".
+	 */
+	public static ResKey1 MFA_CHANGED__USER;
+
+	/**
 	 * @en No account selected to configure multi-factor authentication for.
 	 */
 	public static ResKey MFA_NO_ACCOUNT;
 
 	/**
-	 * @en Multi-factor authentication is now required for "{0}". The next login will ask to set it up.
+	 * @en Made multi-factor authentication mandatory for "{0}".
 	 */
 	public static ResKey1 MFA_REQUIRED_SET__USER;
 
 	/**
-	 * @en Multi-factor authentication switched off for "{0}".
+	 * @en Disabled multi-factor authentication for "{0}".
 	 */
 	public static ResKey1 MFA_DISABLED__USER;
+
+	/**
+	 * @en Removed the authenticator app of "{0}".
+	 */
+	public static ResKey1 MFA_RESET__USER;
+
+	/**
+	 * @en Removed the authenticator app from "{0}". The account confirms its logins with its other
+	 *     second factor.
+	 */
+	public static ResKey1 MFA_TOTP_REMOVED__USER;
 
 	/**
 	 * @en Multi-factor authentication is required for "{0}" and cannot be switched off.
@@ -144,6 +202,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Two-factor authentication is not allowed for "{0}".
 	 */
 	public static ResKey1 ERROR_MFA_NOT_ALLOWED__USER;
+
+	/**
+	 * @en A second factor is required for "{0}", but none can be set up.
+	 */
+	public static ResKey1 ERROR_NO_SECOND_FACTOR__USER;
 
 	static {
 		initConstants(I18NConstants.class);

@@ -5,39 +5,41 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.lang.invoke.MethodHandles.Lookup;
+import java.lang.invoke.MethodHandles;
+import com.top_logic.layout.view.command.ActionScopes;
+import com.top_logic.layout.view.command.ActionScopeDefinition;
+import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.ActionArguments;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import com.top_logic.basic.annotation.InApp;
-import com.top_logic.base.locking.handler.DefaultLockHandler;
-import com.top_logic.base.locking.handler.LockHandler;
-import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
-import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
+import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
-import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.button.CommandModel;
-import com.top_logic.layout.react.control.button.CommandPlacement;
-import com.top_logic.layout.react.control.button.KeyStroke;
 import com.top_logic.layout.react.control.layout.LabelPosition;
 import com.top_logic.layout.view.ContainerElement;
 import com.top_logic.layout.view.I18NConstants;
@@ -53,8 +55,6 @@ import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewActionChain;
 import com.top_logic.layout.view.command.ViewActions;
 import com.top_logic.layout.view.command.ViewCommand;
-import com.top_logic.layout.view.command.CombinedViewExecutabilityRule;
-import com.top_logic.layout.view.command.FormValid;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.form.FormCommandModel;
@@ -62,8 +62,10 @@ import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.model.TLObject;
-import com.top_logic.tool.boundsec.HandlerResult;
-import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.tool.boundsec.BoundCommandGroup;
+import com.top_logic.tool.boundsec.CommandGroupReference;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.util.Resources;
 
 /**
@@ -82,7 +84,11 @@ public class FormElement extends ContainerElement {
 	 * Configuration for {@link FormElement}.
 	 */
 	@TagName("form")
-	public interface Config extends ContainerElement.Config, FormLayoutOptions {
+	@TypeIcon("css:bi bi-ui-checks")
+	public interface Config extends ContainerElement.Config, FormLayoutOptions, LockHandlerOptions, ActionScopeDefinition {
+
+	/** Access to the default methods of this interface for the configuration proxy. */
+	Lookup LOOKUP = MethodHandles.lookup();
 
 		/** Configuration name for {@link #getInput()}. */
 		String INPUT = "input";
@@ -105,14 +111,17 @@ public class FormElement extends ContainerElement {
 		/** Configuration name for {@link #getModeSwitch()}. */
 		String MODE_SWITCH = "mode-switch";
 
-		/** Configuration name for {@link #getLockHandler()}. */
-		String LOCK_HANDLER = "lockHandler";
-
 		/** Configuration name for {@link #getCommands()}. */
 		String COMMANDS = "commands";
 
 		/** Configuration name for {@link #getEditExecutability()}. */
 		String EDIT_EXECUTABILITY = "edit-executability";
+
+		/** Configuration name for {@link #getEditOperation()}. */
+		String EDIT_OPERATION = "edit-operation";
+
+		/** Configuration name for {@link #getEditActions()}. */
+		String EDIT_ACTIONS = "edit-action";
 
 		/** Configuration name for {@link #getSaveActions()}. */
 		String SAVE_ACTIONS = "save-action";
@@ -178,6 +187,15 @@ public class FormElement extends ContainerElement {
 		 * requiring the user to click an Edit button. Useful for create dialogs where the object is
 		 * always editable.
 		 * </p>
+		 *
+		 * <p>
+		 * The form holds its edit session, and the lock of a persistent object, only while it is
+		 * displayed. When it goes out of view - a tab or a sidebar item is left, a unit is hidden by
+		 * its condition - it leaves edit mode, and enters it again when it is displayed again. So
+		 * two forms on the same object, on two tabs of a dialog, say, each edit it while they are
+		 * shown. A form holding unsaved changes is not left silently: the container asks the user
+		 * to save or discard them first.
+		 * </p>
 		 */
 		@Name(INITIAL_EDIT_MODE)
 		@BooleanDefault(false)
@@ -197,21 +215,6 @@ public class FormElement extends ContainerElement {
 		boolean getModeSwitch();
 
 		/**
-		 * Algorithm for edit-mode token handling.
-		 *
-		 * <p>
-		 * Defaults to {@link DefaultLockHandler} which uses the application-wide
-		 * {@link com.top_logic.base.locking.LockService LockService}. To disable locking, configure
-		 * {@link com.top_logic.base.locking.handler.NoTokenHandling NoTokenHandling}.
-		 * </p>
-		 */
-		@Name(LOCK_HANDLER)
-		@ImplementationClassDefault(DefaultLockHandler.class)
-		@Options(fun = AllInAppImplementations.class)
-		@DisplayMinimized
-		PolymorphicConfiguration<LockHandler> getLockHandler();
-
-		/**
 		 * Commands to contribute to the enclosing command scope.
 		 *
 		 * <p>
@@ -220,11 +223,36 @@ public class FormElement extends ContainerElement {
 		 * are contributed to the parent's {@link CommandScope} and rendered as toolbar buttons by
 		 * the enclosing panel or window.
 		 * </p>
+		 *
+		 * @implNote Keyed by {@link ViewCommand.Config#NAME} so that a same-path overlay can
+		 *           address a named command.
 		 */
+		@Key(ViewCommand.Config.NAME)
 		@Name(COMMANDS)
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends ViewCommand>> getCommands();
+		List<ViewCommand.Config> getCommands();
+
+		/**
+		 * The operation the current user needs on the displayed object to edit it.
+		 *
+		 * <p>
+		 * The name of a command group: {@code Write} by default, or an operation declared for the
+		 * type of the displayed object in the {@code <security-config>}. The operation is checked
+		 * on the displayed object like an
+		 * {@link com.top_logic.layout.view.security.OperationAccess operation in the access of a
+		 * command}: a user who can never hold it on the type of the object does not see the Edit
+		 * button, a user refused on the object sees it disabled with the refusal as its reason.
+		 * The draft of a create dialog (a transient object) is always editable.
+		 * </p>
+		 *
+		 * <p>
+		 * The {@link #getEditExecutability() edit rules} decide in addition.
+		 * </p>
+		 */
+		@Name(EDIT_OPERATION)
+		@FormattedDefault(SimpleBoundCommandGroup.WRITE_NAME)
+		CommandGroupReference getEditOperation();
 
 		/**
 		 * Rules deciding whether this form offers editing its object.
@@ -237,15 +265,45 @@ public class FormElement extends ContainerElement {
 		 * </p>
 		 *
 		 * <p>
-		 * A {@link com.top_logic.layout.view.security.SecurityRule} checks the user's roles for a
-		 * command group on the enclosing security scope; a
+		 * The rules decide in addition to the {@link #getEditOperation() edit operation}. A
 		 * {@link com.top_logic.layout.view.command.VisibleIf} evaluates a script predicate over the
-		 * displayed object. Without a rule, every user who sees the form may edit it.
+		 * displayed object, which it sees as a variable named after the {@link #getInput() input}
+		 * channel of the form.
 		 * </p>
 		 */
 		@Name(EDIT_EXECUTABILITY)
 		@EntryTag("rule")
 		List<PolymorphicConfiguration<? extends ViewExecutabilityRule>> getEditExecutability();
+
+		/**
+		 * Optional action chain to execute on edit instead of the default behavior.
+		 *
+		 * <p>
+		 * When configured, the edit button executes this {@link ViewAction} chain instead of the
+		 * default edit behavior, which starts the edit session and moves the keyboard focus to the
+		 * first input field of the form. A chain that starts the edit session with
+		 * {@link com.top_logic.layout.view.command.EnterEditModeAction} and names another element
+		 * in a {@link com.top_logic.layout.view.command.FocusAction} puts the cursor there:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;edit-action&gt;
+		 * 	&lt;enter-edit-mode/&gt;
+		 * 	&lt;focus element="description"/&gt;
+		 * &lt;/edit-action&gt;
+		 * </pre>
+		 *
+		 * <p>
+		 * The button stays bound to the {@link #getEditOperation() edit operation} and the
+		 * {@link #getEditExecutability() edit rules}, whatever the chain does.
+		 * </p>
+		 *
+		 * @implNote The default behavior calls {@link FormControl#executeEdit()}.
+		 */
+		@Name(EDIT_ACTIONS)
+		@TreeProperty
+		@Options(fun = AllInAppImplementations.class)
+		List<PolymorphicConfiguration<? extends ViewAction>> getEditActions();
 
 		/**
 		 * Optional action chain to execute on save instead of the default behavior.
@@ -277,6 +335,33 @@ public class FormElement extends ContainerElement {
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
 		List<PolymorphicConfiguration<? extends ViewAction>> getCancelActions();
+
+		/**
+		 * The {@link #getEditActions() edit}, {@link #getSaveActions() save} and
+		 * {@link #getCancelActions() cancel} actions run without arguments, the
+		 * {@link #getEditExecutability() edit rules} decide over the
+		 * displayed object, see {@link FormElement#editScope(Config)}.
+		 */
+		@Override
+		default ActionScope actionScope(ConfigurationItem part, ActionScope outer) {
+			if (ActionScopes.contains(getEditActions(), part) || ActionScopes.contains(getSaveActions(), part)
+				|| ActionScopes.contains(getCancelActions(), part)) {
+				return ActionScope.NONE;
+			}
+			if (ActionScopes.contains(getEditExecutability(), part)) {
+				return editScope(this);
+			}
+			return outer;
+		}
+	}
+
+	/**
+	 * The scope the {@link Config#getEditExecutability() edit rules} of the given form decide in:
+	 * the displayed object, named after the {@link Config#getInput() input} channel.
+	 */
+	public static ActionScope editScope(Config config) {
+		ChannelRef input = config.getInput();
+		return input == null ? ActionScope.NONE : ActionScope.single(input.getChannelName());
 	}
 
 	private final Config _config;
@@ -285,11 +370,11 @@ public class FormElement extends ContainerElement {
 
 	private final LabelPosition _labelPosition;
 
-	private final LockHandler _lockHandler;
-
 	private final List<ViewCommand> _formCommands;
 
 	private final List<ViewCommand.Config> _formCommandConfigs;
+
+	private final List<ViewAction> _editActions;
 
 	private final List<ViewAction> _saveActions;
 
@@ -304,36 +389,41 @@ public class FormElement extends ContainerElement {
 		_config = config;
 		_maxColumns = config.getMaxColumns();
 		_labelPosition = FormLayoutOptions.layoutPosition(context, config.getLabelPosition());
-		_lockHandler = createLockHandler(context, config);
+
+		// Each displayed form creates its own handler.
+		LockHandlerOptions.checkLockHandler(context, config);
 
 		_formCommands = new ArrayList<>();
 		_formCommandConfigs = new ArrayList<>();
-		for (PolymorphicConfiguration<? extends ViewCommand> cmdConfig : config.getCommands()) {
+		for (ViewCommand.Config cmdConfig : config.getCommands()) {
 			ViewCommand cmd = context.getInstance(cmdConfig);
 			if (cmd != null) {
 				_formCommands.add(cmd);
-				if (cmdConfig instanceof ViewCommand.Config) {
-					_formCommandConfigs.add((ViewCommand.Config) cmdConfig);
-				}
+				_formCommandConfigs.add(cmdConfig);
 			}
 		}
 
-		_saveActions = ViewActions.instantiate(context, config.getSaveActions());
-		_cancelActions = ViewActions.instantiate(context, config.getCancelActions());
+		if (SecurityConfigurationService.Module.INSTANCE.isActive() && config.getEditOperation().resolve() == null) {
+			context.error("The '" + Config.EDIT_OPERATION + "' '" + config.getEditOperation().id()
+				+ "' of a form is no registered command group.");
+		}
+
+		_editActions = ViewActions.instantiate(context, config.getEditActions(), ActionScope.NONE);
+		_saveActions = ViewActions.instantiate(context, config.getSaveActions(), ActionScope.NONE);
+		_cancelActions = ViewActions.instantiate(context, config.getCancelActions(), ActionScope.NONE);
 	}
 
-	private LockHandler createLockHandler(InstantiationContext context, Config config) {
-		if (config.getInitialEditMode()) {
-			// No locking needed when the form starts in edit mode (e.g. create dialogs).
-			return NoTokenHandling.INSTANCE;
+	/**
+	 * The {@link Config#getEditOperation() edit operation}, {@code null} (reported) when no such
+	 * command group is registered.
+	 */
+	private BoundCommandGroup editOperation() {
+		BoundCommandGroup result = _config.getEditOperation().resolve();
+		if (result == null) {
+			Logger.error("The '" + Config.EDIT_OPERATION + "' '" + _config.getEditOperation().id()
+				+ "' of a form is no registered command group; editing is refused.", FormElement.class);
 		}
-
-		LockHandler result = context.getInstance(config.getLockHandler());
-		if (result != null) {
-			return result;
-		}
-
-		return NoTokenHandling.INSTANCE;
+		return result;
 	}
 
 	@Override
@@ -352,13 +442,17 @@ public class FormElement extends ContainerElement {
 		String noModelMessage = Resources.getInstance().getString(messageKey);
 
 		// 4. Create FormControl with initial object.
-		FormControl formControl = new FormControl(context, initialObject, noModelMessage, _lockHandler);
+		FormControl formControl =
+			new FormControl(context, initialObject, noModelMessage, LockHandlerOptions.createLockHandler(_config));
 		formControl.setCssClass(_config.getCssClass());
 		formControl.setLayout(_maxColumns, _labelPosition);
+		formControl.setTitle(TitleScope.titleOf(context));
 
 		// 5. Wire channels and the edit guard.
 		formControl.setInputChannel(inputChannel);
-		formControl.setEditRule(ViewExecutabilityRules.build(_config.getEditExecutability(), context));
+		formControl.setEditRule(
+			ViewExecutabilityRules.build(_config.getEditExecutability(), context, editScope(_config)));
+		formControl.setEditOperation(editOperation());
 
 		ChannelRef editModeRef = _config.getEditMode();
 		if (editModeRef != null) {
@@ -404,14 +498,16 @@ public class FormElement extends ContainerElement {
 		// 11. Auto-enter edit mode if configured (after children are set so listeners receive
 		// the formStateChanged event). If an editMode channel is wired and already holds true,
 		// honour that; otherwise fall back to the initial-edit-mode config flag. The form enters edit
-		// mode only if its edit permission allows; otherwise it stays in view mode and resets the
-		// edit-mode channel to false.
+		// mode only if its edit permission allows and nobody else holds the lock of its object;
+		// otherwise it stays in view mode and resets the edit-mode channel to false. It does so when
+		// it is displayed, and holds the edit session only while it is: a form created for a tab
+		// that replaces another form on the same object must not compete for that object's lock.
 		ViewChannel editModeChannel = editModeRef != null ? context.resolveChannel(editModeRef) : null;
 		boolean initialEditMode = editModeChannel != null
 			? Boolean.TRUE.equals(editModeChannel.get())
 			: _config.getInitialEditMode();
 		if (initialEditMode) {
-			formControl.enterEditMode();
+			formControl.enterEditModeWhenDisplayed();
 		}
 		if (editModeChannel == null && _config.getInitialEditMode()) {
 			// Without an edit-mode channel governing the mode, initial-edit-mode means "editable
@@ -422,7 +518,7 @@ public class FormElement extends ContainerElement {
 		// 12. Model listener registration is tied to the control's attach/detach lifecycle.
 		formControl.setModelScope(context.getModelScope());
 
-		return FormLayoutOptions.insetIfRequested(context, _config, formControl);
+		return InsetOptions.insetIfRequested(context, _config, formControl);
 	}
 
 	/**
@@ -452,28 +548,16 @@ public class FormElement extends ContainerElement {
 			return;
 		}
 
-		List<CommandModel> models = new ArrayList<>();
+		List<ViewCommandModel> models = new ArrayList<>();
 		for (int i = 0; i < _formCommands.size() && i < _formCommandConfigs.size(); i++) {
 			ViewCommand cmd = _formCommands.get(i);
 			ViewCommand.Config cmdConfig = _formCommandConfigs.get(i);
 
-			ChannelRef inputRef = cmdConfig.getInput();
-			ViewChannel inputChannel = inputRef != null ? formContext.resolveChannel(inputRef) : null;
+			String trigger = null;
+			ViewExecutabilityRule rule = ViewExecutabilityRules.build(cmdConfig, trigger, formContext);
 
-			ViewExecutabilityRule rule = ViewExecutabilityRules.build(cmdConfig.getExecutability(), formContext);
-			if (cmd.appliesFormState()) {
-				// The form rejects the command while errors are on screen, so do not offer it.
-				rule = CombinedViewExecutabilityRule.combine(List.of(rule, new FormValid(formControl)));
-			}
-
-			ViewCommandModel inner =
-				ViewCommandModel.create(formContext, cmd, cmdConfig, inputChannel, rule);
-
-			// Wrap the model so that executeCommand uses the form context (which has the
-			// FormModel) instead of the window context passed by the toolbar button.
-			FormScopedCommandModel wrapped = new FormScopedCommandModel(inner, formContext);
-
-			models.add(wrapped);
+			// Created in the form context, the command runs there wherever the panel shows it.
+			models.add(ViewCommandModel.create(formContext, cmd, cmdConfig, trigger, rule));
 		}
 
 		FormModelListener validityListener = new FormModelListener() {
@@ -491,19 +575,15 @@ public class FormElement extends ContainerElement {
 		contributeWhileDisplayed(formControl, scope, models);
 
 		formControl.addAttachListener(() -> {
-			for (CommandModel model : models) {
-				if (model instanceof FormScopedCommandModel) {
-					((FormScopedCommandModel) model).getInner().attach(formContext.getModelScope());
-				}
+			for (ViewCommandModel model : models) {
+				model.attach(formContext.getModelScope());
 			}
 			formControl.addFormModelListener(validityListener);
 		});
 		formControl.addDetachListener(() -> {
 			formControl.removeFormModelListener(validityListener);
-			for (CommandModel model : models) {
-				if (model instanceof FormScopedCommandModel) {
-					((FormScopedCommandModel) model).getInner().detach();
-				}
+			for (ViewCommandModel model : models) {
+				model.detach();
 			}
 		});
 	}
@@ -512,126 +592,9 @@ public class FormElement extends ContainerElement {
 	 * Re-evaluates the executability of the given form commands, e.g. after the form's validation
 	 * errors appeared or were fixed.
 	 */
-	private static void revalidate(List<CommandModel> models) {
-		for (CommandModel model : models) {
-			if (model instanceof FormScopedCommandModel formScoped) {
-				formScoped.getInner().revalidate();
-			}
-		}
-	}
-
-
-	/**
-	 * Delegating {@link CommandModel} that overrides the {@link ReactContext} passed to
-	 * {@link #executeCommand(ReactContext)} with the form's {@link ViewContext}.
-	 *
-	 * <p>
-	 * This ensures that form-scoped commands (contributed to a parent panel's toolbar) execute with
-	 * access to the form model, even though the toolbar button's click handler passes the panel's
-	 * context.
-	 * </p>
-	 *
-	 * <p>
-	 * Apart from that context, the wrapper is a full delegate: every accessor the
-	 * {@link CommandModel} declares is answered by the inner model. Inheriting one of the
-	 * interface's defaults instead would silently drop what the command states - its keyboard
-	 * gesture, tooltip, clique, presentation - the moment it is offered through a form.
-	 * </p>
-	 */
-	private static class FormScopedCommandModel implements CommandModel {
-
-		private final ViewCommandModel _inner;
-
-		private final ViewContext _formContext;
-
-		FormScopedCommandModel(ViewCommandModel inner, ViewContext formContext) {
-			_inner = inner;
-			_formContext = formContext;
-		}
-
-		ViewCommandModel getInner() {
-			return _inner;
-		}
-
-		@Override
-		public String getName() {
-			return _inner.getName();
-		}
-
-		@Override
-		public String getLabel() {
-			return _inner.getLabel();
-		}
-
-		@Override
-		public ThemeImage getImage() {
-			return _inner.getImage();
-		}
-
-		@Override
-		public String getTooltip() {
-			return _inner.getTooltip();
-		}
-
-		@Override
-		public boolean isExecutable() {
-			return _inner.isExecutable();
-		}
-
-		@Override
-		public ExecutableState getExecutableState() {
-			return _inner.getExecutableState();
-		}
-
-		@Override
-		public boolean isActive() {
-			return _inner.isActive();
-		}
-
-		@Override
-		public boolean isVisible() {
-			return _inner.isVisible();
-		}
-
-		@Override
-		public HandlerResult perform(ReactContext context) {
-			// Substitute the form context so that actions can access the FormModel.
-			return _inner.executeCommand(_formContext);
-		}
-
-		@Override
-		public CommandPlacement getPlacement() {
-			return _inner.getPlacement();
-		}
-
-		@Override
-		public String getClique() {
-			return _inner.getClique();
-		}
-
-		@Override
-		public ButtonDisplayMode getDisplayMode() {
-			return _inner.getDisplayMode();
-		}
-
-		@Override
-		public String getCssClasses() {
-			return _inner.getCssClasses();
-		}
-
-		@Override
-		public KeyStroke getKeyGesture() {
-			return _inner.getKeyGesture();
-		}
-
-		@Override
-		public void addStateChangeListener(Runnable listener) {
-			_inner.addStateChangeListener(listener);
-		}
-
-		@Override
-		public void removeStateChangeListener(Runnable listener) {
-			_inner.removeStateChangeListener(listener);
+	private static void revalidate(List<ViewCommandModel> models) {
+		for (ViewCommandModel model : models) {
+			model.revalidate();
 		}
 	}
 
@@ -643,7 +606,12 @@ public class FormElement extends ContainerElement {
 		}
 
 		List<FormCommandModel> models = new ArrayList<>();
-		models.add(FormCommandModel.editCommand(formControl));
+		if (!_editActions.isEmpty()) {
+			Consumer<ReactContext> editAction = createActionChain(formContext, _editActions);
+			models.add(FormCommandModel.editCommand(formControl, editAction));
+		} else {
+			models.add(FormCommandModel.editCommand(formControl));
+		}
 
 		if (!_saveActions.isEmpty()) {
 			Consumer<ReactContext> saveAction = createActionChain(formContext, _saveActions);
@@ -715,7 +683,7 @@ public class FormElement extends ContainerElement {
 
 	/**
 	 * Creates a {@link Consumer} that runs the given {@link ViewAction}s as a
-	 * {@link ViewActionChain}, each action's output becoming the next action's input.
+	 * {@link ViewActionChain} without arguments.
 	 *
 	 * <p>
 	 * The actions execute in the form's {@link ViewContext} so that they can access the
@@ -725,6 +693,6 @@ public class FormElement extends ContainerElement {
 	 */
 	private Consumer<ReactContext> createActionChain(ViewContext formContext,
 			List<ViewAction> actions) {
-		return ctx -> ViewActionChain.run(formContext, actions, null, null);
+		return ctx -> ViewActionChain.run(formContext, actions, ActionArguments.NONE, null);
 	}
 }

@@ -20,35 +20,69 @@ import com.top_logic.dob.ex.DuplicateTypeException;
 import com.top_logic.dob.ex.UnknownTypeException;
 
 /**
- * Abstract class for MetaObject Repositories, based on a Map.
+ * Abstract class for {@link MetaObject} Repositories, based on a Map.
  *
  * @author  Karsten Buch / Klaus Halfmann
  */
 public class DefaultMORepository implements MORepository {
 
     /**
-     * Hashtable to store the MetaObjects (fully MetaObject name as key)
+     * Hashtable to store the MetaObjects (fully {@link MetaObject} name as key)
      */
 	private Map<String, MetaObject> metaObjectMap = new HashMap<>();
 
 	private final boolean _multipleBranches;
 
-    /**
+	private final boolean _branchLast;
+
+	/**
 	 * Create a new {@link DefaultMORepository} with a Map of {@link MetaObject}s.
 	 * 
 	 * @param aMetaMap
 	 *        a Map of {@link MetaObject}s indexed by {@link MetaObject#getName()}.
+	 * @param multipleBranches
+	 *        See {@link #multipleBranches()}.
 	 */
 	public DefaultMORepository(Map<String, MetaObject> aMetaMap, boolean multipleBranches) {
-        metaObjectMap = aMetaMap;
+		this(aMetaMap, multipleBranches, false);
+	}
+
+	/**
+	 * Create a new {@link DefaultMORepository} with a Map of {@link MetaObject}s.
+	 * 
+	 * @param aMetaMap
+	 *        a Map of {@link MetaObject}s indexed by {@link MetaObject#getName()}.
+	 * @param multipleBranches
+	 *        See {@link #multipleBranches()}.
+	 * @param branchLast
+	 *        See {@link #branchLast()}.
+	 */
+	public DefaultMORepository(Map<String, MetaObject> aMetaMap, boolean multipleBranches, boolean branchLast) {
+		metaObjectMap = aMetaMap;
 		_multipleBranches = multipleBranches;
-    }
-    
+		_branchLast = branchLast;
+	}
+
 	/**
 	 * Create a new empty {@link DefaultMORepository} .
+	 * 
+	 * @param multipleBranches
+	 *        See {@link #multipleBranches()}.
 	 */
 	public DefaultMORepository(boolean multipleBranches) {
-		this(new HashMap<>(64), multipleBranches);
+		this(multipleBranches, false);
+	}
+
+	/**
+	 * Create a new empty {@link DefaultMORepository} .
+	 * 
+	 * @param multipleBranches
+	 *        See {@link #multipleBranches()}.
+	 * @param branchLast
+	 *        See {@link #branchLast()}.
+	 */
+	public DefaultMORepository(boolean multipleBranches, boolean branchLast) {
+		this(new HashMap<>(64), multipleBranches, branchLast);
 	}
 
 	@Override
@@ -108,6 +142,11 @@ public class DefaultMORepository implements MORepository {
 	@Override
 	public boolean multipleBranches() {
 		return _multipleBranches;
+	}
+
+	@Override
+	public boolean branchLast() {
+		return _branchLast;
 	}
 	
 }

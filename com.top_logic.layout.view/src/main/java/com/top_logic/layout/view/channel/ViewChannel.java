@@ -8,7 +8,9 @@ package com.top_logic.layout.view.channel;
 import java.util.Collections;
 import java.util.List;
 
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.form.StateHandler;
+import com.top_logic.model.TLClass;
 
 /**
  * A named reactive value within a view.
@@ -35,12 +37,15 @@ public interface ViewChannel {
 	 * Updates the value of this channel, notifying all listeners if the value changed.
 	 *
 	 * <p>
-	 * Listeners are notified synchronously on the writing thread, iterating a <em>snapshot</em> of
-	 * the listener list: adding or removing listeners during the notification does not affect which
-	 * listeners the running notification still calls. A listener that replaces and disposes a
-	 * control subtree in reaction to the change must therefore defer the disposal via
-	 * {@link ChannelNotificationScope#afterNotification(Runnable)} — controls of the old subtree
-	 * may still be pending in the snapshot.
+	 * Listeners are notified synchronously on the writing thread. The notification calls the
+	 * listeners registered when it starts: a listener registered during the notification is first
+	 * called by the next one, and a listener whose {@link Registration} is
+	 * {@link Registration#dispose() disposed} before the notification reaches it is not called
+	 * anymore. A listener that replaces a control subtree in reaction to the change disposes the
+	 * old subtree right away (see
+	 * {@link com.top_logic.layout.view.element.ContentControls#retire(com.top_logic.layout.react.control.ReactControl)}):
+	 * its registrations end with the disposal, so the notification does not reach the controls of
+	 * the old subtree that are still pending in it.
 	 * </p>
 	 *
 	 * @param newValue
@@ -50,38 +55,77 @@ public interface ViewChannel {
 	boolean set(Object newValue);
 
 	/**
+	 * The declared model class of the values of this channel, {@code null} if none is declared.
+	 *
+	 * <p>
+	 * The type is a declaration only, the values of the channel are not checked against it.
+	 * </p>
+	 *
+	 * @see ChannelConfig#getType()
+	 */
+	default TLClass getValueType() {
+		return null;
+	}
+
+	/**
+	 * Whether this channel accepts a value written by {@link #set(Object)}.
+	 *
+	 * <p>
+	 * A channel that is not writable rejects every {@link #set(Object)} with an
+	 * {@link UnsupportedOperationException}. An element offering the reader to change the value of a
+	 * channel asks this first, and offers nothing for a channel it cannot write.
+	 * </p>
+	 *
+	 * <p>
+	 * A writable channel may still refuse a single write with a {@link ChannelVetoException} for
+	 * unsaved changes standing in its way.
+	 * </p>
+	 */
+	default boolean isWritable() {
+		return true;
+	}
+
+	/**
 	 * Adds a listener that is notified when this channel's value changes.
 	 *
 	 * <p>
 	 * A channel typically outlives the controls observing it (it belongs to the enclosing view,
 	 * while presentations are rebuilt e.g. on selection changes). A control registering a listener
-	 * must therefore {@link #removeListener(ChannelListener) remove} it again when the control is
+	 * must therefore {@link Registration#dispose() dispose} the registration when the control is
 	 * disposed, typically via a cleanup action:
 	 * </p>
 	 *
 	 * <pre>
-	 * channel.addListener(listener);
-	 * control.addCleanupAction(() -&gt; channel.removeListener(listener));
+	 * Registration registration = channel.addListener(listener);
+	 * control.addCleanupAction(registration::dispose);
 	 * </pre>
 	 *
 	 * <p>
-	 * Even with proper removal, the snapshot semantics of {@link #set(Object)} mean the listener
-	 * can fire once more within the very notification that disposed its control; listener
-	 * implementations touching more than the control's React state must guard against running on a
-	 * disposed control (state updates on a disposed control are dropped by the control itself).
+	 * A disposed registration is skipped also by a notification that is running when it is
+	 * disposed, so the listener is not called on a control that was disposed by an earlier listener
+	 * of the same notification.
+	 * </p>
+	 *
+	 * <p>
+	 * Each call creates a registration of its own: a listener added twice is notified twice.
 	 * </p>
 	 *
 	 * @param listener
 	 *        The listener to add.
+	 * @return The handle that ends the registration when {@link Registration#dispose() disposed}.
 	 */
-	void addListener(ChannelListener listener);
+	Registration addListener(ChannelListener listener);
 
 	/**
-	 * Removes a previously added listener.
+	 * Removes all registrations of the given listener.
 	 *
 	 * @param listener
 	 *        The listener to remove.
+	 *
+	 * @deprecated Use {@link Registration#dispose()} on the result of
+	 *             {@link #addListener(ChannelListener)}.
 	 */
+	@Deprecated
 	void removeListener(ChannelListener listener);
 
 	/**
@@ -217,10 +261,11 @@ public interface ViewChannel {
 	 * <p>
 	 * The owner of a channel declared in a {@code .view.xml} is the view instance creating it: the
 	 * channel is released when the root control of that instance is disposed. A channel holding a
-	 * value of its own registers nothing elsewhere and has nothing to release.
+	 * value of its own subscribes to no other channel; it only stops observing the objects of its
+	 * value.
 	 * </p>
 	 */
 	default void release() {
-		// A channel holding its own value subscribes to nothing.
+		// A channel without observation subscribes to nothing.
 	}
 }

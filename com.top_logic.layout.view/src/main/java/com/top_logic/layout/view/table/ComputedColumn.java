@@ -11,6 +11,9 @@ import java.util.function.Function;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
@@ -18,16 +21,20 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
  * The {@code <computed-column>} of a table: one column showing a value computed from the row.
  *
  * <p>
- * The value function is evaluated per row and yields what the cell holds. The declared type says
+ * The value expression is evaluated per row and yields what the cell holds. The declared type says
  * what kind of value that is, and with it how the column is displayed, sorted, filtered, searched
  * and how wide it starts out - so a computed column gets everything a column over a model attribute
  * gets. A column declaring no type shows its values by their display label.
@@ -39,10 +46,12 @@ import com.top_logic.model.util.TLModelPartRef;
  * </p>
  *
  * <p>
- * A column declaring an update function is edited where the rows of the table are: what an edited
- * value means for the row is what that function does with it, and which rows offer the edit is what
+ * A column declaring an update expression is edited where the rows of the table are: what an edited
+ * value means for the row is what that expression does with it, and which rows offer the edit is what
  * the predicate says. The control the value is entered with follows from the declared type, so a
- * column that is edited declares one.
+ * column that is edited declares one. A value of a class or an enumeration is chosen from options:
+ * the instances of the class respectively the classifiers of the enumeration, or what the options
+ * expression computes for the row.
  * </p>
  */
 @InApp
@@ -55,7 +64,7 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 	 * Configuration of a {@link ComputedColumn}.
 	 */
 	@TagName(TAG_NAME)
-	public interface Config extends AbstractColumnDeclaration.Config<ComputedColumn>, Inputs {
+	public interface Config extends AbstractColumnDeclaration.Config<ComputedColumn>, Inputs, NamedConfigMandatory {
 
 		/** Configuration name for {@link #getName()}. */
 		String NAME = "name";
@@ -72,8 +81,8 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 		/** Configuration name for {@link #getUpdate()}. */
 		String UPDATE = "update";
 
-		/** Configuration name for {@link #getCanUpdate()}. */
-		String CAN_UPDATE = "can-update";
+		/** Configuration name for {@link #getOptions()}. */
+		String OPTIONS = "options";
 
 		@Override
 		@ClassDefault(ComputedColumn.class)
@@ -87,6 +96,7 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 		 * criterion - and no two columns of a table may share it.
 		 * </p>
 		 */
+		@Override
 		@Name(NAME)
 		@Mandatory
 		String getName();
@@ -112,26 +122,31 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 		boolean getMultiple();
 
 		/**
-		 * The function computing the cell value, receiving the row as its last argument.
+		 * The expression computing the cell value of a row.
 		 *
 		 * <p>
-		 * The values of the declared inputs come first, in declaration order, so a column can show
-		 * something that depends on what is displayed elsewhere.
+		 * The expression sees the row as the variable {@value RowAsConfig#DEFAULT_ROW_AS}, or by the
+		 * name the table gives it with {@value RowAsConfig#ROW_AS}, and the values of the
+		 * {@link #getInputs() inputs} of the column as variables named after their channels or by
+		 * their <code>as</code> names, so a column can show something that depends on what is
+		 * displayed elsewhere.
 		 * </p>
 		 */
 		@Name(VALUE)
 		@Mandatory
 		@NonNullable
+		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
+		@ScriptContextVariables(InputScript.Variables.class)
 		Expr getValue();
 
 		/**
-		 * The function writing an edited cell value, receiving the row and the entered value as its
-		 * last two arguments.
+		 * The expression writing an edited cell value.
 		 *
 		 * <p>
-		 * The values of the declared inputs come first, in declaration order, exactly as they do
-		 * for the value function. What the update does with the value is up to it - assign an
-		 * attribute, create an object, distribute it over several attributes.
+		 * The expression sees the variables of the {@link #getValue() value}, and the entered value
+		 * as the variable {@value ValueAsConfig#DEFAULT_VALUE_AS}, or by the name given with
+		 * {@value ValueAsConfig#VALUE_AS}. What the update does with the value is up to it -
+		 * assign an attribute, create an object, distribute it over several attributes.
 		 * </p>
 		 *
 		 * <p>
@@ -140,20 +155,31 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 		 */
 		@Name(UPDATE)
 		@Nullable
+		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
+		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
+		@ScriptContextVariables(InputScript.Variables.class)
 		Expr getUpdate();
 
 		/**
-		 * Whether the cell of a row can be edited: a function of the row yielding whether the edit
-		 * is offered there.
+		 * The values an edited cell value of a row is chosen from.
 		 *
 		 * <p>
-		 * The values of the declared inputs come first, in declaration order, exactly as they do
-		 * for the value function. Unset, every row of a column that declares an update is edited.
+		 * The expression sees the variables of the {@link #getValue() value} and computes the
+		 * options for the row whose cell is edited, when the edit begins. The options are offered
+		 * in the order the expression computes them; deleted objects are not offered.
+		 * </p>
+		 *
+		 * <p>
+		 * Unset, a value of a class is chosen from the instances of the class, a value of an
+		 * enumeration from its classifiers. Options are declared only for a column with an
+		 * {@link #getUpdate() update} whose {@link #getType() type} is a class or an enumeration.
 		 * </p>
 		 */
-		@Name(CAN_UPDATE)
+		@Name(OPTIONS)
 		@Nullable
-		Expr getCanUpdate();
+		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
+		@ScriptContextVariables(InputScript.Variables.class)
+		Expr getOptions();
 
 	}
 
@@ -175,17 +201,49 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 		_typeRef = config.getType();
 		_multiple = config.getMultiple();
 		_functions =
-			ColumnFunctions.compile(config.getValue(), config.getUpdate(), config.getCanUpdate(), config.getInputs());
+			ColumnFunctions.compile(config, Config.VALUE, Config.UPDATE, null, Config.OPTIONS);
 
 		if (_functions.updates() && _typeRef == null) {
 			context.error("An edited column must declare the type of its values, so that it is known"
 				+ " which control enters them: column '" + _name + "'.");
 		}
+		ColumnFunctions.checkOptions(context, config, Config.UPDATE, Config.OPTIONS, _typeRef,
+			"column '" + _name + "'");
+	}
+
+	/**
+	 * The {@link ComputedColumn} showing the rows themselves, by their display labels.
+	 *
+	 * @param name
+	 *        The name of the column.
+	 * @param label
+	 *        The header label of the column.
+	 */
+	public static ComputedColumn rows(String name, ResKey label) {
+		Config config = TypedConfiguration.newConfigItem(Config.class);
+		Expr.Var row = TypedConfiguration.newConfigItem(Expr.Var.class);
+		row.setName(RowAsConfig.DEFAULT_ROW_AS);
+		config.update(config.descriptor().getProperty(Config.NAME), name);
+		config.update(config.descriptor().getProperty(Config.VALUE), row);
+		config.update(config.descriptor().getProperty(AbstractColumnDeclaration.Config.LABEL), label);
+		return new ComputedColumn(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 	}
 
 	@Override
 	public List<String> declaredNames() {
 		return List.of(_name);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The channels the functions of the column read, and the ones its filter reads.
+	 * </p>
+	 */
+	@Override
+	public List<InputRef> inputs() {
+		return union(_functions.inputs(), super.inputs());
 	}
 
 	@Override

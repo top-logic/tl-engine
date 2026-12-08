@@ -16,6 +16,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.view.job.I18NConstants;
 import com.top_logic.layout.view.job.JobPhase;
 import com.top_logic.layout.view.job.JobState;
 import com.top_logic.layout.view.job.JobStatus;
@@ -30,7 +31,7 @@ public class TestJobFunctions extends AbstractJobTest {
 
 	/** Tests that a script body enters the steps of its job by name. */
 	public void testTheScriptEntersTheStepsOfTheJob() throws Exception {
-		script("job -> x -> { $job.jobPhase('read'); $job.jobPhase('write'); 'done'; }",
+		script("x -> job -> { $job.jobPhase('read'); $job.jobPhase('write'); 'done'; }",
 			List.of(JobPhase.named("read"), JobPhase.named("check"), JobPhase.named("write")));
 
 		JobState last = awaitFinished();
@@ -43,7 +44,7 @@ public class TestJobFunctions extends AbstractJobTest {
 
 	/** Tests that naming a step the job did not announce ends the job. */
 	public void testTheScriptCannotEnterAnUnannouncedStep() throws Exception {
-		script("job -> x -> $job.jobPhase('unannounced')", List.of(JobPhase.named("read")));
+		script("x -> job -> $job.jobPhase('unannounced')", List.of(JobPhase.named("read")));
 
 		JobState last = awaitFinished();
 
@@ -52,9 +53,23 @@ public class TestJobFunctions extends AbstractJobTest {
 			last.error().toString().contains("unannounced"));
 	}
 
+	/**
+	 * Tests that a script declares the point of no return of its job, after which the job is no
+	 * longer cancelable and ends with the result of the script.
+	 */
+	public void testTheScriptDeclaresThePointOfNoReturn() throws Exception {
+		start(new ScriptJobBody(compile("x -> job -> { $job.jobUncancelable(); 'done'; }")), true, List.of());
+
+		JobState last = awaitFinished();
+
+		assertEquals(JobStatus.COMPLETED, last.status());
+		assertEquals("done", last.result());
+		assertFalse(last.control().isCancelable());
+	}
+
 	/** Tests that a script announces the steps of its job as a list of names. */
 	public void testAListOfNamesAnnouncesTheStepsOfTheJob() throws Exception {
-		script("job -> x -> { $job.jobPhases(['read', 'write']); $job.jobPhase('write'); }", List.of());
+		script("x -> job -> { $job.jobPhases(['read', 'write']); $job.jobPhase('write'); }", List.of());
 
 		awaitFinished();
 
@@ -67,7 +82,7 @@ public class TestJobFunctions extends AbstractJobTest {
 
 	/** Tests that a script announces steps with what the reader sees, given as a map. */
 	public void testAMapAnnouncesWhatTheReaderSeesForEachStep() throws Exception {
-		script("job -> x -> $job.jobPhases({'read': #('Reading'@en), 'write': 'Writing'})", List.of());
+		script("x -> job -> $job.jobPhases({'read': #('Reading'@en), 'write': 'Writing'})", List.of());
 
 		awaitFinished();
 
@@ -82,7 +97,7 @@ public class TestJobFunctions extends AbstractJobTest {
 
 	/** Tests that a script reports its progress as the two counts it is the ratio of. */
 	public void testTheScriptReportsItsProgress() throws Exception {
-		script("job -> x -> { $job.jobProgress(1, 4); $job.jobIndeterminate(); }", List.of());
+		script("x -> job -> { $job.jobProgress(1, 4); $job.jobIndeterminate(); }", List.of());
 
 		awaitFinished();
 
@@ -92,7 +107,7 @@ public class TestJobFunctions extends AbstractJobTest {
 
 	/** Tests that a script reports what it is doing, as a text and internationalized. */
 	public void testTheScriptReportsWhatItIsDoing() throws Exception {
-		script("job -> x -> { $job.jobMessage('reading'); $job.jobMessage(#('Writing'@en)); }", List.of());
+		script("x -> job -> { $job.jobMessage('reading'); $job.jobMessage(#('Writing'@en)); }", List.of());
 
 		awaitFinished();
 
@@ -103,7 +118,7 @@ public class TestJobFunctions extends AbstractJobTest {
 
 	/** Tests how a display reads a running job. */
 	public void testADisplayReadsARunningJob() throws Exception {
-		JobState state = new JobState(JobStatus.RUNNING, List.of(), -1, null, null, null, null, null, null, null);
+		JobState state = new JobState(JobStatus.RUNNING, List.of(), -1, null, null, null, null, null, null, List.of(), false, null);
 
 		assertEquals(Boolean.TRUE, eval("s -> $s.jobIsRunning()", state));
 		assertEquals(Boolean.FALSE, eval("s -> $s.jobIsFinished()", state));
@@ -113,28 +128,31 @@ public class TestJobFunctions extends AbstractJobTest {
 	/** Tests how a display reads a completed job, whose result it takes over. */
 	public void testADisplayReadsACompletedJob() throws Exception {
 		JobState state =
-			new JobState(JobStatus.COMPLETED, List.of(), 0, null, null, null, null, "produced", null, null);
+			new JobState(JobStatus.COMPLETED, List.of(), 0, null, null, null, null, "produced", null, List.of(), false, null);
 
 		assertEquals(Boolean.FALSE, eval("s -> $s.jobIsRunning()", state));
 		assertEquals(Boolean.TRUE, eval("s -> $s.jobIsFinished()", state));
 		assertEquals("completed", eval("s -> $s.jobStatus()", state));
 		assertEquals("produced", eval("s -> $s.jobResult()", state));
 		assertNull(eval("s -> $s.jobError()", state));
+		assertEquals(List.of(), eval("s -> $s.jobErrorDetails()", state));
 	}
 
 	/** Tests how a display reads a failed job, whose failure it shows. */
 	public void testADisplayReadsAFailedJob() throws Exception {
 		ResKey error = ResKey.text("the import file is unreadable");
-		JobState state = new JobState(JobStatus.FAILED, List.of(), 0, null, null, null, null, null, error, null);
+		List<ResKey> details = List.of(I18NConstants.ERROR_NO_JOB_TO_REPORT_TO, I18NConstants.PHASE_INIT);
+		JobState state = new JobState(JobStatus.FAILED, List.of(), 0, null, null, null, null, null, error, details, false, null);
 
 		assertEquals("failed", eval("s -> $s.jobStatus()", state));
 		assertSame(error, eval("s -> $s.jobError()", state));
+		assertEquals(details, eval("s -> $s.jobErrorDetails()", state));
 		assertNull(eval("s -> $s.jobResult()", state));
 	}
 
 	/** Tests that a cancelled job is named by the text a display switches over. */
 	public void testACancelledJobIsNamedByItsText() throws Exception {
-		JobState state = new JobState(JobStatus.CANCELLED, List.of(), 0, null, null, null, null, null, null, null);
+		JobState state = new JobState(JobStatus.CANCELLED, List.of(), 0, null, null, null, null, null, null, List.of(), false, null);
 
 		assertEquals("cancelled", eval("s -> $s.jobStatus()", state));
 	}
@@ -149,6 +167,7 @@ public class TestJobFunctions extends AbstractJobTest {
 		assertNull(eval("s -> $s.jobStatus()", (Object) null));
 		assertNull(eval("s -> $s.jobResult()", (Object) null));
 		assertNull(eval("s -> $s.jobError()", (Object) null));
+		assertEquals(List.of(), eval("s -> $s.jobErrorDetails()", (Object) null));
 	}
 
 	/** The key a script writes as an internationalized literal in English. */

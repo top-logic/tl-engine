@@ -21,8 +21,12 @@ import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.PersistenceCategory;
 import com.top_logic.dsa.evt.DataChangeListener;
 import com.top_logic.dsa.ex.UnknownDBException;
 
@@ -31,7 +35,9 @@ import com.top_logic.dsa.ex.UnknownDBException;
  *
  * @author  Karsten Buch
  */
+@ServiceDependencies(SecretStoreService.Module.class)
 @Label("Data access service")
+@ServiceCategory.Of(PersistenceCategory.class)
 public class DataAccessService extends ConfiguredManagedClass<DataAccessService.Config> {
 
 	/**
@@ -98,11 +104,11 @@ public class DataAccessService extends ConfiguredManagedClass<DataAccessService.
     // Implementation the interface DataAccessService
 
     /**
-     * Registers a new DataSourceAdaptor for use
+     * Registers a new {@link DataSourceAdaptor} for use
      *
-     * @param       datasourceID    name under which the DataSourceAdaptor should be registered
-     * @param       datasource      the DataSourceAdaptor to be registered
-     * @exception   DatabaseAccessException    if the DataSourceAdaptor is already registered
+     * @param datasourceID name under which the {@link DataSourceAdaptor} should be registered
+     * @param       datasource      the {@link DataSourceAdaptor} to be registered
+     * @exception DatabaseAccessException if the {@link DataSourceAdaptor} is already registered
      */
     public void registerDataSource (String datasourceID, DataSourceAdaptor datasource)
                 throws DatabaseAccessException {
@@ -116,10 +122,10 @@ public class DataAccessService extends ConfiguredManagedClass<DataAccessService.
     }
 
     /**
-     * Unregisters a DataSourceAdaptor
+     * Unregisters a {@link DataSourceAdaptor}
      *
-     * @param       datasourceID        the name of the DataSourceAdaptor to be unregistered
-     * @exception   UnknownDBException  if the DataSourceAdaptor is not registered
+     * @param       datasourceID        the name of the {@link DataSourceAdaptor} to be unregistered
+     * @exception   UnknownDBException  if the {@link DataSourceAdaptor} is not registered
      */
     public void unregisterDataSource (String datasourceID)
             throws UnknownDBException {
@@ -130,13 +136,13 @@ public class DataAccessService extends ConfiguredManagedClass<DataAccessService.
     }
 
     /**
-     * Helper method to get the DataSourceAdaptor 
+     * Helper method to get the {@link DataSourceAdaptor} 
      * registered under the given protocol.
-     * e.g. for the parameter: mail://[MailConfig1]INBOX --> mail is the protocol
+     * e.g. for the parameter: <code>mail://[MailConfig1]INBOX</code> --> mail is the protocol
      *
      *
      * @param   aProtocol  part of the DNS before the :// Separator.
-     * @return  the DataSourceAdaptor that is assoziated with the given protocol
+     * @return  the {@link DataSourceAdaptor} that is assoziated with the given protocol
      *
      * @throws UnknownDBException in case no such DSA is registered.
      */
@@ -203,8 +209,14 @@ public class DataAccessService extends ConfiguredManagedClass<DataAccessService.
     	}
 	}
 
+	/**
+	 * Singleton reference for {@link DataAccessService}.
+	 */
 	public static final class Module extends TypedRuntimeModule<DataAccessService> {
 
+		/**
+		 * Singleton {@link DataAccessService.Module} instance.
+		 */
 		public static final Module INSTANCE = new Module();
 
 		@Override

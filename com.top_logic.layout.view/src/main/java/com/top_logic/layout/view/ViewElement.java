@@ -16,10 +16,13 @@ import java.util.stream.Collectors;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
@@ -28,18 +31,20 @@ import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RoutingParticipant;
+import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.view.channel.ChannelConfig;
 import com.top_logic.layout.view.channel.ChannelFactory;
 import com.top_logic.layout.view.channel.ChannelRef;
-import com.top_logic.layout.view.channel.ObservingChannel;
+import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.FocusAction;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
 import com.top_logic.layout.view.routing.ParamBindingConfig;
 import com.top_logic.layout.view.routing.ParamBindingParticipant;
+import com.top_logic.layout.view.tiles.TileLabelProvider;
 import com.top_logic.layout.view.routing.QueryBindingConfig;
 import com.top_logic.layout.view.routing.QueryBindingParticipant;
-import com.top_logic.model.listen.ModelScope;
 
 /**
  * The mandatory root element of every {@code .view.xml} file.
@@ -71,8 +76,16 @@ public class ViewElement implements UIElement {
 		 * Channels are named reactive values that can be read and written by UI elements within
 		 * this view.
 		 * </p>
+		 *
+		 * <p>
+		 * A channel is identified by its {@link ChannelConfig#getName()}, which is unique within the
+		 * view. An overlay of the view (a same-path copy in a depending module) redefines a
+		 * channel by declaring one of the same name; a channel of a name the view does not declare
+		 * is added to the view.
+		 * </p>
 		 */
 		@Name(CHANNELS)
+		@Key(ChannelConfig.NAME)
 		List<ChannelConfig> getChannels();
 
 		/** Configuration name for {@link #getContent()}. */
@@ -121,11 +134,46 @@ public class ViewElement implements UIElement {
 		 */
 		@Name(QUERY_BINDINGS)
 		List<QueryBindingConfig> getQueryBindings();
+
+		/** Configuration name for {@link #getHelp()}. */
+		String HELP = "help";
+
+		/**
+		 * The page of the application help describing this view.
+		 *
+		 * <p>
+		 * The name of the page as a {@code doc:} link of the help names it, relative to the root
+		 * of the help, e.g. {@code orders/editing} for the page
+		 * {@code WEB-INF/help/<language>/orders/editing.md}. While the view is displayed, the help
+		 * command of the application shell opens the help on this page; a view displayed inside
+		 * this one that names a page of its own is the more specific one and wins.
+		 * </p>
+		 *
+		 * <p>
+		 * Without a page, the view leaves the help to the view it is displayed in.
+		 * </p>
+		 *
+		 * @implNote The view anchors the page at its control under {@link ViewElement#HELP_KEY}.
+		 */
+		@Name(HELP)
+		@Nullable
+		String getHelp();
 	}
+
+	/**
+	 * The key under which a view {@link ReactControl#anchorValue(String, Object) anchors} the name
+	 * of its {@link Config#getHelp() help page} at its control.
+	 *
+	 * <p>
+	 * The help page of what a window displays is the value {@link SSEUpdateQueue#displayedValue(String)}
+	 * finds under this key: the page of the most deeply nested displayed view naming one.
+	 * </p>
+	 */
+	public static final String HELP_KEY = Config.HELP;
 
 	private final List<Map.Entry<String, ChannelFactory>> _channelEntries;
 
-	private final List<ParamBindingConfig> _paramBindings;
+	private final List<ParamBinding> _paramBindings;
 
 	private final List<QueryBindingConfig> _queryBindings;
 
@@ -133,7 +181,11 @@ public class ViewElement implements UIElement {
 
 	private String _viewRef;
 
+	private Map<UIElement, String> _elementIds = Map.of();
+
 	private final String _cssClass;
+
+	private final String _help;
 
 	/**
 	 * Creates a new {@link ViewElement} from configuration.
@@ -143,8 +195,13 @@ public class ViewElement implements UIElement {
 		_channelEntries = config.getChannels().stream()
 			.map(cc -> Map.entry(cc.getName(), context.getInstance(cc)))
 			.collect(Collectors.toList());
-		_paramBindings = config.getParamBindings();
+		_paramBindings = config.getParamBindings().stream()
+			.map(binding -> new ParamBinding(binding, labelProvider(context, binding)))
+			.collect(Collectors.toList());
 		_queryBindings = config.getQueryBindings();
+		for (QueryBindingConfig binding : _queryBindings) {
+			QueryBindingParticipant.checkQueryParam(context, binding);
+		}
 		PolymorphicConfiguration<? extends UIElement> contentConfig = config.getContent();
 		if (contentConfig == null) {
 			context.error("View element must have a content element.");
@@ -153,6 +210,8 @@ public class ViewElement implements UIElement {
 			_content = context.getInstance(contentConfig);
 		}
 		_cssClass = config.getCssClass();
+		_help = StringServices.nonEmpty(config.getHelp());
+		FocusAction.checkTargets(context, config);
 	}
 
 	@Override
@@ -185,6 +244,30 @@ public class ViewElement implements UIElement {
 	}
 
 	/**
+	 * The {@link UIElement.Config#getId() ids} of the elements of this view, by element.
+	 *
+	 * <p>
+	 * Each displayed instance of the view records the controls of these elements in its
+	 * {@link FocusTargets}, so that a command can move the focus to an element by its id.
+	 * </p>
+	 *
+	 * @return The ids, empty for a view instantiated without recording them.
+	 */
+	public Map<UIElement, String> getElementIds() {
+		return _elementIds;
+	}
+
+	/**
+	 * Sets the {@link #getElementIds() ids of the elements} of this view.
+	 *
+	 * @implNote Called by {@link ViewLoader} right after instantiation: an element does not keep its
+	 *           configuration, so only the instantiation sees which element has which id.
+	 */
+	public void initElementIds(Map<UIElement, String> elementIds) {
+		_elementIds = elementIds;
+	}
+
+	/**
 	 * The names of the channels this view declares, in declaration order.
 	 *
 	 * <p>
@@ -198,11 +281,16 @@ public class ViewElement implements UIElement {
 	}
 
 	@Override
-	public IReactControl createControl(ViewContext context) {
+	public IReactControl createControl(ViewContext viewContext) {
+		// Phase 1: The elements of this view a command can move the focus to. A view embedded in
+		// another one has elements of its own; its ids address none of the enclosing view, and the
+		// ids of the enclosing view none of its elements.
+		ViewContext context = viewContext.withScope(FocusTargets.class, new FocusTargets(_elementIds));
+
 		// Phase 2a: Create and register channels via factories. The channels created here are owned
 		// by this instance of the view; the ones a parent pre-bound belong to the parent.
 		Map<String, ViewChannel> ownChannels = new LinkedHashMap<>();
-		List<ObservingChannel> observingChannels = new ArrayList<>();
+		List<Runnable> bindings = new ArrayList<>();
 		for (Map.Entry<String, ChannelFactory> entry : _channelEntries) {
 			String name = entry.getKey();
 			if (context.hasChannel(name)) {
@@ -213,9 +301,14 @@ public class ViewElement implements UIElement {
 			ViewChannel channel = factory.createChannel(context);
 			context.registerChannel(name, channel);
 			ownChannels.put(name, channel);
-			if (channel instanceof ObservingChannel observing) {
-				observingChannels.add(observing);
-			}
+			bindings.add(() -> factory.bindChannel(context, channel));
+		}
+
+		// Phase 2a, second step: Bind the channels in declaration order. All channels of the view
+		// are registered now, so that a channel may read a channel declared after it, and channels
+		// may read each other.
+		for (Runnable binding : bindings) {
+			binding.run();
 		}
 
 		// Phase 2b: Create the routing participants of the bindings (registered on attach, not here).
@@ -223,7 +316,7 @@ public class ViewElement implements UIElement {
 
 		// Phase 3: Create the content control.
 		IReactControl rootControl = _content != null
-			? _content.createControl(context)
+			? context.createControl(_content)
 			: new ReactStackControl(context, List.of());
 
 		// Phase 3b: Announce this instance as what is displayed at its place, so that displaying an
@@ -244,6 +337,17 @@ public class ViewElement implements UIElement {
 				// content element keeps the class it declares itself.
 				rc.setCssClass(_cssClass);
 			}
+			if (_viewRef != null && rc.getViewSource() == null) {
+				// Wherever the view is displayed - as page, in a <view-ref>, as frame of a tile stack,
+				// in a dialog or window - a click into it is mapped to its file. A content control that
+				// is the root of a nested view already names that view, which is what is displayed.
+				rc.setViewSource(ViewLoader.fullPath(_viewRef));
+			}
+			if (_help != null && rc.anchoredValue(HELP_KEY) == null) {
+				// Like the view source: a content control that is the root of a nested view already
+				// carries the help of that view, which describes what is displayed more closely.
+				rc.anchorValue(HELP_KEY, _help);
+			}
 			RouteManager rm = context.getRouteManager();
 			if (!participants.isEmpty() && rm != null) {
 				for (RoutingParticipant participant : participants) {
@@ -260,20 +364,8 @@ public class ViewElement implements UIElement {
 					}
 				});
 			}
-			if (!observingChannels.isEmpty()) {
-				rc.addAttachListener(() -> {
-					ModelScope scope = context.getModelScope();
-					for (ObservingChannel channel : observingChannels) {
-						channel.attach(scope);
-					}
-				});
-				rc.addDetachListener(() -> {
-					for (ObservingChannel channel : observingChannels) {
-						channel.detach();
-					}
-				});
-			}
 		}
+		ObservingChannels.observeWhileDisplayed(rootControl, ownChannels.values(), context);
 
 		return rootControl;
 	}
@@ -342,9 +434,10 @@ public class ViewElement implements UIElement {
 		}
 
 		List<RoutingParticipant> result = new ArrayList<>();
-		for (ParamBindingConfig binding : _paramBindings) {
-			result.add(new ParamBindingParticipant(binding.getPrefix(), binding.getRouteParam(),
-				channel(context, binding.getChannel())));
+		for (ParamBinding binding : _paramBindings) {
+			ParamBindingConfig config = binding.config();
+			result.add(new ParamBindingParticipant(config.getPrefix(), config.getRouteParam(),
+				channel(context, config.getChannel()), binding.label(), context, config.getFinalTitle()));
 		}
 		for (QueryBindingConfig binding : _queryBindings) {
 			result.add(new QueryBindingParticipant(binding.getQueryParam(),
@@ -358,5 +451,23 @@ public class ViewElement implements UIElement {
 	 */
 	private static ViewChannel channel(ViewContext context, String name) {
 		return context.resolveChannel(new ChannelRef(name));
+	}
+
+	/**
+	 * The provider of the label the given binding names the page by, or {@code null} if it declares
+	 * none.
+	 */
+	private static TileLabelProvider labelProvider(InstantiationContext context, ParamBindingConfig binding) {
+		PolymorphicConfiguration<? extends TileLabelProvider> labelConfig = binding.getLabel();
+		return labelConfig != null ? context.getInstance(labelConfig) : null;
+	}
+
+	/**
+	 * A declared {@code <bind>} of the {@link Config#getParamBindings() route parameters} together
+	 * with the provider of its {@link ParamBindingConfig#getLabel() label}, instantiated once for all
+	 * sessions.
+	 */
+	private record ParamBinding(ParamBindingConfig config, TileLabelProvider label) {
+		// Pure data.
 	}
 }

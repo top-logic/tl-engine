@@ -20,6 +20,7 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.table.ExpandArguments;
 import com.top_logic.layout.react.control.table.GroupArguments;
 import com.top_logic.layout.react.control.table.SearchArguments;
@@ -33,9 +34,11 @@ import com.top_logic.table.Column;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.TableViewState;
+import com.top_logic.table.TreeStructure;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
+import com.top_logic.table.impl.TreeRowSource;
 
 /**
  * Tests the grouping a {@link TableViewControl} offers over the table model: what the client is
@@ -64,8 +67,14 @@ public class TestTableGrouping extends TestCase {
 	/** Per-row state key of whether an expandable row is expanded. */
 	private static final String EXPANDED = "expanded";
 
-	/** Per-row state key of whether the row is selected. */
-	private static final String SELECTED = "selected";
+	/** State key of the indexes of the selected rows among the rows sent. */
+	private static final String SELECTED_ROWS = "selectedRows";
+
+	/** Per-row state key of the cell controls, by column name. */
+	private static final String CELLS = "cells";
+
+	/** The type class the text of a group header is drawn in. */
+	private static final String STRONG = "tl-type-body-strong";
 
 	/** Per-row state key of a group's size. */
 	private static final String GROUP_COUNT = "groupCount";
@@ -73,7 +82,7 @@ public class TestTableGrouping extends TestCase {
 	/** State key telling the client to render the group affordances. */
 	private static final String TREE_MODE = "treeMode";
 
-	/** State key of the grouped column. */
+	/** State key of the grouping columns. */
 	private static final String GROUPING = "grouping";
 
 	private static final String OPEN = "open";
@@ -116,7 +125,11 @@ public class TestTableGrouping extends TestCase {
 	private static final class TestTable extends TableViewControl<Item> {
 
 		TestTable(ReactContext context, com.top_logic.table.TableView<Item> view) {
-			super(context, view, false);
+			this(context, view, false);
+		}
+
+		TestTable(ReactContext context, com.top_logic.table.TableView<Item> view, boolean treeMode) {
+			super(context, view, treeMode);
 		}
 
 		Object clientState(String key) {
@@ -146,10 +159,10 @@ public class TestTableGrouping extends TestCase {
 	public void testGroupingProducesGroupRows() {
 		group(COLUMN_STATUS);
 
-		assertEquals(COLUMN_STATUS, _table.getGroupedColumn());
+		assertEquals(List.of(COLUMN_STATUS), _table.getGroupedColumns());
 		assertEquals("A grouped table renders the group affordances of a tree.",
 			Boolean.TRUE, _table.clientState(TREE_MODE));
-		assertEquals(COLUMN_STATUS, _table.clientState(GROUPING));
+		assertEquals(List.of(COLUMN_STATUS), _table.clientState(GROUPING));
 
 		List<Map<String, Object>> rows = clientRows();
 		assertEquals("Two group headers and the three rows they hold.", 5, rows.size());
@@ -167,6 +180,32 @@ public class TestTableGrouping extends TestCase {
 		Map<String, Object> closedGroup = rows.get(3);
 		assertEquals(Integer.valueOf(0), closedGroup.get(TREE_DEPTH));
 		assertEquals("One row is closed.", Integer.valueOf(1), closedGroup.get(GROUP_COUNT));
+	}
+
+	/**
+	 * Tests that grouping by two columns nests a level of group headers per column, each header at
+	 * the depth of its level and the rows below the innermost headers, and that the client is told
+	 * all grouping columns in order.
+	 */
+	public void testGroupingByTwoColumnsNestsTheLevels() {
+		group(COLUMN_STATUS, COLUMN_NAME);
+
+		assertEquals(List.of(COLUMN_STATUS, COLUMN_NAME), _table.getGroupedColumns());
+		assertEquals(List.of(COLUMN_STATUS, COLUMN_NAME), _table.clientState(GROUPING));
+
+		List<Map<String, Object>> rows = clientRows();
+		assertEquals("Per status a header, per name below it a header and the row it holds.", 8, rows.size());
+		List<Integer> depths = new ArrayList<>();
+		for (Map<String, Object> row : rows) {
+			depths.add((Integer) row.get(TREE_DEPTH));
+		}
+		assertEquals(List.of(0, 1, 2, 1, 2, 0, 1, 2), depths);
+		assertEquals("Two rows are open.", Integer.valueOf(2), rows.get(0).get(GROUP_COUNT));
+		assertEquals(Integer.valueOf(1), rows.get(1).get(GROUP_COUNT));
+		assertNull("A data row is no group.", rows.get(2).get(GROUP_COUNT));
+
+		group(COLUMN_STATUS);
+		assertEquals("Removing the inner level keeps the outer one.", 5, clientRows().size());
 	}
 
 	/**
@@ -189,6 +228,25 @@ public class TestTableGrouping extends TestCase {
 		assertEquals(CLOSED_LABEL, cell(rows.get(3), COLUMN_NAME));
 		assertEquals("2", cell(rows.get(3), COLUMN_AMOUNT));
 		assertEquals("A data row shows its own value.", "1", cell(rows.get(1), COLUMN_AMOUNT));
+	}
+
+	/**
+	 * Tests that the text of a group header is strong: every cell of the header carries the strong
+	 * type class where its text is drawn - a class on the row could not override the type class the
+	 * text brings itself - while the cells of a data row keep the type of the table.
+	 */
+	public void testGroupHeaderTextIsStrong() {
+		group(COLUMN_STATUS);
+
+		List<Map<String, Object>> rows = clientRows();
+		Map<String, ReactControl> header = cells(rows.get(0));
+		assertEquals(Set.of(COLUMN_NAME, COLUMN_STATUS, COLUMN_AMOUNT), header.keySet());
+		for (Map.Entry<String, ReactControl> cell : header.entrySet()) {
+			assertEquals("Header cell " + cell.getKey() + " is strong.", STRONG, cell.getValue().getCssClass());
+		}
+		for (Map.Entry<String, ReactControl> cell : cells(rows.get(1)).entrySet()) {
+			assertNull("Data cell " + cell.getKey() + " keeps the type of the table.", cell.getValue().getCssClass());
+		}
 	}
 
 	/**
@@ -275,16 +333,14 @@ public class TestTableGrouping extends TestCase {
 
 		assertEquals("The selected row is the same object under the same key.",
 			Set.of(B), _table.getSelectedKeys());
-		List<Map<String, Object>> grouped = clientRows();
 		assertEquals("It is the last row now: the second group's single member.",
-			Boolean.TRUE, grouped.get(4).get(SELECTED));
+			List.of(Integer.valueOf(4)), _table.clientState(SELECTED_ROWS));
 		assertEquals("The cursor found it again.", Integer.valueOf(4), _table.clientState(CURSOR_INDEX));
 
-		group("");
+		group();
 
 		assertEquals(Set.of(B), _table.getSelectedKeys());
-		List<Map<String, Object>> flat = clientRows();
-		assertEquals(Boolean.TRUE, flat.get(1).get(SELECTED));
+		assertEquals(List.of(Integer.valueOf(1)), _table.clientState(SELECTED_ROWS));
 		assertEquals(Integer.valueOf(1), _table.clientState(CURSOR_INDEX));
 	}
 
@@ -295,10 +351,10 @@ public class TestTableGrouping extends TestCase {
 		group(COLUMN_STATUS);
 		assertEquals(5, clientRows().size());
 
-		group("");
+		group();
 
-		assertNull(_table.getGroupedColumn());
-		assertEquals("", _table.clientState(GROUPING));
+		assertEquals(List.of(), _table.getGroupedColumns());
+		assertEquals(List.of(), _table.clientState(GROUPING));
 		assertEquals(Boolean.FALSE, _table.clientState(TREE_MODE));
 		List<Map<String, Object>> rows = clientRows();
 		assertEquals(3, rows.size());
@@ -320,14 +376,62 @@ public class TestTableGrouping extends TestCase {
 		TestTable table = new TestTable(context,
 			new DefaultTableView<>(columns(), rows, initialState, null, null));
 
-		assertEquals(COLUMN_STATUS, table.getGroupedColumn());
+		assertEquals(List.of(COLUMN_STATUS), table.getGroupedColumns());
 		assertEquals(Boolean.TRUE, table.clientState(TREE_MODE));
 		assertEquals("Two group headers and the three rows they hold.", 5, clientRows(table).size());
 	}
 
-	/** Sends the client's group command for the given column, empty for no grouping. */
-	private void group(String column) {
-		_table.executeClientCommand(TableViewControl.CMD_GROUP, Map.of(GroupArguments.COLUMN, column));
+	/**
+	 * Tests that a table offers to group by its columns, but a tree table does not: a tree is
+	 * structured by its nodes already.
+	 */
+	public void testATreeOffersNoGrouping() {
+		assertTrue("A flat table offers grouping.", groupable(_table).contains(COLUMN_STATUS));
+
+		ReactContext context = new DefaultReactContext("", "test", new SSEUpdateQueue(),
+				new ReactWindowRegistry("test"));
+		TreeStructure<Item, Item> structure = new TreeStructure<>() {
+			@Override
+			public List<Item> roots() {
+				return List.of(A, B);
+			}
+
+			@Override
+			public List<Item> children(Item node) {
+				return node == A ? List.of(C) : List.of();
+			}
+
+			@Override
+			public boolean isLeaf(Item node) {
+				return node != A;
+			}
+
+			@Override
+			public Item businessObject(Item node) {
+				return node;
+			}
+		};
+		TestTable tree = new TestTable(context,
+			DefaultTableView.create(columns(), new TreeRowSource<>(structure, columns())), true);
+
+		assertTrue("A tree offers no grouping.", groupable(tree).isEmpty());
+	}
+
+	/** The names of the columns the given table offers to group by. */
+	@SuppressWarnings("unchecked")
+	private static Set<Object> groupable(TestTable table) {
+		Set<Object> result = new java.util.HashSet<>();
+		for (Map<String, Object> column : (List<Map<String, Object>>) table.clientState("columns")) {
+			if (Boolean.TRUE.equals(column.get("groupable"))) {
+				result.add(column.get("name"));
+			}
+		}
+		return result;
+	}
+
+	/** Sends the client's group command for the given columns, none for no grouping. */
+	private void group(String... columns) {
+		_table.executeClientCommand(TableViewControl.CMD_GROUP, Map.of(GroupArguments.COLUMNS, List.of(columns)));
 	}
 
 	/** Sends the client's sort command. */
@@ -339,13 +443,13 @@ public class TestTableGrouping extends TestCase {
 	/** Sends the client's expand command for the row at the given index. */
 	private void expand(int rowIndex, boolean expanded) {
 		_table.executeClientCommand(TableViewControl.CMD_EXPAND, Map.of(
-			ExpandArguments.ROW_INDEX, Integer.valueOf(rowIndex),
+			ExpandArguments.ROW_ID, _table.rowIdAt(rowIndex),
 			ExpandArguments.EXPANDED, Boolean.valueOf(expanded)));
 	}
 
 	/** Sends the client's plain (unmodified) select command for the row at the given index. */
 	private void select(int rowIndex) {
-		_table.executeClientCommand(TableViewControl.CMD_SELECT, Map.of(SelectRowArguments.ROW_INDEX, Integer.valueOf(rowIndex)));
+		_table.executeClientCommand(TableViewControl.CMD_SELECT, Map.of(SelectRowArguments.ROW_ID, _table.rowIdAt(rowIndex)));
 	}
 
 	/** The rows as pushed to the client. */
@@ -357,6 +461,12 @@ public class TestTableGrouping extends TestCase {
 	@SuppressWarnings("unchecked")
 	private static List<Map<String, Object>> clientRows(TestTable table) {
 		return (List<Map<String, Object>>) table.clientState(ROWS);
+	}
+
+	/** The cell controls of a row as pushed to the client, by column name. */
+	@SuppressWarnings("unchecked")
+	private static Map<String, ReactControl> cells(Map<String, Object> clientRow) {
+		return (Map<String, ReactControl>) clientRow.get(CELLS);
 	}
 
 	/** The rows as projected for a headless consumer, which carries the cell texts. */

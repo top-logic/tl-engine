@@ -144,7 +144,7 @@ public abstract class InlineCollectionStorage<C extends InlineCollectionStorage.
 
 	@Override
 	public ObjectKey getBaseObjectId(Map<String, Object> row) {
-		return (ObjectKey) row.get(getConfig().getContainerColumn());
+		return StoreInTargetDescriptor.baseObjectId(getConfig(), row);
 	}
 
 	@Override
@@ -159,12 +159,7 @@ public abstract class InlineCollectionStorage<C extends InlineCollectionStorage.
 
 	@Override
 	public ObjectKey getPartId(Map<String, Object> row) {
-		String referenceColumn = getConfig().getReferenceColumn();
-		if (referenceColumn == null) {
-			return getAttribute().getDefinition().tId();
-		} else {
-			return (ObjectKey) row.get(referenceColumn);
-		}
+		return StoreInTargetDescriptor.partId(getConfig(), getAttribute(), row);
 	}
 
 	@Override

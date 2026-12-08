@@ -5,7 +5,7 @@
     <relativePath>../tl-parent-core/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>tl-bpe</artifactId>
@@ -28,6 +28,12 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
+      <artifactId>tl-model-search</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
       <artifactId>tl-mail-smtp</artifactId>
     </dependency>
     <dependency>
@@ -40,11 +46,7 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-layout-formeditor</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-model-wysiwyg</artifactId>
+      <artifactId>tl-model-wysiwyg-core</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -62,6 +64,7 @@
 				<executions>
 					<execution>
 						<id>generate-binding</id>
+						<phase>none</phase>
 						<goals>
 							<goal>generate-java</goal>
 						</goals>

@@ -55,6 +55,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_EXPECTING_A_TARGET__EXPR;
 
 	/**
+	 * @en The type "{0}" is not compatible with the type "{1}" of the reference "{2}" in: {3}
+	 */
+	public static ResKey4 ERROR_INCOMPATIBLE_CREATE_TYPE__TYPE_TARGET_REF_EXPR;
+
+	/**
 	 * @en Positional arguments may occur only at the beginning of the arguments list in call to
 	 *     function "{0}".
 	 */
@@ -101,10 +106,37 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey4 ERROR_WRONG_ARGUMENT__FUN_ARG_EXPECTED_VAL;
 
 	/**
+	 * @en The TL-Script implementation of method "{1}" of "{0}" returned a wrong result. A value of
+	 *     type "{2}" was expected, but the value was: {3}
+	 */
+	public static ResKey4 ERROR_WRONG_RESULT__TYPE_METHOD_EXPECTED_VAL;
+
+	/**
 	 * @en The value {0} is no object that can be removed from the database. Expected is an object
 	 *     or an object identifier.
 	 */
 	public static ResKey1 ERROR_NOT_AN_OBJECT_TO_REMOVE__VALUE;
+
+	/**
+	 * @en Unknown character encoding "{0}".
+	 */
+	public static ResKey1 ERROR_UNKNOWN_CHARSET__NAME;
+
+	/**
+	 * @en Reading the binary value "{0}" failed: {1}
+	 */
+	public static ResKey2 ERROR_READING_BINARY_FAILED__NAME_MSG;
+
+	/**
+	 * @en Invalid path of a web application resource "{0}": The path must start with "/" and must
+	 *     neither contain ".." segments nor backslashes.
+	 */
+	public static ResKey1 ERROR_INVALID_WEB_RESOURCE_PATH__PATH;
+
+	/**
+	 * @en Invalid image size "{0}": The size must be a number of at least one pixel.
+	 */
+	public static ResKey1 ERROR_INVALID_IMAGE_SIZE__VALUE;
 
 	static {
 		initConstants(I18NConstants.class);

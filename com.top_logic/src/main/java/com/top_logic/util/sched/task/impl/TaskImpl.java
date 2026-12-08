@@ -25,6 +25,7 @@ import com.top_logic.basic.col.Maybe;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.sched.BatchImpl;
+import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.basic.util.ResKey;
@@ -32,7 +33,6 @@ import com.top_logic.basic.util.retry.Retry;
 import com.top_logic.basic.util.retry.RetryResult;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.util.Utils;
 import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.TaskCommon;
@@ -62,10 +62,10 @@ import com.top_logic.util.sched.task.schedule.legacy.LegacyWeeklySchedule;
  * <p>
  * Commits in this class have to be retried in most cases, if they fail. The reason is, that the
  * different schedulers of the cluster nodes are synchronized and communicating via the
- * KnowledgeBase. Therefore, concurrent write accesses can happen. Example: A task which is not node
- * local is told to stop from a user that is logged in on a different cluster node. But at the same
- * time the task is storing a warning. If they happen "concurrently" one of them will fail and has
- * to be retried.
+ * {@link com.top_logic.knowledge.service.KnowledgeBase}. Therefore, concurrent write accesses can
+ * happen. Example: A task which is not node local is told to stop from a user that is logged in on
+ * a different cluster node. But at the same time the task is storing a warning. If they happen
+ * "concurrently" one of them will fail and has to be retried.
  * </p>
  * 
  * <p>
@@ -156,10 +156,6 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 
 	private final boolean _maintenanceModeSafe;
 
-	private final boolean _blockingAllowed;
-
-	private final boolean _blockedByDefault;
-
     /**
 	 * Construct a new, empty Task with the given name.
 	 * 
@@ -190,8 +186,6 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		_needsMaintenanceMode = Config.DEFAULT_NEEDS_MAINTENANCE_MODE;
 		_maintenanceModeDelay = Config.DEFAULT_MAINTENANCE_MODE_DELAY;
 		_maintenanceModeSafe = Config.DEFAULT_MAINTENANCE_MODE_SAFE;
-		_blockingAllowed = Config.DEFAULT_BLOCKING_ALLOWED;
-		_blockedByDefault = Config.DEFAULT_BLOCKED_BY_DEFAULT_VALUE;
     }
 
     /**
@@ -235,8 +229,6 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		_needsMaintenanceMode = Config.DEFAULT_NEEDS_MAINTENANCE_MODE;
 		_maintenanceModeDelay = Config.DEFAULT_MAINTENANCE_MODE_DELAY;
 		_maintenanceModeSafe = Config.DEFAULT_MAINTENANCE_MODE_SAFE;
-		_blockingAllowed = Config.DEFAULT_BLOCKING_ALLOWED;
-		_blockedByDefault = Config.DEFAULT_BLOCKED_BY_DEFAULT_VALUE;
    }
 
    	/**
@@ -270,8 +262,6 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		_needsMaintenanceMode = Config.DEFAULT_NEEDS_MAINTENANCE_MODE;
 		_maintenanceModeDelay = Config.DEFAULT_MAINTENANCE_MODE_DELAY;
 		_maintenanceModeSafe = Config.DEFAULT_MAINTENANCE_MODE_SAFE;
-		_blockingAllowed = Config.DEFAULT_BLOCKING_ALLOWED;
-		_blockedByDefault = Config.DEFAULT_BLOCKED_BY_DEFAULT_VALUE;
 	}
 
     /**
@@ -316,8 +306,6 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		_needsMaintenanceMode = Config.DEFAULT_NEEDS_MAINTENANCE_MODE;
 		_maintenanceModeDelay = Config.DEFAULT_MAINTENANCE_MODE_DELAY;
 		_maintenanceModeSafe = Config.DEFAULT_MAINTENANCE_MODE_SAFE;
-		_blockingAllowed = Config.DEFAULT_BLOCKING_ALLOWED;
-		_blockedByDefault = Config.DEFAULT_BLOCKED_BY_DEFAULT_VALUE;
     }
 
     /** Helper function to extract Date Parameters from Properties */
@@ -446,16 +434,14 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		_needsMaintenanceMode = Config.DEFAULT_NEEDS_MAINTENANCE_MODE;
 		_maintenanceModeDelay = Config.DEFAULT_MAINTENANCE_MODE_DELAY;
 		_maintenanceModeSafe = Config.DEFAULT_MAINTENANCE_MODE_SAFE;
-		_blockingAllowed = Config.DEFAULT_BLOCKING_ALLOWED;
-		_blockedByDefault = Config.DEFAULT_BLOCKED_BY_DEFAULT_VALUE;
     }
 
 	/**
 	 * Is called in the legacy constructors for creating the {@link SchedulingAlgorithm}.
 	 * <p>
 	 * Hook for subclasses that use the legacy constructors and had overridden one of the deleted
-	 * calcFoo methods. That code has to be put to a custom {@link SchedulingAlgorithm} which the
-	 * subclass can create by overriding this method.
+	 * {@code calcFoo} methods. That code has to be put to a custom {@link SchedulingAlgorithm}
+	 * which the subclass can create by overriding this method.
 	 * </p>
 	 * 
 	 * TODO #6121: Delete TL 5.8.0 deprecation
@@ -514,8 +500,6 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		}
 		_maintenanceModeDelay = config.getMaintenanceModeDelay();
 		_maintenanceModeSafe = config.isMaintenanceModeSafe();
-		_blockingAllowed = config.isBlockingAllowed();
-		_blockedByDefault = config.isBlockedByDefault();
 	}
 
 	/**
@@ -634,36 +618,50 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	 * This fulfills the obligations of a {@link #isPersistent() persistent} task.
 	 * </p>
 	 * 
+	 * <p>
+	 * The protocol is written to the log the task has at the start of the run, also if the task is
+	 * {@link #detachFromScheduler() detached} from its {@link Scheduler} during the run, e.g. when
+	 * the {@link Scheduler} shuts down without waiting for the end of the run.
+	 * </p>
+	 * 
+	 * @throws IllegalStateException
+	 *         If the task is not {@link #attachTo(Scheduler) attached} to a {@link Scheduler}.
+	 * 
 	 * @see StateHandlingTask
 	 */
 	protected final void runWithResultProtocol(Runnable work) {
+		TaskLog log = getLog();
+		if (log == null) {
+			throw new IllegalStateException(
+				"Task '" + getName() + "' is not attached to a scheduler and therefore cannot run.");
+		}
 		ThreadContext.inSystemContext(getClass(), () -> {
-			getLog().taskStarted();
+			log.taskStarted();
 			try {
 				work.run();
-				endOnReturn();
+				endOnReturn(log);
 			} catch (Throwable exception) {
-				endOnThrowable(exception);
+				endOnThrowable(log, exception);
 			}
 		});
 	}
 
-	private void endOnReturn() {
-		TaskResult currentResult = getLog().getCurrentResult();
+	private void endOnReturn(TaskLog log) {
+		TaskResult currentResult = log.getCurrentResult();
 		if (currentResult.getResultType() == ResultType.NOT_FINISHED) {
-			if (getLog().getState() == TaskState.CANCELING || getShouldStop()) {
-				getLog().taskEnded(ResultType.CANCELED, ResultType.CANCELED.getMessageI18N());
+			if (log.getState() == TaskState.CANCELING || getShouldStop()) {
+				log.taskEnded(ResultType.CANCELED, ResultType.CANCELED.getMessageI18N());
 			} else if (currentResult.hasWarnings()) {
-				getLog().taskEnded(ResultType.WARNING, ResultType.WARNING.getMessageI18N());
+				log.taskEnded(ResultType.WARNING, ResultType.WARNING.getMessageI18N());
 			} else {
-				getLog().taskEnded(ResultType.SUCCESS, ResultType.SUCCESS.getMessageI18N());
+				log.taskEnded(ResultType.SUCCESS, ResultType.SUCCESS.getMessageI18N());
 			}
 		}
 	}
 
-	private void endOnThrowable(Throwable exception) {
-		if (getLog().getCurrentResult().getResultType() == ResultType.NOT_FINISHED) {
-			getLog().taskEnded(ResultType.ERROR, com.top_logic.util.sched.I18NConstants.UNEXPECTED_ERROR, exception);
+	private void endOnThrowable(TaskLog log, Throwable exception) {
+		if (log.getCurrentResult().getResultType() == ResultType.NOT_FINISHED) {
+			log.taskEnded(ResultType.ERROR, com.top_logic.util.sched.I18NConstants.UNEXPECTED_ERROR, exception);
 		}
 	}
 
@@ -857,10 +855,15 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 
 	private RetryResult<Boolean, Throwable> signalStopUnsafe() {
 		try {
-			if (getLog() instanceof TaskLogWrapper) {
-				return RetryResult.createSuccess(signalStopClusterGlobal());
+			TaskLog log = getLog();
+			if (log == null) {
+				// Not attached to a scheduler and therefore not running.
+				return RetryResult.createSuccess(true);
 			}
-			return RetryResult.createSuccess(signalStopClusterNodeLocal());
+			if (log instanceof TaskLogWrapper) {
+				return RetryResult.createSuccess(signalStopClusterGlobal((TaskLogWrapper) log));
+			}
+			return RetryResult.createSuccess(signalStopClusterNodeLocal(log));
 		} catch (RuntimeException ex) {
 			return RetryResult.<Boolean, Throwable> createFailure(ex);
 		}
@@ -873,9 +876,9 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		}
 	}
 
-	private boolean signalStopClusterNodeLocal() {
-		if (getLog().getState() == TaskState.RUNNING) {
-			getLog().taskCanceling();
+	private boolean signalStopClusterNodeLocal(TaskLog log) {
+		if (log.getState() == TaskState.RUNNING) {
+			log.taskCanceling();
 			boolean superResult = super.signalStop();
 			boolean hookResult = signalStopHook();
 			return superResult & hookResult;
@@ -888,9 +891,9 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		return true;
 	}
 
-	private boolean signalStopClusterGlobal() {
+	private boolean signalStopClusterGlobal(TaskLogWrapper logWrapper) {
 		RetryResult<Boolean, List<Throwable>> result = Retry.retry(COMMIT_RETRIES, createExponentialBackoff(),
-			TaskImpl.this::trySignalStopClusterGlobal);
+			() -> trySignalStopClusterGlobal(logWrapper));
 		if (!result.isSuccess()) {
 			throw ExceptionUtil.createException("Failed " + COMMIT_RETRIES + " times to signal task '" + getName()
 				+ "' to stop. Giving up.", result.getReason());
@@ -898,8 +901,8 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		return result.getValue();
 	}
 
-	private RetryResult<Boolean, Throwable> trySignalStopClusterGlobal() {
-		if (getLog().getState() != TaskState.RUNNING) {
+	private RetryResult<Boolean, Throwable> trySignalStopClusterGlobal(TaskLogWrapper logWrapper) {
+		if (logWrapper.getState() != TaskState.RUNNING) {
 			// Test without 'lock()' first,
 			// to prevent conflicts with the commit of taskStarted.
 			return RetryResult.createSuccess(true);
@@ -907,8 +910,7 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		Transaction transaction = PersistencyLayer.getKnowledgeBase()
 			.beginTransaction(com.top_logic.util.sched.task.I18NConstants.STOPPED_CLUSTER_TASK__TASK.fill(getName()));
 		try {
-			TaskLogWrapper logWrapper = (TaskLogWrapper) getLog();
-			logWrapper.touch();
+			logWrapper.tTouch();
 			if (logWrapper.getState() != TaskState.RUNNING) {
 				// The chance for this is almost(!) 0 as it is checked above,
 				// but to be (race condition) safe, it's here anyway.
@@ -933,13 +935,17 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	}
 
 	/**
-	 * @throws NullPointerException
-	 *         If there is no current result.
+	 * Whether the running task is executed on this cluster node.
+	 * 
+	 * <p>
+	 * The decision is based on the cluster lock that the {@link Scheduler} sets together with the
+	 * {@link TaskState#RUNNING} state when it starts the task. The current result of the run is
+	 * not suitable: The task creates it only when its thread has started, so a stop request in
+	 * between finds no result.
+	 * </p>
 	 */
 	private boolean isTaskExecutingOnLocalNode(TaskLogWrapper logWrapper) {
-		long executingNode = logWrapper.getCurrentResult().getClusterNodeId();
-		long localNode = getCurrentClusterNodeId();
-		return Utils.equals(executingNode, localNode);
+		return logWrapper.hasClusterLock();
 	}
 
 	private boolean signalStopClusterGlobalOnLocalNode(TaskLogWrapper logWrapper) {
@@ -949,10 +955,28 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		return superResult & hookResult;
 	}
 
+	/**
+	 * Whether this task should stop, also when the stop was requested on another cluster node.
+	 * 
+	 * <p>
+	 * A stop requested on another cluster node reaches this node only as the
+	 * {@link TaskState#CANCELING} state of the {@link #getLog() log}. When this method sees that
+	 * state, it {@link CancelScope#cancel() cancels} the {@link #getCancelScope() scope} of the run,
+	 * so that the run's next wait in that scope fails at once. A wait already in progress is not
+	 * ended by such a remote stop.
+	 * </p>
+	 */
 	@Override
 	protected synchronized boolean getShouldStop() {
+		if (super.getShouldStop()) {
+			return true;
+		}
 		// Check if another cluster node signaled to stop by checking the TaskState.
-		return super.getShouldStop() || isCancelling();
+		if (isCancelling()) {
+			getCancelScope().cancel();
+			return true;
+		}
+		return false;
 	}
 
 	private boolean isCancelling() {
@@ -978,20 +1002,11 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 
 	@Override
 	public void logGuiWarning(String message) {
-		if (getLog().getState() == TaskState.INACTIVE) {
+		TaskLog log = getLog();
+		if (log == null || log.getState() == TaskState.INACTIVE) {
 			throw new IllegalStateException("Gui warnings can only be logged while the task is running.");
 		}
-		getLog().getCurrentResult().addWarning(message);
-	}
-
-	@Override
-	public boolean isBlockingAllowed() {
-		return _blockingAllowed;
-	}
-
-	@Override
-	public boolean isBlockedByDefault() {
-		return _blockedByDefault;
+		log.getCurrentResult().addWarning(message);
 	}
 
 }

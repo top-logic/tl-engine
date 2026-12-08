@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 
 import junit.framework.Test;
 
+import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.io.blob.AbstractBlobStoreContractTest;
 
 import com.azure.core.util.BinaryData;
@@ -81,7 +82,7 @@ public class TestAzureBlobStore extends AbstractBlobStoreContractTest {
 		config.setName(STORE_NAME);
 		config.setEndpoint(AzuriteSetup.endpoint());
 		config.setAccountName(AzuriteSetup.ACCOUNT_NAME);
-		config.setAccountKey(AzuriteSetup.ACCOUNT_KEY);
+		config.setAccountKey(FixedSecretSource.config(AzuriteSetup.ACCOUNT_KEY));
 		config.setContainer(_container.getBlobContainerName());
 		config.setPrefix(prefix);
 		return config;
@@ -153,7 +154,7 @@ public class TestAzureBlobStore extends AbstractBlobStoreContractTest {
 	public void testConnectionString() throws IOException {
 		AzureBlobStore.Config<?> config = TypedConfiguration.newConfigItem(AzureBlobStore.Config.class);
 		config.setName(STORE_NAME);
-		config.setConnectionString(AzuriteSetup.connectionString());
+		config.setConnectionString(FixedSecretSource.config(AzuriteSetup.connectionString()));
 		config.setContainer(_container.getBlobContainerName());
 		config.setPrefix(PREFIX);
 		try (AzureBlobStore store = newStore(config)) {

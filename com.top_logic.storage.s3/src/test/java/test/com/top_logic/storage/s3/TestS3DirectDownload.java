@@ -18,6 +18,7 @@ import junit.framework.Test;
 
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -228,7 +229,7 @@ public class TestS3DirectDownload extends BasicTestCase {
 		config.setEndpoint(ENDPOINT);
 		config.setPathStyleAccess(true);
 		config.setAccessKey("admin");
-		config.setSecretKey("secret");
+		config.setSecretKey(FixedSecretSource.config("secret"));
 		config.setDirectDownload(true);
 		return config;
 	}

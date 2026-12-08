@@ -8,6 +8,7 @@ package com.top_logic.basic.sql;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Types;
 import java.text.FieldPosition;
 import java.text.Format;
@@ -24,7 +25,7 @@ import com.top_logic.basic.config.annotation.defaults.LongDefault;
 public class H2Helper extends DBHelper {
 
 	/**
-	 * Configuration of the {@link H2Helper}
+	 * Configuration of the {@link H2Helper}.
 	 * 
 	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
 	 */
@@ -115,6 +116,27 @@ public class H2Helper extends DBHelper {
 			default:
 				return super.internalGetDBType(sqlType, binary);
 		}
+	}
+
+	/**
+	 * H2 commits a DDL statement implicitly, and with it all data changes executed before in the
+	 * same transaction. A rollback after a <code>CREATE TABLE</code> or
+	 * <code>ALTER TABLE</code> neither removes the created table or column, nor the rows inserted
+	 * before the DDL statement.
+	 */
+	@Override
+	public boolean supportsTransactionalDDL() {
+		return false;
+	}
+
+	@Override
+	public boolean supportsAnalyzeTable() {
+		return true;
+	}
+
+	@Override
+	public void analyzeTable(Statement stmt, String tableName) throws SQLException {
+		stmt.execute("ANALYZE TABLE " + tableRef(tableName));
 	}
 
 	@Override
@@ -253,10 +275,16 @@ public class H2Helper extends DBHelper {
 		return false;
 	}
 
+	@Override
+	public boolean seeksInListOnFirstIndexColumnOnly() {
+		// H2 uses an IN list as index condition only for the first column of the index.
+		return true;
+	}
+
 	/**
 	 * Create a valid SQL statement to drop an index.
 	 * 
-	 * H2 does not need (or use) the tableName
+	 * H2 does not need (or use) the {@code tableName}
 	 */
 	@Override
 	public void appendDropIndex(Appendable sql, String idxName, String tableName) throws IOException {
@@ -266,7 +294,7 @@ public class H2Helper extends DBHelper {
 
 	@Override
 	public void appendChangeColumnName(Appendable result, String tableName, DBType sqlType, String columnName, String newName,
-			long size, int precision, boolean mandatory, boolean binary, Object defaultValue) throws IOException {
+			long size, int precision, boolean mandatory, boolean binary) throws IOException {
 		result.append(alterTable(tableName));
 		appendModifyColumnKeyword(result);
 		result.append(columnRef(columnName));
@@ -278,6 +306,21 @@ public class H2Helper extends DBHelper {
 	@Override
 	protected void appendModifyColumnKeyword(Appendable result) throws IOException {
 		result.append("ALTER COLUMN ");
+	}
+
+	/**
+	 * @implNote Re-defining the column (as the default implementation does) keeps an existing
+	 *           <code>NOT NULL</code> constraint in H2, since {@link #nullSpec()} only appends a
+	 *           default value. Therefore, the constraint is set or removed explicitly.
+	 */
+	@Override
+	public void appendChangeMandatory(Appendable result, String tableName, DBType sqlType, String columnName,
+			String newName, long size, int precision, boolean mandatory, boolean binary)
+			throws IOException {
+		result.append(alterTable(tableName));
+		result.append("ALTER COLUMN ");
+		result.append(columnRef(columnName));
+		result.append(mandatory ? " SET NOT NULL" : " SET NULL");
 	}
 
 	@Override

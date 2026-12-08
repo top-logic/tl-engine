@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
@@ -25,8 +26,11 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.ServiceExtensionPoint;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.ScriptingCategory;
 import com.top_logic.basic.treexf.TreeMaterializer.Factory;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
@@ -36,23 +40,31 @@ import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.MethodResolver;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
-import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.expr.trace.TracingAccessRewriter;
-import com.top_logic.model.search.expr.visit.Copy;
+import com.top_logic.model.security.CheckedObjects.Decision;
+import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
  * {@link ConfiguredManagedClass} holding additional TL-Script functions that can be defined within
  * the application.
+ *
+ * <p>
+ * Whether a configured function is free of side effects is determined from its body and the
+ * bodies of the configured functions it calls.
+ * </p>
  * 
  * @param <C>
  *        Type of the configuration.
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
+@ServiceDependencies({
+	CommandGroupRegistry.Module.class
+})
 @ServiceExtensionPoint(SearchBuilder.Module.class)
 @Label("Configured TL-Script functions")
+@ServiceCategory.Of(ScriptingCategory.class)
 public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.Config<?>>
 		extends ConfiguredManagedClass<C> implements MethodResolver {
 
@@ -85,9 +97,9 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 
 	}
 
-	private Map<String, ConfiguredScript> _builders = Collections.emptyMap();
+	private volatile Map<String, ConfiguredScript> _builders = Collections.emptyMap();
 
-	private Map<String, QueryExecutor> _executors = Collections.emptyMap();
+	private volatile Map<String, QueryExecutor> _executors = Collections.emptyMap();
 
 	/**
 	 * Lazily filled map holding the security-disabled variant of the configured scripts.
@@ -101,24 +113,34 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	 */
 	private final ConcurrentHashMap<String, QueryExecutor> _executorsNoSecurity = new ConcurrentHashMap<>();
 
+	private volatile Map<String, Factory> _factories = Collections.emptyMap();
+
 	/**
-	 * Map holding the tracing {@link SearchExpression} for the configured scripts.
-	 * 
+	 * Which configured functions are free of side effects, computed on demand from the current
+	 * {@link #_executors}, see {@link #isSideEffectFree(String)}.
+	 *
 	 * <p>
-	 * This map is filled lazy, because creating tracing search needs the {@link TLModel} and it may
-	 * be that this service is started before the {@link ModelService}.
+	 * The analysis belongs to the executors it was computed from. Compiling the scripts again
+	 * (after a change of the configuration or a reload of the model) publishes new executors, which
+	 * makes the analysis outdated.
 	 * </p>
 	 */
-	private final ConcurrentHashMap<String, SearchExpression> _tracingSearches = new ConcurrentHashMap<>();
+	private volatile ConfiguredFunctionSideEffects _sideEffects;
 
 	/**
-	 * Like {@link #_tracingSearches}, but for the security-disabled variant of the scripts.
+	 * The application model the {@link #_builders scripts} and {@link #_executors executors} were
+	 * compiled against, <code>null</code> before the first call.
 	 *
-	 * @see #getTracingExecutor(String, boolean)
+	 * <p>
+	 * A compiled script refers to the model elements (types, attributes) it names. When the model is
+	 * reloaded (e.g. after a model change was applied), the model service and the persistency layer
+	 * are restarted and the model elements are new objects, but this service is not restarted: the
+	 * model itself uses configured functions, so this service starts before the model service and
+	 * can not depend on it. Instead, the scripts are compiled again on the first call after the
+	 * model was reloaded, see {@link #checkModel()}.
+	 * </p>
 	 */
-	private final ConcurrentHashMap<String, SearchExpression> _tracingSearchesNoSecurity = new ConcurrentHashMap<>();
-
-	private Map<String, Factory> _factories = Collections.emptyMap();
+	private volatile TLModel _model;
 
 	/**
 	 * Creates a {@link ConfiguredTLScriptFunctions}.
@@ -130,13 +152,49 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	@Override
 	protected void startUp() {
 		super.startUp();
-		_builders = TypedConfigUtil.createInstanceMap(getConfig().getScripts());
-		initFactoriesFromMethodBuilders();
+		_model = null;
+		initScripts();
+	}
+
+	private void initScripts() {
+		Map<String, ConfiguredScript> builders = TypedConfigUtil.createInstanceMap(getConfig().getScripts());
+
+		// The builders must be published before the scripts are compiled: a script may call
+		// configured functions, itself included (recursion), which are resolved through them.
+		_executorsNoSecurity.clear();
+		_builders = builders;
+		_factories = createFactories(builders);
+
 		Map<String, QueryExecutor> executors = new HashMap<>();
-		for (Entry<String, ConfiguredScript> builder : _builders.entrySet()) {
+		for (Entry<String, ConfiguredScript> builder : builders.entrySet()) {
 			executors.put(builder.getKey(), createExecutor(builder.getKey(), builder.getValue()));
 		}
 		_executors = executors;
+		_sideEffects = null;
+	}
+
+	/**
+	 * Compiles the scripts again, if the application model was reloaded since they were compiled.
+	 *
+	 * @see #_model
+	 */
+	private void checkModel() {
+		if (!ModelService.Module.INSTANCE.isActive()) {
+			return;
+		}
+		TLModel current = ModelService.getApplicationModel();
+		if (_model == current) {
+			return;
+		}
+		synchronized (this) {
+			if (_model == current) {
+				return;
+			}
+			if (_model != null) {
+				initScripts();
+			}
+			_model = current;
+		}
 	}
 
 	private QueryExecutor createExecutor(String scriptName, ConfiguredScript script) {
@@ -147,26 +205,8 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 		}
 	}
 
-	private SearchExpression createTracingExecutor(String scriptName, QueryExecutor origExecutor) {
-		try {
-			TLModel model = tlModel();
-			SearchExpression origSearch = origExecutor.getSearch();
-			
-			/* Copy original search to avoid changing original executor. */
-			SearchExpression searchCopy = origSearch.visit(Copy.INSTANCE, null);
-			SearchExpression tracingSearch = searchCopy.visit(TracingAccessRewriter.INSTANCE, null);
-			return QueryExecutor.resolve(model, tracingSearch);
-		} catch (RuntimeException ex) {
-			throw new TopLogicException(I18NConstants.ERROR_RESOLVING_SCRIPT__NAME.fill(scriptName), ex);
-		}
-	}
-
-	private TLModel tlModel() {
-		return ModelService.getApplicationModel();
-	}
-
-	private void initFactoriesFromMethodBuilders() {
-		_factories = _builders.entrySet()
+	private static Map<String, Factory> createFactories(Map<String, ConfiguredScript> builders) {
+		return builders.entrySet()
 			.stream()
 			.collect(Collectors.toMap(Entry::getKey, e -> new SearchBuilder.BuilderFactory(e.getValue())));
 	}
@@ -177,8 +217,7 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 		_factories.clear();
 		_executors.clear();
 		_executorsNoSecurity.clear();
-		_tracingSearches.clear();
-		_tracingSearchesNoSecurity.clear();
+		_sideEffects = null;
 		super.shutDown();
 	}
 
@@ -217,6 +256,94 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	}
 
 	/**
+	 * Calls the configured function.
+	 *
+	 * <p>
+	 * A secured call of a {@link PrivilegedScript} is checked once: if the current user is
+	 * {@link PrivilegedScript#check(Object[]) allowed}, the function is executed without
+	 * security and its result is filtered for the Discover right, since the calling script
+	 * continues secured; otherwise the {@link PrivilegedScript#denied(Object[], Decision) denied result} is
+	 * returned. Every other call executes the function with the given security setting.
+	 * </p>
+	 *
+	 * <p>
+	 * A traced evaluation (e.g. a computation in a form) calls the function through the same
+	 * {@link QueryExecutorMethod} and is checked alike. The check is made on the persistent object
+	 * (see {@link PrivilegedScript#check(Object[])}). An overlay passed as argument, however, is
+	 * the argument itself: a security object expression navigating from it reads its not yet stored
+	 * values.
+	 * </p>
+	 *
+	 * @param scriptName
+	 *        The name of the function.
+	 * @param usesSecurity
+	 *        Whether the calling expression is evaluated with security.
+	 * @param arguments
+	 *        The arguments of the call.
+	 * @param execution
+	 *        Executes the function with the given security setting.
+	 * @return The result of the call.
+	 */
+	public Object call(String scriptName, boolean usesSecurity, Object[] arguments,
+			Function<Boolean, Object> execution) {
+		checkModel();
+		if (usesSecurity && _builders.get(scriptName) instanceof PrivilegedScript privileged) {
+			Decision decision = privileged.check(arguments);
+			if (!decision.isAllowed()) {
+				return privileged.denied(arguments, decision);
+			}
+			return SearchExpression.filterSecurity(execution.apply(Boolean.FALSE));
+		}
+		return execution.apply(Boolean.valueOf(usesSecurity));
+	}
+
+	/**
+	 * Whether the configured function with the given name is free of side effects.
+	 *
+	 * <p>
+	 * The answer is read from the compiled bodies of all configured functions, see
+	 * {@link ConfiguredFunctionSideEffects}: a function has a side effect, iff its body contains a
+	 * built-in function with a side effect or calls a configured function with a side effect.
+	 * Functions calling each other or themselves are free of side effects, if none of their bodies
+	 * contains an effect. The analysis is computed on the first request after the scripts were
+	 * compiled, so a change of the configuration takes effect with the next request.
+	 * </p>
+	 *
+	 * <p>
+	 * A compiled call of a configured function does not use this answer, see
+	 * {@link QueryExecutorMethod#isSideEffectFree()}.
+	 * </p>
+	 *
+	 * @return <code>false</code> for a name that is no configured function, and for a function
+	 *         whose body could not be compiled.
+	 */
+	public boolean isSideEffectFree(String functionName) {
+		Map<String, QueryExecutor> executors = _executors;
+		ConfiguredFunctionSideEffects analysis = _sideEffects;
+		if (analysis == null || !analysis.isBasedOn(executors)) {
+			analysis = new ConfiguredFunctionSideEffects(executors);
+			_sideEffects = analysis;
+		}
+		return analysis.isSideEffectFree(functionName);
+	}
+
+	/**
+	 * Whether the current user may call the configured function with the given arguments.
+	 *
+	 * @return <code>true</code> for a function that is no {@link PrivilegedScript}.
+	 * @throws TopLogicException
+	 *         iff there is no function with the given name.
+	 */
+	public boolean isCallAllowed(String scriptName, Object[] arguments) {
+		checkModel();
+		ConfiguredScript script = _builders.get(scriptName);
+		if (script == null) {
+			throw new TopLogicException(I18NConstants.ERROR_NO_SUCH_SCRIPT__NAME.fill(scriptName));
+		}
+		return !(script instanceof PrivilegedScript privileged) || privileged.isAllowed(arguments);
+	}
+
+	/**
 	 * Determines the {@link QueryExecutor} for the configured function.
 	 *
 	 * @param usesSecurity
@@ -226,6 +353,7 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	 *         iff there is no executor for the given name.
 	 */
 	QueryExecutor getExecutor(String scriptName, boolean usesSecurity) {
+		checkModel();
 		if (usesSecurity) {
 			QueryExecutor queryExecutor = _executors.get(scriptName);
 			if (queryExecutor == null) {
@@ -250,37 +378,6 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 		QueryExecutor executor = createExecutor(scriptName, script);
 		executor.disableSecurity();
 		return MapUtil.putIfAbsent(_executorsNoSecurity, scriptName, executor);
-	}
-
-	/**
-	 * Determines the tracing {@link SearchExpression} for the configured function.
-	 *
-	 * <p>
-	 * Both variants are created lazily from the secured executor. For the security-disabled variant,
-	 * security is switched off on the resolved tracing search afterwards.
-	 * </p>
-	 *
-	 * @param usesSecurity
-	 *        Whether the secured or the security-disabled variant must be traced.
-	 * @throws TopLogicException
-	 *         iff there is no executor for the given name.
-	 */
-	SearchExpression getTracingExecutor(String scriptName, boolean usesSecurity) {
-		ConcurrentHashMap<String, SearchExpression> cache =
-			usesSecurity ? _tracingSearches : _tracingSearchesNoSecurity;
-		SearchExpression tracingSearch = cache.get(scriptName);
-		if (tracingSearch != null) {
-			return tracingSearch;
-		}
-		// Build the tracing search from the secured executor. For the unsecured variant, switch
-		// security off explicitly on the resolved tracing search (consistent with the unsecured
-		// executor and PathByExpression) instead of relying on the flag propagating through copy
-		// and resolve.
-		tracingSearch = createTracingExecutor(scriptName, getExecutor(scriptName, true));
-		if (!usesSecurity) {
-			UpdateSecurityVisitor.disableSecurity(tracingSearch);
-		}
-		return MapUtil.putIfAbsent(cache, scriptName, tracingSearch);
 	}
 
 	/**

@@ -14,20 +14,27 @@ import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.objects.InvalidLinkException;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeItemUtil;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.util.Utils;
 
 /**
+ * Generator for {@link JournalEntry journal entries} of created and deleted associations.
+ *
  * @author    <a href=mailto:tsa@top-logic.com>Theo Sattttteller</a>
  */
 public class AssociationCreatedDeletedJournalEntryGenerator {
 
+    /**
+     * Creates the journal entries for the associations of the given object that are created or
+     * deleted.
+     */
     public static Collection getEntries(Wrapper aWrapper, Map someChanged, Map someCreated, Map someRemoved) {
         Collection theEntries = new ArrayList();
 		{
-            KnowledgeObject theKO = aWrapper.tHandle();
+            KnowledgeItem theKO = aWrapper.tHandle();
             if (someCreated != null) {
                 createMessageEntries(theKO, someCreated, theEntries, "created");
             }
@@ -39,7 +46,7 @@ public class AssociationCreatedDeletedJournalEntryGenerator {
         
     }
 
-    private static void createMessageEntries(KnowledgeObject aKO, Map someObjects, Collection anEntries, String aCause) {
+    private static void createMessageEntries(KnowledgeItem aKO, Map someObjects, Collection anEntries, String aCause) {
         Iterator theIt = someObjects.values().iterator();
         while (theIt.hasNext()) {
             Object theObject = theIt.next();

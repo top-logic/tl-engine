@@ -19,9 +19,14 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey DIRTY_CONFIRM_TITLE;
 
 	/**
-	 * @en The following forms have unsaved changes:
+	 * @en There are unsaved changes in:
 	 */
 	public static ResKey DIRTY_CONFIRM_MESSAGE;
+
+	/**
+	 * @en Unsaved input
+	 */
+	public static ResKey DIRTY_CONFIRM_UNNAMED;
 
 	static {
 		initConstants(I18NConstants.class);

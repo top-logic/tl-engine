@@ -18,10 +18,98 @@
 						<property name="secret"
 							type="tl.core:String"
 						/>
+						<property name="budget"
+							type="tl.core:String"
+						/>
+						<property name="classified"
+							type="tl.core:String"
+						/>
+						<property name="approved"
+							type="tl.core:Boolean"
+						/>
+						<property name="rating"
+							type="tl.core:String"
+						/>
+						<property name="code"
+							type="tl.core:String"
+						>
+							<annotations>
+								<visibility value="read-only"/>
+							</annotations>
+						</property>
+						<property name="keywords"
+							multiple="true"
+							type="tl.core:String"
+						>
+							<annotations>
+								<config-type value="STRING_SET"/>
+								<storage-algorithm>
+									<string-set-storage/>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="place"
+							type="tl.core:String"
+						>
+							<annotations>
+								<free-entry/>
+							</annotations>
+						</property>
+						<property name="count"
+							type="tl.core:Long"
+						>
+							<annotations>
+								<free-entry/>
+							</annotations>
+						</property>
+						<property name="duration"
+							type="tl.core:Long"
+						>
+							<annotations>
+								<unit value="#(&quot;min&quot;@en, &quot;Min.&quot;@de)"/>
+							</annotations>
+						</property>
+						<property name="distance"
+							type="tl.core:Double"
+						>
+							<annotations>
+								<unit value="p -> $p.get(`TestViewModelAccess:Project#name`)"/>
+							</annotations>
+						</property>
+						<property name="weight"
+							type="tl.core:Double"
+						>
+							<annotations>
+								<unit value="''"/>
+							</annotations>
+						</property>
+						<property name="height"
+							type="tl.core:Double"
+						/>
 						<reference name="responsible"
 							type="tl.accounts:Person"
 						/>
+						<reference name="viewer"
+							type="tl.accounts:Person"
+						/>
+						<reference name="finisher"
+							type="tl.accounts:Person"
+						/>
+						<reference name="sponsor"
+							type="Category"
+						/>
 						<reference name="category"
+							type="Category"
+						/>
+						<reference name="topic"
+							type="Category"
+						>
+							<annotations>
+								<free-entry create="text -> self -> new(`TestViewModelAccess:Category`, transient: true)..set(`TestViewModelAccess:Category#name`, $text)"/>
+							</annotations>
+						</reference>
+						<reference name="categories"
+							multiple="true"
 							type="Category"
 						/>
 						<reference name="tasks"
@@ -30,6 +118,80 @@
 							ordered="true"
 							type="Task"
 						/>
+						<reference name="steps"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Step"
+						/>
+						<reference name="deliverables"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Deliverable"
+						/>
+						<reference name="archive"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Archive"
+						/>
+						<reference name="reports"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Report"
+						/>
+						<reference name="milestones"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Milestone"
+						/>
+						<reference name="hiddenMilestones"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Milestone"
+						>
+							<annotations>
+								<visibility value="hidden"/>
+							</annotations>
+						</reference>
+						<reference name="fixedMilestones"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Milestone"
+						>
+							<annotations>
+								<visibility value="read-only"/>
+							</annotations>
+						</reference>
+						<reference name="laterMilestones"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Milestone"
+						>
+							<annotations>
+								<create-visibility value="hidden"/>
+							</annotations>
+						</reference>
+						<reference name="approvedMilestones"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Milestone"
+						>
+							<annotations>
+								<dynamic-visibility>
+									<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+										function="p -> if($p.get(`TestViewModelAccess:Project#approved`), &quot;default&quot;, &quot;hidden&quot;)"
+									/>
+								</dynamic-visibility>
+							</annotations>
+						</reference>
 					</attributes>
 				</class>
 
@@ -42,6 +204,171 @@
 					</generalizations>
 					<attributes>
 						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="number"
+							type="tl.core:Long"
+						>
+							<annotations>
+								<default-value>
+									<provider class="com.top_logic.element.structured.util.SequenceDefaultProvider"
+										sequence-name="TestViewModelAccess_Task_number"
+									/>
+								</default-value>
+							</annotations>
+						</property>
+						<property name="note"
+							type="tl.core:String"
+						/>
+						<property name="label"
+							type="tl.core:String"
+						>
+							<annotations>
+								<value-normalizer>
+									<trim/>
+									<lower-case/>
+								</value-normalizer>
+							</annotations>
+						</property>
+						<property name="kind"
+							type="tl.core:String"
+						>
+							<annotations>
+								<value-listeners>
+									<script>
+										<operation><![CDATA[task -> newValue -> oldValue -> $task.set(`TestViewModelAccess:Task#detail`, toString("for ", $newValue))]]></operation>
+									</script>
+								</value-listeners>
+							</annotations>
+						</property>
+						<property name="detail"
+							type="tl.core:String"
+						/>
+						<property name="secret"
+							type="tl.core:String"
+						>
+							<annotations>
+								<default-value>
+									<default-by-expression value="context -> 'hidden'"/>
+								</default-value>
+							</annotations>
+						</property>
+						<reference name="createdIn"
+							type="Project"
+						>
+							<annotations>
+								<default-value>
+									<default-by-expression value="context -> $context"/>
+								</default-value>
+							</annotations>
+						</reference>
+						<property name="view"
+							type="tl.view:ViewDefinition"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Step">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="note"
+							type="tl.core:String"
+						/>
+						<property name="secret"
+							type="tl.core:String"
+						/>
+						<reference name="substeps"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Step"
+						/>
+						<reference name="predecessor"
+							type="Step"
+						/>
+						<reference name="items"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Item"
+						/>
+						<reference name="lockedItems"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Item"
+						/>
+						<reference name="fixedItems"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Item"
+						>
+							<annotations>
+								<visibility value="read-only"/>
+							</annotations>
+						</reference>
+						<property name="summary"
+							type="tl.core:String"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[step -> $step.get(`TestViewModelAccess:Step#name`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="code"
+							type="tl.core:String"
+						>
+							<annotations>
+								<visibility value="read-only"/>
+							</annotations>
+						</property>
+						<property name="key"
+							type="tl.core:String"
+						>
+							<annotations>
+								<visibility value="read-only"/>
+								<create-visibility value="editable"/>
+							</annotations>
+						</property>
+						<property name="state"
+							type="tl.core:String"
+						/>
+						<property name="remark"
+							type="tl.core:String"
+						>
+							<annotations>
+								<dynamic-visibility>
+									<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+										function="step -> $step.get(`TestViewModelAccess:Step#state`)"
+									/>
+								</dynamic-visibility>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+
+				<class name="Item">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							mandatory="true"
 							type="tl.core:String"
 						/>
 					</attributes>
@@ -61,7 +388,205 @@
 						<reference name="reader"
 							type="tl.accounts:Person"
 						/>
+						<reference name="notes"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Note"
+						/>
+						<reference name="attachments"
+							composite="true"
+							multiple="true"
+							type="Attachment"
+						/>
 					</attributes>
+				</class>
+
+				<class name="Deliverable"
+					abstract="true"
+				>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+				</class>
+
+				<class name="Spec">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Deliverable"/>
+					</generalizations>
+				</class>
+
+				<class name="Plan">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Deliverable"/>
+					</generalizations>
+				</class>
+
+				<class name="Archive"
+					abstract="true"
+				>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+				</class>
+
+				<class name="ArchiveEntry">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Archive"/>
+					</generalizations>
+				</class>
+
+				<class name="Milestone">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Report">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Note">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Annex">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<reference name="project"
+							type="Project"
+						/>
+						<reference name="attachments"
+							multiple="true"
+							type="Attachment"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Attachment">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+				</class>
+
+				<class name="Remark">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Empty"
+					abstract="true"
+				>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+				</class>
+				<!--
+					Attribute rights per type: Foo overrides name of Named, Bar inherits it unchanged.
+					The attribute rights of Foo#name apply to Foo only.
+				-->
+				<interface name="Named">
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="accountA"
+							type="tl.accounts:Person"
+						/>
+						<reference name="accountB"
+							type="tl.accounts:Person"
+						/>
+					</attributes>
+				</interface>
+
+				<class name="Foo">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							override="true"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Bar">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+				</class>
+				<!-- A Named type with discover attributes, see TestDiscoverAttributesPolicy. -->
+				<class name="DiscoverNamed">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
 				</class>
 			</types>
 		</module>

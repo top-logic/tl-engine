@@ -16,7 +16,6 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.thread.InContext;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.Computation;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
@@ -33,16 +32,18 @@ import com.top_logic.util.sched.task.result.TaskResult.ResultType;
 /**
  * Thread and cluster save task.
  * 
- * This task will try to get an {@link Lock}. If this succeeds, it'll continue 
- * its work by calling {@link #perform()}. If the token context cannot be aquired, the task will
- * pause and restart as defined in {@link TaskImpl}.
+ * This task will try to get an {@link Lock}. If this succeeds, it'll continue its work. If the
+ * token context cannot be acquired, the task will pause and restart as defined in
+ * {@link TaskImpl}.
+ * 
+ * @implNote After the lock is acquired, the work is done by calling {@link #perform()}.
  * 
  * @author     <a href="mailto:mga@top-logic.com">Michael Gänsler</a>
  */
 public abstract class TokenBasedTask<C extends TokenBasedTask.Config<?>> extends TaskImpl<C> implements InContext {
 
 	/**
-	 * Special configuration for {@link TokenBasedTask}
+	 * Special configuration for {@link TokenBasedTask}.
 	 * 
 	 * @since 5.7.3
 	 * 
@@ -129,19 +130,7 @@ public abstract class TokenBasedTask<C extends TokenBasedTask.Config<?>> extends
 
 		InContext job;
 		if (this.workInSuperUserMode()) {
-			job = new InContext() {
-				
-				@Override
-				public void inContext() {
-					ThreadContext.pushSuperUser();
-					try {
-						TokenBasedTask.this.inContext();
-					} finally {
-						ThreadContext.popSuperUser();
-					}
-					
-				}
-			};
+			job = () -> ThreadContext.withoutSecurityChecks(this);
 		} else {
 			job = this;
 		}
@@ -149,7 +138,7 @@ public abstract class TokenBasedTask<C extends TokenBasedTask.Config<?>> extends
 	}
 
 	private Person fetchTaskPerson() {
-		return ThreadContextManager.inSystemInteraction(TokenBasedTask.class, new Computation<Person>() {
+		return ThreadContext.inSystemContext(TokenBasedTask.class, new Computation<Person>() {
 
 			@Override
 			public Person run() {

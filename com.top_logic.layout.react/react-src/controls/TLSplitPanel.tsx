@@ -1,7 +1,34 @@
-import { React, useTLState, useTLCommand, TLChild, useFill, FillBarrier, startPointerDrag, rootClassName } from 'tl-react-bridge';
+import {
+  BACKGROUND_REPORT,
+  React, useTLState, useTLCommand, useI18N, TLChild, useFill, useFillHost, FillProvider, FillBarrier, FlowRegion,
+  useFlowRegion, useFlowHeight, startPointerDrag, rootClassName, stateAttr,
+  separatorMove, separatorStep, movedSize, useElementWidth, useElementHeight, useTokenPx,
+} from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
 const { useCallback, useRef } = React;
+
+/** Command sending the sizes of the open panes after a splitter was moved, each in the unit of its pane. */
+const UPDATE_SIZES_COMMAND = 'updateSizes';
+
+/** Argument of {@link UPDATE_SIZES_COMMAND}: map of the control IDs of the open panes to their sizes. */
+const SIZES_ARG = 'sizes';
+
+/** Command giving the panes their configured sizes back. */
+const RESET_SIZES_COMMAND = 'resetSizes';
+
+/** The unit of a pane whose size is given in pixels; any other pane is sized in percent. */
+const UNIT_PX = 'px';
+
+/** The token giving the width of a handle between panes side by side (split.css). */
+const HANDLE_TOKEN = '--tl-space-xs';
+
+/** The width of a handle without a design system. */
+const HANDLE_FALLBACK_PX = 8;
+
+const I18N_KEYS = {
+  'js.splitPanel.handle': 'Change the size of the areas',
+};
 
 interface ChildDescriptor {
   control: unknown;
@@ -13,198 +40,364 @@ interface ChildDescriptor {
 }
 
 /**
- * A split panel that arranges children along a single axis with optional drag-resizable splitters.
+ * The share of the area before a handle, in percent of the two areas beside it, as the weights of the server state
+ * give it; `null` where the two are given in different units and no share can be read from them.
+ */
+function share(before: ChildDescriptor, after: ChildDescriptor): number | null {
+  if (before.unit !== after.unit || before.size + after.size <= 0) {
+    return null;
+  }
+  return Math.round((100 * before.size) / (before.size + after.size));
+}
+
+/**
+ * The `flex` value a pane is rendered with.
+ *
+ * A pane sized in pixels keeps its size while there is room for it and shrinks in a container too small for it (down
+ * to its minimum size, set as minimum width or height). The panes sized in percent share the rest, their sizes acting
+ * as weights among each other.
+ *
+ * @param allCollapsed Whether all panes of the split panel are collapsed.
+ * @param effectiveHorizontal Whether the panes are laid out side by side.
+ */
+function paneFlex(child: ChildDescriptor, allCollapsed: boolean, effectiveHorizontal: boolean): string {
+  if (child.collapsed) {
+    // All collapsed, one below the other: the collapsed panes share the height equally.
+    return allCollapsed && !effectiveHorizontal ? '1 0 0%' : '0 0 auto';
+  }
+  return child.unit === UNIT_PX ? `0 1 ${child.size}px` : `${child.size} 1 0%`;
+}
+
+/**
+ * Whether two neighbouring panes are separated by a handle: in a resizable split panel between two open panes.
+ */
+function hasHandle(resizable: boolean, before: ChildDescriptor, after: ChildDescriptor | undefined): boolean {
+  return resizable && after !== undefined && !before.collapsed && !after.collapsed;
+}
+
+/**
+ * The width in pixels the panes of a horizontal split panel need side by side: the minimum sizes of the open panes
+ * (in pixels, whether a pane is sized in pixels or in percent) and the handles between them. A collapsed pane needs
+ * no room of its own in this sum.
+ *
+ * @param handleWidth The width of a handle in pixels.
+ */
+function requiredWidth(children: ChildDescriptor[], resizable: boolean, handleWidth: number): number {
+  let width = 0;
+  children.forEach((child, i) => {
+    if (!child.collapsed) {
+      width += Math.max(0, child.minSize || 0);
+    }
+    if (hasHandle(resizable, child, children[i + 1])) {
+      width += handleWidth;
+    }
+  });
+  return width;
+}
+
+/**
+ * The panes with the sizes measured in pixels, each converted to the unit of its pane: a pane in pixels gets its
+ * measured size, a pane in percent its share of the summed sizes of the open panes in percent, scaled to a sum of
+ * 100. A collapsed pane keeps its descriptor.
+ *
+ * @param pixels The size of each pane in pixels, in the order of the panes.
+ */
+function resized(children: ChildDescriptor[], pixels: number[]): ChildDescriptor[] {
+  let percentPixels = 0;
+  children.forEach((child, i) => {
+    if (!child.collapsed && child.unit !== UNIT_PX) {
+      percentPixels += pixels[i] ?? 0;
+    }
+  });
+  return children.map((child, i) => {
+    if (child.collapsed) {
+      return child;
+    }
+    if (child.unit === UNIT_PX) {
+      return { ...child, size: Math.round(pixels[i] ?? child.size) };
+    }
+    if (percentPixels <= 0) {
+      return child;
+    }
+    return { ...child, size: Math.round((10000 * (pixels[i] ?? 0)) / percentPixels) / 100 };
+  });
+}
+
+/**
+ * A pane of a split panel: a bounded region (tl-region) that ends the fill chain. Rendered inside a FillBarrier, so
+ * that the fill request of its content, which it follows, reaches no container.
+ */
+const SplitPane: React.FC<{
+  id: string;
+  /** Whether the pane is the narrow strip of a collapsed pane of a horizontal split panel. */
+  collapsedStrip: boolean;
+  style: React.CSSProperties;
+  /** Whether the content of the pane stands in a flow region: the panes are stacked. */
+  flowing: boolean;
+  /** The visible height of the pane's split panel where it is the scrolling column, given to its flow region. */
+  columnHeight: number | undefined;
+  /**
+   * The height in pixels the pane takes while its content fills, `0` for the height the design system gives it: in a
+   * split panel stacked in a flow region the visible height of the scrolling column.
+   */
+  fillHeight: number;
+  control: unknown;
+}> = ({ id, collapsedStrip, style, flowing, columnHeight, fillHeight, control }) => {
+  const [fillClass, fillHost] = useFillHost();
+  const paneStyle = fillClass !== '' && fillHeight > 0 ? { ...style, flex: `0 0 ${fillHeight}px` } : style;
+  return (
+    <div
+      id={id}
+      className="tl-split__pane tl-region"
+      data-tl-state={stateAttr(collapsedStrip && 'collapsed')}
+      style={paneStyle}
+    >
+      <FillProvider host={fillHost}>
+        <FlowRegion flowing={flowing} height={columnHeight}>
+          <TLChild control={control} />
+        </FlowRegion>
+      </FillProvider>
+    </div>
+  );
+};
+
+/**
+ * A split panel that arranges children along a single axis with resizable handles between them (tl-split).
  *
  * State:
  * - orientation: "horizontal" | "vertical"
  * - resizable: boolean
  * - children: ChildDescriptor[]
  *
- * Always fills its container: the panes are sized proportionally and the splitter between them
- * has to span the available extent. Each pane scrolls what does not fit into it, which ends the
- * fill chain there.
+ * A handle is a separator (role="separator"): dragged with the pointer, moved with the arrow keys by one step, with
+ * Home and End to the smallest and the largest size of the pane before it, reset to the configured sizes by a double
+ * click. The sizes of the open panes reach the server, each in the unit of its pane, when a drag ends and when a key
+ * is released.
+ *
+ * Fills its container outside a flow region (see below): a pane sized in pixels keeps its size while there is room for
+ * it, the panes sized in percent share the rest, and the handle between them has to span the available extent. Each
+ * pane is a bounded region (tl-region) that ends the fill chain: it stretches a child of its own size to its height,
+ * holds a filling child to exactly that height, and scrolls what does not fit into it.
+ *
+ * A horizontal split panel whose own width is less than its open panes need side by side (their minimum sizes and the
+ * handles between them) stacks its panes (`data-tl-state~="stacked"`): each pane spans the full width, the split panel
+ * scrolls vertically from pane to pane, and there are no handles. Its panes are flow regions (see FlowRegion): all
+ * their content stands in this one scrolling column. A split panel inside such a pane, at any depth and of either
+ * orientation, stacks its panes as well (`data-tl-state~="stacked flowing"`): it does not fill, is as high as its
+ * panes, and neither scrolls nor has handles. A table in the column shows all its rows. A pane whose content fills
+ * (tl-fill) even so - a PDF viewer, a document frame, content without a natural height of its own - is exactly as high
+ * as the visible area of the scrolling split panel (see useFlowHeight), any other pane as high as its content. A
+ * collapsed pane stays collapsed and is as high as its content. The sizes of the panes stay as they are: the panes get
+ * them back as soon as the room suffices again.
+ *
+ * A split panel whose panes are all collapsed (`data-tl-state~="all-collapsed"`) is collapsed in the pane around it and
+ * places its panes one below the other, sharing the height. A collapsed pane of a horizontal split panel is a narrow
+ * strip (`data-tl-state~="collapsed"`): a minimized panel in it shows its title turned by 90 degrees and its restore
+ * button, and so does every panel of a split panel collapsed into the strip - the panels of a vertical split panel
+ * that are all minimized become the parts of one strip.
  */
 const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
   const sendCommand = useTLCommand();
-  const fillClass = useFill(true);
+  const i18n = useI18N(I18N_KEYS);
+  // In a flow region, the split panel is as high as its stacked panes instead of filling.
+  const flowing = useFlowRegion();
+  const fillClass = useFill(true, true);
 
   const orientation = state.orientation as string;
   const resizable = state.resizable === true;
   const children = (state.children as ChildDescriptor[]) ?? [];
   const isHorizontal = orientation === 'horizontal';
   const allCollapsed = children.length > 0 && children.every(c => c.collapsed);
-  const someCollapsed = !allCollapsed && children.some(c => c.collapsed);
-  const effectiveHorizontal = allCollapsed ? !isHorizontal : isHorizontal;
+  // All collapsed, the split panel is itself collapsed in the pane around it: its panes stand one below the other,
+  // whatever its orientation. In the narrow strip of a horizontal split panel around it, each is a part of the strip
+  // with its title turned by 90 degrees (split.css); in the low row of a vertical one, each is its title bar.
+  const effectiveHorizontal = !allCollapsed && isHorizontal;
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const dragState = useRef<{
-    splitterIndex: number;
-    startPos: number;
-    startSizeBefore: number;
-    startSizeAfter: number;
-    childBefore: ChildDescriptor;
-    childAfter: ChildDescriptor;
-  } | null>(null);
+  const width = useElementWidth(containerRef);
+  const handleWidth = useTokenPx(containerRef, HANDLE_TOKEN, HANDLE_FALLBACK_PX);
 
-  // Local sizes for drag preview (pixel sizes during drag).
-  const localSizes = useRef<number[] | null>(null);
+  // A width of 0 is no measurement (not laid out, hidden): the panes keep their arrangement. In a flow region, the
+  // panes stack whatever the orientation and the width.
+  const stacked = !allCollapsed && (flowing
+    || (isHorizontal && width > 0 && width < requiredWidth(children, resizable, handleWidth)));
 
-  const computeChildStyle = useCallback((child: ChildDescriptor, localSize?: number): React.CSSProperties => {
+  // The scrolling column, a split panel stacked outside a flow region, gives its visible height to the flow regions of
+  // its panes.
+  const scrolling = stacked && !flowing;
+  const columnHeight = useElementHeight(containerRef, scrolling);
+  const flowHeight = useFlowHeight();
+
+  /** The sizes moved by keys and not yet sent, in pixels per pane. */
+  const keySizes = useRef<number[] | null>(null);
+
+  const paneId = (index: number) => `${controlId}-pane-${index}`;
+
+  const panes = useCallback((): HTMLElement[] => {
+    const container = containerRef.current;
+    return container ? [...container.querySelectorAll<HTMLElement>(':scope > .tl-split__pane')] : [];
+  }, []);
+
+  const measure = useCallback((): number[] =>
+    panes().map(el => (isHorizontal ? el.offsetWidth : el.offsetHeight)), [panes, isHorizontal]);
+
+  /**
+   * Sends the sizes the panes have after a move, given in pixels, and gives the panes the sizing they are rendered
+   * with for these sizes: the move wrote pixel sizes onto the elements, past the React rendering, which keeps them
+   * wherever the sizes the server answers with render as before.
+   */
+  const commitSizes = useCallback((pixels: number[]) => {
+    const sized = resized(children, pixels);
+    const map: Record<string, number> = {};
+    sized.forEach(child => {
+      const ctrl = child.control as { controlId: string };
+      if (!child.collapsed && ctrl?.controlId) {
+        map[ctrl.controlId] = child.size;
+      }
+    });
+    sendCommand(UPDATE_SIZES_COMMAND, { [SIZES_ARG]: map }, BACKGROUND_REPORT);
+    const els = panes();
+    sized.forEach((child, i) => {
+      if (els[i]) els[i].style.flex = paneFlex(child, allCollapsed, effectiveHorizontal);
+    });
+  }, [children, sendCommand, panes, allCollapsed, effectiveHorizontal]);
+
+  const computeChildStyle = (child: ChildDescriptor): React.CSSProperties => {
+    if (stacked) {
+      // The height comes from the design system (split.css): the visible height of the split panel for a pane with
+      // filling content, the height of the content otherwise. A collapsed pane is as high as its content whatever it
+      // holds: the title bar of its minimized panel.
+      return child.collapsed
+        ? { overflow: child.scrolling || 'auto', flex: '0 0 auto' }
+        : { overflow: child.scrolling || 'auto' };
+    }
     const style: React.CSSProperties = {
       overflow: child.scrolling || 'auto',
+      flex: paneFlex(child, allCollapsed, effectiveHorizontal),
     };
-
-    if (child.collapsed) {
-      if (allCollapsed && !effectiveHorizontal) {
-        // Horizontal split, all collapsed → flipped to vertical rows: share height equally.
-        style.flex = '1 0 0%';
-      } else {
-        style.flex = '0 0 auto';
-      }
-    } else if (localSize !== undefined) {
-      // During drag, use pixel sizes.
-      style.flex = `0 0 ${localSize}px`;
-    } else {
-      // Use size as proportional flex-grow weight (works for both % and px values).
-      // Pixel values act as relative weights just like percentages, ensuring the layout
-      // scales proportionally when the viewport is resized.
-      style.flex = `${child.size} 1 0%`;
-    }
-
     if (child.minSize > 0 && !child.collapsed) {
       style.minWidth = isHorizontal ? child.minSize : undefined;
       style.minHeight = !isHorizontal ? child.minSize : undefined;
     }
-
     return style;
-  }, [isHorizontal, allCollapsed, someCollapsed, effectiveHorizontal]);
+  };
 
-  const handlePointerDown = useCallback((e: React.PointerEvent, splitterIndex: number) => {
+  const handlePointerDown = useCallback((e: React.PointerEvent, index: number) => {
     e.preventDefault();
-    const container = containerRef.current;
-    if (!container) return;
-
-    const childBefore = children[splitterIndex];
-    const childAfter = children[splitterIndex + 1];
-
-    // Compute current pixel sizes from the DOM.
-    const childElements = container.querySelectorAll(':scope > .tlSplitPanel__child');
-    const sizes: number[] = [];
-    childElements.forEach(el => {
-      sizes.push(isHorizontal ? (el as HTMLElement).offsetWidth : (el as HTMLElement).offsetHeight);
-    });
-    localSizes.current = sizes;
-
-    // The proportional sizing the panes are rendered with, to fall back on when the gesture is
-    // cancelled: the drag writes pixel sizes onto the elements, past the React rendering.
-    const elBeforeAtStart = childElements[splitterIndex] as HTMLElement | undefined;
-    const elAfterAtStart = childElements[splitterIndex + 1] as HTMLElement | undefined;
-    const flexBefore = elBeforeAtStart?.style.flex ?? '';
-    const flexAfter = elAfterAtStart?.style.flex ?? '';
-
-    dragState.current = {
-      splitterIndex,
-      startPos: isHorizontal ? e.clientX : e.clientY,
-      startSizeBefore: sizes[splitterIndex],
-      startSizeAfter: sizes[splitterIndex + 1],
-      childBefore,
-      childAfter,
-    };
+    const els = panes();
+    const sizes = measure();
+    const before = els[index];
+    const after = els[index + 1];
+    // The sizing the panes are rendered with, to fall back on when the gesture is cancelled: the drag writes pixel
+    // sizes onto the elements, past the React rendering.
+    const flexBefore = before?.style.flex ?? '';
+    const flexAfter = after?.style.flex ?? '';
+    const startPos = isHorizontal ? e.clientX : e.clientY;
+    const total = sizes[index] + sizes[index + 1];
+    // The size of the pane before the handle at the press: each move places the handle at the pointer's distance from
+    // the press position, measured from this size.
+    const startBefore = sizes[index];
+    const minBefore = children[index].minSize || 0;
+    const minAfter = children[index + 1].minSize || 0;
 
     startPointerDrag(e, {
       cursor: isHorizontal ? 'col-resize' : 'row-resize',
-
       onMove: (moveEvent) => {
-        const ds = dragState.current;
-        if (!ds || !localSizes.current) return;
-
-        const currentPos = isHorizontal ? moveEvent.clientX : moveEvent.clientY;
-        const delta = currentPos - ds.startPos;
-
-        const minBefore = ds.childBefore.minSize || 0;
-        const minAfter = ds.childAfter.minSize || 0;
-
-        let newBefore = ds.startSizeBefore + delta;
-        let newAfter = ds.startSizeAfter - delta;
-
-        // Enforce minimums.
-        if (newBefore < minBefore) {
-          newAfter += (newBefore - minBefore);
-          newBefore = minBefore;
-        }
-        if (newAfter < minAfter) {
-          newBefore += (newAfter - minAfter);
-          newAfter = minAfter;
-        }
-
-        localSizes.current[ds.splitterIndex] = newBefore;
-        localSizes.current[ds.splitterIndex + 1] = newAfter;
-
-        // Force re-render by updating the container's child styles directly for performance.
-        const childElements = container.querySelectorAll(':scope > .tlSplitPanel__child');
-        const elBefore = childElements[ds.splitterIndex] as HTMLElement;
-        const elAfter = childElements[ds.splitterIndex + 1] as HTMLElement;
-        if (elBefore) elBefore.style.flex = `0 0 ${newBefore}px`;
-        if (elAfter) elAfter.style.flex = `0 0 ${newAfter}px`;
+        const delta = (isHorizontal ? moveEvent.clientX : moveEvent.clientY) - startPos;
+        const size = Math.min(total - minAfter, Math.max(minBefore, startBefore + delta));
+        sizes[index] = size;
+        sizes[index + 1] = total - size;
+        if (before) before.style.flex = `0 0 ${size}px`;
+        if (after) after.style.flex = `0 0 ${total - size}px`;
       },
-
+      // A press that stayed where it was leaves the panes alone.
       onEnd: (_event, dragged) => {
-        // Send updated sizes to the server. A press that stayed where it was leaves the panes
-        // alone: it would turn the proportional sizes the panes are kept at into pixel sizes.
-        if (dragged && localSizes.current) {
-          const sizes: Record<string, number> = {};
-          children.forEach((child, i) => {
-            const ctrl = child.control as { controlId: string };
-            if (ctrl?.controlId && localSizes.current) {
-              sizes[ctrl.controlId] = localSizes.current[i];
-            }
-          });
-          sendCommand('updateSizes', { sizes });
+        if (dragged) {
+          commitSizes(sizes);
         }
-        localSizes.current = null;
-        dragState.current = null;
       },
-
       onCancel: () => {
-        // Put the two panes back to the sizes they had before the gesture, since nothing is sent.
-        const childElements = container.querySelectorAll(':scope > .tlSplitPanel__child');
-        const elBefore = childElements[splitterIndex] as HTMLElement | undefined;
-        const elAfter = childElements[splitterIndex + 1] as HTMLElement | undefined;
-        if (elBefore) elBefore.style.flex = flexBefore;
-        if (elAfter) elAfter.style.flex = flexAfter;
-        localSizes.current = null;
-        dragState.current = null;
+        if (before) before.style.flex = flexBefore;
+        if (after) after.style.flex = flexAfter;
       },
     });
-  }, [children, isHorizontal, sendCommand]);
+  }, [panes, measure, isHorizontal, children, commitSizes]);
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLElement>, index: number) => {
+    const handle = e.currentTarget;
+    const move = separatorMove(e.key, isHorizontal ? 'vertical' : 'horizontal', handle);
+    if (!move) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const sizes = keySizes.current ?? measure();
+    const total = sizes[index] + sizes[index + 1];
+    const minBefore = children[index].minSize || 0;
+    const maxBefore = Math.max(minBefore, total - (children[index + 1].minSize || 0));
+    const size = movedSize(sizes[index], move, minBefore, maxBefore, separatorStep(handle));
+    sizes[index] = size;
+    sizes[index + 1] = total - size;
+    keySizes.current = sizes;
+    const els = panes();
+    if (els[index]) els[index].style.flex = `0 0 ${size}px`;
+    if (els[index + 1]) els[index + 1].style.flex = `0 0 ${total - size}px`;
+    if (total > 0) {
+      handle.setAttribute('aria-valuenow', String(Math.round((100 * size) / total)));
+    }
+  }, [isHorizontal, measure, panes, children]);
+
+  /** Sends the sizes moved by keys; a lost key-up (focus left the handle) must not leave them behind. */
+  const flushKeySizes = useCallback(() => {
+    const sizes = keySizes.current;
+    keySizes.current = null;
+    if (sizes) {
+      commitSizes(sizes);
+    }
+  }, [commitSizes]);
+
+  const handleReset = useCallback(() => {
+    sendCommand(RESET_SIZES_COMMAND);
+  }, [sendCommand]);
 
   const elements: React.ReactElement[] = [];
   children.forEach((child, i) => {
-    // Child element.
     elements.push(
-      <div
-        key={`child-${i}`}
-        className={`tlSplitPanel__child${child.collapsed && effectiveHorizontal ? ' tlSplitPanel__child--collapsedHorizontal' : ''}`}
-        style={computeChildStyle(child)}
-      >
-        <TLChild control={child.control} />
-      </div>
+      <FillBarrier key={`child-${i}`}>
+        <SplitPane
+          id={paneId(i)}
+          collapsedStrip={child.collapsed && effectiveHorizontal && !stacked}
+          style={computeChildStyle(child)}
+          flowing={stacked}
+          columnHeight={scrolling ? columnHeight : undefined}
+          fillHeight={flowing && stacked && !child.collapsed ? flowHeight : 0}
+          control={child.control}
+        />
+      </FillBarrier>
     );
 
-    // Splitter between children (not after collapsed or before collapsed, not after last).
-    if (resizable && i < children.length - 1) {
-      const nextChild = children[i + 1];
-      const showSplitter = !child.collapsed && !nextChild.collapsed;
-      if (showSplitter) {
-        elements.push(
-          <div
-            key={`splitter-${i}`}
-            className={`tlSplitPanel__splitter tlSplitPanel__splitter--${orientation}`}
-            onPointerDown={e => handlePointerDown(e, i)}
-          />
-        );
-      }
+    // A handle between two panes that are both open, as long as they are side by side.
+    if (!stacked && hasHandle(resizable, child, children[i + 1])) {
+      elements.push(
+        <div
+          key={`handle-${i}`}
+          className="tl-split__handle"
+          role="separator"
+          tabIndex={0}
+          aria-orientation={isHorizontal ? 'vertical' : 'horizontal'}
+          aria-controls={paneId(i)}
+          aria-valuenow={share(child, children[i + 1]) ?? 50}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={i18n['js.splitPanel.handle']}
+          onPointerDown={e => handlePointerDown(e, i)}
+          onKeyDown={e => handleKeyDown(e, i)}
+          onKeyUp={flushKeySizes}
+          onBlur={flushKeySizes}
+          onDoubleClick={handleReset}
+        />
+      );
     }
   });
 
@@ -212,13 +405,8 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
     <div
       ref={containerRef}
       id={controlId}
-      className={rootClassName(state, `tlSplitPanel tlSplitPanel--${orientation}${allCollapsed ? ' tlSplitPanel--allCollapsed' : ''} ${fillClass}`)}
-      style={{
-        display: 'flex',
-        flexDirection: effectiveHorizontal ? 'row' : 'column',
-        width: '100%',
-        height: '100%',
-      }}
+      className={rootClassName(state, 'tl-split', `tl-split--${orientation}`, fillClass)}
+      data-tl-state={stateAttr(allCollapsed && 'all-collapsed', stacked && 'stacked', flowing && 'flowing')}
     >
       {elements}
     </div>

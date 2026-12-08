@@ -14,8 +14,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.Arrays;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -200,9 +200,10 @@ import com.top_logic.knowledge.service.event.CommitChecker;
 import com.top_logic.knowledge.service.event.CommitVetoException;
 import com.top_logic.knowledge.service.event.Modification;
 import com.top_logic.knowledge.service.event.ModificationListener;
+import com.top_logic.knowledge.service.event.PendingChanges;
 import com.top_logic.knowledge.service.merge.MergeConflictException;
 import com.top_logic.knowledge.wrap.ImplementationFactory;
-import com.top_logic.knowledge.wrap.Wrapper;
+import com.top_logic.knowledge.wrap.WrapperLifecycle;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
@@ -277,6 +278,21 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	private List<UpdateListener> updateListeners = new CopyOnWriteArrayList<>();
 
 	private List<UpdateListener> _updateListenersHighPrio = new CopyOnWriteArrayList<>();
+
+	/**
+	 * Hook for tests observing the commit protocol, <code>null</code> by default.
+	 * 
+	 * <p>
+	 * If set, it is run in the committing thread after the database commit, after the local caches
+	 * have been published and the global caches have been notified about the changes, while the
+	 * refetch lock is still held, i.e. before the commit revision becomes the last revision. It
+	 * exists only for tests that check the behavior of concurrent threads at that point of a
+	 * commit.
+	 * </p>
+	 * 
+	 * @see #endCommit(UpdateChainLink)
+	 */
+	private Runnable _commitPublishedHook;
 
 	/**
 	 * Holder of {@link ModificationListener} added by
@@ -426,20 +442,28 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	private UpdateChainLink updateChainTail = new UpdateChainLink(lastLocalRevision);
 
 	/**
+	 * The holder of the refetch lock, <code>null</code> while the refetch is not locked.
+	 *
+	 * <p>
+	 * While the refetch is locked, a running commit or refetch updates the cache. All other commits
+	 * and refetches wait for the lock to be released.
+	 * </p>
+	 *
 	 * <p>
 	 * Note: Must be accessed from within a context synchronized at {@link #refetchLock}.
 	 * </p>
-	 * 
-	 * @see #refetchLock
+	 *
+	 * @see #lockRefetch(String)
+	 * @see #unlockRefetch()
 	 */
-	private boolean _refetchLocked;
+	private RefetchLockOwner _refetchLockOwner;
 
 	/**
 	 * Object to synchronize access to variables that deal with the last local revision of this
 	 * {@link DBKnowledgeBase}, its update, and corresponding {@link UpdateEvent}s.
-	 * 
+	 *
 	 * @see #lastLocalRevision
-	 * @see #_refetchLocked
+	 * @see #_refetchLockOwner
 	 * @see #updateChainTail
 	 */
 	private final Object refetchLock = new Object();
@@ -2885,7 +2909,21 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	}
 
 	private DBContext lookupDBContext() {
-		return currentInteraction().get(_localDBContext);
+		return lookupDBContext(currentInteraction());
+	}
+
+	/**
+	 * The {@link DBContext} of the given interaction.
+	 * 
+	 * @param interaction
+	 *        The interaction of the current thread, see {@link #currentInteraction()}.
+	 * @return The {@link DBContext} with the local changes of the current thread, or
+	 *         <code>null</code> if there are none.
+	 * 
+	 * @see #getCurrentDBContext()
+	 */
+	/* package protected */ final DBContext lookupDBContext(TLInteractionContext interaction) {
+		return interaction.get(_localDBContext);
 	}
 
 	/**
@@ -3048,7 +3086,7 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 			List<Modification> modifications = Collections.emptyList();
 			for (int i = 0, size = modificationListeners.size(); i < size; i++) {
 				ModificationListener listener = modificationListeners.get(i);
-				Modification modification = listener.notifyUpcomingDeletion(this, item);
+				Modification modification = listener.notifyUpcomingDeletion(this, modifiedContext, item);
 				if (modification != Modification.NONE) {
 					if (modifications.isEmpty()) {
 						modifications = new ArrayList<>(size - i);
@@ -3062,16 +3100,13 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		}
 	}
 
-	List<Modification> fireKBChangeEvent(DBContext modifiedContext,
-			Map<ObjectKey, ? extends KnowledgeItem> createdObjects,
-			Map<ObjectKey, ? extends KnowledgeItem> updatedObjects,
-			Map<ObjectKey, ? extends KnowledgeItem> removedObjects) {
+	List<Modification> fireKBChangeEvent(DBContext modifiedContext, PendingChanges changes) {
 		modifiedContext.lock();
 		try {
 			List<Modification> modifications = Collections.emptyList();
 			for (int i = 0, size = modificationListeners.size(); i < size; i++) {
 				ModificationListener listener = modificationListeners.get(i);
-				Modification modification = listener.createModification(this, createdObjects, updatedObjects, removedObjects);
+				Modification modification = listener.createModification(this, modifiedContext, changes);
 				if (modification != Modification.NONE) {
 					if (modifications.isEmpty()) {
 						modifications = new ArrayList<>(size - i);
@@ -3176,6 +3211,18 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
     	return lookupDBContext();
     }
     
+	/**
+	 * Whether the current thread has changes in this {@link KnowledgeBase} that are not yet
+	 * committed.
+	 * <p>
+	 * Queries see these changes, a value derived from committed data does not.
+	 * </p>
+	 */
+	public final boolean hasUncommittedChanges() {
+		DBContext context = getCurrentDBContext();
+		return context != null && context.hasChanges();
+	}
+
     /**
      * Workaround for inability of covariant return type overwriting. 
      * 
@@ -3532,7 +3579,13 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		return newRevision;
 	}
 
-	private TLInteractionContext currentInteraction() {
+	/**
+	 * The {@link TLInteractionContext} of the current thread.
+	 * 
+	 * @throws IllegalStateException
+	 *         If the current thread has no interaction.
+	 */
+	/* package protected */ final TLInteractionContext currentInteraction() {
 		TLInteractionContext interaction = TLContextManager.getInteraction();
 		if (interaction == null) {
 			throw new IllegalStateException("KnowledgeBase operations require a valid InteractionContext.");
@@ -3589,7 +3642,7 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 			// 
 			// assert lastLocalRevision <= lastRemoteRevision : "Future revision in cache.";
 			
-			if (_refetchLocked) {
+			if (_refetchLockOwner != null) {
 				// Concurrent refetch is running, await completion.
 				long waitTime = refetchTimeout;
 				while (true) {
@@ -3603,14 +3656,11 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 					waited += System.currentTimeMillis();
 					waitTime -= waited;
 					
-					if (_refetchLocked) {
+					if (_refetchLockOwner != null) {
 						// The wait condition is still true.
 						if (waitTime <= 0) {
 							// The max wait time has been elapsed.
-							throw new RefetchTimeout(
-									"Could not update data cache, refetch did not complete in time: " + 
-									"lastLocalRevision=" + lastLocalRevision + ", " + 
-									"lastRemoteRevision=" + lastRemoteRevision);
+							throw createRefetchTimeout(lastRemoteRevision);
 						}
 					} else {
 						break;
@@ -3623,7 +3673,7 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 			
 			if (refetchRequired) {
 				// Block concurrent refetches.
-				_refetchLocked = true;
+				lockRefetch("refetch of revisions " + firstRemoteRevision + " to " + lastRemoteRevision);
 				noRefetch = null;
 			} else {
 				noRefetch = updateChainTail;
@@ -3894,8 +3944,8 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 					continue;
 				}
 
-				if (object instanceof Wrapper) {
-					((Wrapper) object).refetchWrapper();
+				if (object instanceof WrapperLifecycle lifecycle) {
+					lifecycle.refetchWrapper();
 				}
 			}
 		}
@@ -4274,13 +4324,46 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 			assert newRevision == 1 || this.lastLocalRevision == newRevision - 1 :
 				"Cache is not up to date, lastLocalRevision=" + this.lastLocalRevision + ", newRevision=" + newRevision;
 			
-			_refetchLocked = true;
+			lockRefetch("commit of revision " + newRevision);
 		}
 	}
 	
 	/*package protected*/ long getLastLocalRevision() {
 		synchronized (refetchLock) {
 			return lastLocalRevision;
+		}
+	}
+
+	/**
+	 * Whether the given revision is the {@link #getLastLocalRevision() last local revision} and no
+	 * commit or refetch is in progress.
+	 * 
+	 * <p>
+	 * A commit or refetch notifies the caches about the changes of its revision before that
+	 * revision becomes the last local revision. A cache value computed for the last local revision
+	 * while a commit or refetch is in progress may therefore miss the changes of the revision that
+	 * is about to become the last local revision. Such a value must not be considered valid beyond
+	 * its revision.
+	 * </p>
+	 * 
+	 * @param revision
+	 *        The revision to check.
+	 * @return Whether a cache value computed for the given revision stays valid until the next
+	 *         commit or refetch notifies the caches about its changes.
+	 */
+	/*package protected*/ boolean isStableLastLocalRevision(long revision) {
+		synchronized (refetchLock) {
+			return _refetchLockOwner == null && revision == lastLocalRevision;
+		}
+	}
+
+	/**
+	 * Runs the {@link #_commitPublishedHook}, if one is set.
+	 */
+	/* package protected */void commitPublished() {
+		Runnable hook = _commitPublishedHook;
+		if (hook != null) {
+			hook.run();
 		}
 	}
 
@@ -4315,13 +4398,134 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	}
 
 	/**
+	 * Releases the refetch lock and wakes up the threads waiting for it.
+	 * 
 	 * <p>
-	 * Note: Must be accessed from within a context synchronized at {@link #refetchLock}.
+	 * Note: Must be called from within a context synchronized at {@link #refetchLock}.
 	 * </p>
+	 * 
+	 * @see #lockRefetch(String)
 	 */
 	private void unlockRefetch() {
-		_refetchLocked = false;
+		_refetchLockOwner = null;
 		refetchLock.notifyAll();
+	}
+
+	/**
+	 * Locks the refetch for the current thread.
+	 * 
+	 * <p>
+	 * Note: Must be called from within a context synchronized at {@link #refetchLock}.
+	 * </p>
+	 * 
+	 * @param reason
+	 *        Description of the operation that requires the lock, reported in a
+	 *        {@link RefetchTimeout} of a thread waiting for the lock.
+	 * 
+	 * @see #unlockRefetch()
+	 */
+	private void lockRefetch(String reason) {
+		_refetchLockOwner = RefetchLockOwner.current(reason);
+	}
+
+	/**
+	 * Creates the {@link RefetchTimeout} for a thread that waited in vain for the release of the
+	 * refetch lock.
+	 * 
+	 * <p>
+	 * The message names the thread holding the lock. The cause of the exception carries the
+	 * current stack trace of that thread, so that the log shows where the lock holder is stuck.
+	 * </p>
+	 * 
+	 * <p>
+	 * Note: Must be called from within a context synchronized at {@link #refetchLock} while the
+	 * refetch is locked.
+	 * </p>
+	 * 
+	 * @param lastRemoteRevision
+	 *        The revision up to which the waiting thread wanted to update the cache.
+	 */
+	private RefetchTimeout createRefetchTimeout(long lastRemoteRevision) {
+		RefetchLockOwner owner = _refetchLockOwner;
+		String ownerDescription = owner.describe();
+		RefetchTimeout result = new RefetchTimeout(
+			"Could not update data cache, concurrent refetch did not complete in time: " +
+				"lastLocalRevision=" + lastLocalRevision + ", " +
+				"lastRemoteRevision=" + lastRemoteRevision + ", " +
+				ownerDescription);
+		result.initCause(owner.currentStackTrace(ownerDescription));
+		return result;
+	}
+
+	/**
+	 * The thread holding the refetch lock of a {@link DBKnowledgeBase}.
+	 * 
+	 * @param thread
+	 *        The thread that has acquired the lock.
+	 * @param since
+	 *        Time in milliseconds since epoch at which the lock was acquired.
+	 * @param reason
+	 *        Description of the operation for which the lock is held.
+	 */
+	private record RefetchLockOwner(Thread thread, long since, String reason) {
+
+		/**
+		 * Creates a {@link RefetchLockOwner} for the current thread acquiring the lock now.
+		 */
+		static RefetchLockOwner current(String reason) {
+			return new RefetchLockOwner(Thread.currentThread(), System.currentTimeMillis(), reason);
+		}
+
+		/**
+		 * Description of the lock owner: thread name and state, the time the lock is held, and the
+		 * operation it is held for.
+		 */
+		String describe() {
+			long heldMillis = System.currentTimeMillis() - since;
+			Thread.State state = thread.getState();
+			StringBuilder result = new StringBuilder();
+			result.append("refetch lock held by thread '");
+			result.append(thread.getName());
+			result.append("' (state ");
+			result.append(state);
+			result.append(") for ");
+			result.append(StopWatch.toStringMillis(heldMillis, TimeUnit.SECONDS));
+			result.append(" during ");
+			result.append(reason);
+			result.append(".");
+			if (state == Thread.State.TERMINATED) {
+				result.append(" The thread has terminated without releasing the lock.");
+			}
+			return result.toString();
+		}
+
+		/**
+		 * Exception carrying the current stack trace of {@link #thread}.
+		 * 
+		 * @param message
+		 *        The message of the created exception.
+		 */
+		Throwable currentStackTrace(String message) {
+			return new RefetchLockOwnerTrace(message, thread.getStackTrace());
+		}
+
+	}
+
+	/**
+	 * Carrier for the stack trace of the thread holding the refetch lock.
+	 * 
+	 * <p>
+	 * Used as cause of a {@link RefetchTimeout}. The stack trace is not the one of the creating
+	 * thread but the one of the lock owner at the moment the timeout was detected.
+	 * </p>
+	 */
+	private static final class RefetchLockOwnerTrace extends Exception {
+
+		RefetchLockOwnerTrace(String message, StackTraceElement[] ownerStack) {
+			super(message, null, false, true);
+			setStackTrace(ownerStack);
+		}
+
 	}
 
 	/**
@@ -4475,7 +4679,19 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 
 	@Override
 	public long getSessionRevision() {
-		TLInteractionContext interactionContext = TLContextManager.getInteraction();
+		return getSessionRevision(TLContextManager.getInteraction());
+	}
+
+	/**
+	 * The session revision as seen by the given interaction.
+	 * 
+	 * @param interactionContext
+	 *        The interaction of the current thread, or <code>null</code> if the current thread has
+	 *        no interaction.
+	 * 
+	 * @see #getSessionRevision()
+	 */
+	/* package protected */ final long getSessionRevision(TLInteractionContext interactionContext) {
 		if (interactionContext == null) {
 			synchronized (refetchLock) {
 				return updateChainTail.getRevision();
@@ -5359,6 +5575,45 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		// Notify item loaded from database
 		result.onLoad(connection);
 		return result;
+	}
+
+	/**
+	 * Adapts the cached objects to a history that was compacted into the given revision.
+	 *
+	 * <p>
+	 * The compaction (see {@link HistoryCompaction}) rewrites the rows in the database directly:
+	 * the current state of an object that was last changed before the compaction revision now
+	 * starts at the compaction revision. A cached object still knows the revision of its last
+	 * change, which the database no longer contains, so the next change of the object would be
+	 * refused as a lost update. This method lets the current state of every cached object start
+	 * at the compaction revision as well, so that the objects can be changed until the caches are
+	 * dropped by a restart of the knowledge base.
+	 * </p>
+	 *
+	 * @param compactionRevision
+	 *        The revision all revisions before were collapsed into.
+	 */
+	public void historyCompacted(long compactionRevision) {
+		List<DBKnowledgeItem> items = new ArrayList<>();
+		synchronized (cache) {
+			for (Object entry : cache.values()) {
+				IDReference reference;
+				if (entry instanceof IDReference) {
+					reference = (IDReference) entry;
+				} else if (entry instanceof CacheValidity validity
+					&& validity.maxValidity() == Revision.CURRENT_REV) {
+					reference = validity.getReference();
+				} else {
+					continue;
+				}
+				if (reference.get() instanceof DBKnowledgeItem item) {
+					items.add(item);
+				}
+			}
+		}
+		for (DBKnowledgeItem item : items) {
+			item.moveCurrentStart(compactionRevision);
+		}
 	}
 
 	/**

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_29715_binary_inline"
+		module="tl-model-wysiwyg"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29715_drop_physical_resource"
+			module="tl"
+		/>
+		<dependency name="Ticket_29715_binary_attribute_values"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30513_full_text_annotations"
+			module="tl-model-wysiwyg"
+		/>
+	</dependencies>
+	<processors>
+		<!--
+			Store the image content of structured texts together with its size,
+			content type and name. The attribute is inherited by all subtypes
+			(e.g. I18NHTMLAttributeStorage).
+		-->
+		<migrate-binary-attribute
+			attribute="data"
+			kind="binary-inline"
+			table="HTMLAttributeStorage"
+		/>
+	</processors>
+	<post-processors/>
+</migration>

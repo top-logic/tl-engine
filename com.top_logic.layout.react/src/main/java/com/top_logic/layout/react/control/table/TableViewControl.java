@@ -8,67 +8,65 @@ package com.top_logic.layout.react.control.table;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.DisplayDimension;
-import com.top_logic.layout.LabelProvider;
-import com.top_logic.layout.basic.DefaultDisplayContext;
-import com.top_logic.layout.scripting.recorder.ref.ModelName;
-import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
-import com.top_logic.layout.scripting.runtime.ActionContext;
-import com.top_logic.layout.form.model.FieldModel;
-import com.top_logic.layout.form.model.SelectFieldModel;
+import com.top_logic.layout.react.control.identity.ObjectIdIndex;
+import com.top_logic.layout.react.control.identity.ObjectIdentities;
+import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.layout.react.LabelDescription;
 import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.ReactCommandHandler;
-import com.top_logic.layout.react.control.ReactCommandTarget;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.RecordedCommand;
+import com.top_logic.layout.react.control.ReactValueColor;
+import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.dnd.DragSourceControl;
 import com.top_logic.layout.react.control.dnd.DropArguments;
-import com.top_logic.layout.react.control.dnd.DropEvent;
-import com.top_logic.layout.react.control.dnd.DropObjectsArguments;
-import com.top_logic.layout.react.control.dnd.DropPosition;
+import com.top_logic.layout.react.control.dnd.DropLocation;
+import com.top_logic.layout.react.control.dnd.DropMarker;
+import com.top_logic.layout.react.control.dnd.DropMode;
+import com.top_logic.layout.react.control.dnd.DropPlace;
 import com.top_logic.layout.react.control.dnd.DropProbeArguments;
+import com.top_logic.layout.react.control.dnd.DropRequest;
+import com.top_logic.layout.react.control.dnd.DropSupport;
 import com.top_logic.layout.react.control.dnd.DropTarget;
-import com.top_logic.layout.react.control.dnd.DropVerdict;
-import com.top_logic.layout.react.scripting.ReactActionContext;
-import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.control.dnd.DropTreeNavigation;
+import com.top_logic.layout.react.control.dnd.DropZone;
+import com.top_logic.layout.react.control.dnd.TreeDropPlace;
 import com.top_logic.layout.react.control.button.MessageButtons;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
-import com.top_logic.layout.react.control.form.ReactCheckboxControl;
-import com.top_logic.layout.react.control.form.ReactFormBuilder;
-import com.top_logic.layout.react.control.form.ReactSelectFormFieldControl;
-import com.top_logic.layout.react.control.form.ReactTextInputControl;
-import com.top_logic.layout.react.control.layout.LabelPosition;
-import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.table.CellContent;
+import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.ColumnOption;
 import com.top_logic.table.ColumnView;
 import com.top_logic.table.FilterState;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.Row;
+import com.top_logic.table.RowHierarchy;
 import com.top_logic.table.RowKind;
+import com.top_logic.table.RowSource;
 import com.top_logic.table.MatchCounts;
 import com.top_logic.table.NamedFilter;
 import com.top_logic.table.Selection;
@@ -77,13 +75,13 @@ import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortDirection;
 import com.top_logic.table.SortSpec;
 import com.top_logic.table.TableView;
-import com.top_logic.table.filter.FilterEditor;
+import com.top_logic.table.TableViewState;
+import com.top_logic.table.filter.ColumnFilterEditor;
 import com.top_logic.table.filter.FilterEditors;
-import com.top_logic.table.filter.FilterField;
 import com.top_logic.table.filter.TextFilterState;
-import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Server-side React control rendering a green-field {@link TableView} with virtual
@@ -100,21 +98,38 @@ import com.top_logic.util.Resources;
  * <p>
  * Rows are dragged and dropped through the seam of
  * {@link com.top_logic.layout.react.control.dnd}: {@link #setDragSource(String, Predicate)} makes
- * the rows draggable under a type tag, {@link #setDropTarget(DropTarget)} accepts a drop of such
- * objects and applies it. A drag names client-side row keys only, and each control resolves the keys
- * it owns, so the two ends of a drag between two tables need know nothing of each other. While a drag
- * hovers the table, the client probes each row and position it passes for the
- * {@link DropTarget#check(DropEvent) verdict} of a drop there, and shows a refusal with its reason.
+ * the rows draggable as drags of a kind, {@link #setDropTarget(DropTarget)} accepts a drop of the
+ * kinds its target accepts and applies it. A drag names client-side row keys only, and each control
+ * resolves the keys it owns, so the two ends of a drag between two tables need know nothing of each
+ * other. While a drag hovers the table, the client probes each row and {@link DropZone zone} it
+ * passes for the {@link DropTarget#check(DropRequest) verdict} of a drop there, draws the
+ * {@link DropMarker marker} of an accepted drop and shows a refusal with its reason.
  * </p>
  *
  * <p>
- * <b>Placement requirement:</b> this control virtualizes - it renders only the row window that
- * fits its scroll viewport and scrolls internally - so it must be given a container with a
- * <em>definite (bounded) height</em>. Its root fills its parent ({@code height: 100%}); if every
- * ancestor up to a bounded box is content-sized, there is no viewport to bound against, so the
- * control expands to its full natural height and the <em>surrounding</em> scroller (e.g. the tab
- * content) scrolls instead - showing a large scrollbar while the table never pages in new rows.
- * Inside the {@code com.top_logic.layout.view} layer, place it in a {@code <split-panel>}/
+ * The table resolves a row and a zone into the {@link DropLocation} of each {@link DropMode} as a
+ * flat list: a drop {@link DropMode#ONTO onto} a row in any of its zones is made onto that row; an
+ * {@link DropMode#ORDERED insertion} in the upper part of a row inserts before it, in the lower part
+ * before the next data row (at the end below the last one), and beside the rows at the end; a drop
+ * on the {@link DropMode#CONTROL table as a whole} is one wherever it is made.
+ * </p>
+ *
+ * <p>
+ * A table whose rows form a tree - a {@link TableView#hierarchy() hierarchy} - resolves them by the
+ * rules of a {@link TreeDropPlace} instead, as a tree does: an insertion is made under a parent row
+ * before one of its children, and the client splits a row as a tree node (see
+ * {@link #DROP_TREE_ZONES}).
+ * </p>
+ *
+ * <p>
+ * <b>Placement:</b> this control virtualizes - it renders only the row window that fits its
+ * scroll viewport and scrolls internally - when it is given a container with a <em>definite
+ * (bounded) height</em>. Its root fills its parent ({@code height: 100%}); if every ancestor up to
+ * a bounded box is content-sized, the control expands to the full height of its rows and the
+ * <em>surrounding</em> scroller (e.g. the tab content) scrolls them instead: the client then reports
+ * the part of the rows visible in that scroller as its viewport, so the rows still page in as it
+ * scrolls. Each window is limited to {@link #MAX_VIEWPORT_ROWS} rows plus the prefetched rows
+ * around them. Inside the {@code com.top_logic.layout.view} layer, place it in a {@code <split-panel>}/
  * {@code <pane>} or a fill panel ({@code <panel fill="true">}) - the containers between such a
  * filling control and the next bounded box grow with it, so the chain holds however deeply it is
  * nested; standalone (e.g. in a JSP-rendered component) wrap it in a fixed- or flex-bounded
@@ -136,20 +151,62 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		 * keys}.
 		 *
 		 * <p>
-		 * A listener refuses the change by throwing a {@link ChannelVetoException} - the unsaved
-		 * changes of a form the selection would replace block it. The table then restores the
-		 * selection it displayed before the refused change, both in its own state and in the
-		 * {@link TableView}, and rethrows, so whoever resolves the unsaved changes retries the
-		 * whole selection change. A listener notified before the refusing one keeps what it was
-		 * told; the retry tells it the same value again.
+		 * A listener refuses the change by throwing. The table then restores the selection it
+		 * displayed before the refused change, both in its own state and in the {@link TableView},
+		 * and rethrows. A {@link ChannelVetoException} - the unsaved changes of a form the
+		 * selection would replace block it - is resolved by whoever catches it, who retries the
+		 * whole selection change. Any other exception, e.g. a {@link TopLogicException} saying why
+		 * the selection must stay, ends the change. A listener notified before the refusing one
+		 * keeps what it was told; a listener that refuses changes for good is therefore registered
+		 * before the listeners that pass the selection on.
+		 * </p>
+		 *
+		 * <p>
+		 * {@link TableViewControl#isUserSelectionChange()} tells during the notification whether the
+		 * user made the change.
 		 * </p>
 		 */
 		void selectionChanged(Set<Object> selectedKeys);
 	}
 
 	/**
-	 * Notified when a row is activated: opened by a double-click, or by {@code Enter} while it
-	 * carries the keyboard cursor.
+	 * Notified when the user ends the edit of a row with a key in an editor of the row: saves it
+	 * with {@code Enter}, discards its changes with {@code Escape}.
+	 *
+	 * @param <T>
+	 *        The row business object type.
+	 *
+	 * @see TableViewControl#setRowEditHandler(RowEditHandler)
+	 */
+	public interface RowEditHandler<T> {
+
+		/**
+		 * The user pressed {@code Enter} in an editor of the given row.
+		 *
+		 * @param row
+		 *        The business object of the row.
+		 * @param column
+		 *        The name of the column of the editor, {@code null} if unknown.
+		 * @throws TopLogicException
+		 *         If the row cannot be saved; reported to the client.
+		 */
+		void commitRow(T row, String column);
+
+		/**
+		 * The user pressed {@code Escape} in an editor of the given row.
+		 *
+		 * @param row
+		 *        The business object of the row.
+		 * @param column
+		 *        The name of the column of the editor, {@code null} if unknown.
+		 */
+		void discardRow(T row, String column);
+	}
+
+	/**
+	 * Notified when a row is activated: opened by a double-click, by {@code Enter} while it carries
+	 * the keyboard cursor, or by a control acting on behalf of the row through
+	 * {@link TableViewControl#activate(Object)}.
 	 *
 	 * @param <T>
 	 *        The row business object type.
@@ -158,13 +215,16 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	public interface ActivationHandler<T> {
 
 		/**
-		 * Called after the activated row became the table's selection.
+		 * Called after the activated row became the table's selection - whether the row was
+		 * activated by the gesture or through {@link TableViewControl#activate(Object)}.
 		 *
 		 * @param row
 		 *        The business object of the activated row.
-		 * @return The outcome reported to the client (and to a scripted replay).
+		 * @throws TopLogicException
+		 *         If the reaction fails in a way the user can act on; reported to the client (and
+		 *         to a scripted replay).
 		 */
-		HandlerResult rowActivated(T row);
+		void rowActivated(T row);
 	}
 
 	private static final String COLUMNS = "columns";
@@ -173,45 +233,130 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	private static final String VIEWPORT_START = "viewportStart";
 
+	/**
+	 * The first row of the window the client body showed last, so that a body mounted again (after a
+	 * reload of the page) scrolls back to it. {@link #VIEWPORT_START} is the start of the rows sent,
+	 * which lies before it by the prefetched rows.
+	 */
+	private static final String SCROLL_START = "scrollStart";
+
+	/**
+	 * State key of the rows the client renders: the window of the rows around the displayed ones,
+	 * starting at {@link #VIEWPORT_START}, each with its cell controls.
+	 *
+	 * <p>
+	 * Pushed when the rows themselves change - the window is scrolled, the data, the filter, the
+	 * sorting or the grouping changes, or a row's cells are built again. The selection is carried
+	 * by {@link #SELECTED_ROWS}, so a selection change pushes no rows.
+	 * </p>
+	 */
 	private static final String ROWS = "rows";
 
-	private static final String ROW_HEIGHT = "rowHeight";
+	/**
+	 * State key of the selected rows among the {@link #ROWS rows sent}: the list of their
+	 * {@link #ROW_INDEX indexes}, in the order of the rows.
+	 *
+	 * <p>
+	 * A selected row outside the window of the rows sent is not listed; the key is pushed again
+	 * whenever the selection or that window changes. Pushed together with {@link #SELECTED_COUNT}
+	 * and {@link #CURSOR_INDEX}, each only when its value changed.
+	 * </p>
+	 */
+	private static final String SELECTED_ROWS = "selectedRows";
 
 	private static final String SELECTION_MODE = "selectionMode";
 
 	private static final String SELECTED_COUNT = "selectedCount";
 
+	/**
+	 * State key of what the select-all checkbox of the header shows: {@link #SELECT_ALL_NONE},
+	 * {@link #SELECT_ALL_SOME} or {@link #SELECT_ALL_ALL}.
+	 *
+	 * <p>
+	 * Decided by how many of the rows {@link #CMD_SELECT_ALL} acts on are selected - the
+	 * {@link TableView#matchingKeys() matching rows}, the members of a collapsed group included -
+	 * not by the size of the selection: a selected row the filter hides takes no part in it, and a
+	 * group header is no row.
+	 * </p>
+	 */
+	private static final String SELECT_ALL_STATE = "selectAllState";
+
+	/** {@link #SELECT_ALL_STATE} while none of the matching rows is selected. */
+	private static final String SELECT_ALL_NONE = "none";
+
+	/** {@link #SELECT_ALL_STATE} while some, but not all of the matching rows are selected. */
+	private static final String SELECT_ALL_SOME = "some";
+
+	/** {@link #SELECT_ALL_STATE} while all of the matching rows, and at least one, are selected. */
+	private static final String SELECT_ALL_ALL = "all";
+
+	/**
+	 * State key of the text telling how many rows the table has, and how many of them its filter
+	 * lets pass; empty while the table shows no row count.
+	 */
+	private static final String ROW_COUNT = "rowCount";
+
+	/**
+	 * State key of the text telling how many rows are selected; empty while the table shows no row
+	 * count, selects a single row only, or has nothing selected.
+	 */
+	private static final String ROW_COUNT_SELECTED = "rowCountSelected";
+
 	/** State key for the keyboard focus/lead row index ({@code -1} when none). */
 	private static final String CURSOR_INDEX = "cursorIndex";
+
+	/**
+	 * State key for the {@link #ROW_ID id} of the row at {@link #CURSOR_INDEX}, {@link #NOTHING}
+	 * when no row has keyboard focus - the row a keyboard gesture on the cursor row addresses.
+	 */
+	private static final String CURSOR_ID = "cursorId";
 
 	private static final String FROZEN_COLUMN_COUNT = "frozenColumnCount";
 
 	private static final String TREE_MODE = "treeMode";
 
 	/**
-	 * State key holding the name of the column the rows are grouped by, {@link #NOTHING} when they
-	 * are not grouped.
+	 * State key telling the client to split a row into the {@link DropZone zones} of a tree node
+	 * rather than those of an item of a flat list: a row whose drops are resolved by the rules of a
+	 * {@link TreeDropPlace} has a middle third for an insertion into it.
+	 */
+	public static final String DROP_TREE_ZONES = "dropTreeZones";
+
+	/**
+	 * State key holding the names of the columns the rows are grouped by, outermost group level
+	 * first, an empty list when they are not grouped.
 	 */
 	private static final String GROUPING = "grouping";
 
+	/**
+	 * Row entry holding the id the table displays the row under - the id every command on a row
+	 * takes it by, the key of a dragged or dropped-on row included.
+	 *
+	 * <p>
+	 * A row keeps its id while it is displayed - also when the rows are sorted or filtered anew
+	 * and it stays among them -, so a gesture on a row hits that row even when the rows moved since
+	 * the client rendered them. See {@link #objectIdentities()}.
+	 * </p>
+	 */
 	private static final String ROW_ID = "id";
 
 	/**
-	 * Prefix of a row's {@link #ROW_ID id}, followed by the row's {@link #ROW_INDEX index}.
-	 *
-	 * <p>
-	 * This is the identity the client refers to a row by - the key of a dragged or dropped-on row.
-	 * It designates a row for as long as the client's row window is the one the server sent, which
-	 * is what a gesture on a displayed row rests on anyway.
-	 * </p>
-	 *
-	 * @see #rowIndex(String)
+	 * Row entry holding the position of the row among the displayed rows, what the client lays the
+	 * rows out by. No command takes a row by its position.
 	 */
-	private static final String ROW_ID_PREFIX = "row_";
-
 	private static final String ROW_INDEX = "index";
 
+	/**
+	 * Entry of a row in the agent projection of the rows (see {@link #scriptingScalarState(ProjectionMode)})
+	 * telling whether the row is selected.
+	 */
 	private static final String ROW_SELECTED = "selected";
+
+	/**
+	 * Entry of a row in the agent projection of the rows of a table displaying a tree or groups,
+	 * holding how deep the row is nested, {@code 0} for a top-level row.
+	 */
+	private static final String ROW_DEPTH = "depth";
 
 	/**
 	 * Row entry telling whether the row may be dragged, present while the rows are
@@ -220,6 +365,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	private static final String ROW_DRAGGABLE = "draggable";
 
 	private static final String ROW_CELLS = "cells";
+
+	/**
+	 * Role of the node of a row in the headless projection, which holds the operable controls of
+	 * the row's cells, see {@link #scriptingItems()}.
+	 */
+	public static final String ITEM_ROW = "row";
 
 	/**
 	 * Per-row state key holding the tooltip of the row's cells, by column name.
@@ -233,6 +384,55 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private static final String ROW_TOOLTIPS = "tooltips";
 
+	/**
+	 * Per-row state key holding the CSS class the client puts on the row's element.
+	 *
+	 * <p>
+	 * Holds the {@link TableView#rowCssClass(Row) row class} of the table view; a row without one
+	 * is sent without the key. The class is evaluated with every push of the rows, so it follows
+	 * the row object's state.
+	 * </p>
+	 *
+	 * @see #ROW_CELL_CLASSES
+	 * @see ReactValueColor#ROLE
+	 */
+	private static final String ROW_CSS_CLASS = "cssClass";
+
+	/**
+	 * Per-row state key holding the CSS class of the row's cells, by column name.
+	 *
+	 * <p>
+	 * Holds an entry for the cells that have a {@link TableView#cellCssClass(Row, String) cell
+	 * class}; the client puts it on the cell's element next to the column's own class. A row none
+	 * of whose cells has one is sent without the key. The classes are computed together with the
+	 * row's {@link #ROW_CELLS cells}, so they follow the row's data whenever its cells are built
+	 * again.
+	 * </p>
+	 *
+	 * @see #ROW_CSS_CLASS
+	 * @see #ROW_CELL_ROLES
+	 */
+	private static final String ROW_CELL_CLASSES = "cellClasses";
+
+	/**
+	 * Per-row state key holding the color role of the row's cells, by column name.
+	 *
+	 * <p>
+	 * Holds the external name of the {@link TableView#cellColor(Row, String) cell color} for the
+	 * cells that have one; the client draws the cell tinted in that role, in place of the row's
+	 * role. A row none of whose cells has one is sent without the key. The roles are computed
+	 * together with the row's {@link #ROW_CELLS cells}, like the {@link #ROW_CELL_CLASSES cell
+	 * classes}, and are independent of them.
+	 * </p>
+	 *
+	 * <p>
+	 * The role of the row as a whole is the {@link TableView#rowColor(Row) row color}, sent under
+	 * {@link ReactValueColor#ROLE} and evaluated with every push of the rows, like the
+	 * {@link #ROW_CSS_CLASS row class}. A row without one is sent without that key.
+	 * </p>
+	 */
+	private static final String ROW_CELL_ROLES = "cellRoles";
+
 	private static final String TREE_DEPTH = "treeDepth";
 
 	private static final String TREE_EXPANDABLE = "expandable";
@@ -245,12 +445,51 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private static final String ROW_GROUP_COUNT = "groupCount";
 
+	/**
+	 * The type class of the design system the text of a group header row is drawn in: the header
+	 * is strong where its text is set, since the text brings its own type class, which a class on
+	 * the row could not override.
+	 */
+	private static final String GROUP_HEADER_TYPE_CLASS = "tl-type-body-strong";
+
 	private static final int PREFETCH_ROWS = 20;
+
+	/** Separates what the row count tells from the filter it names. */
+	private static final String FOOTER_SEPARATOR = " \u00b7 ";
+
+	/**
+	 * The maximum number of rows in the headless projection, see
+	 * {@link #scriptingScalarState(ProjectionMode)}.
+	 */
+	private static final int MAX_PROJECTED_ROWS = 100;
+
+	/**
+	 * The largest number of rows a viewport shows, whatever the client reports.
+	 *
+	 * <p>
+	 * The client reports how many rows it shows, and every later update of the rows sends that many
+	 * again. A client measuring a table body that is as high as all its rows would otherwise make
+	 * every update send thousands of rows. No viewport on a screen shows more rows than this.
+	 * </p>
+	 */
+	public static final int MAX_VIEWPORT_ROWS = 200;
 
 	private static final int MIN_WIDTH = 50;
 
 	/** State key telling the client whether to offer the column selection. */
 	private static final String COLUMN_SELECT = "columnSelect";
+
+	/**
+	 * State key of the column selection the view popover shows on its first page "Columns", a
+	 * {@link ReactColumnSelectControl}; {@code null} while the popover is not open.
+	 */
+	private static final String COLUMN_SELECTION = "columnSelection";
+
+	/**
+	 * State key telling the client whether the table {@link TableView#isPersonalized() keeps its
+	 * state}.
+	 */
+	private static final String VIEW_OPTIONS = "viewOptions";
 
 	/** Per-column state key telling whether the rows can be grouped by that column. */
 	private static final String COLUMN_GROUPABLE = "groupable";
@@ -268,10 +507,41 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	private static final String COLUMN_PINNED_END = "pinnedEnd";
 
 	/**
+	 * Per-column state key telling whether the user may move the column in the table header: not the one pinned to
+	 * the end, nor one the column selection does not offer.
+	 */
+	private static final String COLUMN_REORDERABLE = "reorderable";
+
+	/**
+	 * Per-column state key telling whether the column {@link ColumnView#required() requires a value}
+	 * in the cells the user edits. Absent for a column that does not.
+	 */
+	private static final String COLUMN_REQUIRED = "required";
+
+	/**
 	 * Per-column state key holding the {@link ColumnView#cssClass() CSS class} the client puts on
 	 * every cell of that column, its heading included. Absent for a column declaring none.
 	 */
 	private static final String COLUMN_CSS_CLASS = "cssClass";
+
+	/**
+	 * Per-column state key, {@code true} for a column the client leaves out while the window is
+	 * compact, see {@link #setHiddenWhenCompact(Set)}. Absent for a column shown there as well.
+	 */
+	private static final String COLUMN_HIDE_WHEN_COMPACT = "hideWhenCompact";
+
+	/**
+	 * Per-column state key holding the {@link ColumnView#headerClass() CSS class} the client puts on
+	 * the heading of that column only. Absent for a column whose heading has none.
+	 */
+	private static final String COLUMN_HEADER_CLASS = "headerClass";
+
+	/**
+	 * Per-column state key holding the {@link ValueColor#getExternalName() name} of the
+	 * {@link ColumnView#headerRole() color role} the client tints the heading of that column in.
+	 * Absent for a column whose heading has none.
+	 */
+	private static final String COLUMN_HEADER_ROLE = "headerRole";
 
 	/**
 	 * Per-column state key holding the description of the column's {@link ColumnView#label() label},
@@ -281,6 +551,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/** State key telling the client whether to display the filter bar. */
 	private static final String FILTER_BAR = "filterBar";
+
+	/**
+	 * State key telling the client whether the focus of a control in a cell selects the row the
+	 * control stands in.
+	 *
+	 * @see #setSelectOnEditorFocus(boolean)
+	 */
+	private static final String SELECT_ON_EDITOR_FOCUS = "selectOnEditorFocus";
 
 	/** State key holding the filters the table offers under a name, one map per filter. */
 	private static final String NAMED_FILTERS = "namedFilters";
@@ -293,6 +571,19 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/** Entry key telling whether a {@link #NAMED_FILTERS} filter may be deleted. */
 	private static final String NAMED_FILTER_DELETABLE = "deletable";
+
+	/**
+	 * Entry key of a {@link #NAMED_FILTERS} filter's {@link NamedFilter#cssClass() CSS class}, put
+	 * on its chip in either state. Present only for a filter that has one.
+	 */
+	private static final String NAMED_FILTER_CSS_CLASS = "cssClass";
+
+	/**
+	 * Entry key of the number of data rows a {@link NamedFilter#counted() counted}
+	 * {@link #NAMED_FILTERS} filter selects on its own, see {@link TableView#matchCount(NamedFilter)}.
+	 * Present only for a counted filter of a table whose rows can be counted.
+	 */
+	private static final String NAMED_FILTER_COUNT = "count";
 
 	/**
 	 * State key holding the {@link NamedFilter#id() identifier} of the filter the table currently
@@ -310,41 +601,23 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	private static final String NOTHING = "";
 
 	/** State key telling the client whether the rows may be dragged. */
-	private static final String DRAG_ENABLED = "dragEnabled";
+	private static final String DRAG_ENABLED = DropSupport.DRAG_ENABLED;
 
-	/** State key holding the {@link #dragType() type tag} the client tags a drag payload with. */
-	private static final String DRAG_TYPE = "dragType";
+	/** @see DropSupport#DRAG_KIND */
+	private static final String DRAG_KIND = DropSupport.DRAG_KIND;
 
-	/** State key holding the {@link DropTarget#acceptedTypes() type tags} a drop is accepted of. */
-	private static final String DROP_ACCEPTS = "dropAccepts";
-
-	/** State key telling the client whether a single row is a drop target of its own. */
-	private static final String DROP_ON_ROWS = "dropOnRows";
-
-	/**
-	 * State key holding the verdicts answered to the {@link #CMD_DROP_PROBE probes} of the running
-	 * drag, by {@link DropProbeArguments#getProbe() probe identifier}.
-	 *
-	 * <p>
-	 * Each entry holds {@link #VERDICT_ACCEPTED} and, for a refusal, {@link #VERDICT_REASON}. The
-	 * verdicts of a drag accumulate, so a client receiving several answers at once misses none of
-	 * them; a probe of the next drag discards them.
-	 * </p>
-	 */
-	private static final String DROP_VERDICTS = "dropVerdicts";
-
-	/** Entry of a {@link #DROP_VERDICTS} verdict telling whether the drop is accepted. */
-	private static final String VERDICT_ACCEPTED = "accepted";
-
-	/**
-	 * Entry of a refusing {@link #DROP_VERDICTS} verdict holding the reason, in the user's language.
-	 */
-	private static final String VERDICT_REASON = "reason";
+	/** @see DropSupport#DROP_VERDICTS */
+	private static final String DROP_VERDICTS = DropSupport.DROP_VERDICTS;
 
 	// Command names.
-	private static final String CMD_OPEN_FILTER = "openFilter";
+	/** The command opening the filter dialog of a column, see {@link OpenFilterArguments}. */
+	public static final String CMD_OPEN_FILTER = "openFilter";
 
-	private static final String CMD_OPEN_COLUMN_SELECT = "openColumnSelect";
+	/** The command the client sends when the view popover opens on its page of the column selection. */
+	private static final String CMD_OPEN_COLUMNS = "openColumns";
+
+	/** The command the client sends when that popover closes, on whichever of its pages. */
+	private static final String CMD_CLOSE_COLUMNS = "closeColumns";
 
 	private static final String CMD_SCROLL = "scroll";
 
@@ -352,7 +625,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	public static final String CMD_SORT = "sort";
 
 	/**
-	 * The command the client sends to group the rows by a column, or to show them ungrouped.
+	 * The command the client sends to group the rows by columns, or to show them ungrouped.
 	 *
 	 * @see GroupArguments
 	 */
@@ -360,8 +633,6 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/** The command the client sends when the user clicks a row. */
 	public static final String CMD_SELECT = "select";
-
-	private static final String CMD_SELECT_BY_KEY = "selectByKey";
 
 	/**
 	 * The command the client sends when the user opens a row: a double-click, or {@code Enter} on
@@ -371,11 +642,54 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public static final String CMD_ACTIVATE = "activate";
 
-	private static final String CMD_ACTIVATE_BY_KEY = "activateByKey";
+	/**
+	 * The command the client sends when the user presses {@code Enter} in an editor of a row of a
+	 * table with a {@link #setRowEditHandler(RowEditHandler) row edit handler}.
+	 *
+	 * @see CommitRowArguments
+	 */
+	public static final String CMD_COMMIT_ROW = "commitRow";
 
-	private static final String CMD_MOVE_SELECTION = "moveSelection";
+	/**
+	 * The command the client sends when the user presses {@code Escape} in an editor of a row of a
+	 * table with a {@link #setRowEditHandler(RowEditHandler) row edit handler}.
+	 *
+	 * @see DiscardRowArguments
+	 */
+	public static final String CMD_DISCARD_ROW = "discardRow";
 
-	private static final String CMD_SELECT_ALL = "selectAll";
+	/**
+	 * State key telling the client that {@code Enter} and {@code Escape} in an editor of a row
+	 * send {@link #CMD_COMMIT_ROW} and {@link #CMD_DISCARD_ROW}.
+	 *
+	 * @see #setRowEditHandler(RowEditHandler)
+	 */
+	private static final String ROW_EDIT_KEYS = "rowEditKeys";
+
+	/**
+	 * State key of the last request to move the keyboard focus to a row, see
+	 * {@link #focusRow(Object, boolean, String)}: its {@link #FOCUS_REQUEST_ID number}, the
+	 * {@link #FOCUS_REQUEST_INDEX index} of the row, and the {@link #FOCUS_REQUEST_COLUMN column}.
+	 */
+	private static final String FOCUS_REQUEST = "focusRequest";
+
+	/** Key of the number of a {@link #FOCUS_REQUEST}, telling one request from the next. */
+	private static final String FOCUS_REQUEST_ID = "id";
+
+	/** Key of the index of the row of a {@link #FOCUS_REQUEST}. */
+	private static final String FOCUS_REQUEST_INDEX = "index";
+
+	/** Key of the column of a {@link #FOCUS_REQUEST}, absent for the first editor of the row. */
+	private static final String FOCUS_REQUEST_COLUMN = "col";
+
+	/** Key telling whether the row of a {@link #FOCUS_REQUEST} shows an editor to take the focus. */
+	private static final String FOCUS_REQUEST_EDITOR = "editor";
+
+	/** The command the client sends for the keyboard navigation of the rows. */
+	public static final String CMD_MOVE_SELECTION = "moveSelection";
+
+	/** The command the client sends for the header select-all checkbox and {@code Ctrl+A}. */
+	public static final String CMD_SELECT_ALL = "selectAll";
 
 	/**
 	 * The command the client sends to change the width of a column.
@@ -383,13 +697,6 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * @see ColumnResizeArguments
 	 */
 	public static final String CMD_COLUMN_RESIZE = "columnResize";
-
-	/**
-	 * The command the client sends to move a column to another position.
-	 *
-	 * @see ColumnReorderArguments
-	 */
-	public static final String CMD_COLUMN_REORDER = "columnReorder";
 
 	/** The command the client sends to expand or collapse a tree node or a group header. */
 	public static final String CMD_EXPAND = "expand";
@@ -402,6 +709,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public static final String CMD_SET_FROZEN_COLUMN_COUNT = "setFrozenColumnCount";
 
+	/**
+	 * The command the client sends to return the table to the arrangement it is defined with: its
+	 * columns, their widths, the frozen columns, the sort and the grouping. The filters stay.
+	 */
+	public static final String CMD_RESET_VIEW = "resetView";
+
 	private static final String CMD_APPLY_NAMED_FILTER = "applyNamedFilter";
 
 	private static final String CMD_CLEAR_FILTER = "clearFilter";
@@ -413,27 +726,10 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	private static final String CMD_DELETE_NAMED_FILTER = "deleteNamedFilter";
 
-	private static final String CMD_DROP = "drop";
+	private static final String CMD_DROP = DropSupport.CMD_DROP;
 
-	private static final String CMD_DROP_OBJECTS = "dropObjects";
-
-	/**
-	 * The command the client sends while a drag hovers the table, asking whether a drop right there
-	 * would be accepted; answered in {@link #DROP_VERDICTS}.
-	 *
-	 * @see DropProbeArguments
-	 */
-	private static final String CMD_DROP_PROBE = "dropProbe";
-
-	// Command argument names (shared with the typed SelectRowArguments so dispatch, recording and
-	// projection agree on the wire keys).
-	private static final String ARG_ROW_INDEX = SelectRowArguments.ROW_INDEX;
-
-	private static final String ARG_CTRL_KEY = SelectRowArguments.CTRL_KEY;
-
-	private static final String ARG_SHIFT_KEY = SelectRowArguments.SHIFT_KEY;
-
-	private static final String ARG_KEY = SelectByKeyArguments.KEY;
+	/** @see DropSupport#CMD_DROP_PROBE */
+	private static final String CMD_DROP_PROBE = DropSupport.CMD_DROP_PROBE;
 
 	// Navigation direction argument values.
 	private static final String DIR_UP = "up";
@@ -463,6 +759,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	private int _viewportCount = 50;
 
+	/** The {@link #ROW_INDEX index} of the first of the {@link #ROWS rows sent}. */
+	private int _bufferedStart;
+
+	/** The {@link Row#key() keys} of the {@link #ROWS rows sent}, starting at {@link #_bufferedStart}. */
+	private List<Object> _bufferedKeys = List.of();
+
 	private final SelectionMode _selectionMode;
 
 	private final Set<Object> _selectedKeys = new LinkedHashSet<>();
@@ -486,8 +788,20 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/** The {@link #_selectionAnchor} belonging to {@link #_committedKeys}. */
 	private int _committedAnchor = -1;
 
+	/**
+	 * Whether the selection change the {@link #addSelectionListener(SelectionListener) selection
+	 * listeners} are notified of was made by the user, see {@link #isUserSelectionChange()}.
+	 */
+	private boolean _userChange;
+
 	/** What a row activation runs, {@code null} for a table whose rows cannot be opened. */
 	private ActivationHandler<R> _activationHandler;
+
+	/** @see #setRowEditHandler(RowEditHandler) */
+	private RowEditHandler<R> _rowEditHandler;
+
+	/** The number of the last {@link #focusRow(Object, boolean, String) focus request}. */
+	private int _focusRequests;
 
 	/** What is rendered in the cells of the currently buffered rows, keyed by row key. */
 	private final Map<Object, RowCells> _cellCache = new LinkedHashMap<>();
@@ -495,29 +809,49 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/** View-supplied custom filter UIs, keyed by column name. */
 	private final Map<String, ColumnFilterUI> _filterUIs = new LinkedHashMap<>();
 
+	private FilterFieldFactory _filterFieldFactory = FilterFieldFactory.NONE;
+
 	/** Whether the user may choose which columns are displayed, and in which order. */
 	private boolean _columnSelect = true;
+
+	/** The columns left out in the compact display, see {@link #setHiddenWhenCompact(Set)}. */
+	private Set<String> _hiddenWhenCompact = Set.of();
 
 	/** Whether the named filters, the search field and saving a filter are displayed. */
 	private boolean _filterBar;
 
-	/** The type tag dragged rows are announced under, or {@code null} while rows are not draggable. */
-	private String _dragType;
+	/** Whether the table tells below its rows how many it has. */
+	private boolean _rowCount = true;
+
+	/** Whether rows may be dragged at all. */
+	private boolean _dragEnabled;
+
+	/** The kind of a drag of rows, {@code null} for a drag without a kind. */
+	private String _dragKind;
 
 	/**
-	 * Which rows may be dragged while {@link #_dragType} is set, {@code null} when every data row may
-	 * be.
+	 * Which rows may be dragged while {@link #_dragEnabled} is set, {@code null} when every data row
+	 * may be.
 	 */
 	private Predicate<? super R> _draggable;
 
-	/** The {@link DropProbeArguments#getDrag() drag} the {@link #_dropVerdicts} belong to. */
-	private String _probedDrag;
+	/** The drop protocol shared with every control accepting drops. */
+	private final DropSupport _dropSupport = new DropSupport(this);
 
-	/** The verdicts answered to the probes of {@link #_probedDrag}, see {@link #DROP_VERDICTS}. */
-	private Map<String, Object> _dropVerdicts = new LinkedHashMap<>();
+	/**
+	 * Ids of the displayed rows by their {@link Row#key() row keys}, the {@link #ROW_ID} the client
+	 * sends back with a gesture on a row.
+	 *
+	 * <p>
+	 * A row gets its id when the table first hands it out - with the rows sent, in the projection,
+	 * on a lookup by object -, and loses it when it leaves the displayed rows (see
+	 * {@link #retainDisplayedRowIds()}).
+	 * </p>
+	 */
+	private final ObjectIdIndex _rowIds = new ObjectIdIndex(() -> getReactContext().allocateId());
 
-	/** What dropped objects are done with, or {@code null} while the table accepts no drop. */
-	private DropTarget _dropTarget;
+	/** @see #objectIdentities() */
+	private final ObjectIdentities _identities = new RowIdentities();
 
 	/**
 	 * Creates a {@link TableViewControl}.
@@ -536,10 +870,10 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		_treeMode = treeMode;
 		_selectionMode = view.state().getSelection().mode();
 
-		putState(ROW_HEIGHT, Integer.valueOf(36));
 		putState(SELECTION_MODE, _selectionMode.getExternalName());
 		putState(COLUMN_SELECT, Boolean.valueOf(_columnSelect));
 		putState(FILTER_BAR, Boolean.valueOf(_filterBar));
+		putState(VIEW_OPTIONS, Boolean.valueOf(view.isPersonalized()));
 		pushGrouping();
 		buildFullState();
 	}
@@ -589,6 +923,63 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * Sets what {@code Enter} and {@code Escape} in an editor of a row do: save the row and discard
+	 * its changes.
+	 *
+	 * <p>
+	 * Without a handler, the keys keep their meaning in the editor and the table: {@code Enter}
+	 * opens the cursor row where the editor does not take it.
+	 * </p>
+	 *
+	 * @param handler
+	 *        The handler to call, {@code null} for none.
+	 */
+	public void setRowEditHandler(RowEditHandler<R> handler) {
+		_rowEditHandler = handler;
+		putState(ROW_EDIT_KEYS, Boolean.valueOf(handler != null));
+	}
+
+	/**
+	 * Moves the keyboard focus to the row displaying the given business object, once the client
+	 * shows it: into the editor of the given column, into the first editor of the row without a
+	 * column, onto the row itself where the row shows no editor.
+	 *
+	 * <p>
+	 * This is for an action that changed the rows on behalf of the user - a saved or added row, say
+	 * - so that the user continues where the row is. The keyboard cursor goes to the row as well.
+	 * An object the table displays in no row moves nothing.
+	 * </p>
+	 *
+	 * @param row
+	 *        The business object of the row.
+	 * @param editor
+	 *        Whether the row shows an editor: the focus then waits for the row to be displayed with
+	 *        its editors; otherwise the row itself takes it.
+	 * @param column
+	 *        The name of the column whose editor takes the focus, {@code null} for the first editor
+	 *        of the row.
+	 */
+	public void focusRow(R row, boolean editor, String column) {
+		if (row == null) {
+			return;
+		}
+		int index = rowIndexOfData(row);
+		if (index < 0) {
+			return;
+		}
+		_cursorIndex = index;
+		pushSelectionState();
+		Map<String, Object> request = new HashMap<>();
+		request.put(FOCUS_REQUEST_ID, Integer.valueOf(++_focusRequests));
+		request.put(FOCUS_REQUEST_INDEX, Integer.valueOf(index));
+		request.put(FOCUS_REQUEST_EDITOR, Boolean.valueOf(editor));
+		if (column != null) {
+			request.put(FOCUS_REQUEST_COLUMN, column);
+		}
+		putState(FOCUS_REQUEST, request);
+	}
+
+	/**
 	 * Whether the table offers the column selection (which columns are displayed, in which order).
 	 *
 	 * <p>
@@ -599,6 +990,38 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	public void setColumnSelect(boolean columnSelect) {
 		_columnSelect = columnSelect;
 		putState(COLUMN_SELECT, Boolean.valueOf(columnSelect));
+	}
+
+	/**
+	 * Sets the columns the table leaves out in the compact display, on a phone, by name.
+	 *
+	 * <p>
+	 * The client shows them as soon as the window is wide enough again; the arrangement of the
+	 * table - which columns it displays, in which order, how many frozen - is the same in both
+	 * displays.
+	 * </p>
+	 */
+	public void setHiddenWhenCompact(Set<String> columns) {
+		_hiddenWhenCompact = Set.copyOf(columns);
+		refreshColumns();
+	}
+
+	/**
+	 * Whether the focus of a control in a cell - an editor, a button - selects the row the control
+	 * stands in.
+	 *
+	 * <p>
+	 * Switch this on for a table whose rows are all edited at once: the row the user works in is
+	 * then the selected row, which the commands on the selection act on. The selection is a plain
+	 * {@link #CMD_SELECT selection} of that row, sent only for a row not selected yet; it leaves the
+	 * focused control and its value alone. Without it, operating a control in a cell does not change
+	 * the selection.
+	 * </p>
+	 *
+	 * @see #SELECT_ON_EDITOR_FOCUS
+	 */
+	public void setSelectOnEditorFocus(boolean selectOnEditorFocus) {
+		putState(SELECT_ON_EDITOR_FOCUS, Boolean.valueOf(selectOnEditorFocus));
 	}
 
 	/**
@@ -618,24 +1041,24 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * Makes all data rows draggable, announcing them under the given type tag.
+	 * Makes all data rows draggable as drags of the given kind.
 	 *
-	 * @param dragType
-	 *        The {@link #dragType() type tag}, or {@code null} to make the rows undraggable again.
+	 * @param dragKind
+	 *        The {@link #dragKind() kind} of a drag, {@code null} for a drag without a kind.
 	 *
 	 * @see #setDragSource(String, Predicate)
 	 */
-	public void setDragSource(String dragType) {
-		setDragSource(dragType, null);
+	public void setDragSource(String dragKind) {
+		setDragSource(dragKind, null);
 	}
 
 	/**
-	 * Makes the rows draggable, announcing them under the given type tag.
+	 * Makes the rows draggable as drags of the given kind.
 	 *
 	 * <p>
 	 * Dragging a selected row drags the whole {@link #getSelectedKeys() selection}, an unselected row
-	 * drags itself. What a receiving {@link DropTarget} gets are the row business objects; the tag is
-	 * what it accepts the drop by.
+	 * drags itself. What a receiving {@link DropTarget} gets are the row business objects; the kind
+	 * is what it accepts the drop by.
 	 * </p>
 	 *
 	 * <p>
@@ -644,20 +1067,36 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * never draggable.
 	 * </p>
 	 *
-	 * @param dragType
-	 *        The {@link #dragType() type tag}, or {@code null} to make the rows undraggable again.
+	 * @param dragKind
+	 *        The {@link #dragKind() kind} of a drag, {@code null} for a drag without a kind.
 	 * @param draggable
 	 *        Which row business objects may be dragged, {@code null} for all of them. Asked whenever
 	 *        rows are rendered; when its answer changes for other reasons, call
 	 *        {@link #refreshDragSource()}.
+	 *
+	 * @see #setDragEnabled(boolean)
 	 */
-	public void setDragSource(String dragType, Predicate<? super R> draggable) {
+	public void setDragSource(String dragKind, Predicate<? super R> draggable) {
 		Object update = beginUpdate();
 		try {
-			_dragType = dragType;
+			_dragKind = dragKind;
 			_draggable = draggable;
-			putState(DRAG_ENABLED, Boolean.valueOf(dragType != null));
-			putState(DRAG_TYPE, dragType == null ? NOTHING : dragType);
+			putState(DRAG_KIND, dragKind);
+			setDragEnabled(true);
+		} finally {
+			commitUpdate(update);
+		}
+	}
+
+	/**
+	 * Switches dragging of rows on or off, keeping the kind and the predicate given to
+	 * {@link #setDragSource(String, Predicate)}.
+	 */
+	public void setDragEnabled(boolean enabled) {
+		Object update = beginUpdate();
+		try {
+			_dragEnabled = enabled;
+			putState(DRAG_ENABLED, Boolean.valueOf(enabled));
 			updateViewport(_viewportStart, _viewportCount);
 		} finally {
 			commitUpdate(update);
@@ -680,22 +1119,19 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *        What dropped objects are done with, or {@code null} to accept no drop again.
 	 */
 	public void setDropTarget(DropTarget dropTarget) {
-		_dropTarget = dropTarget;
+		_dropSupport.setTarget(dropTarget);
 		refreshDropTarget();
 	}
 
 	/**
-	 * Announces the {@link DropTarget#acceptedTypes() accepted type tags} and whether
-	 * {@link DropTarget#dropOnRows() rows are drop targets} to the client again, after the
+	 * Announces the {@link DropTarget#acceptedKinds() accepted kinds} and the
+	 * {@link DropTarget#dropModes() modes} of the drop operations to the client again, after the
 	 * {@link #setDropTarget(DropTarget) drop target's} answers changed.
 	 */
 	public void refreshDropTarget() {
-		DropTarget dropTarget = _dropTarget;
 		Object update = beginUpdate();
 		try {
-			putState(DROP_ACCEPTS,
-				dropTarget == null ? List.of() : List.copyOf(dropTarget.acceptedTypes()));
-			putState(DROP_ON_ROWS, Boolean.valueOf(dropTarget != null && dropTarget.dropOnRows()));
+			_dropSupport.targetState().forEach(this::putState);
 		} finally {
 			commitUpdate(update);
 		}
@@ -706,6 +1142,17 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public Set<Object> getSelectedKeys() {
 		return Collections.unmodifiableSet(_selectedKeys);
+	}
+
+	/**
+	 * Whether the selection change the {@link #addSelectionListener(SelectionListener) selection
+	 * listeners} are notified of right now was made by the user: a click, a key or the activation
+	 * of a row, and not a call of {@link #selectRows(Collection)}.
+	 *
+	 * @return {@code false} outside of a notification.
+	 */
+	public boolean isUserSelectionChange() {
+		return _userChange;
 	}
 
 	/**
@@ -749,13 +1196,44 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * Pushes the table again after the {@link TableView#namedFilters() named filters} were replaced
+	 * on the {@link #getView() view} directly, the rows and their content staying as they are.
+	 *
+	 * <p>
+	 * The filter bar displays the replaced filters - with the numbers of rows they select -, and
+	 * an active declared filter is applied again with its replaced criteria, so the displayed rows
+	 * are pushed again as well. No cell control is built again, in contrast to
+	 * {@link #refreshData()}.
+	 * </p>
+	 */
+	public void refreshFilters() {
+		buildFullState();
+	}
+
+	/**
+	 * Pushes the rows of the current window again, with the cell controls built for them.
+	 *
+	 * <p>
+	 * For a change that leaves the rows and their cells as they are but changes what is evaluated
+	 * with every push of the rows, such as the {@link TableView#rowCssClass(Row) row class} or the
+	 * {@link TableView#rowColor(Row) row color}: no cell
+	 * control is built again, in contrast to {@link #refreshData()}.
+	 * </p>
+	 */
+	public void repaintRows() {
+		updateViewport(_viewportStart, _viewportCount);
+	}
+
+	/**
 	 * Selects exactly the row with the given {@link Row#key() row key} (clearing any other selection),
-	 * or clears the selection when {@code key} is {@code null} or matches no current row. Pushes the
-	 * change to the client, scrolls the row into view and notifies the
+	 * or clears the selection when {@code key} is {@code null} or names no row of the table's data.
+	 * Pushes the change to the client, scrolls the row into view and notifies the
 	 * {@link #addSelectionListener(SelectionListener) selection listeners}.
 	 *
 	 * @param key
 	 *        The row key to select, or {@code null} to clear.
+	 *
+	 * @see #selectRows(Collection)
 	 */
 	public void selectRow(Object key) {
 		selectRows(key == null ? Set.of() : Collections.singleton(key));
@@ -763,9 +1241,16 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/**
 	 * Selects exactly the rows whose {@link Row#key() row key} is among the given ones (clearing any
-	 * other selection), leaving out the keys no current row has. Pushes the change to the client,
-	 * scrolls the first selected row into view and notifies the
+	 * other selection), leaving out the keys the table's data has no row for. Pushes the change to
+	 * the client, scrolls the first displayed selected row into view and notifies the
 	 * {@link #addSelectionListener(SelectionListener) selection listeners}.
+	 *
+	 * <p>
+	 * A row of the data that is not displayed - hidden by a filter, or inside a collapsed group or
+	 * tree node - is selected as well (see {@link TableView#containedKeys(Collection)}); it shows as
+	 * selected once it is displayed again. The keyboard cursor and the range anchor go to the first
+	 * displayed selected row, and to no row when none of the selected rows is displayed.
+	 * </p>
 	 *
 	 * <p>
 	 * A selection of more than one row is what {@link SelectionMode#MULTI} allows; in
@@ -777,32 +1262,53 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void selectRows(Collection<?> keys) {
 		_selectedKeys.clear();
-		_cursorIndex = -1;
-		_selectionAnchor = -1;
 		if (!keys.isEmpty()) {
-			Set<?> requested = keys instanceof Set<?> set ? set : new HashSet<Object>(keys);
-			List<Row<R>> rows = _view.rows(0, _view.rowCount());
-			for (int i = 0; i < rows.size(); i++) {
-				Row<R> row = rows.get(i);
-				if (row.kind() == RowKind.DATA && requested.contains(row.key())) {
-					_selectedKeys.add(row.key());
-					if (_cursorIndex < 0) {
-						// The first selected row carries the cursor and is the range anchor, so a
-						// keyboard range extension continues from where the selection starts.
-						_cursorIndex = i;
-						_selectionAnchor = i;
-					}
-				}
-			}
+			_selectedKeys.addAll(_view.containedKeys(keys));
 		}
-		pushSelection();
+		// The first displayed selected row carries the cursor and is the range anchor, so a
+		// keyboard range extension continues from where the selection starts.
+		_cursorIndex = firstSelectedRowIndex();
+		_selectionAnchor = _cursorIndex;
+		pushSelection(false);
 		// Scroll the selected row into view when it lies outside the current viewport (e.g. a row
 		// selected programmatically after a create), centering it; keep the viewport otherwise.
-		int start = _viewportStart;
 		if (_cursorIndex >= 0 && (_cursorIndex < _viewportStart || _cursorIndex >= _viewportStart + _viewportCount)) {
-			start = Math.max(0, _cursorIndex - _viewportCount / 2);
+			updateViewport(Math.max(0, _cursorIndex - _viewportCount / 2), _viewportCount);
 		}
-		updateViewport(start, _viewportCount);
+	}
+
+	/**
+	 * Expands the rows with the given {@link Row#key() row keys}, as the user does with their
+	 * toggles, and re-renders the rows.
+	 *
+	 * <p>
+	 * A row is expanded in the order the keys are given, so a row below another one becomes
+	 * displayed when the keys name the row above it first. A key of a row that is expanded already
+	 * changes nothing.
+	 * </p>
+	 *
+	 * @param keys
+	 *        The keys of the rows to expand.
+	 */
+	public void expandRows(Collection<?> keys) {
+		if (keys.isEmpty()) {
+			return;
+		}
+		for (Object key : keys) {
+			_view.setExpanded(key, true);
+		}
+		rebuildAfterRowChange();
+	}
+
+	/**
+	 * Sets the factory creating the inputs of values and the displays of options in the filter
+	 * dialog of a column, see {@link ColumnFilterDialog}.
+	 *
+	 * @param factory
+	 *        The factory, {@code null} for {@link FilterFieldFactory#NONE}.
+	 */
+	public void setFilterFieldFactory(FilterFieldFactory factory) {
+		_filterFieldFactory = factory == null ? FilterFieldFactory.NONE : factory;
 	}
 
 	/**
@@ -811,6 +1317,22 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void setFilterUI(String column, ColumnFilterUI ui) {
 		_filterUIs.put(column, ui);
+	}
+
+	/**
+	 * Whether the table tells below its rows how many rows it has: how many the filter lets pass
+	 * of how many there are while it is filtered, and how many are selected in a table selecting
+	 * several rows.
+	 *
+	 * <p>
+	 * The rows counted are the business objects, not the displayed lines: the header of a group is
+	 * not counted, a row of a collapsed group is. A table whose rows cannot be counted without
+	 * loading them shows no count.
+	 * </p>
+	 */
+	public void setRowCount(boolean rowCount) {
+		_rowCount = rowCount;
+		refreshSelectionCounts();
 	}
 
 	/**
@@ -833,17 +1355,45 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		refreshColumns();
 		refreshFilterBar();
 		putState(TOTAL_ROW_COUNT, Integer.valueOf(_view.rowCount()));
+		retainDisplayedRowIds();
 		updateViewport(_viewportStart, _viewportCount);
+		refreshSelectionCounts();
 	}
 
 	private void refreshColumns() {
+		putState(COLUMNS, columnsState());
+		putState(FROZEN_COLUMN_COUNT, Integer.valueOf(_view.frozenColumnCount()));
+	}
+
+	/**
+	 * Sends the state of the columns again, for a change of what their headings show - such as
+	 * their {@link ColumnView#headerClass() class} or {@link ColumnView#headerRole() color role} -
+	 * that leaves the columns and the rows as they are.
+	 *
+	 * <p>
+	 * Neither a row nor a cell control is built again. Nothing is sent when the columns state the
+	 * client holds is unchanged.
+	 * </p>
+	 */
+	public void refreshColumnHeaders() {
+		putChangedState(COLUMNS, columnsState());
+	}
+
+	/**
+	 * The state of the displayed columns, one map per column, in display order.
+	 */
+	private List<Map<String, Object>> columnsState() {
 		Resources resources = Resources.getInstance();
 		// Grouping buckets rows by a column's value, which is meaningful for the columns the user
 		// may choose at all - an action column carries the row itself, and would yield one group
-		// per row.
+		// per row. A tree is structured by its nodes already and is not grouped at all.
 		Set<String> groupable = new HashSet<>();
+		Set<String> arrangeable = new HashSet<>();
 		for (ColumnOption option : _view.columnOptions()) {
-			groupable.add(option.name());
+			arrangeable.add(option.name());
+			if (!_treeMode) {
+				groupable.add(option.name());
+			}
 		}
 		List<Map<String, Object>> columns = new ArrayList<>();
 		for (ColumnView column : _view.columns()) {
@@ -856,22 +1406,36 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				def.setSortDirection(SORT_DESC);
 			}
 			def.setSortPriority(column.sortPriority());
+			def.setAlignment(column.alignment());
+			def.setAggregates(column.aggregates());
 			Map<String, Object> columnState = def.toStateMap();
 			columnState.put(COLUMN_FILTERABLE, Boolean.valueOf(column.filterable()));
 			columnState.put(COLUMN_FILTER_ACTIVE, Boolean.valueOf(isFilterActive(column.name())));
 			columnState.put(COLUMN_GROUPABLE, Boolean.valueOf(groupable.contains(column.name())));
 			columnState.put(COLUMN_PINNED_END, Boolean.valueOf(column.pinnedEnd()));
+			columnState.put(COLUMN_REORDERABLE, Boolean.valueOf(arrangeable.contains(column.name())));
+			if (column.required()) {
+				columnState.put(COLUMN_REQUIRED, Boolean.TRUE);
+			}
 			if (column.cssClass() != null) {
 				columnState.put(COLUMN_CSS_CLASS, column.cssClass());
 			}
-			String tooltip = description(resources, column.label());
+			if (_hiddenWhenCompact.contains(column.name())) {
+				columnState.put(COLUMN_HIDE_WHEN_COMPACT, Boolean.TRUE);
+			}
+			if (column.headerClass() != null) {
+				columnState.put(COLUMN_HEADER_CLASS, column.headerClass());
+			}
+			if (column.headerRole() != null) {
+				columnState.put(COLUMN_HEADER_ROLE, column.headerRole().getExternalName());
+			}
+			String tooltip = LabelDescription.description(resources, column.label());
 			if (!StringServices.isEmpty(tooltip)) {
 				columnState.put(COLUMN_TOOLTIP, tooltip);
 			}
 			columns.add(columnState);
 		}
-		putState(COLUMNS, columns);
-		putState(FROZEN_COLUMN_COUNT, Integer.valueOf(_view.frozenColumnCount()));
+		return columns;
 	}
 
 	private boolean isFilterActive(String column) {
@@ -889,6 +1453,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * filter set in the per-column dialog ends the match just like applying another named filter
 	 * does.
 	 * </p>
+	 *
+	 * <p>
+	 * The number of rows a {@link NamedFilter#counted() counted} filter selects is computed here
+	 * as well, so it follows every change of the rows - a {@link #refreshData()} after the
+	 * displayed objects changed, a {@link #refreshFilters()} after the declared filters were
+	 * resolved anew.
+	 * </p>
 	 */
 	private void refreshFilterBar() {
 		if (!_filterBar) {
@@ -904,6 +1475,15 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				filterState.put(NAMED_FILTER_LABEL, label(resources, filter.label()));
 				filterState.put(NAMED_FILTER_DELETABLE,
 					Boolean.valueOf(filter.origin() == NamedFilter.Origin.SAVED));
+				if (filter.cssClass() != null) {
+					filterState.put(NAMED_FILTER_CSS_CLASS, filter.cssClass());
+				}
+				if (filter.counted()) {
+					int count = _view.matchCount(filter);
+					if (count != RowSource.UNKNOWN_COUNT) {
+						filterState.put(NAMED_FILTER_COUNT, Integer.valueOf(count));
+					}
+				}
 				filters.add(filterState);
 			}
 			putState(NAMED_FILTERS, filters);
@@ -924,28 +1504,34 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * The description belonging to the given label, {@code null} when the label has none.
+	 * Pushes the {@link #ROWS rows} of the window around the given viewport, the viewport itself
+	 * and the {@link #SELECTED_ROWS selection} within the window.
 	 *
 	 * <p>
-	 * What a label says about itself over and above its own text, resolved from
-	 * {@link ResKey#tooltipOptional()} - the same description a form field offers on its label.
+	 * Called where the rows change; the selection is carried by {@link #SELECTED_ROWS}, so a
+	 * selection change pushes no rows.
 	 * </p>
+	 *
+	 * @param start
+	 *        The index of the first displayed row, a negative one is taken as the first row.
+	 * @param count
+	 *        The number of displayed rows, limited to the range from one row to
+	 *        {@link #MAX_VIEWPORT_ROWS}.
 	 */
-	private static String description(Resources resources, ResKey key) {
-		return key == null ? null : resources.getString(key.tooltipOptional());
-	}
-
 	private void updateViewport(int start, int count) {
+		start = Math.max(0, start);
+		count = Math.max(1, Math.min(MAX_VIEWPORT_ROWS, count));
 		int total = _view.rowCount();
 		int bufferedStart = Math.max(0, start - PREFETCH_ROWS);
 		int bufferedEnd = Math.min(total, start + count + PREFETCH_ROWS);
 
 		List<Row<R>> rows = bufferedStart < bufferedEnd ? _view.rows(bufferedStart, bufferedEnd) : List.of();
 
-		Set<Object> bufferedKeys = new HashSet<>();
+		List<Object> bufferedKeyList = new ArrayList<>(rows.size());
 		for (Row<R> row : rows) {
-			bufferedKeys.add(row.key());
+			bufferedKeyList.add(row.key());
 		}
+		Set<Object> bufferedKeys = new HashSet<>(bufferedKeyList);
 		// Drop cell controls for rows that left the buffer.
 		for (Object cached : new ArrayList<>(_cellCache.keySet())) {
 			if (!bufferedKeys.contains(cached)) {
@@ -962,10 +1548,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			RowCells cells = _cellCache.computeIfAbsent(row.key(), key -> createCells(row));
 
 			Map<String, Object> rowState = new LinkedHashMap<>();
-			rowState.put(ROW_ID, ROW_ID_PREFIX + index);
+			rowState.put(ROW_ID, rowId(row));
 			rowState.put(ROW_INDEX, Integer.valueOf(index));
-			rowState.put(ROW_SELECTED, Boolean.valueOf(_selectedKeys.contains(row.key())));
-			if (_dragType != null) {
+			if (_dragEnabled) {
 				rowState.put(ROW_DRAGGABLE, Boolean.valueOf(isDraggableRow(row)));
 			}
 			if (treeMode()) {
@@ -982,17 +1567,150 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			if (!cells.tooltips().isEmpty()) {
 				rowState.put(ROW_TOOLTIPS, cells.tooltips());
 			}
+			if (!cells.cssClasses().isEmpty()) {
+				rowState.put(ROW_CELL_CLASSES, cells.cssClasses());
+			}
+			if (!cells.roles().isEmpty()) {
+				rowState.put(ROW_CELL_ROLES, cells.roles());
+			}
+			String rowCssClass = _view.rowCssClass(row);
+			if (!StringServices.isEmpty(rowCssClass)) {
+				rowState.put(ROW_CSS_CLASS, rowCssClass);
+			}
+			ValueColor rowColor = _view.rowColor(row);
+			if (rowColor != null) {
+				rowState.put(ReactValueColor.ROLE, rowColor.getExternalName());
+			}
 			rowStates.add(rowState);
 			index++;
 		}
 
 		_viewportStart = start;
 		_viewportCount = count;
+		_bufferedStart = bufferedStart;
+		_bufferedKeys = bufferedKeyList;
 
 		putState(VIEWPORT_START, Integer.valueOf(bufferedStart));
+		putState(SCROLL_START, Integer.valueOf(start));
 		putState(ROWS, rowStates);
-		putState(SELECTED_COUNT, Integer.valueOf(_selectedKeys.size()));
-		putState(CURSOR_INDEX, Integer.valueOf(_cursorIndex));
+		pushSelectionState();
+	}
+
+	/**
+	 * Pushes the selection as the client displays it - {@link #SELECTED_ROWS},
+	 * {@link #SELECTED_COUNT}, {@link #CURSOR_INDEX} and {@link #CURSOR_ID} - each only when it
+	 * changed.
+	 *
+	 * <p>
+	 * Called when the selection changes and when the window of the {@link #ROWS rows sent} does.
+	 * </p>
+	 */
+	private void pushSelectionState() {
+		List<Integer> selectedRows = new ArrayList<>();
+		if (!_selectedKeys.isEmpty()) {
+			for (int n = 0, cnt = _bufferedKeys.size(); n < cnt; n++) {
+				if (_selectedKeys.contains(_bufferedKeys.get(n))) {
+					selectedRows.add(Integer.valueOf(_bufferedStart + n));
+				}
+			}
+		}
+		putChangedState(SELECTED_ROWS, selectedRows);
+		putChangedState(SELECTED_COUNT, Integer.valueOf(_selectedKeys.size()));
+		putChangedState(CURSOR_INDEX, Integer.valueOf(_cursorIndex));
+		String cursorId = _cursorIndex < 0 ? null : rowIdAt(_cursorIndex);
+		putChangedState(CURSOR_ID, cursorId == null ? NOTHING : cursorId);
+	}
+
+	/**
+	 * Pushes what the select-all checkbox shows and the texts of the row count.
+	 *
+	 * <p>
+	 * Called where what it reports on changes, and nowhere else: from {@link #buildFullState()},
+	 * which every change of the rows ends in - the data, the filter, the search, a named filter,
+	 * the grouping - and from {@link #commitSelection()}, which every accepted change of the
+	 * selection ends in. Scrolling changes neither, so it computes nothing here. A value is only
+	 * pushed when it changed.
+	 * </p>
+	 *
+	 * @implNote Checking the selection against the filter costs a lookup per selected key; an empty
+	 *           selection costs nothing.
+	 */
+	private void refreshSelectionCounts() {
+		int selectedCount = _selectedKeys.size();
+		// Only the selection needs checking against the filter, so an empty selection - the common
+		// case while scrolling - costs nothing.
+		int selectedMatching = selectedCount == 0 ? 0 : _view.matchingKeys(_selectedKeys).size();
+
+		String selectAll;
+		if (selectedMatching == 0) {
+			selectAll = SELECT_ALL_NONE;
+		} else {
+			int matching = _view.matchCount();
+			if (matching == RowSource.UNKNOWN_COUNT) {
+				matching = _view.matchingKeys().size();
+			}
+			selectAll = selectedMatching == matching ? SELECT_ALL_ALL : SELECT_ALL_SOME;
+		}
+		putChangedState(SELECT_ALL_STATE, selectAll);
+
+		String rows = NOTHING;
+		String selected = NOTHING;
+		int matching = _view.matchCount();
+		int total = _view.dataCount();
+		if (_rowCount && matching != RowSource.UNKNOWN_COUNT && total != RowSource.UNKNOWN_COUNT) {
+			Resources resources = Resources.getInstance();
+			int activeFilters = activeFilterCount();
+			rows = resources.getString(activeFilters > 0
+				? I18NConstants.TABLE_ROW_COUNT_FILTERED__MATCHING_TOTAL.fill(matching, total)
+				: I18NConstants.TABLE_ROW_COUNT__COUNT.fill(total));
+			if (activeFilters > 0) {
+				rows += FOOTER_SEPARATOR + activeFilterText(resources, activeFilters);
+			}
+			if (_selectionMode == SelectionMode.MULTI && selectedCount > 0) {
+				int filteredOut = selectedCount - selectedMatching;
+				selected = resources.getString(filteredOut == 0
+					? I18NConstants.TABLE_ROW_COUNT_SELECTED__COUNT.fill(selectedCount)
+					: I18NConstants.TABLE_ROW_COUNT_SELECTED_FILTERED__COUNT_FILTERED.fill(selectedCount,
+						filteredOut));
+			}
+		}
+		putChangedState(ROW_COUNT, rows);
+		putChangedState(ROW_COUNT_SELECTED, selected);
+	}
+
+	/**
+	 * The number of criteria narrowing the table's rows: the column filters, and the search when it
+	 * has a term - which is what a named filter applies as well.
+	 */
+	private int activeFilterCount() {
+		TableViewState state = _view.state();
+		int result = state.getSearch() != null ? 1 : 0;
+		for (FilterState filter : state.getFilters().values()) {
+			if (filter != null && !filter.isEmpty()) {
+				result++;
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Names what narrows the rows: the {@link TableView#activeNamedFilter() named filter} the
+	 * criteria are, or else how many criteria there are.
+	 */
+	private String activeFilterText(Resources resources, int activeFilters) {
+		NamedFilter preset = _view.activeNamedFilter();
+		if (preset != null) {
+			return resources.getString(
+				I18NConstants.TABLE_FILTER_PRESET__NAME.fill(label(resources, preset.label())));
+		}
+		return resources.getString(I18NConstants.TABLE_FILTERS_ACTIVE__COUNT.fill(activeFilters));
+	}
+
+	/** Pushes the given state value unless the client already has it. */
+	private void putChangedState(String key, Object value) {
+		if (!Objects.equals(getState(key), value)) {
+			putState(key, value);
+		}
 	}
 
 	/**
@@ -1000,60 +1718,174 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *
 	 * <p>
 	 * The regular {@link #ROWS} state holds cell <em>controls</em> (so it is stripped from the agent
-	 * projection, which omits control-bearing state). Here each visible row is projected as plain
-	 * text — {@link #ARG_ROW_INDEX}, {@link #ROW_SELECTED} and the per-column cell text — so an agent
-	 * can read the table and choose a {@link #ARG_ROW_INDEX} for {@link #CMD_SELECT}. Bounded to the
-	 * current viewport (capped), with {@link #TOTAL_ROW_COUNT} already in the scalar state indicating
-	 * how many more exist (reachable via {@link #CMD_SCROLL}).
+	 * projection, which omits control-bearing state). Here each row of the current viewport is
+	 * projected as plain text - its identity, {@link #ROW_SELECTED} and the per-column cell text -
+	 * so an agent can read the table and pick a row for {@link #CMD_SELECT}, {@link #CMD_ACTIVATE}
+	 * or {@link #CMD_EXPAND}. In a table displaying a tree or groups, a row also tells its
+	 * {@link #ROW_DEPTH}, whether it is {@link #TREE_EXPANDABLE expandable} and, if so, whether it
+	 * is {@link #TREE_EXPANDED expanded}. A group header has the
+	 * {@link TableView#groupText(com.top_logic.table.Group) value of its group} as the text of its
+	 * first cell and the size of the group under {@link #ROW_GROUP_COUNT}. The identity of a data row is, in {@link ProjectionMode#AGENT}, the
+	 * {@link #ROW_ID} the commands take the row by, with the label of its object; in
+	 * {@link ProjectionMode#KEY} the business key of its object, or its {@link #ROW_ID} if the
+	 * object has none. A group header stands for no object: it is projected with its
+	 * {@link #ROW_ID} in {@link ProjectionMode#AGENT} and with its cells only in
+	 * {@link ProjectionMode#KEY}.
+	 * </p>
+	 *
+	 * <p>
+	 * The projection holds at most {@link #MAX_PROJECTED_ROWS} rows; {@link #TOTAL_ROW_COUNT}, part
+	 * of the projected state, tells how many rows the table displays, so an agent knows of the rows beyond them, which
+	 * {@link #CMD_SCROLL} brings into the viewport.
 	 * </p>
 	 */
 	@Override
-	public Map<String, Object> scriptingScalarState() {
-		Map<String, Object> result = super.scriptingScalarState();
-		result.put("rows", scriptingRows());
+	public Map<String, Object> scriptingScalarState(ProjectionMode mode) {
+		Map<String, Object> result = super.scriptingScalarState(mode);
+		result.put(ROWS, scriptingRows(mode));
 		return result;
 	}
 
-	private List<Map<String, Object>> scriptingRows() {
-		int maxRows = 100;
+	/**
+	 * The rows of the headless projection: the rows of the viewport, at most
+	 * {@link #MAX_PROJECTED_ROWS}.
+	 */
+	private List<Row<R>> projectedRows() {
 		int total = _view.rowCount();
 		int start = Math.max(0, Math.min(_viewportStart, total));
-		int count = _viewportCount > 0 ? _viewportCount : 50;
-		int end = Math.min(total, start + Math.min(count, maxRows));
-		List<Map<String, Object>> out = new ArrayList<>();
+		int count = _viewportCount > 0 ? _viewportCount : MAX_PROJECTED_ROWS;
+		int end = Math.min(total, start + Math.min(count, MAX_PROJECTED_ROWS));
 		if (start >= end) {
-			return out;
+			return List.of();
 		}
-		int index = start;
-		for (Row<R> row : _view.rows(start, end)) {
+		return _view.rows(start, end);
+	}
+
+	/**
+	 * The children of the table without the controls of its cells, which are the controls of its
+	 * {@link #scriptingItems() items}.
+	 */
+	@Override
+	public List<ReactControl> scriptingChildren() {
+		List<ReactControl> children = super.scriptingChildren();
+		if (_cellCache.isEmpty()) {
+			return children;
+		}
+		Set<ReactControl> cells = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (RowCells rowCells : _cellCache.values()) {
+			cells.addAll(rowCells.controls().values());
+		}
+		List<ReactControl> result = new ArrayList<>(children.size());
+		for (ReactControl child : children) {
+			if (!cells.contains(child)) {
+				result.add(child);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The {@link #projectedRows() projected rows} with the controls of their cells, as items of
+	 * the role {@link #ITEM_ROW}.
+	 *
+	 * <p>
+	 * The {@link #ROW_CELLS cells} of a row in the projected {@link #ROWS} carry the text of each
+	 * cell, so the projection shows a cell control only where the user can operate it - an editable
+	 * field, a button or a link -, addressed under the row by its {@link #ROW_ID}, e.g.
+	 * {@code tableView/row[v12]/button[Open]}.
+	 * </p>
+	 */
+	@Override
+	public List<ScriptingItem> scriptingItems() {
+		if (_cellCache.isEmpty()) {
+			return List.of();
+		}
+		List<ScriptingItem> result = new ArrayList<>();
+		for (Row<R> row : projectedRows()) {
+			RowCells cells = _cellCache.get(row.key());
+			if (cells == null) {
+				continue;
+			}
+			Object object = row.kind() == RowKind.DATA ? row.data() : null;
+			result.add(new ScriptingItem(ITEM_ROW, rowId(row), object, List.copyOf(cells.controls().values())));
+		}
+		return result;
+	}
+
+	private List<Map<String, Object>> scriptingRows(ProjectionMode mode) {
+		List<Map<String, Object>> out = new ArrayList<>();
+		for (Row<R> row : projectedRows()) {
 			Map<String, Object> rowState = new LinkedHashMap<>();
-			rowState.put(ARG_ROW_INDEX, Integer.valueOf(index));
-			rowState.put("selected", Boolean.valueOf(_selectedKeys.contains(row.key())));
-			if (row.kind() == RowKind.GROUP_HEADER) {
-				rowState.put(ROW_GROUP_COUNT, Integer.valueOf(row.group().size()));
-			} else {
-				Object key = ScriptingModelKey.toKey(null, row.data());
-				if (key != null) {
-					rowState.put(ARG_KEY, key);
+			if (row.kind() == RowKind.DATA) {
+				ScriptingModelKey.putIdentity(rowState, mode, objectIdentities(), null, row.data(), ROW_ID,
+					rowId(row));
+			} else if (mode.projectsIds(objectIdentities())) {
+				rowState.put(ROW_ID, rowId(row));
+			}
+			rowState.put(ROW_SELECTED, Boolean.valueOf(_selectedKeys.contains(row.key())));
+			if (treeMode()) {
+				rowState.put(ROW_DEPTH, Integer.valueOf(row.depth()));
+				rowState.put(TREE_EXPANDABLE, Boolean.valueOf(row.expandable()));
+				if (row.expandable()) {
+					rowState.put(TREE_EXPANDED, Boolean.valueOf(row.expanded()));
 				}
+			}
+			boolean groupHeader = row.kind() == RowKind.GROUP_HEADER;
+			if (groupHeader) {
+				rowState.put(ROW_GROUP_COUNT, Integer.valueOf(row.group().size()));
 			}
 			Map<String, Object> cells = new LinkedHashMap<>();
 			for (ColumnView column : _view.columns()) {
-				cells.put(column.name(), cellText(_view.cell(row, column.name())));
+				String text = cellText(row, column.name());
+				if (groupHeader && cells.isEmpty() && text.isEmpty()) {
+					// The header shows the value of its group in the first column, also where the
+					// column displays the value by a control.
+					text = _view.groupText(row.group());
+				}
+				cells.put(column.name(), text);
 			}
-			rowState.put("cells", cells);
+			rowState.put(ROW_CELLS, cells);
 			out.add(rowState);
-			index++;
 		}
 		return out;
 	}
 
-	private static String cellText(CellContent content) {
+	/**
+	 * The text the given cell shows, for the headless projection.
+	 *
+	 * <p>
+	 * A cell whose content carries no text of its own - a control the column builds for the value,
+	 * see {@link CellControlFactory} - is projected by the {@link Column#searchText(Object) text the
+	 * column derives for the row}, the text the user sees in the cell.
+	 * </p>
+	 */
+	private String cellText(Row<R> row, String columnName) {
+		String text = contentText(_view.cell(row, columnName));
+		if (text != null) {
+			return text;
+		}
+		if (row.kind() == RowKind.DATA) {
+			Column<R, ?> column = _view.column(columnName);
+			String derived = column == null ? null : column.searchText(row.data());
+			if (derived != null) {
+				return derived;
+			}
+		}
+		return "";
+	}
+
+	/**
+	 * The text the given cell content carries itself, {@code null} if it carries none.
+	 */
+	private static String contentText(CellContent content) {
 		if (content instanceof CellContent.Text text) {
 			return text.text();
 		}
 		if (content instanceof CellContent.Labeled labeled) {
 			return labeled.text();
+		}
+		if (content instanceof CellContent.Placeholder placeholder) {
+			return placeholder.text();
 		}
 		if (content instanceof CellContent.Editable editable) {
 			Object value = editable.field().getValue();
@@ -1065,31 +1897,46 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				return String.valueOf(payload);
 			}
 		}
-		return "";
+		return null;
 	}
 
 	private RowCells createCells(Row<R> row) {
 		Map<String, ReactControl> controls = new LinkedHashMap<>();
 		Map<String, String> tooltips = new LinkedHashMap<>();
+		Map<String, String> cssClasses = new LinkedHashMap<>();
+		Map<String, String> roles = new LinkedHashMap<>();
+		String typeClass = row.kind() == RowKind.GROUP_HEADER ? GROUP_HEADER_TYPE_CLASS : null;
 		for (ColumnView column : _view.columns()) {
 			CellContent content = _view.cell(row, column.name());
-			ReactControl cell = CellContentReactAdapter.toControl(getReactContext(), content);
+			ReactControl cell = CellContentReactAdapter.toControl(getReactContext(), content, typeClass);
 			controls.put(column.name(), cell);
 			String tooltip = content.tooltip();
 			if (!StringServices.isEmpty(tooltip)) {
 				tooltips.put(column.name(), tooltip);
 			}
+			String cssClass = _view.cellCssClass(row, column.name());
+			if (!StringServices.isEmpty(cssClass)) {
+				cssClasses.put(column.name(), cssClass);
+			}
+			ValueColor color = _view.cellColor(row, column.name());
+			if (color != null) {
+				roles.put(column.name(), color.getExternalName());
+			}
 		}
-		return new RowCells(controls, tooltips);
+		return new RowCells(controls, tooltips, cssClasses, roles);
 	}
 
 	/**
-	 * What is rendered in the cells of one row: the cell controls and, for the cells that say more
-	 * than they display, their tooltips.
+	 * What is rendered in the cells of one row: the cell controls, for the cells that say more than
+	 * they display their tooltips, and for the cells that are marked their CSS classes and color
+	 * roles.
 	 *
 	 * <p>
-	 * Both are built from the same {@link CellContent}, so the row is rendered once however often
-	 * its state is pushed.
+	 * All are built once per row, so the row is rendered once however often its state is pushed.
+	 * They are built again when the row's cells are invalidated - by
+	 * {@link #invalidateRowCells(Collection)}, {@link #refreshData()}, or the row leaving the
+	 * buffered window. The {@link TableView#rowCssClass(Row) row class} and the
+	 * {@link TableView#rowColor(Row) row color}, in contrast, are evaluated with every push.
 	 * </p>
 	 *
 	 * @param controls
@@ -1097,8 +1944,15 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * @param tooltips
 	 *        The {@link CellContent#tooltip() tooltip} of a cell that has one, by column name;
 	 *        empty when no cell of the row has one.
+	 * @param cssClasses
+	 *        The {@link TableView#cellCssClass(Row, String) CSS class} of a cell that has one, by
+	 *        column name; empty when no cell of the row has one.
+	 * @param roles
+	 *        The external name of the {@link TableView#cellColor(Row, String) color role} of a
+	 *        cell that has one, by column name; empty when no cell of the row has one.
 	 */
-	private record RowCells(Map<String, ReactControl> controls, Map<String, String> tooltips) {
+	private record RowCells(Map<String, ReactControl> controls, Map<String, String> tooltips,
+			Map<String, String> cssClasses, Map<String, String> roles) {
 
 		/** Disposes the cell controls. */
 		void dispose() {
@@ -1126,18 +1980,20 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * Opens the filter dialog for a column.
 	 *
 	 * <p>
-	 * The dialog is composed entirely from standard React controls: the column's
-	 * {@link FilterEditor} fields are laid out by {@link ReactFormBuilder} (labels + chrome),
-	 * inset by a {@link ReactInsetControl} and wrapped in a {@link ReactWindowControl} with reset /
-	 * cancel / apply {@link MessageButtons}, and shown through the {@link DialogManager}. The input control
-	 * per field is chosen from the field model itself ({@link #fieldControl}).
+	 * The dialog is composed entirely from standard React controls: the body of the column's
+	 * {@link ColumnFilterDialog} - the switch between the kinds of filter of the column and the
+	 * fields of the active kind -, inset by a {@link ReactInsetControl} and wrapped in a
+	 * {@link ReactWindowControl} with reset / cancel / apply {@link MessageButtons}, and shown through
+	 * the {@link DialogManager}. The inputs of values and the displays of options depending on the
+	 * type of the column come from the {@link #setFilterFieldFactory(FilterFieldFactory) filter field
+	 * factory}.
 	 * </p>
 	 */
 	@ReactCommandHandler(CMD_OPEN_FILTER)
 	void handleOpenFilter(OpenFilterArguments args) {
 		String column = args.getColumn();
-		ColumnFilter<?> filter = _view.columnFilter(column);
-		if (filter == null) {
+		List<? extends ColumnFilter<?>> filters = _view.columnFilters(column);
+		if (filters.isEmpty()) {
 			return;
 		}
 		ReactContext context = getReactContext();
@@ -1158,27 +2014,17 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		} else {
 			// Facet counts are value-based, so only meaningful for filters that opt in (e.g. options);
 			// a predicate-based options filter (regexp) declines them to avoid misleading "(0)" labels.
-			MatchCounts counts = filter.countsMatches() ? _view.columnMatchCounts(column) : MatchCounts.NONE;
-			FilterEditor editor = FilterEditors.create(filter, _view.state().getFilters().get(column), counts);
-			// Build through the shared form pipeline with the same defaults as a model-bound form
-			// (responsive columns + automatic label position), so the dialog form renders and reflows
-			// exactly like every other form.
-			ReactFormBuilder form = new ReactFormBuilder(context);
-			for (FilterField field : editor.fields()) {
-				ReactControl input = fieldControl(context, field);
-				ReactFormFieldChromeControl chrome = form.addField(label(resources, field.label()), input);
-				if (input instanceof ReactCheckboxControl) {
-					// A checkbox reads as its own statement ("Yes", "case sensitive"), so the label
-					// belongs next to the box - above it, the two look like unrelated lines.
-					chrome.setLabelPosition(LabelPosition.AFTER);
-				}
-			}
-			body = form.build();
-			readState = editor::read;
+			ColumnFilterEditor editor = FilterEditors.create(filters, _view.state().getFilters().get(column),
+				kind -> countsMatches(filters, kind) ? _view.columnMatchCounts(column, kind) : MatchCounts.NONE);
+			ColumnFilterDialog dialog = new ColumnFilterDialog(context, column, editor, _filterFieldFactory);
+			body = dialog.body();
+			readState = dialog::read;
 		}
 
+		ResKey customTitle = customUI != null ? customUI.title() : null;
+		ResKey title = customTitle != null ? customTitle : I18NConstants.JS_TABLE_FILTER;
 		ReactWindowControl window = new ReactWindowControl(context,
-			resources.getString(I18NConstants.JS_TABLE_FILTER), DisplayDimension.px(380),
+			resources.getString(title), DisplayDimension.px(380),
 			() -> dialogs.closeTopDialog(DialogResult.cancelled()));
 		// The window body is flush; the filter form keeps the page inset from its border.
 		window.setChild(new ReactInsetControl(context, body));
@@ -1188,7 +2034,6 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			_view.filter(column, readState.get());
 			rebuildAfterRowChange();
 			dialogs.closeTopDialog(DialogResult.ok(null));
-			return HandlerResult.DEFAULT_RESULT;
 		});
 		applyButton.markAsDefault();
 		window.setActions(List.of(
@@ -1196,11 +2041,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				_view.filter(column, null);
 				rebuildAfterRowChange();
 				dialogs.closeTopDialog(DialogResult.ok(null));
-				return HandlerResult.DEFAULT_RESULT;
 			}),
 			MessageButtons.cancel(context, ctx -> {
 				dialogs.closeTopDialog(DialogResult.cancelled());
-				return HandlerResult.DEFAULT_RESULT;
 			}),
 			applyButton));
 		// A backdrop click dismisses the dialog, discarding edits just like Cancel / Escape.
@@ -1209,117 +2052,207 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		});
 	}
 
-	// -- Column selection dialog --
+	/**
+	 * Closes the page of the column selection when the table leaves the display: displayed again,
+	 * the table shows no page nobody opened, and the content is released with it.
+	 */
+	@Override
+	protected void onDetach() {
+		super.onDetach();
+		if (columnSelection() != null) {
+			showColumnSelection(null);
+		}
+	}
 
 	/**
-	 * Opens the column selection: which columns the table displays, in which order, and which of
-	 * them the rows are grouped by.
+	 * Whether the filter of the given kind among the given ones wants facet counts.
+	 */
+	private static boolean countsMatches(List<? extends ColumnFilter<?>> filters, String kind) {
+		for (ColumnFilter<?> filter : filters) {
+			if (filter.kind().equals(kind)) {
+				return filter.countsMatches();
+			}
+		}
+		return false;
+	}
+
+	// -- Column selection --
+
+	/**
+	 * Opens the column selection: which columns the table displays, in which order, which of them
+	 * it freezes, and which columns the rows are grouped by.
 	 *
 	 * <p>
-	 * The dialog edits a working copy in a {@link ReactColumnSelectControl} and applies it in one
-	 * step on {@code apply}, so a cancelled dialog leaves the table untouched and an accepted one
-	 * persists a single arrangement rather than every intermediate one.
+	 * The selection is the first page "Columns" of the view popover. It is held in the state, as a
+	 * child of the table, while the popover is open - also while it shows its second page, the view
+	 * -, and every gesture in it changes the table at once - the selection tells
+	 * {@link #applyColumns(List, List, List)} the arrangement it now has -, so there is nothing to
+	 * confirm and nothing to cancel.
 	 * </p>
 	 */
-	@ReactCommandHandler(CMD_OPEN_COLUMN_SELECT)
-	void handleOpenColumnSelect() {
+	@ReactCommandHandler(CMD_OPEN_COLUMNS)
+	void handleOpenColumns() {
 		if (!_columnSelect) {
 			return;
 		}
-		ReactContext context = getReactContext();
-		DialogManager dialogs = context.getDialogManager();
-		if (dialogs == null) {
-			return;
-		}
-		Resources resources = Resources.getInstance();
-
 		ReactColumnSelectControl selection =
-			new ReactColumnSelectControl(context, _view.columnOptions(), getGroupedColumn());
-		// Wider than the filter dialog: three actions, one of them a spelled-out "show all columns".
-		ReactWindowControl window = new ReactWindowControl(context,
-			resources.getString(I18NConstants.JS_TABLE_COLUMNS), DisplayDimension.px(460),
-			() -> dialogs.closeTopDialog(DialogResult.cancelled()));
-		window.setChild(selection);
-		ReactButtonControl applyButton = MessageButtons.ok(context, ctx -> {
-			setGroupedColumn(selection.groupedColumn());
-			applyColumns(selection.visibleColumns());
-			dialogs.closeTopDialog(DialogResult.ok(null));
-			return HandlerResult.DEFAULT_RESULT;
-		});
-		applyButton.markAsDefault();
-		window.setActions(List.of(
-			new ReactButtonControl(context, resources.getString(I18NConstants.TABLE_COLUMNS_RESET), ctx -> {
-				// Resetting restores the table as it is defined, which includes showing its rows
-				// ungrouped again.
-				setGroupedColumn(null);
-				applyColumns(_view.defaultColumnOrder());
-				dialogs.closeTopDialog(DialogResult.ok(null));
-				return HandlerResult.DEFAULT_RESULT;
-			}),
-			MessageButtons.cancel(context, ctx -> {
-				dialogs.closeTopDialog(DialogResult.cancelled());
-				return HandlerResult.DEFAULT_RESULT;
-			}),
-			applyButton));
-		dialogs.openDialog(true, window, result -> {
-			// Reset / Apply already acted; Cancel discards.
+			new ReactColumnSelectControl(getReactContext(), _view.columnOptions(), lockedColumnNames(),
+				getGroupedColumns(), !_treeMode);
+		selection.setOnChange(
+			() -> applyColumns(selection.visibleColumns(), selection.lockedColumns(), selection.groupedColumns()));
+		showColumnSelection(selection);
+	}
+
+	/**
+	 * Releases the column selection when the view popover closes. The table stays as it is: every
+	 * change has taken effect already.
+	 */
+	@ReactCommandHandler(CMD_CLOSE_COLUMNS)
+	void handleCloseColumns() {
+		showColumnSelection(null);
+	}
+
+	/**
+	 * Shows the given column selection, or none, and disposes the one shown before.
+	 *
+	 * <p>
+	 * Replacing the state only forgets the previous selection; disposing it is the job of whoever
+	 * replaces it.
+	 * </p>
+	 */
+	private void showColumnSelection(ReactColumnSelectControl selection) {
+		ReactColumnSelectControl previous = columnSelection();
+		putState(COLUMN_SELECTION, selection);
+		if (previous != null) {
+			previous.cleanupTree();
+		}
+	}
+
+	/** The column selection of the open view popover, {@code null} while it is not open. */
+	private ReactColumnSelectControl columnSelection() {
+		return getState(COLUMN_SELECTION) instanceof ReactColumnSelectControl selection ? selection : null;
+	}
+
+	/**
+	 * Applies a new set of displayed columns, the columns to freeze and the grouping, and re-renders.
+	 *
+	 * @param columns
+	 *        The columns to display, in display order.
+	 * @param lockedColumns
+	 *        The displayed columns to freeze; the table freezes up to the last of them in the new order.
+	 * @param groupedColumns
+	 *        The columns to group the rows by, displayed or not, outermost group level first; empty for
+	 *        none.
+	 */
+	protected void applyColumns(List<String> columns, List<String> lockedColumns, List<String> groupedColumns) {
+		GroupSpec grouping = new GroupSpec(groupedColumns);
+		rearrange(() -> {
+			_view.setColumnOrder(columns);
+			_view.setFrozenColumnCount(frozenPrefixOf(lockedColumns));
+			// A grouping by an absent column is not offered to the user, so leaving the grouping as
+			// the dialog opened with keeps it.
+			if (!grouping.columns().equals(effectiveGrouping())) {
+				_view.group(grouping);
+			}
 		});
 	}
 
 	/**
-	 * Applies a new set of displayed columns and re-renders: the cell controls of the buffered rows
-	 * belong to the previous columns, so they are rebuilt for the new ones.
+	 * Lets the columns with the given names not exist for the table, and re-renders.
 	 *
 	 * <p>
-	 * Columns and rows must reach the client as one patch: a client that already knows a newly shown
-	 * column but still holds the rows of the previous column set would render a cell that has no
-	 * control yet.
+	 * The columns, the frozen columns and the rows reach the client in one update, see
+	 * {@link TableView#setAbsentColumns(Set)} for what an absent column means for the table. Nothing
+	 * is persisted.
 	 * </p>
+	 *
+	 * @param columns
+	 *        The names of the absent columns, replacing the ones set before. An empty set lets all
+	 *        columns exist.
 	 */
-	private void applyColumns(List<String> columns) {
+	public void setAbsentColumns(Set<String> columns) {
+		if (columns.equals(_view.absentColumns())) {
+			return;
+		}
+		rearrange(() -> _view.setAbsentColumns(columns));
+	}
+
+	/**
+	 * Performs a change of the table's arrangement - its columns, its frozen columns, its sort, its
+	 * grouping - and re-renders: the cell controls of the buffered rows belong to the previous
+	 * arrangement, so they are rebuilt for the new one.
+	 *
+	 * <p>
+	 * Columns, frozen count and rows must reach the client as one patch: a client that already knows a newly shown
+	 * column but still holds the rows of the previous column set would render a cell that has no control yet.
+	 * </p>
+	 *
+	 * <p>
+	 * A change of the grouping that takes effect rearranges the rows, it does not replace them: the
+	 * selected rows are the same objects under the same keys, at other positions. Only the cursor and
+	 * the range anchor, which are positions, have to be found again.
+	 * </p>
+	 *
+	 * @param change
+	 *        The change, performed through the {@link TableView}.
+	 */
+	private void rearrange(Runnable change) {
+		List<String> grouping = effectiveGrouping();
 		Object update = beginUpdate();
 		try {
-			_view.setColumnOrder(columns);
-			clearCells();
-			buildFullState();
+			change.run();
+			if (!effectiveGrouping().equals(grouping)) {
+				relocateSelection();
+				pushGrouping();
+				pushSelection(false);
+			}
+			rebuildAfterRowChange();
 		} finally {
 			commitUpdate(update);
 		}
 	}
 
 	/**
-	 * Chooses the input control for a filter field from its model: a dropdown for a
-	 * {@link SelectFieldModel}, a checkbox for a boolean value, a text input otherwise.
+	 * The number of leading displayed columns up to and including the last of the given ones.
 	 */
-	private static ReactControl fieldControl(ReactContext context, FilterField field) {
-		FieldModel model = field.model();
-		if (model instanceof SelectFieldModel selectModel) {
-			LabelProvider labels = field.optionLabels() != null ? field.optionLabels() : String::valueOf;
-			return new ReactSelectFormFieldControl(context, selectModel, labels);
+	private int frozenPrefixOf(List<String> lockedColumns) {
+		int result = 0;
+		List<ColumnView> displayed = _view.columns();
+		for (int n = 0; n < displayed.size(); n++) {
+			if (lockedColumns.contains(displayed.get(n).name())) {
+				result = n + 1;
+			}
 		}
-		if (model.getValue() instanceof Boolean) {
-			return new ReactCheckboxControl(context, model);
+		return result;
+	}
+
+	/**
+	 * The names of the columns the table freezes now - the locks the column selection opens with.
+	 */
+	protected Set<String> lockedColumnNames() {
+		Set<String> result = new HashSet<>();
+		List<ColumnView> displayed = _view.columns();
+		for (int n = 0; n < Math.min(_view.frozenColumnCount(), displayed.size()); n++) {
+			result.add(displayed.get(n).name());
 		}
-		return new ReactTextInputControl(context, model);
+		return result;
 	}
 
 	/**
 	 * Rebuilds the row count and viewport after the backing data changed externally (e.g. an
-	 * object was created or deleted and the row source was refreshed). Stale selected keys that no
-	 * longer match a row are dropped.
+	 * object was created or deleted and the row source was refreshed).
+	 *
+	 * <p>
+	 * A selected key whose object is gone from the data is dropped from the selection. A selected
+	 * row the table merely does not display - hidden by a filter, or inside a collapsed group or
+	 * tree node - is still part of the data and stays selected (see
+	 * {@link TableView#containedKeys(Collection)}).
+	 * </p>
 	 */
 	public void refreshData() {
-		_selectedKeys.retainAll(currentRowKeys());
+		_selectedKeys.retainAll(_view.containedKeys(_selectedKeys));
 		commitSelection();
 		rebuildAfterRowChange();
-	}
-
-	private Set<Object> currentRowKeys() {
-		Set<Object> keys = new LinkedHashSet<>();
-		for (Row<R> row : _view.rows(0, _view.rowCount())) {
-			keys.add(row.key());
-		}
-		return keys;
 	}
 
 	private void rebuildAfterRowChange() {
@@ -1338,6 +2271,10 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/**
 	 * Handles a viewport scroll request.
+	 *
+	 * <p>
+	 * The viewport is limited to {@link #MAX_VIEWPORT_ROWS} rows.
+	 * </p>
 	 */
 	@ReactCommandHandler(CMD_SCROLL)
 	void handleScroll(ScrollArguments args) {
@@ -1370,7 +2307,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * Groups the rows by one column, or shows them ungrouped again.
+	 * Groups the rows by columns, or shows them ungrouped again.
 	 *
 	 * <p>
 	 * The grouping is part of what the user personalizes about the table, so it is persisted under
@@ -1378,80 +2315,92 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 *
 	 * @param args
-	 *        The {@link GroupArguments#getColumn() column} to group by, empty for no grouping.
+	 *        The {@link GroupArguments#getColumns() columns} to group by, empty for no grouping.
 	 */
 	@ReactCommandHandler(CMD_GROUP)
 	void handleGroup(GroupArguments args) {
-		setGroupedColumn(args.getColumn());
+		setGroupedColumns(args.getColumns());
 	}
 
 	/**
-	 * Groups the rows by the given column, or shows them ungrouped when it is {@code null} or
-	 * empty.
+	 * Groups the rows by the given columns, or shows them ungrouped when there are none.
 	 *
-	 * @param column
-	 *        The name of the column to group by.
+	 * @param columns
+	 *        The names of the columns to group by, outermost group level first.
 	 */
-	public void setGroupedColumn(String column) {
-		GroupSpec grouping = StringServices.isEmpty(column) ? GroupSpec.NONE : new GroupSpec(List.of(column));
-		if (grouping.columns().equals(_view.state().getGrouping().columns())) {
+	public void setGroupedColumns(List<String> columns) {
+		GroupSpec grouping = new GroupSpec(columns);
+		if (grouping.columns().equals(effectiveGrouping())) {
 			return;
 		}
-		_view.group(grouping);
-		Object update = beginUpdate();
-		try {
-			// A grouping rearranges the rows, it does not replace them: the selected rows are the
-			// same objects under the same keys, at other positions. Only the cursor and the range
-			// anchor, which are positions, have to be found again.
-			relocateSelection();
-			pushGrouping();
-			pushSelection();
-			rebuildAfterRowChange();
-		} finally {
-			commitUpdate(update);
-		}
+		rearrange(() -> _view.group(grouping));
 	}
 
 	/**
 	 * Re-derives the cursor and the range anchor from the selected rows after the rows were
-	 * rearranged, and gives up the selection of a row that is no longer among them.
+	 * rearranged.
 	 *
 	 * <p>
-	 * A value the table can still display stays selected - it is the selection whoever wrote it
-	 * made, and a rearrangement is no reason to drop it. To be called after a rearrangement that
-	 * leaves every row displayed (a change of the grouping), where a key that is not among the rows
-	 * is one the table cannot display any more.
+	 * A rearrangement (a change of the grouping) does not change the data, so the selection itself
+	 * stays as it is - also a selected row that is not displayed, because a filter hides it or its
+	 * group is collapsed. The cursor goes to the first displayed selected row, and to no row when
+	 * none of the selected rows is displayed.
 	 * </p>
 	 */
 	private void relocateSelection() {
+		_cursorIndex = firstSelectedRowIndex();
+		_selectionAnchor = _cursorIndex;
+		commitSelection();
+	}
+
+	/**
+	 * The index of the first displayed row that is selected, {@code -1} when none of the selected
+	 * rows is displayed.
+	 */
+	private int firstSelectedRowIndex() {
 		if (_selectedKeys.isEmpty()) {
-			_cursorIndex = -1;
-			_selectionAnchor = -1;
-			commitSelection();
-			return;
+			return -1;
 		}
-		Set<Object> displayed = new LinkedHashSet<>();
-		int cursor = -1;
 		List<Row<R>> rows = _view.rows(0, _view.rowCount());
 		for (int n = 0; n < rows.size(); n++) {
 			Row<R> row = rows.get(n);
 			if (row.kind() == RowKind.DATA && _selectedKeys.contains(row.key())) {
-				displayed.add(row.key());
-				if (cursor < 0) {
-					cursor = n;
-				}
+				return n;
 			}
 		}
-		_selectedKeys.retainAll(displayed);
-		_cursorIndex = cursor;
-		_selectionAnchor = cursor;
-		commitSelection();
+		return -1;
 	}
 
-	/** The name of the column the rows are grouped by, {@code null} when they are not grouped. */
-	public String getGroupedColumn() {
+	/**
+	 * The names of the columns the rows are grouped by, outermost group level first, empty when they
+	 * are not grouped.
+	 *
+	 * <p>
+	 * A grouping by a column that is {@link TableView#absentColumns() absent} takes no effect, so
+	 * the rows are grouped by the grouping columns that exist.
+	 * </p>
+	 */
+	public List<String> getGroupedColumns() {
+		return effectiveGrouping();
+	}
+
+	/**
+	 * The columns the rows are grouped by: the ones of the grouping of the state that are not
+	 * {@link TableView#absentColumns() absent}.
+	 */
+	private List<String> effectiveGrouping() {
 		List<String> columns = _view.state().getGrouping().columns();
-		return columns.isEmpty() ? null : columns.get(0);
+		Set<String> absent = _view.absentColumns();
+		if (absent.isEmpty()) {
+			return columns;
+		}
+		List<String> result = new ArrayList<>(columns.size());
+		for (String column : columns) {
+			if (!absent.contains(column)) {
+				result.add(column);
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -1460,23 +2409,41 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * as.
 	 */
 	private boolean treeMode() {
-		return _treeMode || getGroupedColumn() != null;
+		return _treeMode || isGrouped();
+	}
+
+	/**
+	 * Whether the rows are grouped by at least one column.
+	 */
+	private boolean isGrouped() {
+		return !effectiveGrouping().isEmpty();
 	}
 
 	private void pushGrouping() {
-		String grouped = getGroupedColumn();
-		putState(GROUPING, grouped == null ? NOTHING : grouped);
+		putState(GROUPING, new ArrayList<>(effectiveGrouping()));
 		putState(TREE_MODE, Boolean.valueOf(treeMode()));
+		putState(DROP_TREE_ZONES, Boolean.valueOf(rowTree() != null));
+	}
+
+	/**
+	 * The tree the rows form, {@code null} while they form none - a flat table, and a grouped one,
+	 * whose group headers stand for no object.
+	 */
+	private RowHierarchy<R> rowTree() {
+		return isGrouped() ? null : _view.hierarchy();
 	}
 
 	/**
 	 * Handles a row selection (single / ctrl-toggle / shift-range).
+	 *
+	 * <p>
+	 * An id of no displayed row selects nothing.
+	 * </p>
 	 */
 	@ReactCommandHandler(CMD_SELECT)
 	void handleSelect(SelectRowArguments args) {
-		int rowIndex = args.getRowIndex();
-		int total = _view.rowCount();
-		if (rowIndex < 0 || rowIndex >= total) {
+		int rowIndex = rowIndexOfId(args.getRowId());
+		if (rowIndex < 0) {
 			return;
 		}
 		boolean ctrlKey = args.isCtrlKey();
@@ -1490,60 +2457,55 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			toggleExpansion(clicked);
 			return;
 		}
-		Object key = keyAt(rowIndex);
+		Set<Object> selection = clickSelection(rowIndex, ctrlKey, shiftKey);
 		_cursorIndex = rowIndex;
+		if (multiSelection() && !(shiftKey && _selectionAnchor >= 0)) {
+			_selectionAnchor = rowIndex;
+		}
+		_selectedKeys.clear();
+		_selectedKeys.addAll(selection);
 
+		pushSelection(true);
+	}
+
+	/**
+	 * The {@link Row#key() keys} of the rows a click on the data row at the given index selects,
+	 * without changing the selection.
+	 *
+	 * <p>
+	 * In {@link SelectionMode#MULTI}, a click with {@code Shift} adds the rows from the range
+	 * anchor up to the clicked one, a click with {@code Ctrl} toggles the clicked row, and a plain
+	 * click selects the clicked row only. In {@link SelectionMode#SINGLE}, a click selects the
+	 * clicked row, and a click with {@code Ctrl} on the selected row clears the selection.
+	 * </p>
+	 */
+	private Set<Object> clickSelection(int rowIndex, boolean ctrlKey, boolean shiftKey) {
+		Object key = keyAt(rowIndex);
+		Set<Object> result = new LinkedHashSet<>();
 		if (multiSelection()) {
 			if (shiftKey && _selectionAnchor >= 0) {
+				result.addAll(_selectedKeys);
 				int from = Math.min(_selectionAnchor, rowIndex);
 				int to = Math.max(_selectionAnchor, rowIndex);
 				for (Row<R> row : _view.rows(from, to + 1)) {
 					if (row.kind() == RowKind.DATA) {
-						_selectedKeys.add(row.key());
+						result.add(row.key());
 					}
 				}
 			} else if (ctrlKey) {
-				if (!_selectedKeys.remove(key)) {
-					_selectedKeys.add(key);
+				result.addAll(_selectedKeys);
+				if (!result.remove(key)) {
+					result.add(key);
 				}
-				_selectionAnchor = rowIndex;
 			} else {
-				_selectedKeys.clear();
-				_selectedKeys.add(key);
-				_selectionAnchor = rowIndex;
+				result.add(key);
 			}
 		} else {
-			boolean wasSelected = _selectedKeys.contains(key);
-			_selectedKeys.clear();
-			if (!(ctrlKey && wasSelected)) {
-				_selectedKeys.add(key);
+			if (!(ctrlKey && _selectedKeys.contains(key))) {
+				result.add(key);
 			}
 		}
-
-		pushSelection();
-		updateViewport(_viewportStart, _viewportCount);
-	}
-
-	/**
-	 * Selects the single row whose business object is named by the given {@link ScriptingModelKey key} —
-	 * the replay-stable counterpart of {@link #handleSelect} by {@link #ARG_ROW_INDEX}, which a
-	 * recorded selection is captured as so it survives sorting, filtering and a fresh session.
-	 *
-	 * @param args
-	 *        Carries a {@link SelectByKeyArguments#getKey() key} with a row business identity (the
-	 *        same key the agent projection puts on each row).
-	 */
-	@ReactCommandHandler(CMD_SELECT_BY_KEY)
-	HandlerResult handleSelectByKey(SelectByKeyArguments args) {
-		ModelName name = args.getKey();
-		int rowIndex = rowIndexOf(name);
-		if (rowIndex < 0) {
-			// Drift contract: a recorded row key that no longer designates a present row is an
-			// explicit failure (replay reports success:false), never a silent no-op selection.
-			return HandlerResult.error(I18NConstants.ERROR_ROW_KEY_UNRESOLVED__KEY.fill(name));
-		}
-		selectOnly(rowIndex);
-		return HandlerResult.DEFAULT_RESULT;
+		return result;
 	}
 
 	/**
@@ -1552,52 +2514,84 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * object.
 	 *
 	 * <p>
-	 * This is what a double-click on the row and {@code Enter} on the cursor row send. An index
-	 * outside the current rows activates nothing.
+	 * This is what a double-click on the row and {@code Enter} on the cursor row send. An id of no
+	 * displayed row activates nothing.
 	 * </p>
 	 */
 	@ReactCommandHandler(CMD_ACTIVATE)
-	HandlerResult handleActivate(ActivateRowArguments args) {
-		return activateRow(args.getRowIndex());
+	void handleActivate(ActivateRowArguments args) {
+		activateRow(rowIndexOfId(args.getRowId()));
 	}
 
 	/**
-	 * Activates the row whose business object is named by the given {@link ScriptingModelKey key} —
-	 * the replay-stable counterpart of {@link #handleActivate} by {@link #ARG_ROW_INDEX}, which a
-	 * recorded activation is captured as so it survives sorting, filtering and a fresh session.
-	 *
-	 * @param args
-	 *        Carries a {@link ActivateByKeyArguments#getKey() key} with a row business identity (the
-	 *        same key the agent projection puts on each row).
+	 * Saves a row the user pressed {@code Enter} in an editor of, see
+	 * {@link #setRowEditHandler(RowEditHandler)}. An id of no displayed data row saves nothing.
 	 */
-	@ReactCommandHandler(CMD_ACTIVATE_BY_KEY)
-	HandlerResult handleActivateByKey(ActivateByKeyArguments args) {
-		ModelName name = args.getKey();
-		int rowIndex = rowIndexOf(name);
-		if (rowIndex < 0) {
-			return HandlerResult.error(I18NConstants.ERROR_ROW_KEY_UNRESOLVED__KEY.fill(name));
+	@ReactCommandHandler(CMD_COMMIT_ROW)
+	void handleCommitRow(CommitRowArguments args) {
+		RowEditHandler<R> handler = _rowEditHandler;
+		Row<R> row = rowAt(rowIndexOfId(args.getRowId()));
+		if (handler == null || row == null || row.kind() != RowKind.DATA) {
+			return;
 		}
-		return activateRow(rowIndex);
+		handler.commitRow(row.data(), args.getColumn());
 	}
 
-	private HandlerResult activateRow(int rowIndex) {
+	/**
+	 * Discards the changes of a row the user pressed {@code Escape} in an editor of, see
+	 * {@link #setRowEditHandler(RowEditHandler)}. An id of no displayed data row discards nothing.
+	 */
+	@ReactCommandHandler(CMD_DISCARD_ROW)
+	void handleDiscardRow(DiscardRowArguments args) {
+		RowEditHandler<R> handler = _rowEditHandler;
+		Row<R> row = rowAt(rowIndexOfId(args.getRowId()));
+		if (handler == null || row == null || row.kind() != RowKind.DATA) {
+			return;
+		}
+		handler.discardRow(row.data(), args.getColumn());
+	}
+
+	/**
+	 * Activates the row displaying the given business object, as a double-click on that row does:
+	 * the row becomes the sole selection, then what {@link #setActivationHandler(ActivationHandler)}
+	 * registered runs with the object.
+	 *
+	 * <p>
+	 * This is the entry for a control acting on behalf of a row - a button the row carries, say -
+	 * so that whatever reads the table's selection while the activation runs sees that row. An
+	 * object the table currently displays in no row activates nothing.
+	 * </p>
+	 *
+	 * @param row
+	 *        The business object of the row to activate.
+	 * @throws TopLogicException
+	 *         The failure of the {@link ActivationHandler}.
+	 */
+	public void activate(R row) {
+		if (row == null) {
+			return;
+		}
+		activateRow(rowIndexOfData(row));
+	}
+
+	private void activateRow(int rowIndex) {
 		Row<R> row = rowAt(rowIndex);
 		if (row == null) {
-			return HandlerResult.DEFAULT_RESULT;
+			return;
 		}
 		if (row.kind() != RowKind.DATA) {
 			// A group header has nothing to open: activating it collapses or expands the group.
 			_cursorIndex = rowIndex;
 			commitSelection();
 			toggleExpansion(row);
-			return HandlerResult.DEFAULT_RESULT;
+			return;
 		}
 		selectOnly(rowIndex);
 		ActivationHandler<R> handler = _activationHandler;
 		if (handler == null) {
-			return HandlerResult.DEFAULT_RESULT;
+			return;
 		}
-		return handler.rowActivated(row.data());
+		handler.rowActivated(row.data());
 	}
 
 	/**
@@ -1614,8 +2608,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		_selectedKeys.add(key);
 		_cursorIndex = rowIndex;
 		_selectionAnchor = rowIndex;
-		pushSelection();
-		updateViewport(_viewportStart, _viewportCount);
+		pushSelection(true);
 	}
 
 	/**
@@ -1630,14 +2623,10 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * The index of the row whose business object the given {@link ScriptingModelKey key} names, or
-	 * {@code -1} when the key resolves to no object or no row displays it.
+	 * The index of the row whose business object is the given one, or {@code -1} when no row
+	 * displays it.
 	 */
-	private int rowIndexOf(ModelName name) {
-		Object target = name == null ? null : locate(newActionContext(), name);
-		if (target == null) {
-			return -1;
-		}
+	private int rowIndexOfData(Object target) {
 		List<Row<R>> rows = _view.rows(0, _view.rowCount());
 		for (int i = 0; i < rows.size(); i++) {
 			if (target.equals(rows.get(i).data())) {
@@ -1657,60 +2646,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		Set<String> result = new LinkedHashSet<>(super.nonRecordableCommands());
 		result.add(CMD_SCROLL);
 		result.add(CMD_COLUMN_RESIZE);
-		result.add(CMD_COLUMN_REORDER);
+		result.add(ReactColumnSelectControl.CMD_COLUMN_MOVE);
 		result.add(CMD_SET_FROZEN_COLUMN_COUNT);
 		return result;
-	}
-
-	/**
-	 * Records a gesture whose live arguments are session-bound in replay-stable form.
-	 *
-	 * <p>
-	 * A plain (unmodified) row selection — a {@link #CMD_SELECT} by {@link #ARG_ROW_INDEX} — becomes
-	 * a {@link #CMD_SELECT_BY_KEY} of the row's business identity, a {@link #CMD_ACTIVATE} becomes a
-	 * {@link #CMD_ACTIVATE_BY_KEY} of the same, and a {@link #CMD_DROP} becomes a
-	 * {@link #CMD_DROP_OBJECTS} naming the dragged objects and the target row, so the recording
-	 * survives sorting and a fresh session. Modifier selections (ctrl/shift range/toggle) are recorded
-	 * verbatim — their semantics are index/anchor based.
-	 * </p>
-	 */
-	@Override
-	public RecordedCommand recordCommand(String command, Map<String, Object> arguments) {
-		if (CMD_DROP.equals(command) && arguments != null) {
-			RecordedCommand recorded = recordDrop(arguments);
-			if (recorded != null) {
-				return recorded;
-			}
-		}
-		if (CMD_SELECT.equals(command) && arguments != null
-				&& arguments.get(ARG_ROW_INDEX) instanceof Number rowIndex
-				&& !Boolean.TRUE.equals(arguments.get(ARG_CTRL_KEY))
-				&& !Boolean.TRUE.equals(arguments.get(ARG_SHIFT_KEY))) {
-			ModelName key = rowKeyAt(rowIndex.intValue());
-			if (key != null) {
-				SelectByKeyArguments recorded = TypedConfiguration.newConfigItem(SelectByKeyArguments.class);
-				recorded.setName(CMD_SELECT_BY_KEY);
-				recorded.setKey(key);
-				return new RecordedCommand(recorded);
-			}
-		}
-		if (CMD_ACTIVATE.equals(command) && arguments != null
-				&& arguments.get(ARG_ROW_INDEX) instanceof Number rowIndex) {
-			ModelName key = rowKeyAt(rowIndex.intValue());
-			if (key != null) {
-				ActivateByKeyArguments recorded = TypedConfiguration.newConfigItem(ActivateByKeyArguments.class);
-				recorded.setName(CMD_ACTIVATE_BY_KEY);
-				recorded.setKey(key);
-				return new RecordedCommand(recorded);
-			}
-		}
-		return super.recordCommand(command, arguments);
-	}
-
-	/** The business identity of the row at the given index, {@code null} when there is none. */
-	private ModelName rowKeyAt(int rowIndex) {
-		Row<R> row = rowAt(rowIndex);
-		return row == null ? null : ScriptingModelKey.name(null, row.data());
 	}
 
 	/**
@@ -1729,13 +2667,45 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	@ReactCommandHandler(CMD_MOVE_SELECTION)
 	void handleMoveSelection(MoveSelectionArguments args) {
-		int total = _view.rowCount();
-		if (total == 0) {
+		KeyboardMove move = keyboardMove(args.getDirection(), args.isExtend(), args.isMove());
+		if (move == null) {
 			return;
 		}
-		String direction = args.getDirection();
-		boolean extend = args.isExtend();
-		boolean move = args.isMove();
+		_cursorIndex = move.cursor();
+		_selectionAnchor = move.anchor();
+		_selectedKeys.clear();
+		_selectedKeys.addAll(move.selection());
+
+		pushSelection(true);
+		scrollIntoView(move.cursor());
+	}
+
+	/**
+	 * The outcome of a keyboard navigation step: where the cursor and the range anchor go, and which
+	 * rows are selected afterwards.
+	 *
+	 * @param cursor
+	 *        The row index of the keyboard cursor.
+	 * @param anchor
+	 *        The row index the next range extension starts from.
+	 * @param selection
+	 *        The {@link Row#key() keys} of the selected rows.
+	 */
+	private record KeyboardMove(int cursor, int anchor, Set<Object> selection) {
+		// Pure data.
+	}
+
+	/**
+	 * What a {@link #CMD_MOVE_SELECTION} with the given arguments does, without doing it;
+	 * {@code null} when it does nothing - the table has no rows, or the direction is unknown.
+	 *
+	 * @see MoveSelectionArguments
+	 */
+	private KeyboardMove keyboardMove(String direction, boolean extend, boolean move) {
+		int total = _view.rowCount();
+		if (total == 0) {
+			return null;
+		}
 		int page = Math.max(1, _viewportCount);
 
 		int from = _cursorIndex;
@@ -1751,58 +2721,73 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				case DIR_END: target = total - 1; break;
 				case DIR_PAGE_UP: target = from - page; break;
 				case DIR_PAGE_DOWN: target = from + page; break;
-				default: return;
+				default: return null;
 			}
 		}
 		target = Math.max(0, Math.min(total - 1, target));
-		_cursorIndex = target;
 		Object key = keyAt(target);
 
+		int anchor = _selectionAnchor;
+		Set<Object> selection = new LinkedHashSet<>();
 		if (multiSelection() && move) {
 			// Ctrl: move the focus cursor only; leave the selection untouched.
+			selection.addAll(_selectedKeys);
 		} else if (multiSelection() && extend) {
-			if (_selectionAnchor < 0) {
-				_selectionAnchor = from < 0 ? target : from;
+			if (anchor < 0) {
+				anchor = from < 0 ? target : from;
 			}
-			_selectedKeys.clear();
-			int lo = Math.min(_selectionAnchor, target);
-			int hi = Math.max(_selectionAnchor, target);
+			int lo = Math.min(anchor, target);
+			int hi = Math.max(anchor, target);
 			for (Row<R> row : _view.rows(lo, hi + 1)) {
 				if (row.kind() == RowKind.DATA) {
-					_selectedKeys.add(row.key());
+					selection.add(row.key());
 				}
 			}
 		} else {
 			// Plain move (and the single-selection case): selection follows the cursor - onto a
 			// group header, which stands for no object, it follows as an empty selection.
-			_selectedKeys.clear();
 			Row<R> row = rowAt(target);
 			if (key != null && row != null && row.kind() == RowKind.DATA) {
-				_selectedKeys.add(key);
+				selection.add(key);
 			}
-			_selectionAnchor = target;
+			anchor = target;
 		}
-
-		pushSelection();
-		scrollIntoView(target);
+		return new KeyboardMove(target, anchor, selection);
 	}
 
 	/**
-	 * Handles the header select-all / deselect-all checkbox.
+	 * Handles the header select-all / deselect-all checkbox and {@code Ctrl+A}.
+	 *
+	 * <p>
+	 * Acts on the rows the filter lets pass, the members of a collapsed group included - the rows
+	 * {@link #SELECT_ALL_STATE} reports on. A selected row the filter hides is beyond the gesture:
+	 * it stays selected either way, exactly as it stays selected while the filter hides it.
+	 * </p>
 	 */
 	@ReactCommandHandler(CMD_SELECT_ALL)
 	void handleSelectAll(SelectAllArguments args) {
-		boolean selected = args.isSelected();
+		Set<Object> selection = selectAllSelection(args.isSelected());
 		_selectedKeys.clear();
+		_selectedKeys.addAll(selection);
+		pushSelection(true);
+	}
+
+	/**
+	 * The {@link Row#key() keys} of the rows {@link #CMD_SELECT_ALL} selects, without changing the
+	 * selection.
+	 *
+	 * @param selected
+	 *        Whether the rows the filter lets pass are added to the selection or taken out of it.
+	 */
+	private Set<Object> selectAllSelection(boolean selected) {
+		Set<Object> result = new LinkedHashSet<>(_selectedKeys);
+		List<Object> matching = _view.matchingKeys();
 		if (selected) {
-			for (Row<R> row : _view.rows(0, _view.rowCount())) {
-				if (row.kind() == RowKind.DATA) {
-					_selectedKeys.add(row.key());
-				}
-			}
+			result.addAll(matching);
+		} else {
+			matching.forEach(result::remove);
 		}
-		pushSelection();
-		updateViewport(_viewportStart, _viewportCount);
+		return result;
 	}
 
 	/**
@@ -1817,14 +2802,72 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * Handles a column reorder.
+	 * Handles the move of a column in the table header: it changes its position and whether it is frozen in one
+	 * step.
+	 *
+	 * <p>
+	 * The target index is a place in the displayed columns after the moved column was taken out of them. A frozen
+	 * column ends up at the end of the frozen block at the latest, a movable one at the start of the rest at the
+	 * earliest; the number of frozen columns follows the column across the border. The columns the user cannot
+	 * decide about (a leading detail column) keep their place in front of the movable ones. A column pinned to the
+	 * end, one the user cannot arrange and an unknown one are not moved, and neither is a column to be hidden:
+	 * the header has no hidden zone.
+	 * </p>
 	 */
-	@ReactCommandHandler(CMD_COLUMN_REORDER)
-	void handleColumnReorder(ColumnReorderArguments args) {
+	@ReactCommandHandler(ReactColumnSelectControl.CMD_COLUMN_MOVE)
+	void handleColumnMove(ColumnMoveArguments args) {
 		String column = args.getColumn();
-		int targetIndex = args.getTargetIndex();
-		_view.moveColumn(column, targetIndex);
-		rebuildAfterRowChange();
+		if (!args.isVisible()) {
+			return;
+		}
+		List<String> displayed = new ArrayList<>();
+		int unpinned = 0;
+		for (ColumnView view : _view.columns()) {
+			displayed.add(view.name());
+			if (!view.pinnedEnd()) {
+				unpinned++;
+			}
+		}
+		int from = displayed.indexOf(column);
+		if (from < 0 || !isArrangeable(column)) {
+			return;
+		}
+		// Leading columns the user cannot arrange stay in front of every movable column.
+		int leading = 0;
+		while (leading < unpinned && !isArrangeable(displayed.get(leading))) {
+			leading++;
+		}
+		int frozen = Math.min(_view.frozenColumnCount(), unpinned);
+		int remaining = frozen - (from < frozen ? 1 : 0);
+		int block = Math.max(remaining, leading);
+		int target = Math.min(Math.max(args.getTargetIndex(), leading), unpinned - 1);
+		int count;
+		if (args.isLocked()) {
+			target = Math.min(target, block);
+			count = block + 1;
+		} else {
+			target = Math.max(target, block);
+			count = remaining;
+		}
+		int movedTo = target;
+		int frozenCount = count;
+		rearrange(() -> {
+			_view.moveColumn(column, movedTo);
+			_view.setFrozenColumnCount(frozenCount);
+		});
+	}
+
+	/**
+	 * Whether the user may move the column with the given name in the table header: it is neither pinned to the end
+	 * nor one of the columns the column selection does not offer.
+	 */
+	private boolean isArrangeable(String column) {
+		for (ColumnOption option : _view.columnOptions()) {
+			if (option.name().equals(column)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1832,8 +2875,10 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	@ReactCommandHandler(CMD_EXPAND)
 	void handleExpand(ExpandArguments args) {
-		int rowIndex = args.getRowIndex();
-		boolean expanded = args.isExpanded();
+		setExpanded(rowIndexOfId(args.getRowId()), args.isExpanded());
+	}
+
+	private void setExpanded(int rowIndex, boolean expanded) {
 		if (rowIndex < 0 || rowIndex >= _view.rowCount()) {
 			return;
 		}
@@ -1974,6 +3019,15 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * Handles the view reset: restores the arrangement the table is defined with - its columns,
+	 * their widths, the frozen columns, the sort and the grouping - and keeps the filters.
+	 */
+	@ReactCommandHandler(CMD_RESET_VIEW)
+	void handleResetView() {
+		rearrange(_view::resetToDefaults);
+	}
+
+	/**
 	 * Handles a change of the frozen column count.
 	 */
 	@ReactCommandHandler(CMD_SET_FROZEN_COLUMN_COUNT)
@@ -1986,14 +3040,19 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	// -- Drag and drop --
 
 	@Override
-	public String dragType() {
-		return _dragType;
+	public boolean isDragEnabled() {
+		return _dragEnabled;
+	}
+
+	@Override
+	public String dragKind() {
+		return _dragKind;
 	}
 
 	@Override
 	@SuppressWarnings("unchecked")
 	public boolean isDraggable(Object object) {
-		return _dragType != null && (_draggable == null || _draggable.test((R) object));
+		return _dragEnabled && (_draggable == null || _draggable.test((R) object));
 	}
 
 	/** Whether the given row offers a drag, see {@link #setDragSource(String, Predicate)}. */
@@ -2031,287 +3090,255 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * Applies a drop the client made on this table.
 	 *
 	 * <p>
-	 * The arguments name client-side identities only, so both ends of the gesture are resolved by the
-	 * control that owns them (see {@link #resolveDrop(DropArguments)}). A drop the resolution or the
-	 * {@link DropTarget#check(DropEvent) drop target's check} refuses is answered with a warning
-	 * naming the reason and not applied - the client-side acceptance check that precedes it narrows
-	 * the gesture for the user, it does not decide it.
+	 * The row the drop names is resolved into the place the drop was made at (see
+	 * {@link #dropPlace(String, DropZone)}), everything else is
+	 * {@link DropSupport#drop(DropArguments, DropPlace.Resolver) shared} with every control accepting
+	 * drops.
 	 * </p>
 	 */
 	@ReactCommandHandler(CMD_DROP)
-	HandlerResult handleDrop(DropArguments args) {
-		ResolvedDrop resolved = resolveDrop(args);
-		if (resolved.refusal() != null) {
-			return dropRefused(resolved.refusal());
-		}
-		return applyDrop(resolved.event());
+	void handleDrop(DropArguments args) {
+		_dropSupport.drop(args, this::dropPlace);
 	}
 
 	/**
 	 * Answers whether a drop right where a drag hovers would be accepted, without applying it.
 	 *
 	 * <p>
-	 * The drop is resolved exactly like {@link #handleDrop(DropArguments) a drop} and then put to the
-	 * {@link DropTarget#check(DropEvent) drop target's check}. The verdict is added to
-	 * {@link #DROP_VERDICTS} under the {@link DropProbeArguments#getProbe() probe's identifier},
-	 * refusal reasons resolved to the user's language. The probe is technical: it is neither
-	 * recorded nor offered as an action, and it never fails, since a refusal is its answer.
+	 * The verdict is added to {@link #DROP_VERDICTS} under the {@link DropProbeArguments#getProbe()
+	 * probe's identifier}, see {@link DropSupport#probe(DropProbeArguments, DropPlace.Resolver)}. The
+	 * probe is technical: it is neither recorded nor offered as an action, and it never fails, since
+	 * a refusal is its answer.
 	 * </p>
 	 */
 	@ReactCommandHandler(value = CMD_DROP_PROBE, technical = true)
 	void handleDropProbe(DropProbeArguments args) {
-		ResolvedDrop resolved = resolveDrop(args);
-		ResKey refusal = resolved.refusal();
-		if (refusal == null) {
-			refusal = _dropTarget.check(resolved.event()).reason();
-		}
-
-		String drag = args.getDrag();
-		if (!drag.equals(_probedDrag)) {
-			_probedDrag = drag;
-			_dropVerdicts = new LinkedHashMap<>();
-		}
-		Map<String, Object> verdict = new LinkedHashMap<>();
-		verdict.put(VERDICT_ACCEPTED, Boolean.valueOf(refusal == null));
-		if (refusal != null) {
-			verdict.put(VERDICT_REASON, Resources.getInstance().getString(refusal));
-		}
-		_dropVerdicts.put(args.getProbe(), verdict);
-		putState(DROP_VERDICTS, new LinkedHashMap<>(_dropVerdicts));
+		putState(DROP_VERDICTS, _dropSupport.probe(args, this::dropPlace));
 	}
 
 	/**
-	 * A drop resolved from its client-side identities: either the {@link DropEvent} to announce, or
-	 * the reason it cannot be made.
+	 * The place of a drop made in the given zone of the row with the given client-side key, or
+	 * beside the rows.
 	 *
-	 * @param event
-	 *        The drop to announce, {@code null} if it is refused.
-	 * @param refusal
-	 *        Why the drop cannot be made, {@code null} if it can.
+	 * @return The place, {@code null} if the key names a row this table no longer displays.
+	 *
+	 * @see DropPlace.Resolver#place(String, DropZone)
 	 */
-	private record ResolvedDrop(DropEvent event, ResKey refusal) {
+	private DropPlace dropPlace(String rowKey, DropZone zone) {
+		RowHierarchy<R> tree = rowTree();
+		if (tree != null) {
+			return treePlace(tree, rowKey, zone);
+		}
+		if (rowKey == null) {
+			return new RowPlace(-1, DropZone.NONE);
+		}
+		int rowIndex = rowIndexOfId(rowKey);
+		if (rowIndex < 0) {
+			return null;
+		}
+		return new RowPlace(rowIndex, zone);
+	}
 
-		static ResolvedDrop refused(ResKey reason) {
-			return new ResolvedDrop(null, reason);
+	/**
+	 * The place of a drop on the rows of a tree, see {@link #dropPlace(String, DropZone)}.
+	 */
+	private DropPlace treePlace(RowHierarchy<R> tree, String rowKey, DropZone zone) {
+		RowNavigation navigation = new RowNavigation(tree);
+		if (rowKey == null) {
+			return TreeDropPlace.beside(navigation);
+		}
+		Row<R> row = rowById(rowKey);
+		if (!isDataRow(row)) {
+			return null;
+		}
+		return new TreeDropPlace<>(navigation, row, rowKey, zone);
+	}
+
+	/**
+	 * The rows of a tree as the {@link TreeDropPlace drop rules} see them.
+	 */
+	private static final class RowNavigation implements DropTreeNavigation<Row<?>> {
+
+		private final RowHierarchy<?> _tree;
+
+		RowNavigation(RowHierarchy<?> tree) {
+			_tree = tree;
+		}
+
+		@Override
+		public List<? extends Row<?>> topLevel() {
+			return _tree.roots();
+		}
+
+		@Override
+		public Object topLevelParent() {
+			return _tree.rootParent();
+		}
+
+		@Override
+		public Row<?> parent(Row<?> row) {
+			return parentOf(_tree, row);
+		}
+
+		@Override
+		public List<? extends Row<?>> children(Row<?> row) {
+			return childrenOf(_tree, row);
+		}
+
+		@Override
+		public boolean isExpanded(Row<?> row) {
+			return row.expanded();
+		}
+
+		@Override
+		public Object businessObject(Row<?> row) {
+			return row.data();
+		}
+
+		@SuppressWarnings("unchecked")
+		private static <T> Row<?> parentOf(RowHierarchy<T> tree, Row<?> row) {
+			return tree.parent((Row<T>) row);
+		}
+
+		@SuppressWarnings("unchecked")
+		private static <T> List<Row<T>> childrenOf(RowHierarchy<T> tree, Row<?> row) {
+			return tree.children((Row<T>) row);
 		}
 
 	}
 
 	/**
-	 * Resolves the client-side identities a drop names.
+	 * A place of a drop in this table, resolved as in a flat list.
 	 *
 	 * <p>
-	 * The dragged objects are resolved by the {@link DragSourceControl} the
-	 * {@link DropArguments#getSource() source id} designates, the target by this table. A drop of a
-	 * type the {@link #setDropTarget(DropTarget) drop target} does not accept, from a control that is
-	 * no drag source, including an object the source does not let be
-	 * {@link DragSourceControl#isDraggable(Object) dragged}, or naming a row this table no longer
-	 * displays is refused.
+	 * An insertion from the upper part of a row is marked before that row, one from its lower part
+	 * after it, one beside the rows after the last data row - or on the table as a whole, if it has
+	 * none.
 	 * </p>
 	 */
-	private ResolvedDrop resolveDrop(DropArguments args) {
-		DropTarget dropTarget = _dropTarget;
-		if (dropTarget == null) {
-			return ResolvedDrop.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
-		}
-		ReactCommandTarget registered = registeredControl(args.getSource());
-		if (!(registered instanceof DragSourceControl source) || !(registered instanceof ReactControl sourceControl)) {
-			return ResolvedDrop.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
-		}
-		String dragType = source.dragType();
-		if (dragType == null || !dropTarget.acceptedTypes().contains(dragType)) {
-			return ResolvedDrop.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
+	private final class RowPlace implements DropPlace {
+
+		/** The index of the row the drop was made on, {@code -1} for a drop beside the rows. */
+		private final int _rowIndex;
+
+		/** The zone of the row the drop was made in, {@link DropZone#NONE} without a row. */
+		private final DropZone _zone;
+
+		RowPlace(int rowIndex, DropZone zone) {
+			_rowIndex = rowIndex;
+			_zone = rowIndex < 0 ? DropZone.NONE : zone;
 		}
 
-		Row<R> targetRow = null;
-		DropPosition position = DropPosition.NONE;
-		if (dropTarget.dropOnRows()) {
-			position = DropPosition.fromWire(args.getPosition());
-			if (position == null) {
-				return ResolvedDrop.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
-			}
-			String targetKey = args.getTargetKey();
-			if (targetKey != null && !targetKey.isEmpty()) {
-				targetRow = rowById(targetKey);
-				if (targetRow == null) {
-					return ResolvedDrop.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(targetKey));
+		@Override
+		public DropLocation location(DropMode mode) {
+			return locationOf(mode, _rowIndex, _zone);
+		}
+
+		@Override
+		public DropMarker marker(DropLocation location) {
+			return markerOf(location, _rowIndex, _zone, markerRow());
+		}
+
+		@Override
+		public String markerKey(DropMarker marker) {
+			return marker == DropMarker.CONTROL ? null : rowIdAt(markerRow());
+		}
+
+		/** The index of the row a marker of an item is drawn at, {@code -1} if there is none. */
+		private int markerRow() {
+			return _rowIndex >= 0 ? _rowIndex : lastDataRowIndex();
+		}
+
+	}
+
+	/**
+	 * The location of a drop of the given mode made in the given zone of the given row, as in a flat
+	 * list.
+	 *
+	 * @param rowIndex
+	 *        The index of the row the drop was made on, {@code -1} for a drop beside the rows.
+	 * @param zone
+	 *        The zone of the row the drop was made in.
+	 * @return The location, {@code null} if the place yields none for the mode.
+	 */
+	private DropLocation locationOf(DropMode mode, int rowIndex, DropZone zone) {
+		switch (mode) {
+			case CONTROL:
+				return new DropLocation.Control();
+			case ONTO: {
+				Row<R> row = rowAt(rowIndex);
+				if (row == null || zone == DropZone.NONE || row.kind() != RowKind.DATA || row.data() == null) {
+					return null;
 				}
+				return new DropLocation.Onto(row.data());
 			}
+			case ORDERED:
+				if (rowIndex < 0 || zone == DropZone.NONE) {
+					return new DropLocation.Insert(null, null);
+				}
+				switch (zone) {
+					case UPPER:
+						return new DropLocation.Insert(null, dataAtOrAfter(rowIndex));
+					case LOWER:
+						return new DropLocation.Insert(null, dataAtOrAfter(rowIndex + 1));
+					default:
+						return null;
+				}
 		}
-
-		List<?> objects = args.isSelection() ? source.dragSelection() : source.dragObjects(args.getKeys());
-		if (objects.isEmpty()) {
-			return ResolvedDrop.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(args.getKeys()));
-		}
-		for (Object object : objects) {
-			if (!source.isDraggable(object)) {
-				return ResolvedDrop.refused(I18NConstants.ERROR_DROP_NOT_DRAGGABLE);
-			}
-		}
-
-		return new ResolvedDrop(
-			new DropEvent(sourceControl, objects, targetRow == null ? null : targetRow.data(), position), null);
+		throw new IllegalArgumentException("Unknown drop mode: " + mode);
 	}
 
 	/**
-	 * Applies the given drop through the {@link #setDropTarget(DropTarget) drop target}, unless its
-	 * {@link DropTarget#check(DropEvent) check} refuses it.
+	 * The business object of the first data row at or after the given index, {@code null} if there
+	 * is none.
 	 */
-	private HandlerResult applyDrop(DropEvent event) {
-		DropVerdict verdict = _dropTarget.check(event);
-		if (!verdict.isAccepted()) {
-			return dropRefused(verdict.reason());
+	private R dataAtOrAfter(int index) {
+		int count = _view.rowCount();
+		for (int n = Math.max(0, index); n < count; n++) {
+			Row<R> row = rowAt(n);
+			if (isDataRow(row)) {
+				return row.data();
+			}
 		}
-		_dropTarget.onDrop(event);
-		return HandlerResult.DEFAULT_RESULT;
+		return null;
+	}
+
+	/** The index of the last data row, {@code -1} if there is none. */
+	private int lastDataRowIndex() {
+		for (int n = _view.rowCount() - 1; n >= 0; n--) {
+			if (isDataRow(rowAt(n))) {
+				return n;
+			}
+		}
+		return -1;
+	}
+
+	private static boolean isDataRow(Row<?> row) {
+		return row != null && row.kind() == RowKind.DATA && row.data() != null;
 	}
 
 	/**
-	 * The answer to a drop that is refused for the given reason.
+	 * The marker the client draws for a drop accepted at the given location, made in the given zone
+	 * of the row with the given index.
 	 *
-	 * <p>
-	 * A refused drop is no malfunction but a refusal like that of a command its executability rule
-	 * forbids: the result is the {@link HandlerResult#notExecutable(ExecutableState) warning} of
-	 * such a command, naming the reason.
-	 * </p>
+	 * @param rowIndex
+	 *        The index of the row the drop was made on, {@code -1} for a drop beside the rows.
+	 * @param markerRow
+	 *        The index of the row a marker of an item is drawn at, {@code -1} if there is none.
 	 */
-	private static HandlerResult dropRefused(ResKey reason) {
-		return HandlerResult.notExecutable(ExecutableState.createDisabledState(reason));
-	}
-
-	/**
-	 * Applies a drop of the objects named by their {@link ScriptingModelKey business identity} - the
-	 * replay-stable counterpart of {@link #handleDrop} by client-side keys, which a recorded drop is
-	 * captured as so it survives sorting, filtering and a fresh session.
-	 *
-	 * @param args
-	 *        Carries the identities of the dropped objects and of the target row.
-	 */
-	@ReactCommandHandler(CMD_DROP_OBJECTS)
-	HandlerResult handleDropObjects(DropObjectsArguments args) {
-		DropTarget dropTarget = _dropTarget;
-		if (dropTarget == null) {
-			return dropRefused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
+	private static DropMarker markerOf(DropLocation location, int rowIndex, DropZone zone, int markerRow) {
+		if (location instanceof DropLocation.Onto) {
+			return DropMarker.INTO;
 		}
-		DropPosition position = DropPosition.fromWire(args.getPosition());
-		if (position == null) {
-			return dropRefused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
-		}
-		ActionContext actionContext = newActionContext();
-
-		List<ModelName> unresolved = new ArrayList<>();
-		List<Object> objects = new ArrayList<>();
-		for (ModelName name : args.getObjects()) {
-			Object object = locate(actionContext, name);
-			if (object == null) {
-				unresolved.add(name);
-			} else {
-				objects.add(object);
+		if (location instanceof DropLocation.Insert) {
+			if (rowIndex >= 0 && zone == DropZone.UPPER) {
+				return DropMarker.BEFORE;
+			}
+			if (markerRow >= 0) {
+				return DropMarker.AFTER;
 			}
 		}
-		Object target = null;
-		ModelName targetName = args.getTargetObject();
-		if (targetName != null) {
-			Object object = locate(actionContext, targetName);
-			// The target must be a row of this table: a recorded drop that lands somewhere else is a
-			// drift, not a drop.
-			Row<R> targetRow = object == null ? null : rowFor(object);
-			if (targetRow == null) {
-				unresolved.add(targetName);
-			} else {
-				target = targetRow.data();
-			}
-		}
-		// Drift contract: a recorded identity that no longer designates a present object is an
-		// explicit failure (replay reports success:false), never a partially applied drop. Unlike a
-		// refusal, a drift means the replayed script no longer matches the application, hence an
-		// error rather than a warning.
-		if (!unresolved.isEmpty() || objects.isEmpty()) {
-			return HandlerResult.error(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(unresolved));
-		}
-
-		return applyDrop(new DropEvent(null, objects, target,
-			dropTarget.dropOnRows() ? position : DropPosition.NONE));
-	}
-
-	/**
-	 * Rewrites a client drop into the replay-stable {@link #CMD_DROP_OBJECTS} form: the live
-	 * {@link #CMD_DROP} names the dragged rows by session-bound client keys, the recorded step names
-	 * the business objects themselves. {@code null} when an object cannot be named, so the drop is
-	 * recorded verbatim rather than as an incomplete set.
-	 */
-	private RecordedCommand recordDrop(Map<String, Object> arguments) {
-		if (!(commandItem(CMD_DROP, arguments) instanceof DropArguments args)) {
-			return null;
-		}
-		if (!(registeredControl(args.getSource()) instanceof DragSourceControl source)) {
-			return null;
-		}
-		List<?> objects = args.isSelection() ? source.dragSelection() : source.dragObjects(args.getKeys());
-		if (objects.isEmpty()) {
-			return null;
-		}
-		DropObjectsArguments recorded = TypedConfiguration.newConfigItem(DropObjectsArguments.class);
-		recorded.setName(CMD_DROP_OBJECTS);
-		for (Object object : objects) {
-			ModelName name = ScriptingModelKey.name(null, object);
-			if (name == null) {
-				return null;
-			}
-			recorded.getObjects().add(name);
-		}
-		Row<R> targetRow = rowById(args.getTargetKey());
-		if (targetRow != null) {
-			ModelName targetName = ScriptingModelKey.name(null, targetRow.data());
-			if (targetName == null) {
-				return null;
-			}
-			recorded.setTargetObject(targetName);
-		}
-		recorded.setPosition(args.getPosition());
-		return new RecordedCommand(recorded);
-	}
-
-	/**
-	 * The control registered in this window under the given id, or {@code null} if none is (or the
-	 * id is missing).
-	 */
-	private ReactCommandTarget registeredControl(String controlId) {
-		SSEUpdateQueue queue = getReactContext().getSSEQueue();
-		if (controlId == null || queue == null) {
-			return null;
-		}
-		return queue.getControl(controlId);
-	}
-
-	/**
-	 * An {@link ActionContext} for resolving a {@link ModelName}, or {@code null} if the running
-	 * interaction offers no display context to build one from.
-	 */
-	private ActionContext newActionContext() {
-		try {
-			DisplayContext displayContext = DefaultDisplayContext.getDisplayContext();
-			return new ReactActionContext(displayContext, displayContext.asRequest().getSession());
-		} catch (RuntimeException ex) {
-			Logger.warn("Cannot resolve a business identity outside an interaction.", ex, this);
-			return null;
-		}
-	}
-
-	/**
-	 * The object the given {@link ModelName} designates, or {@code null} if it designates none (or
-	 * there is no {@code context} to resolve it in).
-	 */
-	private Object locate(ActionContext context, ModelName name) {
-		if (context == null || name == null) {
-			return null;
-		}
-		try {
-			return ModelResolver.locateModel(context, null, name);
-		} catch (RuntimeException ex) {
-			Logger.warn("Cannot resolve object for key: " + name, ex, this);
-			return null;
-		}
+		return DropMarker.CONTROL;
 	}
 
 	private Object keyAt(int rowIndex) {
@@ -2329,42 +3356,147 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * The row the given client-side {@link #ROW_ID_PREFIX row id} designates, or {@code null} if it
-	 * designates none.
+	 * The displayed row with the given {@link #ROW_ID id}, {@code null} if no displayed row has it.
 	 */
 	private Row<R> rowById(String rowId) {
-		return rowAt(rowIndex(rowId));
+		return rowAt(rowIndexOfId(rowId));
 	}
 
 	/**
-	 * The row whose business object is the given one, or {@code null} if the table displays none.
+	 * The index of the displayed row with the given {@link #ROW_ID id}, {@code -1} if no displayed
+	 * row has it.
 	 */
-	private Row<R> rowFor(Object data) {
-		for (Row<R> row : _view.rows(0, _view.rowCount())) {
-			if (row.kind() == RowKind.DATA && data.equals(row.data())) {
-				return row;
+	private int rowIndexOfId(String rowId) {
+		Object key = rowId == null ? null : _rowIds.objectOf(rowId);
+		return key == null ? -1 : rowIndexOfKey(key);
+	}
+
+	/**
+	 * The index of the displayed row with the given {@link Row#key() row key}, {@code -1} if no
+	 * displayed row has it.
+	 *
+	 * <p>
+	 * A row the client was sent - the one a gesture is made on - is found among the
+	 * {@link #_bufferedKeys rows sent}; any other displayed row by going through the rows.
+	 * </p>
+	 */
+	private int rowIndexOfKey(Object key) {
+		int buffered = _bufferedKeys.indexOf(key);
+		if (buffered >= 0) {
+			int index = _bufferedStart + buffered;
+			Row<R> row = rowAt(index);
+			if (row != null && key.equals(row.key())) {
+				return index;
 			}
 		}
-		return null;
+		List<Row<R>> rows = _view.rows(0, _view.rowCount());
+		for (int n = 0, cnt = rows.size(); n < cnt; n++) {
+			if (key.equals(rows.get(n).key())) {
+				return n;
+			}
+		}
+		return -1;
 	}
 
 	/**
-	 * The {@link #ROW_INDEX index} the given client-side {@link #ROW_ID_PREFIX row id} carries, or
-	 * {@code -1} if the id is malformed.
+	 * The {@link #ROW_ID id} of the given displayed row, allocated when the table first hands it
+	 * out.
 	 */
-	private static int rowIndex(String rowId) {
-		if (rowId == null || !rowId.startsWith(ROW_ID_PREFIX)) {
-			return -1;
-		}
-		try {
-			return Integer.parseInt(rowId.substring(ROW_ID_PREFIX.length()));
-		} catch (NumberFormatException ex) {
-			return -1;
-		}
+	private String rowId(Row<R> row) {
+		return _rowIds.add(row.key());
 	}
 
 	/**
-	 * Re-buffers the viewport so the given row is within the rendered window, then re-renders.
+	 * The {@link #ROW_ID id} of the displayed row at the given index - the id the commands on a row
+	 * take it by.
+	 *
+	 * @param index
+	 *        The position of the row among the displayed rows.
+	 * @return The id, {@code null} if the index is outside the displayed rows.
+	 */
+	public String rowIdAt(int index) {
+		Row<R> row = rowAt(index);
+		return row == null ? null : rowId(row);
+	}
+
+	/**
+	 * Drops the {@link #ROW_ID ids} of the rows that are no longer displayed; a row that is
+	 * displayed still keeps its id.
+	 *
+	 * <p>
+	 * Called whenever the displayed rows change, before the rows are sent again.
+	 * </p>
+	 *
+	 * @implNote Goes through the displayed rows once, unless no row has an id yet.
+	 */
+	private void retainDisplayedRowIds() {
+		if (_rowIds.isEmpty()) {
+			return;
+		}
+		Set<Object> displayed = new HashSet<>();
+		for (Row<R> row : _view.rows(0, _view.rowCount())) {
+			displayed.add(row.key());
+		}
+		_rowIds.retain(displayed);
+	}
+
+	/**
+	 * The identities of the displayed rows: the {@link #ROW_ID} the commands take a row by, and the
+	 * global business key of the row's object.
+	 *
+	 * <p>
+	 * The rows are those of the current view - sorted and filtered, with the expanded groups and
+	 * tree rows open -, also the ones outside the client's viewport, but not the rows inside a
+	 * collapsed group or tree row and not the rows the filter hides. An id names a row, not its
+	 * object: an object the table displays in two rows has two ids. A key names the object, so it
+	 * resolves to the first row of that object in display order. Resolving a key neither expands,
+	 * scrolls nor loads rows. A group header stands for no object and has no key.
+	 * </p>
+	 *
+	 * @see com.top_logic.layout.react.control.identity.DisplayedObjectId
+	 */
+	@Override
+	public ObjectIdentities objectIdentities() {
+		return _identities;
+	}
+
+	/**
+	 * {@link ObjectIdentities} of the displayed rows over {@link TableViewControl#_rowIds}, see
+	 * {@link TableViewControl#objectIdentities()}.
+	 */
+	private final class RowIdentities implements ObjectIdentities {
+
+		/**
+		 * The business object of the displayed data row with the given id.
+		 */
+		@Override
+		public Object objectOf(String id) {
+			Row<R> row = rowById(id);
+			return row == null || row.kind() != RowKind.DATA ? null : row.data();
+		}
+
+		/**
+		 * The id of the first displayed data row, in display order, that stands for the given
+		 * business object.
+		 */
+		@Override
+		public String idOf(Object object) {
+			if (object == null) {
+				return null;
+			}
+			for (Row<R> row : _view.rows(0, _view.rowCount())) {
+				if (row.kind() == RowKind.DATA && object.equals(row.data())) {
+					return rowId(row);
+				}
+			}
+			return null;
+		}
+
+	}
+
+	/**
+	 * Re-buffers the viewport so the given row is within the rendered window, and re-renders the
+	 * rows when that moved the viewport.
 	 */
 	private void scrollIntoView(int target) {
 		int start = _viewportStart;
@@ -2373,7 +3505,10 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		} else if (target >= start + _viewportCount) {
 			start = target - _viewportCount + 1;
 		}
-		updateViewport(Math.max(0, start), _viewportCount);
+		start = Math.max(0, start);
+		if (start != _viewportStart) {
+			updateViewport(start, _viewportCount);
+		}
 	}
 
 	/**
@@ -2382,25 +3517,33 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * listeners can refuse.
 	 *
 	 * <p>
-	 * A {@link ChannelVetoException} from a listener restores the selection state of the last
-	 * accepted change - the keys, the cursor, the range anchor and the {@link TableView}'s
-	 * selection - and is rethrown, so the table holds what it displays until the refused change is
-	 * retried.
+	 * A listener refusing the change - with a {@link ChannelVetoException} or any other exception
+	 * - restores the selection state of the last accepted change - the keys, the cursor, the range
+	 * anchor and the {@link TableView}'s selection - and the exception is rethrown, so the table
+	 * holds what it displays.
 	 * </p>
+	 *
+	 * @param byUser
+	 *        Whether the user made the change, see {@link #isUserSelectionChange()}.
 	 */
-	private void pushSelection() {
+	private void pushSelection(boolean byUser) {
 		selectInView(_selectedKeys);
+		boolean userChangeBefore = _userChange;
+		_userChange = byUser;
 		try {
 			for (SelectionListener listener : _selectionListeners) {
 				listener.selectionChanged(new LinkedHashSet<>(_selectedKeys));
 			}
-		} catch (ChannelVetoException ex) {
+		} catch (RuntimeException ex) {
 			_selectedKeys.clear();
 			_selectedKeys.addAll(_committedKeys);
 			_cursorIndex = _committedCursor;
 			_selectionAnchor = _committedAnchor;
 			selectInView(_selectedKeys);
+			pushSelectionState();
 			throw ex;
+		} finally {
+			_userChange = userChangeBefore;
 		}
 		commitSelection();
 	}
@@ -2423,6 +3566,34 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		_committedKeys = new LinkedHashSet<>(_selectedKeys);
 		_committedCursor = _cursorIndex;
 		_committedAnchor = _selectionAnchor;
+		// A refused change restores exactly this state, so the counts of the committed selection are
+		// the ones the client keeps showing then.
+		refreshSelectionCounts();
+		pushSelectionState();
+	}
+
+	/**
+	 * Rows are expanded and collapsed only in a table displaying a tree or groups: only there do its
+	 * rows say whether they are {@link #TREE_EXPANDABLE expandable}, and {@link #CMD_EXPAND} takes
+	 * such a row by its {@link #ROW_ID}.
+	 */
+	@Override
+	public ExecutableState scriptingCommandState(String command) {
+		if (CMD_EXPAND.equals(command) && !treeMode()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
+		}
+		return super.scriptingCommandState(command);
+	}
+
+	/**
+	 * The answer to a drop probe names a row by its client-side id and is only of use to the client
+	 * rendering the drag, and the row carrying the keyboard focus - {@link #CURSOR_INDEX} and
+	 * {@link #CURSOR_ID} - is where the browser continues a keyboard navigation, so both are left
+	 * out of the headless projection.
+	 */
+	@Override
+	protected Set<String> scriptingPresentationKeys() {
+		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, CURSOR_INDEX, CURSOR_ID);
 	}
 
 }

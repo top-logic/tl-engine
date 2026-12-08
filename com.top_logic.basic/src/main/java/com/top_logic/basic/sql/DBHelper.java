@@ -34,6 +34,7 @@ import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Iterator;
+import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.IdentifierUtil;
@@ -95,7 +96,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 		 * Default value of number of parameters that the can be contained in one batch.
 		 * 
 		 * <p>
-		 * Note: MySQL can handle (2^16)-1 "?". To ensure functionality a less value is used.
+		 * Note: <i>MySQL</i> can handle (2^16)-1 "?". To ensure functionality a less value is used.
 		 * </p>
 		 */
 		int MAX_NUMBER_BATCH_PARAMETER = 60000;
@@ -194,8 +195,8 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
             int minor = meta.getDatabaseMinorVersion();
             String version = meta.getDatabaseProductVersion();
 			if (major < 5 // just to be sure
-				|| (major == 5 && minor < 5)) { // can't check for last Version, sorry
-				throw new SQLException("Need at least MySQL 5.5 (is " + version + ")");
+				|| (major == 5 && minor < 6)) { // can't check for last Version, sorry
+				throw new SQLException("Need at least MySQL 5.6 (is " + version + ")");
             }
 			return MySQLHelper.getInstance(con);
         }
@@ -204,19 +205,16 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 		}
         if (driver.startsWith("Oracle")) {
 			int driverVersionMajor = meta.getDriverMajorVersion();
-            // int minor = meta.getDriverMinorVersion();
-			// String version = meta.getDriverVersion();
 			int dbVersion = meta.getDatabaseMajorVersion();
-			if (driverVersionMajor <= 9) {
-                throw new SQLException("Oracle 9 and lower are not supported");
-            }
-			if (driverVersionMajor >= 12) {
-				if(dbVersion < 12) {
-					return Oracle12toLowerHelper.class;
-				}
-				return Oracle12Helper.class;
-            }
-			return Oracle10Helper.class;
+			if (driverVersionMajor < 12) {
+				throw new SQLException("Oracle JDBC driver 11 and lower are not supported (is "
+					+ meta.getDriverVersion() + ")");
+			}
+			if (dbVersion < 12) {
+				throw new SQLException("Oracle 11 and lower are not supported (is "
+					+ meta.getDatabaseProductVersion() + ")");
+			}
+			return Oracle12Helper.class;
         }
 		if (driver.indexOf("Microsoft") >= 0 || driver.indexOf("SQLServer") >= 0 || driver.indexOf("jTDS") >= 0) {
 			int dbMajorVersion = meta.getDatabaseMajorVersion();
@@ -357,12 +355,15 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
         return 3;
     }
 
+	/**
+	 * The SQL dialect of the given connection pool.
+	 */
 	public static DBHelper getDBHelper(ConnectionPool connectionPool) throws SQLException {
 		return connectionPool.getSQLDialect();
 	}
 
     /** 
-     * Perform checks required for the DBHelper or TopLogic to function on aCon.
+     * Perform checks required for the DBHelper or TopLogic to function on {@code aCon}.
      */
     public final void check(Connection aCon) {
 		try (Statement stm = aCon.createStatement()) {
@@ -373,7 +374,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
     }
 
     /** 
-     * Perform checks required for the DBHelper or TopLogic to function on aStm.
+     * Perform checks required for the DBHelper or TopLogic to function on {@code aStm}.
      * 
      * @param aStm The {@link Statement} to perform the check on.
      * 
@@ -511,7 +512,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
     }
 
     /**
-     * Return the name of the current schema for aCon.
+     * Return the name of the current schema for the given connection.
      * 
      * @return null in case DB is unaware of schema .
      */
@@ -650,7 +651,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 
     /** read input file with SQL statements and fire them to a database
      *
-     * @param   aReader   Reader, e.g. a FileReader
+     * @param   aReader   Reader, e.g. a {@link java.io.FileReader}
      * @param   aConn     JDBC connection   
 	 *         
 	 * @deprecated Use {@link SQLLoader#executeSQL(Reader)}
@@ -663,7 +664,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
     }
  
 	/** 
-	 * Get the OutputStream to a BLOB column identified by the given SQL query.
+	 * Get the {@link OutputStream} to a BLOB column identified by the given SQL query.
 	 *
 	 * <p>Note that this is the default implementation that should work with
 	 * most databases. Unfortunately there are some databases/driver combinations 
@@ -697,7 +698,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	 * <b>Postconditions:</b><br/>
 	 * <ul>
 	 * <li>
-	 * Close the OutputStream after writing BLOB.
+	 * Close the {@link OutputStream} after writing BLOB.
 	 * </li>
 	 * <li>
 	 * Commit changes via {@link java.sql.Connection#commit()}
@@ -847,51 +848,13 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	 * @param binary
 	 *        The binary modifier.
 	 */
-	public final void appendDBType(Appendable result, DBType sqlType, String columnName, long size, int precision, boolean mandatory, boolean binary) {
-		appendDBType(result, sqlType, columnName, size, precision, mandatory, binary, null);
-	}
-
-	/**
-	 * Append the DB specific type declaration for the given type with the given modifiers and no
-	 * default value to the given {@link Appendable}.
-	 * 
-	 * @param result
-	 *        The {@link Appendable} to append to.
-	 * @param sqlType
-	 *        The SQL type code according to constants defined in {@link Types}.
-	 * @param columnName
-	 *        Name of the column for which the DB type must be append.
-	 * @param size
-	 *        The size modifier, or <code>0</code> if the size modifier is not applicable.
-	 * @param precision
-	 *        The precision modifier, or <code>-1</code>, if the precision modifier is not
-	 *        applicable.
-	 * @param mandatory
-	 *        Whether <code>null</code> could not be stored.
-	 * @param binary
-	 *        The binary modifier.
-	 * @param defaultValue
-	 *        Default for the column. <code>null</code> defaults are not set.
-	 */
 	public final void appendDBType(Appendable result, DBType sqlType, String columnName, long size, int precision,
-			boolean mandatory, boolean binary, Object defaultValue) {
+			boolean mandatory, boolean binary) {
 		try {
 			internalAppendDBType(result, sqlType, size, precision, mandatory, binary, false, columnName);
-			appendDefaultValue(result, sqlType, defaultValue);
 			appendMandatory(result, mandatory);
 		} catch (IOException ex) {
 			throw wrapIOException(ex);
-		}
-	}
-
-	/**
-	 * Appends the "DEFAULT" annotation of the type definition.
-	 */
-	protected void appendDefaultValue(Appendable result, DBType sqlType, Object defaultValue) throws IOException {
-		if (defaultValue != null) {
-			result.append(StringServices.BLANK_CHAR);
-			result.append("DEFAULT ");
-			literal(result, sqlType, defaultValue);
 		}
 	}
 
@@ -1376,6 +1339,13 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
     	}
     }
 
+	/**
+	 * Appends the given expression with the given collation.
+	 *
+	 * <p>
+	 * The default implementation ignores the collation. Subclasses may override.
+	 * </p>
+	 */
 	protected void internalAppendCollatedExpression(Appendable buffer, String sqlExpression, CollationHint collationHint) throws IOException {
 		buffer.append(sqlExpression);
 	}
@@ -1429,6 +1399,9 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
         }
     }
 
+    /**
+     * Appends the given comment to the given SQL statement, if supported by the database.
+     */
     protected void internalAppendComment(Appendable sql, String aComment) throws IOException {
         // does nothing here; this is subclass dependent
     }
@@ -1436,7 +1409,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
     /**
      * Return if some type needs a size.
      * 
-     * This implementation currently was tested with MySQL and MSSQL.
+     * This implementation currently was tested with <i>MySQL</i> and MSSQL.
      * 
      * @param   sqlType a type as defined in java.sql.Types
      * @return  true when size is needed.
@@ -1489,10 +1462,10 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
     /**
 	 * Map a DB specific type to a Java Type.
 	 * 
-	 * This implemtantion currently was tested with MySQL only.
+	 * This implemtantion currently was tested with <i>MySQL</i> only.
 	 * 
 	 * @param res
-	 *        The resultSet to extract the value from.
+	 *        The result set to extract the value from.
 	 * @param col
 	 *        The column to extract it from (JDBC column, i.e. it first column has index 1)
 	 * @param dbtype
@@ -1621,6 +1594,9 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 		}
 	}
 
+	/**
+	 * Sets the given column of the given statement to <code>null</code>.
+	 */
 	protected void internalSetNull(PreparedStatement pstm, int col, DBType dbtype) throws SQLException {
 		pstm.setNull(col, dbtype.sqlType);
 	}
@@ -1949,6 +1925,8 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	}
 
 	/**
+	 * Sets binary data of the given size to the given column.
+	 * 
 	 * @param pstm
 	 *        The {@link PreparedStatement} to insert value in.
 	 * @param col
@@ -1963,6 +1941,8 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	}
 
 	/**
+	 * Sets binary data of unknown size to the given column.
+	 * 
 	 * @param pstm
 	 *        The {@link PreparedStatement} to insert value in.
 	 * @param col
@@ -1975,10 +1955,10 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	}
 
     /**
-     * Appends table options after CREATE TABLE(...) to support storage along the primaryKey.
+     * Appends table options after CREATE TABLE(...) to support storage along the primary key.
      *
      * @param out The {@link Appendable} the options are appended to.
-     * @param usePKeyStorage true - if possible the data will be stored along the PrimaryKey
+     * @param usePKeyStorage true - if possible the data will be stored along the primary key
      *                              this will improve performance when accessing adjacent data along the primary key.
      *                       false - use default way to store data and primary key.
      * @param compress       if supported by the DB compress the first part of the primary key.
@@ -2002,12 +1982,12 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	}
     
     /**
-     * Return a modifier after create table to support Storage along the primaryKey.
+     * Return a modifier after create table to support Storage along the primary key.
      * 
      * @param compress    if supported by the DB compress the first part of the index.
      *                    Any value &lt;= 0 will be ignored.
      * 
-     * (e.g. for MySQL we will create another type of table to support locking)
+     * (e.g. for <i>MySQL</i> we will create another type of table to support locking)
      */
     public String getAppendIndex(int compress) {
         return "";
@@ -2061,19 +2041,56 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 		}
 	}
 
-    /** 
-     * Analyze Table defined by aTableName.
-     * 
-     * Analyze should need only a small amount of time.
-     * It usually helps the database to improve Acesseplans
-     * along the indexes of a Database.
-     */
+	/**
+	 * Whether schema changes (DDL statements such as <code>CREATE TABLE</code> or
+	 * <code>ALTER TABLE</code>) take part in the current transaction of a connection.
+	 *
+	 * <p>
+	 * On a database with transactional DDL, a rollback undoes the schema changes of the transaction
+	 * together with its data changes. A database without transactional DDL commits a schema change
+	 * implicitly, and with it all data changes executed before in the same transaction, so that a
+	 * rollback after a DDL statement cannot undo them.
+	 * </p>
+	 */
+	public boolean supportsTransactionalDDL() {
+		return false;
+	}
+
+	/**
+	 * Whether {@link #analyzeTable(Statement, String)} refreshes the planner statistics of a table
+	 * in this dialect.
+	 *
+	 * <p>
+	 * Dialects returning <code>false</code> do nothing in
+	 * {@link #analyzeTable(Statement, String)}.
+	 * </p>
+	 */
+	public boolean supportsAnalyzeTable() {
+		return false;
+	}
+
+	/**
+	 * Refreshes the statistics the query planner of the database keeps for the given table.
+	 *
+	 * <p>
+	 * Analyze should need only a small amount of time. It helps the database to choose good access
+	 * plans, e.g. after a schema change dropped the statistics of a table's columns. Only has an
+	 * effect if {@link #supportsAnalyzeTable()} is <code>true</code>.
+	 * </p>
+	 *
+	 * @param stmt
+	 *        The statement to execute the analyze with.
+	 * @param aTableName
+	 *        The (unquoted) database name of the table to analyze.
+	 *
+	 * @see #supportsAnalyzeTable()
+	 */
     public void analyzeTable(Statement stmt, String aTableName) throws SQLException {
 		Logger.info("Don't know how to analyzeTable()", this);
     }
 
     /** 
-     * Optimize Table defined by aTableName.
+     * Optimize Table defined by {@code aTableName}.
      * 
      * Optimize may take a long time but should leave the
      * table in an optimal state. Optimize is usually apropriate
@@ -2168,7 +2185,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
         }
 	}
 
-    /** Dump a given ResultSet as INSERT suiteable for the Helpers Database.
+    /** Dump a given {@link ResultSet} as INSERT suiteable for the Helpers Database.
      * 
      * The Resultset will be exhaustet.
      * 
@@ -2270,7 +2287,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	 * 
 	 * @param out  Output will be written here.
 	 * @param col  The column to write (1..n)
-	 * @param res  The resultSet to extract some value from
+	 * @param res  The result set to extract some value from
 	 * @param type The desired SQL-Type.
 	 */
 	public final void addValue(PrintWriter out, int col, ResultSet res, DBType type) throws SQLException {
@@ -2784,8 +2801,27 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 		return new RuntimeException(ex);
 	}
 
+	/**
+	 * Whether the database can store characters outside the Unicode basic multilingual plane.
+	 */
 	public boolean supportsUnicodeSupplementaryCharacters() {
 		return true;
+	}
+
+	/**
+	 * Whether this database seeks an index for a condition with an <code>IN</code> list only, if
+	 * the list values are given for the first column of the index.
+	 * 
+	 * <p>
+	 * On such a database, a search for a list of identifiers scans the whole table, if the index
+	 * starts with a column that has the same value in all searched rows, such as the branch column
+	 * of a table with versioned objects. Therefore, the branch column of the indexes should follow
+	 * the identifying columns. The value is the default for the <code>branch-last</code> option of
+	 * the type system, if it is not configured explicitly.
+	 * </p>
+	 */
+	public boolean seeksInListOnFirstIndexColumnOnly() {
+		return false;
 	}
 
 	/**
@@ -2938,10 +2974,17 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 		return true;
 	}
 
+    /**
+     * The <code>FROM</code> clause needed for a <code>SELECT</code> without a table (e.g. a dummy
+     * table).
+     */
     public String fromNoTable() {
         return "";
     }
 
+    /**
+     * Hint appended to a table reference in a <code>SELECT</code> to read without blocking.
+     */
     public String selectNoBlockHint() {
         return "";
     }
@@ -3090,7 +3133,7 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	}
 
 	/**
-	 * {@link Format} to create a {@link DBType#BOOLEAN} literalS from a {@link Boolean}.
+	 * {@link Format} to create a {@link DBType#BOOLEAN} literal from a {@link Boolean}.
 	 */
 	protected Format getBooleanFormat() {
 		return SQL_BOOLEAN_FORMAT;
@@ -3158,9 +3201,78 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 
 	/**
 	 * Creates a <code>DROP</code> statement for a foreign key constraint.
+	 *
+	 * <p>
+	 * The constraint name is quoted as a part of a table (see {@link #columnRef(String)}), as
+	 * when creating the constraint. Otherwise, a name containing lower case letters (e.g. a name
+	 * shortened by {@link #qualifiedName(String, String)}) does not match the created constraint
+	 * in databases that convert unquoted names to upper case.
+	 * </p>
 	 */
 	public String dropForeignKey(String tableName, String foreignKeyName) {
-		return alterTable(tableName) + "DROP CONSTRAINT " + tableRef(foreignKeyName);
+		return alterTable(tableName) + "DROP CONSTRAINT " + columnRef(foreignKeyName);
+	}
+
+	/**
+	 * Whether the primary key of an existing table can be dropped and added with
+	 * {@link #dropPrimaryKey(String, String)} and {@link #addPrimaryKey(String, List)}.
+	 *
+	 * <p>
+	 * If not, the table must be rebuilt to change its primary key.
+	 * </p>
+	 *
+	 * @param pkeyStorage
+	 *        Whether the rows of the table are stored along its primary key, see
+	 *        {@link #appendTableOptions(Appendable, boolean, int)}.
+	 */
+	public boolean canChangePrimaryKey(boolean pkeyStorage) {
+		return true;
+	}
+
+	/**
+	 * Creates a statement dropping the primary key of a table.
+	 *
+	 * @param tableName
+	 *        The name of the table.
+	 * @param constraintName
+	 *        The name of the primary key constraint, as reported by
+	 *        {@link DatabaseMetaData#getPrimaryKeys(String, String, String)}.
+	 */
+	public String dropPrimaryKey(String tableName, String constraintName) {
+		return alterTable(tableName) + "DROP PRIMARY KEY";
+	}
+
+	/**
+	 * Creates a statement adding a primary key to a table.
+	 *
+	 * @param tableName
+	 *        The name of the table.
+	 * @param columnNames
+	 *        The names of the key columns in key order.
+	 */
+	public String addPrimaryKey(String tableName, List<String> columnNames) {
+		StringBuilder result = new StringBuilder(alterTable(tableName));
+		result.append("ADD PRIMARY KEY (");
+		for (int n = 0, cnt = columnNames.size(); n < cnt; n++) {
+			if (n > 0) {
+				result.append(", ");
+			}
+			result.append(columnRef(columnNames.get(n)));
+		}
+		result.append(')');
+		return result.toString();
+	}
+
+	/**
+	 * Creates a statement renaming a table.
+	 *
+	 * @param tableName
+	 *        The current name of the table.
+	 * @param newName
+	 *        The new name of the table.
+	 */
+	public String renameTable(String tableName, String newName) {
+		return alterTable(tableName) + "RENAME TO " + tableRef(newName);
 	}
 
 	/**
@@ -3184,6 +3296,26 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 		return true;
 	}
 
+	/**
+	 * Whether a value expression of an <code>UPDATE</code> statement sees the values assigned to
+	 * columns earlier in the same statement.
+	 * 
+	 * <p>
+	 * In standard SQL, every value expression of <code>UPDATE t SET a=b, b=a</code> is evaluated
+	 * against the row before the update, so the statement swaps the values of the columns
+	 * <code>a</code> and <code>b</code>. A dialect returning <code>true</code> evaluates the
+	 * assignments from left to right instead: a value expression reading a column that is
+	 * assigned earlier in the same statement sees the assigned value, so the statement above sets
+	 * both columns to the old value of <code>b</code>.
+	 * </p>
+	 */
+	public boolean updateAssignmentsSeeNewValues() {
+		return false;
+	}
+
+	/**
+	 * The {@link DBType} for a database specific SQL type that is not a standard JDBC type.
+	 */
 	protected DBType fromProprietarySqlType(int sqlType) {
 		throw new IllegalArgumentException("JDBC type '" + sqlType + "' not supported.");
 	}
@@ -3323,6 +3455,9 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 		return cal;
 	}
 
+	/**
+	 * Creates a date format for the given pattern in the system time zone.
+	 */
 	protected Format dateFormat(String pattern) {
 		SimpleDateFormat format = new SimpleDateFormat(pattern);
 		format.setTimeZone(getSystemCalendar().getTimeZone());
@@ -3330,6 +3465,8 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	}
 
 	/**
+	 * Reads binary data from the given column.
+	 * 
 	 * @param res
 	 *        Database result set.
 	 * @param blobIndex
@@ -3343,10 +3480,22 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	}
 
 	/**
+	 * Sets a savepoint before a statement whose failure is tolerated.
+	 *
+	 * <p>
+	 * A database in which a failing statement aborts the whole transaction (e.g.
+	 * <i>PostgreSQL</i>) creates a savepoint, so that the failure can be undone with
+	 * {@link #rollback(Connection, Savepoint)} without losing the rest of the transaction. Other
+	 * databases only roll back the failing statement itself and need no savepoint.
+	 * </p>
+	 *
 	 * @see Connection#setSavepoint()
-	 * 
+	 *
 	 * @param connection
 	 *        Connection to a specific database.
+	 * @return The new savepoint, or <code>null</code> if none is required. The result must be
+	 *         passed to {@link #rollback(Connection, Savepoint)} or
+	 *         {@link #releaseSavepoint(Connection, Savepoint)}.
 	 * @throws SQLException
 	 *         Database access error occurs.
 	 */
@@ -3383,6 +3532,8 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	}
 
 	/**
+	 * Value stored instead of <code>null</code> in a not null column.
+	 * 
 	 * @param type
 	 *        The database-independent type specification.
 	 * @return Null Placeholder for the given type in a not null column.
@@ -3426,21 +3577,21 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	 * 
 	 * <p>
 	 * Appends the part of the "ALTER TABLE" that describes the modification of a column, i.e.
-	 * "MODIFY &lt;columnName&gt; &lt;type&gt;".
+	 * "MODIFY &lt;{@code columnName}&gt; &lt;type&gt;".
 	 * </p>
 	 * 
 	 * @see #appendChangeMandatory(Appendable, String, DBType, String, String, long, int, boolean,
-	 *      boolean, Object)
+	 *      boolean)
 	 */
 	public void appendChangeColumnName(Appendable result, String tableName, DBType sqlType, String columnName, String newName,
-			long size, int precision, boolean mandatory, boolean binary, Object defaultValue) throws IOException {
+			long size, int precision, boolean mandatory, boolean binary) throws IOException {
 		result.append(alterTable(tableName));
 		result.append("CHANGE ");
 		result.append(columnRef(columnName));
 		result.append(" ");
 		result.append(columnRef(newName));
 		result.append(" ");
-		appendDBType(result, sqlType, newName, size, precision, mandatory, binary, defaultValue);
+		appendDBType(result, sqlType, newName, size, precision, mandatory, binary);
 	}
 
 	/**
@@ -3448,20 +3599,20 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	 * 
 	 * <p>
 	 * Appends the part of the "ALTER TABLE" that describes the modification of a column, i.e.
-	 * "MODIFY &lt;columnName&gt; &lt;type&gt;".
+	 * "MODIFY &lt;{@code columnName}&gt; &lt;type&gt;".
 	 * </p>
 	 * 
 	 * @see #appendChangeMandatory(Appendable, String, DBType, String, String, long, int, boolean,
-	 *      boolean, Object)
+	 *      boolean)
 	 */
 	public void appendChangeColumnType(Appendable result, String tableName, DBType sqlType, String columnName,
 			String newName,
-			long size, int precision, boolean mandatory, boolean binary, Object defaultValue) throws IOException {
+			long size, int precision, boolean mandatory, boolean binary) throws IOException {
 		result.append(alterTable(tableName));
 		appendModifyColumnKeyword(result);
 		result.append(columnRef(columnName));
 		result.append(" ");
-		appendDBType(result, sqlType, newName, size, precision, mandatory, binary, defaultValue);
+		appendDBType(result, sqlType, newName, size, precision, mandatory, binary);
 	}
 
 	/**
@@ -3469,22 +3620,22 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	 * 
 	 * <p>
 	 * Appends the part of the "ALTER TABLE" that describes the modification of a column, i.e.
-	 * "MODIFY &lt;columnName&gt; &lt;NULL|NON NULL&gt;".
+	 * "MODIFY &lt;{@code columnName}&gt; &lt;NULL|NON NULL&gt;".
 	 * </p>
 	 * 
 	 * @implNote Here also the type is added, because most databases needs it.
 	 * 
 	 * @see #appendChangeColumnType(Appendable, String, DBType, String, String, long, int, boolean,
-	 *      boolean, Object)
+	 *      boolean)
 	 */
 	public void appendChangeMandatory(Appendable result, String tableName, DBType sqlType, String columnName,
 			String newName,
-			long size, int precision, boolean mandatory, boolean binary, Object defaultValue) throws IOException {
+			long size, int precision, boolean mandatory, boolean binary) throws IOException {
 		result.append(alterTable(tableName));
 		appendModifyColumnKeyword(result);
 		result.append(columnRef(columnName));
 		result.append(" ");
-		appendDBType(result, sqlType, newName, size, precision, mandatory, binary, defaultValue);
+		appendDBType(result, sqlType, newName, size, precision, mandatory, binary);
 	}
 
 	/**

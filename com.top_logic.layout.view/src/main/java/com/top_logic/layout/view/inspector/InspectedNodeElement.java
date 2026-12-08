@@ -17,6 +17,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.react.control.IReactControl;
@@ -79,8 +80,8 @@ public class InspectedNodeElement implements UIElement {
 	 */
 	private static final String DESCRIPTION_SEPARATOR = " · ";
 
-	/** Display of the address: emphasized. */
-	private static final String ADDRESS_CSS_CLASS = "tlText--strong";
+	/** The type class of the strong body text. */
+	private static final String ADDRESS_CSS_CLASS = "tl-type-body-strong";
 
 	/**
 	 * Configuration for {@link InspectedNodeElement}.
@@ -181,8 +182,8 @@ public class InspectedNodeElement implements UIElement {
 			actionSource.setElements(actions(current));
 			actionTable.refreshData();
 		};
-		nodeChannel.addListener(listener);
-		result.addCleanupAction(() -> nodeChannel.removeListener(listener));
+		Registration registration = nodeChannel.addListener(listener);
+		result.addCleanupAction(registration::dispose);
 
 		return result;
 	}
@@ -255,14 +256,18 @@ public class InspectedNodeElement implements UIElement {
 	}
 
 	/**
-	 * The action's arguments as canonical JSON: its declared schema, or its parameter names where it
-	 * declares none.
+	 * The action's arguments as canonical JSON: the schema of its typed argument interface or of
+	 * its declared parameters, or nothing for an action without arguments.
+	 *
+	 * <p>
+	 * The schema is shown itself, not the reference an observation document carries for it.
+	 * </p>
 	 */
-	private static String arguments(ScriptingAction action) {
-		if (action.argsSchema() != null) {
-			return JSON.toString(action.argsSchema());
+	public static String arguments(ScriptingAction action) {
+		if (action.argsSchema() == null) {
+			return "";
 		}
-		return JSON.toString(action.params().stream().map(param -> param.name()).toList());
+		return JSON.toString(action.argsSchema().schema());
 	}
 
 	/**

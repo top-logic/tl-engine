@@ -26,11 +26,7 @@ import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.gui.layout.LayoutConfig;
-import com.top_logic.knowledge.service.HistoryManager;
-import com.top_logic.knowledge.service.KnowledgeBase;
-import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.knowledge.service.db2.UpdateChainLink;
-import com.top_logic.knowledge.service.db2.UpdateChainView;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.internal.SubsessionHandler;
@@ -105,21 +101,25 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 	@Override
 	public boolean deregisterContentHandler(ContentHandler handler) {
 		final boolean result = super.deregisterContentHandler(handler);
-		checkUsed();
+		checkUsed(getID(handler));
 		return result;
 	}
 
-	private void checkUsed() {
+	private void checkUsed(String windowName) {
 		if (!isInUse()) {
-			notifyUnused();
+			notifyUnused(windowName);
 		}
 	}
 
 	/**
 	 * Hook method called after the last registered content handler has been removed and no more
 	 * logins are pending.
+	 * 
+	 * @param windowName
+	 *        The name of the window whose removal left this registry without windows. Its
+	 *        {@link TLSubSessionContext} may still be registered in the {@link TLSessionContext}.
 	 */
-	protected void notifyUnused() {
+	protected void notifyUnused(String windowName) {
 		// Hook for subclasses.
 	}
 
@@ -256,11 +256,7 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 				if (zone != null) {
 					subSession.setCurrentTimeZone(zone);
 				}
-
-				KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
-				HistoryManager hm = kb.getHistoryManager();
-				UpdateChainLink lastKBRevision = ((UpdateChainView) kb.getUpdateChain()).current();
-				subSession.updateSessionRevision(hm, lastKBRevision);
+				HistoryUtils.moveToCurrentRevision(subSession);
 			}
 		}
 
@@ -271,7 +267,7 @@ public class ContentHandlersRegistry extends WindowRegistry<SubsessionHandler> {
 		session.removeSubSession(windowName);
 		SubsessionHandler login = internalDeregisterWindow(windowName);
 		if (login != null) {
-			checkUsed();
+			checkUsed(windowName);
 		}
 	}
 

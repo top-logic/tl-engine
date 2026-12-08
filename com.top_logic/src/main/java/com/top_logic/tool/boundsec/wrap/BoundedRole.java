@@ -26,6 +26,8 @@ import com.top_logic.basic.Protocol;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.col.CloseableIterator;
+import com.top_logic.basic.col.SimpleCloseableIteratorAdapter;
+import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.basic.col.NameValueBuffer;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.annotation.Label;
@@ -151,6 +153,11 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
         super(ko);
     }
 
+	@Override
+	public TLID getID() {
+		return KBUtils.getWrappedObjectName(this);
+	}
+
 	/**
 	 * Determines the {@link #ROLE_ASSIGNMENT_OBJECT_NAME role assignments} for the given context.
 	 */
@@ -163,6 +170,14 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 	 */
 	public static CloseableIterator<KnowledgeObject> roleAssignmentsForRole(KnowledgeItem role) {
 		return findRoleAssigmenents(role, ATTRIBUTE_ROLE);
+	}
+
+	/**
+	 * Determines the {@link #ROLE_ASSIGNMENT_OBJECT_NAME role assignments} which assign a role to
+	 * the given group.
+	 */
+	public static CloseableIterator<KnowledgeObject> roleAssignmentsForGroup(KnowledgeItem group) {
+		return findRoleAssigmenents(group, ATTRIBUTE_OWNER);
 	}
 
 	private static CloseableIterator<KnowledgeObject> findRoleAssigmenents(KnowledgeItem item, String refAttrName) {
@@ -243,15 +258,15 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
     }    
 
     /**
-     * Create a new BoundedRole with the specified name.
+     * Create a new {@link BoundedRole} with the specified name.
      * 
      * The role will <em>not</em> be commited.
      *
-     * @param aName             the name of the BoundedRole; must not be null
-     * @param aKnowledgeBase    the KnowledgeBase in which to create the BoundedRole;
+     * @param aName             the name of the {@link BoundedRole}; must not be null
+     * @param aKnowledgeBase the {@link KnowledgeBase} in which to create the {@link BoundedRole};
      *                          must not be null
      *
-     * @return the new BoundedRole wrapper; never null
+     * @return the new {@link BoundedRole} wrapper; never null
      */
     public static BoundedRole createBoundedRole (String aName,
                                                  KnowledgeBase aKnowledgeBase) {
@@ -269,24 +284,24 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
     }
 
     /**
-     * Create a new BoundedRole with the specified name in the defaultKB.
+     * Create a new {@link BoundedRole} with the specified name in the default knowledge base.
      *
-     * @param aName             the name of the BoundedRole; must not be null
+     * @param aName             the name of the {@link BoundedRole}; must not be null
      *
-     * @return the new BoundedRole wrapper; never null
+     * @return the new {@link BoundedRole} wrapper; never null
      */
     public static BoundedRole createBoundedRole (String aName) {
         return createBoundedRole(aName, getDefaultKnowledgeBase());
     }
     
     /**
-	 * Get a BoundedRole by its name.
+	 * Get a {@link BoundedRole} by its name.
 	 * 
 	 * @param kb
-	 *        the KnowledgeBase to fetch the Role from.
+	 *        the {@link KnowledgeBase} to fetch the Role from.
 	 * @param name
 	 *        the name of the role
-	 * @return the BoundedRole or null if it doesn't exist
+	 * @return the {@link BoundedRole} or null if it doesn't exist
 	 */
 	public static BoundedRole getRoleByName(KnowledgeBase kb, String name) {
 		if (kb == getDefaultKnowledgeBase()) {
@@ -303,10 +318,10 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
     }
 
     /**
-     * Get a BoundedRole by its name in the default KB.
+     * Get a {@link BoundedRole} by its name in the default KB.
      * 
      * @param   aName           the name of the role
-     * @return  the BoundedRole or null if it doesn't exist
+     * @return  the {@link BoundedRole} or null if it doesn't exist
      */
     public static BoundedRole getRoleByName(String aName) {
 		return fromCache(getDefaultKnowledgeBase(), aName);
@@ -337,31 +352,31 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 	}
 
     /**
-     * Get a BoundedRole by its identifier
+     * Get a {@link BoundedRole} by its identifier
      * 
-     * @param   aKB             the KnowledgeBase to fetch the Role from.
+     * @param   aKB             the {@link KnowledgeBase} to fetch the Role from.
      * @param   anID            the identifier of the role
-     * @return  the BoundedRole or null if it doesn't exist
+     * @return  the {@link BoundedRole} or null if it doesn't exist
      */
 	public static final BoundedRole getInstance(KnowledgeBase aKB, TLID anID) {
 		return (BoundedRole) WrapperFactory.getWrapper(anID, OBJECT_NAME, aKB);
      }
 
     /**
-     * Get a BoundedRol by its identifier in the default KB.
+     * Get a {@link BoundedRole} by its identifier in the default KB.
      * 
      * @param   anID            the identifier of the role
-     * @return  the BoundedRole or null if it doesn't exist
+     * @return  the {@link BoundedRole} or null if it doesn't exist
      */
 	public static BoundedRole getInstance(TLID anID) {
 		return (BoundedRole) WrapperFactory.getWrapper(anID, OBJECT_NAME);
     }
 
     /**
-     * Get all BoundedRole for the given KnowledgeBase.
+     * Get all {@link BoundedRole} for the given {@link KnowledgeBase}.
      * 
-     * @param   aKB  the KnowledgeBase to fetch the Role from.
-     * @return  A list of BoundedRoles, never null.
+     * @param   aKB  the {@link KnowledgeBase} to fetch the Role from.
+     * @return  A list of {@link BoundedRole}s, never null.
      */
 	public static final List<BoundedRole> getAll(KnowledgeBase aKB) {
 		Collection<KnowledgeObject> allKOs = aKB.getAllKnowledgeObjects(BoundedRole.OBJECT_NAME);
@@ -374,9 +389,9 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
      }
 
     /**
-     * Get all BoundedRole for the default KnowledgeBase.
+     * Get all {@link BoundedRole} for the default {@link KnowledgeBase}.
      * 
-     * @return  a list of BoundedRoles, never null.
+     * @return  a list of {@link BoundedRole}s, never null.
      */
 	public static final List<BoundedRole> getAll() {
         return getAll(getDefaultKnowledgeBase());
@@ -445,16 +460,58 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 	public static Set<BoundRole> getLocalAndGlobalAndGroupRoles(TLObject context, Person person) {
 		Set<BoundRole> result = new HashSet<>();
 
+		Group representativeGroup = person.getRepresentativeGroup();
+		if (representativeGroup != null && addRolesFromMemo(result, context, person, representativeGroup)) {
+			return result;
+		}
+
 		// Note: The Group.getGroups() resolution does not deliver the representative group of a
 		// person. It also only resolves group membership of representative groups, not groups in
 		// general. Therefore, adding groups to groups will not have the desired effect.
-		addRoles(result, context, person.getRepresentativeGroup());
+		addRoles(result, context, representativeGroup);
 
 		for (Group group : Group.getGroups(person, true, true)) {
 			addRoles(result, context, group);
 		}
 
 		return result;
+	}
+
+	/**
+	 * Adds the roles the groups of the given person hold on the given object and its role parents
+	 * from the {@link RoleAssignmentMemo} of the current interaction.
+	 * <p>
+	 * The result is the same as from {@link #addRoles(Set, TLObject, Group)} for each group, but a
+	 * check over many objects does not issue queries per object.
+	 * </p>
+	 * 
+	 * @return Whether the roles could be determined from the memo. If not, nothing has been added.
+	 */
+	private static boolean addRolesFromMemo(Set<BoundRole> result, TLObject context, Person person,
+			Group representativeGroup) {
+		RoleAssignmentMemo memo = RoleAssignmentMemo.current(context.tKnowledgeBase());
+		if (memo == null) {
+			return false;
+		}
+		List<TLObject> roleHolders = new ArrayList<>();
+		roleHolders.add(context);
+		if (context instanceof BoundObject) {
+			BoundHelper.collectAllSecurityParents((BoundObject) context, roleHolders::add);
+		}
+		for (TLObject roleHolder : roleHolders) {
+			if (!memo.covers(roleHolder)) {
+				return false;
+			}
+		}
+
+		Collection<Group> groups = Group.getGroups(person, true, true);
+		for (TLObject roleHolder : roleHolders) {
+			memo.addRoles(result, roleHolder, representativeGroup);
+			for (Group group : groups) {
+				memo.addRoles(result, roleHolder, group);
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -506,7 +563,13 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 			secParent -> BoundedRole.addLocalRoles(result, secParent, owner));
 	}
 
-	private static void addLocalRoles(Collection<BoundRole> result, TLObject context, Group owner) {
+	/**
+	 * Adds the roles the given group holds directly on the given object.
+	 * 
+	 * @param owner
+	 *        The group holding the roles, <code>null</code> for all groups.
+	 */
+	static void addLocalRoles(Collection<BoundRole> result, TLObject context, Group owner) {
 		try (CloseableIterator<KnowledgeObject> it = queryAssignedRoles(context, owner)) {
 			while (it.hasNext()) {
 				result.add(((KnowledgeItem) it.next().getAttributeValue(ATTRIBUTE_ROLE)).getWrapper());
@@ -564,6 +627,7 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 	 * @return Whether when anything was actually removed.
 	 */
 	public static boolean removeRoleAssignments(TLObject context, Group group, BoundedRole role) {
+		checkAssignmentContext(context);
 		KnowledgeObject contextHandle = (KnowledgeObject) context.tHandle();
 		KnowledgeObject groupHandle = group.tHandle();
 		try (CloseableIterator<KnowledgeObject> it = roleAssignmentsForContextAndGroup(contextHandle, groupHandle)) {
@@ -592,6 +656,7 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 	 * @return Whether something was actually removed.
 	 */
 	public static boolean removeRoleAssignments(TLObject context, BoundedRole aRole) {
+		checkAssignmentContext(context);
 		{
 			KnowledgeObject contextItem = (KnowledgeObject) context.tHandle();
 			KnowledgeObject roleItem = aRole.tHandle();
@@ -610,6 +675,7 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 	 * @return Whether anything has been actually removed.
 	 */
 	public static boolean removeRoleAssignments(TLObject context) {
+		checkAssignmentContext(context);
 		{
 			KnowledgeObject item = (KnowledgeObject) context.tHandle();
 			try (CloseableIterator<KnowledgeObject> iter = roleAssignmentsForContext(item)) {
@@ -632,6 +698,14 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 	}
 
 	private static CloseableIterator<KnowledgeObject> queryAssignedRoles(TLObject context, Group group) {
+		if (!WrapperHistoryUtils.isCurrent(context)) {
+			// A role assignment holds for each version of the object: it is found at the current
+			// object.
+			context = WrapperHistoryUtils.getCurrent(context);
+			if (context == null) {
+				return new SimpleCloseableIteratorAdapter<>(Collections.<KnowledgeObject> emptyIterator());
+			}
+		}
 		KnowledgeObject ko = (KnowledgeObject) context.tHandle();
 		CloseableIterator<KnowledgeObject> it;
 		if (group == null) {
@@ -653,12 +727,31 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 	 * Assigns the given {@link BoundedRole} to the given {@link Group} in the given context.
 	 */
 	public static void assignRole(TLObject context, Group group, BoundedRole role) {
+		checkAssignmentContext(context);
 		if (group == null) {
 			return;
 		}
 
 		if (!hasRoleAssigned(context, group, role)) {
 			internalAssignRole(context.tHandle(), group.tHandle(), role.tHandle());
+		}
+	}
+
+	/**
+	 * Checks that the given object can be the context of a role assignment.
+	 *
+	 * <p>
+	 * A role assignment holds for each version of an object. A historic version is therefore no
+	 * context of an assignment.
+	 * </p>
+	 *
+	 * @throws IllegalArgumentException
+	 *         If the given object is a historic version.
+	 */
+	private static void checkAssignmentContext(TLObject context) {
+		if (!WrapperHistoryUtils.isCurrent(context)) {
+			throw new IllegalArgumentException(
+				"A historic version cannot be the context of a role assignment: " + context);
 		}
 	}
 

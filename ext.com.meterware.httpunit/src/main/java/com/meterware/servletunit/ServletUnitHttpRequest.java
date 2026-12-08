@@ -138,10 +138,15 @@ class ServletUnitHttpRequest implements HttpServletRequest {
 }
 
     /**
-     * Returns the query string that is contained in the request URL after the path.
+     * Returns the query string that is contained in the request URL after the path, or null if the
+     * URL has none.
      **/
     public String getQueryString() {
-        return _request.getQueryString();
+        try {
+            return _request.getURL().getQuery();
+        } catch (MalformedURLException e) {
+            throw new RuntimeException( "Request with malformed URL: " + e );
+        }
     }
 
 
@@ -953,7 +958,11 @@ class ServletUnitHttpRequest implements HttpServletRequest {
 
 	@Override
 	public String changeSessionId() {
-		throw new UnsupportedOperationException();
+		ServletUnitHttpSession session = (ServletUnitHttpSession) getSession(false);
+		if (session == null) {
+			throw new IllegalStateException("The request has no session.");
+		}
+		return _context.changeSessionId(session);
 	}
 
 	@Override

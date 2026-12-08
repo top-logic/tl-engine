@@ -5,6 +5,7 @@
  */
 package com.top_logic.element.meta.query;
 
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -23,6 +24,7 @@ public class PublishedFlexWrapperLabelProvider implements LabelProvider {
 
 	private String PUBLISHED_MARKER = "* ";
 
+	/** Singleton {@link PublishedFlexWrapperLabelProvider} instance. */
 	public static final PublishedFlexWrapperLabelProvider INSTANCE = new PublishedFlexWrapperLabelProvider();
 
 	private PublishedFlexWrapperLabelProvider() {
@@ -43,7 +45,7 @@ public class PublishedFlexWrapperLabelProvider implements LabelProvider {
 			    Person      theUser    = TLContext.getContext().getCurrentPersonWrapper();
 			    Person      theCreator = theWrapper.getCreator();
     			if (!WrapperHistoryUtils.getUnversionedIdentity(theUser).equals(WrapperHistoryUtils.getUnversionedIdentity(theCreator))) {
-					if (TLContext.isAdmin() || Person.isAdmin(theUser)) {
+					if (ThreadContext.isAdmin()) {
 						theLabel += " (" + theCreator.getFullName() + ")";
     				}
     				else {
@@ -56,10 +58,16 @@ public class PublishedFlexWrapperLabelProvider implements LabelProvider {
 		return theLabel;
 	}
 
+	/**
+	 * The prefix of labels of objects created by other users.
+	 */
 	public String getMarker() {
     	return (PUBLISHED_MARKER);
     }
 
+	/**
+	 * Setter for {@link #getMarker()}.
+	 */
 	public void setMarker(String aMarker) {
     	PUBLISHED_MARKER = aMarker;
     }

@@ -5,7 +5,7 @@
     <relativePath>../tl-parent-app/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-app-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>tl-demo</artifactId>
@@ -16,7 +16,8 @@
   <dependencies>
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-themes-core</artifactId>
+      <artifactId>tl-starter-classic</artifactId>
+      <type>pom</type>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -28,23 +29,7 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-doc</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-layout-formeditor</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.top-logic</groupId>
       <artifactId>tl-layout-wysiwyg-highlighter</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-layout-themeedit</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-layout-scripting-template</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -57,14 +42,6 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-model-wysiwyg</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-graphic-blocks-server</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-monitoring</artifactId>
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
@@ -88,7 +65,7 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-xio</artifactId>
+      <artifactId>tl-xio-classic</artifactId>
     </dependency>
     <dependency>
 	    <groupId>jakarta.mail</groupId>
@@ -111,6 +88,24 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-service-openapi-client</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-openapi-common</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-layout-scripting-template</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-model-search</artifactId>
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>
@@ -145,6 +140,7 @@
 				<executions>
 					<execution>
 						<id>generate-binding</id>
+						<phase>none</phase>
 						<goals>
 							<goal>generate-java</goal>
 						</goals>

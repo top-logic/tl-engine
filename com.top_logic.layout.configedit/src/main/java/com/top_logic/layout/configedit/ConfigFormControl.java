@@ -5,18 +5,31 @@
  */
 package com.top_logic.layout.configedit;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.AbstractFieldModel;
+import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.layout.ReactFormLayoutControl;
-import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * The control that puts a {@link ConfigFormModel}'s edit mode on screen: a {@link ConfigEditorControl}
@@ -44,7 +57,7 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * A refused Apply reports itself as a failed {@link HandlerResult}, so the application's own error
+ * A refused Apply reports itself as a {@link TopLogicException}, so the application's own error
  * notification carries it - a violation naming a property the editor renders as no field of its
  * own has nowhere else to go, and Apply must never look like a button that did nothing.
  * </p>
@@ -59,8 +72,60 @@ import com.top_logic.util.Resources;
  * now goes through this class. Its fields are still checked as they change, since the caller's save
  * will refuse over the same findings.
  * </p>
+ *
+ * <p>
+ * A caller that persists what is edited hands in an {@link EditAction} to run on save: the command
+ * is then called "Save", and the working copy is carried over only once that action reports success.
+ * A second {@link EditAction} may run on Cancel before the copy is dropped. While the working copy
+ * differs from the original, the form {@link #isDirty() holds unsaved changes} and tells the
+ * observers {@link #observeDirty(Runnable) waiting} for that.
+ * </p>
  */
 public class ConfigFormControl extends ReactFormLayoutControl {
+
+	/** {@link CommandModel#getName() Name} of the command starting edit mode. */
+	public static final String EDIT_COMMAND = "configFormEdit";
+
+	/**
+	 * {@link CommandModel#getName() Name} of the command carrying the working copy over, offered
+	 * without an {@link EditAction} to run on save.
+	 */
+	public static final String APPLY_COMMAND = "configFormApply";
+
+	/**
+	 * {@link CommandModel#getName() Name} of the command saving the working copy, offered with an
+	 * {@link EditAction} to run on save.
+	 */
+	public static final String SAVE_COMMAND = "configFormSave";
+
+	/** {@link CommandModel#getName() Name} of the command dropping the working copy. */
+	public static final String CANCEL_COMMAND = "configFormCancel";
+
+	/**
+	 * What a {@link ConfigFormControl} runs over its working copy before an edit session ends: on
+	 * save, what persists the edited configuration; on cancel, what has to happen before the edits
+	 * are dropped.
+	 */
+	@FunctionalInterface
+	public interface EditAction {
+
+		/**
+		 * Runs the action.
+		 *
+		 * <p>
+		 * Exceptions propagate to the command that started the action, which reports them; the edit
+		 * session then stays open with the edits intact.
+		 * </p>
+		 *
+		 * @param edited
+		 *        The working copy, see {@link ConfigFormModel#edited()}.
+		 * @param done
+		 *        To be run once the action has succeeded, possibly later, e.g. after a dialog. Ends
+		 *        the edit session: on save the working copy is carried over into the original, on
+		 *        cancel it is dropped. An action that fails or is aborted does not run it.
+		 */
+		void run(ConfigurationItem edited, Runnable done);
+	}
 
 	/**
 	 * Where a {@link ConfigFormControl}'s Edit, Apply and Cancel commands are rendered.
@@ -100,6 +165,22 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 
 	private final Commands _commands;
 
+	/** What runs on save before the working copy is carried over, <code>null</code> for nothing. */
+	private final EditAction _onSave;
+
+	/** What runs on cancel before the working copy is dropped, <code>null</code> for nothing. */
+	private final EditAction _onCancel;
+
+	/**
+	 * Whether the form held unsaved changes when this was last computed.
+	 *
+	 * @see #isDirty()
+	 */
+	private boolean _dirty;
+
+	/** The observers {@link #observeDirty(Runnable) waiting} for {@link #isDirty()} to change. */
+	private final List<Runnable> _dirtyObservers = new ArrayList<>();
+
 	/**
 	 * The Edit, Apply and Cancel commands offered to an enclosing toolbar, empty unless
 	 * {@link Commands#TOOLBAR} was asked for.
@@ -114,6 +195,20 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 	private final ConfigFieldIndex _index = new ConfigFieldIndex();
 
 	/**
+	 * Whether editing the item is offered.
+	 *
+	 * @see #setEditPermission(Supplier)
+	 */
+	private Supplier<ExecutableState> _editPermission = () -> ExecutableState.EXECUTABLE;
+
+	/**
+	 * How the properties of the edited item are displayed, by property name.
+	 *
+	 * @see #setFieldDisplays(Map)
+	 */
+	private Map<String, FieldDisplay> _displays = Collections.emptyMap();
+
+	/**
 	 * Runs {@link #recheck()} whenever a field of the current editor changes.
 	 *
 	 * <p>
@@ -123,7 +218,7 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 	 * that came before.
 	 * </p>
 	 */
-	private final ConfigFieldPush _onFieldChange = new ConfigFieldPush(this::recheck);
+	private final ConfigFieldPush _onFieldChange = new ConfigFieldPush(this::onFieldChange);
 
 	/**
 	 * The {@link ConfigFormModel} listener that rebuilds this control on every mode change,
@@ -132,6 +227,58 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 	 * actually finds the very instance {@link ConfigFormModel#addListener(Runnable)} was given.
 	 */
 	private final Runnable _onModeChange = this::rebuild;
+
+	/**
+	 * The observers {@link #observeValidity(Runnable) waiting} for errors to appear or go away.
+	 */
+	private final List<Runnable> _validityObservers = new ArrayList<>();
+
+	/**
+	 * Tells the {@link #_validityObservers} about a field whose errors changed. Attached to every
+	 * field the editor builds.
+	 */
+	private final FieldModelListener _onValidityChange = new FieldModelListener() {
+		@Override
+		public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+			// Reported by the validation change it causes, if any.
+		}
+
+		@Override
+		public void onEditabilityChanged(FieldModel source, boolean editable) {
+			// An error is shown only while the field is editable.
+			fireValidityChanged();
+		}
+
+		@Override
+		public void onValidationChanged(FieldModel source) {
+			fireValidityChanged();
+		}
+	};
+
+	/**
+	 * Reveals a field whose value the user changed, so that the check following the change shows
+	 * what it found at that field, while fields not touched yet stay unmarked.
+	 *
+	 * @see #recheck()
+	 */
+	private static final FieldModelListener REVEAL_ON_CHANGE = new FieldModelListener() {
+		@Override
+		public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+			if (source instanceof AbstractFieldModel field) {
+				field.setRevealed(true);
+			}
+		}
+
+		@Override
+		public void onEditabilityChanged(FieldModel source, boolean editable) {
+			// Not a change by the user.
+		}
+
+		@Override
+		public void onValidationChanged(FieldModel source) {
+			// Not a change by the user.
+		}
+	};
 
 	/**
 	 * Creates a {@link ConfigFormControl} with a full edit mode.
@@ -173,14 +320,116 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 	 *        them somewhere - nothing else offers them.
 	 */
 	public ConfigFormControl(ReactContext context, ConfigurationItem config, Commands commands) {
+		this(context, config, commands, null, null);
+	}
+
+	/**
+	 * Creates a {@link ConfigFormControl} running the given actions when an edit session ends.
+	 *
+	 * @param context
+	 *        The React context.
+	 * @param config
+	 *        The configuration item to edit.
+	 * @param commands
+	 *        Where the Edit, Save and Cancel commands are rendered, see
+	 *        {@link #ConfigFormControl(ReactContext, ConfigurationItem, Commands)}.
+	 * @param onSave
+	 *        What runs on save over the checked working copy, before it is carried over;
+	 *        <code>null</code> to carry it over right away, offering "Apply" instead of "Save".
+	 * @param onCancel
+	 *        What runs on cancel over the working copy, before it is dropped; <code>null</code> to
+	 *        drop it right away.
+	 */
+	public ConfigFormControl(ReactContext context, ConfigurationItem config, Commands commands,
+			EditAction onSave, EditAction onCancel) {
 		super(context);
 		_context = context;
 		_model = new ConfigFormModel(config);
 		_commands = commands;
+		_onSave = onSave;
+		_onCancel = onCancel;
 		_toolbarCommands = commands == Commands.TOOLBAR ? createCommands() : Collections.emptyList();
 		_model.addListener(_onModeChange);
-		_index.observeFields(_onFieldChange::watch);
+		_onFieldChange.watch(_index);
+		_index.observeFields(field -> field.addListener(_onValidityChange));
+		_index.observeFields(field -> field.addListener(REVEAL_ON_CHANGE));
 		rebuild();
+	}
+
+	/**
+	 * Checks the configuration before whoever writes the form straight through saves it.
+	 *
+	 * <p>
+	 * What Apply checks in edit mode, for a form without one: a violation of the configuration is
+	 * put on the field that caused it, and an input a field rejected - which never reached the
+	 * configuration - refuses as well.
+	 * </p>
+	 *
+	 * <p>
+	 * Confirms every entry not yet confirmed first, as Apply does, see
+	 * {@link #checkForHandOver()}.
+	 * </p>
+	 *
+	 * @return Why the configuration must not be saved, <code>null</code> if it may.
+	 */
+	public ConfigValidation.Refusal checkForSave() {
+		return checkForHandOver();
+	}
+
+	/**
+	 * Confirms every entry not yet confirmed, then checks the configuration as it is to be handed
+	 * over.
+	 *
+	 * <p>
+	 * The user who saves has finished editing, so an entry filled in but not confirmed is part of
+	 * what is saved. An entry that cannot be confirmed stays pending with the reason at its key
+	 * field and refuses the hand-over, see {@link ConfigValidation#confirmPending(ConfigFieldIndex)}.
+	 * </p>
+	 */
+	private ConfigValidation.Refusal checkForHandOver() {
+		ConfigValidation.Refusal notConfirmed = ConfigValidation.confirmPending(_index);
+		if (notConfirmed != null) {
+			return notConfirmed;
+		}
+		ConfigurationItem edited = _model.edited();
+		return ConfigValidation.refusalFor(edited, _index, mandatory(edited));
+	}
+
+	/**
+	 * Whether some field of the form shows an error, so that saving would be refused.
+	 */
+	public boolean hasVisibleErrors() {
+		return _index.hasVisibleError();
+	}
+
+	/**
+	 * The fields of the form showing an error, see {@link #hasVisibleErrors()}, in the order the
+	 * form displays them.
+	 */
+	public List<ConfigFieldModel> fieldsWithVisibleError() {
+		return _index.fieldsWithVisibleError(_model.edited());
+	}
+
+	/**
+	 * Calls the given observer whenever an error appears at a field of the form or goes away.
+	 *
+	 * @param observer
+	 *        The observer to call.
+	 * @return What ends the observation.
+	 */
+	public Runnable observeValidity(Runnable observer) {
+		_validityObservers.add(observer);
+		return () -> _validityObservers.remove(observer);
+	}
+
+	private void fireValidityChanged() {
+		for (Runnable observer : List.copyOf(_validityObservers)) {
+			observer.run();
+		}
+		// Save is disabled while an error is on display.
+		for (ConfigFormCommand command : _toolbarCommands) {
+			command.notifyStateChanged();
+		}
 	}
 
 	/**
@@ -198,21 +447,146 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 
 	private List<ConfigFormCommand> createCommands() {
 		return List.of(
-			new ConfigFormCommand("configFormEdit", I18NConstants.EDIT, Icons.CONFIG_FORM_EDIT,
-				() -> !_model.isEditMode(),
-				ctx -> {
-					_model.startEditing();
-					return HandlerResult.DEFAULT_RESULT;
-				}),
-			new ConfigFormCommand("configFormApply", I18NConstants.APPLY, Icons.CONFIG_FORM_APPLY,
+			new ConfigFormCommand(EDIT_COMMAND, I18NConstants.EDIT, Icons.CONFIG_FORM_EDIT,
+				() -> !_model.isEditMode() && !_editPermission.get().isHidden(),
+				() -> _editPermission.get().isExecutable(),
+				ctx -> edit()),
+			new ConfigFormCommand(_onSave == null ? APPLY_COMMAND : SAVE_COMMAND, saveLabel(),
+				Icons.CONFIG_FORM_APPLY,
 				_model::isEditMode,
+				// Errors still hidden do not block it: the attempt is what reveals them.
+				() -> !hasVisibleErrors(),
 				ctx -> apply()),
-			new ConfigFormCommand("configFormCancel", I18NConstants.CANCEL, Icons.CONFIG_FORM_CANCEL,
+			new ConfigFormCommand(CANCEL_COMMAND, I18NConstants.CANCEL, Icons.CONFIG_FORM_CANCEL,
 				_model::isEditMode,
-				ctx -> {
-					_model.cancelEditing();
-					return HandlerResult.DEFAULT_RESULT;
-				}));
+				ctx -> cancel()));
+	}
+
+	/**
+	 * Sets what decides whether this form offers editing its item.
+	 *
+	 * <p>
+	 * Guards the transition into edit mode: the Edit command is hidden or disabled as the
+	 * permission says, and starting edit mode is refused while it is not executable. The permission
+	 * is read whenever the command is rendered; a caller whose permission changes calls this method
+	 * again.
+	 * </p>
+	 *
+	 * @param permission
+	 *        The permission, read anew on every use.
+	 */
+	public void setEditPermission(Supplier<ExecutableState> permission) {
+		_editPermission = permission;
+		for (ConfigFormCommand command : _toolbarCommands) {
+			command.notifyStateChanged();
+		}
+		if (_commands == Commands.INLINE) {
+			rebuild();
+		}
+	}
+
+	/**
+	 * Starts edit mode, unless the {@link #setEditPermission(Supplier) permission} refuses it, and
+	 * moves the keyboard focus to the first input field, so that the user types right away.
+	 */
+	private void edit() {
+		ExecutableState permission = _editPermission.get();
+		if (!permission.isExecutable()) {
+			throw CommandErrors.notExecutable(permission);
+		}
+		_model.startEditing();
+		requestFocus();
+	}
+
+	/**
+	 * The label of the command ending an edit session with the edits: "Save" when an
+	 * {@link EditAction} persists them, "Apply" when they are only carried over.
+	 */
+	private ResKey saveLabel() {
+		return _onSave == null ? I18NConstants.APPLY : I18NConstants.SAVE;
+	}
+
+	/**
+	 * The item this form was created for, see {@link ConfigFormModel#original()}.
+	 */
+	public ConfigurationItem getItem() {
+		return _model.original();
+	}
+
+	/**
+	 * Whether the form is in edit mode, working on a copy of the item it was created for.
+	 */
+	public boolean isEditMode() {
+		return _model.isEditMode();
+	}
+
+	/**
+	 * Whether the form holds unsaved changes: it is in edit mode, and its working copy differs from
+	 * the item it was created for.
+	 *
+	 * <p>
+	 * Compared by value, so an edit that is taken back makes the form clean again. Without an edit
+	 * mode, the form writes straight through and never holds anything unsaved.
+	 * </p>
+	 */
+	public boolean isDirty() {
+		return _model.isEditMode()
+			&& !ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(_model.edited(), _model.original());
+	}
+
+	/**
+	 * Calls the given observer whenever {@link #isDirty()} changes.
+	 *
+	 * @param observer
+	 *        The observer to call.
+	 * @return What ends the observation.
+	 */
+	public Runnable observeDirty(Runnable observer) {
+		_dirtyObservers.add(observer);
+		return () -> _dirtyObservers.remove(observer);
+	}
+
+	/**
+	 * Computes {@link #isDirty()} again and tells the observers if it changed.
+	 */
+	private void updateDirty() {
+		boolean dirty = isDirty();
+		if (dirty == _dirty) {
+			return;
+		}
+		_dirty = dirty;
+		for (Runnable observer : List.copyOf(_dirtyObservers)) {
+			observer.run();
+		}
+	}
+
+	/**
+	 * Saves the working copy as the Save (or Apply) command does: checks it, runs the
+	 * {@link EditAction} given for saving, and carries it over once that succeeded.
+	 *
+	 * @throws TopLogicException
+	 *         Naming why the configuration was refused.
+	 */
+	public void save() {
+		apply();
+	}
+
+	/**
+	 * Drops the working copy and leaves edit mode, without running the {@link EditAction} given for
+	 * cancelling.
+	 */
+	public void discard() {
+		if (_model.isEditMode()) {
+			_model.cancelEditing();
+		}
+	}
+
+	/**
+	 * Runs on every change to a field of the current editor.
+	 */
+	private void onFieldChange() {
+		recheck();
+		updateDirty();
 	}
 
 	/**
@@ -255,13 +629,15 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 		_index.clear();
 
 		boolean editable = _commands == Commands.NONE || _model.isEditMode();
-		addChild(new ConfigEditorControl(_context, _model.edited(), Collections.emptySet(), false, _index, editable));
+		ConfigurationItem edited = _model.edited();
+		addChild(new ConfigEditorControl(_context, edited, Collections.emptySet(), displays(edited),
+			false, _index, editable, edited));
 
 		if (_commands == Commands.INLINE) {
 			if (_model.isEditMode()) {
 				addChild(applyButton());
 				addChild(cancelButton());
-			} else {
+			} else if (!_editPermission.get().isHidden()) {
 				addChild(editButton());
 			}
 		}
@@ -273,6 +649,52 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 		}
 
 		_onFieldChange.armed();
+		updateDirty();
+	}
+
+	/**
+	 * Displays properties of the edited item as the user interface wants them, in this form only.
+	 *
+	 * <p>
+	 * For instance a value the context of the form fixes, e.g. the name of the model element whose
+	 * access rights a dialog edits: it is shown, so that the user sees what is edited, but cannot
+	 * be changed there. A property required here is also checked before the form is saved.
+	 * </p>
+	 *
+	 * @param displays
+	 *        How to display the properties, by property name. A name the edited item does not have
+	 *        is ignored.
+	 */
+	public void setFieldDisplays(Map<String, FieldDisplay> displays) {
+		_displays = Map.copyOf(displays);
+		rebuild();
+	}
+
+	/**
+	 * The {@link #setFieldDisplays(Map) displays} of the properties of the given item.
+	 */
+	private Map<PropertyDescriptor, FieldDisplay> displays(ConfigurationItem item) {
+		Map<PropertyDescriptor, FieldDisplay> result = new HashMap<>();
+		for (Map.Entry<String, FieldDisplay> entry : _displays.entrySet()) {
+			PropertyDescriptor property = item.descriptor().getProperty(entry.getKey());
+			if (property != null) {
+				result.put(property, entry.getValue());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The properties of the given item the {@link #setFieldDisplays(Map) displays} require.
+	 */
+	private Set<PropertyDescriptor> mandatory(ConfigurationItem item) {
+		Set<PropertyDescriptor> result = new HashSet<>();
+		for (Map.Entry<PropertyDescriptor, FieldDisplay> entry : displays(item).entrySet()) {
+			if (entry.getValue().mandatory()) {
+				result.add(entry.getKey());
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -296,8 +718,9 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 	 * </p>
 	 *
 	 * <p>
-	 * {@link ConfigValidation#recheck(ConfigurationItem, ConfigFieldIndex)}, not
-	 * {@link ConfigValidation#refusalFor(ConfigurationItem, ConfigFieldIndex)}: an entry the user
+	 * {@link ConfigValidation#recheckWhileEditing(ConfigurationItem, ConfigFieldIndex)}, not
+	 * {@link ConfigValidation#refusalFor(ConfigurationItem, ConfigFieldIndex)}: a finding is shown at
+	 * a field the user has changed, see {@link #REVEAL_ON_CHANGE}, not at one not touched yet; an entry the user
 	 * has just started is not yet something to be told to confirm or discard, and an input a field
 	 * rejected is nothing this is about to discard - both are Apply's to refuse over, when the user
 	 * asks for the configuration to be handed over.
@@ -313,42 +736,21 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 		if (_commands != Commands.NONE && !_model.isEditMode()) {
 			return;
 		}
-		ConfigValidation.recheck(_model.edited(), _index);
+		ConfigurationItem edited = _model.edited();
+		ConfigValidation.recheckWhileEditing(edited, _index, mandatory(edited));
 	}
 
-	/**
-	 * A refused Apply, carrying the given reason.
-	 *
-	 * <p>
-	 * The reason is set as the result's <em>title</em> - the snackbar's headline - and the details
-	 * name what has to change, one line each. Without a title The React
-	 * servlet builds the snackbar's headline from {@link HandlerResult#getErrorTitle()} and falls
-	 * back to a generic "the command failed" when there is none - which is all the user would read,
-	 * since the details it lists come from {@link HandlerResult#getErrorMessage()} and the
-	 * exception's causes, not from the error list that {@link HandlerResult#error(ResKey)} fills.
-	 * The reason stays in that list as well, so the result still counts as failed.
-	 * </p>
-	 */
-	private static HandlerResult refusal(ResKey reason, List<ResKey> details) {
-		HandlerResult result = new HandlerResult();
-		result.setErrorTitle(reason);
-		result.addErrorMessage(reason);
-		for (ResKey detail : details) {
-			result.addErrorMessage(detail);
-		}
-		return result;
-	}
-
-	/** A refused Apply whose reason is all there is to say. */
-	private static HandlerResult refusal(ResKey reason) {
-		return refusal(reason, List.of());
-	}
 
 	/**
 	 * Checks {@link ConfigFormModel#edited()} against {@link ConfigValidation} and either
 	 * {@link ConfigFormModel#apply() carries it over} - which leaves edit mode via the model's
 	 * listener - or puts every violation found on the field that caused it, leaving edit mode
 	 * untouched and this control unrebuilt.
+	 *
+	 * <p>
+	 * Confirms every entry not yet confirmed first, as if the user had confirmed each, see
+	 * {@link #checkForHandOver()}. An entry that cannot be confirmed refuses the Apply.
+	 * </p>
 	 *
 	 * <p>
 	 * Takes back every finding the previous refusal placed before checking anything, via
@@ -379,30 +781,62 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 	 * the form would be Cancel, discarding the user's work.
 	 * </p>
 	 */
-	private HandlerResult apply() {
-		ConfigValidation.Refusal refusal = ConfigValidation.refusalFor(_model.edited(), _index);
-		if (refusal != null) {
-			return refusal(refusal.message(), refusal.details());
+	private void apply() {
+		if (!_model.isEditMode()) {
+			return;
 		}
-		_model.apply();
-		return HandlerResult.DEFAULT_RESULT;
+		ConfigValidation.Refusal refusal = checkForHandOver();
+		if (refusal != null) {
+			// The reason is the snackbar's headline, the details name what has to change, one line
+			// each.
+			throw CommandErrors.error(refusal.message(), refusal.details());
+		}
+		ConfigurationItem edited = _model.edited();
+		if (_onSave == null) {
+			_model.apply();
+		} else {
+			_onSave.run(edited, () -> endSession(edited, _model::apply));
+		}
+	}
+
+	/**
+	 * Drops the working copy, after the {@link EditAction} given for cancelling succeeded.
+	 */
+	private void cancel() {
+		if (!_model.isEditMode()) {
+			return;
+		}
+		if (_onCancel == null) {
+			_model.cancelEditing();
+		} else {
+			ConfigurationItem edited = _model.edited();
+			_onCancel.run(edited, () -> endSession(edited, _model::cancelEditing));
+		}
+	}
+
+	/**
+	 * Ends the edit session over the given working copy by the given transition - unless that
+	 * session has ended already, e.g. while an {@link EditAction} waited for a dialog.
+	 */
+	private void endSession(ConfigurationItem edited, Runnable transition) {
+		if (_model.isEditMode() && _model.edited() == edited) {
+			transition.run();
+		}
 	}
 
 	/**
 	 * The button offered in view mode, starting edit mode.
 	 */
 	private ReactButtonControl editButton() {
-		return new ReactButtonControl(_context, Resources.getInstance().getString(I18NConstants.EDIT), ctx -> {
-			_model.startEditing();
-			return HandlerResult.DEFAULT_RESULT;
-		});
+		return new ReactButtonControl(_context, Resources.getInstance().getString(I18NConstants.EDIT),
+			ctx -> edit());
 	}
 
 	/**
 	 * The button offered in edit mode that {@link #apply()}s the working copy.
 	 */
 	private ReactButtonControl applyButton() {
-		return new ReactButtonControl(_context, Resources.getInstance().getString(I18NConstants.APPLY), ctx -> apply());
+		return new ReactButtonControl(_context, Resources.getInstance().getString(saveLabel()), ctx -> apply());
 	}
 
 	/**
@@ -410,10 +844,8 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 	 * working copy.
 	 */
 	private ReactButtonControl cancelButton() {
-		return new ReactButtonControl(_context, Resources.getInstance().getString(I18NConstants.CANCEL), ctx -> {
-			_model.cancelEditing();
-			return HandlerResult.DEFAULT_RESULT;
-		});
+		return new ReactButtonControl(_context, Resources.getInstance().getString(I18NConstants.CANCEL),
+			ctx -> cancel());
 	}
 
 	@Override

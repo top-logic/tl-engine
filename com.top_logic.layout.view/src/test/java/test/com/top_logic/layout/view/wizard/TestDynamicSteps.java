@@ -27,6 +27,7 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -128,7 +129,8 @@ public class TestDynamicSteps extends TestCase {
 
 		WizardStepSource source = sources(_wizards.get(2)).get(0);
 		assertTrue("The functions are compiled with the source.", source instanceof DynamicStepsSource);
-		assertEquals(List.of(_questions), source.observedChannels(_context));
+		assertEquals("The source observes the list of elements and its inputs.", List.of(_questions, _questions),
+			source.observedChannels(_context));
 	}
 
 	/**
@@ -200,6 +202,25 @@ public class TestDynamicSteps extends TestCase {
 		assertSame("A step that keeps its key keeps its content.", content, activeContent(wizard));
 		assertEquals("The client sees the sequence as it is now.",
 			List.of("welcome", "a0", "a", "b", "summary"), publishedKeys(wizard));
+	}
+
+	/**
+	 * Tests that the headless projection says where the user stands as the counter of the
+	 * indicator does: the number of the step displayed, counted from one, of the number of steps.
+	 */
+	public void testProjectedStepCounter() throws Exception {
+		_questions.set(new ArrayList<>(List.of("a", "b")));
+		_currentStep.set("b");
+		ReactWizardControl wizard = control(_wizards.get(0));
+
+		Map<String, Object> state = wizard.scriptingScalarState(ProjectionMode.AGENT);
+		assertEquals(Integer.valueOf(3), state.get(ReactWizardControl.CURRENT_STEP));
+		assertEquals(Integer.valueOf(4), state.get(ReactWizardControl.STEP_COUNT));
+
+		_questions.set(List.of("b"));
+		state = wizard.scriptingScalarState(ProjectionMode.AGENT);
+		assertEquals(Integer.valueOf(2), state.get(ReactWizardControl.CURRENT_STEP));
+		assertEquals(Integer.valueOf(3), state.get(ReactWizardControl.STEP_COUNT));
 	}
 
 	/**
@@ -284,10 +305,10 @@ public class TestDynamicSteps extends TestCase {
 	}
 
 	/**
-	 * Tests that a step's own time runs while the flow leads through it: it is published for a step
-	 * entered going forward, and not for one the user came back to.
+	 * Tests that a step's own time runs on every entry of the step, going forward and coming back
+	 * alike, and that a move back skips such a step.
 	 */
-	public void testAutoAdvanceOnlyForwards() throws Exception {
+	public void testAutoAdvanceOnEveryEntry() throws Exception {
 		_questions.set(new ArrayList<>(List.of("a", "b")));
 		ReactWizardControl wizard = control(_wizards.get(0));
 
@@ -302,11 +323,13 @@ public class TestDynamicSteps extends TestCase {
 
 		wizard.getScope().back();
 		assertEquals(ReactWizardControl.BACKWARD, direction(wizard));
+		assertEquals("b", _currentStep.get());
 		assertNull(autoAdvance(wizard));
 
 		wizard.getScope().goTo("welcome");
 		assertEquals("Coming back is a move backwards.", ReactWizardControl.BACKWARD, direction(wizard));
-		assertNull("A timed step the user came back to waits for them.", autoAdvance(wizard));
+		assertEquals("A timed step counts down however it is entered.", Long.valueOf(2000L),
+			autoAdvance(wizard));
 	}
 
 	/**

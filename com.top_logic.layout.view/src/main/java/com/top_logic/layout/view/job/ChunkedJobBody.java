@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -266,7 +267,7 @@ public abstract class ChunkedJobBody implements JobBody {
 
 		job.beginPhase(PHASE_INIT);
 		job.indeterminate();
-		try (Transaction tx = kb.beginTransaction(I18NConstants.COMMIT_JOB)) {
+		try (Transaction tx = kb.beginTransaction(I18NConstants.COMMIT_JOB_STEP__STEP.fill(initLabel()))) {
 			Object state = init(job, arguments);
 			tx.commit();
 			return state;
@@ -279,7 +280,7 @@ public abstract class ChunkedJobBody implements JobBody {
 	private Object complete(JobMonitor job, KnowledgeBase kb, Object state) {
 		job.beginPhase(PHASE_FINISH);
 		job.indeterminate();
-		try (Transaction tx = kb.beginTransaction(I18NConstants.COMMIT_JOB)) {
+		try (Transaction tx = kb.beginTransaction(I18NConstants.COMMIT_JOB_STEP__STEP.fill(finishLabel()))) {
 			Object result = finish(job, state);
 			tx.commit();
 			return result;
@@ -305,19 +306,22 @@ public abstract class ChunkedJobBody implements JobBody {
 			job.progress(done, chunks);
 
 			List<?> chunk = new ArrayList<>(items.subList(start, Math.min(start + _chunkSize, total)));
-			try (Transaction tx = kb.beginTransaction(I18NConstants.COMMIT_JOB)) {
+			ResKey message = I18NConstants.COMMIT_JOB_CHUNK__STEP_FIRST_LAST.fill(stepLabel(index),
+				Integer.valueOf(start + 1), Integer.valueOf(start + chunk.size()));
+			try (Transaction tx = kb.beginTransaction(message)) {
 				step(job, index, chunk, state);
 				tx.commit();
 			} catch (RuntimeException ex) {
 				if (JobRunner.isAbort(ex)) {
 					throw ex;
 				}
-				// A cancelled job ends here rather than reporting the chunk as failed: what stopped
-				// it is the interrupt of the work it was waiting for, not a defect of the chunk.
+				// A cancelled job ends here rather than reporting the chunk as failed: a step whose
+				// wait the cancel ended may fail in a shape that does not name the abort, and that
+				// is no defect of the chunk.
 				job.checkCancelled();
 				Logger.warn("Chunk [" + (start + 1) + ".." + (start + chunk.size())
 					+ "] failed; retrying its items one by one.", ex, ChunkedJobBody.class);
-				skipped += retry(job, kb, index, chunk, state);
+				skipped += retry(job, kb, index, start, chunk, state);
 			}
 			done++;
 		}
@@ -328,11 +332,18 @@ public abstract class ChunkedJobBody implements JobBody {
 	/**
 	 * Applies the given pass to every item of a failed chunk on its own and answers how many of them
 	 * were skipped.
+	 *
+	 * @param start
+	 *        The position of the first item of the chunk among all work items, counted from zero.
 	 */
-	private int retry(JobMonitor job, KnowledgeBase kb, int index, List<?> chunk, Object state) {
+	private int retry(JobMonitor job, KnowledgeBase kb, int index, int start, List<?> chunk, Object state) {
 		int skipped = 0;
+		int position = start;
 		for (Object item : chunk) {
-			try (Transaction tx = kb.beginTransaction(I18NConstants.COMMIT_JOB)) {
+			position++;
+			ResKey message =
+				I18NConstants.COMMIT_JOB_ITEM__STEP_POSITION.fill(stepLabel(index), Integer.valueOf(position));
+			try (Transaction tx = kb.beginTransaction(message)) {
 				step(job, index, Collections.singletonList(item), state);
 				tx.commit();
 			} catch (RuntimeException ex) {
@@ -340,19 +351,11 @@ public abstract class ChunkedJobBody implements JobBody {
 					throw ex;
 				}
 				Logger.error("Skipping an element that cannot be processed: " + item, ex, ChunkedJobBody.class);
-				job.message(I18NConstants.SKIPPED_ELEMENT__ELEMENT_CAUSE.fill(item, cause(ex)));
+				job.message(I18NConstants.SKIPPED_ELEMENT__ELEMENT_CAUSE.fill(item, ExceptionUtil.reasonKey(ex)));
 				skipped++;
 			}
 		}
 		return skipped;
-	}
-
-	/**
-	 * What the given failure says, for the message naming the skipped element.
-	 */
-	private static String cause(RuntimeException failure) {
-		String message = failure.getMessage();
-		return message == null ? failure.getClass().getName() : message;
 	}
 
 }

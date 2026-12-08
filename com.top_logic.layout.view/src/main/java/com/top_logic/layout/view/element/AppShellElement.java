@@ -13,11 +13,13 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
@@ -38,6 +40,21 @@ import com.top_logic.layout.view.command.CommandScope;
  * (e.g. {@code <stack>} inside {@code <content>}). If multiple elements are configured in a slot,
  * they are wrapped in a {@link com.top_logic.layout.react.control.layout.ReactStackControl}.
  * </p>
+ *
+ * <p>
+ * A slot holds at most one element of each kind. A same-path overlay of the view therefore
+ * extends the element of a kind the base view already places in a slot - e.g. adds items to the
+ * sidebar of the content slot or sets the title of the app bar in the header slot - instead of
+ * placing a second one beside it.
+ * </p>
+ *
+ * <p>
+ * The content area is the {@link MaximizeArea area} a maximizable panel inside covers when it is
+ * maximized.
+ * </p>
+ *
+ * @implNote The slot lists are keyed by the configuration interface of their entries, which makes
+ *           an entry of an overlay an update of the base's entry of the same kind.
  */
 @InApp
 public class AppShellElement implements UIElement {
@@ -46,6 +63,7 @@ public class AppShellElement implements UIElement {
 	 * Configuration for {@link AppShellElement}.
 	 */
 	@TagName("app-shell")
+	@TypeIcon("css:bi bi-window-desktop")
 	public interface Config extends UIElement.Config {
 
 		@Override
@@ -68,9 +86,10 @@ public class AppShellElement implements UIElement {
 		 * Optional header element (e.g. an app bar).
 		 */
 		@Name(HEADER)
+		@Key(ConfigurationItem.CONFIGURATION_INTERFACE_NAME)
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getHeader();
+		List<UIElement.Config> getHeader();
 
 		/**
 		 * Optional system-wide notices displayed between header and content.
@@ -82,25 +101,40 @@ public class AppShellElement implements UIElement {
 		 * </p>
 		 */
 		@Name(NOTICES)
+		@Key(ConfigurationItem.CONFIGURATION_INTERFACE_NAME)
 		@TreeProperty
-		List<PolymorphicConfiguration<? extends UIElement>> getNotices();
+		List<UIElement.Config> getNotices();
 
 		/**
 		 * The main content element.
 		 */
 		@Name(CONTENT)
+		@Key(ConfigurationItem.CONFIGURATION_INTERFACE_NAME)
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getContent();
+		List<UIElement.Config> getContent();
 
 		/**
 		 * Optional footer element (e.g. a bottom bar).
 		 */
 		@Name(FOOTER)
+		@Key(ConfigurationItem.CONFIGURATION_INTERFACE_NAME)
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
-		List<PolymorphicConfiguration<? extends UIElement>> getFooter();
+		List<UIElement.Config> getFooter();
 	}
+
+	/** Segment naming the {@link Config#getHeader() header} region. */
+	private static final String HEADER_REGION = "header";
+
+	/** Segment naming the {@link Config#getNotices() notices} region. */
+	private static final String NOTICES_REGION = "notices";
+
+	/** Segment naming the {@link Config#getContent() content} region. */
+	private static final String CONTENT_REGION = "content";
+
+	/** Segment naming the {@link Config#getFooter() footer} region. */
+	private static final String FOOTER_REGION = "footer";
 
 	private final List<UIElement> _header;
 
@@ -161,17 +195,28 @@ public class AppShellElement implements UIElement {
 
 		// Create slot controls. Each of the four structural slots (header, notices, content, footer)
 		// gets its own slot-path segment so that <slot> placeholders and <slot-content>
-		// contributions declared in different regions have distinct positions for routing.
-		ReactControl header = createSlotControl(scopedContext.withChildSlotPath("header"), _header);
-		ReactControl notices = createSlotControl(scopedContext.withChildSlotPath("notices"), _notices);
-		ReactControl content = createSlotControl(scopedContext.withChildSlotPath("content"), _content);
-		ReactControl footer = createSlotControl(scopedContext.withChildSlotPath("footer"), _footer);
+		// contributions declared in different regions have distinct positions for routing, and its
+		// own personalization segment so that stateful elements in different regions keep apart
+		// personalizations. The content is the area a maximized panel covers, unless an element
+		// inside sets a nearer one (a sidebar around the content of its items).
+		ReactControl header = createSlotControl(region(scopedContext, HEADER_REGION), _header);
+		ReactControl notices = createSlotControl(region(scopedContext, NOTICES_REGION), _notices);
+		ReactControl content = MaximizeArea.create(region(scopedContext, CONTENT_REGION),
+			contentContext -> createSlotControl(contentContext, _content));
+		ReactControl footer = createSlotControl(region(scopedContext, FOOTER_REGION), _footer);
 
 		ReactAppShellControl shellControl =
 			new ReactAppShellControl(context, header, notices, content, footer, snackbar, errorSink);
 		shellControl.setCssClass(_cssClass);
 		shellControl.attach();
 		return shellControl;
+	}
+
+	/**
+	 * The context of the region of the shell with the given name.
+	 */
+	private static ViewContext region(ViewContext context, String region) {
+		return context.childContext(region).withChildSlotPath(region);
 	}
 
 	private static ReactControl createSlotControl(ViewContext context, List<UIElement> elements) {
@@ -182,7 +227,7 @@ public class AppShellElement implements UIElement {
 	}
 
 	private static List<UIElement> instantiateAll(InstantiationContext context,
-			List<PolymorphicConfiguration<? extends UIElement>> configs) {
+			List<UIElement.Config> configs) {
 		if (configs == null || configs.isEmpty()) {
 			return List.of();
 		}

@@ -11,6 +11,8 @@
 		<channel name="choice"/>
 		<channel name="amount"/>
 		<channel name="switched"/>
+		<channel name="change"/>
+		<channel name="picked"/>
 	</channels>
 
 	<panel>
@@ -25,7 +27,7 @@
 					<en>Search</en>
 				</placeholder>
 				<on-submit>
-					<execute-script function="entered -> $entered"/>
+					<execute-script function="$value"/>
 					<write-channel name="state"/>
 				</on-submit>
 			</value-input>
@@ -49,7 +51,7 @@
 			</value-input>
 			<value-input
 				multiple="true"
-				options="p -> all(`tl.accounts:Person`)"
+				options="all(`tl.accounts:Person`)"
 				type="tl.accounts:Person"
 				value="owners"
 			>
@@ -83,6 +85,185 @@
 				<input-control class="com.top_logic.layout.view.form.BooleanControlProvider"
 					display="switch"
 				/>
+			</value-input>
+			<value-input
+				submit-on="change"
+				value="term"
+			>
+				<on-submit class="test.com.top_logic.layout.view.element.TestValueInputElement$RecordingCommand"/>
+			</value-input>
+			<value-input value="term">
+				<on-submit class="test.com.top_logic.layout.view.element.TestValueInputElement$RecordingCommand"/>
+			</value-input>
+			<value-input
+				submit-on="change"
+				type="tl.core:Boolean"
+				value="flag"
+			>
+				<on-submit class="test.com.top_logic.layout.view.element.TestValueInputElement$RecordingCommand"/>
+			</value-input>
+			<value-input
+				type="tl.core:Boolean"
+				value="flag"
+			>
+				<on-submit class="test.com.top_logic.layout.view.element.TestValueInputElement$RecordingCommand"/>
+			</value-input>
+			<value-input
+				mandatory="true"
+				type="tl.changelog:ChangeType"
+				value="change"
+			>
+				<label>
+					<en>Change</en>
+				</label>
+			</value-input>
+			<value-input
+				type="tl.changelog:ChangeType"
+				value="change"
+			>
+				<label>
+					<en>Change</en>
+				</label>
+			</value-input>
+			<value-input
+				type="tl.changelog:ChangeType"
+				value="change"
+			>
+				<annotations>
+					<classification-display value="radio"/>
+				</annotations>
+			</value-input>
+			<value-input
+				type="tl.changelog:ChangeType"
+				value="change"
+			>
+				<annotations>
+					<input-control>
+						<impl class="com.top_logic.layout.view.form.SelectControlProvider"
+							display="segmented"
+						/>
+					</input-control>
+				</annotations>
+			</value-input>
+			<value-input
+				type="tl.changelog:ChangeType"
+				value="change"
+			>
+				<annotations>
+					<input-control>
+						<impl class="com.top_logic.layout.view.form.SelectControlProvider"
+							display="segmented"
+						/>
+					</input-control>
+				</annotations>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="chips"
+				/>
+			</value-input>
+			<value-input
+				mandatory="true"
+				value="term"
+			>
+				<on-submit class="test.com.top_logic.layout.view.element.TestValueInputElement$RecordingCommand"/>
+			</value-input>
+			<value-input
+				mandatory="true"
+				submit-on="change"
+				value="term"
+			>
+				<on-submit class="test.com.top_logic.layout.view.element.TestValueInputElement$RecordingCommand"/>
+			</value-input>
+			<value-input
+				options="['No day', 'Monday', 'Tuesday']"
+				value="term"
+			>
+				<inputs>
+					<input channel="flag"/>
+				</inputs>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="chips"
+				/>
+			</value-input>
+			<value-input
+				option-order="by-label"
+				options="['No day', 'Monday', 'Tuesday']"
+				value="term"
+			>
+				<inputs>
+					<input channel="flag"/>
+				</inputs>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="chips"
+				/>
+			</value-input>
+			<value-input
+				type="tl.model:TLModule"
+				value="term"
+			>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="chips"
+				/>
+			</value-input>
+			<value-input
+				observed-types="tl.model:TLModule"
+				options="all(`tl.model:TLModule`)"
+				value="term"
+			>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="chips"
+				/>
+			</value-input>
+			<value-input
+				options="all(`tl.model:TLModule`)"
+				value="term"
+			>
+				<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+					display="chips"
+				/>
+			</value-input>
+			<value-input value="term">
+				<label>
+					<en>Search term</en>
+					<tooltip>
+						<en>Words every shown row contains.</en>
+					</tooltip>
+				</label>
+			</value-input>
+			<value-input
+				label="class.com.top_logic.layout.view.I18NConstants.TABLE_EXPORT_EXCEL"
+				value="term"
+			/>
+			<value-input
+				multiple="true"
+				options="['A', 'B', 'C']"
+				ordered="true"
+				value="picked"
+			>
+				<on-submit class="test.com.top_logic.layout.view.element.TestValueInputElement$RecordingCommand"/>
+			</value-input>
+			<value-input
+				multiple="true"
+				options="['A', 'B', 'C']"
+				value="picked"
+			/>
+			<value-input
+				label-position="placeholder"
+				value="term"
+			>
+				<label>
+					<en>Search term</en>
+				</label>
+			</value-input>
+			<value-input
+				label-position="placeholder"
+				value="term"
+			>
+				<label>
+					<en>Search term</en>
+				</label>
+				<placeholder>
+					<en>Words</en>
+				</placeholder>
 			</value-input>
 		</children>
 	</panel>

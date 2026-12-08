@@ -7,6 +7,7 @@ package com.top_logic.layout.view.element;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
+import com.top_logic.basic.util.ResKey2;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -50,9 +51,39 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey TABLE_ACTIVATE_ROW;
 
 	/**
+	 * @en Run
+	 */
+	public static ResKey TABLE_ROW_COMMAND;
+
+	/**
+	 * @en A tree table removes its rows by deleting them: the attribute {0} accepts {1} only.
+	 */
+	public static ResKey2 ERROR_TREE_TABLE_REMOVES_BY_DELETING__ATTRIBUTE_VALUE;
+
+	/**
 	 * @en Open {0}
 	 */
 	public static ResKey1 TILE_ACTIVATE__TITLE;
+
+	/**
+	 * @en Stored the arrangement of a dashboard.
+	 */
+	public static ResKey STORED_DASHBOARD_ARRANGEMENT;
+
+	/**
+	 * @en Moved calendar entry: {0}
+	 */
+	public static ResKey1 MOVED_CALENDAR_ENTRY__ENTRY;
+
+	/**
+	 * @en Changed duration of calendar entry: {0}
+	 */
+	public static ResKey1 RESIZED_CALENDAR_ENTRY__ENTRY;
+
+	/**
+	 * @en Overview
+	 */
+	public static ResKey ADAPTIVE_DETAIL_HOME;
 
 	static {
 		initConstants(I18NConstants.class);

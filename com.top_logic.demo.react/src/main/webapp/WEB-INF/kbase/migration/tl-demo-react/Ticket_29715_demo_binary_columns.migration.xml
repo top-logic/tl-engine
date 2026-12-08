@@ -10,20 +10,23 @@
 		<dependency name="Ticket_29715_drop_physical_resource"
 			module="tl"
 		/>
-		<dependency name="Ticket_29715_remove_physical_resource"
+		<dependency name="Ticket_29715_binary_attribute_values"
 			module="tl-element"
 		/>
-		<dependency name="Ticket_28710_Added_TLSearch"
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
 			module="tl-model-search"
 		/>
 		<dependency name="Ticket_27736_Upgrade_layout"
 			module="tl-monitoring"
 		/>
-		<dependency name="Ticket_28557_enlarge_contact_attributes"
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
 			module="tl-contact"
 		/>
 		<dependency name="Ticket_29715_binary_inline"
 			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30051_rename_group_users_to_user"
+			module="tl-demo-react"
 		/>
 	</dependencies>
 	<processors>

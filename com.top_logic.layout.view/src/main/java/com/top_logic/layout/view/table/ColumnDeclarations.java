@@ -7,17 +7,26 @@ package com.top_logic.layout.view.table;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.basic.Log;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
+import com.top_logic.model.util.TLModelNamingConvention;
+import com.top_logic.table.Column;
+import com.top_logic.table.GroupSpec;
 import com.top_logic.table.SortColumn;
 import com.top_logic.table.SortSpec;
+import com.top_logic.tool.export.ExcelCellRenderer;
 
 /**
  * What a list of {@link ColumnDeclaration}s amounts to: the columns it contributes, their names,
@@ -32,6 +41,11 @@ import com.top_logic.table.SortSpec;
  * </p>
  */
 public class ColumnDeclarations {
+
+	/**
+	 * The name of the {@link #objectColumn(TLStructuredType) column showing the rows themselves}.
+	 */
+	public static final String OBJECT_COLUMN = "object";
 
 	/**
 	 * This class holds what a list of {@link ColumnDeclaration}s amounts to; it has no state of its
@@ -93,6 +107,20 @@ public class ColumnDeclarations {
 	}
 
 	/**
+	 * The channels the functions of the given declarations read, see
+	 * {@link ColumnDeclaration#inputs()}, each once, in declaration order.
+	 */
+	public static List<InputRef> inputs(List<ColumnDeclaration> declarations) {
+		Map<String, InputRef> result = new LinkedHashMap<>();
+		for (ColumnDeclaration declaration : declarations) {
+			for (InputRef input : declaration.inputs()) {
+				result.putIfAbsent(input.getChannel().getChannelName(), input);
+			}
+		}
+		return new ArrayList<>(result.values());
+	}
+
+	/**
 	 * The order the given declarations sort the table in until the user sorts it themselves,
 	 * {@link SortSpec#NONE} when none of them declares a direction.
 	 */
@@ -105,6 +133,20 @@ public class ColumnDeclarations {
 	}
 
 	/**
+	 * The names of the columns the given declarations leave out in the compact display, see
+	 * {@link ColumnDeclaration#hiddenWhenCompact()}.
+	 *
+	 * @see com.top_logic.layout.react.control.table.TableViewControl#setHiddenWhenCompact(Set)
+	 */
+	public static Set<String> hiddenWhenCompact(List<ColumnDeclaration> declarations) {
+		Set<String> result = new LinkedHashSet<>();
+		for (ColumnDeclaration declaration : declarations) {
+			result.addAll(declaration.hiddenWhenCompact());
+		}
+		return result;
+	}
+
+	/**
 	 * The columns the given declarations contribute, in display order.
 	 */
 	public static List<ColumnSetup> resolve(List<ColumnDeclaration> declarations, ColumnResolution scope) {
@@ -113,6 +155,76 @@ public class ColumnDeclarations {
 			result.addAll(declaration.resolve(scope));
 		}
 		return result;
+	}
+
+	/**
+	 * The names of the declared columns the current user is not offered: those the declarations
+	 * announce (see {@link ColumnDeclaration#declaredNames()}) but did not resolve to a column,
+	 * since the user's access rights withhold them: only security at attribute level does so, a
+	 * read grant of the attribute itself listing no role the user holds; the read right on the type
+	 * of the rows never does. A column resolved for the user but withheld for the time being is
+	 * told by {@link ColumnExistence#withheldColumns()}.
+	 *
+	 * <p>
+	 * A configuration referring to such a column (e.g. a declared filter) is no configuration
+	 * error, in contrast to one referring to a column the table does not declare at all.
+	 * </p>
+	 *
+	 * @param declaredNames
+	 *        The names the declarations of the table announce.
+	 * @param columns
+	 *        The columns built for the current user.
+	 */
+	public static Set<String> withheld(Collection<String> declaredNames, List<? extends Column<?, ?>> columns) {
+		Set<String> result = new LinkedHashSet<>(declaredNames);
+		for (Column<?, ?> column : columns) {
+			result.remove(column.name());
+		}
+		return result;
+	}
+
+	/**
+	 * The part of a table's declared grouping that takes effect for the current user: the grouping
+	 * columns that were built for the user, in the declared order.
+	 *
+	 * <p>
+	 * A grouping column {@link #withheld(Collection, List) withheld} from the user is left out
+	 * silently, so that the table is displayed as if it were not grouped by it. A grouping column
+	 * the table does not declare at all is a configuration error: it is reported and left out as
+	 * well, so that the table is still displayed.
+	 * </p>
+	 *
+	 * @param log
+	 *        Where a grouping column the table does not declare is reported.
+	 * @param table
+	 *        How the table is named in an error message, so that a developer finds the declaration.
+	 * @param grouping
+	 *        The declared grouping.
+	 * @param declaredNames
+	 *        The names the declarations of the table announce.
+	 * @param columns
+	 *        The columns built for the current user.
+	 */
+	public static GroupSpec grouping(Log log, String table, GroupSpec grouping, Collection<String> declaredNames,
+			List<? extends Column<?, ?>> columns) {
+		if (grouping.columns().isEmpty()) {
+			return grouping;
+		}
+		Set<String> withheld = withheld(declaredNames, columns);
+		Set<String> built = new LinkedHashSet<>();
+		for (Column<?, ?> column : columns) {
+			built.add(column.name());
+		}
+		List<String> result = new ArrayList<>(grouping.columns().size());
+		for (String name : grouping.columns()) {
+			if (built.contains(name)) {
+				result.add(name);
+			} else if (!withheld.contains(name)) {
+				log.error("Table '" + table + "' is grouped by the column '" + name
+					+ "', which it does not declare. Its columns are: " + built + ".");
+			}
+		}
+		return result.size() == grouping.columns().size() ? grouping : new GroupSpec(result);
 	}
 
 	/**
@@ -129,6 +241,27 @@ public class ColumnDeclarations {
 		for (ColumnSetup setup : setups) {
 			if (setup.hiddenByDefault()) {
 				result.add(setup.name());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The renderers writing the values of the given columns into an Excel export, by column name.
+	 *
+	 * <p>
+	 * A column whose type brings no renderer of its own, and whose declaration configures none, has
+	 * no entry: it is written by the default renderer.
+	 * </p>
+	 *
+	 * @see ColumnSetup#exportRenderer()
+	 */
+	public static Map<String, ExcelCellRenderer> exportRenderers(List<ColumnSetup> setups) {
+		Map<String, ExcelCellRenderer> result = new HashMap<>();
+		for (ColumnSetup setup : setups) {
+			ExcelCellRenderer renderer = setup.exportRenderer();
+			if (renderer != null) {
+				result.put(setup.name(), renderer);
 			}
 		}
 		return result;
@@ -164,6 +297,22 @@ public class ColumnDeclarations {
 			result.add(AttributeColumn.derived(part));
 		}
 		return result;
+	}
+
+	/**
+	 * The column showing objects of the given type by their display labels, headed by the label of
+	 * the type.
+	 *
+	 * <p>
+	 * It is what a table shows whose rows hold nothing it could show in a column of its own - a
+	 * table declaring no columns over objects of a type without attributes.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the objects the column shows.
+	 */
+	public static ColumnDeclaration objectColumn(TLStructuredType type) {
+		return ComputedColumn.rows(OBJECT_COLUMN, TLModelNamingConvention.getTypeLabelKey(type));
 	}
 
 	/**

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
-<view>
+<view help="tickets/new-ticket">
 	<channels>
 		<channel name="model"/>
 		<channel name="selection"/>
@@ -17,35 +17,54 @@
 			with-inset="true"
 		>
 			<field attribute="name"/>
+			<field attribute="key"/>
 			<commands>
 				<generic-command
-					input="model"
+					inputs="model"
 					placement="BUTTON_BAR"
 				>
 					<label>
 						<en>Create closed</en>
 						<de>Geschlossen anlegen</de>
 					</label>
+					<executability>
+						<form-valid/>
+					</executability>
 					<store-form-state/>
 					<with-transaction>
-						<persist-transient/>
-						<execute-script function="created -> { $created.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`); $created; }"/>
+						<commitMessage>
+							<en>Created ticket {0} as closed.</en>
+							<de>Ticket {0} geschlossen angelegt.</de>
+						</commitMessage>
+						<persist-transient>
+							<with-result as="created">
+								<execute-script function="$created.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
+							</with-result>
+						</persist-transient>
+						<with-result>
+							<write-channel name="selection"/>
+						</with-result>
 					</with-transaction>
-					<write-channel name="selection"/>
 					<close-dialog/>
 				</generic-command>
 				<generic-command key="ENTER"
-					input="model"
+					inputs="model"
 					placement="BUTTON_BAR"
 				>
 					<label>
 						<en>Create</en>
 						<de>Anlegen</de>
 					</label>
+					<executability>
+						<form-valid/>
+					</executability>
 					<store-form-state/>
-					<persist-transient/>
-					<write-channel name="selection"/>
-					<close-dialog/>
+					<persist-transient>
+						<with-result>
+							<write-channel name="selection"/>
+							<close-dialog/>
+						</with-result>
+					</persist-transient>
 				</generic-command>
 			</commands>
 		</form>

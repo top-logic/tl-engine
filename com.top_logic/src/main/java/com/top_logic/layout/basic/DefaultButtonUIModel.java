@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.basic;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.InlineMap;
 import com.top_logic.basic.col.LazyTypedAnnotatableMixin;
@@ -230,7 +231,8 @@ public class DefaultButtonUIModel extends AbstractButtonUIModel implements LazyT
 	}
 
 	/**
-	 * If the altText changes, a event with index {@link ButtonUIModel#ALT_TEXT_PROPERTY} is fired.
+	 * If the alternative text changes, a event with index {@link ButtonUIModel#ALT_TEXT_PROPERTY}
+	 * is fired.
 	 * 
 	 * @see CommandModel#setAltText(String)
 	 */
@@ -362,7 +364,7 @@ public class DefaultButtonUIModel extends AbstractButtonUIModel implements LazyT
 			return computeState();
 		} catch (Exception ex) {
 			return ExecutableState
-				.createDisabledState(I18NConstants.FAILED_TO_COMPUTE_STATE__MSG.fill(ex.getMessage()));
+				.createDisabledState(I18NConstants.FAILED_TO_COMPUTE_STATE__MSG.fill(ExceptionUtil.reasonKey(ex)));
 		}
 	}
 

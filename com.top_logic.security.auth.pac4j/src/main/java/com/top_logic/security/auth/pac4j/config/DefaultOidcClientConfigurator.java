@@ -25,12 +25,14 @@ import com.nimbusds.openid.connect.sdk.Prompt;
 import com.nimbusds.openid.connect.sdk.op.OIDCProviderMetadata;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ExceptionUtil;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.AbstractConfigurationValueProvider;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.annotation.Encrypted;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -40,6 +42,8 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.credential.SecretSource;
+import com.top_logic.basic.credential.SecretSourceFormat;
 
 /**
  * Base class for {@link ClientConfigurator}s allowing to configure common properties.
@@ -62,6 +66,16 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 	 * happened before the request.
 	 */
 	private static final int MAX_AGE_IMMEDIATE = 0;
+
+	/**
+	 * Source of {@link Config#getSecret()}.
+	 */
+	private final SecretSource _secret;
+
+	/**
+	 * Result of {@link #hasProviderMetadataSource()}.
+	 */
+	private final boolean _hasProviderMetadataSource;
 
 	/**
 	 * Configuration options for {@link DefaultOidcClientConfigurator}.
@@ -93,6 +107,11 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 		public int getConnectTimeout();
 
 		/**
+		 * @see #getDiscoveryURI()
+		 */
+		String DISCOVERY_URI = "discovery-uri";
+
+		/**
 		 * URL to retrieve {@link #getProviderMetadata()} from.
 		 * 
 		 * <p>
@@ -101,7 +120,7 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 		 * 
 		 * @see OidcConfiguration#getDiscoveryURI()
 		 */
-		@Name("discovery-uri")
+		@Name(DISCOVERY_URI)
 		@Nullable
 		public String getDiscoveryURI();
 
@@ -157,19 +176,57 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 		public String getResponseType();
 
 		/**
+		 * @see #getScope()
+		 */
+		String SCOPE = "scope";
+
+		/**
+		 * The scopes requested from the identity provider, separated by space or comma.
+		 *
+		 * <p>
+		 * If not set or empty, pac4j requests its default scopes.
+		 * </p>
+		 *
 		 * @see OidcConfiguration#getScope()
 		 */
-		@Name("scope")
+		@Name(SCOPE)
 		@Nullable
 		public String getScope();
 
 		/**
+		 * @see #getSecret()
+		 */
+		String SECRET = "secret";
+
+		/**
+		 * The client secret to authenticate this application at the identity provider.
+		 * 
+		 * <p>
+		 * Recommended is a reference to the secret by its name, so that the secret is not part of
+		 * the configuration, e.g. <code>&lt;secret name="OIDC_CLIENT_SECRET"/&gt;</code>, which
+		 * the default secret store reads from the environment variable of that name holding the
+		 * plain secret.
+		 * </p>
+		 * 
+		 * <p>
+		 * The secret is not read at startup, so that the application starts without it. It is read
+		 * when a login with this client starts and before each token request, so that a rotated
+		 * secret is used without restart. While the secret is missing, the login page does not offer
+		 * this client.
+		 * </p>
+		 * 
+		 * @see OidcClientSecret
 		 * @see OidcConfiguration#getSecret()
 		 */
-		@Name("secret")
+		@Name(SECRET)
 		@Mandatory
-		@Encrypted
-		public String getSecret();
+		@Format(SecretSourceFormat.class)
+		public PolymorphicConfiguration<? extends SecretSource> getSecret();
+
+		/**
+		 * @see #getSecret()
+		 */
+		void setSecret(PolymorphicConfiguration<? extends SecretSource> value);
 
 		/**
 		 * @see OidcConfiguration#getStateGenerator()
@@ -207,6 +264,11 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 		public Map<String, String> getCustomParams();
 
 		/**
+		 * @see #getProviderMetadata()
+		 */
+		String PROVIDER_METADATA = "provider-metadata";
+
+		/**
 		 * The provider detail configuration in JSON format.
 		 * 
 		 * <p>
@@ -214,7 +276,7 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 		 * configuration.
 		 * </p>
 		 */
-		@Name("provider-metadata")
+		@Name(PROVIDER_METADATA)
 		@Format(ProviderFormat.class)
 		public OIDCProviderMetadata getProviderMetadata();
 
@@ -237,7 +299,7 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 					return OIDCProviderMetadata.parse(propertyValue.toString());
 				} catch (ParseException ex) {
 					throw new ConfigurationException(
-						I18NConstants.INVALID_FORMAT__DETAILS.fill(ex.getMessage()),
+						I18NConstants.INVALID_FORMAT__DETAILS.fill(ExceptionUtil.reasonKey(ex)),
 						propertyName, propertyValue, ex);
 				}
 			}
@@ -261,6 +323,67 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 	@CalledByReflection
 	public DefaultOidcClientConfigurator(InstantiationContext context, C config) {
 		super(context, config);
+		_secret = context.getInstance(config.getSecret());
+		_hasProviderMetadataSource = hasProviderMetadataSource();
+		boolean hasClientId = !StringServices.isEmpty(config.getClientId());
+		if (!_hasProviderMetadataSource) {
+			if (!hasClientId) {
+				/* A client that nobody configured is a normal state: an application can contain a
+				 * client whose values come from environment variables that are not set. A warning
+				 * would fail each test that counts a warning at the start as an error. */
+				Logger.info("Login client '" + config.getName() + "' is not configured and is not offered.",
+					DefaultOidcClientConfigurator.class);
+			} else {
+				Logger.warn("Login client '" + config.getName() + "' is not offered: neither '"
+					+ Config.DISCOVERY_URI + "' nor '" + Config.PROVIDER_METADATA + "' is configured.",
+					DefaultOidcClientConfigurator.class);
+			}
+		} else if (!hasClientId && hasConfiguredProviderMetadata(config)) {
+			/* Only an explicit source of provider metadata shows that somebody configured the client. A
+			 * subclass that derives its source from other values always has one, also when nobody
+			 * configured it, and must not warn then. */
+			Logger.warn("Login client '" + config.getName() + "' has no client ID, but '"
+				+ Config.DISCOVERY_URI + "' or '" + Config.PROVIDER_METADATA + "' is configured.",
+				DefaultOidcClientConfigurator.class);
+		}
+	}
+
+	/**
+	 * Whether the client knows where to get the metadata of its identity provider from.
+	 *
+	 * <p>
+	 * A client without a source of provider metadata cannot start a login, so it is not
+	 * {@link #isAvailable() available}.
+	 * </p>
+	 *
+	 * <p>
+	 * The method is called from the constructor of {@link DefaultOidcClientConfigurator}, so an
+	 * implementation must depend on {@link #getConfig()} only, not on fields of a subclass.
+	 * </p>
+	 *
+	 * @return Whether {@link Config#getDiscoveryURI()} or {@link Config#getProviderMetadata()} is
+	 *         configured.
+	 */
+	protected boolean hasProviderMetadataSource() {
+		return hasConfiguredProviderMetadata(getConfig());
+	}
+
+	/**
+	 * Whether {@link Config#getDiscoveryURI()} or {@link Config#getProviderMetadata()} is configured.
+	 */
+	private static boolean hasConfiguredProviderMetadata(Config<?> config) {
+		return !StringServices.isEmpty(config.getDiscoveryURI()) || config.getProviderMetadata() != null;
+	}
+
+	/**
+	 * Whether the client has a source of provider metadata and its client secret is available now.
+	 *
+	 * @see #hasProviderMetadataSource()
+	 * @see OidcClientSecret#isAvailable(SecretSource, String)
+	 */
+	@Override
+	public boolean isAvailable() {
+		return _hasProviderMetadataSource && OidcClientSecret.isAvailable(_secret, getConfig().getName());
 	}
 
 	@Override
@@ -288,6 +411,7 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 		C config = getConfig();
 		client.setCallbackUrl(Pac4jConfigFactory.resolveCallbackUrl(context, config));
 		client.setUrlResolver(Pac4jConfigFactory.createUrlResolver(config));
+		OidcClientSecret.install(client, _secret);
 
 		return client;
 	}
@@ -327,6 +451,12 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 	/**
 	 * Fills the given {@link OidcClient} configuration object with values from the application
 	 * configuration.
+	 * 
+	 * <p>
+	 * The client secret is not part of it, it is handed to the client when it is used.
+	 * </p>
+	 * 
+	 * @see OidcClientSecret
 	 */
 	protected void fillConfig(OidcConfiguration odic) {
 		Config<?> config = getConfig();
@@ -358,8 +488,10 @@ public class DefaultOidcClientConfigurator<C extends DefaultOidcClientConfigurat
 		odic.setResourceRetriever(config.getResourceRetriever());
 		odic.setResponseMode(config.getResponseMode());
 		odic.setResponseType(config.getResponseType());
-		odic.setScope(config.getScope());
-		odic.setSecret(config.getSecret());
+		String scope = config.getScope();
+		if (!StringServices.isEmpty(scope)) {
+			odic.setScope(scope);
+		}
 		ValueGenerator stateGenerator = config.getStateGenerator();
 		if (stateGenerator != null) {
 			odic.setStateGenerator(stateGenerator);

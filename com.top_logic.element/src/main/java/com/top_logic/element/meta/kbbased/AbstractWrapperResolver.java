@@ -39,7 +39,6 @@ import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLScope;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.factory.TLFactory;
@@ -71,11 +70,6 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
 		buildInitialValues(createValues, tableType, type);
 		TLObject result = kb.createObject(kb.getHistoryManager().getContextBranch(), id, tableType, createValues);
 		if (result != null) {
-			if (result instanceof TLScope) {
-				MetaElementFactory typeFactory = MetaElementFactory.getInstance();
-				typeFactory.setupLocalScope(getModule(), (TLScope) result, type.getName());
-			}
-
 			TLFactory.setupDefaultValues(context, result, type);
 		}
 
@@ -92,30 +86,30 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
     }
     
     /**
-	 * Creates a new AttributedWarpper of the given type
+	 * Creates a new {@link AttributedObject} of the given type.
 	 * 
 	 * @param anElementName
 	 *        the type of wrapper to create. May not be null or empty
-	 * @return a new AttributedWrapper
+	 * @return a new {@link AttributedObject}
 	 * @throws CreateElementException
 	 *         if the wrapper can not be created
 	 * 
 	 * @deprecated Use {@link #createObject(TLClass)}
 	 */
 	@Deprecated
-	public final AttributedWrapper createNewWrapper(String anElementName) throws CreateElementException {
-		return (AttributedWrapper) createObject(type(anElementName));
+	public final AttributedObject createNewWrapper(String anElementName) throws CreateElementException {
+		return (AttributedObject) createObject(type(anElementName));
     }
 
 	/**
-	 * Creates a new AttributedWarpper of the given type
+	 * Creates a new {@link AttributedObject} of the given type.
 	 * 
 	 * @param anElementName
 	 *        the type of wrapper to create. May not be null or empty
 	 * @param initialValues
 	 *        Initial values for the wrapper. The buffer is modified by this method. See
 	 *        {@link #buildInitialValues(NameValueBuilder, String, TLClass)}
-	 * @return a new AttributedWrapper
+	 * @return a new {@link AttributedObject}
 	 * 
 	 * @throws CreateElementException
 	 *         if the wrapper can not be created
@@ -123,8 +117,8 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
 	 * @deprecated Implement {@link #createObject(TLClass, TLObject, ValueProvider, TLID)}
 	 */
 	@Deprecated
-	protected final AttributedWrapper createNewWrapper(String anElementName, NameValueBuffer initialValues) {
-		return (AttributedWrapper) createObject(type(anElementName));
+	protected final AttributedObject createNewWrapper(String anElementName, NameValueBuffer initialValues) {
+		return (AttributedObject) createObject(type(anElementName));
 	}
 
 	/**
@@ -135,8 +129,7 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
 		if (StringServices.isEmpty(elementName)) {
             throw new IllegalArgumentException("Given type is null or empty (in createNewWrapper)");
         }      
-		MetaElementFactory typeFactory = MetaElementFactory.getInstance();
-		return typeFactory.findType(null, getModuleName(), elementName);
+		return MetaElementFactory.getInstance().getGlobalMetaElement(getModuleName(), elementName);
 	}
 
     /**
@@ -156,7 +149,7 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
 	 * @deprecated Use {@link #createObject(TLClass, com.top_logic.model.TLObject)}
 	 */
 	@Deprecated
-	public final AttributedWrapper createNewWrapper(MetaElementHolder aHolder, String aMEType, String anElementName)
+	public final AttributedObject createNewWrapper(MetaElementHolder aHolder, String aMEType, String anElementName)
 			throws CreateElementException {
         if (aHolder == null) {
 			throw new IllegalArgumentException("Given type holder is null (in createNewWrapper)");
@@ -178,7 +171,7 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
 					aHolder + "'!");
 			}
 			theKOType = TLAnnotations.getTable(type);
-			AttributedWrapper theWrapper = getNewWrapper(theKOType, type);
+			AttributedObject theWrapper = getNewWrapper(theKOType, type);
 
             if (theWrapper != null) {
 				{
@@ -218,7 +211,7 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
 	 *        the type of the wrapper
 	 * @return the new Wrapper
 	 */
-	protected AttributedWrapper getNewWrapper(String staticTypeName, TLClass type) throws DataObjectException {
+	protected AttributedObject getNewWrapper(String staticTypeName, TLClass type) throws DataObjectException {
 		return getNewWrapper(staticTypeName, type, new NameValueBuffer());
 	}
 
@@ -237,7 +230,7 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
 	 * @deprecated Implement {@link #createObject(TLClass, TLObject, ValueProvider, TLID)}
 	 */
 	@Deprecated
-	protected AttributedWrapper getNewWrapper(String staticTypeName, TLClass type, NameValueBuffer initialValues)
+	protected AttributedObject getNewWrapper(String staticTypeName, TLClass type, NameValueBuffer initialValues)
 			throws DataObjectException {
 		TLFactory.failIfAbstract(type);
 		KnowledgeBase   theKBase  = this.getKnowledgeBase();
@@ -245,7 +238,7 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
 		KnowledgeObject theObject =
 			theKBase.createKnowledgeObject(staticTypeName, initialValues);
 
-		return (AttributedWrapper) WrapperFactory.getWrapper(theObject);
+		return (AttributedObject) WrapperFactory.getWrapper(theObject);
 	}
 
 	/**
@@ -270,8 +263,8 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
     }
 
     /**
-	 * Returns a collection of all objects of type aMetaelementName which have aTargetObject as
-	 * value in their attribute anAttributeName.
+	 * Returns a collection of all objects of the given type which have the given target object as
+	 * value in the given attribute.
 	 * 
 	 * @param moduleName
 	 *        The module that defines the given type.
@@ -323,10 +316,24 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
 		return MetaElementUtil.getAllDirectInstancesOf(type, TLObject.class);
     }
     
+	/**
+	 * Base class for {@link BasicRuntimeModule}s of {@link AbstractWrapperResolver}s.
+	 *
+	 * <p>
+	 * The implementation instance is created within a transaction.
+	 * </p>
+	 *
+	 * @param <E>
+	 *        Type of the managed implementation.
+	 */
 	public abstract static class WrapperResolverModule<E extends ManagedClass> extends BasicRuntimeModule<E> {
 
 	    // Moved dependencies declaration to annotation section to make
 	    // dependency declaration compatible with ConfiguredRuntimeModule.
+        /**
+		 * The modules this module depends on, taken from the {@link ServiceDependencies}
+		 * annotation of {@link AbstractWrapperResolver}.
+		 */
         public static final List<Class<? extends BasicRuntimeModule<?>>> DEPENDENCIES =
             Arrays.asList(AbstractWrapperResolver.class.getAnnotation(ServiceDependencies.class).value());
 
@@ -352,6 +359,13 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
 			return impl;
 		}
 
+		/**
+		 * Creates the implementation instance.
+		 *
+		 * <p>
+		 * Called within a transaction that is committed afterwards.
+		 * </p>
+		 */
 		protected abstract E createImplementation();
 		
 	}

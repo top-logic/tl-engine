@@ -1,0 +1,52 @@
+/* Breadcrumb — docs/skalen.md „Gleiches wird zusammengelegt“ (W2, W4).
+   nav > ol > li; die Einträge sind tl-button--link, die aktuelle Seite ein Text mit aria-current,
+   der Trenner ein tl-icon-sm (aria-hidden). Keine eigene Schrift, keine eigene Fokusregel.
+   Der Pfad bricht nicht um und wird nie breiter als sein Behälter: reicht der Platz nicht, schrumpfen die Stufen und
+   die aktuelle Seite mit Ellipse (eine lange Stufe am meisten), der Trenner bleibt. Den vollen Text zeigt der Tooltip
+   abgeschnittenen Texts. */
+
+.tl-breadcrumb {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tl-breadcrumb__list {
+  display: flex;
+  align-items: center;
+  gap: var(--tl-space-2xs);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tl-breadcrumb__list[hidden] { display: none; }
+
+.tl-breadcrumb__entry {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--tl-space-2xs);
+  min-width: 0;
+}
+
+.tl-breadcrumb__entry > .tl-button {
+  min-width: 0;
+}
+.tl-breadcrumb__entry[hidden] { display: none; }
+
+/* Auf reinen Finger-Geräten trägt jedes Glied eine unsichtbare Trefffläche von size-touch-target um seine Mitte
+   (WCAG 2.5.5, Ticket 30630); Maße und Layout bleiben. */
+/* @tl-touch-target: .tl-breadcrumb__entry > .tl-button */
+
+.tl-breadcrumb__separator {
+  flex: none;
+  color: var(--tl-icon-secondary);
+}
+
+.tl-breadcrumb__current {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--tl-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

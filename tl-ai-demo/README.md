@@ -1,0 +1,270 @@
+# tl-ai-demo
+
+The demonstration application for this repository: one TopLogic app that bundles `tl-ai-core`,
+`tl-chat`, `tl-chat-classic`, `tl-ai-mcp-server` and `tl-ai-vector-index`, with one business domain
+for the agent to work on: event management (module `demo.events` - events, venues and their rooms,
+sessions and speakers, registrations, sponsorships, invoices with their lines). The model was designed
+together with Albert in a running demo and exported from it; a fresh start loads demo data from
+`WEB-INF/data/events.objects.xml`: three venues, four events in four states, their programme,
+registrations, two sponsors and invoices on both sides of the budget.
+
+## Running it
+
+```bash
+mvn -pl tl-chat,tl-chat-classic -am -DskipTests install   # the chat bundle must exist before the app starts
+cd tl-ai-demo
+tl_anthropic_api_key="$ANTHROPIC_API_KEY" mvn tl:resolve compile exec:java
+```
+
+Then open <http://localhost:8080/tl-ai-demo/>. Pass `-Dtl.port=…` to use another port.
+
+The demo configures no LLM providers of its own: it runs on the providers `tl-ai-core` ships
+(`anthropic`, `openai`, `mistral`, `xai`). Each reads its key from the secret of the same name -
+`tl_anthropic_api_key`, `tl_openai_api_key`, `tl_mistral_api_key`, `tl_xai_api_key`, by default the
+environment variable holding the plain key - at each request, so the configuration never holds a key. A
+provider whose key is not set is inactive; the chat runs on the first model of the first provider with a
+key, or on the model in `tl_ai_default_model`. Without any key, a chat message is answered with the
+names of the secrets that are missing. The vector index reads `tl_mistral_api_key` when it starts;
+without it, the vector index is disabled and the application starts anyway. The chapter
+[AI](../tl-ai-core/src/main/java/META-INF/tl-docs/ai/index.md) describes the variables of the models
+and how an application changes the providers.
+
+The first start creates the H2 database under `tmp/` and prints the initial password of the `root`
+account to the console:
+
+```
+***  Initial password for 'root': ….…  ***
+```
+
+## What you see
+
+The start page is `/view/` - the React view layer. `WEB-INF/views/app.view.xml` is an overlay of the engine's application shell, which brings the app bar with the development and user menus (login, logout, theme, language) and the Administration item; the demo adds its title (*Event Planner*, *Veranstaltungsplaner*), its pages and the chat dock:
+
+| | |
+|--|--|
+| **Albert** (start item, id and route `chat`) | The agent chat, built from view elements: a `<data-list>` of this user's chats, a `<chat-conversation>` (transcript, prompt field, agent/model/MCP/trace menu, attachments, human-in-the-loop approvals, context-usage ring), and a `<side-rail>` - the page `tl-chat/albert.view.xml` that `tl-chat` ships, with Fortschritt, Quellen and Gedächtnis, and a section *Angezeigt* holding the `<presentation-pane>` that shows what the agent presents in their place. The demo adds its own parts with a same-path overlay, `WEB-INF/views/tl-chat/albert.view.xml` of this module: the facts, first questions and `@` mentions of the conversation, the `createInvoice` and `openEventTab` commands, and a rail section with a `<data-list>` of the events whose selection opens an event form in the section *Angezeigt* of the rail. Fortschritt is a `<data-list>` too: the agent's plan is written to `tl.ai.execution:AgentTask` objects while it runs, so the list fills within about a second of each step and is still there after a reload. A chat row offers Umbenennen and Löschen behind the `⋯` that appears on hover - generic `<row-commands>` of the list, not chat-specific code; Umbenennen opens `tl-chat/rename-chat.view.xml`, Löschen confirms first and is hidden while that chat still has a run in it. The agent can open that pane itself: `<chat-conversation present="paneObject">` lets it write that one channel, so "zeig mir alle Events als Tabelle" is one `present` call with a TL-Script query and ends as a table of the events, "Umsatz pro Event als Balkendiagramm" as a bar chart, and "zeig mir KI im Mittelstand" as the event's form (#616). The pane is the rail's own and renders any type - venues and invoices as well as events, with nothing in the view naming a type. Clicking a row (or a bar) opens that object's form; "Zurück" returns to the table as it was left; `»` folds the pane away and the strip's first icon brings it back; the cross empties it. The rail's event rows offer "Dazu fragen" and "In die Nachricht übernehmen" the same way: the first writes a German sentence about that event to the `chatDraft` channel, the second writes the event itself to `chatReference`, and the composer shows the sentence, or the event as one atomic reference token, unsent (#440). Two more, "Beschreibung zitieren" and "Saldo zitieren", write a *passage* of the event to `chatQuote` - the token itself, with the marked text and where in the event it stands - so two passages of the same event insert as two tokens at the caret (#509). |
+| **Veranstaltungen** | The events: a table on the left, the selected event on the right, on tabs - an overview with the figures the model computes (active registrations, free seats, revenue, expenses, balance) and the master data, then its programme, registrations, sponsors and invoices as `<composition-table>`s edited inside the event's form; a session and an invoice open a detail dialog for their speakers and lines. "Neu" creates an event, "Dazu fragen" writes a sentence about the selected event into the chat's composer - the chat being a *different* view on another nav item, which works because `app.view.xml` declares the `chatDraft` channel and hands the same one to both pages with `<bind>` (#440). `WEB-INF/views/tl-ai-demo/events/`. |
+| **Veranstaltungsorte** | The venues with their rooms (a composition) and their address (a composition of one object, so it has a form of its own). A tile stack: a double-click on a venue opens it as a frame over the list, and the breadcrumb leads back. `WEB-INF/views/tl-ai-demo/venues/`. |
+| **Rechnungen** | The invoices of all events: an invoice is part of its event, so the table shows the event as a column, and "Neu" asks which event the invoice belongs to, its direction and the scan - and has the model read the number, the dates, the tax rate, the counterparty and the lines off the image - try it with `src/test/samples/sample-invoice-scan.png`. `WEB-INF/views/tl-ai-demo/invoices/`. |
+| **Einstellungen - Assistent** (user menu) | What this account tells every agent about itself: one free-text field (`tl.accounts:Person#aiPreferences`, added by `tl-ai-core`), on the tab *Assistent* that `tl-ai-core` adds to the settings dialog. The harness renders it into the environment block of every run this user triggers, below what the application itself states; a text above the configured cap is refused there. |
+| **Gedächtnis** (rail section on the Albert page) | What Albert has kept about this account across conversations (#439): a `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`, newest first, with a count badge and a Forget command per row. Albert writes one only when the user asked it to in that turn, or after it asked with `askUser` and the user agreed - the `remember` tool refuses anything else, which is a Java check and not a line in its prompt. A new memory appears in this list at once and in Albert's system prompt in the *next* conversation, because that prompt has to stay byte-identical across the turns of one. |
+| **Administration** | The framework's own administration view; visible to accounts holding the `administration` scope. Its "Agent activity" run detail shows the filled environment block of each run, beside the transcript. The section *Entwicklung* holds the *Skript-Konsole* of `tl-model-search-react`: a TL-Script expression evaluated as the logged-in account, e.g. ``agentRepresentation(all(`demo.events:Event`).firstElement(), "full")`` for the representation an agent gets of an event. |
+| **Albert**, the dock (bottom right, on every page but the Albert page) | The Albert page's conversation, reachable without leaving the page: a `<chat-dock>` in the shell's `<footer>` whose launcher opens a card holding the same chat page, `<view-ref view="tl-chat/albert.view.xml">` with the demo's overlay. It is declared in `app.view.xml`, not in the chat page, because the footer is where a shell-wide element belongs. The `<view-ref>` binds the shell's `chatDraft`, so "Dazu fragen" on the page behind it puts its question here (#440), and the shell's `pageSelection`. |
+
+**The dock is a second place for one conversation, not a second conversation.** It names no
+`chat-id`, so it joins the default conversation - the Albert page's own - and the dock opens what that page shows, and on the Albert page itself
+it hides, launcher included: there is nothing there for it to open, and showing both would give one
+`draft` channel two composers and one remembered layout two rails. A dock on a chat id of its own
+would be a second conversation and would work: since #502 every command of the chat goes to a chat
+control of its own conversation, and the server holds an active session, a run and a stream for each.
+A dock on another chat id writes it **twice**, on the `<chat-dock>` and on the `<chat>` inside it:
+the dock contains the chat, and a chat scope only reaches downward.
+
+The panel is hidden when the dock is closed, never unmounted, so a run started in the dock keeps
+running and keeps its transcript while the user works on the page behind it; the launcher carries
+the unseen count of the rail's sections and a dot while the agent is working. A conversation in a
+closed dock offers the agent nothing, though: Albert presents a table in the pane the user sees, not
+in a closed dock. Ask something in the
+dock on **Veranstaltungen**, then open **Albert**: the same conversation is there, because it is the same
+conversation.
+
+The chat states facts about the situation it is asked in (`<chat-conversation><context>` in
+the overlay `tl-chat/albert.view.xml`): the application, which holds for the whole conversation and is therefore
+rendered into the run's system prompt, and the event open in the rail's pane, which follows the
+user's clicks and is therefore not. Neither changes the message text - that is the point of the seam
+(#437; see the developer article `ai/environment`). The value of the application fact has two lines
+on purpose: each fact value is one line in the block, so the run detail of **Administration** →
+"Agent activity" shows `- Application: Event management demo (tl-ai-demo)` in the environment.
+
+The open object is stated by a `<selection>` of the shipped page rather than by a `<fact>`, which is
+the one-line way to say which object the user has selected: the agent gets its label, its type and
+the identifier every tool reads back, so it can act on the object and not only name it (#494). The
+**dock** states one too: the selection is the object in the rail's pane, else the page's
+`pageSelection`, which the dock binds to the shell's channel. The shell declares it and publishes it
+with `<chat-channels>`, and the detail views of the Events, Venues and Invoices pages write what they
+show into it with `<page-selection>` (#928). Select an invoice on
+**Rechnungen**, open the dock and ask "Welches Objekt habe ich gerade ausgewählt?" - what the model
+receives carries it. Double-click a venue on **Veranstaltungsorte**: the venue opens as a frame of a
+tile stack, and the dock states that venue. On a page that states nothing it states `none`.
+
+Try the memory: ask Albert "Merke dir, dass ich kurze Antworten mag", and the row appears in the
+rail's Gedächtnis section. Ask it to remember something without saying so - "ich mag kurze
+Antworten" alone - and it does not: the tool refuses, and Albert asks first.
+
+Try a page command run for an object (#30158): on **Albert**, ask "Erfasse eine Rechnung für KI im
+Mittelstand". Albert lists the page's commands (`pageCommands`) and runs `createInvoice` with the
+event's id as its parameter `event` (`runPageCommand`); the dialog "Neue Rechnung" opens with that event already
+chosen, and the user picks the direction, uploads the scan - a file that does not go through the
+chat - and presses "Erstellen", after which the new invoice opens in the rail's pane. The command is
+listed in `<agent-commands>` of the `<chat-conversation>` in the overlay `tl-chat/albert.view.xml`; its
+`<parameters>` declare the event (an object of type `demo.events:Event` the user may read), and its `<disabled-if>` decides over that
+event as for a click: set an event to *Abgesagt* and ask again, and Albert relays the refusal's reason
+instead of opening the dialog. Without an event in the request, the dialog opens with none chosen.
+
+Try a page command with a choice of values (#30308): ask "Zeig mir das Programm von KI im
+Mittelstand". Albert runs `openEventTab` with `tab` = `sessions` and the event's id as `event`; the
+page **Veranstaltungen** opens with that event selected and its tab *Programm* open, where the user edits
+the sessions as usual. The tab is one of the ids the parameter's `<allowed-values>` list; each tab of the event detail is a view file of its
+own (`events/event-<tab>.view.xml`), so the command opens it with `<show-view>`, one `<case>` per id.
+Without an event, the tab opens for the event selected on the page.
+
+The app bar carries one theme toggle: two `<set-theme>` commands of which the stylesheet shows only
+the one that switches to the other theme (`style/tl-ai-demo-shell.css`). Everything below it, the
+chat included, follows the choice without a reload.
+
+The chat needs a signed-in user. A visitor who has not logged in gets an anonymous TopLogic session,
+and the chat controls refuse every command from such a session, so the chat shows a sign-in note
+instead of a composer - the agent works with the user's data and the user's permissions.
+
+**The classic UI** (`WEB-INF/layouts/mainTabbar.layout.xml`) serves the administration through the
+LayoutServlet; the event domain has React views only. Reach it at
+<http://localhost:8080/tl-ai-demo/servlet/LayoutServlet>. Its "Albert" tab comes from
+`tl-chat-classic`, which this application depends on for exactly that reason: the React chat, written
+into the classic tab (#618) - the module's generic view (`tl-chat-classic/chat.view.xml`: chats,
+conversation, progress and sources), a conversation of its own beside the React pages' `chat`.
+
+## Roles
+
+Who may read, create, change and delete the objects of `demo.events` is configured in
+`WEB-INF/conf/demo.events.security.config.xml` (developer article `access-configuration`). The model
+access rights decide in the views, in TL-Script, for Albert and over MCP alike:
+
+| Who | Mechanism | Role | May |
+|--|--|--|--|
+| a visitor who has not logged in | the anonymous account: a `<singleton-rule>` on its representative group `anonymous` | `eventReader` | read the events, their programme (sessions, speakers, attachments) and the venues with their rooms and addresses; nothing else, and change nothing |
+| every account that logged in | the default group `user`, which every new account except the anonymous one joins: `<singleton-rule>`s on the group | `eventReader`, `eventPlanner` | read as above and the contacts; create events |
+| the manager of an event | a role rule on `Event#manager` - the account that created the event, unless it named another one | `eventManager` | read, change and delete the event, its programme, its registrations and its sponsorships |
+| the members of the organizing unit | a role rule from `Event#organizer` over the unit's members (`orgStructure:OrgUnit.base#member`) to their accounts (`tl.accounts:Person#contact`) | `eventOrganizer` | the same as the manager |
+| the members of the group `masterData` | a `<singleton-rule>` on the group | `masterDataManager` | create, change and delete venues (rooms, addresses) and contacts |
+| the members of the group `accounting` | a `<singleton-rule>` on the group | `accounting` | read, create, change and delete the invoices and their lines, also in every event |
+| `root` | administrator | - | everything |
+
+- The roles that do not depend on an object are held on the security root. Events, venues, invoices,
+  the contacts and the organizing units take the roles of the security root by a role parent rule,
+  and creating an object without a container - the "New" buttons - is decided there.
+- The registrations and sponsorships of an event take its roles by a role parent rule and grant
+  them to its manager and organizer only. The invoices decide for themselves (`<self/>`) and are
+  read by accounting only, the manager of the event included. The sessions, the speaker assignments,
+  the attachments, the rooms, the addresses and the invoice lines follow their container.
+- The figures of an event computed from them - revenue, expenses, balance - are read by its manager,
+  its organizer and accounting only; the number of registrations and the free seats are read by
+  everybody who reads the event.
+- A visitor discovers the speakers of the sessions it reads - their names, nothing else of the
+  contacts.
+- The views follow: the item **Rechnungen** is shown to accounting only (operation `ShowInvoices` on
+  the security root), the tabs *Anmeldungen*, *Sponsoren* and *Rechnungen* of an event to those who
+  may read them (`ShowRegistrations`, `ShowSponsorships`, `ShowInvoices` on the event), and "Neu",
+  "Löschen" and editing to those who may create, delete and change. The chat's first question
+  "Überfällige Rechnungen" is offered to the accounts holding `ShowInvoices` only.
+- The enumerations belong to the model and stay with the administrator.
+
+The groups `masterData` and `accounting` are created empty at startup. To give an account the rights
+of one of them, log in as `root`, open **Administration → Access control → Groups**, select the group
+and add the account to its members; the role takes effect at the account's next request.
+
+## An agent on a schedule
+
+`WEB-INF/autoconf/com.top_logic.util.sched.Scheduler.config.xml` declares one
+`com.top_logic.ai.chat.sched.AgentTask`, **DailyEventBriefing**, so that the path exists in a
+running application and can be tried by hand. It asks the entry-point agent for the state of the
+events - what takes place in the next 30 days, free seats, balance, overdue invoices - and writes the sitting into `root`'s chat history, where it can be opened and
+continued like any other conversation.
+
+It is configured `enabled="false"`, because every run of it costs a real model call and this
+application is started for a minute at a time. To see it work, either set `enabled="true"` and wait
+for 18:00, or - the quicker way - open **Administration → Scheduler**, select `DailyEventBriefing`
+and press "Start task". Then open **Albert**: the sitting is in the session list, titled
+*Tagesbericht Veranstaltungen*, with the transcript of what the agent did.
+
+A scheduled run has no window, so it cannot ask anything: `askUser` in it answers "no user is present
+in this run" instead of waiting, and what its tools may do is bounded by the tool-access policy's
+`<background-allowlist>` rather than by an approval prompt. How to configure one, and what such a run
+has and lacks, is in the developer article `ai/script-and-scheduled-runs`.
+
+## What a run knows about an event
+
+`WEB-INF/autoconf/com.top_logic.ai.core.agent.AgentApplicationService.config.xml` states in
+`<subject-types>` what each run about an event (`demo.events:Event`) is told about it: the fact
+`Freie Plätze` (the event's `remainingCapacity`) and the rule "Nenne bei einer Veranstaltung immer
+Datum und Raum." A run about an event reads `- Freie Plätze: 12` right after its line `- Subject:`,
+and the rule stands in its system prompt in front of the environment block (developer article
+`ai/environment`, section "Facts and instructions by subject type"). It holds for each run whose
+subject is an event, whichever way the run starts:
+
+- **A chat about an event:** in the classic UI, tab "Start chat" ("Chat starten"), select an event
+  and press "Start chat". The tab "Albert" opens the new conversation about the event.
+- **A script:** in the classic UI, **Administration → Development → Script console** ("Script
+  Konsole"), run
+
+  ```
+  aiAgentChatAsync("TL_SingleAgent", "Wie viele Plätze sind noch frei?", all(`demo.events:Event`).firstElement())
+  ```
+
+  `aiAgentChat` takes the same arguments in a script outside the console; the console needs the
+  asynchronous call (see the documentation of `aiAgentChat`).
+- **The scheduled task:** `NextEventBriefing`, the second task of the scheduler file above, whose
+  run is about the next event: in the React UI, open **Administration → System → Scheduler**
+  ("Steuerprogramm"), select `NextEventBriefing` and press "Run now" ("Jetzt ausführen").
+
+Each run shows the fact and the rule in the classic UI, **Administration → Monitor → AI agents →
+Runs** (German UI: *KI-Agenten → Läufe*): select the run and open the group *Environment*
+(*Umgebung*) of its detail.
+
+## Web research
+
+Ask Albert to research a topic on the web ("Vergleiche die Wärmepumpen-Förderung in Deutschland,
+Österreich und Dänemark"). It loads `tl-deep-research`, shows a plan, starts research workers that
+search and read the web, and answers with one report whose statements link to the pages the
+workers read (developer article `ai/deep-research`).
+
+`WEB-INF/conf/research.config.xml`, on in `metaConf.txt`, supplies what that needs: Brave as search
+engine, with the plain key in the environment variable `tl_brave_api_key`, and a
+`<background-allowlist>` with `model.read`, `data.read` and `egress` - without it a spawned subagent
+reaches no tool at all. The allowlist also bounds the scheduled task above. The security test bed
+replaces the allowlist by its own, which keeps `egress` out on purpose.
+
+## Search by meaning
+
+Ask Albert "Gibt es eine Veranstaltung zur Kühlkette für Impfstoffe?". It calls `index.search` and
+finds the English *Cold Chain Logistics Forum 2027* (from `WEB-INF/data/events-en.objects.xml`),
+whose text shares no word with the question: the index compares meanings, not only words
+(`tl-ai-index/README.md`).
+
+`WEB-INF/conf/ai-index.config.xml`, on in `metaConf.txt`, indexes the names and descriptions of
+events and sessions and gives Albert the tools. The meaning side runs `snowflake-arctic-embed-m-v2.0`
+in the JVM; put `model_int8.onnx` and `tokenizer.json` into `tmp/app-data/var/models/snowflake-arctic-embed-m-v2.0`
+or into the directory named by the environment variable `tl_ai_index_model_dir`. Without them the demo
+starts all the same and the index searches words only.
+
+## The MCP endpoint
+
+Start the demo with the environment variable `tl_mcp_server_enabled=true` (or
+`-Dtl_mcp_server_enabled=true`) and it serves the MCP endpoint `/mcp`; without it, `/mcp` answers 503.
+claude.ai and Claude Code sign in with OAuth against the demo's own accounts, a script with a personal
+access token (*Einstellungen - Verbundene Anwendungen - Neues Token* in the user menu):
+
+```bash
+claude mcp add -t http tl-ai-demo http://localhost:8080/tl-ai-demo/mcp
+```
+
+`WEB-INF/autoconf/com.top_logic.ai.mcp.server.MCPServerService.config.xml` configures the
+authentications, the instructions and the published tools: the model outline and search, the model
+browser, `query`, the TL-Script function reference and `change_data`. `WEB-INF/conf/tl-ai-demo.conf.config.xml`
+grants every account reading, changing data and TL-Script (`<baseline>`): every account that signs in
+reads and changes data over MCP within its own access rights and within the tool groups the person chose
+for the client - on the consent page or when creating the token (developer article
+`ai/security/mcp-endpoint`). The `<background-allowlist>` there admits only reading; it bounds the
+unattended runs the demo starts itself, not an MCP call.
+
+## Layout of the module
+
+| Path | Contents |
+|--|--|
+| `WEB-INF/views/` | The React view layer: `app.view.xml` plus the overlay `tl-chat/albert.view.xml` of the shipped chat page and the domain pages under `tl-ai-demo/events/`, `tl-ai-demo/venues/` and `tl-ai-demo/invoices/` |
+| `WEB-INF/layouts/` | The classic LayoutServlet UI |
+| `WEB-INF/model/` | The demo model `demo.events` (labels in `WEB-INF/conf/resources/model.demo.events.messages_*.properties`) and the security testbed's `pm` |
+| `WEB-INF/data/` | The demo data loaded on the first start (`events.objects.xml`, and one English event in `events-en.objects.xml`) |
+| `WEB-INF/conf/` | Application configuration, including the `ClientResources` declaration that loads the chat bundle |
+| `WEB-INF/autoconf/` | Service overlays: the agent definitions, the LLM providers, the agent runtime (default model) and application knowledge (application name), the MCP server - and the `Scheduler` with the disabled `AgentTask` above |
+| `src/test/secdemo/harness/` | The script-console harness of the security test bed (see the developer article `ai/security/test-bed`); the test bed itself is `WEB-INF/conf/secdemo.config.xml` |
+| `src/test/samples/` | Sample input for trying the demo by hand: an invoice scan for "Rechnungen → Neu" |

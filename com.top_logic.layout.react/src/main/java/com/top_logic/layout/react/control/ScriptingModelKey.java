@@ -6,6 +6,7 @@
 package com.top_logic.layout.react.control;
 
 import java.io.StringWriter;
+import java.util.Map;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.Maybe;
@@ -17,8 +18,15 @@ import com.top_logic.basic.config.json.JsonConfigurationWriter;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.common.json.gstream.JsonWriter;
+import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.basic.DefaultDisplayContext;
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.react.control.identity.ObjectIdentities;
+import com.top_logic.layout.react.control.identity.ProjectionMode;
+import com.top_logic.layout.react.scripting.ReactActionContext;
 import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
+import com.top_logic.layout.scripting.runtime.ActionContext;
 
 /**
  * Builds a stable, locale- and session-independent identity for a business object, for use as a
@@ -32,6 +40,30 @@ import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
  * </p>
  */
 public final class ScriptingModelKey {
+
+	/**
+	 * Property of a projected entry holding the business identity of its object, see
+	 * {@link #putIdentity(Map, ProjectionMode, ObjectIdentities, Object, Object, String, Object)}.
+	 */
+	public static final String KEY = "key";
+
+	/**
+	 * Property of a projected entry holding the session-bound id of its object: the id the commands
+	 * of the control take the object by, see
+	 * {@link #putIdentity(Map, ProjectionMode, ObjectIdentities, Object, Object, String, Object)}.
+	 *
+	 * <p>
+	 * Every control projects the id of an object under this one name - a table row, a tree node, a
+	 * card, an option -, whatever property its client state carries the id in.
+	 * </p>
+	 */
+	public static final String ID = "id";
+
+	/**
+	 * Property of a projected entry holding the label of the object the entry identifies by its id,
+	 * see {@link #putIdentity(Map, ProjectionMode, ObjectIdentities, Object, Object, String, Object)}.
+	 */
+	public static final String LABEL = "label";
 
 	private ScriptingModelKey() {
 		// Static utility.
@@ -110,9 +142,8 @@ public final class ScriptingModelKey {
 	 * {@link #toJson(Object, Object)}), or {@code null} if the object cannot be named.
 	 *
 	 * <p>
-	 * This is the {@code key} the headless projection puts on rows and options: the same config-JSON
-	 * value a {@link ModelName}-typed command argument binds from, so an agent copies the key
-	 * verbatim into a {@code selectByKey} command.
+	 * This is the {@link #KEY} the key projection puts on rows and options: the config-JSON value of
+	 * the object's {@link ModelName}.
 	 * </p>
 	 *
 	 * @param valueContext
@@ -131,6 +162,85 @@ public final class ScriptingModelKey {
 		} catch (JSON.ParseException ex) {
 			return null;
 		}
+	}
+
+	/**
+	 * Puts the identity of the given object into a part of the headless projection.
+	 *
+	 * <p>
+	 * In the {@link ProjectionMode#KEY key form}, the object is projected by its
+	 * {@link #toKey(Object, Object) business identity} under {@link #KEY}, or by the
+	 * given session-bound id under {@link #ID} if it has none: the projection is what an
+	 * assertion of a recorded script compares, in whatever session it runs. Where the
+	 * {@link ProjectionMode#projectsIds(ObjectIdentities) projection shows ids}, the object is
+	 * projected by its id under {@link #ID}, with its label under {@link #LABEL} unless the entry
+	 * has a label of its own - the id the commands of the control take it by.
+	 * </p>
+	 *
+	 * <p>
+	 * The property the entry carries the id in for the client is dropped, so that an object is
+	 * identified the same way in the projection of every control.
+	 * </p>
+	 *
+	 * @param projection
+	 *        The projected entry of the object (an option, a node).
+	 * @param mode
+	 *        How the projection identifies objects.
+	 * @param identities
+	 *        The {@link ScriptingControl#objectIdentities() object identities} of the control,
+	 *        {@code null} if it offers none.
+	 * @param valueContext
+	 *        The context object the name is built relative to, or {@code null} for a global name.
+	 * @param model
+	 *        The object to identify.
+	 * @param idProperty
+	 *        The property the entry carries the session-bound id in for the client, dropped from
+	 *        the projection.
+	 * @param id
+	 *        The id the client addresses the object by in this session.
+	 */
+	public static void putIdentity(Map<String, Object> projection, ProjectionMode mode, ObjectIdentities identities,
+			Object valueContext, Object model, String idProperty, Object id) {
+		projection.remove(idProperty);
+		if (mode.projectsIds(identities)) {
+			projection.remove(KEY);
+			projection.put(ID, id);
+			if (!projection.containsKey(LABEL)) {
+				String label = label(model);
+				if (label != null) {
+					projection.put(LABEL, label);
+				}
+			}
+			return;
+		}
+		Object key = toKey(valueContext, model);
+		if (key != null) {
+			projection.put(KEY, key);
+		} else {
+			projection.put(ID, id);
+		}
+	}
+
+	private static String label(Object model) {
+		if (model == null) {
+			return null;
+		}
+		try {
+			return MetaLabelProvider.INSTANCE.getLabel(model);
+		} catch (RuntimeException ex) {
+			return null;
+		}
+	}
+
+	/**
+	 * The identity of the given object in the headless projection: its
+	 * {@link #toKey(Object, Object) business identity}, or the given session-bound id if it has none.
+	 *
+	 * @see #putIdentity(Map, ProjectionMode, ObjectIdentities, Object, Object, String, Object)
+	 */
+	public static Object identity(Object valueContext, Object model, Object id) {
+		Object key = toKey(valueContext, model);
+		return key != null ? key : id;
 	}
 
 	/**
@@ -157,6 +267,79 @@ public final class ScriptingModelKey {
 		} catch (Throwable ex) {
 			return null;
 		}
+	}
+
+	/**
+	 * An {@link ActionContext} of the running interaction for resolving a {@link ModelName}.
+	 *
+	 * @throws RuntimeException
+	 *         if there is no running interaction offering a display context to build one from.
+	 */
+	private static ActionContext newActionContext() {
+		DisplayContext displayContext = DefaultDisplayContext.getDisplayContext();
+		return new ReactActionContext(displayContext, displayContext.asRequest().getSession());
+	}
+
+	/**
+	 * An {@link ActionContext} of the running interaction for resolving a {@link ModelName}, or
+	 * {@code null} if there is no running interaction to build one from.
+	 *
+	 * @see #newActionContext()
+	 */
+	private static ActionContext newActionContextOrNull() {
+		try {
+			return newActionContext();
+		} catch (RuntimeException ex) {
+			Logger.warn("Cannot resolve a business identity outside an interaction.", ex, ScriptingModelKey.class);
+			return null;
+		}
+	}
+
+	/**
+	 * The object the given {@link ModelName} designates, or {@code null} if it designates none.
+	 *
+	 * <p>
+	 * Inverse of {@link #name(Object, Object)}. Best-effort: a name that cannot be resolved, and a
+	 * missing {@code context}, yield {@code null} rather than an error.
+	 * </p>
+	 *
+	 * @param context
+	 *        The action context to resolve the name in, or {@code null} if there is none.
+	 * @param valueContext
+	 *        The context object the name was built relative to, or {@code null} for a global name.
+	 * @param name
+	 *        The name to resolve.
+	 * @return The designated object, or {@code null}.
+	 */
+	private static Object locate(ActionContext context, Object valueContext, ModelName name) {
+		if (context == null || name == null) {
+			return null;
+		}
+		try {
+			return ModelResolver.locateModel(context, valueContext, name);
+		} catch (RuntimeException ex) {
+			Logger.warn("Cannot resolve object for key: " + name, ex, ScriptingModelKey.class);
+			return null;
+		}
+	}
+
+	/**
+	 * The object the given {@link ModelName} designates within the running interaction, or
+	 * {@code null} if it designates none (or there is no running interaction).
+	 *
+	 * @param valueContext
+	 *        The context object the name was built relative to, or {@code null} for a global name.
+	 * @param name
+	 *        The name to resolve.
+	 * @return The designated object, or {@code null}.
+	 *
+	 * @see #locate(ActionContext, Object, ModelName)
+	 */
+	public static Object locate(Object valueContext, ModelName name) {
+		if (name == null) {
+			return null;
+		}
+		return locate(newActionContextOrNull(), valueContext, name);
 	}
 
 	/**

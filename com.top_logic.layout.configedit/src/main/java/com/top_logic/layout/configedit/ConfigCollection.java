@@ -7,6 +7,7 @@ package com.top_logic.layout.configedit;
 
 import java.util.List;
 
+import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 
@@ -53,8 +54,9 @@ public interface ConfigCollection {
 	 * Whether the collection is indexed by a property of its entries.
 	 *
 	 * <p>
-	 * A keyed collection cannot hold an entry whose key is empty or already taken, which is what
-	 * makes a freshly created entry pending until the user has given it a key - see
+	 * A keyed collection cannot hold an entry whose key is already taken, nor one whose key is empty
+	 * unless it {@link #acceptsAnonymous(ConfigurationItem) accepts anonymous entries}. This is what
+	 * makes a freshly created entry pending until the user has confirmed its key - see
 	 * {@link ConfigPendingEntries}. An unkeyed collection takes a new entry straight away.
 	 * </p>
 	 */
@@ -76,12 +78,68 @@ public interface ConfigCollection {
 	PropertyDescriptor keyProperty(ConfigurationItem entry);
 
 	/**
+	 * Whether the given entry may join the collection without a key, as an anonymous entry.
+	 *
+	 * <p>
+	 * A keyed list accepts any number of entries whose key is unset (see
+	 * {@link ConfigUtil#isAnonymousKey(Object)}), unless its key property is
+	 * {@link PropertyDescriptor#isMandatory() mandatory}. Such an entry is matched by no key lookup,
+	 * it is identified by its position.
+	 * </p>
+	 *
+	 * @param entry
+	 *        The entry to add; its key property is resolved as by
+	 *        {@link #keyProperty(ConfigurationItem)}.
+	 */
+	default boolean acceptsAnonymous(ConfigurationItem entry) {
+		return false;
+	}
+
+	/**
 	 * Whether some element of the collection carries the given key.
 	 *
 	 * @param key
 	 *        The candidate key. Never {@code null} or empty.
 	 */
 	boolean hasEntryWithKey(Object key);
+
+	/**
+	 * The configuration the elements of this collection are parts of, or {@code null} where they
+	 * are part of none.
+	 *
+	 * <p>
+	 * An element joining the collection gets it as its
+	 * {@link com.top_logic.basic.config.container.ConfigPart#container() container}. An entry
+	 * that is still {@link ConfigPendingEntries pending} gets it in advance, so that what it
+	 * computes from its surroundings - its options, derived values and constraints - is the same
+	 * while it is filled in as once it is part of the collection.
+	 * </p>
+	 */
+	default ConfigurationItem container() {
+		return null;
+	}
+
+	/**
+	 * Whether the collection holds as many elements as it can, so that none can be added.
+	 */
+	default boolean isFull() {
+		return false;
+	}
+
+	/**
+	 * Whether an element may be removed from the collection.
+	 */
+	default boolean isRemovable() {
+		return true;
+	}
+
+	/**
+	 * A fixed title of the given entry, heading its group, or {@code null} to title the entry by
+	 * itself - its key, its {@link #titleProperty(ConfigurationItem) title property} or its type.
+	 */
+	default String entryTitle(ConfigurationItem entry) {
+		return null;
+	}
 
 	/** Appends the given element. */
 	void add(ConfigurationItem entry);

@@ -10,10 +10,20 @@ import com.top_logic.basic.sql.CommitContext;
 /**
  * Use together with some {@link com.top_logic.knowledge.service.CommitHandler}.
  * 
- * Classes that implement this interface will be called
- * during commit/rollback handling of the providing container.
+ * <p>
+ * Classes that implement this interface participate in the commit/rollback handling of the
+ * providing container. Code that must run only after a successful commit registers an
+ * {@link AfterCommitAction} through {@link CommitActions#afterCommit(AfterCommitAction)} instead.
+ * </p>
  * 
- * TODO KHA In TL 5.x use XATransactions, this is what we should do.
+ * <p>
+ * Protocol: {@link #prepare(CommitContext)} and {@link #prepareDelete(CommitContext)} are called
+ * first, {@link #commit(CommitContext)} is the last call before the database transaction is
+ * committed. {@link #rollback(CommitContext)} is called exactly when the database transaction is not
+ * committed - also after a successful {@link #commit(CommitContext)}, if a later step or the
+ * database commit itself fails. After a successful database commit, {@link #rollback(CommitContext)}
+ * is never called, even if publishing the changes in the running application fails afterwards.
+ * </p>
  * 
  * @author     <a href="mailto:mga@top-logic.com">Michael Gänsler</a>
  */
@@ -40,7 +50,12 @@ public interface Committable {
     /**
 	 * Finally commit the changes {@link #prepare(CommitContext) prepared} so far.
 	 * 
-	 * This should make all changes necessary to provide a consistent state.
+	 * <p>
+	 * This should make all changes necessary to provide a consistent state. This is the last call
+	 * before the database transaction is committed. Since the database commit may still fail,
+	 * {@link #rollback(CommitContext)} may be called after this method has returned
+	 * <code>true</code>.
+	 * </p>
 	 * 
 	 * @param aContext
 	 *        depends on container.
@@ -50,11 +65,20 @@ public interface Committable {
 	 */
     public boolean commit(CommitContext aContext);
 
-    /** Will be called to signal that the transaction is rolled back.
-     * 
-     * This should place the object in the state just before it
-     * was added to the container, if possible.
-     * 
+    /**
+	 * Will be called to signal that the transaction is rolled back.
+	 * 
+	 * <p>
+	 * This method is called exactly when the database transaction is not committed, also after
+	 * {@link #commit(CommitContext)}, when the database commit itself fails. It is never called
+	 * after a successful database commit.
+	 * </p>
+	 * 
+	 * <p>
+	 * This should place the object in the state just before it was added to the container, if
+	 * possible.
+	 * </p>
+	 * 
      * @param aContext depends on container.  
      *
      * @return false to indicate that rollback failed, but expect
@@ -62,12 +86,4 @@ public interface Committable {
      */
     public boolean rollback(CommitContext aContext);
 
-    /** 
-     * Will be called after the commit is completed successfully.
-     * Will be a no-op in most cases.
-     * Note that no changes can be performed in the DBContext by this time.
-     * 
-     * @param aContext the context
-     */
-    public void complete(CommitContext aContext);
 }

@@ -31,7 +31,7 @@ public class IDEOnly implements ExecutabilityRule {
 
 	@Override
 	public ExecutableState isExecutable(LayoutComponent aComponent, Object model, Map<String, Object> someValues) {
-		return isVisibleIn(effectiveMode()) ? ExecutableState.EXECUTABLE : ExecutableState.NOT_EXEC_HIDDEN;
+		return isAllowed() ? ExecutableState.EXECUTABLE : ExecutableState.NOT_EXEC_HIDDEN;
 	}
 
 	/**
@@ -48,6 +48,16 @@ public class IDEOnly implements ExecutabilityRule {
 	}
 
 	/**
+	 * Whether IDE tooling is available in the {@link #effectiveMode() effective mode} of this
+	 * application.
+	 *
+	 * @see #isVisibleIn(OperationMode)
+	 */
+	public static boolean isAllowed() {
+		return isVisibleIn(effectiveMode());
+	}
+
+	/**
 	 * The effective {@link OperationMode} to gate on.
 	 *
 	 * <p>
@@ -57,7 +67,7 @@ public class IDEOnly implements ExecutabilityRule {
 	 * "packaged / non-development", which for a bare setup maps to production vs. development).
 	 * </p>
 	 */
-	private static OperationMode effectiveMode() {
+	static OperationMode effectiveMode() {
 		if (OperationModeService.Module.INSTANCE.isActive()) {
 			return OperationModeService.getInstance().getMode();
 		}

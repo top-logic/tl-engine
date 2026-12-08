@@ -27,7 +27,9 @@ import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.config.format.MemorySizeFormat;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.module.ConfiguredManagedClass;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.UICategory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.common.folder.model.FolderNode;
 import com.top_logic.common.webfolder.model.WebFolderAccessor;
@@ -76,6 +78,7 @@ import com.top_logic.tool.execution.ExecutableState;
  * @author <a href="mailto:mga@top-logic.com">Michael Gänsler</a>
  */
 @Label("Web folder UI")
+@ServiceCategory.Of(UICategory.class)
 public class WebFolderUIFactory extends ConfiguredManagedClass<WebFolderUIFactory.Config> {
 
 	/** {@link ConfigurationItem} for the {@link WebFolderUIFactory}. */
@@ -108,7 +111,7 @@ public class WebFolderUIFactory extends ConfiguredManagedClass<WebFolderUIFactor
 		@Name(ZIP_DOWNLOAD_FILE_NAME_PROVIDER)
 		@ItemDefault
 		@ImplementationClassDefault(ZipDownloadLabelProvider.class)
-		PolymorphicConfiguration<LabelProvider> getZipDownloadFileNameProvider();
+		PolymorphicConfiguration<? extends LabelProvider> getZipDownloadFileNameProvider();
 
 		/** @see WebFolderUIFactory#getZipDownloadSizeLimit() */
 		@LongDefault(1000)
@@ -119,13 +122,13 @@ public class WebFolderUIFactory extends ConfiguredManagedClass<WebFolderUIFactor
 		@Name(ZIP_FOLDER_NAME_PROVIDER)
 		@ItemDefault
 		@ImplementationClassDefault(ZipFolderNameProvider.class)
-		PolymorphicConfiguration<LabelProvider> getZipFolderNameProvider();
+		PolymorphicConfiguration<? extends LabelProvider> getZipFolderNameProvider();
 
 		/** The {@link BreadcrumbRenderer} that will render the breadcrumb of web-folders. */
 		@Name(BREADCRUMB_RENDERER)
 		@ItemDefault
 		@ImplementationClassDefault(DefaultBreadcrumbRenderer.class)
-		PolymorphicConfiguration<BreadcrumbRenderer> getBreadcrumbRenderer();
+		PolymorphicConfiguration<? extends BreadcrumbRenderer> getBreadcrumbRenderer();
 
 		/**
 		 * Maximum size of a single file that can be uploaded. A value of <code>0</code> means that
@@ -182,7 +185,7 @@ public class WebFolderUIFactory extends ConfiguredManagedClass<WebFolderUIFactor
 	}
 
 	/**
-	 * Disable the zip download of a folder when the folder is larger than this amount of MiBi.
+	 * Disable the zip download of a folder when the folder is larger than this amount of megabytes.
 	 */
 	public long getZipDownloadSizeLimit() {
 		return _zipDownloadSizeLimit;
@@ -213,7 +216,7 @@ public class WebFolderUIFactory extends ConfiguredManagedClass<WebFolderUIFactor
 	 * @param container
 	 *        the container to add new {@link CommandField}
 	 * @param selectionModel
-	 *        the selectionModel dispatched to
+	 *        the selection model dispatched to
 	 *        {@link ClipboardExecutable#ClipboardExecutable(SingleSelectionModel)}
 	 * @param canCreate
 	 *        whether the command should be executable
@@ -246,7 +249,7 @@ public class WebFolderUIFactory extends ConfiguredManagedClass<WebFolderUIFactor
 	 * @param container
 	 *        the container to add new {@link CommandField}
 	 * @param selectionModel
-	 *        the selectionModel dispatched to
+	 *        the selection model dispatched to
 	 *        {@link NewFolderExecutable#NewFolderExecutable(SingleSelectionModel)}
 	 * @param canCreate
 	 *        whether the command should be executable
@@ -275,6 +278,18 @@ public class WebFolderUIFactory extends ConfiguredManagedClass<WebFolderUIFactor
         return theField;
 	}
 
+	/**
+	 * Adds the command for downloading the selected folder as zip archive to the given container,
+	 * if zip download is enabled.
+	 *
+	 * @param container
+	 *        The container to add the command to.
+	 * @param selectionModel
+	 *        The selection model holding the folder to download.
+	 * @param executability
+	 *        Whether the command is executable.
+	 * @return The command field, or <code>null</code> if zip download is disabled.
+	 */
 	public CommandField addZipDownloadFolderCommand(FormContainer container,
 			SingleSelectionModel selectionModel,
 			ExecutableState executability) {
@@ -331,7 +346,7 @@ public class WebFolderUIFactory extends ConfiguredManagedClass<WebFolderUIFactor
 	 * @param container
 	 *        the container to add new {@link CommandField}
 	 * @param selectionModel
-	 *        the selectionModel dispatched to
+	 *        the selection model dispatched to
 	 *        {@link UploadExecutable#UploadExecutable(SingleSelectionModel, UploadExecutor)}
 	 * @param canCreate
 	 *        whether the command should be executable

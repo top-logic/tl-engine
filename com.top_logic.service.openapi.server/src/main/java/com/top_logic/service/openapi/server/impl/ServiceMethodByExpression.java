@@ -16,6 +16,7 @@ import jakarta.activation.MimeType;
 import jakarta.activation.MimeTypeParseException;
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.annotation.FrameworkInternal;
@@ -24,7 +25,7 @@ import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.json.JSON;
-import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -71,6 +72,18 @@ public class ServiceMethodByExpression implements ServiceMethod {
 		_operation = operation;
 	}
 
+	/**
+	 * The script executed upon request.
+	 *
+	 * <p>
+	 * Exposed for direct unit testing; not intended to be called by application code.
+	 * </p>
+	 */
+	@FrameworkInternal
+	public final QueryExecutor getOperation() {
+		return _operation;
+	}
+
 	@Override
 	public void handleRequest(Person account, Map<String, Object> arguments, HttpServletResponse resp)
 			throws IOException, ComputationFailure {
@@ -79,7 +92,7 @@ public class ServiceMethodByExpression implements ServiceMethod {
 			return null;
 		};
 		if (account == null) {
-			ThreadContextManager.inSystemInteraction(ServiceMethodBuilderByExpression.class, job);
+			ThreadContext.inSystemContext(ServiceMethodBuilderByExpression.class, job);
 		} else {
 			TLContextManager.inPersonContext(account, job);
 		}
@@ -124,7 +137,7 @@ public class ServiceMethodByExpression implements ServiceMethod {
 			charset = mimeType.getParameter("charset");
 		} catch (MimeTypeParseException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_INVALID_CONTENT_TYPE__VALUE_MSG
-				.fill(contentType, ex.getMessage()), ex);
+				.fill(contentType, ExceptionUtil.reasonKey(ex)), ex);
 		}
 		if (charset == null) {
 			charset = "utf-8";
@@ -228,7 +241,9 @@ public class ServiceMethodByExpression implements ServiceMethod {
 			}
 			throw new ComputationFailure(ex.getMessage(), ex);
 		} catch (RuntimeException ex) {
-			throw new ComputationFailure(ex.getMessage(), ex);
+			// The message must be built here: Outside the interaction context, the objects referenced
+			// by the failure can no longer be accessed.
+			throw new ComputationFailure(FailureMessages.scriptFailure(arguments, ex), ex);
 		}
 	}
 

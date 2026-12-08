@@ -7,7 +7,9 @@ package com.top_logic.layout.view.table;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import com.top_logic.basic.CalledByReflection;
@@ -19,10 +21,14 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.I18NConstants;
+import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.channel.ChannelInputs;
-import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
@@ -30,9 +36,11 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.SortColumn;
+import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
 /**
  * The {@code <embedded-columns>} of a table: the columns of an object the row points to, shown as
@@ -74,7 +82,8 @@ public class EmbeddedColumns implements ColumnDeclaration {
 	 * Configuration of an {@link EmbeddedColumns}.
 	 */
 	@TagName(TAG_NAME)
-	public interface Config extends ColumnDeclaration.Config<EmbeddedColumns>, ColumnsConfig, Inputs {
+	public interface Config
+			extends ColumnDeclaration.Config<EmbeddedColumns>, ColumnsConfig, Inputs, ExistsIfConfig {
 
 		/** Configuration name for {@link #getReference()}. */
 		String REFERENCE = "reference";
@@ -143,15 +152,20 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		TLModelPartRef getType();
 
 		/**
-		 * The function computing the embedded object, receiving the row as its last argument.
+		 * The expression computing the embedded object of a row.
 		 *
 		 * <p>
-		 * The values of the declared inputs come first, in declaration order. The function yields
-		 * the one object whose columns are embedded, of the declared type.
+		 * The expression sees the row as the variable {@value RowAsConfig#DEFAULT_ROW_AS}, or by the
+		 * name the table gives it with {@value RowAsConfig#ROW_AS}, and the values of the
+		 * {@link #getInputs() inputs} as variables named after their channels or by their
+		 * <code>as</code> names. It yields the one object whose columns are embedded, of the
+		 * declared type.
 		 * </p>
 		 */
 		@Name(OBJECT)
 		@Nullable
+		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
+		@ScriptContextVariables(InputScript.Variables.class)
 		Expr getObject();
 
 		/**
@@ -179,6 +193,31 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		 */
 		@Name(LABEL)
 		ResKey getLabel();
+
+		/**
+		 * The condition under which the embedded columns exist for the table: an expression
+		 * yielding a boolean.
+		 *
+		 * <p>
+		 * The condition applies to every embedded column, the ones the embedded type offers in
+		 * addition included. An embedded declaration may state a condition of its own; its columns
+		 * exist only where both hold. While a column does not exist, it is neither displayed nor
+		 * offered in the column selection. The condition is followed: as soon as one of the
+		 * channels it reads takes a new value, the columns appear or disappear, without the table
+		 * being built again.
+		 * </p>
+		 *
+		 * <p>
+		 * The expression sees the values of the {@link #getInputs() inputs} of the embedding as
+		 * variables named after their channels or by their <code>as</code> names. It sees no row.
+		 * Nothing at all counts as <code>false</code>. Unset (the default), the embedded columns
+		 * exist as far as their own declarations say.
+		 * </p>
+		 */
+		@Override
+		@Name(EXISTS_IF)
+		@ScriptContextVariables(InputScript.Variables.class)
+		Expr getExistsIf();
 
 	}
 
@@ -214,11 +253,17 @@ public class EmbeddedColumns implements ColumnDeclaration {
 
 	private final boolean _multiple;
 
-	private final List<ChannelRef> _inputs;
+	private final List<InputRef> _inputs;
 
 	private final ResKey _label;
 
 	private final List<ColumnDeclaration> _columns;
+
+	/** The compiled {@link Config#getExistsIf() existence condition}, {@code null} for none. */
+	private final QueryExecutor _existsIf;
+
+	/** The inputs whose values the {@link #_existsIf} sees, empty without one. */
+	private final List<InputRef> _existsInputs;
 
 	/**
 	 * Creates an {@link EmbeddedColumns} from configuration.
@@ -228,12 +273,15 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		String reference = config.getReference();
 		_path = reference == null ? List.of() : List.of(reference.split("\\" + NAME_SEPARATOR));
 		_typeRef = config.getType();
-		_object = QueryExecutor.compileOptional(config.getObject());
+		_object = InputScript.compile(config, Config.OBJECT);
 		_multiple = config.getMultiple();
 		_inputs = config.getInputs();
 		_label = config.getLabel();
 		_columns = ColumnDeclarations.instantiate(context, config);
 		_name = config.getName() != null ? config.getName() : reference;
+		_existsIf = InputScript.compile(config, Config.EXISTS_IF);
+		_existsInputs = _existsIf != null
+			? InputScript.inputs(config, config.descriptor().getProperty(Config.EXISTS_IF)) : List.of();
 
 		checkTarget(context, config, reference);
 	}
@@ -285,6 +333,23 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		return result;
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The channels the computed object is read with, the ones the
+	 * {@link Config#getExistsIf() existence condition} reads, and the ones the embedded
+	 * declarations read.
+	 * </p>
+	 */
+	@Override
+	public List<InputRef> inputs() {
+		List<InputRef> result = new ArrayList<>(_inputs);
+		result.addAll(_existsInputs);
+		result.addAll(ColumnDeclarations.inputs(_columns));
+		return result;
+	}
+
 	@Override
 	public List<SortColumn> defaultSort() {
 		List<SortColumn> result = new ArrayList<>();
@@ -303,14 +368,16 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		List<ColumnDeclaration> displayed =
 			_columns.isEmpty() ? ColumnDeclarations.mainColumns(target.type()) : _columns;
 
+		ChannelCondition exists = AbstractColumnDeclaration.exists(_existsIf, _existsInputs, scope);
+
 		List<ColumnSetup> result = new ArrayList<>();
 		for (ColumnSetup setup : ColumnDeclarations.resolve(displayed, embedded)) {
-			result.add(embed(setup, target));
+			result.add(embed(setup, target).existingIf(exists));
 		}
 		List<ColumnDeclaration> offered =
 			ColumnDeclarations.offeredColumns(ColumnDeclarations.declaredNames(displayed), target.type());
 		for (ColumnSetup setup : ColumnDeclarations.resolve(offered, embedded)) {
-			result.add(embed(setup, target));
+			result.add(embed(setup, target).existingIf(exists));
 		}
 		return result;
 	}
@@ -319,7 +386,12 @@ public class EmbeddedColumns implements ColumnDeclaration {
 	 * The column showing what the given column of the embedded object shows, as a column of the
 	 * row: named and labelled after the path leading to the embedded object, reading its value
 	 * through that path, and displayed but not edited - an embedded object is shown through the
-	 * row, and what it holds is changed where that object itself is edited.
+	 * row, and what it holds is changed where that object itself is edited. It orders its values
+	 * as the embedded column does, and does not sort where the embedded column does not; a column
+	 * collecting the values of several objects orders those collections
+	 * {@link ColumnSetup#elementwise(Comparator) element by element} by the same comparator. It
+	 * exists where the embedded column does, and its heading is the {@link ColumnSetup#header()
+	 * heading} of the embedded column.
 	 *
 	 * @param setup
 	 *        The column as the embedded object's own table would show it.
@@ -330,18 +402,45 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		Function<Object, Object> navigation = target.navigation();
 		Function<Object, Object> embedded = setup.value();
 		Function<List<Object>, Object> aggregate = setup.aggregate();
+		Comparator<Object> comparator = setup.comparator();
 
 		return new ColumnSetup(
 			embeddedName(setup.name()),
 			I18NConstants.EMBEDDED_COLUMN_LABEL__PREFIX_COLUMN.fill(target.prefix(), setup.label()),
-			target.multiple() ? setup.type().collected() : setup.type(),
+			target.multiple() ? setup.type().collected() : setup.type().reachedOver(navigation),
 			row -> values(navigation.apply(row), embedded),
 			setup.viewContext(),
 			setup.binding(),
 			setup.width(),
 			null,
 			aggregate == null ? null : rows -> aggregate.apply(objects(rows, navigation)),
-			setup.hiddenByDefault());
+			comparator != null && target.multiple() ? ColumnSetup.elementwise(comparator) : comparator,
+			setup.hiddenByDefault(),
+			setup.export(),
+			embeddedCellFunction(setup.tooltip(), navigation),
+			embeddedCellFunction(setup.cellClass(), navigation),
+			embeddedCellFunction(setup.cellRole(), navigation),
+			setup.display(),
+			setup.sortable(),
+			setup.align(),
+			setup.exists(),
+			null,
+			setup.header(),
+			setup.released(),
+			setup.emptyGroupLabel());
+	}
+
+	/**
+	 * A function of a cell of an embedded column - its tooltip, its CSS class, its color role: the
+	 * function of the embedded declaration, seeing the embedded object as its row; {@code null}
+	 * where the embedded declaration has none.
+	 */
+	private static <T> BiFunction<Object, Object, T> embeddedCellFunction(
+			BiFunction<Object, Object, T> function, Function<Object, Object> navigation) {
+		if (function == null) {
+			return null;
+		}
+		return (row, value) -> function.apply(row == null ? null : navigation.apply(row), value);
 	}
 
 	/** The name of an embedded column, under the path leading to the object it shows. */
@@ -354,21 +453,28 @@ public class EmbeddedColumns implements ColumnDeclaration {
 	 * collection of those values where the row reaches several objects, and nothing where it
 	 * reaches none.
 	 *
+	 * <p>
+	 * Where the path passes a reference the user may not read, the
+	 * {@link ColumnProviderService#UNREADABLE} marker stands for what lies behind it: the cell, or
+	 * the element of a collected cell, shows the placeholder.
+	 * </p>
+	 *
 	 * @param target
 	 *        The embedded object of one row, a collection of them, or {@code null}.
 	 * @param value
 	 *        Reads the cell value from the embedded object.
 	 */
 	private static Object values(Object target, Function<Object, Object> value) {
-		if (target == null) {
-			return null;
+		if (target == null || ColumnProviderService.isUnreadable(target)) {
+			return target;
 		}
 		if (target instanceof Collection<?> targets) {
 			List<Object> result = new ArrayList<>(targets.size());
 			for (Object object : targets) {
-				if (object != null) {
-					collect(result, value.apply(object));
+				if (object == null) {
+					continue;
 				}
+				collect(result, ColumnProviderService.isUnreadable(object) ? object : value.apply(object));
 			}
 			return result;
 		}
@@ -389,6 +495,8 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		for (Object row : rows) {
 			collect(result, navigation.apply(row));
 		}
+		// What lies behind a reference the user may not read takes no part in the aggregate.
+		result.removeIf(ColumnProviderService::isUnreadable);
 		return result;
 	}
 
@@ -411,11 +519,13 @@ public class EmbeddedColumns implements ColumnDeclaration {
 	 *
 	 * <p>
 	 * A step naming something the type at hand does not hold, or holds as something other than a
-	 * reference, is reported: such a path would show empty cells and nothing would say why.
+	 * reference, is reported: such a path would show empty cells and nothing would say why. The
+	 * first step is taken at the first row type holding it, see
+	 * {@link ColumnResolution#typeHolding(String)}.
 	 * </p>
 	 */
 	private Target navigatedTarget(ColumnResolution scope) {
-		TLStructuredType type = scope.rowType();
+		TLStructuredType type = firstStepType(scope);
 		Function<Object, Object> navigation = Function.identity();
 		boolean multiple = false;
 		ResKey prefix = null;
@@ -438,7 +548,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 				}
 				multiple |= reference.isMultiple();
 				type = referencedType;
-				stepLabel = TLModelNamingConvention.resourceKey(reference);
+				stepLabel = TLModelNamingConvention.getTypePartLabelKey(reference);
 			}
 			prefix = prefix == null ? stepLabel
 				: I18NConstants.EMBEDDED_COLUMN_LABEL__PREFIX_COLUMN.fill(prefix, stepLabel);
@@ -447,6 +557,15 @@ public class EmbeddedColumns implements ColumnDeclaration {
 			navigation = row -> step(before.apply(row), name);
 		}
 		return new Target(type, navigation, multiple, _label != null ? _label : prefix);
+	}
+
+	/**
+	 * The type the first step of the declared path starts at: the first row type holding it, and
+	 * the first row type when none does, so that the step is reported as not held.
+	 */
+	private TLStructuredType firstStepType(ColumnResolution scope) {
+		TLStructuredType holding = scope.typeHolding(_path.get(0));
+		return holding != null ? holding : scope.rowType();
 	}
 
 	/** The object the declared function computes, of the declared type. */
@@ -471,14 +590,21 @@ public class EmbeddedColumns implements ColumnDeclaration {
 	 * reference holding several objects yields all the objects it reaches.
 	 * </p>
 	 *
+	 * <p>
+	 * A reference the current user may not read on an object leads to the
+	 * {@link ColumnProviderService#UNREADABLE} marker, which every further step keeps: the embedded
+	 * cells show the placeholder instead of being empty, see
+	 * {@link ColumnProviderService#attributeValue(Object, String)}.
+	 * </p>
+	 *
 	 * @param object
 	 *        What the steps before this one reached, possibly {@code null}.
 	 * @param name
 	 *        The name of the reference to follow.
 	 */
 	private static Object step(Object object, String name) {
-		if (object == null) {
-			return null;
+		if (object == null || ColumnProviderService.isUnreadable(object)) {
+			return object;
 		}
 		if (object instanceof Collection<?> objects) {
 			List<Object> result = new ArrayList<>(objects.size());
@@ -490,7 +616,15 @@ public class EmbeddedColumns implements ColumnDeclaration {
 		if (object instanceof TLObject model) {
 			TLStructuredType type = model.tType();
 			TLStructuredTypePart part = type == null ? null : type.getPart(name);
-			return part == null ? null : model.tValue(part);
+			if (part == null) {
+				// Nothing to follow.
+				return null;
+			}
+			if (!ModelAccessPolicy.onAttribute(SimpleBoundCommandGroup.READ, model, part).isExecutable()) {
+				// A reference the user may not read on this object.
+				return ColumnProviderService.UNREADABLE;
+			}
+			return model.tValue(part);
 		}
 		return null;
 	}

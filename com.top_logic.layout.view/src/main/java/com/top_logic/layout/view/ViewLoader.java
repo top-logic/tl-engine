@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,12 +25,16 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.ConfigurationSchemaConstants;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.basic.io.Content;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.module.ServiceDependency;
 import com.top_logic.basic.xml.XMLStreamUtil;
+import com.top_logic.util.model.ModelService;
 
 /**
  * Shared utility for loading and caching parsed {@link ViewElement} instances and their
@@ -78,7 +83,39 @@ public class ViewLoader {
 
 	private static final ConcurrentHashMap<String, CachedConfig> CONFIG_CACHE = new ConcurrentHashMap<>();
 
+	/**
+	 * The instantiated views by full file path.
+	 *
+	 * <p>
+	 * An instantiated view holds the parts of the application model its scripts refer to, e.g. the
+	 * type of a type literal, which are persistent objects of the {@link ModelService} running when
+	 * the view was instantiated. When that service stops, e.g. because the persistency layer is
+	 * restarted, the cache is cleared, so that no view keeps reading and writing the objects of a
+	 * knowledge base that is no longer in use.
+	 * </p>
+	 */
 	private static final ConcurrentHashMap<String, CachedView> CACHE = new ConcurrentHashMap<>();
+
+	static {
+		ModelService.Module.INSTANCE.addServiceDependency(new ServiceDependency<ModelService>() {
+			@Override
+			public void onConnect(ModelService impl) {
+				// Views are instantiated on demand.
+			}
+
+			@Override
+			public void onDisconnect(ModelService oldInstance) {
+				CACHE.clear();
+			}
+		});
+	}
+
+	/**
+	 * How often the cached configuration of a view file was discarded, by full file path.
+	 *
+	 * @see #discardCachedConfig(String)
+	 */
+	private static final ConcurrentHashMap<String, Long> DISCARDS = new ConcurrentHashMap<>();
 
 	/**
 	 * Retrieves a cached {@link ViewElement.Config} or loads and caches it from the view XML file.
@@ -106,6 +143,27 @@ public class ViewLoader {
 		ViewElement.Config config = loadConfig(viewPath);
 		CONFIG_CACHE.put(viewPath, new CachedConfig(config, currentModified));
 		return config;
+	}
+
+	/**
+	 * Drops the cached configuration of the given view file: the next
+	 * {@link #getOrLoadConfig(String)} reads the file anew.
+	 *
+	 * <p>
+	 * The configuration {@link #getOrLoadConfig(String)} answers is shared, and a tool editing it in
+	 * place (e.g. the View Designer) leaves its unsaved modifications in the cache. Discarding them
+	 * drops the {@link ViewElement} instantiated from the configuration as well, and changes the
+	 * {@link #modificationSignature(String) modification signature} of the file, so that every
+	 * other cache deriving from the file is invalidated like after a write of it.
+	 * </p>
+	 *
+	 * @param viewPath
+	 *        Full path to the view file (e.g. {@code /WEB-INF/views/app.view.xml}).
+	 */
+	public static void discardCachedConfig(String viewPath) {
+		DISCARDS.merge(viewPath, 1L, Long::sum);
+		CONFIG_CACHE.remove(viewPath);
+		CACHE.remove(viewPath);
 	}
 
 	/**
@@ -221,17 +279,71 @@ public class ViewLoader {
 	 */
 	private static ViewElement instantiateView(ViewElement.Config config, String viewPath)
 			throws ConfigurationException {
-		DefaultInstantiationContext context = new DefaultInstantiationContext(ViewLoader.class);
+		ViewElement result = instantiateView(config);
+		result.initViewRef(viewRef(viewPath));
+		return result;
+	}
+
+	/**
+	 * Instantiates a {@link ViewElement} from a configuration that no view file backs, e.g. one
+	 * stored in an attribute of a model object.
+	 *
+	 * @param config
+	 *        The view configuration.
+	 * @return The instantiated view; its {@link ViewElement#getViewRef() view reference} is
+	 *         {@code null}.
+	 * @throws ConfigurationException
+	 *         If the configuration cannot be instantiated.
+	 */
+	public static ViewElement instantiateView(ViewElement.Config config) throws ConfigurationException {
+		ViewInstantiationContext context = new ViewInstantiationContext();
 		UIElement uiElement = context.getInstance(config);
-		context.checkErrors();
+		if (context.hasErrors()) {
+			throw new ConfigurationException("The view cannot be instantiated.", context.getFirstProblem());
+		}
 
 		if (!(uiElement instanceof ViewElement)) {
 			throw new ConfigurationException(
 				"Expected ViewElement but got: " + uiElement.getClass().getName());
 		}
-		ViewElement result = (ViewElement) uiElement;
-		result.initViewRef(viewRef(viewPath));
-		return result;
+		ViewElement view = (ViewElement) uiElement;
+		view.initElementIds(context.elementIds());
+		return view;
+	}
+
+	/**
+	 * {@link DefaultInstantiationContext} instantiating a view, recording the
+	 * {@link UIElement.Config#getId() id} of every element it creates.
+	 *
+	 * @see ViewElement#getElementIds()
+	 */
+	private static final class ViewInstantiationContext extends DefaultInstantiationContext {
+
+		private final Map<UIElement, String> _elementIds = new IdentityHashMap<>();
+
+		ViewInstantiationContext() {
+			super(ViewLoader.class);
+		}
+
+		@Override
+		protected <T> T lookupOrCreate(InstantiationContext self, PolymorphicConfiguration<T> configuration,
+				Class<?> implementationClass) throws ConfigurationException {
+			T result = super.lookupOrCreate(self, configuration, implementationClass);
+			if (result instanceof UIElement element && configuration instanceof UIElement.Config elementConfig) {
+				String id = elementConfig.getId();
+				if (id != null && !id.isEmpty()) {
+					_elementIds.put(element, id);
+				}
+			}
+			return result;
+		}
+
+		/**
+		 * The ids of the elements created, by element.
+		 */
+		Map<UIElement, String> elementIds() {
+			return Collections.unmodifiableMap(_elementIds);
+		}
 	}
 
 	/**
@@ -310,11 +422,12 @@ public class ViewLoader {
 	 *
 	 * @param viewPath
 	 *        Full path to the view file, as {@link #fullPath(String)} produces it.
-	 * @return The signature, changing whenever any copy of the file is written.
+	 * @return The signature, changing whenever any copy of the file is written, and whenever its
+	 *         cached configuration is {@link #discardCachedConfig(String) discarded}.
 	 */
 	public static long modificationSignature(String viewPath) {
 		String name = viewPath.startsWith("/") ? viewPath.substring(1) : viewPath;
-		long signature = 1L;
+		long signature = 1L + DISCARDS.getOrDefault(viewPath, 0L);
 		for (File root : FileManager.getInstance().getIDEPaths()) {
 			File file = new File(root, name);
 			if (file.exists()) {

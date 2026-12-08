@@ -35,6 +35,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayInherited;
 import com.top_logic.basic.config.order.DisplayInherited.DisplayStrategy;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.html.template.ExpressionTemplate;
 import com.top_logic.html.template.HTMLTemplateFragment;
@@ -62,12 +63,10 @@ import com.top_logic.layout.basic.contextmenu.component.factory.ContextMenuUtil;
 import com.top_logic.layout.basic.contextmenu.control.ContextMenuOpener;
 import com.top_logic.layout.basic.contextmenu.control.ContextMenuOwner;
 import com.top_logic.layout.basic.contextmenu.menu.Menu;
-import com.top_logic.layout.codeedit.control.CodeEditorControl;
 import com.top_logic.layout.form.component.FormComponent;
 import com.top_logic.layout.form.control.Icons;
 import com.top_logic.layout.form.template.model.Templates;
 import com.top_logic.layout.form.values.edit.annotation.CollapseEntries;
-import com.top_logic.layout.form.values.edit.annotation.ControlProvider;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
 import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
 import com.top_logic.layout.formeditor.parts.I18NConstants;
@@ -177,7 +176,6 @@ public class HTMLTemplateFormProvider
 		 * </p>
 		 */
 		@Name(TEMPLATE)
-		@ControlProvider(CodeEditorControl.CPHtml.class)
 		@ItemDisplay(ItemDisplayType.VALUE)
 		@Format(HTMLTagFormat.class)
 		@Mandatory
@@ -345,6 +343,8 @@ public class HTMLTemplateFormProvider
 
 		private final TLObject _model;
 
+		private Registration _modelObservation = Registration.NONE;
+
 		private Map<String, Object> _args;
 
 		private List<CommandHandler> _contextMenuCommands;
@@ -448,12 +448,13 @@ public class HTMLTemplateFormProvider
 		protected void attachRevalidated() {
 			super.attachRevalidated();
 
-			getScope().getFrameScope().getModelScope().addModelListener(_model, this);
+			_modelObservation = getScope().getFrameScope().getModelScope().addModelListener(_model, this);
 		}
 
 		@Override
 		protected void detachInvalidated() {
-			getScope().getFrameScope().getModelScope().removeModelListener(_model, this);
+			_modelObservation.dispose();
+			_modelObservation = Registration.NONE;
 
 			super.detachInvalidated();
 		}

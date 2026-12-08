@@ -5,34 +5,43 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.lang.invoke.MethodHandles.Lookup;
+import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
+import com.top_logic.layout.view.command.ViewCommands;
+import com.top_logic.layout.view.command.ActionScopeDefinition;
+import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Format;
-import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TreeProperty;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.constraint.impl.MandatoryIfSet;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.controlprovider.MetaResourceControlProvider;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
-import com.top_logic.layout.tree.model.AbstractMutableTLTreeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TreeBuilder;
@@ -45,17 +54,20 @@ import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
-import com.top_logic.layout.view.model.NodeLocator;
+import com.top_logic.layout.view.dnd.DropArguments;
+import com.top_logic.layout.view.dnd.DeclaredDrop;
+import com.top_logic.layout.view.dnd.DragSourceBinding;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.TreeSelectionBinding;
+import com.top_logic.layout.view.model.TreeSelectionDisplay;
+import com.top_logic.layout.view.model.TreeNodes;
 import com.top_logic.mig.html.DefaultMultiSelectionModel;
 import com.top_logic.mig.html.DefaultSingleSelectionModel;
 import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.mig.html.SelectionModelOwner;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.SelectionMode;
 
@@ -71,15 +83,23 @@ import com.top_logic.table.SelectionMode;
  *
  * <p>
  * The tree follows the model it displays: a deleted object loses its node, an object that appeared
- * in a child list gets one, and the subtrees the user opened stay open through it. An input naming
- * another object to build the tree from builds it anew, opening the subtrees that were open again
- * wherever the new tree holds their objects. See {@link ObservableTreeModel}.
+ * in a child list gets one, and the subtrees the user opened stay open through it. The top levels
+ * are open when the tree is displayed, see {@link TreeStructureConfig#getInitialExpansionDepth()}.
+ * An input naming another object to build the tree from builds it anew and opens it as it does when
+ * it is displayed; an input change keeping that object builds it anew, opening the subtrees that
+ * were open again wherever the new tree holds their objects. See {@link ObservableTreeModel}.
  * </p>
  *
  * <p>
  * The selection channel is read as well as written, see {@link TreeSelectionBinding}: the tree
  * reveals and selects the node of an object another writer puts on it - the object a create command
  * just made, for instance - and writes what the user selects back.
+ * </p>
+ *
+ * <p>
+ * Nodes are dragged as a {@link Config#getDrag() drag} declares and dropped as the
+ * {@link Config#getDrops() drops} declare: onto a node, on the tree as a whole, or inserted at a
+ * place among the nodes - under a parent object, before one of its children.
  * </p>
  */
 @InApp
@@ -89,23 +109,22 @@ public class TreeElement implements UIElement {
 	 * Configuration for {@link TreeElement}.
 	 */
 	@TagName("tree")
-	public interface Config extends UIElement.Config, Inputs {
+	@TypeIcon("css:bi bi-diagram-3")
+	public interface Config extends UIElement.Config, Inputs, TreeStructureConfig, ActionScopeDefinition {
+
+	/** Access to the default methods of this interface for the configuration proxy. */
+	Lookup LOOKUP = MethodHandles.lookup();
+
+		/** Configuration name for {@link #getOnActivateAs()}. */
+		String ACTIVATE_AS = "activate-as";
+
+		/** Name of the value the business object of the activated node when no other name is given. */
+		String DEFAULT_ACTIVATE_AS = "node";
+
 
 		@Override
 		@ClassDefault(TreeElement.class)
 		Class<? extends UIElement> getImplementationClass();
-
-		/** Configuration name for {@link #getRoot()}. */
-		String ROOT = "root";
-
-		/** Configuration name for {@link #getChildren()}. */
-		String CHILDREN = "children";
-
-		/** Configuration name for {@link #getParents()}. */
-		String PARENTS = "parents";
-
-		/** Configuration name for {@link #getCanExpandAll()}. */
-		String CAN_EXPAND_ALL = "canExpandAll";
 
 		/** Configuration name for {@link #getSelection()}. */
 		String SELECTION = "selection";
@@ -122,76 +141,60 @@ public class TreeElement implements UIElement {
 		/** Configuration name for {@link #getOnActivate()}. */
 		String ON_ACTIVATE = "on-activate";
 
-		/**
-		 * TL-Script function computing the root object of the tree.
-		 *
-		 * <p>
-		 * Takes the input channel values as positional arguments and returns a single object to be
-		 * used as the tree root.
-		 * </p>
-		 */
-		@Name(ROOT)
-		@Mandatory
-		@NonNullable
-		Expr getRoot();
+		/** Configuration name for {@link #getDrag()}. */
+		String DRAG = "drag";
+
+		/** Configuration name for {@link #getDrops()}. */
+		String DROPS = "drops";
 
 		/**
-		 * TL-Script function computing the children of a node.
+		 * Optional TL-Script expression computing what holds an object in the tree.
 		 *
 		 * <p>
-		 * Takes the input channel values followed by the parent business object as last argument.
-		 * Returns a {@link Collection} of child business objects.
+		 * The expression sees the values of the inputs as variables named after their channels, or
+		 * by their <code>as</code> names, and the object as the variable
+		 * {@value NodeAsConfig#DEFAULT_NODE_AS}, or by the name given with
+		 * {@value NodeAsConfig#NODE_AS}. It returns the object whose child list holds it - nothing
+		 * for the object the tree is built from, and for an object belonging to no tree at all.
+		 * </p>
+		 *
+		 * <p>
+		 * It is how the node of an object written to the selection channel is found: the tree walks
+		 * from the object up to the one it is built from and descends along that chain, computing only
+		 * the child lists on the way. Without it the node is searched for, which computes the child list
+		 * of every node passed on the way - affordable for a tree of small extent, not for a large or an
+		 * unbounded one.
+		 * </p>
+		 *
+		 * <p>
+		 * It is also where the tree places a created or changed object of the
+		 * {@link #getObservedTypes() observed types} it has no node for, so it is required while
+		 * {@link #getObservedTypes()} names a type.
 		 * </p>
 		 */
-		@Name(CHILDREN)
-		@Mandatory
-		@NonNullable
-		Expr getChildren();
-
-		/**
-		 * Optional TL-Script function computing what holds an object in the tree.
-		 *
-		 * <p>
-		 * Takes the input channel values followed by an object as last argument, and returns the
-		 * object whose child list holds it - nothing for the object the tree is built from, and for
-		 * an object belonging to no tree at all.
-		 * </p>
-		 *
-		 * <p>
-		 * It is how the node of an object written to the {@link #getSelection() selection channel}
-		 * is found: the tree walks from the object up to the one it is built from and descends along
-		 * that chain, computing only the child lists on the way. Without it the node is searched for,
-		 * which computes the child list of every node passed on the way - affordable for a tree of
-		 * small extent, not for a large or an unbounded one.
-		 * </p>
-		 */
-		@Name(PARENTS)
+		@Override
+		@Constraint(value = MandatoryIfSet.class, args = @Ref(OBSERVED_TYPES))
 		Expr getParents();
 
 		/**
-		 * Types to observe for object creation events.
+		 * Types whose created or changed objects the tree places even while it has no node for
+		 * them.
 		 *
 		 * <p>
-		 * When configured, the tree re-evaluates its root function when objects of these types
-		 * are created. This enables automatic node insertion for trees that query all instances
-		 * of a type.
+		 * Such an object is placed through {@link #getParents()}: the node of what holds it now
+		 * gets its child list computed again, so the object appears there - if that node is open.
+		 * Where it is not, the object appears when somebody opens it. Requires
+		 * {@link #getParents()}.
 		 * </p>
 		 *
 		 * <p>
-		 * When empty (default), only updates and deletes of currently displayed nodes are
-		 * observed. This is correct for trees whose nodes come directly from a channel.
+		 * When empty (default), the tree follows only the objects it displays: their changes and
+		 * deletions.
 		 * </p>
 		 */
 		@Name(OBSERVED_TYPES)
 		@Format(TLModelPartRef.CommaSeparatedTLModelPartRefs.class)
 		List<TLModelPartRef> getObservedTypes();
-
-		/**
-		 * Whether the tree supports expand-all.
-		 */
-		@Name(CAN_EXPAND_ALL)
-		@BooleanDefault(true)
-		boolean getCanExpandAll();
 
 		/**
 		 * Optional reference to the {@link ViewChannel} holding the selection.
@@ -241,8 +244,8 @@ public class TreeElement implements UIElement {
 		 * <p>
 		 * The activated node becomes the tree's selection first, then the command runs with that
 		 * node's business object as its input. The command's own executability rules decide over
-		 * that object, so a node the rules reject activates nothing. Without a command, activating a
-		 * node only selects it.
+		 * that object: activating a node the rules hide or disable the command for only selects it,
+		 * without a message. Without a command, activating a node only selects it.
 		 * </p>
 		 *
 		 * <p>
@@ -252,7 +255,37 @@ public class TreeElement implements UIElement {
 		@Name(ON_ACTIVATE)
 		@Nullable
 		@Options(fun = AllInAppImplementations.class)
+		@TreeProperty
 		PolymorphicConfiguration<? extends ViewCommand> getOnActivate();
+
+		/**
+		 * The name of the argument holding the business object of the activated node, the main argument of the
+		 * {@link #getOnActivate() command}.
+		 *
+		 * <p>
+		 * The command sees it in addition to its own inputs; its scripts refer to it by this name.
+		 * </p>
+		 */
+		@Name(ACTIVATE_AS)
+		@StringDefault(DEFAULT_ACTIVATE_AS)
+		String getOnActivateAs();
+
+		/**
+		 * The {@link #getOnActivate() command} runs with the business object of the activated node
+		 * as argument named by {@link #getOnActivateAs()}, a {@link #getDrops() drop} with the
+		 * {@link DropArguments arguments} of its signature.
+		 */
+		@Override
+		default ActionScope actionScope(ConfigurationItem part, ActionScope outer) {
+			if (part != null && part == getOnActivate()) {
+				return ActionScope.single(getOnActivateAs());
+			}
+			ActionScope drop = DropArguments.scopeOf(part, getDrops(), dropConfig -> dropConfig.getTarget().signature());
+			if (drop != null) {
+				return drop;
+			}
+			return outer;
+		}
 
 		/**
 		 * How a node of the tree is displayed.
@@ -270,7 +303,33 @@ public class TreeElement implements UIElement {
 		 */
 		@Name(NODE_CONTENT)
 		@ItemDefault(NodeDisplay.class)
-		PolymorphicConfiguration<ReactControlProvider> getNodeContent();
+		PolymorphicConfiguration<? extends ReactControlProvider> getNodeContent();
+
+		/**
+		 * Makes the nodes of this tree draggable, so they can be dropped on a display that accepts
+		 * the drag's kind.
+		 *
+		 * <p>
+		 * What is dragged are the objects of the nodes. Dragging a selected node drags the whole
+		 * selection, an unselected node drags itself. Unset (default) leaves the nodes undraggable.
+		 * </p>
+		 */
+		@Name(DRAG)
+		TreeDragConfig getDrag();
+
+		/**
+		 * What this tree accepts a drop of, and what it does with the dropped objects.
+		 *
+		 * <p>
+		 * A drop is applied by the first declared entry that accepts it, so a tree can accept
+		 * several kinds of object - and insert one of them among its nodes while dropping another
+		 * onto a node. Empty (default) leaves the tree accepting no drop.
+		 * </p>
+		 */
+		@Name(DROPS)
+		@DefaultContainer
+		@TreeProperty
+		List<TreeDropConfig> getDrops();
 	}
 
 	/**
@@ -299,12 +358,8 @@ public class TreeElement implements UIElement {
 
 	private final Config _config;
 
-	private final QueryExecutor _rootExecutor;
-
-	private final QueryExecutor _childrenExecutor;
-
-	/** The compiled {@link Config#getParents()} function, {@code null} without one. */
-	private final QueryExecutor _parentsExecutor;
+	/** The compiled functions computing the tree. */
+	private final TreeFunctions _functions;
 
 	private final ReactControlProvider _nodeContentProvider;
 
@@ -314,28 +369,72 @@ public class TreeElement implements UIElement {
 	/** The configuration {@link #_onActivate} was instantiated from, {@code null} without one. */
 	private final ViewCommand.Config _onActivateConfig;
 
+	/** The declared {@link Config#getDrops() drops} with their actions, in declaration order. */
+	private final List<DeclaredDrop> _drops;
+
 	/**
 	 * Creates a new {@link TreeElement} from configuration.
 	 *
 	 * <p>
-	 * Expressions are compiled once here and shared across all sessions. If services like
-	 * {@code PersistencyLayer} are not yet active, {@link QueryExecutor#compile(Expr)} returns a
-	 * {@code DeferredQueryExecutor} that lazily compiles on first execution.
+	 * Expressions are compiled once here and shared across all sessions, see
+	 * {@link TreeFunctions}.
 	 * </p>
 	 */
 	@CalledByReflection
 	public TreeElement(InstantiationContext context, Config config) {
 		_config = config;
 
-		_rootExecutor = QueryExecutor.compile(config.getRoot());
-		_childrenExecutor = QueryExecutor.compile(config.getChildren());
-		_parentsExecutor = QueryExecutor.compileOptional(config.getParents());
+		_functions = new TreeFunctions(config);
 
 		_nodeContentProvider = context.getInstance(config.getNodeContent());
 
 		PolymorphicConfiguration<? extends ViewCommand> onActivate = config.getOnActivate();
 		_onActivateConfig = onActivate instanceof ViewCommand.Config activateConfig ? activateConfig : null;
-		_onActivate = context.getInstance(onActivate);
+		_onActivate = ViewCommands.instantiate(context, onActivate, config.getOnActivateAs());
+
+		_drops = compileDrops(context, config.getDrops());
+	}
+
+	/**
+	 * Instantiates the action chains of the declared drops, so that applying one only has to run
+	 * them.
+	 */
+	private static List<DeclaredDrop> compileDrops(InstantiationContext context, List<TreeDropConfig> dropConfigs) {
+		List<DeclaredDrop> result = new ArrayList<>(dropConfigs.size());
+		for (TreeDropConfig dropConfig : dropConfigs) {
+			result.add(DeclaredDrop.compile(context, dropConfig, dropConfig.getTarget().signature()));
+		}
+		return result;
+	}
+
+	/**
+	 * Makes the nodes of the given control draggable as the {@link Config#getDrag() drag} declares,
+	 * the {@link TreeDragConfig#getNodeExecutability() node rules} deciding per node object.
+	 */
+	private void installDragSource(ViewContext context, ReactTreeControl control) {
+		TreeDragConfig drag = _config.getDrag();
+		DragSourceBinding.Source source = new DragSourceBinding.Source() {
+			@Override
+			public boolean isDragEnabled() {
+				return control.isDragEnabled();
+			}
+
+			@Override
+			public void setDragSource(String dragKind, Predicate<Object> draggable) {
+				control.setDragSource(dragKind, draggable);
+			}
+
+			@Override
+			public void setDragEnabled(boolean enabled) {
+				control.setDragEnabled(enabled);
+			}
+
+			@Override
+			public void refreshDragSource() {
+				control.refreshDragSource();
+			}
+		};
+		DragSourceBinding.install(context, control, source, drag, drag.getKind(), TreeDragConfig.NODE_EXECUTABILITY);
 	}
 
 	@Override
@@ -343,13 +442,12 @@ public class TreeElement implements UIElement {
 		// 1. Resolve input channels.
 		List<ViewChannel> inputChannels = ChannelInputs.resolve(context, _config.getInputs());
 
-		// 2. Execute initial root query.
-		Object[] channelValues = ChannelInputs.arguments(inputChannels);
-		Object rootObject = _rootExecutor.execute(channelValues);
-
-		// 3. Build tree model with custom TreeBuilder.
-		TreeBuilder<DefaultTreeUINode> builder = createTreeBuilder(inputChannels);
-		DefaultTreeUINodeModel treeModel = new DefaultTreeUINodeModel(builder, rootObject);
+		// 2. Build the tree model from the root object the input names, open down to the initial
+		//    expansion depth.
+		TreeBuilder<DefaultTreeUINode> builder = _functions.builder(inputChannels);
+		DefaultTreeUINodeModel treeModel = _functions.treeModel(builder, inputChannels);
+		int initialExpansionDepth = _config.getInitialExpansionDepth();
+		TreeNodes.openToDepth(treeModel.getRoot(), initialExpansionDepth, Set.of());
 
 		// 4. Create the selection model for the configured selection mode.
 		SelectionMode selectionMode = _config.getSelectionMode();
@@ -363,20 +461,20 @@ public class TreeElement implements UIElement {
 		treeControl.setCssClass(_config.getCssClass());
 
 		// 6. Create ObservableTreeModel to forward model changes to the tree control. The function
-		//    saying what holds an object serves the observation (where an object that moved went)
-		//    and the selection (which node an object of the channel has).
-		Function<Object, Object> parentFunction = createParentFunction(inputChannels);
+		//    saying what holds an object serves the observation (where an object that moved went,
+		//    where an object of an observed type belongs) and the selection (which node an object of
+		//    the channel has).
+		Function<Object, Object> parentFunction = _functions.parentFunction(inputChannels);
 		Set<TLStructuredType> observedTypes = ObservedTypes.resolve(_config.getObservedTypes());
-		QueryExecutor rootExec = _rootExecutor;
 		ObservableTreeModel observableModel = new ObservableTreeModel(
-			treeControl,
+			ObservableTreeModel.Display.of(treeControl),
 			treeModel,
-			args -> rootExec.execute(args),
+			_functions::root,
 			builder,
 			parentFunction,
 			observedTypes,
 			inputChannels
-		);
+		).withInitialExpansionDepth(initialExpansionDepth);
 
 		// 7. Wire the selection channel, which the tree reads as well as writes. The node of an
 		//    object read from it is looked for in the tree displayed now, which is another one after
@@ -384,8 +482,10 @@ public class TreeElement implements UIElement {
 		ChannelRef selectionRef = _config.getSelection();
 		if (selectionRef != null) {
 			ViewChannel selectionChannel = context.resolveChannel(selectionRef);
-			TreeSelectionBinding selectionBinding = new TreeSelectionBinding(treeControl, selectionModel,
-				observableModel::getTreeModel, nodeLocator(parentFunction), selectionChannel);
+			TreeSelectionBinding selectionBinding = new TreeSelectionBinding(
+				TreeSelectionDisplay.of(treeControl, selectionModel), observableModel::getTreeModel,
+				TreeFunctions.nodeLocator(parentFunction), selectionChannel);
+			observableModel.addRebuildListener(selectionBinding::beforeRebuild);
 			observableModel.addStructureListener(selectionBinding::structureChanged);
 
 			// The channel and the selection outlive the control, so the binding is dropped with it.
@@ -396,111 +496,26 @@ public class TreeElement implements UIElement {
 
 		// 8. Wire the activation command, which runs with the activated node's business object.
 		if (_onActivate != null && _onActivateConfig != null) {
-			ViewCommandModel activation = ViewCommandModel.forCommand(context, _onActivate, _onActivateConfig);
-			treeControl.setActivationHandler(node -> activation.execute(context, businessObject(node)));
+			ViewCommandModel activation =
+				ViewCommandModel.forCommand(context, _onActivate, _onActivateConfig, _config.getOnActivateAs());
+			treeControl.setActivationHandler(node -> activation.activate(TreeFunctions.businessObject(node)));
 		}
 
-		// 9. Observe the model only while the tree is displayed.
+		// 9. Wire dragging and dropping of nodes.
+		if (_config.getDrag() != null) {
+			installDragSource(context, treeControl);
+		}
+		if (!_drops.isEmpty()) {
+			treeControl.setDropTarget(DeclaredDrop.bind(context, treeControl, treeControl::refreshDropTarget, _drops));
+		}
+
+		// 10. Observe the model only while the tree is displayed.
 		treeControl.addAttachListener(() -> {
 			observableModel.attach(context.getModelScope());
 		});
 		treeControl.addDetachListener(observableModel::detach);
 
 		return treeControl;
-	}
-
-	/**
-	 * What holds a business object in the tree, {@code null} without a {@link Config#getParents()}
-	 * function.
-	 *
-	 * @param inputChannels
-	 *        The channels whose values the function is called with, followed by the object.
-	 */
-	private Function<Object, Object> createParentFunction(List<ViewChannel> inputChannels) {
-		if (_parentsExecutor == null) {
-			return null;
-		}
-		return businessObject -> singleObject(
-			_parentsExecutor.execute(appendArg(ChannelInputs.arguments(inputChannels), businessObject)));
-	}
-
-	/**
-	 * How the node of a business object is found in the tree.
-	 *
-	 * @param parentFunction
-	 *        What holds an object in the tree, {@code null} where the tree does not say.
-	 */
-	private static NodeLocator nodeLocator(Function<Object, Object> parentFunction) {
-		return parentFunction == null ? NodeLocator.SEARCHING : NodeLocator.byParents(parentFunction);
-	}
-
-	/**
-	 * The object a function returning a single object yielded, taking the first element of a
-	 * collection the script produced instead and {@code null} from an empty one.
-	 */
-	private static Object singleObject(Object result) {
-		if (result instanceof Collection<?> collection) {
-			return collection.isEmpty() ? null : collection.iterator().next();
-		}
-		return result;
-	}
-
-	private TreeBuilder<DefaultTreeUINode> createTreeBuilder(List<ViewChannel> inputChannels) {
-		return new TreeBuilder<>() {
-
-			@Override
-			public DefaultTreeUINode createNode(AbstractMutableTLTreeModel<DefaultTreeUINode> model,
-					DefaultTreeUINode parent, Object userObject) {
-				return new DefaultTreeUINode(model, parent, userObject);
-			}
-
-			@Override
-			public List<DefaultTreeUINode> createChildList(DefaultTreeUINode node) {
-				Object[] channelValues = ChannelInputs.arguments(inputChannels);
-				Object[] args = appendArg(channelValues, node.getBusinessObject());
-				Object result = _childrenExecutor.execute(args);
-				Collection<?> children = toCollection(result);
-
-				List<DefaultTreeUINode> childNodes = new ArrayList<>(children.size());
-				for (Object childObj : children) {
-					DefaultTreeUINode childNode = createNode(node.getModel(), node, childObj);
-					if (childNode != null) {
-						childNodes.add(childNode);
-					}
-				}
-				return childNodes;
-			}
-
-			@Override
-			public boolean isFinite() {
-				return _config.getCanExpandAll();
-			}
-		};
-	}
-
-	/**
-	 * The business object a tree node stands for, the node itself when it is no
-	 * {@link DefaultTreeUINode}.
-	 */
-	private static Object businessObject(Object node) {
-		return node instanceof DefaultTreeUINode uiNode ? uiNode.getBusinessObject() : node;
-	}
-
-	private static Object[] appendArg(Object[] base, Object extra) {
-		Object[] result = new Object[base.length + 1];
-		System.arraycopy(base, 0, result, 0, base.length);
-		result[base.length] = extra;
-		return result;
-	}
-
-	private static Collection<?> toCollection(Object result) {
-		if (result instanceof Collection<?>) {
-			return (Collection<?>) result;
-		}
-		if (result == null) {
-			return Collections.emptyList();
-		}
-		return Collections.singletonList(result);
 	}
 
 }

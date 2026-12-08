@@ -107,7 +107,7 @@ public class ItemEditor implements Editor {
 		PropertyDescriptor property = valueModel.getProperty();
 		FormGroup result = group(container, editorFactory, property);
 
-		if (!editorFactory.processControlProviderAnnotation(property, result)) {
+		if (!editorFactory.installControlProvider(property, result)) {
 			template(result, embedd(member(OUTER_CONTAINER_NAME)));
 		}
 
@@ -138,7 +138,8 @@ public class ItemEditor implements Editor {
 				Object newValue = value(model, property);
 				if (newValue != null) {
 					// Build contents form.
-					editorFactory.initEditorGroup(contents, property.getConfigurationAccess().getConfig(newValue));
+					editorFactory.initEditorGroup(contents, property.getConfigurationAccess().getConfig(newValue),
+						property);
 				} else {
 					if (!editorFactory.isCompact()) {
 						// Placeholder text that represents a complex content that is not yet

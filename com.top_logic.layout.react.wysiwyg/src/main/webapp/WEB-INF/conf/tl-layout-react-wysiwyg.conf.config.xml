@@ -15,6 +15,25 @@
       </instance>
     </config>
 
+    <config service-class="com.top_logic.layout.configedit.ConfigControlService">
+      <instance>
+        <annotation-controls>
+          <annotation-control annotation="com.top_logic.layout.form.values.edit.annotation.Html">
+            <!-- The macro feature set offers editing the HTML source of a text with embedded TL-Script expressions. -->
+            <impl class="com.top_logic.layout.react.wysiwyg.HtmlConfigProvider"
+              source-feature-sets="macro"
+            />
+          </annotation-control>
+        </annotation-controls>
+        <formats>
+          <!-- An internationalized text whose translations are HTML. -->
+          <format provider="com.top_logic.html.i18n.DefaultHtmlResKey$ValueFormat">
+            <impl class="com.top_logic.layout.react.wysiwyg.I18NHtmlWysiwygFormatProvider"/>
+          </format>
+        </formats>
+      </instance>
+    </config>
+
     <config service-class="com.top_logic.layout.react.resource.ClientResources">
       <instance class="com.top_logic.layout.react.resource.ClientResources">
         <resources>
@@ -23,6 +42,7 @@
             requires="tl-react-bridge"
           />
           <stylesheet name="tl-react-wysiwyg-css"
+            layer="tl"
             resource="/script/tl-react-wysiwyg.css"
           />
         </resources>

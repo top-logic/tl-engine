@@ -27,12 +27,6 @@
 				</annotations>
 			</type>
 
-			<type name="com.top_logic.element.config.annotation.ScopeRef">
-				<annotations>
-					<annotation config:interface="com.top_logic.basic.config.annotation.Hidden"/>
-				</annotations>
-			</type>
-
 			<type name="com.top_logic.model.annotate.TLI18NKey">
 				<annotations>
 					<annotation config:interface="com.top_logic.basic.config.annotation.Hidden"/>
@@ -126,7 +120,7 @@
 			<property name="com.top_logic.model.annotate.ui.Format#definition">
 				<annotations>
 					<annotation config:interface="com.top_logic.layout.form.values.edit.annotation.Options"
-						fun="com.top_logic.model.annotate.ui.Format$FormatOptions"
+						fun="com.top_logic.layout.form.values.edit.TargetTypeInAppImplementations"
 						mapping="com.top_logic.layout.form.values.ImplOptionMapping"
 					>
 						<args>

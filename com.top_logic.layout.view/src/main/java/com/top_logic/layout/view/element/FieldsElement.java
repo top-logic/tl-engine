@@ -12,6 +12,7 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
@@ -44,7 +45,7 @@ import com.top_logic.layout.view.form.FormModel;
  *
  * <p>
  * Like a form, the grid reaches up to the border of its container unless it sets
- * {@link FormLayoutOptions#getInset()}. A grid inside a form usually does not: the form or the
+ * {@link InsetOptions#getInset()}. A grid inside a form usually does not: the form or the
  * panel around it keeps the distance.
  * </p>
  *
@@ -63,8 +64,12 @@ public class FieldsElement extends ContainerElement {
 	/**
 	 * Configuration for {@link FieldsElement}.
 	 */
-	@TagName("fields")
+	@TagName(Config.TAG_NAME)
+	@TypeIcon("css:bi bi-ui-checks-grid")
 	public interface Config extends ContainerElement.Config, FormLayoutOptions {
+
+		/** Tag name of the element in a view configuration. */
+		String TAG_NAME = "fields";
 
 		@Override
 		@ClassDefault(FieldsElement.class)
@@ -105,6 +110,6 @@ public class FieldsElement extends ContainerElement {
 			FormLayoutEditModeBinding.bind(result, form);
 		}
 		result.setCssClass(_cssClass);
-		return FormLayoutOptions.insetIfRequested(context, _config, result);
+		return InsetOptions.insetIfRequested(context, _config, result);
 	}
 }

@@ -24,10 +24,10 @@ import com.top_logic.layout.view.table.DeclaredFilters.Criterion;
 import com.top_logic.layout.view.table.DeclaredFilters.Declaration;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
+import com.top_logic.table.ColumnFilterState;
 import com.top_logic.table.FilterInput;
 import com.top_logic.table.FilterState;
 import com.top_logic.table.NamedFilter;
-import com.top_logic.table.NegatedFilterState;
 import com.top_logic.table.Option;
 import com.top_logic.table.filter.BooleanColumnFilter;
 import com.top_logic.table.filter.BooleanFilterState;
@@ -39,6 +39,7 @@ import com.top_logic.table.filter.OptionsFilterState;
 import com.top_logic.table.filter.RangeFilterState;
 import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.filter.TextFilterState;
+import com.top_logic.table.filter.TextMatchMode;
 import com.top_logic.table.impl.DefaultColumn;
 
 /**
@@ -50,6 +51,8 @@ public class TestDeclaredFilters extends TestCase {
 	private static final String NAME = "name";
 
 	private static final String ACTIVE = "active";
+
+	private static final String DONE = "done";
 
 	private static final String COMMENT = "comment";
 
@@ -83,6 +86,30 @@ public class TestDeclaredFilters extends TestCase {
 		assertEquals(new BooleanFilterState(true, false, false), filter.filters().get(ACTIVE));
 	}
 
+	/**
+	 * The presentation a declaration gives its chip - a CSS class, a row count - reaches the
+	 * resolved filter, and a declaration giving none yields a filter without either.
+	 */
+	public void testResolvePresentation() {
+		BufferingProtocol log = new BufferingProtocol();
+		List<NamedFilter> filters = DeclaredFilters.resolve(log, "test", List.of(
+			new Declaration("waiting", ResKey.text("Waiting"), List.of(Criterion.value(ACTIVE, Boolean.TRUE)),
+				"tl-preset--waiting", true),
+			new Declaration("plain", ResKey.text("Plain"), List.of(Criterion.value(ACTIVE, Boolean.FALSE)))),
+			columns());
+
+		assertFalse(log.getErrors().toString(), log.hasErrors());
+		assertEquals(2, filters.size());
+
+		NamedFilter waiting = filters.get(0);
+		assertEquals("tl-preset--waiting", waiting.cssClass());
+		assertTrue("The declaration asks for its rows to be counted.", waiting.counted());
+
+		NamedFilter plain = filters.get(1);
+		assertNull("A declaration without a CSS class gives its filter none.", plain.cssClass());
+		assertFalse("A declaration is not counted unless it says so.", plain.counted());
+	}
+
 	public void testUnknownColumnReported() {
 		BufferingProtocol log = new BufferingProtocol();
 		List<NamedFilter> filters = DeclaredFilters.resolve(log, "test", List.of(
@@ -94,6 +121,32 @@ public class TestDeclaredFilters extends TestCase {
 		assertContains("nonexistent", log.getErrors());
 		assertContains("broken", log.getErrors());
 		assertEquals("A filter with an inapplicable criterion is not offered.", 0, filters.size());
+	}
+
+	/**
+	 * A criterion on a column withheld from the current user by the access rights is no declaration
+	 * error: the filter is silently not offered, while an unknown column next to it is still
+	 * reported.
+	 */
+	public void testWithheldColumnNotReported() {
+		BufferingProtocol log = new BufferingProtocol();
+		List<NamedFilter> filters = DeclaredFilters.resolve(log, "test", List.of(
+			new Declaration("withheld", ResKey.text("Withheld"), List.of(
+				Criterion.value("secret", "Alice"))),
+			new Declaration("mine", ResKey.text("My rows"), List.of(
+				Criterion.value(NAME, "Alice")))),
+			columns(), Set.of("secret"));
+
+		assertFalse(log.getErrors().toString(), log.hasErrors());
+		assertEquals("Only the filter over offered columns is offered.", List.of("mine"),
+			filters.stream().map(NamedFilter::id).toList());
+
+		BufferingProtocol unknownLog = new BufferingProtocol();
+		DeclaredFilters.resolve(unknownLog, "test", List.of(
+			new Declaration("broken", ResKey.text("Broken"), List.of(
+				Criterion.value("nonexistent", "Alice")))),
+			columns(), Set.of("secret"));
+		assertTrue("An unknown column is still reported.", unknownLog.hasErrors());
 	}
 
 	public void testUnfilterableColumnReported() {
@@ -154,7 +207,7 @@ public class TestDeclaredFilters extends TestCase {
 	 * options a single value cannot say.
 	 */
 	public void testTextState() {
-		TextFilterState pattern = new TextFilterState("^Ali", true, true, false);
+		TextFilterState pattern = new TextFilterState("^Ali", true, TextMatchMode.REGEXP);
 		NamedFilter filter = resolveOne(Criterion.state(NAME, pattern));
 
 		assertEquals(pattern, filter.filters().get(NAME));
@@ -211,7 +264,7 @@ public class TestDeclaredFilters extends TestCase {
 		TextFilterState pattern = TextFilterState.contains("Alice");
 		NamedFilter filter = resolveOne(new Criterion.State(NAME, pattern, true));
 
-		assertEquals(new NegatedFilterState(pattern), filter.filters().get(NAME));
+		assertEquals(ColumnFilterState.invert(pattern), filter.filters().get(NAME));
 	}
 
 	/**
@@ -220,20 +273,20 @@ public class TestDeclaredFilters extends TestCase {
 	public void testInvertedValue() {
 		NamedFilter filter = resolveOne(new Criterion.Value(NAME, "Alice", true));
 
-		assertEquals(new NegatedFilterState(TextFilterState.contains("Alice")), filter.filters().get(NAME));
+		assertEquals(ColumnFilterState.invert(TextFilterState.contains("Alice")), filter.filters().get(NAME));
 	}
 
 	/**
-	 * Tests that inverting a filter that offers no inversion is reported.
+	 * Tests that every kind of filter can be inverted, a boolean one included.
 	 */
-	public void testInversionUnsupportedReported() {
+	public void testInvertedBoolean() {
 		BufferingProtocol log = new BufferingProtocol();
-		List<NamedFilter> filters = resolve(log,
-			new Criterion.State(ACTIVE, new BooleanFilterState(true, false, false), true));
+		BooleanFilterState accepted = new BooleanFilterState(true, false, false);
+		List<NamedFilter> filters = resolve(log, new Criterion.State(ACTIVE, accepted, true));
 
-		assertTrue("A filter that cannot be inverted must be reported.", log.hasErrors());
-		assertContains(ACTIVE, log.getErrors());
-		assertEquals(0, filters.size());
+		assertFalse(log.getErrors().toString(), log.hasErrors());
+		assertEquals(1, filters.size());
+		assertEquals(ColumnFilterState.invert(accepted), filters.get(0).filters().get(ACTIVE));
 	}
 
 	/**
@@ -282,7 +335,7 @@ public class TestDeclaredFilters extends TestCase {
 		BufferingProtocol log = new BufferingProtocol();
 		List<NamedFilter> filters = DeclaredFilters.resolve(log, "test", List.of(
 			new Declaration("mine", ResKey.text("My rows"), List.of(
-				Criterion.state(NAME, new TextFilterState("", false, false, false)),
+				Criterion.state(NAME, TextFilterState.contains("")),
 				Criterion.state(PRIORITY, new OptionsFilterState(Set.of(HIGH)))))),
 			columns());
 
@@ -303,6 +356,88 @@ public class TestDeclaredFilters extends TestCase {
 
 		assertFalse(log.getErrors().toString(), log.hasErrors());
 		assertEquals("Nothing is left of what the declaration says.", 0, filters.size());
+	}
+
+	/**
+	 * Tests that a value criterion naming no value selects nothing on every kind of column - a
+	 * text, a range, a selection, a two-valued and a three-valued boolean one: no declaration error,
+	 * and the declaration of nothing but such a criterion is withheld.
+	 */
+	public void testNullValueSelectsNothing() {
+		for (String column : List.of(NAME, AMOUNT, PRIORITY, DONE, ACTIVE)) {
+			assertWithheld(column, Criterion.value(column, null));
+		}
+	}
+
+	/**
+	 * Tests that an inverted value criterion naming no value selects nothing, too.
+	 */
+	public void testInvertedNullValueSelectsNothing() {
+		assertWithheld(ACTIVE, new Criterion.Value(ACTIVE, null, true));
+	}
+
+	/**
+	 * Tests that an empty list of values selects nothing, like no value at all.
+	 */
+	public void testEmptyListSelectsNothing() {
+		for (String column : List.of(PRIORITY, AMOUNT, NAME, ACTIVE)) {
+			assertWithheld(column, Criterion.value(column, List.of()));
+		}
+	}
+
+	/**
+	 * Tests that a declaration with a value criterion naming no value filters by its other
+	 * criteria alone.
+	 */
+	public void testNullValueBesideOtherCriterion() {
+		BufferingProtocol log = new BufferingProtocol();
+		List<NamedFilter> filters = DeclaredFilters.resolve(log, "test", List.of(
+			new Declaration("mine", ResKey.text("My rows"), List.of(
+				Criterion.value(ACTIVE, null),
+				Criterion.value(PRIORITY, List.of()),
+				Criterion.value(NAME, "Alice")))),
+			columns());
+
+		assertFalse(log.getErrors().toString(), log.hasErrors());
+		assertEquals(1, filters.size());
+		assertEquals(Map.of(NAME, TextFilterState.contains("Alice")), filters.get(0).filters());
+	}
+
+	/**
+	 * Tests that a value that is there but cannot be expressed is still a declaration error on a
+	 * two-valued boolean column.
+	 */
+	public void testTextOnTwoValuedBooleanReported() {
+		BufferingProtocol log = new BufferingProtocol();
+		List<NamedFilter> filters = resolve(log, Criterion.value(DONE, "abc"));
+
+		assertTrue("A text names no truth value.", log.hasErrors());
+		assertContains(DONE, log.getErrors());
+		assertContains("abc", log.getErrors());
+		assertEquals(0, filters.size());
+	}
+
+	/**
+	 * Tests that the cells without a value of a three-valued boolean column are selected in the
+	 * form of its filter.
+	 */
+	public void testBooleanStateSelectsNoValue() {
+		BooleanFilterState noValue = new BooleanFilterState(false, false, true);
+		NamedFilter filter = resolveOne(Criterion.state(ACTIVE, noValue));
+
+		assertEquals(noValue, filter.filters().get(ACTIVE));
+	}
+
+	/**
+	 * Asserts that a declaration of nothing but the given criterion on the given column is withheld
+	 * without a declaration error.
+	 */
+	private void assertWithheld(String column, Criterion criterion) {
+		BufferingProtocol log = new BufferingProtocol();
+		List<NamedFilter> filters = resolve(log, criterion);
+
+		assertFalse(column + ": " + log.getErrors(), log.hasErrors());
+		assertEquals(column + ": The criterion selects nothing.", 0, filters.size());
 	}
 
 	/**
@@ -359,7 +494,8 @@ public class TestDeclaredFilters extends TestCase {
 	}
 
 	/**
-	 * One column per kind of filter, plus a column that cannot be filtered.
+	 * One column per kind of filter - a boolean one with and one without cells holding no value -,
+	 * plus a column that cannot be filtered.
 	 */
 	private static List<Column<Object, ?>> columns() {
 		Column<Object, String> name = DefaultColumn.<Object, String> builder(NAME, row -> String.valueOf(row))
@@ -369,6 +505,10 @@ public class TestDeclaredFilters extends TestCase {
 		Column<Object, Boolean> active = DefaultColumn.<Object, Boolean> builder(ACTIVE, row -> Boolean.TRUE)
 			.label(ResKey.text("Active"))
 			.filter(BooleanColumnFilter.INSTANCE)
+			.build();
+		Column<Object, Boolean> done = DefaultColumn.<Object, Boolean> builder(DONE, row -> Boolean.TRUE)
+			.label(ResKey.text("Done"))
+			.filter(new BooleanColumnFilter(ResKey.text("Yes"), ResKey.text("No"), false))
 			.build();
 		Column<Object, String> comment = DefaultColumn.<Object, String> builder(COMMENT, row -> String.valueOf(row))
 			.label(ResKey.text("Comment"))
@@ -388,7 +528,7 @@ public class TestDeclaredFilters extends TestCase {
 			.label(ResKey.text("Scripted"))
 			.filter(new FormFilter())
 			.build();
-		return List.of(name, active, comment, priority, amount, scripted);
+		return List.of(name, active, done, comment, priority, amount, scripted);
 	}
 
 	/**

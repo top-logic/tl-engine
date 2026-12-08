@@ -29,8 +29,10 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.module.category.InterfacesCategory;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -56,6 +58,7 @@ import com.top_logic.mail.proxy.exchange.ExchangeMail;
 @ServiceDependencies({
 	MailReceiverService.Module.class
 })
+@ServiceCategory.Of(InterfacesCategory.class)
 public class MailServer extends KBBasedManagedClass<MailServer.Config> implements MessageCountListener {
 
 	/**
@@ -240,8 +243,8 @@ public class MailServer extends KBBasedManagedClass<MailServer.Config> implement
     }
 
     /**
-	 * Create a hasMailBox association between an existing {@link MailFolder} an a
-	 * {@link MailFolderAware}
+	 * Create a {@link MailFolder#PARENT_LINK} association between an existing {@link MailFolder}
+	 * and a {@link MailFolderAware}.
 	 * 
 	 * @param folderAware
 	 *        The mail folder aware object to bind the mail folder to, must not be
@@ -253,8 +256,8 @@ public class MailServer extends KBBasedManagedClass<MailServer.Config> implement
     }
 
     /**
-	 * Create a hasMailBox association between an existing {@link MailFolder} an a
-	 * {@link MailFolderAware}
+	 * Create a {@link MailFolder#PARENT_LINK} association between an existing {@link MailFolder}
+	 * and a {@link MailFolderAware}.
 	 * 
 	 * @param folderAware
 	 *        The mail folder aware object to bind the mail folder to, must not be
@@ -268,8 +271,8 @@ public class MailServer extends KBBasedManagedClass<MailServer.Config> implement
 			MailFolder folder = getFolder(folderAware, listener);
 
 			if (folder != null) {
-				KnowledgeObject ko = folder.tHandle();
-				KnowledgeObject folderAwareKO = folderAware.tHandle();
+				KnowledgeObject ko = (KnowledgeObject) folder.tHandle();
+				KnowledgeObject folderAwareKO = (KnowledgeObject) folderAware.tHandle();
 				Iterator<KnowledgeAssociation> iterator =
 					folderAwareKO.getOutgoingAssociations(MailFolder.PARENT_LINK, ko);
 
@@ -498,7 +501,7 @@ public class MailServer extends KBBasedManagedClass<MailServer.Config> implement
 	protected MailFolder getMailFolderFromAssociation(MailFolderAware folderAware) {
         try {
 			Iterator<KnowledgeAssociation> iterator =
-				folderAware.tHandle().getOutgoingAssociations(MailFolder.PARENT_LINK);
+				((KnowledgeObject) folderAware.tHandle()).getOutgoingAssociations(MailFolder.PARENT_LINK);
 
 			if (iterator.hasNext()) {
 				KnowledgeAssociation ka = iterator.next();
@@ -594,7 +597,7 @@ public class MailServer extends KBBasedManagedClass<MailServer.Config> implement
     /**
      * Return the only instance of this class.
      * 
-     * The instance can be configured in the DispatchService section of the configuration.
+     * The instance can be configured in the service section of the configuration.
      * 
      * @return The only instance of this class.
      */

@@ -5,13 +5,20 @@
     <relativePath>../tl-parent-core</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>tl-graph-common</artifactId>
 	<name>${project.artifactId}</name>
 	<description>Code shared between server and GWT-based client libraries for displaying graphs such as the UML model.</description>
 	<url>https://github.com/top-logic/tl-engine/</url>
+
+  <properties>
+    <!-- Fail on JavaDoc references that do not resolve, also in private members. -->
+    <tl.javac.doclint>-Xdoclint:reference/private</tl.javac.doclint>
+    <!-- Fail on imports that are not used. -->
+    <tl.unused-imports.skip>false</tl.unused-imports.skip>
+  </properties>
 
   <dependencies>
     <dependency>

@@ -16,7 +16,8 @@ public interface CheckboxState extends com.top_logic.layout.react.state.FieldSta
 	 * The component draws {@link #CHECKBOX} and {@link #SWITCH}; the control does not send
 	 * {@link #CHECKBOX}, an absent display means a box that is ticked. {@link #SELECT} and
 	 * {@link #RADIO} are presentations of a boolean offered as a choice between labelled values,
-	 * which is a component of its own; they are never sent to this component.
+	 * which is a field choosing one object ({@link DropdownSelectState}); they are never sent to
+	 * this component.
 	 */
 	public enum Display implements de.haumacher.msgbuf.data.ProtocolEnum {
 
@@ -155,10 +156,16 @@ public interface CheckboxState extends com.top_logic.layout.react.state.FieldSta
 	com.top_logic.layout.react.state.CheckboxState setSubmitOnEnter(boolean value);
 
 	@Override
+	com.top_logic.layout.react.state.CheckboxState setCompact(boolean value);
+
+	@Override
 	com.top_logic.layout.react.state.CheckboxState setHidden(boolean value);
 
 	@Override
 	com.top_logic.layout.react.state.CheckboxState setCssClass(String value);
+
+	@Override
+	com.top_logic.layout.react.state.CheckboxState setFocus(int value);
 
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.CheckboxState readCheckboxState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

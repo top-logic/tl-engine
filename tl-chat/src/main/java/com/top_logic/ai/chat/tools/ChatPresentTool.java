@@ -85,6 +85,23 @@ public class ChatPresentTool extends PresentTool {
 	 */
 	@Override
 	protected String noPlaceToShow(ToolExecutionContext context) {
+		return noPlaceOnPage(context);
+	}
+
+	/**
+	 * Why the given run has no place on its page to show anything, or <code>null</code> when it has
+	 * one.
+	 *
+	 * <p>
+	 * The question {@link #noPlaceToShow(ToolExecutionContext)} answers, also for every tool that
+	 * shows what it made through the {@link ChatPresentationPlace}.
+	 * </p>
+	 *
+	 * @param context
+	 *        The run.
+	 * @return The reason, phrased for the model, or <code>null</code>.
+	 */
+	static String noPlaceOnPage(ToolExecutionContext context) {
 		TLSubSessionContext window = TLContextManager.getSubSession();
 		if (!ChatWindowService.hasWindow(window)) {
 			return NO_PAGE;
@@ -109,6 +126,32 @@ public class ChatPresentTool extends PresentTool {
 
 	@Override
 	protected String deliver(Presentation presentation, String channel, ToolContext context) {
+		// A form's object stands on the channel as itself: that is what "the open object" has always
+		// been for the elements reading this channel, a <form>, a subject, a context fact.
+		Object value = presentation.as() == PresentAs.FORM ? presentation.objects().get(0) : presentation;
+		return showOnPage(value, channel, context);
+	}
+
+	/**
+	 * Writes a value onto a channel of the page the given run is on, which a
+	 * {@code <presentation-pane>} reading that channel shows.
+	 *
+	 * <p>
+	 * Bounded like {@link #deliver(Presentation, String, ToolContext)}: only a channel a displayed
+	 * {@code <chat-conversation present="…">} of the run's account offers, written in the run's
+	 * window.
+	 * </p>
+	 *
+	 * @param value
+	 *        What to show; readable by the acting user.
+	 * @param channel
+	 *        The channel the model named, or the empty string when it named none.
+	 * @param context
+	 *        The run.
+	 * @return {@code null} when the user now sees the value, otherwise the sentence the model is
+	 *         answered with instead.
+	 */
+	static String showOnPage(Object value, String channel, ToolContext context) {
 		TLSubSessionContext window = TLContextManager.getSubSession();
 		if (!ChatWindowService.hasWindow(window)) {
 			return NO_PAGE;
@@ -134,13 +177,10 @@ public class ChatPresentTool extends PresentTool {
 				+ String.join(", ", allowed) + ".";
 		}
 
-		// A form's object stands on the channel as itself: that is what "the open object" has always
-		// been for the elements reading this channel, a <form>, a subject, a context fact.
-		Object value = presentation.as() == PresentAs.FORM ? presentation.objects().get(0) : presentation;
 		WindowAccess access = ChatWindowService.inWindow(window, () -> target.set(value));
 		switch (access) {
 			case DONE:
-				Logger.debug("Presented " + presentation + " on channel '" + name + "'.", ChatPresentTool.class);
+				Logger.debug("Presented " + value + " on channel '" + name + "'.", ChatPresentTool.class);
 				return null;
 			case BUSY:
 				return "The page was busy and could not be written. Try once more.";

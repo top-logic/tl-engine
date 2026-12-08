@@ -4,9 +4,9 @@
 	The chat of the classic "Albert" tab (tl-chat/chat/agent.xml), displayed by
 	com.top_logic.ai.chat.classic.ReactViewComponent.
 
-	Generic on purpose: the user's chats on the left, the conversation in the middle, the agent's plan
-	and its sources in a <side-rail> on the right, which shows in their place what the agent presents
-	when the user asks to see something. The three stand in a split panel whose widths the user drags
+	Generic on purpose: the user's chats on the left, the conversation in the middle, the agent's plan,
+	its sources and the documents it created in a <side-rail> on the right, which shows in their
+	place what the agent presents when the user asks to see something. The three stand in a split panel whose widths the user drags
 	and the split panel remembers; a closed list or rail shrinks its pane to the strip, and in a narrow
 	tab both keep only their strip and open as a drawer. Nothing here knows the application. An application that wants its own agent, facts
 	about its classic selection or its own rail sections points the component's `view` attribute at a
@@ -40,6 +40,7 @@
 		<channel name="paneObject"/>
 		<channel name="progressBadge"/>
 		<channel name="sourcesBadge"/>
+		<channel name="documentsBadge"/>
 		<!-- Whether the rail is open, and what is new in it: the button at the head of the transcript. -->
 		<channel name="railOpen"/>
 		<channel name="railBadge"/>
@@ -251,8 +252,8 @@
 						While "paneObject" holds something, the rail shows it in place of its other sections: a table,
 						a chart or a form, for any type. A row clicked in a table opens that object's form, and the
 						pane's "back" returns to the table as it was. Closed, its pane shrinks to the strip. Below 70 rem
-						of width, the rail keeps only its strip and opens as a drawer over the conversation. The width
-						of the pane is the user's; "width" is the width of the drawer.
+						of width, the rail keeps only its strip and opens as a drawer over the conversation, as
+						wide as the area beside the strip. The width of the pane is the user's.
 					-->
 					<side-rail
 						badge-channel="railBadge"
@@ -329,6 +330,39 @@
 								inputs="paneObject"
 							/>
 							<chat-sources badge="sourcesBadge"/>
+						</section>
+						<!--
+							The documents the agent created in the open chat; a row opens one in the pane. While the
+							pane shows a document, the section stays below it. It takes the height of its list, at most
+							240 px, and leaves the rest of the column to the document.
+						-->
+						<section name="documents"
+							badge="documentsBadge"
+							icon="css:bi bi-file-earmark-text"
+							max-height="240"
+						>
+							<label>
+								<en>Documents</en>
+								<de>Dokumente</de>
+							</label>
+							<visibility
+								expr="isEmpty($paneObject) || $paneObject.instanceOf(`tl.ai.execution:GeneratedDocument`)"
+								inputs="paneObject"
+							/>
+							<view-ref view="tl-chat/chat-documents.view.xml">
+								<bind
+									channel="chatSession"
+									to="chatSession"
+								/>
+								<bind
+									channel="paneObject"
+									to="paneObject"
+								/>
+								<bind
+									channel="documentsBadge"
+									to="documentsBadge"
+								/>
+							</view-ref>
 						</section>
 					</side-rail>
 				</pane>

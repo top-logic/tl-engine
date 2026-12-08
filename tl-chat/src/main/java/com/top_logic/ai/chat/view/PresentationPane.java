@@ -61,14 +61,15 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.react.document.DocumentViewElement;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.display.CollapsedDisplay;
 import com.top_logic.ai.core.tools.present.ChartData;
-import com.top_logic.ai.core.tools.present.PresentAs;
 import com.top_logic.ai.core.tools.present.Presentation;
 import com.top_logic.util.Resources;
 
@@ -96,6 +97,11 @@ import com.top_logic.util.Resources;
  * field. A research run is shown this way: its report, then its cited sources and findings, and
  * what it read and did not cite folded away - two computed selections of its one composition of
  * sources.
+ * </p>
+ *
+ * <p>
+ * <b>A document.</b> An object of a type annotated as document - a document an agent wrote for the
+ * user among them - is shown by the {@link DocumentViewElement document view} instead of its form.
  * </p>
  *
  * <p>
@@ -177,6 +183,20 @@ final class PresentationPane {
 	private static final int MAX_NUMBER_WIDTH = 140;
 
 	/**
+	 * What a step shows, as the browser names it.
+	 */
+	enum StepKind {
+		/** A table of objects or of data. */
+		TABLE,
+		/** A chart. */
+		CHART,
+		/** The form of one object. */
+		FORM,
+		/** An object of a type annotated as document, in the document view. */
+		DOCUMENT;
+	}
+
+	/**
 	 * One step of the history: what stood on the channel, and the control showing it.
 	 */
 	final class Step {
@@ -185,7 +205,7 @@ final class PresentationPane {
 
 		private final Object _value;
 
-		private final PresentAs _kind;
+		private final StepKind _kind;
 
 		private final String _title;
 
@@ -199,7 +219,7 @@ final class PresentationPane {
 			// Nothing to recompute: a form and a table follow their objects by themselves.
 		};
 
-		Step(int id, Object value, PresentAs kind, String title, ReactControl control, ViewChannel open) {
+		Step(int id, Object value, StepKind kind, String title, ReactControl control, ViewChannel open) {
 			_id = id;
 			_value = value;
 			_kind = kind;
@@ -419,6 +439,9 @@ final class PresentationPane {
 						: table(value, presentation.objects(), presentation.title());
 			}
 		}
+		if (DocumentType.of(value) != null) {
+			return document(value, (TLObject) value);
+		}
 		if (value instanceof TLObject object) {
 			return form(value, object);
 		}
@@ -475,7 +498,7 @@ final class PresentationPane {
 		set(form, FormElement.Config.CHILDREN, fields);
 
 		ReactControl control = control(form, context);
-		return new Step(id, value, PresentAs.FORM, MetaLabelProvider.INSTANCE.getLabel(object), control, null);
+		return new Step(id, value, StepKind.FORM, MetaLabelProvider.INSTANCE.getLabel(object), control, null);
 	}
 
 	/**
@@ -586,7 +609,7 @@ final class PresentationPane {
 		}
 
 		ReactControl control = control(table, context);
-		return new Step(id, value, PresentAs.TABLE, title(title, type, rows.size()), control, open);
+		return new Step(id, value, StepKind.TABLE, title(title, type, rows.size()), control, open);
 	}
 
 	private Step chart(Object value, Presentation presentation) {
@@ -614,7 +637,7 @@ final class PresentationPane {
 		String title = presentation.isData()
 			? dataTitle(presentation.title())
 			: title(presentation.title(), commonType(rows), rows.size());
-		Step step = new Step(id, value, PresentAs.CHART, title, control, open);
+		Step step = new Step(id, value, StepKind.CHART, title, control, open);
 		// A chart's values are computed, not bound: a chart the user returns to is computed again, so
 		// it shows what its objects say now rather than what they said when the agent presented it.
 		// Data a query computed is shown as it was computed - there is nothing to compute it from.
@@ -674,7 +697,7 @@ final class PresentationPane {
 		set(table, TableElement.Config.COLUMNS, columnsConfig);
 
 		ReactControl control = control(table, context);
-		return new Step(id, value, PresentAs.TABLE, dataTitle(presentation.title()), control, null);
+		return new Step(id, value, StepKind.TABLE, dataTitle(presentation.title()), control, null);
 	}
 
 	/** The column showing a data row's cell of the given index. */
@@ -723,6 +746,25 @@ final class PresentationPane {
 		}
 		set(columns, ColumnsConfig.COLUMNS, declared);
 		return columns;
+	}
+
+	/**
+	 * An object of a type annotated as document: the {@code <document-view>}, which renders it by its
+	 * kind, offers its exports and edits its source.
+	 */
+	private Step document(Object value, TLObject document) {
+		int id = _nextId++;
+		ViewChannel shown = new DefaultViewChannel(OBJECT);
+		shown.set(document);
+		ViewContext context = stepContext(id).withLocalChannel(OBJECT, shown);
+
+		DocumentViewElement.Config view = TypedConfiguration.newConfigItem(DocumentViewElement.Config.class);
+		set(view, DocumentViewElement.Config.INPUT, new ChannelRef(OBJECT));
+		// The header of the pane names the step already.
+		set(view, DocumentViewElement.Config.SHOW_NAME, Boolean.FALSE);
+
+		ReactControl control = control(view, context);
+		return new Step(id, value, StepKind.DOCUMENT, MetaLabelProvider.INSTANCE.getLabel(document), control, null);
 	}
 
 	private ViewContext stepContext(int id) {

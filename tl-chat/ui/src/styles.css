@@ -633,6 +633,17 @@
   padding: 1rem;
 }
 
+/* A document view is a panel that fills: its frame scrolls the document, the step only gives the height. */
+.tl-chat-presentation .pane-step.is-document {
+  overflow: hidden;
+  padding: 0;
+}
+
+.tl-chat-presentation .pane-step.is-document > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 /*
  * A chart is read at a glance: as high as it needs to be for its bars to compare, not as high as the
  * pane happens to be - a 900 px bar says no more than a 400 px one, and the eye has to travel it.

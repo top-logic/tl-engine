@@ -23,6 +23,8 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.scripting.ReactWindowReplay;
 import com.top_logic.layout.react.scripting.WindowAccess;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.ai.chat.tools.ChatPresentationPlace;
+import com.top_logic.ai.core.agent.PresentationPlace;
 import com.top_logic.ai.core.agent.RunWindow;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 
@@ -107,10 +109,12 @@ public class ChatWindowService extends ConfiguredManagedClass<ChatWindowService.
 		_instance = this;
 		AgentExecutionStore.getInstance().addChangeListener(this);
 		RunWindow.install(ChatWindowService::inWindowNow);
+		PresentationPlace.install(ChatPresentationPlace.INSTANCE);
 	}
 
 	@Override
 	protected void shutDown() {
+		PresentationPlace.install(null);
 		RunWindow.install(null);
 		if (AgentExecutionStore.Module.INSTANCE.isActive()) {
 			AgentExecutionStore.getInstance().removeChangeListener(this);

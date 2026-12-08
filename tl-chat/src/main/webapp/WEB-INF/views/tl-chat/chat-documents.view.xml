@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The documents the agent created in one chat, for the section "documents" of a chat page's
+	<side-rail>. Shared by tl-chat/albert.view.xml and the classic tab's view. A page binds the three
+	channels "chatSession", "paneObject" and "documentsBadge" in its view-ref.
+	
+	A row shows the name, the format and the creation date of a document, and writes the document
+	to "paneObject", where the page's <presentation-pane> shows it with the document view.
+	"Download" exports it to its kind's first format; "Delete" goes through aiDocumentDelete, which
+	refuses a document the account may not change.
+-->
+<view>
+	<channels>
+		<channel name="chatSession"/>
+		<channel name="paneObject"/>
+		<channel name="documentsBadge"/>
+	</channels>
+	<data-list
+		count="documentsBadge"
+		observed-types="tl.ai.execution:GeneratedDocument"
+		row-actions="hover"
+		row-channel="document"
+		search="false"
+		selection="paneObject"
+	>
+		<empty-text>
+			<en>No documents yet</en>
+			<de>Noch keine Dokumente</de>
+		</empty-text>
+		<inputs>
+			<input channel="chatSession"/>
+		</inputs>
+		<lines>
+			<line attribute="name"/>
+			<line emphasis="secondary">
+				<value><![CDATA[d -> {
+					format = documentFormatLabel($d);
+					created = $d.get(`tl.ai.execution:GeneratedDocument#createdAt`);
+					date = ifElse(isEmpty($created), "", dateFormat("yyyy-MM-dd").format($created));
+					list($format, $date).filter(t -> !isEmpty($t)).join(" - ");
+				}]]></value>
+			</line>
+		</lines>
+		<row-commands>
+			<generic-command
+				image="css:bi bi-download"
+				inputs="document"
+			>
+				<label>
+					<en>Download</en>
+					<de>Herunterladen</de>
+				</label>
+				<execute-script>
+					<function><![CDATA[documentExport($document)]]></function>
+					<with-result>
+						<download/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+			<generic-command
+				clique="delete"
+				image="css:bi bi-trash"
+				inputs="document"
+			>
+				<label>
+					<en>Delete</en>
+					<de>Löschen</de>
+				</label>
+				<confirm>
+					<cancel-label>
+						<en>Keep</en>
+						<de>Behalten</de>
+					</cancel-label>
+					<confirm-label>
+						<en>Delete</en>
+						<de>Löschen</de>
+					</confirm-label>
+					<title>
+						<en>Delete document</en>
+						<de>Dokument löschen</de>
+					</title>
+					<expr><![CDATA[{
+						name = $document.get(`tl.ai.execution:GeneratedDocument#name`);
+						{
+							"en": "Delete “" + $name + "”? This cannot be undone.",
+							"de": "„" + $name + "“ löschen? Das lässt sich nicht rückgängig machen."
+						}.internationalize();
+					}]]></expr>
+				</confirm>
+				<execute-script>
+					<function><![CDATA[aiDocumentDelete($document)]]></function>
+				</execute-script>
+			</generic-command>
+		</row-commands>
+		<rows><![CDATA[session -> ifElse(isEmpty($session), list(),
+			$session.get(`tl.ai.execution:AgentSession#documents`)
+				.sort((d -> $d.get(`tl.ai.execution:GeneratedDocument#createdAt`)).comparator().desc()))]]></rows>
+	</data-list>
+</view>

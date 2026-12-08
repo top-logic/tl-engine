@@ -50,6 +50,11 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-ai-core</artifactId>
     </dependency>
+    <!-- The presentation pane shows a document with the element <document-view>. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-model-search-react</artifactId>
+    </dependency>
     <!-- The side pane reads the body of an HTML document it shows. -->
     <dependency>
       <groupId>org.jsoup</groupId>

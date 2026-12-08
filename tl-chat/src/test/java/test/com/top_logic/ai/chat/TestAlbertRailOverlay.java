@@ -85,7 +85,7 @@ public class TestAlbertRailOverlay extends TestCase {
 	/** The shipped page alone. */
 	public void testShippedSections() throws Exception {
 		SideRailElement.Config rail = rail(view());
-		assertEquals(Arrays.asList("presented", "progress", "sources", "memories"), sectionNames(rail));
+		assertEquals(Arrays.asList("presented", "progress", "sources", "documents", "memories"), sectionNames(rail));
 		assertTrue("The progress section of the shipped page starts open.", section(rail, "progress").getOpen());
 		assertFalse("The sources section of the shipped page starts collapsed.", section(rail, "sources").getOpen());
 		assertTrue("What the agent presents shows itself.", section(rail, "presented").getReveal());
@@ -94,14 +94,14 @@ public class TestAlbertRailOverlay extends TestCase {
 	/** A section with a new name is placed relative to a shipped section. */
 	public void testAddSectionAfterSources() throws Exception {
 		SideRailElement.Config rail = rail(view(ADD_SECTION));
-		assertEquals(Arrays.asList("presented", "progress", "sources", "x", "memories"), sectionNames(rail));
+		assertEquals(Arrays.asList("presented", "progress", "sources", "x", "documents", "memories"), sectionNames(rail));
 		assertEquals("The added section keeps its content.", 1, section(rail, "x").getChildren().size());
 	}
 
 	/** A section with a shipped name updates that section and adds none. */
 	public void testUpdateShippedSection() throws Exception {
 		SideRailElement.Config rail = rail(view(UPDATE_SECTION));
-		assertEquals(Arrays.asList("presented", "progress", "sources", "memories"), sectionNames(rail));
+		assertEquals(Arrays.asList("presented", "progress", "sources", "documents", "memories"), sectionNames(rail));
 		SectionConfig progress = section(rail, "progress");
 		assertFalse("The overlay's value replaces the shipped one.", progress.getOpen());
 		assertEquals("The shipped content of the section stays.", 1, progress.getChildren().size());
@@ -111,7 +111,7 @@ public class TestAlbertRailOverlay extends TestCase {
 	/** A shipped section is removed by its name. */
 	public void testRemoveShippedSection() throws Exception {
 		SideRailElement.Config rail = rail(view(REMOVE_SECTION));
-		assertEquals(Arrays.asList("presented", "progress", "sources"), sectionNames(rail));
+		assertEquals(Arrays.asList("presented", "progress", "sources", "documents"), sectionNames(rail));
 	}
 
 	/** Two sections of one name are refused, because the name is the key of the section. */

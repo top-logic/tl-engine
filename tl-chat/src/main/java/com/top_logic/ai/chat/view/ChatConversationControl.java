@@ -70,6 +70,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.ai.core.agent.environment.AgentFact;
 import com.top_logic.ai.core.agent.environment.EnvironmentFact;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.util.TLContext;
@@ -457,7 +458,7 @@ public class ChatConversationControl extends ChatControl {
 		_effortChannel = followTurnChannel(context, config.getEffort(), this::applyEffortFromChannel);
 		_mcpChannel = followTurnChannel(context, config.getMcpServers(), this::applyServersFromChannel);
 
-		allowPresenting(context, config.getPresent());
+		allowPresenting(context, config.getPresent(), input);
 		offerAgentCommands(context, config.getAgentCommands(), agentCommands);
 
 		// The composer's unsent text, and the objects a host puts into it as reference tokens. Both
@@ -484,20 +485,49 @@ public class ChatConversationControl extends ChatControl {
 	 * here, in the view context, because that is the only place that has one - the agent thread knows a
 	 * name and nothing else.
 	 * </p>
+	 *
+	 * <p>
+	 * A part of a conversation - a document the agent wrote in it - leaves these channels when
+	 * another conversation is opened: it would go on standing beside a chat it does not belong to,
+	 * and the selection of the page would state it to that chat's agent as the object the user has
+	 * open.
+	 * </p>
 	 */
-	private void allowPresenting(ViewContext context, List<ChannelRef> refs) {
+	private void allowPresenting(ViewContext context, List<ChannelRef> refs, ViewChannel input) {
 		if (refs == null || refs.isEmpty()) {
 			return;
 		}
+		List<ViewChannel> channels = new ArrayList<>();
 		for (ChannelRef ref : refs) {
 			if (ref == null) {
 				continue;
 			}
 			String name = ref.getChannelName();
 			ViewChannel channel = context.resolveChannel(ref);
+			channels.add(channel);
 			offerToAgent(() -> binding().allowPresenting(name, channel),
 				() -> binding().denyPresenting(name, channel));
 		}
+		ViewChannel.ChannelListener leave = (sender, oldValue, newValue) -> {
+			for (ViewChannel channel : channels) {
+				if (isPartOfOtherSession(channel.get(), newValue)) {
+					channel.set(null);
+				}
+			}
+		};
+		input.addListener(leave);
+		addCleanupAction(() -> input.removeListener(leave));
+	}
+
+	/**
+	 * Whether the given value is a part of a conversation other than the given open one.
+	 */
+	static boolean isPartOfOtherSession(Object value, Object openSession) {
+		if (!(value instanceof TLObject object) || !object.tValid()) {
+			return false;
+		}
+		TLObject container = object.tContainer();
+		return container instanceof AgentSession && container != openSession;
 	}
 
 	/**
@@ -507,7 +537,7 @@ public class ChatConversationControl extends ChatControl {
 	 *
 	 * <p>
 	 * Deny by default and only while displayed, for the reasons {@link #allowPresenting(ViewContext,
-	 * List)} gives. Each command is built here, in the view context, the way a button of the page
+	 * List, ViewChannel)} gives. Each command is built here, in the view context, the way a button of the page
 	 * builds it: its inputs are resolved and its rules bound here, and its chain runs here. The rules
 	 * decide anew whenever the command is run, so the command needs no observation of its inputs.
 	 * </p>

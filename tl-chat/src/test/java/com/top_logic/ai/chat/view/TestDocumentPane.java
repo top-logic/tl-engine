@@ -1,0 +1,125 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.chat.view;
+
+import java.util.List;
+import java.util.Map;
+
+import junit.framework.Test;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.PersonManagerSetup;
+import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
+
+import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
+import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.search.document.DocumentKinds;
+import com.top_logic.model.search.document.DocumentType;
+import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.util.TLContext;
+import com.top_logic.util.model.ModelService;
+
+/**
+ * The presentation pane shows an object of a type annotated as document in the document view, and
+ * any other object in its form.
+ */
+public class TestDocumentPane extends BasicTestCase {
+
+	private static Person owner;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		if (owner == null) {
+			owner = TestPerson.createPerson("pane-document-owner");
+		}
+		TLContext.getContext().setPerson(owner);
+	}
+
+	/** A document is shown as a document, its conversation as a form. */
+	public void testTheDocumentViewIsChosenByTheAnnotation() {
+		AgentSession session = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, owner, "Plan");
+		// The store writes on its own thread: this thread sees the session only after catching up.
+		HistoryUtils.updateSessionRevision();
+		GeneratedDocument document;
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			document = GeneratedDocument.create(session, "Plan", "markdown", new DocumentType.Write("# Plan\n\n- [ ] start", null));
+			tx.commit();
+		}
+		assertEquals("document", shownAs(document));
+		assertEquals("form", shownAs(session));
+	}
+
+	/**
+	 * A document leaves the pane when another conversation is opened, and stays while its own is
+	 * open.
+	 */
+	public void testADocumentBelongsToItsConversation() {
+		AgentSession own = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, owner, "Own");
+		AgentSession other = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, owner, "Other");
+		HistoryUtils.updateSessionRevision();
+		GeneratedDocument document;
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			document = GeneratedDocument.create(own, "Notes", "markdown", new DocumentType.Write("# Notes", null));
+			tx.commit();
+		}
+		assertFalse(ChatConversationControl.isPartOfOtherSession(document, own));
+		assertTrue(ChatConversationControl.isPartOfOtherSession(document, other));
+		assertTrue("a new chat", ChatConversationControl.isPartOfOtherSession(document, null));
+		assertFalse("not a part of a conversation", ChatConversationControl.isPartOfOtherSession(owner, other));
+	}
+
+	private static Object shownAs(TLObject object) {
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "paneWindow";
+		DefaultReactContext react = new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry);
+		ViewChannel input = new DefaultViewChannel("paneInput");
+		PresentationPane pane = new PresentationPane(new DefaultViewContext(react), input,
+			new ReactControl(react, null, "TLTest"), () -> {
+				// Nothing to tell a browser.
+			});
+		try {
+			input.set(object);
+			List<Map<String, Object>> steps = pane.state();
+			assertEquals("the pane built a step rather than swallowing a failure", 1, steps.size());
+			return steps.get(0).get("kind");
+		} finally {
+			pane.dispose();
+		}
+	}
+
+	/** The model, the document kinds, and what the pane's views are built with. */
+	public static Test suite() {
+		return PersonManagerSetup.createPersonManagerSetup(
+			ServiceTestSetup.createSetup(
+				new TestSuite(TestDocumentPane.class),
+				ModelService.Module.INSTANCE,
+				AccessManager.Module.INSTANCE,
+				SecurityConfigurationService.Module.INSTANCE,
+				ColumnProviderService.Module.INSTANCE,
+				FieldControlService.Module.INSTANCE,
+				DocumentKinds.Module.INSTANCE,
+				AgentExecutionStore.Module.INSTANCE));
+	}
+}

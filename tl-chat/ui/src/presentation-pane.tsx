@@ -26,7 +26,7 @@ const I18N_KEYS = {
 }
 
 /** How a step of the history shows its objects. */
-export type PaneStepKind = 'table' | 'chart' | 'form'
+export type PaneStepKind = 'table' | 'chart' | 'form' | 'document'
 
 /** One step of the history, as the server serialized it. */
 export interface PaneStep {
@@ -48,7 +48,7 @@ export function readPaneSteps(state: Record<string, unknown>): PaneStep[] {
     if (!entry || typeof entry !== 'object') continue
     const row = entry as Record<string, unknown>
     if (typeof row.id !== 'number' || row.control == null) continue
-    const kind = row.kind === 'chart' || row.kind === 'form' ? row.kind : 'table'
+    const kind = row.kind === 'chart' || row.kind === 'form' || row.kind === 'document' ? row.kind : 'table'
     steps.push({
       id: row.id,
       kind,

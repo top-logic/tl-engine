@@ -1635,6 +1635,11 @@
   flex: 0 1 auto;
 }
 
+/* The trigger is as wide as its name; held to the room of its place, the name is elided. */
+.composer-actions .model-menu > * {
+  max-width: 100%;
+}
+
 .composer-foot {
   display: flex;
   flex-wrap: wrap;

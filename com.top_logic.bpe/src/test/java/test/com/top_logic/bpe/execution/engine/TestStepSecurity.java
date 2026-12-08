@@ -6,6 +6,7 @@
 package test.com.top_logic.bpe.execution.engine;
 
 import static com.top_logic.model.search.expr.I18NConstants.*;
+import static com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT;
 import static test.com.top_logic.bpe.execution.engine.TestStepRoleRules.*;
 
 import java.io.StringReader;

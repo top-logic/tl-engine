@@ -732,7 +732,7 @@ message ApprovalResolvedEvent {
 	/** Approval request ID. */
 	string approvalRequestId;
 
-	/** Outcome: APPROVED, APPROVED_FOR_SESSION, REJECTED, TIMED_OUT. */
+	/** Outcome: APPROVED, APPROVED_FOR_SESSION, REJECTED, TIMED_OUT, CANCELLED. */
 	string outcome;
 }
 

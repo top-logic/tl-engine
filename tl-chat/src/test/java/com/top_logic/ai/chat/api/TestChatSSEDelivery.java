@@ -105,7 +105,7 @@ public class TestChatSSEDelivery extends TestCase {
 			new AgentEvent.ApprovalRequired("run1", 1, Instant.now(), "tc-2", "ar-1", "write", "{}",
 				"Writes data", Duration.ofMinutes(30)),
 			new AgentEvent.ApprovalResolved("run1", 1, Instant.now(), "tc-2", "ar-1",
-				ApprovalOutcome.APPROVED))) {
+				ApprovalOutcome.APPROVED, null, null))) {
 			resolved.onEvent(event);
 		}
 

@@ -378,8 +378,8 @@ public class TestUserInteractionStore extends TestCase {
 			_store.registerApproval(req);
 			InteractionAnswer answer = _store.await(req.approvalRequestId(), LONG_WAIT);
 			return "APPROVED".equals(answer.response())
-				? new ApprovalResult.Approved()
-				: new ApprovalResult.Rejected("rejected");
+				? new ApprovalResult.Approved(null)
+				: new ApprovalResult.Rejected("rejected", null);
 		};
 
 		CompletableFuture<ApprovalResult> result = new CompletableFuture<>();

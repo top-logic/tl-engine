@@ -436,10 +436,49 @@ public class TestConversationLogListener extends TestCase {
 		assertNull(pending.decision());
 
 		_listener.onEvent(new AgentEvent.ApprovalResolved("r1", 1, now, "tc1", "apr1",
-			ApprovalOutcome.APPROVED_FOR_SESSION));
+			ApprovalOutcome.APPROVED_FOR_SESSION, null, "chat-window"));
 
 		Part.ApprovalPart resolved = (Part.ApprovalPart) _log.currentTurn().findPart("apr1");
 		assertEquals(Part.ApprovalDecision.APPROVED_FOR_SESSION, resolved.decision());
+		assertEquals("chat-window", resolved.answeredVia());
+		assertNull(resolved.userComment());
+	}
+
+	/** A rejection is recorded with the comment and the way it came, from the event alone. */
+	public void testRejectionKeepsCommentAndWay() {
+		Part.ApprovalPart resolved = resolveApproval(ApprovalOutcome.REJECTED, "Not on a Friday.", "messenger");
+
+		assertEquals(Part.ApprovalDecision.DENIED, resolved.decision());
+		assertEquals("Not on a Friday.", resolved.userComment());
+		assertEquals("messenger", resolved.answeredVia());
+		assertNotNull(resolved.resolvedAt());
+	}
+
+	/** A stop is recorded as {@link Part.ApprovalDecision#CANCELLED}, not as a timeout. */
+	public void testStopIsRecordedAsCancelled() {
+		Part.ApprovalPart resolved = resolveApproval(ApprovalOutcome.CANCELLED, null, null);
+
+		assertEquals(Part.ApprovalDecision.CANCELLED, resolved.decision());
+		assertNull(resolved.answeredVia());
+	}
+
+	/** A timeout stays a timeout. */
+	public void testTimeoutIsRecordedAsTimedOut() {
+		Part.ApprovalPart resolved = resolveApproval(ApprovalOutcome.TIMED_OUT, null, null);
+
+		assertEquals(Part.ApprovalDecision.TIMED_OUT, resolved.decision());
+	}
+
+	private Part.ApprovalPart resolveApproval(ApprovalOutcome outcome, String comment, String answeredVia) {
+		Instant now = Instant.now();
+		_log.startTurn();
+		_listener.onEvent(new AgentEvent.RunStarted("r1", 0, now, "model"));
+		_listener.onEvent(new AgentEvent.TurnStarted("r1", 1, now));
+		_listener.onEvent(new AgentEvent.ApprovalRequired("r1", 1, now, "tc1", "apr1",
+			"writeFile", "{}", "Write a file", Duration.ofMinutes(30)));
+		_listener.onEvent(new AgentEvent.ApprovalResolved("r1", 1, now, "tc1", "apr1",
+			outcome, comment, answeredVia));
+		return (Part.ApprovalPart) _log.currentTurn().findPart("apr1");
 	}
 
 	/** ThinkingDelta events accumulate into a ThinkingPart at run end. */

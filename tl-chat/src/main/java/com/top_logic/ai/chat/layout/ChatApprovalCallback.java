@@ -63,7 +63,7 @@ final class ChatApprovalCallback implements ApprovalCallback {
 	@Override
 	public ApprovalWait open(ApprovalRequest request) {
 		if (_chat.approvalMode() == ApprovalMode.AUTO_APPROVE) {
-			return ApprovalResult.Approved::new;
+			return () -> new ApprovalResult.Approved(null);
 		}
 		Logger.debug(() -> "Approval requested for tool '" + request.toolName()
 			+ "' (mode=" + request.mode() + ", approvalRequestId="
@@ -106,7 +106,9 @@ final class ChatApprovalCallback implements ApprovalCallback {
 	private static ApprovalResult approvalResult(InteractionAnswer answer) {
 		return switch (answer.state()) {
 			case RESOLVED -> decision(answer);
-			case TIMED_OUT, CANCELLED, PENDING -> new ApprovalResult.TimedOut();
+			case TIMED_OUT -> new ApprovalResult.TimedOut();
+			case CANCELLED -> new ApprovalResult.Cancelled();
+			case PENDING -> throw new IllegalStateException("A pending state does not end a request.");
 		};
 	}
 
@@ -116,10 +118,10 @@ final class ChatApprovalCallback implements ApprovalCallback {
 			return new ApprovalResult.TimedOut();
 		}
 		return switch (response) {
-			case AccountRuns.APPROVED -> new ApprovalResult.Approved();
-			case AccountRuns.APPROVED_FOR_SESSION -> new ApprovalResult.ApprovedForSession();
-			case AccountRuns.REJECTED -> new ApprovalResult.Rejected(answer.comment());
-			default -> new ApprovalResult.Rejected(response);
+			case AccountRuns.APPROVED -> new ApprovalResult.Approved(answer.answeredVia());
+			case AccountRuns.APPROVED_FOR_SESSION -> new ApprovalResult.ApprovedForSession(answer.answeredVia());
+			case AccountRuns.REJECTED -> new ApprovalResult.Rejected(answer.comment(), answer.answeredVia());
+			default -> new ApprovalResult.Rejected(response, answer.answeredVia());
 		};
 	}
 }

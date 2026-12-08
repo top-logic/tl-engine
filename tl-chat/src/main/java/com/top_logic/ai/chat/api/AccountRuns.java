@@ -19,8 +19,6 @@ import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentInbox;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
-import com.top_logic.ai.core.session.ConversationLogListener;
-import com.top_logic.ai.core.session.Part;
 
 /**
  * What an account does to its chat runs while they work: answering what a run asks, stopping a run,
@@ -99,17 +97,6 @@ public final class AccountRuns {
 		// Everything the decision changes is done before the waiting thread is let go, and only by
 		// the answer that ends the request.
 		Runnable beforeRelease = () -> {
-			ConversationLogListener logListener = run.logListener();
-			if (logListener != null) {
-				if (APPROVED_FOR_SESSION.equals(response)) {
-					logListener.resolveApproval(requestId, Part.ApprovalDecision.APPROVED_FOR_SESSION, null);
-				} else if (REJECTED.equals(response)) {
-					logListener.resolveApproval(requestId, Part.ApprovalDecision.DENIED, comment);
-				} else {
-					logListener.resolveApproval(requestId, Part.ApprovalDecision.APPROVED, null);
-				}
-			}
-
 			// Into the run's own chat, not the answering window's nor the one its own window shows by
 			// now: that chat's next runs are given the set. A subagent whose window has ended has no
 			// such set any more.

@@ -38,9 +38,11 @@ import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.agent.approval.PendingApproval;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.event.AgentEvent;
@@ -119,6 +121,57 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 		assertEquals(StopReason.COMPLETE, result.stopReason());
 	}
 
+	/** Stopping the run while it waits for an approval ends the approval as a stop, not as a timeout. */
+	public void testAStopDuringTheApprovalEndsItAsCancelled() throws Exception {
+		_chat.setApprovalMode(ApprovalMode.MANUAL);
+		CancellationToken token = new CancellationToken();
+		List<AgentEvent> events = Collections.synchronizedList(new ArrayList<>());
+		AgentEventListener stopsAtTheCard = event -> {
+			events.add(event);
+			if (event instanceof AgentEvent.ApprovalRequired) {
+				token.cancel();
+			}
+		};
+
+		AgentResult result = runWrites(1, stopsAtTheCard, token);
+
+		assertEquals(StopReason.ABORTED, result.stopReason());
+		assertEquals(ApprovalOutcome.CANCELLED, resolved(events).outcome());
+		assertTrue("The write must not run.",
+			events.stream().noneMatch(AgentEvent.ToolCallStarted.class::isInstance));
+	}
+
+	/** The comment of a rejection and the way it came reach the run. */
+	public void testTheRejectionReachesTheRunWithCommentAndWay() throws Exception {
+		_chat.setApprovalMode(ApprovalMode.MANUAL);
+		List<AgentEvent> events = Collections.synchronizedList(new ArrayList<>());
+		AgentEventListener rejects = event -> {
+			events.add(event);
+			if (event instanceof AgentEvent.ApprovalRequired required) {
+				_store.end(required.approvalRequestId(),
+					InteractionAnswer.resolved("REJECTED", "Not now.", null, "messenger"), null);
+			}
+		};
+
+		AgentResult result = runWrites(1, rejects);
+
+		assertEquals(StopReason.COMPLETE, result.stopReason());
+		AgentEvent.ApprovalResolved resolved = resolved(events);
+		assertEquals(ApprovalOutcome.REJECTED, resolved.outcome());
+		assertEquals("Not now.", resolved.comment());
+		assertEquals("messenger", resolved.answeredVia());
+	}
+
+	private static AgentEvent.ApprovalResolved resolved(List<AgentEvent> events) {
+		synchronized (events) {
+			return events.stream()
+				.filter(AgentEvent.ApprovalResolved.class::isInstance)
+				.map(AgentEvent.ApprovalResolved.class::cast)
+				.findFirst()
+				.orElseThrow(() -> new AssertionError("The approval did not end: " + events));
+		}
+	}
+
 	/** Switching auto-approve on during the turn: the next writes of that turn are not asked (#943). */
 	public void testSwitchingOnDuringTheTurnStopsAsking() throws Exception {
 		_chat.setApprovalMode(ApprovalMode.MANUAL);
@@ -176,6 +229,14 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 	 * </p>
 	 */
 	private AgentResult runWrites(int writes, AgentEventListener person) throws Exception {
+		return runWrites(writes, person, new CancellationToken());
+	}
+
+	/**
+	 * {@link #runWrites(int, AgentEventListener)} for a run that the given token stops.
+	 */
+	private AgentResult runWrites(int writes, AgentEventListener person, CancellationToken token)
+			throws Exception {
 		Conversation conversation = new Conversation();
 		conversation.add(new UserMessage("u1", Instant.now(), List.of(new TextContent("Write."))));
 		ToolCatalog catalog = new ToolCatalog();
@@ -184,7 +245,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 		ApprovalCallback approval =
 			ChatProcessor.buildToolContext(_store, new TaskProgressTracker(), _chat, null, new CancellationToken())
 				.approval();
-		ToolContext context = new ToolContext(asksForWrites(), approval);
+		ToolContext context = new ToolContext(asksForWrites(), approval, TransactionScope.NOOP, token);
 		AgentLoop loop = new AgentLoop(new AgentParams(MODEL, "You write.", 10,
 			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS), writesThenAnswers(writes), catalog);
 

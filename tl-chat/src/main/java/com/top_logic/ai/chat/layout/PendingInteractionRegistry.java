@@ -21,7 +21,6 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
-import com.top_logic.ai.core.session.ConversationLogListener;
 
 /**
  * The chat runs currently in flight, so that any window of the owning account can reach one - not
@@ -91,7 +90,7 @@ public final class PendingInteractionRegistry {
 	 *        The tracker of the window the run was started in.
 	 * @param state
 	 *        The run's processing state, holding the {@link UserInteractionStore} the answer
-	 *        completes, the conversation log the decision is recorded in and the run's chat, where
+	 *        completes and the run's chat, where
 	 *        "approve for this session" is recorded - not in the chat of whichever window happens
 	 *        to answer.
 	 */
@@ -132,12 +131,9 @@ public final class PendingInteractionRegistry {
 	 *        holds it any more.
 	 * @param store
 	 *        The store the request waits in; resolving it there unparks the asking thread.
-	 * @param logListener
-	 *        The conversation log the decision is recorded in, or <code>null</code> when no run of
-	 *        the chat is recording - a subagent that asks after its lead's turn has ended.
 	 */
 	public record Waiting(Person responder, TaskProgressTracker tracker, ChatState chat,
-			UserInteractionStore store, ConversationLogListener logListener) {
+			UserInteractionStore store) {
 		// Plain data.
 	}
 
@@ -281,7 +277,7 @@ public final class PendingInteractionRegistry {
 		PendingRun run = find(responder, requestId);
 		if (run != null) {
 			return new Waiting(run.responder(), run.tracker(), run.state().getChatState(),
-				run.state().getUserInteractionStore(), run.state().getLogListener());
+				run.state().getUserInteractionStore());
 		}
 		if (responder == null || requestId == null) {
 			return null;
@@ -292,7 +288,7 @@ public final class PendingInteractionRegistry {
 				TaskProgressTracker window = subagent.tracker();
 				ChatState chat =
 					window == null ? null : window.getSessionManager().getChatState(subagent.sessionId());
-				return new Waiting(subagent.responder(), window, chat, store, null);
+				return new Waiting(subagent.responder(), window, chat, store);
 			}
 		}
 		return null;

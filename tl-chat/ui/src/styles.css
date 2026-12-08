@@ -2369,6 +2369,12 @@
   vertical-align: super;
 }
 
+/* The marker takes the size of its place; with a button's own type size it makes its line taller. */
+.md .cite-slot > * {
+  font-size: inherit;
+  line-height: inherit;
+}
+
 /* The content of the popover of a source; the surface is the popover of the UI, at the marker. */
 .cite-popover {
   display: flex;

@@ -121,8 +121,9 @@
 
 /* Eingeklappt im waagrechten Split: eine schmale Leiste. Der Kopf jedes Panels darin — auch der Panels eines darin
    eingeklappten Splits — steht als Spalte, der Knopf zum Wiederherstellen oben, der Titel senkrecht darunter; Werkzeuge
-   und freier Inhalt des Kopfs kommen erst mit dem offenen Panel wieder. */
-.tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar {
+   und freier Inhalt des Kopfs kommen erst mit dem offenen Panel wieder. Eine Schublade, die aus der Leiste über die
+   Nachbarin aufgeht (eine Seitenleiste in schmalem Bereich), gehört nicht dazu: ihre Panels behalten ihren Kopf. */
+.tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar:not(.tl-drawer *) {
   flex-direction: column-reverse;
   justify-content: start;
   align-items: center;
@@ -131,15 +132,15 @@
   border-bottom: 0;
 }
 
-.tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar__title {
+.tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar__title:not(.tl-drawer *) {
   flex: 0 1 auto;
   writing-mode: vertical-rl;
 }
 
-.tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar__buttons {
+.tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar__buttons:not(.tl-drawer *) {
   flex-direction: column;
 }
 
-.tl-split__pane[data-tl-state~="collapsed"] :is(.tl-titlebar__actions, .tl-titlebar__content) {
+.tl-split__pane[data-tl-state~="collapsed"] :is(.tl-titlebar__actions, .tl-titlebar__content):not(.tl-drawer *) {
   display: none;
 }

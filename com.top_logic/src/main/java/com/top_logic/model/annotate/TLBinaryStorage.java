@@ -39,10 +39,10 @@ import com.top_logic.model.annotate.persistency.BinaryStorageAnnotationPolicy;
  * </p>
  *
  * <p>
- * The annotation applies to binary attributes stored in the table shared by all dynamic binary
- * attributes, i.e. attributes without a column of their own in the table of their type. On an
- * attribute stored in a declared column, it is ignored: such a column declares its blob store and
- * threshold in the schema of its table.
+ * The annotation applies to binary attributes stored in a table shared by many attributes:
+ * single-valued attributes without a column of their own in the table of their type, and the
+ * files of multi-valued attributes. On an attribute stored in a declared column, it is ignored:
+ * such a column declares its blob store and threshold in the schema of its table.
  * </p>
  *
  * @see BinaryStorageAnnotationPolicy

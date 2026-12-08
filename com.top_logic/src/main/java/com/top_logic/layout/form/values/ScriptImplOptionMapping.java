@@ -6,6 +6,7 @@
 package com.top_logic.layout.form.values;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import com.top_logic.basic.ConfigurationError;
@@ -175,6 +176,33 @@ public class ScriptImplOptionMapping implements OptionMapping {
 	 */
 	public boolean isMethodOption(Object option) {
 		return option != null && option == _methodOption;
+	}
+
+	/**
+	 * Orders options such that the {@link #getAdditionalOptions() additional options} follow the
+	 * Java implementation classes: the classes in the given order, then the
+	 * {@link #getMethodOption() method option}, then the {@link #getScriptOption() script option}.
+	 *
+	 * <p>
+	 * The additional options are no implementations among others, but other kinds of
+	 * implementation. Ordered by label, they would be displayed somewhere among the classes.
+	 * </p>
+	 *
+	 * @param order
+	 *        The order of the Java implementation classes.
+	 */
+	public Comparator<Object> additionalOptionsLast(Comparator<Object> order) {
+		return Comparator.<Object> comparingInt(this::rank).thenComparing(order);
+	}
+
+	private int rank(Object option) {
+		if (isMethodOption(option)) {
+			return 1;
+		}
+		if (isScriptOption(option)) {
+			return 2;
+		}
+		return 0;
 	}
 
 	@Override

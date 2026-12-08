@@ -805,15 +805,22 @@ public class Fields {
 
 	/**
 	 * The {@link Comparator} for the options of the given property.
+	 *
+	 * <p>
+	 * Options are ordered by label, unless the property {@link #hasCustomOptionOrder(PropertyDescriptor)
+	 * keeps their order}. The {@link ScriptImplOptionMapping#getAdditionalOptions() method and
+	 * script option} of a property follow its implementation classes, see
+	 * {@link ScriptImplOptionMapping#additionalOptionsLast(Comparator)}.
+	 * </p>
 	 */
 	public static Comparator<Object> getOptionComparator(PropertyDescriptor property, LabelProvider labelProvider) {
 		if (hasCustomOptionOrder(property)) {
 			return Equality.INSTANCE;
 		}
-		if (labelProvider == null) {
-			return LabelComparator.newCachingInstance();
-		}
-		return LabelComparator.newCachingInstance(labelProvider);
+		Comparator<Object> byLabel = labelProvider == null ? LabelComparator.newCachingInstance()
+			: LabelComparator.newCachingInstance(labelProvider);
+		ScriptImplOptionMapping scriptMapping = ScriptImplOptionMapping.forProperty(property);
+		return scriptMapping == null ? byLabel : scriptMapping.additionalOptionsLast(byLabel);
 	}
 
 	/**

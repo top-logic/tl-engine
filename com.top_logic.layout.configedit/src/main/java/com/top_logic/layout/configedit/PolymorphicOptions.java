@@ -5,13 +5,18 @@
  */
 package com.top_logic.layout.configedit;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.copy.ConfigCopier;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.AbstractResourceProvider;
+import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.form.model.utility.OptionModel;
@@ -276,6 +281,60 @@ public class PolymorphicOptions {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The order a type selector offers the {@link #keyFor(Object) keys} of the given options in: by
+	 * label, the {@link ScriptImplOptionMapping#getAdditionalOptions() method and script option}
+	 * after the implementation classes, see
+	 * {@link ScriptImplOptionMapping#additionalOptionsLast(Comparator)}.
+	 *
+	 * @param options
+	 *        The options the keys address.
+	 * @param mapping
+	 *        The {@link OptionMapping} of the options, {@code null} if unknown.
+	 * @param labels
+	 *        The labels of the keys, see {@link #keyLabelProvider(List, OptionMapping)}.
+	 */
+	public static Comparator<Object> keyOrder(List<?> options, OptionMapping mapping, LabelProvider labels) {
+		Comparator<Object> byLabel = LabelComparator.newCachingInstance(labels);
+		if (mapping instanceof ScriptImplOptionMapping script) {
+			Comparator<Object> optionOrder = script.additionalOptionsLast((left, right) -> 0);
+			return Comparator
+				.<Object, Object> comparing(key -> key instanceof String name ? optionForKey(options, name) : null,
+					optionOrder)
+				.thenComparing(byLabel);
+		}
+		return byLabel;
+	}
+
+	/**
+	 * Fills the configuration created for a newly selected option with what was entered into the
+	 * configuration it replaces.
+	 *
+	 * <p>
+	 * Every property both configurations have is carried over, unless the new configuration sets
+	 * it itself. The {@link PolymorphicConfiguration#getImplementationClass() implementation class}
+	 * is never carried over: it is what the selected option decides. A configuration that takes its
+	 * class from a default, as the one of a static method or a script does, would otherwise keep
+	 * the class of the replaced configuration.
+	 * </p>
+	 *
+	 * @param replaced
+	 *        The configuration being replaced.
+	 * @param replacement
+	 *        The configuration {@link OptionMapping#toSelection(Object) created} for the selected
+	 *        option.
+	 */
+	public static void carryOver(ConfigurationItem replaced, ConfigurationItem replacement) {
+		List<PropertyDescriptor> properties = new ArrayList<>();
+		for (PropertyDescriptor property : replaced.descriptor().getProperties()) {
+			if (!PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME.equals(property.getPropertyName())) {
+				properties.add(property);
+			}
+		}
+		ConfigCopier.copyContent(new DefaultInstantiationContext(PolymorphicOptions.class), properties, replaced,
+			replacement, true);
 	}
 
 	/**

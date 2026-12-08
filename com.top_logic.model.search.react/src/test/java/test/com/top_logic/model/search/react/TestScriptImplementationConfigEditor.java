@@ -33,6 +33,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.script.MethodReference;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.ScriptFunction1;
 import com.top_logic.layout.configedit.ConfigControlService;
@@ -370,6 +371,66 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		greeter.getTypeModel().setValue(PolymorphicOptions.keyFor(ScriptImplementation.class));
 		assertNotNull(ScriptImplementationType.forDescriptor(config.getGreeter().descriptor()));
 		assertEquals(1, scriptEditors(greeter.getNestedEditor()).size());
+	}
+
+	/**
+	 * A static method or a script selected after a Java class is a value of the selected kind: the
+	 * implementation class of the replaced value is not carried over, so that a selector built
+	 * afterwards for the value shows the selected option.
+	 */
+	public void testSwitchFromJavaClassToMethodAndScript() {
+		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		PolymorphicItemControl greeter = polymorphic(editor(config, index), greeter(config));
+		String javaKey = PolymorphicOptions.keyFor(FixedGreeter.class);
+		String methodKey = PolymorphicOptions.keyFor(MethodReference.class);
+		String scriptKey = PolymorphicOptions.keyFor(ScriptImplementation.class);
+
+		greeter.getTypeModel().setValue(javaKey);
+		greeter.getTypeModel().setValue(methodKey);
+		assertEquals(MethodReference.class, config.getGreeter().getImplementationClass());
+		assertEquals(methodKey, selectedKey(config));
+
+		greeter.getTypeModel().setValue(javaKey);
+		assertEquals(javaKey, selectedKey(config));
+		greeter.getTypeModel().setValue(scriptKey);
+		assertEquals(ScriptImplementation.class, config.getGreeter().getImplementationClass());
+		assertEquals(scriptKey, selectedKey(config));
+
+		greeter.getTypeModel().setValue(methodKey);
+		assertEquals(methodKey, selectedKey(config));
+	}
+
+	/**
+	 * The key a type selector built for the greeter of the given configuration selects.
+	 */
+	private static String selectedKey(ScriptProperties config) {
+		PolymorphicItemControl rebuilt = polymorphic(editor(config, new ConfigFieldIndex()), greeter(config));
+		return (String) rebuilt.getTypeModel().getValue();
+	}
+
+	/**
+	 * The type selector offers the Java classes by label, then the static method, then the script.
+	 */
+	public void testMethodAndScriptOptionFollowTheClasses() {
+		ScriptProperties config = TypedConfiguration.newConfigItem(ScriptProperties.class);
+		PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, greeter(config));
+		LabelProvider labels = PolymorphicOptions.keyLabelProvider(choices.options(), choices.mapping());
+		List<Object> keys = new ArrayList<>();
+		for (Object option : choices.options()) {
+			keys.add(PolymorphicOptions.keyFor(option));
+		}
+		Collections.reverse(keys);
+		keys.sort(PolymorphicOptions.keyOrder(choices.options(), choices.mapping(), labels));
+
+		int size = keys.size();
+		assertTrue(size > 2);
+		assertEquals(PolymorphicOptions.keyFor(MethodReference.class), keys.get(size - 2));
+		assertEquals(PolymorphicOptions.keyFor(ScriptImplementation.class), keys.get(size - 1));
+		List<Object> classes = keys.subList(0, size - 2);
+		List<Object> byLabel = new ArrayList<>(classes);
+		byLabel.sort(LabelComparator.newCachingInstance(labels));
+		assertEquals(byLabel, classes);
 	}
 
 	/**

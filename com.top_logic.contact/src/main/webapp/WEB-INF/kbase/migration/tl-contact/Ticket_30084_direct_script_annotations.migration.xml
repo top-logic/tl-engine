@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Writes the annotations that configure a TL-Script directly as implementation (Ticket #30084) to
+	the model elements declaring them. Without this migration they reach an existing database only
+	through the automatic model upgrade, which an application may prevent.
+	
+	An annotation replaces an existing one of the same kind; a model element that does not exist is
+	skipped.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30084_direct_script_annotations"
+		module="tl-contact"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30335_delete_encryption_format"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+	</dependencies>
+	<processors>
+		<add-annotations name="tl.accounts:Person#restrictedUser">
+			<annotations>
+				<constraints>
+					<constraint>
+						<check>object -&gt; attribute -&gt; if ($object.get($attribute) &amp;&amp; $object.get(`tl.accounts:Person#admin`) == true, #("Ein Nutzer kann nicht gleichzeitig Administrator und eingeschränkt sein."@de, "A user cannot be an administrator and restricted at the same time."@en))</check>
+					</constraint>
+				</constraints>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.accounts:Person#admin">
+			<annotations>
+				<constraints>
+					<constraint>
+						<check>object -&gt; attribute -&gt; if ($object.get($attribute) &amp;&amp; $object.get(`tl.accounts:Person#restrictedUser`) == true, #("Ein Nutzer kann nicht gleichzeitig Administrator und eingeschränkt sein."@de, "A user cannot be an administrator and restricted at the same time."@en))</check>
+					</constraint>
+				</constraints>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<migration>
+		<type-mapping class=""/>
+	</migration>
+	<post-processors/>
+</migration>

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Writes the annotations that configure a TL-Script directly as implementation (Ticket #30084) to
+	the model elements declaring them. Without this migration they reach an existing database only
+	through the automatic model upgrade, which an application may prevent.
+	
+	An annotation replaces an existing one of the same kind; a model element that does not exist is
+	skipped.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30084_direct_script_annotations"
+		module="tl-bpe"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30335_delete_encryption_format"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_27442_Update_lucene_version_to_8_11_2"
+			module="tl-search-lucene"
+		/>
+		<dependency name="Ticket_30419_process_execution_label"
+			module="tl-bpe"
+		/>
+	</dependencies>
+	<processors>
+		<add-annotations name="tl.bpe.execution:ProcessExecution">
+			<annotations>
+				<label>
+					<label-provider without-security="true">
+						<get-label><![CDATA[execution -> {
+  process = $execution.get(`tl.bpe.execution:ProcessExecution#process`);
+  collaboration = $process.get(`tl.bpe.bpml:Process#collaboration`);
+  participant = $process.get(`tl.bpe.bpml:Process#participant`);
+  ($collaboration.get(`tl.bpe.bpml:Collaboration#name`) || "?") + " - " + ($participant.get(`tl.bpe.bpml:Participant#name`) || "?")
+}]]></get-label>
+					</label-provider>
+				</label>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.bpe.execution:Token">
+			<annotations>
+				<dynamic-icon icon-provider="t -> $t.get(`tl.bpe.execution:Token#icon`)"/>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<migration>
+		<type-mapping class=""/>
+	</migration>
+	<post-processors/>
+</migration>

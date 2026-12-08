@@ -36,6 +36,7 @@ import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.backend.I18NConstants;
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
@@ -515,6 +516,7 @@ public class TestChatBackendFeatures extends BasicTestCase {
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE,
-				ConversationBackendService.Module.INSTANCE));
+				ConversationBackendService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

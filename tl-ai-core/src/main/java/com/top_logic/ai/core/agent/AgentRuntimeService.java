@@ -8,10 +8,12 @@ package com.top_logic.ai.core.agent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.ConfigurationError;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -40,7 +42,9 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.ai.core.limits.BoundedWorkerPool;
 import com.top_logic.ai.core.limits.CapacityConfig;
+import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.observe.RunObserver;
 import com.top_logic.ai.core.observe.RunObservers;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
@@ -492,6 +496,20 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 
 	private static volatile AgentRuntimeService _instance;
 
+	/** Name of the threads the tool calls of parallel batches run on. */
+	public static final String TOOL_WORKER_THREAD_NAME = "agent-tool-worker";
+
+	/** How long the tool calls in progress may take to end when the service shuts down, in seconds. */
+	private static final long TOOL_WORKERS_STOP_SECONDS = 10;
+
+	/**
+	 * The workers of the concurrent tool batches of all runs of this node, see
+	 * {@link #toolWorkers()}. They start with the first batch.
+	 */
+	private final BoundedWorkerPool _toolWorkers = new BoundedWorkerPool(AgentLoop.class,
+		"Parallel tool calls", "a call", CapacityConfig.TOOL_WORKERS, n -> TOOL_WORKER_THREAD_NAME,
+		RunLimitSettings::toolWorkers, () -> BoundedWorkerPool.UNBOUNDED_QUEUE);
+
 	private final InstantiationContext _context;
 
 	private SecurityContextFactory _securityContextFactory = DefaultSecurityContextFactory.INSTANCE;
@@ -562,8 +580,29 @@ public class AgentRuntimeService extends ConfiguredManagedClass<AgentRuntimeServ
 			_instance = null;
 			RunObservers.install(List.of());
 		} finally {
-			super.shutDown();
+			try {
+				if (!_toolWorkers.close(TOOL_WORKERS_STOP_SECONDS, TimeUnit.SECONDS)) {
+					Logger.warn("A tool call of a parallel batch is still running after the shutdown.",
+						AgentRuntimeService.class);
+				}
+			} finally {
+				super.shutDown();
+			}
 		}
+	}
+
+	/**
+	 * The worker pool for the concurrent tool batches of the agent runs, over all runs of this
+	 * node, bounded by {@link RunLimitSettings#toolWorkers()}. A call beyond the ceiling waits for a
+	 * free worker.
+	 *
+	 * <p>
+	 * The pool belongs to this service: its shutdown ends the workers, and a call arriving
+	 * afterwards is refused.
+	 * </p>
+	 */
+	public BoundedWorkerPool toolWorkers() {
+		return _toolWorkers;
 	}
 
 	/**

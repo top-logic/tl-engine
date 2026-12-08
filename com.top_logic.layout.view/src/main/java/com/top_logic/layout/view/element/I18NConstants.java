@@ -51,6 +51,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey TABLE_ACTIVATE_ROW;
 
 	/**
+	 * @en Run
+	 */
+	public static ResKey TABLE_ROW_COMMAND;
+
+	/**
 	 * @en A tree table removes its rows by deleting them: the attribute {0} accepts {1} only.
 	 */
 	public static ResKey2 ERROR_TREE_TABLE_REMOVES_BY_DELETING__ATTRIBUTE_VALUE;

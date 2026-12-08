@@ -7,7 +7,7 @@
 	transaction (refusing a final class and a generalization that would make the class its own
 	generalization), and closes the dialog.
 -->
-<view>
+<view help="admin/model">
 	<channels>
 		<channel name="model"/>
 		<channel name="container"/>

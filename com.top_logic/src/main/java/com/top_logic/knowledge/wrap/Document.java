@@ -8,7 +8,6 @@ package com.top_logic.knowledge.wrap;
 import java.io.IOError;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.Reader;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -23,8 +22,6 @@ import com.top_logic.basic.TLID;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.convert.FormatConverterFactory;
-import com.top_logic.convert.converters.FormatConverter;
 import com.top_logic.dob.attr.NextCommitNumberFuture;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.util.MetaObjectUtils;
@@ -42,7 +39,6 @@ import com.top_logic.knowledge.objects.DCMetaData;
 import com.top_logic.knowledge.objects.KOAttributes;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.objects.LifecycleAttributes;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
@@ -91,6 +87,14 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 
 	/** Full qualified name of the {@link TLType} of a {@link Document}. */
 	public static final String DOCUMENT_TYPE = "tl.folder:Document";
+
+	/**
+	 * Name of the derived attribute of {@link #DOCUMENT_TYPE} holding the content of the current
+	 * version of the document.
+	 *
+	 * @see #getData()
+	 */
+	public static final String CONTENT_ATTR = "content";
 
 	/**
 	 * Resolves {@link #DOCUMENT_TYPE}.
@@ -153,45 +157,25 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 		}
 	}
 
-	@Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		super.generateFullText(buffer);
-        addDocumentContent(buffer);
-    }
-
 	/**
-	 * Converts the content of this document to character like content and adds it to the given
-	 * {@link FullTextBuBuffer}.
+	 * The content of the current version of this document as {@link BinaryData} with the name and
+	 * content type of this document.
+	 *
+	 * <p>
+	 * Value of the derived attribute {@link #CONTENT_ATTR}.
+	 * </p>
+	 *
+	 * @return This document, or <code>null</code>, if it has no physical representation.
+	 *
+	 * @see #exists()
 	 */
-	protected void addDocumentContent(FullTextBuBuffer buffer) {
-		try {
-            if (exists()) {
-				String mimeType = getContentType();
-                FormatConverterFactory factory = FormatConverterFactory.getInstance();
-                FormatConverter converter = factory.getFormatConverter(mimeType);
-                if(converter != null) {
-					try (InputStream content = getStream()) {
-						try (Reader reader = converter.convert(content, mimeType)) {
-							buffer.add(reader);
-						}
-					}
-                }else {
-					Logger.info("Unable to find a matching format converter for the document ('" + getName() + "').",
-						Document.class);
-                }
-            }
-            else {
-				Logger.info("Document does not exist yet: " + this + " | DAP: " + getDAP(), Document.class);
-            }
-        }
-        catch (Exception ex) {
-			Logger.error("Failed to resolve full text: " + this, ex, Document.class);
-        }
+	public BinaryData getData() {
+		return exists() ? this : null;
 	}
 
 	/**
 	 * Updates this document.
-	 * 
+	 *
 	 * This method takes care of the physical existence of the document. If it's not present in the
 	 * data source, it'll be created with the given data, if it exists, the entry will be updated
 	 * using the {@link DataAccessProxy#putEntry(InputStream)} method.

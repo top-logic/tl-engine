@@ -58,11 +58,10 @@ public class TestingMailProcessor extends AbstractMailProcessor {
 	 * @return The given message subject.
 	 */
 	public static StringBuilder appendTarget(StringBuilder messageSubject, MailFolderAware targetWrapper) {
-		KnowledgeObject wrappedObject = targetWrapper.tHandle();
 		messageSubject.append(TARGET_NAME);
-		messageSubject.append(((LongID) wrappedObject.getObjectName()).longValue());
+		messageSubject.append(((LongID) targetWrapper.tIdLocal()).longValue());
 		messageSubject.append(TARGET_TYPE);
-		messageSubject.append(wrappedObject.tTable().getName());
+		messageSubject.append(targetWrapper.tTable().getName());
 		messageSubject.append(REST);
 		messageSubject.append(' ');
 		messageSubject.append(TestMailHelper.getRunMarker());

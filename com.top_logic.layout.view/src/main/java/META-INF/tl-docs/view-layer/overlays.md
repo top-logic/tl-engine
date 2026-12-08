@@ -146,7 +146,7 @@ The overlay of `com.top_logic.demo.react` redefines the channel `accountName` of
 ```xml
 <view xmlns:config="http://www.top-logic.com/ns/config/6.0">
     <group config:ref="automation">
-        <open-window name="record" config:operation="remove"/>
+        <generic-command name="record" config:operation="remove"/>
     </group>
 </view>
 ```

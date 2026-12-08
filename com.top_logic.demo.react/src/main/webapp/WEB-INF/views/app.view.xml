@@ -423,6 +423,15 @@
 							<de>Switch-Demo</de>
 						</label>
 					</nav-item>
+					<nav-item id="type-fields"
+						icon="css:bi bi-ui-checks-grid"
+					>
+						<view-ref view="demo/type-fields-demo.view.xml"/>
+						<label>
+							<en>Fields of the type</en>
+							<de>Felder des Typs</de>
+						</label>
+					</nav-item>
 					<nav-item id="repeater"
 						icon="css:bi bi-grid-3x3-gap"
 					>

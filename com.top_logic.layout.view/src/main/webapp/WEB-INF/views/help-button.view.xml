@@ -13,18 +13,10 @@
 -->
 <view>
 	<button>
-		<action class="com.top_logic.layout.view.command.OpenViewWindowCommand"
+		<action class="com.top_logic.layout.view.command.GenericViewCommand"
 			display="icon-only"
-			height="800"
 			image="css:bi bi-question-circle"
-			singleton-key="app-help"
-			view="app-help.view.xml"
-			width="1100"
 		>
-			<title>
-				<en>Help</en>
-				<de>Hilfe</de>
-			</title>
 			<label>
 				<en>Help</en>
 				<de>Hilfe</de>
@@ -37,12 +29,23 @@
 				<authenticated-only/>
 				<visible-if expr="docsHasHelp()"/>
 			</executability>
-			<channel-values>
-				<channel-value
-					channel="doc"
-					value="docsGet(windowDisplayedValue('help'), docsHelpRoot())"
-				/>
-			</channel-values>
+			<open-window
+				height="800"
+				singleton-key="app-help"
+				view="app-help.view.xml"
+				width="1100"
+			>
+				<title>
+					<en>Help</en>
+					<de>Hilfe</de>
+				</title>
+				<channel-values>
+					<channel-value
+						channel="doc"
+						value="docsGet(windowDisplayedValue('help'), docsHelpRoot())"
+					/>
+				</channel-values>
+			</open-window>
 		</action>
 	</button>
 </view>

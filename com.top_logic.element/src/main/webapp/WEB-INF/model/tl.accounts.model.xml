@@ -128,6 +128,7 @@
 				>
 					<annotations>
 						<visibility value="hidden"/>
+						<fulltext-relevant value="false"/>
 					</annotations>
 				</property>
 				<!-- The names of the permissions the token grants, separated by spaces. -->
@@ -148,6 +149,7 @@
 				>
 					<annotations>
 						<visibility value="hidden"/>
+						<fulltext-relevant value="false"/>
 					</annotations>
 				</property>
 				<property name="createdAt"

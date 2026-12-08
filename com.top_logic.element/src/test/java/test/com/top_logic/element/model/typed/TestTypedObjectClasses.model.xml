@@ -86,5 +86,11 @@
 				<implementation-binding interface-name="com.top_logic.model.TLClass"/>
 			</annotations>
 		</class>
+
+		<class name="ScopeHolder">
+			<annotations>
+				<implementation-binding interface-name="com.top_logic.element.meta.kbbased.PersistentTLScope"/>
+			</annotations>
+		</class>
 	</module>
 </model>

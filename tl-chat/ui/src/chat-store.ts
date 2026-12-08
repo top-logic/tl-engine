@@ -775,6 +775,9 @@ export class ChatStore {
   /** How many files are on their way to the server now. */
   private attaching = 0
 
+  /** The sizes of the files on their way to the server now, together. */
+  private attachingSize = 0
+
   /** Settles once the files on their way to the server have arrived. */
   private uploads: Promise<void> = Promise.resolve()
 
@@ -981,6 +984,12 @@ export class ChatStore {
   }
 
   getState = (): ChatState => this.snapshot
+
+  /**
+   * The chat the latest choice of this window leads to: the one being opened, or else the one on
+   * screen; `null` for a new conversation.
+   */
+  chosenSession = (): string | null => this.opening?.sessionId ?? this.state.sessionId
 
   /**
    * Joins an element: `listener` hears every change, `command`, `dataUrl` and `upload` are how the
@@ -1235,7 +1244,8 @@ export class ChatStore {
   private quiesce(): void {
     if (!this.live) return
     this.live = false
-    this.composerApi = null
+    // The composer is left to `bindComposer`: a composer that goes unbinds itself, and an element
+    // built in the same commit as the one that left has bound its own before this runs.
     if (CHATS.get(this.chatId) === this) CHATS.delete(this.chatId)
     if (BUILDING.get(this.chatId) === this) BUILDING.delete(this.chatId)
     for (const effect of this.effects) {
@@ -1355,7 +1365,7 @@ export class ChatStore {
           // A frame naming a session other than the open one is a run this conversation has since
           // moved away from - see `eventBelongsToChat`. While a chat is being opened, that chat is
           // the open one: its run's frames are the ones that matter, and the old chat's are not.
-          if (!eventBelongsToChat(name, event.data, this.opening?.sessionId ?? this.state.sessionId)) return
+          if (!eventBelongsToChat(name, event.data, this.chosenSession())) return
           fn(event)
         })
 
@@ -2195,9 +2205,9 @@ export class ChatStore {
       showNotice: this.showNotice,
 
       selectSession: async (id: string) => {
-        // The chat the latest choice leads to: the one being opened, or else the one on screen.
-        // Asking for it again must not start a second opening, which could only land late (#577).
-        if (id === (this.opening?.sessionId ?? this.state.sessionId)) return
+        // Asking for the chat the latest choice leads to again must not start a second opening,
+        // which could only land late (#577).
+        if (id === this.chosenSession()) return
         const choice = ++this.choice
         this.assistantId = null
         this.runId = null
@@ -2388,17 +2398,25 @@ export class ChatStore {
 
       attach: async (files: File[]) => {
         const labels = this.labels
+        const attached = this.state.draftAttachments
         const { usable, problems } = selectAttachments(
           files,
-          this.state.draftAttachments.length + this.attaching,
+          {
+            count: attached.length + this.attaching,
+            size: attached.reduce((sum, file) => sum + file.size, 0) + this.attachingSize,
+          },
+          this.state.features.attachments,
           labels,
         )
         if (usable.length > 0) {
+          const size = usable.reduce((sum, file) => sum + file.size, 0)
           this.attaching += usable.length
+          this.attachingSize += size
           const upload = uploadAttachments(this.upload, usable, this.state.sessionId)
             .catch(() => [labels.attachFailed])
             .finally(() => {
               this.attaching -= usable.length
+              this.attachingSize -= size
             })
           // A send waits for what is on its way, so the file goes with the message it was meant for.
           const before = this.uploads
@@ -2605,6 +2623,13 @@ export interface ChatHandle {
   actions: ChatActions
   /** This chat's run snapshot - what the context ring beside its composer reads. */
   runs: RunStore
+  /** See {@link ChatStore.chosenSession}: read when asked, so asking re-renders nothing. */
+  chosenSession(): string | null
+  /**
+   * The state of the chat as it stands now, which may be ahead of {@link chat}: an effect that runs
+   * in the commit of a render sees what the store did since that render.
+   */
+  currentState(): ChatState
 }
 
 /**
@@ -2638,5 +2663,11 @@ export function useChat(chatId: string, boot: ChatBootstrap): ChatHandle {
   useEffect(() => store.takeLists(boot.capabilities, boot.sessions), [store, boot.capabilities, boot.sessions])
   useEffect(() => store.takeAttachments(boot.draftAttachments), [store, boot.draftAttachments])
   useEffect(() => store.takeSubjectFeatures(boot.subjectFeatures), [store, boot.subjectFeatures])
-  return { chat, actions: store.actions, runs: store.runs }
+  return {
+    chat,
+    actions: store.actions,
+    runs: store.runs,
+    chosenSession: store.chosenSession,
+    currentState: store.getState,
+  }
 }

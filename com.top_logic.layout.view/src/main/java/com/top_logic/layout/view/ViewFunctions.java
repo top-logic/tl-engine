@@ -76,11 +76,12 @@ public class ViewFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * A view with an input field for each attribute a type declares itself.
+	 * A view with an input field for each attribute of a type.
 	 *
 	 * <p>
 	 * The view consists of a <code>&lt;fields&gt;</code> grid with a <code>&lt;field&gt;</code> for
-	 * each attribute the type declares, inherited attributes left out. It is the content of a form
+	 * each attribute of the type, including the inherited ones; attributes hidden by the model get
+	 * no field. It is the content of a form
 	 * whose type is known only at runtime: embedded with a <code>&lt;dynamic-view&gt;</code> into a
 	 * <code>&lt;form&gt;</code>, its fields edit the object of that form.
 	 * </p>

@@ -13,9 +13,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.annotation.Binding;
 import com.top_logic.basic.config.json.JsonBinding;
@@ -23,8 +20,6 @@ import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.tools.NameBuilder;
 import com.top_logic.basic.util.WithEmptiness;
 import com.top_logic.element.structured.StructuredElement;
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
-import com.top_logic.knowledge.searching.FullTextSearchable;
 
 /**
  * Structure containing used images and the source code for a HTML attribute.
@@ -33,7 +28,7 @@ import com.top_logic.knowledge.searching.FullTextSearchable;
  */
 @Binding(StructuredTextValueBinding.class)
 @JsonBinding(StructuredTextJsonBinding.class)
-public class StructuredText implements FullTextSearchable, WithEmptiness {
+public class StructuredText implements WithEmptiness {
 
 	private String _sourceCode;
 
@@ -80,12 +75,6 @@ public class StructuredText implements FullTextSearchable, WithEmptiness {
 	@Override
 	public boolean isEmpty() {
 		return StringServices.isEmpty(_sourceCode);
-	}
-
-	@Override
-	public void generateFullText(FullTextBuBuffer buffer) {
-		Document document = Jsoup.parse(getSourceCode());
-		buffer.add(document.text());
 	}
 
 	/**

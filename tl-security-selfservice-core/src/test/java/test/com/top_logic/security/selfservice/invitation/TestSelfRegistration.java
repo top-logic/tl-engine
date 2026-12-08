@@ -37,6 +37,7 @@ import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
@@ -49,7 +50,6 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.security.captcha.CaptchaService;
 import com.top_logic.security.selfservice.I18NConstants;
@@ -649,8 +649,9 @@ public class TestSelfRegistration extends BasicTestCase {
 		SelfRegistration.Config registration = config.getSelfRegistration();
 		update(registration, SelfRegistration.Config.MODE, mode);
 		update(registration, SelfRegistration.Config.CAPTCHA, Boolean.valueOf(captcha));
-		update(registration, SelfRegistration.Config.CALLBACK,
-			callback == null ? null : ExprFormat.INSTANCE.getValue(SelfRegistration.Config.CALLBACK, callback));
+		PropertyDescriptor callbackProperty = registration.descriptor().getProperty(SelfRegistration.Config.CALLBACK);
+		registration.update(callbackProperty, callback == null ? null
+			: callbackProperty.getValueProvider().getValue(SelfRegistration.Config.CALLBACK, callback));
 		ModuleUtil.INSTANCE.restart(InvitationModule.Module.INSTANCE, null);
 	}
 

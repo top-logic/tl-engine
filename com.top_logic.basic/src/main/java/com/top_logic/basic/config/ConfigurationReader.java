@@ -394,7 +394,8 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 								break resolveValue;
 							}
 							ConfigBuilder newConfig =
-								createBuilderForImplementationClass(reader, expectedDescriptor, implementationClass);
+								createBuilderForImplementationClass(reader, expectedDescriptor, implementationClass,
+									property);
 							ConfigurationItem contentBaseConfig =
 								getBaseConfigurationForProperty(reader, property, baseConfig);
 							if (contentBaseConfig != null) {
@@ -2228,7 +2229,8 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 						}
 						return newBuilderForDefaultImplementationClass(reader, defaultDescriptor);
 					} else {
-						return createBuilderForImplementationClass(reader, expectedDescriptor, concreteImplClassName);
+						return createBuilderForImplementationClass(reader, expectedDescriptor, concreteImplClassName,
+							owningProperty);
 					}
 				} else {
 					// Fallback to the expected descriptor.
@@ -2241,14 +2243,14 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 		}
 
 		private ConfigBuilder createBuilderForImplementationClass(XMLStreamReader reader,
-				ConfigurationDescriptor expectedDescriptor, String implementationClassName)
-				throws ConfigurationException {
+				ConfigurationDescriptor expectedDescriptor, String implementationClassName,
+				PropertyDescriptor owningProperty) throws ConfigurationException {
 			Class<?> implementationClass =
 				getConfiguredImplementationClass(reader, expectedDescriptor, implementationClassName);
 			if (implementationClass == null) {
 				throw new ConfigurationException("No implementation class set " + atLocation(reader) + ".");
 			}
-			return createBuilderForImplementationClass(reader, expectedDescriptor, implementationClass);
+			return createBuilderForImplementationClass(reader, expectedDescriptor, implementationClass, owningProperty);
 		}
 
 		/**
@@ -2300,12 +2302,12 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 		}
 
 		private ConfigBuilder createBuilderForImplementationClass(XMLStreamReader reader,
-				ConfigurationDescriptor expectedDescriptor, Class<?> implementationClass)
-				throws ConfigurationException {
+				ConfigurationDescriptor expectedDescriptor, Class<?> implementationClass,
+				PropertyDescriptor owningProperty) throws ConfigurationException {
 			checkConcreteImplementationClass(reader, implementationClass);
 
-			ConfigBuilder result =
-				TypedConfiguration.createConfigBuilderForImplementationClass(implementationClass, expectedDescriptor);
+			ConfigBuilder result = TypedConfiguration.createConfigBuilderForImplementationClass(implementationClass,
+				expectedDescriptor, owningProperty);
 
 			// install implementation class as it was set explicit
 			result.update(classProperty(reader, result.descriptor()), implementationClass);

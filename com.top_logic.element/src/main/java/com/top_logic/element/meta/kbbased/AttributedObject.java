@@ -7,7 +7,6 @@ package com.top_logic.element.meta.kbbased;
 
 import java.util.Set;
 
-import com.top_logic.knowledge.searching.FullTextBuBuffer;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -76,11 +75,6 @@ public interface AttributedObject extends Wrapper {
 	@Override
 	default boolean tContains(TLStructuredTypePart part, Object value) {
 		return PersistentObjectImpl.containsValue(this, part, value);
-	}
-
-	@Override
-	default void generateFullText(FullTextBuBuffer buffer) {
-		PersistentObjectImpl.generateFullText(buffer, this);
 	}
 
 	/**

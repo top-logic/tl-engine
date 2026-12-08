@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 
-import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
@@ -85,8 +84,6 @@ import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.form.implementation.AbstractFormElementProvider;
 import com.top_logic.model.form.implementation.FormEditorContext;
 import com.top_logic.model.form.implementation.FormMode;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.css.CssUtil;
 
 /**
@@ -166,16 +163,14 @@ public class FormTableTemplateProvider extends AbstractFormElementProvider<FormT
 	private static final ResKey LABEL = I18NConstants.FORM_EDITOR__TOOL_NEW_TABLE;
 
 	/**
-	 * Compiled {@link QueryExecutor} for the rows expression, or <code>null</code> if no rows
-	 * expression is configured.
+	 * The computation of the table rows, or <code>null</code> if none is configured.
 	 */
-	private final QueryExecutor _rowsExecutor;
+	private final FormTableDefinition.RowsProvider _rows;
 
 	/**
-	 * Compiled {@link QueryExecutor} for the dynamic label expression, or <code>null</code> if no
-	 * dynamic label expression is configured.
+	 * The computation of the table label, or <code>null</code> if none is configured.
 	 */
-	private final QueryExecutor _dynamicLabelExecutor;
+	private final FormTableDefinition.DynamicLabel _dynamicLabel;
 
 	private final boolean _selectable;
 
@@ -185,8 +180,8 @@ public class FormTableTemplateProvider extends AbstractFormElementProvider<FormT
 	 */
 	public FormTableTemplateProvider(InstantiationContext context, FormTableDefinition config) {
 		super(context, config);
-		_rowsExecutor = QueryExecutor.compileOptional(config.getRows());
-		_dynamicLabelExecutor = QueryExecutor.compileOptional(config.getDynamicLabel());
+		_rows = context.getInstance(config.getRows());
+		_dynamicLabel = context.getInstance(config.getDynamicLabel());
 		_selectable = config.getSelectable();
 	}
 
@@ -211,17 +206,17 @@ public class FormTableTemplateProvider extends AbstractFormElementProvider<FormT
 			visibleColumNames.add(column.visit(columnNameProvider, null));
 		}
 
-		List<?> rows = rows(model);
+		List<? extends TLObject> rows = rows(model);
 		AttributeFormContext formContext = (AttributeFormContext) context.getFormContext();
 		AttributeUpdateContainer attributeUpdateContainer = formContext.getAttributeUpdateContainer();
 		List<TLObject> overlays = new ArrayList<>();
 		Map<TLObject, FormContainer> rowGroups = new HashMap<>();
-		for (Object row : rows) {
-			TLFormObject overlay = attributeUpdateContainer.editObject((TLObject) row);
+		for (TLObject row : rows) {
+			TLFormObject overlay = attributeUpdateContainer.editObject(row);
 			FormContainer rowGroup = attributeUpdateContainer.getFormContext().createFormContainerForOverlay(overlay);
 			rowGroup.setStableIdSpecialCaseMarker(row);
 			contentGroup.addMember(rowGroup);
-			rowGroups.put((TLObject) row, rowGroup);
+			rowGroups.put(row, rowGroup);
 			overlays.add(overlay);
 		}
 		TableConfiguration tableConfig = TableConfigurationFactory.build(
@@ -312,17 +307,14 @@ public class FormTableTemplateProvider extends AbstractFormElementProvider<FormT
 		return genericProvider;
 	}
 
-	private List<?> rows(TLObject model) {
+	private List<? extends TLObject> rows(TLObject model) {
 		if (model == null) {
 			return Collections.emptyList();
 		}
-		List<?> rows;
-		if (_rowsExecutor != null) {
-			rows = CollectionUtil.toList((Collection<?>) _rowsExecutor.execute(model));
-		} else {
-			rows = Collections.emptyList();
+		if (_rows == null) {
+			return Collections.emptyList();
 		}
-		return rows;
+		return _rows.getRows(model);
 	}
 
 	private TableConfigurationProvider deactivateTableFeatures(boolean inDesignMode) {
@@ -361,10 +353,9 @@ public class FormTableTemplateProvider extends AbstractFormElementProvider<FormT
 	private TableConfigurationProvider tableTitleProvider(TLObject model) {
 		ResKey labelKey = getConfig().getLabel();
 		TableConfigurationProvider tableTitle;
-		if (_dynamicLabelExecutor != null) {
+		if (_dynamicLabel != null) {
 			// Calculate dynamic label based on the model and static label
-			Object dynamicLabelResult = _dynamicLabelExecutor.execute(model, labelKey);
-			ResKey dynamicLabelKey = SearchExpression.asResKey(dynamicLabelResult);
+			ResKey dynamicLabelKey = _dynamicLabel.getLabel(model, labelKey);
 			tableTitle = new TableConfigurationProvider() {
 				@Override
 				public void adaptConfigurationTo(TableConfiguration table) {

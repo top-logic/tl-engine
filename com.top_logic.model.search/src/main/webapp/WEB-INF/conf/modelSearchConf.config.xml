@@ -10,6 +10,7 @@
 				   <module key="com.top_logic.model.search.expr.config.SearchBuilder$Module" value="true"/>
 				   <module key="com.top_logic.model.search.ui.help.HelpPageIndex$Module" value="true"/>
 				   <module key="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions$Module" value="true"/>
+				   <module key="com.top_logic.model.search.document.DocumentKinds$Module" value="true"/>
 				</modules>
 			</instance>
 		</config>
@@ -232,6 +233,21 @@
 			</instance>
 		</config>
 		
+		<!--
+			The kinds of documents (objects of a type annotated with <document .../>) this module shows
+			and exports. A module contributing a further kind adds an entry of its own name; a module that
+			can show the files of a format a script makes adds a file view of that format.
+		-->
+		<config service-class="com.top_logic.model.search.document.DocumentKinds">
+			<instance class="com.top_logic.model.search.document.DocumentKinds">
+				<kinds>
+					<kind name="markdown" class="com.top_logic.model.search.document.MarkdownKind"/>
+					<kind name="html" class="com.top_logic.model.search.document.HtmlKind"/>
+					<kind name="script" class="com.top_logic.model.search.document.ScriptKind"/>
+				</kinds>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.model.search.ModelBasedSearch" enabled="true">
 			<instance class="com.top_logic.model.search.ModelBasedSearch">
 				<searches>

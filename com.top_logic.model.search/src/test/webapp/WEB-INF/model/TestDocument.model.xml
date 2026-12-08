@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestDocument">
+			<types>
+				<!-- A document of one kind, named by an attribute of its own. -->
+				<class name="Note">
+					<annotations>
+						<document name="title"
+							kind="markdown"
+							source="text"
+						/>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="title"
+							type="tl.core:String"
+						/>
+						<property name="text"
+							type="tl.core:Text"
+						/>
+					</attributes>
+				</class>
+				<!-- Inherits the annotation of its generalization. -->
+				<class name="SpecialNote">
+					<generalizations>
+						<generalization type="Note"/>
+					</generalizations>
+				</class>
+				<!-- Documents of several kinds, the kind in an attribute; named by their label. -->
+				<class name="Page">
+					<annotations>
+						<document
+							kind-attribute="format"
+							source="body"
+						/>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="format"
+							type="tl.core:String"
+						/>
+						<property name="body"
+							type="tl.core:Text"
+						/>
+					</attributes>
+				</class>
+				<!-- A file made by a script, stored with the script. -->
+				<class name="Report">
+					<annotations>
+						<document name="name"
+							file="file"
+							kind="script"
+							source="recipe"
+						/>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="recipe"
+							type="tl.core:Text"
+						/>
+						<property name="file"
+							type="tl.core:Binary"
+						/>
+					</attributes>
+				</class>
+				<!-- No document. -->
+				<class name="Plain">
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

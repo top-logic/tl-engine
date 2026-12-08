@@ -12,6 +12,7 @@
 					<declaration file="/WEB-INF/model/TestDerivedPrimitiveResult.model.xml"/>
 					<declaration file="/WEB-INF/model/TestHandlersByExpression.model.xml"/>
 					<declaration file="/WEB-INF/model/TestScaledIcon.model.xml"/>
+					<declaration file="/WEB-INF/model/TestDocument.model.xml"/>
 				</declarations>
 			</instance>
 		</config>

@@ -457,13 +457,18 @@ public class PdfFile extends GenericMethod {
 	/**
 	 * Renders an object using the registered {@link Renderer} from {@link LabelProviderService}.
 	 *
+	 * <p>
+	 * This is how a value of a type the engine does not know here - the HTML text of an HTML
+	 * attribute, say - becomes HTML source, with its images inlined.
+	 * </p>
+	 *
 	 * @param value
 	 *        The value to render.
 	 * @return The rendered HTML as a string.
 	 * @throws IOException
 	 *         If rendering fails.
 	 */
-	private String renderWithLabelProvider(Object value) throws IOException {
+	public static String renderWithLabelProvider(Object value) throws IOException {
 		StringWriter htmlBuffer = new StringWriter();
 		DisplayContext context = createDisplayContext();
 
@@ -485,7 +490,7 @@ public class PdfFile extends GenericMethod {
 	 * @throws IOException
 	 *         If rendering fails.
 	 */
-	private String renderFragmentToString(HTMLFragment fragment) throws IOException {
+	private static String renderFragmentToString(HTMLFragment fragment) throws IOException {
 		StringWriter htmlBuffer = new StringWriter();
 		DisplayContext context = createDisplayContext();
 
@@ -499,7 +504,7 @@ public class PdfFile extends GenericMethod {
 	/**
 	 * Creates a display context for rendering HTMLFragment.
 	 */
-	private DisplayContext createDisplayContext() {
+	private static DisplayContext createDisplayContext() {
 		// Note: Must set up a separate display context to allow rendering of fragments.
 		// The "current" display context is not available for control rendering,
 		// since the current session is not in rendering mode.

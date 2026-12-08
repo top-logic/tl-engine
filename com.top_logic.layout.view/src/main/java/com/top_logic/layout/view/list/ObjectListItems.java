@@ -271,7 +271,7 @@ public class ObjectListItems {
 		for (int i = 0; i < _newElementContent.size(); i++) {
 			String segment = NEW_ELEMENT_SEGMENT + i;
 			ViewContext childContext = _templateContext.childContext(segment).withChildSlotPath(segment);
-			ReactControl control = (ReactControl) _newElementContent.get(i).createControl(childContext);
+			ReactControl control = (ReactControl) childContext.createControl(_newElementContent.get(i));
 			_newElementControls.add(control);
 		}
 	}

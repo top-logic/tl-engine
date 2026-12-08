@@ -16,6 +16,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
@@ -396,8 +397,10 @@ public class TestProcessExecutions extends BasicTestCase {
 			ConfigurableCondition.Config<ConfigurableCondition> condition =
 				TypedConfiguration.newConfigItem(ConfigurableCondition.Config.class);
 			condition.update(condition.descriptor().getProperty(ConfigurableCondition.Config.RULETYPE), type);
-			condition.update(condition.descriptor().getProperty(ConfigurableCondition.Config.CONDITION),
-				ExprFormat.INSTANCE.getValue(ConfigurableCondition.Config.CONDITION, "p -> m -> false"));
+			PropertyDescriptor conditionProperty =
+				condition.descriptor().getProperty(ConfigurableCondition.Config.CONDITION);
+			condition.update(conditionProperty,
+				conditionProperty.getValueProvider().getValue(ConfigurableCondition.Config.CONDITION, "p -> m -> false"));
 			condition.update(condition.descriptor().getProperty(ConfigurableCondition.Config.MESSAGE),
 				ResKey.text(message));
 

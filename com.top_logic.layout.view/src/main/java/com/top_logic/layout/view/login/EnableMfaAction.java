@@ -34,11 +34,6 @@ import com.top_logic.util.error.TopLogicException;
  * through enrollment.
  * </p>
  *
- * @implNote The secret is persisted via
- *           {@link com.top_logic.model.TLObject#tUpdateByName(String, Object)} on
- *           {@link Person#MFA_SECRET_ATTR} (avoiding the broken
- *           {@link Person#setMFASecret(Password)}).
- *
  * @see DisableMfaAction
  * @see ResetMfaAction
  */
@@ -90,10 +85,10 @@ public class EnableMfaAction implements ViewAction {
 		try (Transaction tx = account.tKnowledgeBase()
 			.beginTransaction(I18NConstants.MFA_REQUIRED_SET__USER.fill(account.getName()))) {
 			if (StringServices.isEmpty(_secret)) {
-				account.tUpdateByName(Person.MFA_SECRET_ATTR, null);
+				account.setMFASecret(null);
 				account.setMFARequirement(MfaRequirement.REQUIRED);
 			} else {
-				account.tUpdateByName(Person.MFA_SECRET_ATTR, Password.fromPlainText(_secret));
+				account.setMFASecret(Password.fromPlainText(_secret));
 			}
 			tx.commit();
 		}

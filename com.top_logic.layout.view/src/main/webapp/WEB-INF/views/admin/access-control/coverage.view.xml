@@ -53,7 +53,7 @@
 	change that leaves the table unchanged looks like no change at all. Every command whose effect
 	is not obvious from its label carries a tooltip saying what it does and when it takes effect.
 -->
-<view>
+<view help="admin/access-control/coverage">
 	<channels>
 		<channel name="rows"/>
 		<channel name="selection"/>

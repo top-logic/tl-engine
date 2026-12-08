@@ -257,7 +257,7 @@ public class ViewUnitControl extends ReactCompositeControl implements ViewReload
 			} else {
 				_initial = null;
 			}
-			return (ReactControl) view.createControl(context);
+			return (ReactControl) context.createControl(view);
 		}
 	}
 }

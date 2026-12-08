@@ -44,7 +44,6 @@ import com.top_logic.basic.credential.DirectorySecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.I18NConstants;
-import com.top_logic.basic.credential.LiteralSecretStore;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -268,42 +267,13 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		assertFailure(I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill(name), named(name));
 	}
 
-	public void testLiteralStore() throws Exception {
-		String encrypted = ConfigurationEncryption.encrypt("encrypted-secret");
-		install("<store class='" + LiteralSecretStore.class.getName() + "'><secrets>"
-			+ "<secret name='" + SECRET + "' value='" + encrypted + "'/>"
-			+ "<secret name='" + OTHER + "' value='unencrypted:plain-secret'/>"
-			+ "</secrets></store>");
-
-		assertEquals("encrypted-secret", named(SECRET).getSecret());
-		assertEquals("plain-secret", named(OTHER).getSecret());
-		assertFailure(I18NConstants.ERROR_SECRET_UNDEFINED__NAME.fill(UNDEFINED), named(UNDEFINED));
-	}
-
-	public void testLiteralStoreWrittenEncrypted() throws Exception {
-		SecretStoreService.Config config = read("<" + STORES_TAG + SERVICE_CLASS + "><store class='"
-			+ LiteralSecretStore.class.getName()
-			+ "'><secrets><secret name='" + SECRET + "' value='unencrypted:plain-secret'/></secrets></store>"
-			+ "</" + STORES_TAG + ">");
-
-		String xml = toXML(config);
-		assertFalse("Secret written in plain text: " + xml, xml.contains("plain-secret"));
-		assertTrue("Secret not written encrypted: " + xml,
-			xml.contains("value=\"" + ConfigurationEncryption.AUTHENTICATED_PREFIX));
-
-		SecretStoreService.Config copy = (SecretStoreService.Config) fromXML(xml);
-		assertEquals(config, copy);
-		installStore(copy);
-		assertEquals("plain-secret", named(SECRET).getSecret());
-	}
-
 	public void testChain() throws Exception {
 		System.setProperty(OTHER, "from-env");
 		install("<store class='" + ChainSecretStore.class.getName() + "'><stores>"
-			+ "<" + LiteralSecretStore.Config.TAG_NAME + "><secrets>"
-			+ "<secret name='" + SECRET + "' value='unencrypted:from-literal'/>"
-			+ "<secret name='" + OTHER + "' value='unencrypted:shadowing'/>"
-			+ "</secrets></" + LiteralSecretStore.Config.TAG_NAME + ">"
+			+ "<" + MemorySecretStore.Config.TAG_NAME + "><secrets>"
+			+ "<secret name='" + SECRET + "' value='from-literal'/>"
+			+ "<secret name='" + OTHER + "' value='shadowing'/>"
+			+ "</secrets></" + MemorySecretStore.Config.TAG_NAME + ">"
 			+ "<" + EnvironmentSecretStore.Config.TAG_NAME + "/>"
 			+ "</stores></store>");
 
@@ -374,7 +344,8 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		assertEquals("from-override", named(SECRET).getSecret());
 		assertEquals("other-from-env", named(OTHER).getSecret());
 
-		install("<overrides><override name='" + SECRET + "' source='unencrypted:changed-override'/></overrides>");
+		install("<overrides><override name='" + SECRET + "'>"
+			+ FixedSecretSource.element("source", "changed-override") + "</override></overrides>");
 		assertEquals("Changed override must be used.", "changed-override", named(SECRET).getSecret());
 
 		install("");
@@ -398,9 +369,9 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 	}
 
 	public void testErrorsNeverContainSecret() throws Exception {
-		install("<store class='" + LiteralSecretStore.class.getName() + "' prefix='" + PREFIX + "'><secrets>"
-			+ "<secret name='" + PREFIX + SECRET + "' value='unencrypted:TopSecretValue'/>"
-			+ "<secret name='" + PREFIX + OTHER + "' value='unencrypted:'/>"
+		install("<store class='" + MemorySecretStore.class.getName() + "' prefix='" + PREFIX + "'><secrets>"
+			+ "<secret name='" + PREFIX + SECRET + "' value='TopSecretValue'/>"
+			+ "<secret name='" + PREFIX + OTHER + "' value=''/>"
 			+ "</secrets></store>");
 
 		assertNoSecret(failure(named(UNDEFINED)), "TopSecretValue");
@@ -408,10 +379,9 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 
 		Throwable parseFailure = null;
 		try {
-			read("<" + STORES_TAG + SERVICE_CLASS + "><store class='" + LiteralSecretStore.class.getName()
-				+ "'><secrets>"
-				+ "<secret name='" + SECRET + "' value='PlainTextPassword12345'/>"
-				+ "</secrets></store></" + STORES_TAG + ">");
+			read("<" + STORES_TAG + SERVICE_CLASS + "><overrides>"
+				+ "<override name='" + SECRET + "' source='PlainTextPassword12345'/>"
+				+ "</overrides></" + STORES_TAG + ">");
 		} catch (Throwable ex) {
 			parseFailure = ex;
 		}
@@ -436,10 +406,12 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 
 		BinaryContent base = fragment("base.config.xml",
 			"<store class='" + EnvironmentSecretStore.class.getName() + "'/>"
-				+ "<overrides><override name='base_secret' source='unencrypted:from-base'/></overrides>");
+				+ "<overrides><override name='base_secret'>" + FixedSecretSource.element("source", "from-base")
+				+ "</override></overrides>");
 		BinaryContent overlay = fragment("overlay.config.xml",
 			"<store class='" + DirectorySecretStore.class.getName() + "' directory='" + _dir + "'/>"
-				+ "<overrides><override name='overlay_secret' source='unencrypted:from-overlay'/></overrides>");
+				+ "<overrides><override name='overlay_secret'>" + FixedSecretSource.element("source", "from-overlay")
+				+ "</override></overrides>");
 		List<BinaryContent> sources = new ArrayList<>(engine);
 		sources.add(base);
 		sources.add(overlay);
@@ -636,10 +608,8 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 	 * the written secret would not be delivered.
 	 */
 	public void testChainWriteShadowed() throws Exception {
+		System.setProperty(SECRET, "from-env");
 		install("<store class='" + ChainSecretStore.class.getName() + "'><stores>"
-			+ "<" + LiteralSecretStore.Config.TAG_NAME + "><secrets>"
-			+ "<secret name='" + SECRET + "' value='unencrypted:from-literal'/>"
-			+ "</secrets></" + LiteralSecretStore.Config.TAG_NAME + ">"
 			+ "<" + EnvironmentSecretStore.Config.TAG_NAME + "/>"
 			+ "<" + DirectorySecretStore.Config.TAG_NAME + " directory='" + _dir + "'/>"
 			+ "</stores></store>");
@@ -667,9 +637,9 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 	public void testChainCanRemove() throws Exception {
 		install("<store class='" + ChainSecretStore.class.getName() + "'><stores>"
 			+ "<" + DirectorySecretStore.Config.TAG_NAME + " directory='" + _dir + "'/>"
-			+ "<" + LiteralSecretStore.Config.TAG_NAME + "><secrets>"
-			+ "<secret name='" + SECRET + "' value='unencrypted:from-literal'/>"
-			+ "</secrets></" + LiteralSecretStore.Config.TAG_NAME + ">"
+			+ "<" + MemorySecretStore.Config.TAG_NAME + "><secrets>"
+			+ "<secret name='" + SECRET + "' value='from-literal'/>"
+			+ "</secrets></" + MemorySecretStore.Config.TAG_NAME + ">"
 			+ "</stores></store>");
 		SecretStoreService service = service();
 
@@ -733,7 +703,8 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 
 	public void testCanStoreOverride() throws Exception {
 		install(directoryStore(_dir)
-			+ "<overrides><override name='" + SECRET + "' source='unencrypted:from-override'/></overrides>");
+			+ "<overrides><override name='" + SECRET + "'>" + FixedSecretSource.element("source", "from-override")
+			+ "</override></overrides>");
 		SecretStoreService service = service();
 
 		assertFalse("Overridden name can be stored.", service.canStore(SECRET));

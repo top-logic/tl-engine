@@ -1255,8 +1255,9 @@ An application configures this element in the design view. Its options fall into
   `personalization-key` are hidden for the same reason (`TestHiddenElementOptions` pins the set).
 - **Needs data modelling (TL-Script)** - the nested `<mention>` binding: `rows` (the objects `@` may
   mention), optional `label`/`text` expressions, `observed-types`, `limit`. Same skill as
-  `<data-list>`'s `rows`; the control compiles them with `QueryExecutor`, pushes a bounded candidate
-  set shaped as the browser's `ReferenceCandidate`, and the existing `@` picker filters it client-side.
+  `<data-list>`'s `rows`, or names of Java classes implementing `Mention.Rows` / `LabelProvider`;
+  the element instantiates them once (`ChatConversationElement.Functions`), the control pushes a
+  bounded candidate set shaped as the browser's `ReferenceCandidate`, and the existing `@` picker filters it client-side.
   A `<mention>` wins over `reference-source`. Each mention carries the object's `TypeName:id`, which
   `getInstance` resolves; a host that wants an id of its own to mean more gives its agent such a tool
   (see the `<reference>` prompt fragment). The nested `<context>` and `<prompts>` bindings are the

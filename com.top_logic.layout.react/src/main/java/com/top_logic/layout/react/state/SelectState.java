@@ -141,6 +141,9 @@ public interface SelectState extends com.top_logic.layout.react.state.FieldState
 	@Override
 	com.top_logic.layout.react.state.SelectState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.SelectState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.SelectState readSelectState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.SelectState_Impl result = new com.top_logic.layout.react.state.impl.SelectState_Impl();

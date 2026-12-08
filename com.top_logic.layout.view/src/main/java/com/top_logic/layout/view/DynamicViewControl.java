@@ -172,7 +172,7 @@ public class DynamicViewControl extends ReactControl {
 			return ViewLoadError.createControl(_context, _source, ex);
 		}
 		return ViewUnitControl.create(_context,
-			ctx -> (ReactControl) element.createControl(ViewBindings.embeddedContext(ctx, _bindings)));
+			ctx -> (ReactControl) ViewBindings.embeddedContext(ctx, _bindings).createControl(element));
 	}
 
 	@Override

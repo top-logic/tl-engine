@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
@@ -45,7 +46,7 @@ public final class SearchFixture {
 	 * every commit so far.
 	 */
 	public static AiIndex start(String xml, Path dir) throws IOException {
-		AiIndex index = new AiIndex(IndexTestModel.read(AiIndexConfig.class, "index", xml), HashingEmbedder.create(64),
+		AiIndex index = new AiIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, IndexTestModel.read(AiIndexConfig.class, "index", xml), HashingEmbedder.create(64),
 			dir, PersistencyLayer.getKnowledgeBase());
 		index.start();
 		await(index);

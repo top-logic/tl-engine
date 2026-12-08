@@ -9,13 +9,14 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.layout.react.control.select.SelectDisplay;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TLTypePart;
 import com.top_logic.model.annotate.TLAnnotationTargetCheck;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
@@ -77,9 +78,8 @@ public interface TLFreeEntry extends TLAttributeAnnotation, TLAnnotationTargetCh
 	 * The function making the value a text the user entered becomes.
 	 *
 	 * <p>
-	 * A TL-Script function taking the entered text without leading and trailing white space and the
-	 * edited object (nothing where no object is edited yet). Typically it creates a new object named
-	 * by the text, which becomes the value of a reference:
+	 * Typically it creates a new object named by the text, which becomes the value of a
+	 * reference:
 	 * </p>
 	 *
 	 * <pre>
@@ -90,8 +90,7 @@ public interface TLFreeEntry extends TLAttributeAnnotation, TLAnnotationTargetCh
 	 * The new object is created as transient object, as the editing of a form keeps everything the
 	 * user changes: storing the form creates it, cancelling the form drops it. A text matching the
 	 * label of an option, of a value of the field, or of a value created before, ignoring case,
-	 * chooses that value without the function being called. A result of nothing leaves the value of
-	 * the field unchanged.
+	 * chooses that value without the function being called.
 	 * </p>
 	 *
 	 * <p>
@@ -100,10 +99,10 @@ public interface TLFreeEntry extends TLAttributeAnnotation, TLAnnotationTargetCh
 	 * </p>
 	 */
 	@Name(CREATE)
-	Expr getCreate();
+	PolymorphicConfiguration<? extends ValueCreator> getCreate();
 
 	/** @see #getCreate() */
-	void setCreate(Expr value);
+	void setCreate(PolymorphicConfiguration<? extends ValueCreator> value);
 
 	/**
 	 * Rejects the annotation without a {@link #getCreate() create function} on an attribute whose
@@ -117,6 +116,28 @@ public interface TLFreeEntry extends TLAttributeAnnotation, TLAnnotationTargetCh
 		return "The values of '" + TLModelUtil.qualifiedName(target) + "' of type '"
 			+ TLModelUtil.qualifiedName(target.getType()) + "' cannot be read from a text, and no '" + CREATE
 			+ "' function makes a value from an entered text.";
+	}
+
+	/**
+	 * Computation of the value a text becomes that the user entered into a field accepting free
+	 * entry.
+	 *
+	 * @see TLFreeEntry#getCreate()
+	 */
+	interface ValueCreator {
+
+		/**
+		 * The value the given text becomes.
+		 *
+		 * @param text
+		 *        The text the user entered, without leading and trailing white space.
+		 * @param self
+		 *        The edited object, <code>null</code> where no object is edited yet.
+		 * @return The value of the field the text stands for, e.g. a new transient object named by
+		 *         the text. <code>null</code> leaves the value of the field unchanged.
+		 */
+		Object createValue(String text, TLObject self);
+
 	}
 
 }

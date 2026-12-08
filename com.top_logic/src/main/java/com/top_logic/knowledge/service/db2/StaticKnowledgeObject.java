@@ -110,11 +110,6 @@ public class StaticKnowledgeObject extends StaticKnowledgeItem implements Knowle
 	}
 
 	@Override
-	public int compareTo(Wrapper o) {
-		return KBUtils.compareKey(tId(), o.tHandle().tId());
-	}
-
-	@Override
 	public String getName() {
 		if (MetaObjectUtils.hasAttribute(tTable(), AbstractWrapper.NAME_ATTRIBUTE)) {
 			return (String) getKOValue(AbstractWrapper.NAME_ATTRIBUTE);

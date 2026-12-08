@@ -37,7 +37,7 @@
 					>
 						<system-prompt>You are a test agent.</system-prompt>
 						<skills>
-							<skill name="TL_taskManagement"/>
+							<skill name="tl-task-management"/>
 						</skills>
 					</agent>
 					<!--
@@ -48,7 +48,7 @@
 					>
 						<system-prompt>You are a test agent.</system-prompt>
 						<skills>
-							<skill name="TL_taskManagement"/>
+							<skill name="tl-task-management"/>
 						</skills>
 					</agent>
 					<!--

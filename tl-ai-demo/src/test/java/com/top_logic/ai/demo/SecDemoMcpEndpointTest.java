@@ -25,10 +25,14 @@ import java.util.function.BiFunction;
 
 import junit.framework.Test;
 
+import test.com.top_logic.basic.credential.FixedSecretSource;
+
 import com.top_logic.ai.mcp.server.MCPServerService;
+import com.top_logic.ai.mcp.server.McpSessionServerAdapter;
 import com.top_logic.ai.mcp.server.authentication.McpAuthenticationFilter;
 import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
 import com.top_logic.ai.mcp.server.authentication.McpSessionPrincipals;
+import com.top_logic.ai.mcp.server.publication.McpToolDefinition;
 import com.top_logic.ai.mcp.server.resources.InstanceResource;
 import com.top_logic.ai.mcp.server.resources.TypeInstancesResource;
 import com.top_logic.ai.mcp.server.tools.ExposedTool;
@@ -47,6 +51,7 @@ import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.tools.CollectingLogListener;
+import com.top_logic.service.openapi.common.authentication.apikey.APIKeySecret;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.element.accesstoken.AccessTokens;
@@ -557,7 +562,8 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 			listedNames);
 
 		assertNotNull("The demo publishes " + QUERY_TOOL + ".", query);
-		McpServerFeatures.SyncToolSpecification specification = McpToolAdapter.adapt(query);
+		McpServerFeatures.SyncToolSpecification specification =
+			McpSessionServerAdapter.tool(McpToolAdapter.define(query));
 		McpSchema.CallToolResult result = McpCallerContext.withCaller(account(BEN),
 			() -> specification.callHandler().apply(null,
 				McpSchema.CallToolRequest.builder(specification.tool().name())
@@ -1228,7 +1234,7 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	private String listInstances(String login, String module, String type) {
 		String uri = "toplogic://model/modules/" + module + "/types/" + type + "/instances";
 		return contentOf(McpCallerContext.withCaller(account(login),
-			() -> TypeInstancesResource.createSpecification().readHandler()
+			() -> McpSessionServerAdapter.resourceTemplate(TypeInstancesResource.definition()).readHandler()
 				.apply(null, McpSchema.ReadResourceRequest.builder(uri).build())));
 	}
 
@@ -1285,11 +1291,13 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	 */
 	private static Set<String> listedTools(String login, Set<String> toolGroups,
 			List<McpExposure.Published> published) {
-		McpSyncListFilter<McpSchema.Tool> filter = McpToolAdapter.visibilityFilter(published);
+		List<McpToolDefinition> definitions = published.stream().map(McpToolAdapter::define).toList();
+		McpSyncListFilter<McpSchema.Tool> filter = McpSessionServerAdapter.toolFilter(definitions);
 		return McpCallerContext.withCaller(account(login), toolGroups, () -> {
 			Set<String> listed = new TreeSet<>();
-			for (McpExposure.Published entry : published) {
-				if (filter.isVisible(McpTransportContext.EMPTY, McpToolAdapter.adapt(entry).tool())) {
+			for (int n = 0; n < published.size(); n++) {
+				McpExposure.Published entry = published.get(n);
+				if (filter.isVisible(McpTransportContext.EMPTY, McpSessionServerAdapter.tool(definitions.get(n)).tool())) {
 					listed.add(entry.configName());
 				}
 			}
@@ -1303,13 +1311,12 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 		entry.setTool(qualifiedToolName);
 		List<McpExposure.Published> published = McpExposure.resolve(List.of(entry));
 		assertEquals("The live registry publishes " + qualifiedToolName, 1, published.size());
-		McpServerFeatures.SyncToolSpecification specification = McpToolAdapter.adapt(published.get(0));
-		return specification.callHandler();
+		return McpSessionServerAdapter.tool(McpToolAdapter.define(published.get(0))).callHandler();
 	}
 
 	private static BiFunction<McpSyncServerExchange, McpSchema.ReadResourceRequest,
 			McpSchema.ReadResourceResult> instanceHandler() {
-		return InstanceResource.createSpecification().readHandler();
+		return McpSessionServerAdapter.resourceTemplate(InstanceResource.definition()).readHandler();
 	}
 
 	private static McpSchema.ReadResourceRequest readRequest(String tid) {
@@ -1360,8 +1367,9 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 			+ API_KEY_HEADER + "\"/>\n"
 			+ "        </authentications>\n"
 			+ "        <secrets>\n"
-			+ "          <api-key-server-secret domain=\"mcp\" api-key=\"unencrypted:" + API_KEY + "\""
-			+ " user-id=\"" + login + "\"/>\n"
+			+ "          <api-key-server-secret domain=\"mcp\" user-id=\"" + login + "\">\n"
+			+ "            " + FixedSecretSource.element(APIKeySecret.API_KEY, API_KEY) + "\n"
+			+ "          </api-key-server-secret>\n"
 			+ "        </secrets>\n"
 			+ "      </instance>\n"
 			+ "    </config>\n"

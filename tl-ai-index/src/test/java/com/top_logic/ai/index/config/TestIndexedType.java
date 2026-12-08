@@ -18,6 +18,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
@@ -43,7 +44,7 @@ public class TestIndexedType extends BasicTestCase {
 
 	/** A statement: its text parts, its project and related projects as scopes, its kind. */
 	public void testStatement() {
-		IndexedType type = new IndexedType(type(STATEMENT_CONFIG));
+		IndexedType type = new IndexedType(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, type(STATEMENT_CONFIG));
 		TLObject[] objects = committed(() -> {
 			TLObject project = create(PROJECT, Map.of("name", "Pump"));
 			TLObject other = create(PROJECT, Map.of("name", "Valve"));
@@ -75,7 +76,7 @@ public class TestIndexedType extends BasicTestCase {
 
 	/** A material's extracted text is chunked by page, and the scope is its project. */
 	public void testMaterialPages() {
-		IndexedType type = new IndexedType(type(MATERIAL_CONFIG));
+		IndexedType type = new IndexedType(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, type(MATERIAL_CONFIG));
 		TLObject material = committed(() -> create(MATERIAL, Map.of("name", "Spec",
 			"extractedText", "[p.1]\nFirst page text.\n[p.2]\nSecond page text.",
 			"project", create(PROJECT, Map.of("name", "P")))));
@@ -92,7 +93,7 @@ public class TestIndexedType extends BasicTestCase {
 
 	/** The configuration of a type also applies to objects whose type has none, but not to others. */
 	public void testResolution() {
-		IndexedTypes types = new IndexedTypes(List.of(type(STATEMENT_CONFIG), type(MATERIAL_CONFIG)));
+		IndexedTypes types = new IndexedTypes(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, List.of(type(STATEMENT_CONFIG), type(MATERIAL_CONFIG)));
 		TLObject unindexed = committed(() -> create(UNINDEXED, Map.of("name", "x")));
 		assertNull(types.forObject(unindexed));
 		assertEquals(2, types.concreteClasses().size());
@@ -102,13 +103,13 @@ public class TestIndexedType extends BasicTestCase {
 	/** A configuration that names an attribute the type does not have is refused at start. */
 	public void testUnknownAttributeIsRefused() {
 		try {
-			new IndexedType(type("<type name=\"test.aiindex:Statement\"><text attribute=\"nope\"/></type>"));
+			new IndexedType(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, type("<type name=\"test.aiindex:Statement\"><text attribute=\"nope\"/></type>"));
 			fail("An unknown attribute must be refused.");
 		} catch (IllegalArgumentException ex) {
 			assertTrue(ex.getMessage(), ex.getMessage().contains("'nope'"));
 		}
 		try {
-			new IndexedType(type("<type name=\"test.aiindex:Statement\"><text script=\"s -> 'x'\"/></type>"));
+			new IndexedType(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, type("<type name=\"test.aiindex:Statement\"><text script=\"s -> 'x'\"/></type>"));
 			fail("A script text without a name must be refused.");
 		} catch (IllegalArgumentException ex) {
 			assertTrue(ex.getMessage(), ex.getMessage().contains("needs a name"));

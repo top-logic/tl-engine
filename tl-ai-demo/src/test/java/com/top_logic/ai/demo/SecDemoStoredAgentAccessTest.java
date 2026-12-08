@@ -99,7 +99,7 @@ public class SecDemoStoredAgentAccessTest extends SecDemoPersonaTest {
 	private static final String CONFIGURED_AGENT_OTHER_CASE = "tl_singleagent";
 
 	/** The name of a configured skill in another case. */
-	private static final String CONFIGURED_SKILL_OTHER_CASE = "tl_taskmanagement";
+	private static final String CONFIGURED_SKILL_OTHER_CASE = "TL-Task-Management";
 
 	private static final List<String> AGENTS =
 		List.of(ALPHA_AGENT, BETA_AGENT, LOOSE_AGENT, SHARED_AGENT, CONFIGURED_AGENT_OTHER_CASE,

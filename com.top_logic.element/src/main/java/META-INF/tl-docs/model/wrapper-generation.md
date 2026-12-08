@@ -1,5 +1,5 @@
 ---
-description: Read before generating or regenerating the Java binding of model types (goal generate-java of tl-maven-plugin, WrapperGenerator) - the generated interface, the Base interface and Impl class, the module factory, the annotations package-binding and implementation-binding - or when the generated code does not compile because an access method clashes with an inherited method (getLastModified, getTypes), which the annotation <java-name> (JavaName) resolves - or when using the generated interface on a form buffer or transient object (TLObjectOverlay, ObjectEditing, ObjectCreation, TransientObjectFactory, TypedObjectClasses), e.g. what tHandle, getValue/setValue, the TLScope methods and compareTo return there.
+description: Read before generating or regenerating the Java binding of model types (goal generate-java of tl-maven-plugin, WrapperGenerator) - the generated interface, the Base interface and Impl class, the module factory, the annotations package-binding and implementation-binding - or when the generated code does not compile because an access method clashes with an inherited method (getLastModified, getClass), which the annotation <java-name> (JavaName) resolves - or when using the generated interface on a form buffer or transient object (TLObjectOverlay, ObjectEditing, ObjectCreation, TransientObjectFactory, TypedObjectClasses), e.g. what tHandle and getValue/setValue return there.
 order: 40
 ---
 
@@ -115,9 +115,7 @@ the generated interface and by the implementation class. It reports a clash and 
 inherited method with the same signature
 
 - has an incompatible return type - e.g. `java.util.Date getLastModified()` for an attribute
-  `lastModified` against `Long Wrapper.getLastModified()`, or `Set<? extends Item> getTypes()` for a
-  reference `types` of a specialization of `tl.element:StructuredElement` against
-  `Collection<TLType> TLScope.getTypes()`;
+  `lastModified` against `Long Wrapper.getLastModified()`;
 - is declared in a class the implementation class extends - it would silently take precedence over
   the generated default method, so the getter would not return the attribute value;
 - is inherited by the implementation class from an interface the generated interface does not
@@ -157,17 +155,15 @@ itself on receives the typed object. The classes are created at runtime by `Type
 subclasses of the buffer classes and cached per base class and set of interfaces.
 
 The generated interface of a type below `tl.element:StructuredElement` extends `StructuredElement`
-and thereby `Wrapper` and `TLScope`. On a buffer or transient object their methods behave as
+and thereby `Wrapper`. On a buffer or transient object their methods behave as
 follows:
 
 | Method | Result |
 |--------|--------|
 | `tHandle()` | The handle of the persistent counterpart (the edited object, or the object created from an `ObjectCreation`); an `UnsupportedOperationException` for an object without one, as for every transient `TLObject`. |
 | `getValue(String)`, `setValue(String, Object)` | Read and write the value of the buffer, like `tValueByName` and `tUpdateByName`. |
-| `getTypes()`, `getType(String)`, `getClasses()`, ... (`TLScope`) | The types of the persistent counterpart; empty collections and `null` for a new object. |
 | `getCreator()`, `getCreated()`, `getModifier()`, `getModified()`, `getLastModified()` (`tCreator()`, `tCreationDate()`, `tLastModifier()`, ...) | The creation and last modification of the persistent counterpart; `null` (`0` for a time stamp) for a new object, which has not been stored yet. A derived attribute computed from them (e.g. `<method-call method="com.top_logic.knowledge.wrap.Wrapper#getCreator()"/>`) is empty in a create form. |
-| `compareTo(Wrapper)` | Orders by name. Objects with the same name: two persistent objects by their object keys, a persistent object before a transient one, two transient objects by their identity hash codes (stable while the objects live). The buffer of a persistent object shares its identity and is ordered like it. |
-| `getName()`, `generateFullText(...)` | Read the buffered name. |
+| `getName()` | Read the buffered name. |
 
 A transient object answers the single-valued backwards reference `parent` with the object that
 refers to it in its `children`, so `getParent()` works on a draft below a transient container.

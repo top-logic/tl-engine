@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -32,10 +33,15 @@ public final class IndexedTypes {
 
 	/**
 	 * Compiles the given configurations.
+	 *
+	 * @param context
+	 *        The context instantiating the functions of the configurations.
+	 * @param configs
+	 *        The configurations of the indexed types.
 	 */
-	public IndexedTypes(Collection<IndexedTypeConfig> configs) {
+	public IndexedTypes(InstantiationContext context, Collection<IndexedTypeConfig> configs) {
 		for (IndexedTypeConfig config : configs) {
-			IndexedType type = new IndexedType(config);
+			IndexedType type = new IndexedType(context, config);
 			if (_byType.put(type.type(), type) != null) {
 				throw new IllegalArgumentException("The type '" + config.getName() + "' is configured twice.");
 			}

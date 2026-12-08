@@ -95,7 +95,8 @@ public class AiIndexService extends ConfiguredManagedClass<AiIndexService.Config
 	protected void startUp() {
 		super.startUp();
 		Path root = Path.of(AliasManager.getInstance().replace(getConfig().getLocation()));
-		AiIndex index = new AiIndex(getConfig(), _embedder, root, PersistencyLayer.getKnowledgeBase());
+		AiIndex index = new AiIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, getConfig(), _embedder,
+			root, PersistencyLayer.getKnowledgeBase());
 		try {
 			index.start();
 		} catch (IOException | RuntimeException ex) {

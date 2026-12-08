@@ -26,7 +26,7 @@
 	new value of the grants channel. A type delegating to an access parent, or one exempt from access
 	control, has no grants: the panel explains why instead of showing a table.
 -->
-<view>
+<view help="admin/access-control/grants">
 	<channels>
 		<channel name="rows"/>
 		<channel name="selection"/>

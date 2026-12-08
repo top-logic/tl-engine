@@ -58,7 +58,7 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 
 	private static final String AGENT = "TestChatPlanner";
 
-	private static final String SKILL = "TL_taskManagement";
+	private static final String SKILL = "tl-task-management";
 
 	private static final String PLAN = "Plan of chat A";
 

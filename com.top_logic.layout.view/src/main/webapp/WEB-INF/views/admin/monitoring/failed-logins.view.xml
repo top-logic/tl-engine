@@ -12,7 +12,7 @@
 	export writes the displayed rows to an Excel file. A titled <panel> is used (not the chrome-less
 	<full-page>) because the view carries toolbar commands.
 -->
-<view>
+<view help="admin/monitoring/failed-logins">
 	<channels>
 		<channel name="fromInput"/>
 		<channel name="toInput"/>

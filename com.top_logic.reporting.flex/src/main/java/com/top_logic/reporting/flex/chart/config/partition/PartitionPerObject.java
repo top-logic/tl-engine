@@ -65,17 +65,17 @@ public class PartitionPerObject implements PartitionFunction, ConfiguredInstance
 		List<Partition> result = new ArrayList<>();
 
 		for (Object obj : aParent.getObjects()) {
-			Comparable<?> key = getKey(obj);
+			Object key = getKey(obj);
 			result.add(new Partition(aParent, key, Collections.singletonList(obj)));
 		}
 		return result;
 	}
 
-	private Comparable<?> getKey(Object obj) {
+	private Object getKey(Object obj) {
 		if (obj instanceof Wrapper && !WrapperHistoryUtils.getRevision((Wrapper) obj).isCurrent()) {
 			return WrapperHistoryUtils.getWrapper(Revision.CURRENT, (Wrapper) obj);
 		}
-		return (Comparable<?>) obj;
+		return obj;
 	}
 
 	@Override

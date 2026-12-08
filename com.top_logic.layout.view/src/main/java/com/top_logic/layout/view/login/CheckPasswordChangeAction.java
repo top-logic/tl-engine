@@ -122,9 +122,11 @@ public class CheckPasswordChangeAction implements ViewAction {
 	 * </p>
 	 *
 	 * @throws TopLogicException
-	 *         When the dialog names an account but no login waits for the change.
+	 *         When the time of the login has run out (see {@link LoginFlow#checkNotExpired()}), or
+	 *         when the dialog names an account but no login waits for the change.
 	 */
 	static Person pendingLogin(ReactContext context) {
+		LoginFlow.checkNotExpired();
 		Person pending = LoginFlow.pendingAccount(ChangePasswordStep.class);
 		if (pending == null && channelAccount(context) != null) {
 			throw new TopLogicException(I18NConstants.LOGIN_FAILED);

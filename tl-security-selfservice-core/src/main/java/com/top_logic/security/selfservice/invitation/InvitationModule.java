@@ -31,6 +31,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.constraint.annotation.Bound;
 import com.top_logic.basic.config.constraint.annotation.Bounds;
@@ -41,6 +42,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.AuthenticationCategory;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObject;
@@ -51,12 +53,12 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.MfaRequirement;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.component.configuration.LoginDeadline;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.provider.DefaultLocaleDefault;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.security.selfservice.I18NConstants;
 import com.top_logic.security.selfservice.model.Invitation;
@@ -203,27 +205,60 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 		MailText getInvitationText();
 
 		/**
-		 * The TL-Script expression sending the invitation mail.
+		 * The function sending the invitation mail, see {@link InvitationMail}.
 		 *
 		 * <p>
-		 * The expression is called with the {@link Invitation} object as first argument, the
-		 * application title as second argument, the invitation link as third argument, and the
-		 * {@link #getInvitationText() subject and the content} of the mail as fourth and fifth
-		 * argument. Subject and content are passed unfilled; the expression fills them with the
-		 * application title and the link, and may add further information.
+		 * As TL-Script a function taking the {@link Invitation} object, the application title, the
+		 * invitation link, and the {@link #getInvitationText() subject and the content} of the
+		 * mail, e.g.
+		 * <code>invitation -&gt; applicationName -&gt; link -&gt; subject -&gt; body -&gt; ...</code>.
+		 * Subject and content are passed unfilled; the function fills them with the application
+		 * title and the link, and may add further information. A Java class implementing
+		 * {@link InvitationMail} can be given instead.
 		 * </p>
 		 *
 		 * <p>
-		 * The expression runs in the language of the invitation, or in the default language of
-		 * the application if the invitation has none, so that <code>localize()</code> writes the
-		 * texts in this language.
+		 * The function runs in the language of the invitation, or in the default language of the
+		 * application if the invitation has none, so that <code>localize()</code> writes the texts
+		 * in this language.
 		 * </p>
 		 *
 		 * @see InvitationModule#invitationLanguage(Invitation)
 		 */
 		@Name(INVITATION_MAIL)
 		@Mandatory
-		Expr getInvitationMail();
+		PolymorphicConfiguration<? extends InvitationMail> getInvitationMail();
+
+		/**
+		 * Sending of the mail inviting a person to create an account.
+		 *
+		 * @see Config#getInvitationMail()
+		 */
+		interface InvitationMail {
+
+			/**
+			 * Sends the invitation mail.
+			 *
+			 * <p>
+			 * Called with access checks of the administrator sending the invitation, in the
+			 * language of the invitation.
+			 * </p>
+			 *
+			 * @param invitation
+			 *        The invitation to send; its address is the recipient.
+			 * @param applicationTitle
+			 *        The title of the application in the language of the invitation.
+			 * @param link
+			 *        The link where the invited person accepts the invitation.
+			 * @param subject
+			 *        The unfilled subject of the mail, see {@link Config#getInvitationText()}.
+			 * @param body
+			 *        The unfilled content of the mail, see {@link Config#getInvitationText()}.
+			 * @return Whether the mail was sent; only {@link Boolean#FALSE} counts as failure.
+			 */
+			Object send(Invitation invitation, String applicationTitle, String link, ResKey subject, ResKey body);
+
+		}
 
 		/**
 		 * The subject and the content of the verification mail.
@@ -240,27 +275,60 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 		MailText getVerificationText();
 
 		/**
-		 * The TL-Script expression sending the verification mail.
+		 * The function sending the verification mail, see {@link VerificationMail}.
 		 *
 		 * <p>
-		 * The expression is called with the {@link Invitation} object as first argument, the
-		 * application title as second argument, the verification code as third argument, and the
-		 * {@link #getVerificationText() subject and the content} of the mail as fourth and fifth
-		 * argument. Subject and content are passed unfilled; the expression fills them with the
-		 * application title and the code, and may add further information.
+		 * As TL-Script a function taking the {@link Invitation} object, the application title, the
+		 * verification code, and the {@link #getVerificationText() subject and the content} of the
+		 * mail, e.g.
+		 * <code>invitation -&gt; applicationName -&gt; code -&gt; subject -&gt; body -&gt; ...</code>.
+		 * Subject and content are passed unfilled; the function fills them with the application
+		 * title and the code, and may add further information. A Java class implementing
+		 * {@link VerificationMail} can be given instead.
 		 * </p>
 		 *
 		 * <p>
-		 * The expression runs in the language of the invitation, or in the default language of
-		 * the application if the invitation has none, so that <code>localize()</code> writes the
-		 * texts in this language.
+		 * The function runs without access checks, since the invited person is not logged in, and
+		 * in the language of the invitation, or in the default language of the application if the
+		 * invitation has none, so that <code>localize()</code> writes the texts in this language.
 		 * </p>
 		 *
 		 * @see InvitationModule#invitationLanguage(Invitation)
 		 */
 		@Name(VERIFICATION_MAIL)
 		@Mandatory
-		Expr getVerificationMail();
+		PolymorphicConfiguration<? extends VerificationMail> getVerificationMail();
+
+		/**
+		 * Sending of the mail with the code by which an invited person confirms the address of the
+		 * invitation.
+		 *
+		 * @see Config#getVerificationMail()
+		 */
+		interface VerificationMail {
+
+			/**
+			 * Sends the verification mail.
+			 *
+			 * <p>
+			 * Called without access checks, in the language of the invitation.
+			 * </p>
+			 *
+			 * @param invitation
+			 *        The invitation the invited person confirms; its address is the recipient.
+			 * @param applicationTitle
+			 *        The title of the application in the language of the invitation.
+			 * @param code
+			 *        The verification code.
+			 * @param subject
+			 *        The unfilled subject of the mail, see {@link Config#getVerificationText()}.
+			 * @param body
+			 *        The unfilled content of the mail, see {@link Config#getVerificationText()}.
+			 * @return Whether the mail was sent; only {@link Boolean#FALSE} counts as failure.
+			 */
+			Object send(Invitation invitation, String applicationTitle, String code, ResKey subject, ResKey body);
+
+		}
 
 		/**
 		 * The subject and the content of the mail sent when a password reset is requested.
@@ -277,27 +345,65 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 		MailText getResetPasswordText();
 
 		/**
-		 * The TL-Script expression that sends an email when a password reset is requested.
+		 * The function that sends an email when a password reset is requested, see
+		 * {@link CodeMail}.
 		 *
 		 * <p>
-		 * The expression is called with the email as first argument, the application title as
-		 * second argument, the reset code as third argument, and the
-		 * {@link #getResetPasswordText() subject and the content} of the mail as fourth and fifth
-		 * argument. Subject and content are passed unfilled; the expression fills them with the
-		 * application title and the code, and may add further information.
+		 * As TL-Script a function taking the email address, the application title, the reset code,
+		 * and the {@link #getResetPasswordText() subject and the content} of the mail, e.g.
+		 * <code>email -&gt; applicationName -&gt; code -&gt; subject -&gt; body -&gt; ...</code>.
+		 * Subject and content are passed unfilled; the function fills them with the application
+		 * title and the code, and may add further information. A Java class implementing
+		 * {@link CodeMail} can be given instead.
 		 * </p>
 		 *
 		 * <p>
-		 * The expression runs in the language of the account, or in the default language of
-		 * the application if the account has none, so that <code>localize()</code> writes the
-		 * texts in this language.
+		 * The function runs without access checks, since nobody is logged in, and in the language
+		 * of the account, or in the default language of the application if the account has none,
+		 * so that <code>localize()</code> writes the texts in this language.
 		 * </p>
 		 *
 		 * @see InvitationModule#accountLanguage(Person)
 		 */
 		@Name(RESET_PASSWORD_MAIL)
 		@Mandatory
-		Expr getResetPasswordMail();
+		PolymorphicConfiguration<? extends CodeMail> getResetPasswordMail();
+
+		/**
+		 * Sending of a mail with a code by which the recipient confirms a request made for the
+		 * address, e.g. the reset of a password.
+		 *
+		 * @see Config#getResetPasswordMail()
+		 * @see Config#getResetMFAMail()
+		 * @see SelfRegistration.Config#getRegistrationMail()
+		 */
+		interface CodeMail {
+
+			/**
+			 * Sends the mail with the code.
+			 *
+			 * <p>
+			 * Called without access checks, since nobody is logged in, in the language of the
+			 * recipient.
+			 * </p>
+			 *
+			 * @param email
+			 *        The address of the recipient.
+			 * @param applicationTitle
+			 *        The title of the application in the language of the recipient.
+			 * @param code
+			 *        The code confirming the request.
+			 * @param subject
+			 *        The unfilled subject of the mail, with the application title as first and the
+			 *        code as second parameter.
+			 * @param body
+			 *        The unfilled content of the mail, with the application title as first and the
+			 *        code as second parameter.
+			 * @return Whether the mail was sent; only {@link Boolean#FALSE} counts as failure.
+			 */
+			Object send(String email, String applicationTitle, String code, ResKey subject, ResKey body);
+
+		}
 
 		/**
 		 * The subject and the content of the mail sent when the reset of the multi-factor
@@ -316,21 +422,22 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 		MailText getResetMFAText();
 
 		/**
-		 * The TL-Script expression that sends an email when reset of the multi-factor
-		 * authentication is requested.
+		 * The function that sends an email when reset of the multi-factor authentication is
+		 * requested, see {@link CodeMail}.
 		 *
 		 * <p>
-		 * The expression is called with the email as first argument, the application title as
-		 * second argument, the reset code as third argument, and the
-		 * {@link #getResetMFAText() subject and the content} of the mail as fourth and fifth
-		 * argument. Subject and content are passed unfilled; the expression fills them with the
-		 * application title and the code, and may add further information.
+		 * As TL-Script a function taking the email address, the application title, the reset code,
+		 * and the {@link #getResetMFAText() subject and the content} of the mail, e.g.
+		 * <code>email -&gt; applicationName -&gt; code -&gt; subject -&gt; body -&gt; ...</code>.
+		 * Subject and content are passed unfilled; the function fills them with the application
+		 * title and the code, and may add further information. A Java class implementing
+		 * {@link CodeMail} can be given instead.
 		 * </p>
 		 *
 		 * <p>
-		 * The expression runs in the language of the account, or in the default language of
-		 * the application if the account has none, so that <code>localize()</code> writes the
-		 * texts in this language.
+		 * The function runs without access checks, since nobody is logged in, and in the language
+		 * of the account, or in the default language of the application if the account has none,
+		 * so that <code>localize()</code> writes the texts in this language.
 		 * </p>
 		 *
 		 * @see InvitationModule#accountLanguage(Person)
@@ -338,7 +445,7 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 		@Name(RESET_MFA_MAIL)
 		@Mandatory
 		@Label("Reset multi-factor-authentication mail")
-		Expr getResetMFAMail();
+		PolymorphicConfiguration<? extends CodeMail> getResetMFAMail();
 
 		/**
 		 * How long a verification code remains valid after it was created.
@@ -349,11 +456,16 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 		long getCodeValidity();
 
 		/**
-		 * Time in milliseconds how long a password reset request is valid.
+		 * The time a password reset has, once the mailed verification code is confirmed, to confirm
+		 * the second factor of the account and to set the new password.
+		 *
+		 * <p>
+		 * After this time, the reset is cancelled and the user requests a new code.
+		 * </p>
 		 */
 		@Format(MillisFormat.class)
 		@Name(PASSWORD_RESET_TIMEOUT)
-		@Mandatory
+		@LongDefault(15 * 60 * 1000)
 		long getPasswortResetTimeOut();
 
 		/**
@@ -382,13 +494,13 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 	 */
 	private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$");
 
-	private final QueryExecutor _verificationMail;
+	private final Config.VerificationMail _verificationMail;
 
-	private final QueryExecutor _invitationMail;
+	private final Config.InvitationMail _invitationMail;
 
-	private final QueryExecutor _resetPasswordMail;
+	private final Config.CodeMail _resetPasswordMail;
 
-	private final QueryExecutor _resetMFAMail;
+	private final Config.CodeMail _resetMFAMail;
 
 	private final InvitationLink<?> _invitationLink;
 
@@ -404,21 +516,12 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 	 */
 	public InvitationModule(InstantiationContext context, Config config) {
 		super(context, config);
-		_verificationMail = QueryExecutor.compile(config.getVerificationMail());
-		_invitationMail = QueryExecutor.compile(config.getInvitationMail());
-		_resetPasswordMail = QueryExecutor.compile(config.getResetPasswordMail());
-		_resetMFAMail = QueryExecutor.compile(config.getResetMFAMail());
+		_verificationMail = context.getInstance(config.getVerificationMail());
+		_invitationMail = context.getInstance(config.getInvitationMail());
+		_resetPasswordMail = context.getInstance(config.getResetPasswordMail());
+		_resetMFAMail = context.getInstance(config.getResetMFAMail());
 		_invitationLink = context.getInstance(config.getInvitationLink());
-		_selfRegistration = new SelfRegistration(this, config.getSelfRegistration());
-
-		// "Forgot password", "reset MFA" and the confirmation of an invitation by the invited
-		// person are triggered from the login screen, i.e. before the user is authenticated. The
-		// corresponding scripts therefore run without a logged-in user and must not be subject to
-		// a user's access rights (they would otherwise be denied, e.g. reading the address of the
-		// invitation). The invitation mail is sent by an administrator and keeps security.
-		_resetPasswordMail.disableSecurity();
-		_resetMFAMail.disableSecurity();
-		_verificationMail.disableSecurity();
+		_selfRegistration = new SelfRegistration(context, this, config.getSelfRegistration());
 	}
 
 	/**
@@ -736,13 +839,23 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 	public static void checkAccountCallback(QueryExecutor callback, Person account) {
 		Object result = callback.execute(account);
 		if (result != null) {
-			TopLogicException refusal = new TopLogicException(I18NConstants.ERROR_ACCOUNT_CREATION_DENIED);
-			ResKey deniedKey = SearchExpression.asResKey(result);
-			if (deniedKey != null) {
-				refusal.initDetails(deniedKey);
-			}
-			throw refusal;
+			throw accountRefusal(SearchExpression.asResKey(result));
 		}
+	}
+
+	/**
+	 * The exception refusing a new account.
+	 *
+	 * @param reason
+	 *        The reason to refuse the account, given as details; <code>null</code> for none.
+	 * @return {@link TopLogicException} with {@link I18NConstants#ERROR_ACCOUNT_CREATION_DENIED}.
+	 */
+	static TopLogicException accountRefusal(ResKey reason) {
+		TopLogicException refusal = new TopLogicException(I18NConstants.ERROR_ACCOUNT_CREATION_DENIED);
+		if (reason != null) {
+			refusal.initDetails(reason);
+		}
+		return refusal;
 	}
 
 	/**
@@ -851,7 +964,7 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 		String link = invitationLink(invitation);
 		MailText text = getConfig().getInvitationText();
 		return inLanguage(invitationLanguage(invitation),
-			() -> _invitationMail.execute(invitation, applicationTitle(), link, text.getSubject(), text.getBody()));
+			() -> _invitationMail.send(invitation, applicationTitle(), link, text.getSubject(), text.getBody()));
 	}
 
 	/**
@@ -895,8 +1008,12 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 	 */
 	public boolean sendVerificationMail(Invitation invitation, String code) {
 		MailText text = getConfig().getVerificationText();
+		// The invited person confirms the invitation from the login screen, before anyone is logged
+		// in: the function must not be subject to the access rights of the current user, which would
+		// deny e.g. reading the address of the invitation.
 		Object sent = inLanguage(invitationLanguage(invitation),
-			() -> _verificationMail.execute(invitation, applicationTitle(), code, text.getSubject(), text.getBody()));
+			() -> withoutSecurityChecks(() -> _verificationMail.send(invitation, applicationTitle(), code,
+				text.getSubject(), text.getBody())));
 		return !Boolean.FALSE.equals(sent);
 	}
 
@@ -938,14 +1055,24 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 		return sendAccountMail(_resetMFAMail, getConfig().getResetMFAText(), account, code);
 	}
 
-	private static Object sendAccountMail(QueryExecutor mail, MailText text, Person account, String code) {
+	private static Object sendAccountMail(Config.CodeMail mail, MailText text, Person account, String code) {
 		UserInterface user = account.getUser();
 		String email = user != null ? user.getEMail() : null;
 		if (email == null || email.isEmpty()) {
 			return Boolean.FALSE;
 		}
+		// "Forgot password" and "reset MFA" are requested from the login screen, before anyone is
+		// logged in: the function must not be subject to the access rights of the current user.
 		return inLanguage(accountLanguage(account),
-			() -> mail.execute(email, applicationTitle(), code, text.getSubject(), text.getBody()));
+			() -> withoutSecurityChecks(
+				() -> mail.send(email, applicationTitle(), code, text.getSubject(), text.getBody())));
+	}
+
+	/**
+	 * Computes the given value without access checks, e.g. a mail sent before anyone is logged in.
+	 */
+	static <T> T withoutSecurityChecks(Supplier<T> computation) {
+		return ThreadContext.<T, RuntimeException, RuntimeException> withoutSecurityChecks(computation::get);
 	}
 
 	/**
@@ -1036,6 +1163,16 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 	 */
 	public static Date expiryFromNow() {
 		return new Date(System.currentTimeMillis() + configuration().getInvitationValidity());
+	}
+
+	/**
+	 * The {@link LoginDeadline} of a password reset whose mailed verification code has been
+	 * confirmed now: the {@link Config#getPasswortResetTimeOut() password-reset timeout} from now
+	 * on, refusing with {@link I18NConstants#ERROR_PASSWORD_RESET_EXPIRED}.
+	 */
+	public LoginDeadline passwordResetDeadline() {
+		return LoginDeadline.after(System.currentTimeMillis(), getConfig().getPasswortResetTimeOut(),
+			I18NConstants.ERROR_PASSWORD_RESET_EXPIRED);
 	}
 
 	private static Config configuration() {

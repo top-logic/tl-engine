@@ -24,30 +24,6 @@
 			</types>
 		</module>
 
-		<!-- Getter clashes with TLScope.getTypes() inherited through tl.element:StructuredElement. -->
-		<module name="ticket30446.types">
-			<annotations>
-				<annotation config:interface="com.top_logic.model.config.JavaPackage"
-					interface-package="test.ticket30446.types"
-					implementation-package="test.ticket30446.types.impl"
-				/>
-			</annotations>
-			<types>
-				<class name="Item"/>
-				<class name="Folder">
-					<generalizations>
-						<generalization type="tl.element:StructuredElement"/>
-					</generalizations>
-					<attributes>
-						<reference name="types"
-							multiple="true"
-							type="Item"
-						/>
-					</attributes>
-				</class>
-			</types>
-		</module>
-
 		<!-- Generated without clashes. -->
 		<module name="ticket30446.valid">
 			<annotations>

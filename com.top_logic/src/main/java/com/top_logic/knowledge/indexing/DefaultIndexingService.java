@@ -34,7 +34,7 @@ import com.top_logic.dsa.DataAccessProxy;
 import com.top_logic.dsa.ex.UnknownDBException;
 import com.top_logic.knowledge.objects.KOAttributes;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.searching.DefaultFullTextBuffer;
+import com.top_logic.knowledge.searching.FullTexts;
 import com.top_logic.knowledge.service.KBBasedManagedClass;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseFactory;
@@ -367,7 +367,7 @@ public abstract class DefaultIndexingService
 	}
 
 	private static ObjectKey getObjectKey(Wrapper wrapper) {
-		return wrapper.tHandle().tId();
+		return wrapper.tId();
 	}
 
 	/** Creates the content to index for the given object. */
@@ -472,16 +472,14 @@ public abstract class DefaultIndexingService
 		private final Wrapper _wrapper;
         
         public WrapperContentObject(Wrapper wrapper) {
-            super(wrapper.tHandle());
+            super((KnowledgeObject) wrapper.tHandle());
 			_wrapper = wrapper;
         }
         
         @Override
 		public String getContent() {
 			if (_wrapper.tValid()) {
-				DefaultFullTextBuffer buffer = new DefaultFullTextBuffer();
-				_wrapper.generateFullText(buffer);
-				return buffer.toString();
+				return FullTexts.getFullText(_wrapper);
             }
             return null;
         }

@@ -146,7 +146,6 @@ import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.config.DatatypeConfig;
 import com.top_logic.model.config.EnumConfig;
 import com.top_logic.model.config.EnumConfig.ClassifierConfig;
-import com.top_logic.model.config.TypeConfig;
 import com.top_logic.model.factory.TLFactory;
 import com.top_logic.model.migration.data.QualifiedPartName;
 import com.top_logic.model.migration.data.QualifiedTypeName;
@@ -781,18 +780,17 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 		if (createProcessors()) {
 			String moduleName = module.getName();
 			if (config instanceof InterfaceConfig) {
-				addObjectType(moduleName, config, Boolean.TRUE, null, Collections.emptyList());
+				addObjectType(moduleName, config, Boolean.TRUE, null);
 			} else if (config instanceof ClassConfig) {
 				ClassConfig type = (ClassConfig) config;
-				addObjectType(moduleName, config, type.isAbstract(), type.isFinal(), type.getTypes());
+				addObjectType(moduleName, config, type.isAbstract(), type.isFinal());
 			} else {
 				throw new UnreachableAssertion("Unexpected type config: " + config);
 			}
 		}
 	}
 
-	private void addObjectType(String moduleName, ObjectTypeConfig type, Boolean isAbstract, Boolean isFinal,
-			Collection<TypeConfig> innerTypes) {
+	private void addObjectType(String moduleName, ObjectTypeConfig type, Boolean isAbstract, Boolean isFinal) {
 		QualifiedTypeName newClassName = qTypeName(moduleName, type.getName());
 		CreateTLClassProcessor.Config newClass = newConfigItem(CreateTLClassProcessor.Config.class);
 		newClass.setName(newClassName);
@@ -823,12 +821,6 @@ public class ApplyModelPatch extends ModelResolver implements DiffVisitor<Void, 
 		}
 
 		addProcessor(newClass);
-
-		if (!innerTypes.isEmpty()) {
-			log().info("Unable to create migration processors for inner types of type '" + newClassName + "'.",
-				Protocol.WARN);
-		}
-
 	}
 
 	private QualifiedTypeName getQualifiedTypeName(String moduleName, String typeName) {

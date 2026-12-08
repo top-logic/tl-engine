@@ -57,6 +57,7 @@ import com.top_logic.knowledge.analyze.KnowledgeObjectResult;
 import com.top_logic.knowledge.analyze.KnowledgeObjectResultImpl;
 import com.top_logic.knowledge.indexing.lucene.LuceneIndex;
 import com.top_logic.knowledge.objects.KOAttributes;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.KBUtils;
 
@@ -191,7 +192,7 @@ public class LuceneAnalyzeService extends DefaultAnalyzeService<LuceneAnalyzeSer
     }
     
 	@Override
-	public Collection<? extends KnowledgeObjectResult> findSimilarRanked(KnowledgeObject aDoc) throws AnalyzeException {
+	public Collection<? extends KnowledgeObjectResult> findSimilarRanked(KnowledgeItem aDoc) throws AnalyzeException {
 		if (DEBUG) {
 			String message = "Finding documents similar ranked as: " + aDoc.getObjectName();
 			Logger.debug(message, LuceneAnalyzeService.class);
@@ -309,10 +310,10 @@ public class LuceneAnalyzeService extends DefaultAnalyzeService<LuceneAnalyzeSer
 //    }
 
     /**
-     * @see com.top_logic.knowledge.analyze.AnalyzeService#extractKeywords(KnowledgeObject)
+     * @see com.top_logic.knowledge.analyze.AnalyzeService#extractKeywords(KnowledgeItem)
      */
     @Override
-	public List<String> extractKeywords (KnowledgeObject document) throws AnalyzeException {
+	public List<String> extractKeywords (KnowledgeItem document) throws AnalyzeException {
 		if (DEBUG) {
 			String message = "Extracting keywords from document: " + document.getObjectName();
 			Logger.debug(message, LuceneAnalyzeService.class);
@@ -473,7 +474,7 @@ public class LuceneAnalyzeService extends DefaultAnalyzeService<LuceneAnalyzeSer
      *
      * @throws AnalyzeException in case of an error
      */
-    private String getPhysicalResource(KnowledgeObject kObj)
+    private String getPhysicalResource(KnowledgeItem kObj)
         throws AnalyzeException {
             
         try {

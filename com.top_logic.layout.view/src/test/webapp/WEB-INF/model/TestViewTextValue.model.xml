@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestViewTextValue">
+			<types>
+				<enum name="Phase">
+					<classifier name="running">
+						<annotations>
+							<color role="warning"/>
+						</annotations>
+					</classifier>
+					<classifier name="done">
+						<annotations>
+							<color role="success"/>
+						</annotations>
+					</classifier>
+				</enum>
+				<class name="Order">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="finished"
+							type="tl.core:Boolean"
+						/>
+						<property name="step"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

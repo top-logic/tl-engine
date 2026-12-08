@@ -21,6 +21,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.OptionProvider;
 import com.top_logic.element.meta.kbbased.storage.StringSetStorage;
@@ -533,7 +534,7 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		if (_create != null) {
 			conversion = createScript(context, model);
 		} else if (annotation != null && annotation.getCreate() != null) {
-			conversion = createFunction(annotation.getCreate(), model);
+			conversion = createFunction(annotation, model);
 		} else {
 			conversion = TextConversion.conversion(part, field);
 		}
@@ -572,20 +573,20 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 	 * text, evaluated for the object the given model edits at the time of the entry.
 	 *
 	 * <p>
-	 * The function is compiled when a text is entered for the first time: most fields are edited
-	 * without one.
+	 * The function is instantiated when a text is entered for the first time: most fields are
+	 * edited without one.
 	 * </p>
 	 */
-	private static Function<String, Object> createFunction(Expr create, FieldModel model) {
+	private static Function<String, Object> createFunction(TLFreeEntry annotation, FieldModel model) {
 		return new Function<>() {
-			private QueryExecutor _executor;
+			private TLFreeEntry.ValueCreator _creator;
 
 			@Override
 			public Object apply(String text) {
-				if (_executor == null) {
-					_executor = QueryExecutor.compile(create);
+				if (_creator == null) {
+					_creator = TypedConfigUtil.createInstance(annotation.getCreate());
 				}
-				return _executor.execute(text, editedObject(model));
+				return _creator.createValue(text, editedObject(model));
 			}
 		};
 	}

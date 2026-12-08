@@ -81,6 +81,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_NOT_ACTOR__TASK;
 
 	/**
+	 * @en Only an administrator may move the process "{0}" to another step without following its
+	 *     sequence flows.
+	 */
+	public static ResKey1 ERROR_FORCE_TRANSITION_NOT_ALLOWED__EXECUTION;
+
+	/**
 	 * @en The task "{0}" cannot be completed with "{1}".
 	 */
 	public static ResKey2 ERROR_NO_SUCH_OPTION__TASK_OPTION;

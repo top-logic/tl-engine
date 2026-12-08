@@ -16,6 +16,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import junit.framework.Test;
+import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.BasicTestCase;
@@ -23,6 +24,7 @@ import test.com.top_logic.basic.ThreadContextSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.io.binary.BinaryData;
@@ -42,7 +44,6 @@ import com.top_logic.bpe.execution.engine.GuiEngine;
 import com.top_logic.bpe.execution.engine.ProcessExecutions;
 import com.top_logic.bpe.execution.engine.StepRoleRuleContributor;
 import com.top_logic.bpe.execution.model.ProcessExecution;
-import com.top_logic.bpe.execution.model.TlBpeExecutionFactory;
 import com.top_logic.bpe.execution.model.Token;
 import com.top_logic.contact.business.PersonContact;
 import com.top_logic.element.boundsec.manager.StorageAccessManager;
@@ -54,19 +55,17 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLModel;
-import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.impl.TransientModelFactory;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.persistency.attribute.expr.ExprStorageMapping;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.TLContextManager;
-import com.top_logic.util.model.ModelService;
 
 /**
  * Test for the role rules of {@link StepRoleRuleContributor}: the actors of the active step of a
@@ -77,33 +76,33 @@ import com.top_logic.util.model.ModelService;
  * <code>Author</code>, whose actors are the members of a group, and the task <code>Review</code> in
  * the lane <code>Reviewer</code>, whose actor is computed by the actor function from the attribute
  * {@link #REVIEWER} of the process object. The actor function counts its evaluations per process
- * execution with {@link StepRoleTestFunctions}.
+ * execution with {@link StepRoleTestFunctions}. The process object is of the type
+ * <code>test.bpe.steproles:Case</code>, declared by the test configuration
+ * <code>TestStepRoles-test.config.xml</code>.
  * </p>
  */
 @SuppressWarnings("javadoc")
 public class TestStepRoleRules extends BasicTestCase {
 
-	private static final String FIXTURE = "fixtures/step-roles.bpmn.xml";
+	static final String FIXTURE = "fixtures/step-roles.bpmn.xml";
 
-	private static final String MODULE = "test.bpe.steproles";
+	static final String MODULE = "test.bpe.steproles";
 
-	private static final String CASE = "Case";
+	static final String CASE = "Case";
 
-	private static final String REVIEWER = "reviewer";
+	static final String REVIEWER = "reviewer";
 
 	private static final String REVIEWER_CONTACT = "reviewerContact";
 
-	private static final String WRITER_ROLE = "testStepRoles.writer";
+	static final String WRITER_ROLE = "testStepRoles.writer";
 
-	private static final String REVIEWER_ROLE = "testStepRoles.reviewer";
+	static final String REVIEWER_ROLE = "testStepRoles.reviewer";
 
 	private static final String APPROVER_ROLE = "testStepRoles.approver";
 
 	private static final long TIMEOUT_SECONDS = 60;
 
 	private static int _count;
-
-	private static TLClass _caseType;
 
 	private Collaboration _workflow;
 
@@ -141,15 +140,6 @@ public class TestStepRoleRules extends BasicTestCase {
 		_other = createPerson("other");
 
 		inTx(() -> {
-			if (_caseType == null) {
-				TLModel model = ModelService.getApplicationModel();
-				TLModule module = TLModelUtil.addModule(model, MODULE);
-				_caseType = TLModelUtil.addClass(module, CASE);
-				_caseType.getGeneralizations().add(TlBpeExecutionFactory.getProcessExecutionType());
-				TLModelUtil.addForwardReference(_caseType, REVIEWER, (TLClass) TLModelUtil.findType("tl.accounts:Person"));
-				TLModelUtil.addForwardReference(_caseType, REVIEWER_CONTACT,
-					(TLClass) TLModelUtil.findType("Contacts:PersonContact"));
-			}
 			_writer = role(WRITER_ROLE);
 			_reviewer = role(REVIEWER_ROLE);
 			_approver = role(APPROVER_ROLE);
@@ -173,7 +163,7 @@ public class TestStepRoleRules extends BasicTestCase {
 			review.addActorRole(_reviewer);
 
 			for (Process process : result.getProcesses()) {
-				process.getParticipant().setModelType(_caseType);
+				process.getParticipant().setModelType(caseType());
 			}
 
 			BPMLDefinitions.release(result);
@@ -362,7 +352,7 @@ public class TestStepRoleRules extends BasicTestCase {
 	}
 
 	private Token start(Person reviewer) {
-		TLObject draft = TransientModelFactory.createTransientObject(_caseType);
+		TLObject draft = TransientModelFactory.createTransientObject(caseType());
 		draft.tUpdateByName(REVIEWER, reviewer);
 		return as(_author, () -> {
 			ProcessExecution execution = inTx(() -> ProcessExecutions.start(_start, draft, _author));
@@ -378,7 +368,7 @@ public class TestStepRoleRules extends BasicTestCase {
 	 *
 	 * @return The open task of the execution afterwards, <code>null</code> if there is none.
 	 */
-	private static Token finish(Person person, Token token) {
+	static Token finish(Person person, Token token) {
 		ProcessExecution execution = token.getProcessExecution();
 		as(person, () -> inTx(() -> ProcessExecutions.finish(token, null, null, person)));
 		Set<? extends Token> open = execution.getUserRelevantTokens();
@@ -386,7 +376,7 @@ public class TestStepRoleRules extends BasicTestCase {
 		return open.isEmpty() ? null : open.iterator().next();
 	}
 
-	private static boolean hasRole(Person person, ProcessExecution execution, BoundedRole role) {
+	static boolean hasRole(Person person, ProcessExecution execution, BoundedRole role) {
 		return accessManager().hasRole(person, (BoundObject) execution, Set.of(role));
 	}
 
@@ -444,7 +434,7 @@ public class TestStepRoleRules extends BasicTestCase {
 		return result;
 	}
 
-	private static void refresh() {
+	static void refresh() {
 		try {
 			assertTrue(accessManager().refreshRoleRules().get(TIMEOUT_SECONDS, TimeUnit.SECONDS));
 		} catch (Exception ex) {
@@ -471,15 +461,22 @@ public class TestStepRoleRules extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * The type of the process objects of the test workflows.
+	 */
+	static TLClass caseType() {
+		return (TLClass) TLModelUtil.findType(MODULE + ":" + CASE);
+	}
+
 	private static String reviewerPart() {
 		return MODULE + ":" + CASE + "#" + REVIEWER;
 	}
 
-	private static SearchExpression script(String source) {
+	static SearchExpression script(String source) {
 		return ExprStorageMapping.INSTANCE.getBusinessObject(source);
 	}
 
-	private static BoundedRole role(String name) {
+	static BoundedRole role(String name) {
 		BoundedRole result = BoundedRole.getRoleByName(name);
 		if (result == null) {
 			result = BoundedRole.createBoundedRole(name);
@@ -487,7 +484,7 @@ public class TestStepRoleRules extends BasicTestCase {
 		return result;
 	}
 
-	private static Lane lane(Collaboration collaboration, String extId) {
+	static Lane lane(Collaboration collaboration, String extId) {
 		for (Process process : collaboration.getProcesses()) {
 			for (Lane lane : process.getLanes()) {
 				if (extId.equals(lane.getExtId())) {
@@ -498,7 +495,7 @@ public class TestStepRoleRules extends BasicTestCase {
 		throw new AssertionError("No lane '" + extId + "'.");
 	}
 
-	private static Node node(Collaboration collaboration, String extId) {
+	static Node node(Collaboration collaboration, String extId) {
 		for (Process process : collaboration.getProcesses()) {
 			for (Node node : process.getNodes()) {
 				if (extId.equals(node.getExtId())) {
@@ -509,13 +506,13 @@ public class TestStepRoleRules extends BasicTestCase {
 		throw new AssertionError("No node '" + extId + "'.");
 	}
 
-	private static Person createPerson(String prefix) {
+	static Person createPerson(String prefix) {
 		String name = "testStepRoles." + prefix + _count;
 		return inTx(() -> Person.create(PersistencyLayer.getKnowledgeBase(), name,
 			PersonManager.getManager().getRoot().getAuthenticationDevice()));
 	}
 
-	private static StorageAccessManager accessManager() {
+	static StorageAccessManager accessManager() {
 		return (StorageAccessManager) AccessManager.getInstance();
 	}
 
@@ -523,11 +520,11 @@ public class TestStepRoleRules extends BasicTestCase {
 		ThreadContext.inSystemContext(TestStepRoleRules.class, job::run);
 	}
 
-	private static <T> T as(Person person, Supplier<T> operation) {
+	static <T> T as(Person person, Supplier<T> operation) {
 		return TLContextManager.inPersonContext(person, operation::get);
 	}
 
-	private static <T> T inTx(Supplier<T> operation) {
+	static <T> T inTx(Supplier<T> operation) {
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		try (Transaction tx = kb.beginTransaction()) {
 			T result = operation.get();
@@ -537,7 +534,15 @@ public class TestStepRoleRules extends BasicTestCase {
 	}
 
 	public static Test suite() {
-		Test test = new ThreadContextSetup(new TestSuite(TestStepRoleRules.class)) {
+		return suite(TestStepRoleRules.class);
+	}
+
+	/**
+	 * The setup of a test of the step roles: the services the engine, the role rules and the
+	 * access checks need.
+	 */
+	static Test suite(Class<? extends TestCase> testClass) {
+		Test test = new ThreadContextSetup(new TestSuite(testClass)) {
 			@Override
 			protected void doSetUp() throws Exception {
 				// The rules of the access manager are loaded after all services have started.
@@ -552,6 +557,8 @@ public class TestStepRoleRules extends BasicTestCase {
 		return KBSetup.getSingleKBTest(ServiceTestSetup.createSetup(test,
 			TypeIndex.Module.INSTANCE,
 			PersonManager.Module.INSTANCE,
+			InitialRolesManager.Module.INSTANCE,
+			SecurityConfigurationService.Module.INSTANCE,
 			ExecutionEngine.Module.INSTANCE,
 			ModuleSystem.Module.INSTANCE));
 	}

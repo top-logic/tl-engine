@@ -265,6 +265,22 @@ public final class ProcessExecutions {
 		return GuiEngine.getInstance().isActor(person, token) || isStartedBy(token, person);
 	}
 
+	/**
+	 * Checks that the given person may finish the given {@link Token} now.
+	 *
+	 * @throws TopLogicException
+	 *         If the token is not {@link Token#getActive() active} or the person
+	 *         {@link #mayFinish(Person, Token) may not finish} it.
+	 */
+	public static void checkMayFinish(Person person, Token token) {
+		if (!token.getActive()) {
+			throw new TopLogicException(I18NConstants.ERROR_TASK_NOT_ACTIVE__TASK.fill(name(token)));
+		}
+		if (!mayFinish(person, token)) {
+			throw new TopLogicException(I18NConstants.ERROR_NOT_ACTOR__TASK.fill(name(token)));
+		}
+	}
+
 	private static boolean isStartedBy(Token token, Person person) {
 		Set<? extends Token> previous = token.getPrevious();
 		return person != null && !previous.isEmpty() && previous.stream()
@@ -347,12 +363,7 @@ public final class ProcessExecutions {
 	 *         its path is blocked by errors.
 	 */
 	public static Token finish(Token token, Edge option, Object additional, Person person) {
-		if (!token.getActive()) {
-			throw new TopLogicException(I18NConstants.ERROR_TASK_NOT_ACTIVE__TASK.fill(name(token)));
-		}
-		if (!mayFinish(person, token)) {
-			throw new TopLogicException(I18NConstants.ERROR_NOT_ACTOR__TASK.fill(name(token)));
-		}
+		checkMayFinish(person, token);
 		Decision decision = decisionOrFail(token, option);
 		if (decision.isBlocked()) {
 			throw new TopLogicException(

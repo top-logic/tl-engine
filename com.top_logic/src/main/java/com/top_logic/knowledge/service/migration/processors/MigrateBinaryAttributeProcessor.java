@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -93,8 +94,11 @@ import com.top_logic.model.migration.data.Type;
  * target kind, moves the content of all rows (including historic revisions) between the database
  * and the blob stores, fills size and content type of values from a plain <code>Blob</code> column
  * (size of the content, content type <code>application/octet-stream</code>, no name), and drops
- * the columns no longer used. If the declaration already has the configured kind, store and
- * threshold, nothing is done.</dd>
+ * the columns no longer used. If the table keeps the name or the content type of the values of a
+ * plain <code>Blob</code> column in attributes of its own, these are named in
+ * {@link Config#getNameAttribute()} and {@link Config#getContentTypeAttribute()}: their values are
+ * taken over and the attributes are dropped. If the declaration already has the configured kind,
+ * store and threshold, nothing is done.</dd>
  *
  * <dt>Dynamic attribute</dt>
  * <dd>If the table has no column with the attribute name, the attribute is a dynamic attribute of
@@ -129,6 +133,7 @@ public class MigrateBinaryAttributeProcessor
 		DOXMLConstants.DB_PREC_ATTRIBUTE,
 		DOXMLConstants.BINARY_ATTRIBUTE,
 		AbstractBinaryAttribute.ExternalConfig.STORE,
+		AbstractBinaryAttribute.ExternalConfig.STORE_COLUMN,
 		HybridBinaryAttribute.Config.THRESHOLD,
 		AttributeConfig.STORAGE_PROPERTY);
 
@@ -158,6 +163,15 @@ public class MigrateBinaryAttributeProcessor
 
 		/** Configuration name of {@link #getTLType()}. */
 		String TL_TYPE = "tl-type";
+
+		/** Configuration name of {@link #isStoreColumn()}. */
+		String STORE_COLUMN = "store-column";
+
+		/** Configuration name of {@link #getNameAttribute()}. */
+		String NAME_ATTRIBUTE = "name-attribute";
+
+		/** Configuration name of {@link #getContentTypeAttribute()}. */
+		String CONTENT_TYPE_ATTRIBUTE = "content-type-attribute";
 
 		/**
 		 * The name of the table whose attribute is migrated.
@@ -238,6 +252,48 @@ public class MigrateBinaryAttributeProcessor
 		@Name(TL_TYPE)
 		@Nullable
 		QualifiedTypeName getTLType();
+
+		/**
+		 * Whether each row of the migrated attribute names the blob store of its content.
+		 *
+		 * <p>
+		 * Only relevant for a declared attribute of a kind storing content in a blob store. With a
+		 * store column, the place of a value assigned later is chosen by the storage filling the
+		 * rows; store and threshold given here only decide where the existing content goes.
+		 * </p>
+		 *
+		 * @see com.top_logic.dob.attr.AbstractBinaryAttribute.ExternalConfig#isStoreColumn()
+		 */
+		@Name(STORE_COLUMN)
+		@DynamicMode(fun = BinaryStorageFieldModes.StoreMode.class, args = @Ref(KIND))
+		boolean isStoreColumn();
+
+		/**
+		 * The attribute of the table that holds the name of the values of a plain <code>Blob</code>
+		 * column.
+		 *
+		 * <p>
+		 * Only relevant for a declared attribute that is a plain <code>Blob</code> column. The names
+		 * are taken over into the migrated attribute, and the attribute given here is dropped.
+		 * </p>
+		 */
+		@Name(NAME_ATTRIBUTE)
+		@Nullable
+		String getNameAttribute();
+
+		/**
+		 * The attribute of the table that holds the content type of the values of a plain
+		 * <code>Blob</code> column.
+		 *
+		 * <p>
+		 * Only relevant for a declared attribute that is a plain <code>Blob</code> column. The
+		 * content types are taken over into the migrated attribute, and the attribute given here
+		 * is dropped.
+		 * </p>
+		 */
+		@Name(CONTENT_TYPE_ATTRIBUTE)
+		@Nullable
+		String getContentTypeAttribute();
 
 	}
 
@@ -320,7 +376,9 @@ public class MigrateBinaryAttributeProcessor
 			return;
 		}
 		if (config.getKind().isExternal()) {
-			((AbstractBinaryAttribute.ExternalConfig) targetConfig).setStore(config.getStore());
+			AbstractBinaryAttribute.ExternalConfig externalConfig = (AbstractBinaryAttribute.ExternalConfig) targetConfig;
+			externalConfig.setStore(config.getStore());
+			externalConfig.setStoreColumn(config.isStoreColumn());
 		}
 		if (config.getKind() == BinaryAttributeKind.HYBRID) {
 			((HybridBinaryAttribute.Config) targetConfig).setThreshold(config.getThreshold());
@@ -328,13 +386,34 @@ public class MigrateBinaryAttributeProcessor
 		AbstractBinaryAttribute target = instantiate(targetConfig);
 		BinaryPlacement placement = BinaryPlacement.of(target);
 
-		if (!plain && isSame(BinaryPlacement.of((AbstractBinaryAttribute) attribute), placement)) {
+		if (!plain && isSame(BinaryPlacement.of((AbstractBinaryAttribute) attribute), placement)
+			&& (((AbstractBinaryAttribute) attribute).getStoreColumn() != null) == (target.getStoreColumn() != null)) {
 			log.info("Binary attribute '" + attributeName + "' of table '" + declaringTable.getName()
 				+ "' is already stored as " + placement + ".");
 			return;
 		}
 
 		AbstractBinaryAttribute plainSource = plain ? instantiate(createConfig(sourceConfig, BinaryAttributeKind.INLINE)) : null;
+
+		// Attributes of the table holding metadata of a plain column, by the column receiving it.
+		Map<DBAttribute, String> metadataAttributes = new LinkedHashMap<>();
+		if (plain) {
+			if (config.getNameAttribute() != null) {
+				metadataAttributes.put(plainSource.getNameColumn(), config.getNameAttribute());
+			}
+			if (config.getContentTypeAttribute() != null) {
+				metadataAttributes.put(plainSource.getContentTypeColumn(), config.getContentTypeAttribute());
+			}
+			for (String metadataAttribute : metadataAttributes.values()) {
+				MOAttribute declared = declaringTable.getAttributeOrNull(metadataAttribute);
+				if (declared == null || declared.getOwner() != declaringTable || declared.getDbMapping().length != 1
+					|| indexOf(attributeConfigs, metadataAttribute) < 0) {
+					log.error("Table '" + declaringTable.getName() + "' declares no single column attribute '"
+						+ metadataAttribute + "' to take the metadata of attribute '" + attributeName + "' from.");
+					return;
+				}
+			}
+		}
 
 		log.info("Migrating binary attribute '" + attributeName + "' of table '" + declaringTable.getName() + "' to "
 			+ placement + ".");
@@ -343,17 +422,21 @@ public class MigrateBinaryAttributeProcessor
 			if (sourceAttribute == null) {
 				continue;
 			}
-			migrateTable(log, connection, concreteTable, sourceAttribute, plainSource, target, placement);
+			migrateTable(log, connection, concreteTable, sourceAttribute, plainSource, target, placement,
+				metadataAttributes);
 		}
 
 		attributeConfigs.remove(index);
 		attributeConfigs.add(index, targetConfig);
+		for (String metadataAttribute : metadataAttributes.values()) {
+			attributeConfigs.remove(indexOf(attributeConfigs, metadataAttribute));
+		}
 		AddMOAttributeProcessor.updateStoredSchema(log, connection, schema);
 	}
 
 	private void migrateTable(Log log, PooledConnection connection, MOStructure table, MOAttribute sourceAttribute,
-			AbstractBinaryAttribute plainSource, AbstractBinaryAttribute target, BinaryPlacement placement)
-			throws SQLException, IOException {
+			AbstractBinaryAttribute plainSource, AbstractBinaryAttribute target, BinaryPlacement placement,
+			Map<DBAttribute, String> metadataAttributes) throws SQLException, IOException {
 		SQLProcessor sql = new SQLProcessor(connection);
 		String tableName = table.getDBMapping().getDBName();
 
@@ -402,6 +485,19 @@ public class MigrateBinaryAttributeProcessor
 
 		if (plainSource != null) {
 			BinaryContentMigration.fillMissingMetadata(log, connection, table, source, null);
+
+			for (Map.Entry<DBAttribute, String> metadata : metadataAttributes.entrySet()) {
+				String metadataColumn = table.getAttribute(metadata.getValue()).getDbMapping()[0].getDBName();
+				String targetColumn = metadata.getKey().getDBName();
+				int rows = query(
+					update(
+						table(tableName),
+						not(isNull(column(metadataColumn))),
+						List.of(targetColumn),
+						List.of(column(metadataColumn)))).toSql(connection.getSQLDialect()).executeUpdate(connection);
+				log.info("Took over '" + metadata.getValue() + "' of " + rows + " rows of table '" + table.getName()
+					+ "'.");
+			}
 		}
 
 		BinaryContentMigration.moveContent(log, connection, table, source, target, placement, null);
@@ -417,6 +513,12 @@ public class MigrateBinaryAttributeProcessor
 			if (column.isSQLNotNull() && !columns.get(column.getDBName()).booleanValue()) {
 				setNotNull(sql, tableName, column, true);
 			}
+		}
+
+		for (String metadataAttribute : metadataAttributes.values()) {
+			String metadataColumn = table.getAttribute(metadataAttribute).getDbMapping()[0].getDBName();
+			sql.execute(dropColumn(table(tableName), metadataColumn));
+			log.info("Dropped column '" + metadataColumn + "' of table '" + table.getName() + "'.");
 		}
 	}
 

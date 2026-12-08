@@ -20,6 +20,7 @@ import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.Positive;
 import com.top_logic.basic.config.format.MemorySizeFormat;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.blob.BlobBinaryData;
 import com.top_logic.basic.io.blob.BlobUpload;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
@@ -137,6 +138,10 @@ public class HybridBinaryAttribute extends AbstractBinaryAttribute implements Bl
 
 	@Override
 	public BinaryData toStoredValue(BinaryData value) throws IOException {
+		if (getStoreColumn() != null) {
+			// The place of the value has been chosen by whoever assigns it.
+			return value instanceof BlobBinaryData ? value : BlobUpload.inline(value);
+		}
 		return BinaryAttributeKind.HYBRID.toStoredValue(_storeName, _threshold, value);
 	}
 

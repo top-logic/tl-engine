@@ -17,13 +17,17 @@
 	<processors>
 		<!--
 			Store the files of multi-valued binary attributes together with their
-			size, content type and name. Content above the threshold moves to
-			the blob store. The attribute is inherited by the table of the
-			unversioned values.
+			size, content type and name, which replace the separate name and
+			content type columns. Each row names the store of its content. Content
+			above the threshold moves to the default blob store. The attribute is
+			inherited by the table of the unversioned values.
 		-->
 		<migrate-binary-attribute
 			attribute="data"
+			content-type-attribute="contentType"
 			kind="binary-hybrid"
+			name-attribute="name"
+			store-column="true"
 			table="BinaryAttributeValue"
 		/>
 	</processors>

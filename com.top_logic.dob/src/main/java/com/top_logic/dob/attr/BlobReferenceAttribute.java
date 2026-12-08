@@ -28,8 +28,8 @@ public interface BlobReferenceAttribute extends MOAttribute {
 	 * <code>null</code> for the default store.
 	 *
 	 * <p>
-	 * If the attribute has a {@link #getStoreColumn() store column}, this is the store new content
-	 * is uploaded to, and existing content is resolved in the store named by its row.
+	 * If the attribute has a {@link #getStoreColumn() store column}, content is resolved in the
+	 * store named by its row. This store only receives content the attribute has to upload itself.
 	 * </p>
 	 */
 	String getStoreName();

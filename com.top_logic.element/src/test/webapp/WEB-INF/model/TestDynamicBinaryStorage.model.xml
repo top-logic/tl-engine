@@ -50,6 +50,32 @@
 								/>
 							</annotations>
 						</property>
+						<property name="refFiles"
+							multiple="true"
+							ordered="true"
+							type="tl.core:Binary"
+						>
+							<annotations>
+								<binary-storage
+									kind="binary-ref"
+									store="other"
+								/>
+							</annotations>
+						</property>
+						<property name="inlineFiles"
+							multiple="true"
+							ordered="true"
+							type="tl.core:Binary"
+						>
+							<annotations>
+								<binary-storage kind="binary-inline"/>
+							</annotations>
+						</property>
+						<property name="plainFiles"
+							multiple="true"
+							ordered="true"
+							type="tl.core:Binary"
+						/>
 					</attributes>
 					<generalizations>
 						<generalization type="tl.model:TLObject"/>

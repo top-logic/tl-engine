@@ -150,6 +150,12 @@ public abstract class AbstractBinaryAttribute extends AbstractMOAttribute {
 		 * so that rows of the same attribute can reference content in different stores. An empty
 		 * store column refers to the default store of the blob store service.
 		 * </p>
+		 *
+		 * <p>
+		 * With a store column, the place of each value is chosen by whoever assigns it: a reference
+		 * to a blob is stored as given, other content is kept in the database, if the attribute can
+		 * store content inline.
+		 * </p>
 		 */
 		@Name(STORE_COLUMN)
 		boolean isStoreColumn();
@@ -363,6 +369,13 @@ public abstract class AbstractBinaryAttribute extends AbstractMOAttribute {
 	 * <p>
 	 * Called when the value is assigned to the attribute. Content that is stored in a blob store is
 	 * uploaded by this method, so that writing the row only writes plain column values.
+	 * </p>
+	 *
+	 * <p>
+	 * An attribute with a {@link #getStoreColumn() store column} takes the place of the value from
+	 * the value itself: a {@link com.top_logic.basic.io.blob.BlobBinaryData} is stored as the
+	 * reference it is, other content is kept inline, if the attribute has a
+	 * {@link #getDataColumn() data column}.
 	 * </p>
 	 *
 	 * @param value

@@ -212,6 +212,9 @@ public final class BinaryContentMigration {
 			select(columns, table(tableName),
 				and(nonNull(filter), not(isNull(column(source.getSizeColumn().getDBName())))))).toSql(sqlDialect);
 
+		// A row of the target names its store, where the source took it from the attribute.
+		boolean namesStore = target.getStoreColumn() != null && source.getStoreColumn() == null;
+
 		DBAttribute[] targetColumns = target.getDbMapping();
 		StringBuilder update = new StringBuilder();
 		update.append("UPDATE ").append(sqlDialect.tableRef(tableName)).append(" SET ");
@@ -241,7 +244,8 @@ public final class BinaryContentMigration {
 					}
 
 					Object[] key = readKey(sqlDialect, rows, keyColumns);
-					BinaryData placed = placeRow(sqlDialect, rows, source, sourceIndex, placement, openStreams);
+					BinaryData placed =
+						placeRow(sqlDialect, rows, source, sourceIndex, placement, namesStore, openStreams);
 					if (placed == null) {
 						continue;
 					}
@@ -278,8 +282,8 @@ public final class BinaryContentMigration {
 	 * @return The value to store in the row, <code>null</code> if the row is left unchanged.
 	 */
 	private static BinaryData placeRow(DBHelper sqlDialect, ResultSet rows, AbstractBinaryAttribute source,
-			Map<DBAttribute, Integer> sourceIndex, BinaryPlacement placement, List<InputStream> openStreams)
-			throws SQLException, IOException {
+			Map<DBAttribute, Integer> sourceIndex, BinaryPlacement placement, boolean namesStore,
+			List<InputStream> openStreams) throws SQLException, IOException {
 		BlobBinaryData reference =
 			BinaryColumnsStorage.fetchReference(rows, source, column -> sourceIndex.get(column).intValue());
 		long size = rows.getLong(sourceIndex.get(source.getSizeColumn()).intValue());
@@ -304,7 +308,8 @@ public final class BinaryContentMigration {
 
 		if (external) {
 			if (placement.isTargetStore(reference.getStoreName())) {
-				return null;
+				// The content stays, only the row may have to name its store.
+				return namesStore ? reference : null;
 			}
 			return BlobUpload.upload(placement.getStoreName(), reference);
 		}

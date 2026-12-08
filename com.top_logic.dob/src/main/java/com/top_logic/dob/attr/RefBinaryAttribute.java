@@ -12,6 +12,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.blob.BlobBinaryData;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
 
@@ -74,6 +75,10 @@ public class RefBinaryAttribute extends AbstractBinaryAttribute implements BlobR
 
 	@Override
 	public BinaryData toStoredValue(BinaryData value) throws IOException {
+		if (getStoreColumn() != null && value instanceof BlobBinaryData) {
+			// The store of the value has been chosen by whoever assigns it.
+			return value;
+		}
 		return BinaryAttributeKind.REF.toStoredValue(_storeName, 0, value);
 	}
 

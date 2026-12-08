@@ -91,6 +91,14 @@ public class TestMigrateBinaryAttribute extends AbstractBinaryMigrationTest {
 
 	static final String UNCHANGED = "MigUnchanged";
 
+	static final String BLOB_WITH_METADATA = "MigBlobMetadata";
+
+	static final String REF_TO_STORE_COLUMN = "MigRefStoreColumn";
+
+	static final String FILE_NAME = "fileName";
+
+	static final String MIME_TYPE = "mimeType";
+
 	private static final String PLAIN_BLOB =
 		"<" + DOXMLConstants.MO_ATTRIBUTE_ELEMENT + " " + DOXMLConstants.ATT_NAME_ATTRIBUTE + "='" + DATA + "' "
 			+ DOXMLConstants.ATT_TYPE_ATTRIBUTE + "='" + AbstractBinaryAttribute.Config.BLOB_TYPE_NAME + "'/>";
@@ -108,6 +116,17 @@ public class TestMigrateBinaryAttribute extends AbstractBinaryMigrationTest {
 	private static final String HYBRID_1KB =
 		binary(BinaryAttributeKind.HYBRID, HybridBinaryAttribute.Config.THRESHOLD + "='1KB'");
 
+	private static final String PLAIN_BLOB_WITH_METADATA =
+		PLAIN_BLOB + string(FILE_NAME) + string(MIME_TYPE);
+
+	private static final String HYBRID_STORE_COLUMN =
+		binary(BinaryAttributeKind.HYBRID, HybridBinaryAttribute.Config.THRESHOLD + "='1KB' "
+			+ AbstractBinaryAttribute.ExternalConfig.STORE_COLUMN + "='true'");
+
+	private static final String REF_OTHER_STORE_COLUMN =
+		binary(BinaryAttributeKind.REF, AbstractBinaryAttribute.ExternalConfig.STORE + "='" + OTHER_STORE + "' "
+			+ AbstractBinaryAttribute.ExternalConfig.STORE_COLUMN + "='true'");
+
 	private static final String[][] TABLES = {
 		{ BLOB_TO_INLINE, PLAIN_BLOB, INLINE },
 		{ BLOB_TO_REF, PLAIN_BLOB, REF_OTHER },
@@ -116,7 +135,15 @@ public class TestMigrateBinaryAttribute extends AbstractBinaryMigrationTest {
 		{ REF_TO_OTHER_STORE, REF_DEFAULT, REF_OTHER },
 		{ HYBRID_THRESHOLD, HYBRID_4KB, HYBRID_1KB },
 		{ UNCHANGED, REF_OTHER, REF_OTHER },
+		{ BLOB_WITH_METADATA, PLAIN_BLOB_WITH_METADATA, HYBRID_STORE_COLUMN },
+		{ REF_TO_STORE_COLUMN, REF_OTHER, REF_OTHER_STORE_COLUMN },
 	};
+
+	private static String string(String name) {
+		return "<" + DOXMLConstants.MO_ATTRIBUTE_ELEMENT + " " + DOXMLConstants.ATT_NAME_ATTRIBUTE + "='" + name
+			+ "' " + DOXMLConstants.ATT_TYPE_ATTRIBUTE + "='String' " + DOXMLConstants.MANDATORY_ATTRIBUTE
+			+ "='false'/>";
+	}
 
 	private static String binary(BinaryAttributeKind kind, String attributes) {
 		return "<" + kind.getExternalName() + " " + DOXMLConstants.ATT_NAME_ATTRIBUTE + "='" + DATA + "' "
@@ -143,12 +170,12 @@ public class TestMigrateBinaryAttribute extends AbstractBinaryMigrationTest {
 			try {
 				for (String[] table : TABLES) {
 					String declaration = table[column];
-					if (declaration == PLAIN_BLOB) {
+					if (declaration.startsWith(PLAIN_BLOB)) {
 						// A knowledge base cannot declare a plain Blob attribute. The values are
 						// written to an inline attribute, whose columns are reduced to the single
 						// content column of a plain Blob attribute before the migration, see
 						// toPlainBlobLayout(String).
-						declaration = INLINE;
+						declaration = INLINE + declaration.substring(PLAIN_BLOB.length());
 					}
 					typeRepository.addMetaObject(createType(parseTable(table[0], declaration)));
 				}
@@ -343,6 +370,74 @@ public class TestMigrateBinaryAttribute extends AbstractBinaryMigrationTest {
 		assertContent(large, "a/b", "large", largeValue);
 	}
 
+	/**
+	 * Name and content type kept in attributes of their own beside a plain BLOB column are taken
+	 * over, and each row names the store of its content.
+	 */
+	public void testBlobWithMetadata() throws Exception {
+		byte[] small = randomContent(500);
+		byte[] large = randomContent(5000);
+
+		Transaction tx = begin();
+		KnowledgeObject smallItem = newA(BLOB_WITH_METADATA, "small");
+		smallItem.setAttributeValue(DATA, BinaryDataFactory.createBinaryData(small));
+		smallItem.setAttributeValue(FILE_NAME, "small.txt");
+		smallItem.setAttributeValue(MIME_TYPE, "text/plain");
+		KnowledgeObject largeItem = newA(BLOB_WITH_METADATA, "large");
+		largeItem.setAttributeValue(DATA, BinaryDataFactory.createBinaryData(large));
+		largeItem.setAttributeValue(FILE_NAME, "large.png");
+		largeItem.setAttributeValue(MIME_TYPE, "image/png");
+		KnowledgeObject unnamedItem = newA(BLOB_WITH_METADATA, "unnamed");
+		unnamedItem.setAttributeValue(DATA, BinaryDataFactory.createBinaryData(small));
+		commit(tx);
+
+		migrate(BLOB_WITH_METADATA, BinaryAttributeKind.HYBRID,
+			MigrateBinaryAttributeProcessor.Config.THRESHOLD + "='1KB' "
+				+ MigrateBinaryAttributeProcessor.Config.STORE + "='" + OTHER_STORE + "' "
+				+ MigrateBinaryAttributeProcessor.Config.STORE_COLUMN + "='true' "
+				+ MigrateBinaryAttributeProcessor.Config.NAME_ATTRIBUTE + "='" + FILE_NAME + "' "
+				+ MigrateBinaryAttributeProcessor.Config.CONTENT_TYPE_ATTRIBUTE + "='" + MIME_TYPE + "'",
+			HybridBinaryAttribute.class);
+
+		Set<String> columns = columns(BLOB_WITH_METADATA);
+		assertTrue(columns.contains("DATA" + AbstractBinaryAttribute.SUFFIX_STORE));
+		assertTrue(columns.contains("DATA" + AbstractBinaryAttribute.SUFFIX_NAME));
+		assertEquals("Columns of the metadata attributes are dropped.", 0,
+			columns.stream().filter(column -> column.contains("FILE") || column.contains("MIME")).count());
+
+		refetchNode2();
+		BinaryData smallValue = (BinaryData) node2Item(smallItem).getAttributeValue(DATA);
+		assertFalse(smallValue instanceof BlobBinaryData);
+		assertContent(small, "text/plain", "small.txt", smallValue);
+		BinaryData largeValue = (BinaryData) node2Item(largeItem).getAttributeValue(DATA);
+		assertInStore(OTHER_STORE, largeValue);
+		assertContent(large, "image/png", "large.png", largeValue);
+		assertContent(small, BinaryData.CONTENT_TYPE_OCTET_STREAM, BinaryData.NO_NAME,
+			(BinaryData) node2Item(unnamedItem).getAttributeValue(DATA));
+	}
+
+	/** Adding a store column writes the store of the attribute to the rows, the content stays. */
+	public void testRefToStoreColumn() throws Exception {
+		byte[] content = randomContent(3000);
+		History history = createHistory(REF_TO_STORE_COLUMN,
+			BinaryDataFactory.createBinaryData(randomContent(10), "a/b", "v1"),
+			BinaryDataFactory.createBinaryData(content, "a/b", "v2"));
+		Set<String> keys = storeKeys(OTHER_STORE);
+
+		migrate(REF_TO_STORE_COLUMN, BinaryAttributeKind.REF,
+			MigrateBinaryAttributeProcessor.Config.STORE + "='" + OTHER_STORE + "' "
+				+ MigrateBinaryAttributeProcessor.Config.STORE_COLUMN + "='true'",
+			RefBinaryAttribute.class);
+
+		assertTrue(columns(REF_TO_STORE_COLUMN).contains("DATA" + AbstractBinaryAttribute.SUFFIX_STORE));
+		assertEquals("No content is uploaded again.", keys, storeKeys(OTHER_STORE));
+
+		refetchNode2();
+		assertInStore(OTHER_STORE, history.current());
+		assertContent(content, "a/b", "v2", history.current());
+		assertInStore(OTHER_STORE, history.historic());
+	}
+
 	/** A migration to the current kind and store does nothing. */
 	public void testUnchanged() throws Exception {
 		Transaction tx = begin();
@@ -419,7 +514,7 @@ public class TestMigrateBinaryAttribute extends AbstractBinaryMigrationTest {
 	private static boolean isPlainBlob(String table) {
 		for (String[] entry : TABLES) {
 			if (entry[0].equals(table)) {
-				return entry[1] == PLAIN_BLOB;
+				return entry[1].startsWith(PLAIN_BLOB);
 			}
 		}
 		return false;
@@ -471,6 +566,11 @@ public class TestMigrateBinaryAttribute extends AbstractBinaryMigrationTest {
 		plainType.setSuperclass(type.getSuperclass());
 		plainType.setDBName(type.getDBMapping().getDBName());
 		plainType.addAttribute(plainBlobAttribute());
+		for (MOAttribute attribute : type.getDeclaredAttributes()) {
+			if (!attribute.getName().equals(DATA)) {
+				plainType.addAttribute(attribute.copy());
+			}
+		}
 
 		MORepository result = new DefaultMORepository(repository.multipleBranches());
 		for (MetaObject other : repository.getMetaObjects()) {
@@ -496,6 +596,7 @@ public class TestMigrateBinaryAttribute extends AbstractBinaryMigrationTest {
 		MetaObjectConfig table = (MetaObjectConfig) stored.getMetaObjects().getTypes().get(_expectedStoredTable);
 		AttributeConfig attribute = table.getAttributes().get(0);
 		assertEquals(DATA, attribute.getAttributeName());
+		assertEquals("Attributes holding metadata are dropped.", 1, table.getAttributes().size());
 		assertTrue(_expectedStoredKind.getConfigType().isInstance(attribute));
 	}
 

@@ -5,12 +5,15 @@
  */
 package test.com.top_logic.element.meta.kbbased.storage;
 
+import static com.top_logic.knowledge.search.ExpressionFactory.*;
 import static com.top_logic.knowledge.service.KBUtils.*;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.Stream;
@@ -39,7 +42,10 @@ import com.top_logic.basic.io.blob.BlobStore;
 import com.top_logic.basic.io.blob.BlobStoreService;
 import com.top_logic.basic.io.blob.FileSystemBlobStore;
 import com.top_logic.dob.attr.BinaryAttributeKind;
+import com.top_logic.element.meta.kbbased.storage.AssociationQueryBasedStorage;
+import com.top_logic.element.meta.kbbased.storage.BinaryCollectionStorage;
 import com.top_logic.element.model.DynamicModelService;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.PersistentObject;
@@ -74,6 +80,12 @@ public class TestDynamicBinaryStorage extends BasicTestCase {
 	private static final String INLINE_ATTRIBUTE = "inline";
 
 	private static final String REF_ATTRIBUTE = "ref";
+
+	private static final String REF_FILES_ATTRIBUTE = "refFiles";
+
+	private static final String INLINE_FILES_ATTRIBUTE = "inlineFiles";
+
+	private static final String PLAIN_FILES_ATTRIBUTE = "plainFiles";
 
 	private static final String OTHER_STORE = "other";
 
@@ -290,6 +302,96 @@ public class TestDynamicBinaryStorage extends BasicTestCase {
 		} finally {
 			inTransaction(() -> created[0].tDelete());
 		}
+	}
+
+	/** The files of a multi-valued attribute are placed by the annotation of the attribute. */
+	public void testMultipleRefKind() throws IOException {
+		byte[] small = randomContent(10);
+		byte[] large = randomContent(LARGE);
+
+		storeFiles(REF_FILES_ATTRIBUTE, small, large);
+
+		List<BinaryData> stored = storedFiles(REF_FILES_ATTRIBUTE);
+		assertEquals(2, stored.size());
+		for (BinaryData file : stored) {
+			assertEquals(OTHER_STORE, ((BlobBinaryData) file).getStoreName());
+		}
+		try (InputStream in = _service.getStore(OTHER_STORE).get(((BlobBinaryData) stored.get(0)).getKey())) {
+			assertEquals(small, StreamUtilities.readStreamContents(in));
+		}
+
+		List<?> loaded = (List<?>) _node.tValueByName(REF_FILES_ATTRIBUTE);
+		assertContent(small, (BinaryData) loaded.get(0));
+		assertContent(large, (BinaryData) loaded.get(1));
+		assertEquals("file1.txt", ((BinaryData) loaded.get(1)).getName());
+		assertEquals("text/plain", ((BinaryData) loaded.get(1)).getContentType());
+	}
+
+	/** With the inline kind, also large files of a multi-valued attribute stay in the database. */
+	public void testMultipleInlineKind() throws IOException {
+		byte[] large = randomContent(LARGE);
+
+		storeFiles(INLINE_FILES_ATTRIBUTE, large);
+
+		assertFalse(storedFiles(INLINE_FILES_ATTRIBUTE).get(0) instanceof BlobBinaryData);
+		assertNoBlobs();
+		assertContent(large, (BinaryData) ((List<?>) _node.tValueByName(INLINE_FILES_ATTRIBUTE)).get(0));
+	}
+
+	/** Without annotation, the files of a multi-valued attribute are placed by the defaults. */
+	public void testMultiplePlain() throws IOException {
+		byte[] small = randomContent(10);
+		byte[] large = randomContent(LARGE);
+
+		storeFiles(PLAIN_FILES_ATTRIBUTE, small, large);
+
+		List<BinaryData> stored = storedFiles(PLAIN_FILES_ATTRIBUTE);
+		assertFalse(stored.get(0) instanceof BlobBinaryData);
+		assertNull(((BlobBinaryData) stored.get(1)).getStoreName());
+		assertContent(large, (BinaryData) ((List<?>) _node.tValueByName(PLAIN_FILES_ATTRIBUTE)).get(1));
+	}
+
+	/** A file taken over from another object is stored anew by the settings of its new attribute. */
+	public void testMultipleCopy() throws IOException {
+		byte[] content = randomContent(10);
+		storeFiles(REF_FILES_ATTRIBUTE, content);
+		Object source = ((List<?>) _node.tValueByName(REF_FILES_ATTRIBUTE)).get(0);
+
+		inTransaction(() -> _node.tUpdateByName(INLINE_FILES_ATTRIBUTE, List.of(source)));
+
+		assertFalse(storedFiles(INLINE_FILES_ATTRIBUTE).get(0) instanceof BlobBinaryData);
+		assertContent(content, (BinaryData) ((List<?>) _node.tValueByName(INLINE_FILES_ATTRIBUTE)).get(0));
+	}
+
+	private void storeFiles(String attributeName, byte[]... contents) {
+		List<BinaryData> files = new ArrayList<>();
+		for (byte[] content : contents) {
+			files.add(BinaryDataFactory.createBinaryData(content, "text/plain", "file" + files.size() + ".txt"));
+		}
+		inTransaction(() -> _node.tUpdateByName(attributeName, files));
+	}
+
+	/**
+	 * The values stored in the rows of the given multi-valued attribute of {@link #_node}, in the
+	 * order of the value.
+	 */
+	private List<BinaryData> storedFiles(String attributeName) {
+		Object attribute = getNodeType().getPart(attributeName).getDefinition().tHandle();
+		List<KnowledgeItem> rows = new ArrayList<>();
+		for (KnowledgeItem row : PersistencyLayer.getKnowledgeBase()
+			.search(queryUnresolved(allOf(BinaryCollectionStorage.TABLE), KnowledgeItem.class))) {
+			if (row.getAttributeValue(AssociationQueryBasedStorage.OBJECT_ATTRIBUTE_NAME) == _node.tHandle()
+				&& row.getAttributeValue(AssociationQueryBasedStorage.META_ATTRIBUTE_ATTRIBUTE_NAME) == attribute) {
+				rows.add(row);
+			}
+		}
+		rows.sort(Comparator.comparingInt(
+			row -> ((Integer) row.getAttributeValue(BinaryCollectionStorage.SORT_ORDER_ATTRIBUTE_NAME)).intValue()));
+		List<BinaryData> result = new ArrayList<>();
+		for (KnowledgeItem row : rows) {
+			result.add((BinaryData) row.getAttributeValue(BinaryCollectionStorage.DATA_ATTRIBUTE_NAME));
+		}
+		return result;
 	}
 
 	private void store(String attributeName, byte[] content) {

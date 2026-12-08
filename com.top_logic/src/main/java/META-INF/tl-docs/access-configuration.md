@@ -864,6 +864,10 @@ Roles on an object come from three sources, all collected by `ElementAccessManag
 - A rule's `<step attribute="…" inverse="true|false"/>` elements form the navigation path from the
   object to the role holder (role rule) or to the role parent: `inverse="false"` follows the
   attribute value, `inverse="true"` the objects referencing the object through the attribute.
+- The engine ships the role parent rule `FolderForDocument`: a `tl.folder:Document` inherits the
+  roles of the folder owning it, navigating `tl.folder:WebFolder#ownedContent` backwards (the
+  inverse reference is `tl.folder:Document#folder`). A folder merely linking the document passes
+  on nothing.
 - Several role parent rules for one type (or a path reaching several objects) give an object
   several role parents; the user holds the roles of all of them, collected transitively with a
   guard against cycles.

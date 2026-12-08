@@ -16,8 +16,12 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Hidden;
+import com.top_logic.basic.config.annotation.Key;
+import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
@@ -65,6 +69,11 @@ public abstract class LinkStorage<C extends LinkStorage.Config<?>> extends Colle
 		String TABLE = "table";
 
 		/**
+		 * @see #getFilter()
+		 */
+		String FILTER = "filter";
+
+		/**
 		 * Configuration of the name of the table in which this {@link AssociationStorage} stores
 		 * the reference.
 		 */
@@ -98,6 +107,74 @@ public abstract class LinkStorage<C extends LinkStorage.Config<?>> extends Colle
 		 * @see #isMonomorphicTable()
 		 */
 		void setMonomorphicTable(boolean monomorphic);
+
+		/**
+		 * Values of further columns of {@link #getTable()} that a link must have to store a value
+		 * of the attribute.
+		 *
+		 * <p>
+		 * A link with another value in one of these columns stores no value of the attribute: it
+		 * is not read as a value, and its creation or deletion does not change the attribute. A
+		 * link created for a new value of the attribute gets these values. This allows to describe
+		 * a part of the links of a {@link #isMonomorphicTable() monomorphic table} that is also
+		 * written by code of its own, e.g. only the links marking an ownership.
+		 * </p>
+		 *
+		 * <p>
+		 * The value of a filter column must not change after the link is created: an update of a
+		 * link is assigned to the attribute by the values of the link that the update reports.
+		 * </p>
+		 */
+		@Hidden
+		@Name(FILTER)
+		@Key(ColumnValue.COLUMN)
+		@EntryTag(ColumnValue.TAG_NAME)
+		Map<String, ColumnValue> getFilter();
+	}
+
+	/**
+	 * Value of a column of a link table.
+	 *
+	 * @see LinkStorageConfig#getFilter()
+	 */
+	public interface ColumnValue extends ConfigurationItem {
+
+		/** Tag name of a {@link ColumnValue} in {@link LinkStorageConfig#getFilter()}. */
+		String TAG_NAME = "column";
+
+		/** Configuration name for {@link #getColumn()}. */
+		String COLUMN = "name";
+
+		/** Configuration name for {@link #getValue()}. */
+		String VALUE = "value";
+
+		/**
+		 * The name of the column.
+		 *
+		 * <p>
+		 * The column must be a {@link String} attribute of the link table.
+		 * </p>
+		 */
+		@Name(COLUMN)
+		@Mandatory
+		String getColumn();
+
+		/**
+		 * @see #getColumn()
+		 */
+		void setColumn(String column);
+
+		/**
+		 * The value of the column, <code>null</code> for a column without value.
+		 */
+		@Name(VALUE)
+		@Nullable
+		String getValue();
+
+		/**
+		 * @see #getValue()
+		 */
+		void setValue(String value);
 	}
 
 	/**
@@ -128,6 +205,8 @@ public abstract class LinkStorage<C extends LinkStorage.Config<?>> extends Colle
 
 	private StorageMapping<?> _storageMapping;
 
+	private final Map<String, Object> _linkFilter;
+
 	/**
 	 * Creates a {@link LinkStorage} from configuration.
 	 * 
@@ -140,6 +219,7 @@ public abstract class LinkStorage<C extends LinkStorage.Config<?>> extends Colle
 	public LinkStorage(InstantiationContext context, C config) {
 		super(context, config);
 		_storageMapping = context.getInstance(config.getStorageMapping());
+		_linkFilter = LinkStorageUtil.linkFilter(config);
 	}
 
 	/**
@@ -257,6 +337,7 @@ public abstract class LinkStorage<C extends LinkStorage.Config<?>> extends Colle
 				WrapperMetaAttributeUtil.META_ATTRIBUTE_ATTR,
 				DBKnowledgeAssociation.REFERENCE_SOURCE_NAME);
 		}
+		LinkStorageUtil.checkLinkFilter(attribute, this);
 		checkBagTable(attribute);
 	}
 
@@ -344,6 +425,9 @@ public abstract class LinkStorage<C extends LinkStorage.Config<?>> extends Colle
 
 	@Override
 	public ObjectKey getBaseObjectId(Map<String, Object> row) {
+		if (!LinkStorageUtil.matchesLinkFilter(this, row)) {
+			return null;
+		}
 		return (ObjectKey) row.get(DBKnowledgeAssociation.REFERENCE_SOURCE_NAME);
 	}
 
@@ -359,6 +443,9 @@ public abstract class LinkStorage<C extends LinkStorage.Config<?>> extends Colle
 
 	@Override
 	public ObjectKey getPartId(Map<String, Object> row) {
+		if (!LinkStorageUtil.matchesLinkFilter(this, row)) {
+			return null;
+		}
 		if (monomophicTable()) {
 			return getAttribute().getDefinition().tId();
 		} else {
@@ -412,6 +499,11 @@ public abstract class LinkStorage<C extends LinkStorage.Config<?>> extends Colle
 	@Override
 	public boolean monomophicTable() {
 		return ((Config<?>) getConfig()).isMonomorphicTable();
+	}
+
+	@Override
+	public Map<String, ?> getLinkFilter() {
+		return _linkFilter;
 	}
 
 	/**

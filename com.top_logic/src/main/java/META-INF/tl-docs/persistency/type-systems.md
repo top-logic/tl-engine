@@ -181,6 +181,18 @@ Where the value of an attribute is stored is decided by its storage implementati
 | Reference, single | `singleton-link-storage` | Same link tables. |
 | Backward reference | `reverse-storage` | Nothing of its own; computed from the forward reference. |
 
+A link table normally holds the values of many attributes and tells them apart by its column `metaAttribute`. A table holding the values of one attribute only needs no such column: its link storage is marked `monomorphic-table="true"`. If the links of such a table are also written by code of its own, `<filter>` restricts the attribute to the links with the given column values; a link the storage creates gets these values. `tl.folder:WebFolder#ownedContent` reads the links of `hasFolderContent` that mark an ownership (no `linkType`), not the soft links:
+
+```xml
+<set-storage monomorphic-table="true" table="hasFolderContent">
+	<filter>
+		<column name="linkType"/>
+	</filter>
+</set-storage>
+```
+
+A filter column must be a string column whose value does not change after the link is created, and a `<column>` without `value` stands for a column without value.
+
 `PrimitiveStorage` decides column versus `FLEX_DATA` when the attribute is initialized, by asking the knowledge base whether the table has an attribute of that name. `FLEX_DATA` holds one row per object and attribute (`BRANCH`, `TYPE`, `IDENTIFIER`, `ATTR`, the revision range, `DATA_TYPE` and one value column per kind: `LONG_DATA`, `DOUBLE_DATA`, `VARCHAR_DATA`, `CLOB_DATA`, `BLOB_DATA`). A column is faster to load, to sort and to query and can be indexed; `FLEX_DATA` needs no schema change. A reference is put into a column of the object's table with an explicit `foreign-key-storage`:
 
 ```xml

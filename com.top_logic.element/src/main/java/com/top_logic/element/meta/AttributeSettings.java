@@ -26,7 +26,6 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.AnnotatedConfig;
 import com.top_logic.model.annotate.TLAnnotation;
-import com.top_logic.model.annotate.TLFullTextRelevant;
 import com.top_logic.model.annotate.TLSearchRelevant;
 import com.top_logic.model.io.AttributeValueBinding;
 import com.top_logic.model.io.annotation.TLExportBinding;
@@ -286,18 +285,6 @@ public class AttributeSettings extends com.top_logic.model.annotate.util.Attribu
 		return getSettingOrNull(configType);
 	}
 	
-	/**
-	 * Whether the given attribute should be indexed for full-text search.
-	 */
-	public static boolean isFullTextRelevant(TLStructuredTypePart typePart) {
-		TLFullTextRelevant annotation = typePart.getAnnotation(TLFullTextRelevant.class);
-		if (annotation != null) {
-			return annotation.getValue();
-		}
-	
-		return true;
-	}
-
 	/**
 	 * Whether the given attribute should be visible in search contexts.
 	 */

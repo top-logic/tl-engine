@@ -155,9 +155,24 @@ public class GroupedStackedBarChartBuilder extends BarChartBuilder {
 		return result;
 	}
 
-	private UniqueName getRowKey(Comparable<?>[] keys) {
+	private UniqueName getRowKey(Object[] keys) {
 		return GenericCategoryDatasetBuilder.getKey(getConfig().getRowKeyIndexes(), keys,
 			(AbstractDatasetBuilder<?>) getDatasetBuilder());
+	}
+
+	/**
+	 * The group key of a {@link KeyToGroupMap} for the given part of a row key.
+	 * 
+	 * <p>
+	 * A {@link KeyToGroupMap} requires {@link Comparable} groups, a part that is not
+	 * {@link Comparable} (e.g. an object of the model) is wrapped into a {@link UniqueName}.
+	 * </p>
+	 */
+	private static Comparable<?> groupKey(Object part) {
+		if (part == null || part instanceof Comparable<?>) {
+			return (Comparable<?>) part;
+		}
+		return new UniqueName(part);
 	}
 
 	@Override
@@ -181,17 +196,17 @@ public class GroupedStackedBarChartBuilder extends BarChartBuilder {
 		renderer.setItemMargin(0.10);
 	}
 
-	private void parseCategoryChildren(List<ChartNode> children, int level, Comparable<?>[] keys, KeyToGroupMap[] maps) {
+	private void parseCategoryChildren(List<ChartNode> children, int level, Object[] keys, KeyToGroupMap[] maps) {
 		for (int i = 0; i < children.size(); i++) {
 			ChartNode child = children.get(i);
-			Comparable<?> key = child.getKey();
+			Object key = child.getKey();
 			keys[level] = key;
 			if (child.isLeaf()) {
 				UniqueName rowKey = getRowKey(keys);
 
 				Tuple tuple = (Tuple) rowKey.getKey();
-				Comparable<?> part0 = (Comparable<?>) tuple.get(getConfig().getGroupKeyIndex());
-				Comparable<?> part1 = (Comparable<?>) tuple.get(getConfig().getColorKeyIndex());
+				Comparable<?> part0 = groupKey(tuple.get(getConfig().getGroupKeyIndex()));
+				Comparable<?> part1 = groupKey(tuple.get(getConfig().getColorKeyIndex()));
 				
 				if (maps[0] == null) {
 					maps[0] = new KeyToGroupMap(part0);
@@ -243,7 +258,7 @@ public class GroupedStackedBarChartBuilder extends BarChartBuilder {
 		List<ChartNode> children = root.getChildren();
 		KeyToGroupMap[] maps = new KeyToGroupMap[2];
 
-		Comparable<?>[] array = new Comparable[tree.getDepth()];
+		Object[] array = new Object[tree.getDepth()];
 
 		parseCategoryChildren(children, 0, array, maps);
 		KeyToGroupMap map = maps[0];
@@ -261,7 +276,7 @@ public class GroupedStackedBarChartBuilder extends BarChartBuilder {
 			renderer.setSeriesItemLabelPaint(rowIndex, getLabelPaint(color));
 		}
 		for (Object obj : set) {
-			UniqueName key = new UniqueName((Comparable<?>) obj);
+			UniqueName key = new UniqueName(obj);
 			key.setProvider(getLabelProvider(1));
 			domainAxis.addSubCategory(key);
 		}
@@ -350,7 +365,8 @@ public class GroupedStackedBarChartBuilder extends BarChartBuilder {
 		List groups = colorMap.getGroups();
 		Collections.sort(groups, KeyCompare.INSTANCE);
 		for (Object group : groups) {
-			result.add(new LegendItem(getLabelProvider(2).getLabel(group), getColor(group)));
+			Object labelKey = group instanceof UniqueName name ? name.getKey() : group;
+			result.add(new LegendItem(getLabelProvider(2).getLabel(labelKey), getColor(group)));
 		}
 		return result;
 	}

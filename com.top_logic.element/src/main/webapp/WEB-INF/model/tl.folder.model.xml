@@ -101,6 +101,23 @@
 					type="DocumentVersion"
 				>
 				</reference>
+				<property name="content"
+					type="tl.core:Binary"
+				>
+					<annotations>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.knowledge.wrap.Document#getData()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+						<fulltext-relevant value="true"/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.BinaryContentFullText"/>
+						</full-text>
+					</annotations>
+				</property>
 			</attributes>
 		</class>
 		<class name="WebFolder">

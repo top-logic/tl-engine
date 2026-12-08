@@ -37,7 +37,6 @@ import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.identifier.ObjectKey;
-import com.top_logic.element.config.annotation.ScopeRef;
 import com.top_logic.element.meta.LegacyTypeCodes;
 import com.top_logic.element.meta.MetaAttributeFactory;
 import com.top_logic.element.meta.MetaElementException;
@@ -67,7 +66,6 @@ import com.top_logic.model.TLScope;
 import com.top_logic.model.export.PreloadContext;
 import com.top_logic.model.impl.util.TLStructuredTypeColumns;
 import com.top_logic.model.internal.PersistentType;
-import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.model.v5.ReferencePreload;
 import com.top_logic.util.model.ModelService;
 
@@ -282,19 +280,6 @@ public abstract class KBBasedMetaElementFactory extends MetaElementFactory imple
 		Branch contextBranch = this.getKnowledgeBase().getHistoryManager().getContextBranch();
 		return TupleFactory.newTuple(name, moduleKey, elementKey, contextBranch);
 	}
-
-	@Override
-	public TLClass findType(Object scopeBase, ScopeRef scopeRef, String moduleName) {
-		String createType = scopeRef.getCreateType();
-		TLClass theME = getMetaElementForClass(scopeBase, scopeRef.getScopeRef(), moduleName, createType);
-        if (theME != null) {
-			assert !theME.isAbstract() : "Tried to instantiate abstract type '" + TLModelUtil.qualifiedName(theME) + ".";
-			return theME;
-		} else {
-			throw new IllegalArgumentException("Couldn't find type '" + createType + "' in module '" + moduleName
-				+ "'. This may be caused by a misconfiguration or an intermediate DB reset.");
-        }
-    }
 
     /** 
      * Return the knowledge base to be used for finding {@link TLClass meta elements}.

@@ -12,13 +12,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import com.top_logic.ai.tool.api.AICategory;
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.basic.module.ConfiguredManagedClass;
-import com.top_logic.basic.module.ServiceCategory;
-import com.top_logic.basic.module.ServiceDependencies;
-import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
@@ -27,14 +21,13 @@ import com.top_logic.ai.core.ApplicationUrl;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.screenshots.model.TlAiScreenshotsFactory;
-import com.top_logic.util.model.ModelService;
 
 /**
- * Service that persists {@link Screenshot} business objects (a captured PNG plus its metadata).
+ * Creates and finds {@link Screenshot} business objects (a captured PNG plus its metadata).
  *
  * <p>
  * A screenshot is a part of the {@link AgentSession} it was taken in (a composition): it lives as
- * long as that conversation and is deleted with it. This service does not open a
+ * long as that conversation and is deleted with it. This class does not open a
  * {@code Transaction} of its own; programmatic callers (and tests) supply their own transaction
  * around the screenshot-creating call.
  * </p>
@@ -45,11 +38,7 @@ import com.top_logic.util.model.ModelService;
  *           resolves the run's session on the store's writer thread and calls
  *           {@link #createScreenshot(AgentSession, String, byte[], String)} there.
  */
-@ServiceDependencies({
-	ModelService.Module.class,
-})
-@ServiceCategory.Of(AICategory.class)
-public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.Config<?>> {
+public final class Screenshots {
 
 	/** Content type of the stored image. Screenshots are always captured as PNG. */
 	public static final String PNG_CONTENT_TYPE = "image/png";
@@ -73,38 +62,17 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 		/**
 		 * The URL at which {@link ScreenshotServlet} serves the screenshot.
 		 *
-		 * @see ScreenshotService#viewUrl(String)
+		 * @see Screenshots#viewUrl(String)
 		 */
 		public String viewUrl() {
-			return ScreenshotService.viewUrl(id);
+			return Screenshots.viewUrl(id);
 		}
 	}
 
-	/**
-	 * Configuration interface for {@link ScreenshotService}.
-	 */
-	public interface Config<I extends ScreenshotService> extends ConfiguredManagedClass.Config<I> {
-		// No configurable properties for v1.
-	}
+	private static final SecureRandom RANDOM = new SecureRandom();
 
-	private final SecureRandom _random = new SecureRandom();
-
-	/**
-	 * Creates a {@link ScreenshotService}.
-	 */
-	public ScreenshotService(InstantiationContext context, Config<?> config) {
-		super(context, config);
-	}
-
-	/**
-	 * The running instance.
-	 *
-	 * @throws IllegalStateException
-	 *         If the service is not started. Callers that have to <em>report</em> that case rather than
-	 *         fail on it ask {@code Module.INSTANCE.isActive()} first.
-	 */
-	public static ScreenshotService getInstance() {
-		return Module.INSTANCE.getImplementationInstance();
+	private Screenshots() {
+		// Static methods only.
 	}
 
 	/**
@@ -129,7 +97,7 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 	 *        The URL the page was captured from. May be {@code null}.
 	 * @return The freshly created (not-yet-committed) screenshot.
 	 */
-	public Screenshot createScreenshot(AgentSession session, String name, byte[] image, String sourceUrl) {
+	public static Screenshot createScreenshot(AgentSession session, String name, byte[] image, String sourceUrl) {
 		Objects.requireNonNull(session, "A screenshot is a part of a session.");
 		if (name == null || name.isBlank()) {
 			throw new IllegalArgumentException("name must not be blank");
@@ -157,8 +125,8 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 	 * Looks up a screenshot by the id its viewing URL carries.
 	 *
 	 * <p>
-	 * The lookup is a scan over the type's instances, as {@code GeneratedHtmlPageService#findById}
-	 * is: the id lives in generic (flex) storage, so there is no column to index it by. Screenshots
+	 * The lookup is a scan over the type's instances, as
+	 * {@link com.top_logic.ai.core.htmlpages.GeneratedHtmlPages#findById(String)} is: the id lives in generic (flex) storage, so there is no column to index it by. Screenshots
 	 * are few and the scan reads only their metadata - the PNG payload stays unread until
 	 * {@link Screenshot#getImage()} is called.
 	 * </p>
@@ -167,7 +135,7 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 	 *        The value of {@code Screenshot#getId()}. May be <code>null</code>.
 	 * @return The screenshot, or {@link Optional#empty()} when no screenshot carries that id.
 	 */
-	public Optional<Screenshot> findById(String id) {
+	public static Optional<Screenshot> findById(String id) {
 		if (id == null || id.isEmpty()) {
 			return Optional.empty();
 		}
@@ -255,23 +223,9 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 		return ApplicationUrl.of(URL_PREFIX + id);
 	}
 
-	private String generateId() {
+	private static String generateId() {
 		byte[] buf = new byte[ID_BYTE_LENGTH];
-		_random.nextBytes(buf);
+		RANDOM.nextBytes(buf);
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(buf);
-	}
-
-	/**
-	 * Module for {@link ScreenshotService}.
-	 */
-	public static final class Module extends TypedRuntimeModule<ScreenshotService> {
-
-		/** Singleton. */
-		public static final Module INSTANCE = new Module();
-
-		@Override
-		public Class<ScreenshotService> getImplementation() {
-			return ScreenshotService.class;
-		}
 	}
 }

@@ -55,8 +55,7 @@ public class GeneratedHtmlPageServlet extends NoContextServlet {
 			return;
 		}
 
-		Optional<GeneratedHtmlPage> found = GeneratedHtmlPageService.Module.INSTANCE
-			.getImplementationInstance().findById(id);
+		Optional<GeneratedHtmlPage> found = GeneratedHtmlPages.findById(id);
 		if (found.isEmpty()) {
 			resp.sendError(HttpServletResponse.SC_NOT_FOUND);
 			return;

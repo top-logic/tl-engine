@@ -15,7 +15,7 @@ import test.com.top_logic.knowledge.KBSetup;
 import com.top_logic.basic.AliasManager;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.ai.core.htmlpages.GeneratedHtmlPageService;
+import com.top_logic.ai.core.htmlpages.GeneratedHtmlPages;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -23,7 +23,7 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * Exercises the tool-facing API that translates user-supplied string arguments
- * into a {@link GeneratedHtmlPageService#savePage} call and returns the public
+ * into a {@link GeneratedHtmlPages#savePage} call and returns the public
  * relative URL of the freshly stored page.
  * </p>
  */
@@ -190,13 +190,12 @@ public class TestPublishHtmlPageTool extends BasicTestCase {
 
 	/**
 	 * Creates the test suite with required service dependencies
-	 * (KB + ModelService + GeneratedHtmlPageService).
+	 * (KB + ModelService + GeneratedHtmlPages).
 	 */
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestPublishHtmlPageTool.class),
-				ModelService.Module.INSTANCE,
-				GeneratedHtmlPageService.Module.INSTANCE));
+				ModelService.Module.INSTANCE));
 	}
 }

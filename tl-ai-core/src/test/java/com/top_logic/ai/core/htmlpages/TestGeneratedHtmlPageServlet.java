@@ -35,14 +35,11 @@ public class TestGeneratedHtmlPageServlet extends BasicTestCase {
 
 	private static final String CONTENT = "<!doctype html><html><body>generated</body></html>";
 
-	private GeneratedHtmlPageService _service;
-
 	private GeneratedHtmlPageServlet _servlet;
 
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		_service = GeneratedHtmlPageService.Module.INSTANCE.getImplementationInstance();
 		_servlet = new GeneratedHtmlPageServlet();
 	}
 
@@ -92,7 +89,7 @@ public class TestGeneratedHtmlPageServlet extends BasicTestCase {
 	private String savePage() {
 		GeneratedHtmlPage page;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			page = _service.savePage("Route test", CONTENT.getBytes(StandardCharsets.UTF_8), null);
+			page = GeneratedHtmlPages.savePage("Route test", CONTENT.getBytes(StandardCharsets.UTF_8), null);
 			tx.commit();
 		}
 		return page.getId();
@@ -106,13 +103,12 @@ public class TestGeneratedHtmlPageServlet extends BasicTestCase {
 
 	/**
 	 * Creates the test suite with required service dependencies (KB + ModelService +
-	 * GeneratedHtmlPageService).
+	 * GeneratedHtmlPages).
 	 */
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestGeneratedHtmlPageServlet.class),
-				ModelService.Module.INSTANCE,
-				GeneratedHtmlPageService.Module.INSTANCE));
+				ModelService.Module.INSTANCE));
 	}
 }

@@ -19,7 +19,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.screenshots.ScreenshotFixtures;
-import com.top_logic.ai.core.screenshots.ScreenshotService;
+import com.top_logic.ai.core.screenshots.Screenshots;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.util.model.ModelService;
 
@@ -52,19 +52,19 @@ public class TestBrowserScreenshotAnswer extends BasicTestCase {
 	public void testAnswerCarriesTheViewableUrlAsAMarkdownImage() throws Exception {
 		Screenshot screenshot;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			screenshot = ScreenshotService.getInstance().createScreenshot(ScreenshotFixtures.newSession(null),
+			screenshot = Screenshots.createScreenshot(ScreenshotFixtures.newSession(null),
 				"example.com.png", PNG_BYTES, "https://example.com/");
 			tx.commit();
 		}
-		ScreenshotService.Saved saved =
-			new ScreenshotService.Saved(screenshot.getId(), screenshot.tId().asString());
+		Screenshots.Saved saved =
+			new Screenshots.Saved(screenshot.getId(), screenshot.tId().asString());
 
 		String answer = BrowserTool.screenshotAnswer("example.com.png", PNG_BYTES.length,
 			"https://example.com/", saved);
 
-		String url = ScreenshotService.viewUrl(screenshot);
+		String url = Screenshots.viewUrl(screenshot);
 		assertTrue("the route is in the answer: " + answer,
-			answer.contains(ScreenshotService.URL_PREFIX + screenshot.getId()));
+			answer.contains(Screenshots.URL_PREFIX + screenshot.getId()));
 		assertTrue("as a markdown image the chat can render: " + answer,
 			answer.contains("![example.com.png](" + url + ")"));
 		assertTrue("and the persisted object is still named: " + answer,
@@ -79,7 +79,7 @@ public class TestBrowserScreenshotAnswer extends BasicTestCase {
 		String answer = new BrowserTool().browserScreenshot(null, null, ToolContext.EMPTY);
 
 		assertEquals(BrowserTool.NOT_RECORDED_ERROR, answer);
-		assertFalse("no viewing URL is handed out: " + answer, answer.contains(ScreenshotService.URL_PREFIX));
+		assertFalse("no viewing URL is handed out: " + answer, answer.contains(Screenshots.URL_PREFIX));
 	}
 
 	/** The tool's own description tells the model to render the URL, not to repeat it. */
@@ -103,7 +103,6 @@ public class TestBrowserScreenshotAnswer extends BasicTestCase {
 		return KBSetup.getSingleKBTest(
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestBrowserScreenshotAnswer.class),
-				ModelService.Module.INSTANCE,
-				ScreenshotService.Module.INSTANCE));
+				ModelService.Module.INSTANCE));
 	}
 }

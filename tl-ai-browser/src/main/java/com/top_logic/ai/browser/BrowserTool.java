@@ -37,7 +37,7 @@ import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.ExecutionHandle;
 import com.top_logic.ai.core.execution.model.AgentExecution;
-import com.top_logic.ai.core.screenshots.ScreenshotService;
+import com.top_logic.ai.core.screenshots.Screenshots;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.tools.web.BrowsingPolicies;
 import com.top_logic.ai.core.tools.web.BrowsingPolicy;
@@ -429,9 +429,6 @@ public class BrowserTool {
 		// Where the screenshot is to be kept is checked BEFORE the page is captured: this verb
 		// exists to persist the screenshot, so capturing one that can then not be stored is wasted
 		// work reported as a late failure.
-		if (!ScreenshotService.Module.INSTANCE.isActive()) {
-			return "Error: the screenshot service is not available.";
-		}
 		AgentExecution origin = recordedExecution(context);
 		if (origin == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
 			// A screenshot is kept in the session of its run, and a run that is not recorded has
@@ -466,7 +463,7 @@ public class BrowserTool {
 			return "Error: the browser returned an empty screenshot.";
 		}
 		String fileName = (name != null && !name.isBlank()) ? name.trim() : autoName(capture.url());
-		ScreenshotService.Saved saved;
+		Screenshots.Saved saved;
 		try {
 			saved = AgentExecutionStore.getInstance().createScreenshot(origin, fileName, capture.png(), capture.url());
 		} catch (RuntimeException ex) {
@@ -496,7 +493,7 @@ public class BrowserTool {
 	 *        What identifies the persisted screenshot.
 	 */
 	static String screenshotAnswer(String fileName, int byteCount, String sourceUrl,
-			ScreenshotService.Saved saved) {
+			Screenshots.Saved saved) {
 		String viewUrl = saved.viewUrl();
 		return "Saved screenshot \"" + fileName + "\" (" + byteCount + " bytes) from "
 			+ sourceUrl + ". View it at: " + viewUrl

@@ -10,13 +10,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 
-import com.top_logic.ai.tool.api.AICategory;
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.basic.module.ConfiguredManagedClass;
-import com.top_logic.basic.module.ServiceCategory;
-import com.top_logic.basic.module.ServiceDependencies;
-import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -26,16 +20,11 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.htmlpages.model.GeneratedHtmlPage;
 import com.top_logic.ai.core.htmlpages.model.TlAiHtmlpagesFactory;
-import com.top_logic.util.model.ModelService;
 
 /**
- * Service that persists and retrieves {@link GeneratedHtmlPage} entities.
+ * Creates, finds and deletes {@link GeneratedHtmlPage} objects.
  */
-@ServiceDependencies({
-	ModelService.Module.class,
-})
-@ServiceCategory.Of(AICategory.class)
-public class GeneratedHtmlPageService extends ConfiguredManagedClass<GeneratedHtmlPageService.Config<?>> {
+public final class GeneratedHtmlPages {
 
 	/** Bytes of randomness for ids; 16 bytes encodes to 22 base64url characters without padding. */
 	private static final int ID_BYTE_LENGTH = 16;
@@ -43,20 +32,10 @@ public class GeneratedHtmlPageService extends ConfiguredManagedClass<GeneratedHt
 	/** Content type used when wrapping persisted HTML as {@link com.top_logic.basic.io.binary.BinaryData}. */
 	private static final String HTML_CONTENT_TYPE = "text/html";
 
-	/**
-	 * Configuration interface for {@link GeneratedHtmlPageService}.
-	 */
-	public interface Config<I extends GeneratedHtmlPageService> extends ConfiguredManagedClass.Config<I> {
-		// No configurable properties for v1.
-	}
+	private static final SecureRandom RANDOM = new SecureRandom();
 
-	private final SecureRandom _random = new SecureRandom();
-
-	/**
-	 * Creates a {@link GeneratedHtmlPageService}.
-	 */
-	public GeneratedHtmlPageService(InstantiationContext context, Config<?> config) {
-		super(context, config);
+	private GeneratedHtmlPages() {
+		// Static methods only.
 	}
 
 	/**
@@ -74,7 +53,7 @@ public class GeneratedHtmlPageService extends ConfiguredManagedClass<GeneratedHt
 	 *        The page owner (audit metadata). May be {@code null}.
 	 * @return The persisted page with its generated id populated.
 	 */
-	public GeneratedHtmlPage savePage(String title, byte[] html, Person owner) {
+	public static GeneratedHtmlPage savePage(String title, byte[] html, Person owner) {
 		if (title == null || title.isBlank()) {
 			throw new IllegalArgumentException("title must not be blank");
 		}
@@ -103,7 +82,7 @@ public class GeneratedHtmlPageService extends ConfiguredManagedClass<GeneratedHt
 	 *        The id previously returned via {@link GeneratedHtmlPage#getId()}.
 	 * @return The page, or {@link Optional#empty()} if no page with that id exists.
 	 */
-	public Optional<GeneratedHtmlPage> findById(String id) {
+	public static Optional<GeneratedHtmlPage> findById(String id) {
 		if (id == null || id.isEmpty()) {
 			return Optional.empty();
 		}
@@ -125,7 +104,7 @@ public class GeneratedHtmlPageService extends ConfiguredManagedClass<GeneratedHt
 	 * No-op if {@code page} is {@code null}. Wraps the delete in its own transaction.
 	 * </p>
 	 */
-	public void delete(GeneratedHtmlPage page) {
+	public static void delete(GeneratedHtmlPage page) {
 		if (page == null) {
 			return;
 		}
@@ -136,23 +115,9 @@ public class GeneratedHtmlPageService extends ConfiguredManagedClass<GeneratedHt
 		}
 	}
 
-	private String generateId() {
+	private static String generateId() {
 		byte[] buf = new byte[ID_BYTE_LENGTH];
-		_random.nextBytes(buf);
+		RANDOM.nextBytes(buf);
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(buf);
-	}
-
-	/**
-	 * Module for {@link GeneratedHtmlPageService}.
-	 */
-	public static final class Module extends TypedRuntimeModule<GeneratedHtmlPageService> {
-
-		/** Singleton. */
-		public static final Module INSTANCE = new Module();
-
-		@Override
-		public Class<GeneratedHtmlPageService> getImplementation() {
-			return GeneratedHtmlPageService.class;
-		}
 	}
 }

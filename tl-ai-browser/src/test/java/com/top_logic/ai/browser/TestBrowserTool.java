@@ -1429,7 +1429,7 @@ public class TestBrowserTool extends TestCase {
 	 * Captures a real PNG screenshot of a JavaScript-rendered page and proves the bytes are a valid
 	 * PNG, and that {@code fullPage} produces a distinct (at least as large) capture. This exercises
 	 * only the browser capture path (no KB); the persistence path is unit-tested in
-	 * {@code TestScreenshotService}. Gated behind {@code -Dtl.ai.browser.e2e=true}.
+	 * {@code TestScreenshots}. Gated behind {@code -Dtl.ai.browser.e2e=true}.
 	 */
 	public void testScreenshotCaptureEndToEnd() throws Exception {
 		BrowserE2e.assumeEnabled();

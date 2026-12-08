@@ -29,11 +29,11 @@ import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Tests for {@link ScreenshotService}: a {@link Screenshot} is persisted with the right binary,
+ * Tests for {@link Screenshots}: a {@link Screenshot} is persisted with the right binary,
  * name, source URL and content type, carries the unguessable id its viewing URL is built from, is
  * readable by its owner only, and is a part of the session it was taken in - deleted with it.
  */
-public class TestScreenshotService extends BasicTestCase {
+public class TestScreenshots extends BasicTestCase {
 
 	/** A minimal but valid 1x1 PNG (signature + IHDR/IDAT/IEND). */
 	private static final byte[] PNG_BYTES = {
@@ -48,8 +48,6 @@ public class TestScreenshotService extends BasicTestCase {
 		0x42, 0x60, (byte) 0x82
 	};
 
-	private ScreenshotService _service;
-
 	private AgentExecutionStore _store;
 
 	/** A session without an owner, as an unattended run has. */
@@ -58,7 +56,6 @@ public class TestScreenshotService extends BasicTestCase {
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		_service = ScreenshotService.Module.INSTANCE.getImplementationInstance();
 		_store = AgentExecutionStore.getInstance();
 		_background = session(SessionKind.BACKGROUND, null);
 	}
@@ -73,7 +70,7 @@ public class TestScreenshotService extends BasicTestCase {
 	public void testCreatePersistsBinaryAndMetadata() throws Exception {
 		Screenshot shot;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			shot = _service.createScreenshot(_background, "example.com-20260724-101500.png", PNG_BYTES,
+			shot = Screenshots.createScreenshot(_background, "example.com-20260724-101500.png", PNG_BYTES,
 				"https://example.com/");
 			tx.commit();
 		}
@@ -81,14 +78,14 @@ public class TestScreenshotService extends BasicTestCase {
 		assertNotNull(shot);
 		assertEquals("example.com-20260724-101500.png", shot.getName());
 		assertEquals("https://example.com/", shot.getSourceUrl());
-		assertEquals(ScreenshotService.PNG_CONTENT_TYPE, shot.getContentType());
+		assertEquals(Screenshots.PNG_CONTENT_TYPE, shot.getContentType());
 		assertNotNull("capturedAt is set", shot.getCapturedAt());
 		assertNull("a session without an owner gives none", shot.getOwner());
 		assertEquals("a part of its session", _background, shot.tContainer());
 
 		BinaryDataSource image = shot.getImage();
 		assertNotNull("image binary persisted", image);
-		assertEquals("image content type", ScreenshotService.PNG_CONTENT_TYPE, image.getContentType());
+		assertEquals("image content type", Screenshots.PNG_CONTENT_TYPE, image.getContentType());
 		assertTrue("stored bytes match the captured PNG", bytesEqual(image, PNG_BYTES));
 
 		assertNotNull("a stable TID is assigned", shot.tId());
@@ -99,7 +96,7 @@ public class TestScreenshotService extends BasicTestCase {
 	public void testCaptureIsAddressableByAnUnguessableId() throws Exception {
 		Screenshot shot;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			shot = _service.createScreenshot(_background, "addressable.png", PNG_BYTES, "https://example.com/");
+			shot = Screenshots.createScreenshot(_background, "addressable.png", PNG_BYTES, "https://example.com/");
 			tx.commit();
 		}
 
@@ -110,8 +107,8 @@ public class TestScreenshotService extends BasicTestCase {
 		// The URL carries the deployment's host and context path in front of the route; only the
 		// route itself is this class's business.
 		assertTrue("the viewing URL addresses it by that id",
-			ScreenshotService.viewUrl(shot).endsWith(ScreenshotService.URL_PREFIX + id));
-		assertSame("the id finds exactly that screenshot", shot, _service.findById(id).get());
+			Screenshots.viewUrl(shot).endsWith(Screenshots.URL_PREFIX + id));
+		assertSame("the id finds exactly that screenshot", shot, Screenshots.findById(id).get());
 	}
 
 	/** Two captures never share a handle. */
@@ -119,8 +116,8 @@ public class TestScreenshotService extends BasicTestCase {
 		Screenshot first;
 		Screenshot second;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			first = _service.createScreenshot(_background, "a.png", PNG_BYTES, "https://example.com/a");
-			second = _service.createScreenshot(_background, "b.png", PNG_BYTES, "https://example.com/b");
+			first = Screenshots.createScreenshot(_background, "a.png", PNG_BYTES, "https://example.com/a");
+			second = Screenshots.createScreenshot(_background, "b.png", PNG_BYTES, "https://example.com/b");
 			tx.commit();
 		}
 		assertFalse("two captures get two ids", first.getId().equals(second.getId()));
@@ -128,9 +125,9 @@ public class TestScreenshotService extends BasicTestCase {
 
 	/** An id nobody stored finds nothing - the route answers 404 off this. */
 	public void testUnknownIdFindsNothing() throws Exception {
-		assertTrue(_service.findById("no-such-screenshot-id").isEmpty());
-		assertTrue(_service.findById(null).isEmpty());
-		assertTrue(_service.findById("").isEmpty());
+		assertTrue(Screenshots.findById("no-such-screenshot-id").isEmpty());
+		assertTrue(Screenshots.findById(null).isEmpty());
+		assertTrue(Screenshots.findById("").isEmpty());
 	}
 
 	/**
@@ -150,18 +147,18 @@ public class TestScreenshotService extends BasicTestCase {
 		Screenshot owned;
 		Screenshot unattended;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			owned = _service.createScreenshot(chat, "owned.png", PNG_BYTES, "https://example.com/");
-			unattended = _service.createScreenshot(_background, "unattended.png", PNG_BYTES, "https://example.com/");
+			owned = Screenshots.createScreenshot(chat, "owned.png", PNG_BYTES, "https://example.com/");
+			unattended = Screenshots.createScreenshot(_background, "unattended.png", PNG_BYTES, "https://example.com/");
 			tx.commit();
 		}
 
-		assertTrue("the owner reads their own capture", ScreenshotService.mayRead(owned, owner));
-		assertTrue("an administrator reads any capture", ScreenshotService.mayRead(owned, admin));
-		assertFalse("a colleague does not", ScreenshotService.mayRead(owned, stranger));
-		assertFalse("and nobody is not a reader", ScreenshotService.mayRead(owned, null));
+		assertTrue("the owner reads their own capture", Screenshots.mayRead(owned, owner));
+		assertTrue("an administrator reads any capture", Screenshots.mayRead(owned, admin));
+		assertFalse("a colleague does not", Screenshots.mayRead(owned, stranger));
+		assertFalse("and nobody is not a reader", Screenshots.mayRead(owned, null));
 
-		assertFalse("an owner-less capture is not everybody's", ScreenshotService.mayRead(unattended, owner));
-		assertTrue("an administrator still reads it", ScreenshotService.mayRead(unattended, admin));
+		assertFalse("an owner-less capture is not everybody's", Screenshots.mayRead(unattended, owner));
+		assertTrue("an administrator still reads it", Screenshots.mayRead(unattended, admin));
 
 		assertEquals("the owner of a capture is the owner of its session", owner, owned.getOwner());
 		_store.deleteSession(chat);
@@ -175,8 +172,8 @@ public class TestScreenshotService extends BasicTestCase {
 		Screenshot inChat;
 		Screenshot elsewhere;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			inChat = _service.createScreenshot(chat, "in-chat.png", PNG_BYTES, "https://example.com/");
-			elsewhere = _service.createScreenshot(_background, "elsewhere.png", PNG_BYTES, "https://example.com/");
+			inChat = Screenshots.createScreenshot(chat, "in-chat.png", PNG_BYTES, "https://example.com/");
+			elsewhere = Screenshots.createScreenshot(_background, "elsewhere.png", PNG_BYTES, "https://example.com/");
 			tx.commit();
 		}
 		String id = inChat.getId();
@@ -186,7 +183,7 @@ public class TestScreenshotService extends BasicTestCase {
 		advance();
 
 		assertFalse("the chat's screenshot is gone with it", inChat.tValid());
-		assertTrue("and no longer found by its id", _service.findById(id).isEmpty());
+		assertTrue("and no longer found by its id", Screenshots.findById(id).isEmpty());
 		assertTrue("a screenshot of another session stays", elsewhere.tValid());
 	}
 
@@ -204,19 +201,19 @@ public class TestScreenshotService extends BasicTestCase {
 
 		// The session revision is deliberately not advanced between creating the runs and storing
 		// the screenshots: the calling thread does not see the rows, and must not need to.
-		ScreenshotService.Saved inChat =
+		Screenshots.Saved inChat =
 			_store.createScreenshot(chatRun, "chat.png", PNG_BYTES, "https://example.com/chat");
-		ScreenshotService.Saved inBackground =
+		Screenshots.Saved inBackground =
 			_store.createScreenshot(backgroundRun, "background.png", PNG_BYTES, "https://example.com/bg");
 		advance();
 
-		Screenshot chatShot = _service.findById(inChat.id()).get();
+		Screenshot chatShot = Screenshots.findById(inChat.id()).get();
 		assertEquals("a part of the chat", chat, chatShot.tContainer());
 		assertEquals("owned by the chat's owner", owner, chatShot.getOwner());
 		assertEquals(chatShot.tId().asString(), inChat.objectId());
-		assertTrue(inChat.viewUrl().endsWith(ScreenshotService.URL_PREFIX + inChat.id()));
+		assertTrue(inChat.viewUrl().endsWith(Screenshots.URL_PREFIX + inChat.id()));
 
-		Screenshot backgroundShot = _service.findById(inBackground.id()).get();
+		Screenshot backgroundShot = Screenshots.findById(inBackground.id()).get();
 		assertEquals("a part of the background session", _background, backgroundShot.tContainer());
 		assertNull("owned by nobody, like its session", backgroundShot.getOwner());
 
@@ -228,13 +225,13 @@ public class TestScreenshotService extends BasicTestCase {
 	public void testRejectsBlankNameAndEmptyImage() throws Exception {
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			try {
-				_service.createScreenshot(_background, "  ", PNG_BYTES, "https://example.com/");
+				Screenshots.createScreenshot(_background, "  ", PNG_BYTES, "https://example.com/");
 				fail("blank name must be rejected");
 			} catch (IllegalArgumentException expected) {
 				// expected
 			}
 			try {
-				_service.createScreenshot(_background, "x.png", new byte[0], "https://example.com/");
+				Screenshots.createScreenshot(_background, "x.png", new byte[0], "https://example.com/");
 				fail("empty image must be rejected");
 			} catch (IllegalArgumentException expected) {
 				// expected
@@ -261,14 +258,13 @@ public class TestScreenshotService extends BasicTestCase {
 
 	/**
 	 * Creates the test suite with required service dependencies (KB + accounts + ModelService +
-	 * ScreenshotService + AgentExecutionStore).
+	 * Screenshots + AgentExecutionStore).
 	 */
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(
-				new TestSuite(TestScreenshotService.class),
+				new TestSuite(TestScreenshots.class),
 				ModelService.Module.INSTANCE,
-				ScreenshotService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE));
 	}
 }

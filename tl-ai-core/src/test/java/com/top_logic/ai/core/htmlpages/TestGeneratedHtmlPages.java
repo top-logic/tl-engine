@@ -23,23 +23,20 @@ import com.top_logic.ai.core.htmlpages.model.GeneratedHtmlPage;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Tests for {@link GeneratedHtmlPageService}.
+ * Tests for {@link GeneratedHtmlPages}.
  */
-public class TestGeneratedHtmlPageService extends BasicTestCase {
-
-	private GeneratedHtmlPageService _service;
+public class TestGeneratedHtmlPages extends BasicTestCase {
 
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		_service = GeneratedHtmlPageService.Module.INSTANCE.getImplementationInstance();
 	}
 
 	public void testSaveAndFind() throws Exception {
 		byte[] html = "<!doctype html><html><body>hi</body></html>".getBytes(StandardCharsets.UTF_8);
 		GeneratedHtmlPage page;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			page = _service.savePage("Hello", html, null);
+			page = GeneratedHtmlPages.savePage("Hello", html, null);
 			tx.commit();
 		}
 		assertNotNull(page);
@@ -47,13 +44,13 @@ public class TestGeneratedHtmlPageService extends BasicTestCase {
 		assertFalse("id must not be empty", page.getId().isEmpty());
 		assertEquals("Hello", page.getTitle());
 
-		Optional<GeneratedHtmlPage> found = _service.findById(page.getId());
+		Optional<GeneratedHtmlPage> found = GeneratedHtmlPages.findById(page.getId());
 		assertTrue("page must be findable by id", found.isPresent());
 		assertEquals(page.getId(), found.get().getId());
 	}
 
 	public void testFindMissingReturnsEmpty() {
-		Optional<GeneratedHtmlPage> found = _service.findById("does-not-exist-token");
+		Optional<GeneratedHtmlPage> found = GeneratedHtmlPages.findById("does-not-exist-token");
 		assertFalse(found.isPresent());
 	}
 
@@ -61,17 +58,17 @@ public class TestGeneratedHtmlPageService extends BasicTestCase {
 		byte[] html = "<!doctype html><html></html>".getBytes(StandardCharsets.UTF_8);
 		GeneratedHtmlPage page;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			page = _service.savePage("Delete-me", html, null);
+			page = GeneratedHtmlPages.savePage("Delete-me", html, null);
 			tx.commit();
 		}
 		String id = page.getId();
-		assertTrue(_service.findById(id).isPresent());
+		assertTrue(GeneratedHtmlPages.findById(id).isPresent());
 
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			_service.delete(page);
+			GeneratedHtmlPages.delete(page);
 			tx.commit();
 		}
-		assertFalse("deleted page must no longer be findable", _service.findById(id).isPresent());
+		assertFalse("deleted page must no longer be findable", GeneratedHtmlPages.findById(id).isPresent());
 	}
 
 	public void testIdsAreUnique() throws Exception {
@@ -79,7 +76,7 @@ public class TestGeneratedHtmlPageService extends BasicTestCase {
 		Set<String> ids = new HashSet<>();
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			for (int i = 0; i < 200; i++) {
-				GeneratedHtmlPage page = _service.savePage("p" + i, html, null);
+				GeneratedHtmlPage page = GeneratedHtmlPages.savePage("p" + i, html, null);
 				assertTrue("duplicate id generated: " + page.getId(), ids.add(page.getId()));
 			}
 			tx.commit();
@@ -90,7 +87,7 @@ public class TestGeneratedHtmlPageService extends BasicTestCase {
 	public void testIdShapeIsBase64Url() throws Exception {
 		byte[] html = "<!doctype html><html></html>".getBytes(StandardCharsets.UTF_8);
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			GeneratedHtmlPage page = _service.savePage("x", html, null);
+			GeneratedHtmlPage page = GeneratedHtmlPages.savePage("x", html, null);
 			tx.commit();
 			String id = page.getId();
 			assertEquals("id length", 22, id.length());
@@ -100,13 +97,12 @@ public class TestGeneratedHtmlPageService extends BasicTestCase {
 
 	/**
 	 * Creates the test suite with required service dependencies (KB + ModelService +
-	 * GeneratedHtmlPageService).
+	 * GeneratedHtmlPages).
 	 */
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(
 			ServiceTestSetup.createSetup(
-				new TestSuite(TestGeneratedHtmlPageService.class),
-				ModelService.Module.INSTANCE,
-				GeneratedHtmlPageService.Module.INSTANCE));
+				new TestSuite(TestGeneratedHtmlPages.class),
+				ModelService.Module.INSTANCE));
 	}
 }

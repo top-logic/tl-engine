@@ -25,7 +25,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.ai.core.screenshots.ScreenshotFixtures;
-import com.top_logic.ai.core.screenshots.ScreenshotService;
+import com.top_logic.ai.core.screenshots.Screenshots;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.model.ModelService;
@@ -92,11 +92,10 @@ public class TestPerceivableBinaryReadPolicy extends BasicTestCase {
 		}
 
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-			ScreenshotService screenshots = ScreenshotService.getInstance();
-			ownedShot = screenshots.createScreenshot(ScreenshotFixtures.newSession(owner), "owned.png",
+			ownedShot = Screenshots.createScreenshot(ScreenshotFixtures.newSession(owner), "owned.png",
 				PNG_BYTES, "https://example.com/");
 			// The unattended capture: taken in a background session, which has no owner.
-			orphanShot = screenshots.createScreenshot(ScreenshotFixtures.newSession(null), "unattended.png",
+			orphanShot = Screenshots.createScreenshot(ScreenshotFixtures.newSession(null), "unattended.png",
 				PNG_BYTES, "https://example.com/");
 			tx.commit();
 		}
@@ -232,7 +231,6 @@ public class TestPerceivableBinaryReadPolicy extends BasicTestCase {
 				new TestSuite(TestPerceivableBinaryReadPolicy.class),
 				ModelService.Module.INSTANCE,
 				AccessManager.Module.INSTANCE,
-				SecurityConfigurationService.Module.INSTANCE,
-				ScreenshotService.Module.INSTANCE));
+				SecurityConfigurationService.Module.INSTANCE));
 	}
 }

@@ -101,8 +101,7 @@ public class TestScreenshotServlet extends BasicTestCase {
 			anna = TestPerson.createPerson("anna-with-a-screenshot");
 			ben = TestPerson.createPerson("ben-with-none");
 			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-				annasShot = ScreenshotService.getInstance()
-					.createScreenshot(ScreenshotFixtures.newSession(anna), "annas-page.png", PNG_BYTES,
+				annasShot = Screenshots.createScreenshot(ScreenshotFixtures.newSession(anna), "annas-page.png", PNG_BYTES,
 						"https://example.com/");
 				tx.commit();
 			}
@@ -117,7 +116,7 @@ public class TestScreenshotServlet extends BasicTestCase {
 		Recording response = get(annasShot.getId(), anna);
 
 		assertEquals(HttpServletResponse.SC_OK, response._status);
-		assertEquals(ScreenshotService.PNG_CONTENT_TYPE, response._contentType);
+		assertEquals(Screenshots.PNG_CONTENT_TYPE, response._contentType);
 		assertTrue("the stored PNG is delivered", Arrays.equals(PNG_BYTES, response._body.toByteArray()));
 	}
 
@@ -269,7 +268,6 @@ public class TestScreenshotServlet extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestScreenshotServlet.class),
 				ModelService.Module.INSTANCE,
-				ScreenshotService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE));
 	}

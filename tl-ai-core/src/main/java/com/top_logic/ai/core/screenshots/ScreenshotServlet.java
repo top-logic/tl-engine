@@ -34,7 +34,7 @@ import com.top_logic.ai.core.screenshots.model.Screenshot;
  * around - a screenshot is a picture of a page somebody drove a browser to on their own account,
  * and nothing about it is meant to be shared by link. This servlet therefore sits on
  * {@link SignedInContentServlet}, the "a valid login is required" base, refuses a request
- * that carries no signed-in account, and then asks {@link ScreenshotService#mayRead} - the owner,
+ * that carries no signed-in account, and then asks {@link Screenshots#mayRead} - the owner,
  * or an administrator. The unguessable id is defence in depth on top of that, not the rule.
  * </p>
  *
@@ -45,8 +45,8 @@ import com.top_logic.ai.core.screenshots.model.Screenshot;
  * this servlet ever sees it (see {@link #handleNoSession}).
  * </p>
  *
- * @see ScreenshotService#mayRead(Screenshot, Person)
- * @see ScreenshotService#viewUrl(Screenshot)
+ * @see Screenshots#mayRead(Screenshot, Person)
+ * @see Screenshots#viewUrl(Screenshot)
  */
 public class ScreenshotServlet extends SignedInContentServlet {
 
@@ -89,11 +89,11 @@ public class ScreenshotServlet extends SignedInContentServlet {
 		String id = extractId(req.getPathInfo());
 		Optional<Screenshot> found = id == null
 			? Optional.<Screenshot> empty()
-			: ScreenshotService.getInstance().findById(id);
+			: Screenshots.findById(id);
 
 		// One answer for "no such screenshot" and for "not yours": the difference between the two
 		// would tell a caller which ids exist.
-		if (found.isEmpty() || !ScreenshotService.mayRead(found.get(), account)) {
+		if (found.isEmpty() || !Screenshots.mayRead(found.get(), account)) {
 			Logger.info("Refused " + describe(req, account) + ": no readable screenshot for that id.",
 				ScreenshotServlet.class);
 			resp.sendError(HttpServletResponse.SC_NOT_FOUND);

@@ -61,7 +61,7 @@ import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.message.TokenUsage;
-import com.top_logic.ai.core.screenshots.ScreenshotService;
+import com.top_logic.ai.core.screenshots.Screenshots;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
@@ -1910,18 +1910,17 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *        The URL the page was captured from; may be <code>null</code>.
 	 * @return What identifies the stored screenshot, as plain data the caller can read on any
 	 *         thread.
-	 * @see ScreenshotService#createScreenshot(AgentSession, String, byte[], String)
+	 * @see Screenshots#createScreenshot(AgentSession, String, byte[], String)
 	 */
-	public ScreenshotService.Saved createScreenshot(AgentExecution origin, String name, byte[] image,
+	public Screenshots.Saved createScreenshot(AgentExecution origin, String name, byte[] image,
 			String sourceUrl) {
 		Objects.requireNonNull(origin, "A screenshot is stored in the session of its run.");
-		ScreenshotService screenshots = ScreenshotService.getInstance();
 		return write(() -> {
 			try (Transaction tx = beginTx("Store screenshot")) {
 				Screenshot screenshot =
-					screenshots.createScreenshot(origin.getSession(), name, image, sourceUrl);
+					Screenshots.createScreenshot(origin.getSession(), name, image, sourceUrl);
 				tx.commit();
-				return new ScreenshotService.Saved(screenshot.getId(), screenshot.tId().asString());
+				return new Screenshots.Saved(screenshot.getId(), screenshot.tId().asString());
 			}
 		});
 	}

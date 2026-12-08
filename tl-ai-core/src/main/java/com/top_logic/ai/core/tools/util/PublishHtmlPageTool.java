@@ -17,7 +17,7 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.ApplicationUrl;
-import com.top_logic.ai.core.htmlpages.GeneratedHtmlPageService;
+import com.top_logic.ai.core.htmlpages.GeneratedHtmlPages;
 import com.top_logic.ai.core.htmlpages.model.GeneratedHtmlPage;
 import com.top_logic.ai.core.tools.I18NConstants;
 import com.top_logic.util.TLContext;
@@ -89,9 +89,7 @@ public class PublishHtmlPageTool {
 		}
 
 		byte[] bytes = html.getBytes(StandardCharsets.UTF_8);
-		GeneratedHtmlPageService service =
-			GeneratedHtmlPageService.Module.INSTANCE.getImplementationInstance();
-		GeneratedHtmlPage page = service.savePage(title, bytes, currentPerson());
+		GeneratedHtmlPage page = GeneratedHtmlPages.savePage(title, bytes, currentPerson());
 		return ApplicationUrl.of(URL_PREFIX + page.getId());
 	}
 

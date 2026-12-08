@@ -3,15 +3,13 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.core.mcp;
+package com.top_logic.basic.credential;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Optional;
 
 import junit.framework.TestCase;
-
-import com.top_logic.basic.credential.HttpClients;
 
 /**
  * Tests that a {@link TrackingHttpClientBuilder} ends the clients it has built, also one that is

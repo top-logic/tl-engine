@@ -21,6 +21,7 @@ import com.top_logic.ai.core.mcp.HttpMcpTransport.CredentialHeaders;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.TrackingHttpClientBuilder;
 
 import io.modelcontextprotocol.client.McpAsyncClient;
 import io.modelcontextprotocol.client.McpClient;

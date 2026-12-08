@@ -11,6 +11,7 @@ import java.util.List;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.basic.credential.HttpClientRegistry;
+import com.top_logic.basic.thread.LiveThreads;
 
 /**
  * What a test has opened and must close when it ends, e.g. a provider, a search engine or an HTTP

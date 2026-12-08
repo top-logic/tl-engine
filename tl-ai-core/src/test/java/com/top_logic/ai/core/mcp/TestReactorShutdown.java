@@ -17,8 +17,8 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.ai.core.junit.LiveThreads;
 import com.top_logic.basic.module.ModuleUtil;
+import com.top_logic.basic.thread.LiveThreads;
 
 import reactor.core.scheduler.Schedulers;
 

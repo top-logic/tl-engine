@@ -27,7 +27,6 @@ import com.sun.net.httpserver.HttpServer;
 
 import com.top_logic.ai.a2a.A2AService;
 import com.top_logic.ai.a2a.client.RemoteAgents.RemoteAgent;
-import com.top_logic.ai.core.junit.LiveThreads;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -36,6 +35,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.LazyHttpClient;
 import com.top_logic.basic.credential.UnclosableHttpClient;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.thread.LiveThreads;
 
 /**
  * Tests that the HTTP clients of the remote agents and the thread watching their streams end with

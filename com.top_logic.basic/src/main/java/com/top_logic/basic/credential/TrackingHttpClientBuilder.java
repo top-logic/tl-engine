@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.ai.core.mcp;
+package com.top_logic.basic.credential;
 
 import java.net.Authenticator;
 import java.net.CookieHandler;
@@ -15,8 +15,6 @@ import java.util.concurrent.Executor;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
-
-import com.top_logic.basic.credential.HttpClientRegistry;
 
 /**
  * An {@link java.net.http.HttpClient.Builder} that remembers the clients it builds, so that its
@@ -32,8 +30,7 @@ public final class TrackingHttpClientBuilder implements HttpClient.Builder, Auto
 
 	private final HttpClient.Builder _builder;
 
-	/** Keeps the clients: the library that built them is not known to release them. */
-	private final HttpClientRegistry _clients = HttpClientRegistry.strong();
+	private final HttpClientRegistry _clients;
 
 	/**
 	 * Creates a {@link TrackingHttpClientBuilder} with the default settings of
@@ -44,13 +41,28 @@ public final class TrackingHttpClientBuilder implements HttpClient.Builder, Auto
 	}
 
 	/**
-	 * Creates a {@link TrackingHttpClientBuilder}.
+	 * Creates a {@link TrackingHttpClientBuilder} keeping the clients it builds: the library that
+	 * built them is not known to release them.
 	 *
 	 * @param builder
 	 *        The builder that takes the settings and builds the clients.
 	 */
 	public TrackingHttpClientBuilder(HttpClient.Builder builder) {
+		this(builder, HttpClientRegistry.strong());
+	}
+
+	/**
+	 * Creates a {@link TrackingHttpClientBuilder} adding the clients it builds to the given
+	 * registry.
+	 *
+	 * @param builder
+	 *        The builder that takes the settings and builds the clients.
+	 * @param clients
+	 *        The registry of the owner of the clients. {@link #close()} closes it.
+	 */
+	public TrackingHttpClientBuilder(HttpClient.Builder builder, HttpClientRegistry clients) {
 		_builder = builder;
+		_clients = clients;
 	}
 
 	/**

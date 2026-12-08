@@ -32,7 +32,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
-import com.top_logic.ai.core.junit.LiveThreads;
+import com.top_logic.basic.thread.LiveThreads;
 import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.index.lucene.Vectors;
 

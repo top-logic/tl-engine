@@ -23,7 +23,6 @@ import test.com.top_logic.knowledge.KBSetup;
 
 import com.sun.net.httpserver.HttpServer;
 
-import com.top_logic.ai.core.junit.LiveThreads;
 import com.top_logic.ai.index.embed.AbstractEmbedder;
 import com.top_logic.ai.index.embed.OpenAiCompatibleEmbedder;
 import com.top_logic.ai.index.lucene.IndexFixture;
@@ -31,6 +30,7 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.thread.LiveThreads;
 import com.top_logic.util.model.ModelService;
 
 /**

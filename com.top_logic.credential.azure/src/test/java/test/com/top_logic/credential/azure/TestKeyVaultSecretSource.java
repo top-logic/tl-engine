@@ -264,7 +264,7 @@ public class TestKeyVaultSecretSource extends AbstractAzureMockTest {
 			fail("Missing identity not reported.");
 		} catch (I18NRuntimeException ex) {
 			assertEquals(I18NConstants.ERROR_TOKEN_REQUEST_FAILED__RESOURCE_URL_STATUS_DETAIL.fill(_resource,
-				"http://" + ImdsRedirectHttpClientProvider.IMDS_HOST + TOKEN_PATH, 400,
+				"http://" + ImdsRedirect.IMDS_HOST + TOKEN_PATH, 400,
 				"invalid_request: Identity not found"), ex.getErrorKey());
 		}
 		assertEquals(0, requests(SECRET_PATH).size());

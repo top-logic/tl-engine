@@ -131,9 +131,24 @@ security setting of the calling script.
 that operation - annotated methods, hand-written expressions and dynamically registered functions
 alike. The `OperationUseIndex` of `com.top_logic.layout.view` reports each of them to the
 [coverage check](doc:access-configuration#checking-that-the-definition-is-complete-the-coverage-check)
-as a place checking the operation on the security root, named `TL-Script <function>()`. In
-*Administration → Access control → Grants*, the tooltip of the operation's column for the type of
-the security root therefore lists the functions a grant of the operation opens.
+as a place checking the operation on the security root, named `TL-Script <function>()`.
+
+The administration shows them in *Administration → Access control → Grants*. Select the type of the
+security root in the type tree (module *Central security*, type *Central security*):
+
+- The table has a column per operation declared for the root singleton, after the built-in ones:
+  *Administration* and *External communication*.
+- The group *SecurityRoot* in the column *Grant on* has a row per role a user can hold on the
+  security root or that is granted an operation there. Its check boxes show the grants in effect
+  on the root - a role granted *External communication* is checked in that column - and cannot be
+  changed there: the grants are edited in the `<singleton name="SecurityStructure#ROOT">` entry of
+  the configuration. The rows of the group named after the type are the grants on the type, which
+  do not decide the root once its singleton entry grants an operation.
+- The tooltip of the column header describes the operation and lists, after *Checked on the
+  security root by:*, the views checking the operation there (`<access-control operation="…">`)
+  and the functions requiring it. A function is named `TL-Script sendMail()`; functions sharing
+  the first word of their name are told as one family with their number, e.g.
+  `TL-Script config… (17)`.
 
 ## Demo
 

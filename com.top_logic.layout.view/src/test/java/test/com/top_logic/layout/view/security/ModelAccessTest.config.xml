@@ -41,6 +41,13 @@
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance>
 				<security-config>
+					<!-- The finisher may call the TL-Script functions communicating with other systems. -->
+					<singleton name="SecurityStructure#ROOT">
+						<grant
+							operation="ExternalCommunication"
+							roles="TestViewModelAccess.Finisher"
+						/>
+					</singleton>
 					<class name="TestViewModelAccess:Project">
 						<operations>
 							<operation name="Finish"/>

@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,7 +30,7 @@ import com.top_logic.element.boundsec.manager.coverage.TypeGrants.Cell;
 import com.top_logic.element.boundsec.manager.coverage.TypeGrants.Row;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLModelPart;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.security.AccessParentFunction;
@@ -93,6 +94,15 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 
 	/** Marks a list of places that was cut. */
 	private static final String MORE = "…";
+
+	/** Separates the source of a function from its name in the description of a place. */
+	private static final char WORD_SEPARATOR = ' ';
+
+	/** Starts the number of functions of a family. */
+	private static final String FAMILY_SIZE_START = " (";
+
+	/** Ends the number of functions of a family. */
+	private static final String FAMILY_SIZE_END = ")";
 
 	/**
 	 * The grants on the given type, as an editor of them presents them.
@@ -281,44 +291,97 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	public static ResKey operationLabel(@Mandatory TypeGrants grants, @Mandatory BoundCommandGroup operation) {
 		List<OperationUse> uses = grants.getUses(operation);
 		List<String> declared = new ArrayList<>();
+		List<String> onRoot = new ArrayList<>();
+		List<String> functions = new ArrayList<>();
 		List<String> undeclared = new ArrayList<>();
 		for (OperationUse use : uses) {
-			if (use.target() == OperationUse.Target.TYPE) {
-				declared.add(use.user());
-			} else if (!ApplicableOperations.isBuiltIn(operation)) {
-				undeclared.add(use.user());
+			switch (use.target()) {
+				case TYPE -> declared.add(use.user());
+				case ROOT -> (use.kind() == OperationUse.Kind.SCRIPT ? functions : onRoot).add(use.user());
+				case UNKNOWN -> {
+					if (!ApplicableOperations.isBuiltIn(operation)) {
+						undeclared.add(use.user());
+					}
+				}
 			}
 		}
+		onRoot.addAll(families(functions));
 		ResKey.Builder builder = ResKey.builder();
 		ResKey.Builder tooltip = builder.suffix(ResKey.TOOLTIP);
 		for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
 			Resources resources = Resources.getInstance(locale);
 			builder.add(locale, resources.getString(labelKey(operation)));
-			tooltip.add(locale, operationTooltip(resources, operation, declared, undeclared));
+			tooltip.add(locale, operationTooltip(resources, operation, declared, onRoot, undeclared));
 		}
 		return builder.build();
 	}
 
 	private static String operationTooltip(Resources resources, BoundCommandGroup operation, List<String> declared,
-			List<String> undeclared) {
-		StringBuilder result = new StringBuilder();
+			List<String> onRoot, List<String> undeclared) {
+		List<String> paragraphs = new ArrayList<>();
 		String description = resources.getString(labelKey(operation).tooltipOptional());
 		if (description != null && !description.isEmpty()) {
-			result.append(description).append(PARAGRAPH);
+			paragraphs.add(description);
 		}
-		if (declared.isEmpty() && undeclared.isEmpty()) {
-			result.append(resources.getString(I18NConstants.GRANTS_NOT_CHECKED));
+		if (declared.isEmpty() && onRoot.isEmpty() && undeclared.isEmpty()) {
+			paragraphs.add(resources.getString(I18NConstants.GRANTS_NOT_CHECKED));
 		}
 		if (!declared.isEmpty()) {
-			result.append(resources.getString(I18NConstants.GRANTS_CHECKED_BY__USERS.fill(list(declared))));
+			paragraphs.add(resources.getString(I18NConstants.GRANTS_CHECKED_BY__USERS.fill(list(declared))));
+		}
+		if (!onRoot.isEmpty()) {
+			// The functions requiring the operation are found here only, so no family is left out.
+			paragraphs.add(resources.getString(
+				I18NConstants.GRANTS_CHECKED_ON_ROOT__USERS.fill(String.join(SEPARATOR, onRoot))));
 		}
 		if (!undeclared.isEmpty()) {
-			if (!declared.isEmpty()) {
-				result.append(PARAGRAPH);
-			}
-			result.append(resources.getString(I18NConstants.GRANTS_UNDECLARED__USERS.fill(list(undeclared))));
+			paragraphs.add(resources.getString(I18NConstants.GRANTS_UNDECLARED__USERS.fill(list(undeclared))));
 		}
-		return result.toString();
+		return String.join(PARAGRAPH, paragraphs);
+	}
+
+	/**
+	 * The given TL-Script functions, those sharing the first word of their name told as one family
+	 * with the number of its functions.
+	 *
+	 * <p>
+	 * An operation is required by whole families of functions, e.g. all functions of a
+	 * {@link ScriptPrefix}, which a list of every single function would bury.
+	 * </p>
+	 *
+	 * @param functions
+	 *        The functions as an {@link OperationUse} names them, ordered by their names.
+	 * @return A function alone in its family as it is given, a family as the common start of its
+	 *         names followed by {@link #MORE} and the number of functions.
+	 */
+	static List<String> families(List<String> functions) {
+		Map<String, List<String>> families = new LinkedHashMap<>();
+		for (String function : functions) {
+			families.computeIfAbsent(firstWord(function), unused -> new ArrayList<>()).add(function);
+		}
+		List<String> result = new ArrayList<>();
+		for (Map.Entry<String, List<String>> family : families.entrySet()) {
+			List<String> members = family.getValue();
+			if (members.size() == 1) {
+				result.add(members.get(0));
+			} else {
+				result.add(family.getKey() + MORE + FAMILY_SIZE_START + members.size() + FAMILY_SIZE_END);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The given name of a function up to the second word of its camel case name.
+	 */
+	private static String firstWord(String function) {
+		int start = function.lastIndexOf(WORD_SEPARATOR) + 1;
+		for (int n = start + 1; n < function.length(); n++) {
+			if (Character.isUpperCase(function.charAt(n))) {
+				return function.substring(0, n);
+			}
+		}
+		return function;
 	}
 
 	/**
@@ -349,18 +412,22 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * What the grants of the given row are on: the attribute, or the type for a row about the
-	 * objects of the type.
+	 * What the grants of the given row are on: the attribute, the module singleton, or the type for
+	 * a row about the objects of the type.
 	 *
 	 * @param grants
 	 *        The grants, see {@link #of(TLClass)}.
 	 * @param row
 	 *        A row, see {@link #rows(TypeGrants)}.
-	 * @return The attribute of the row, or the type for a row about the objects of the type.
+	 * @return The attribute or the singleton of the row, or the type for a row about the objects of
+	 *         the type.
 	 */
 	@Label("Model part of a row of the grants")
 	@SideEffectFree
-	public static TLModelPart part(@Mandatory TypeGrants grants, @Mandatory Row row) {
+	public static TLObject part(@Mandatory TypeGrants grants, @Mandatory Row row) {
+		if (row.singleton() != null) {
+			return row.singleton();
+		}
 		return row.attribute() != null ? row.attribute() : grants.getType();
 	}
 
@@ -390,7 +457,8 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 
 	/**
 	 * Whether the grant of the given operation can be changed in the given row: the operation
-	 * applies there, and the role does not hold it through an implying operation.
+	 * applies there, the role does not hold it through an implying operation, and the row is not
+	 * about a module singleton, whose grants are shown as they are in effect.
 	 *
 	 * @param grants
 	 *        The grants, see {@link #of(TLClass)}.
@@ -404,7 +472,12 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	@SideEffectFree
 	public static boolean editable(@Mandatory TypeGrants grants, @Mandatory Row row,
 			@Mandatory BoundCommandGroup operation) {
-		return cell(grants, row, operation).editable();
+		try {
+			return grants.isEditable(row, operation);
+		} catch (ConfigurationException ex) {
+			throw new TopLogicException(I18NConstants.ERROR_READING_ACCESS_DEFINITION__FILE
+				.fill(new SecurityDefinitionEditor().getGrantsFile().getPath()), ex);
+		}
 	}
 
 	/**

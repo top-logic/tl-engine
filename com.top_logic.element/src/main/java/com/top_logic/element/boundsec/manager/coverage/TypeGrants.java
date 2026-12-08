@@ -21,6 +21,8 @@ import java.util.Set;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModuleSingleton;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.security.AccessRevoke;
 import com.top_logic.model.annotate.security.AccessRule;
@@ -42,7 +44,9 @@ import com.top_logic.tool.boundsec.wrap.BoundedRole;
  * Only what has an effect is offered: the {@link #getRoles() roles} a user can hold on an object
  * of the type or holding a grant that takes effect, and the {@link #getOperations() operations}
  * applying to it. A role none of whose grants on the type can take effect gets a row as well,
- * marked {@link #isIneffective(Row) ineffective}, so that its grants can be revoked. An attribute is
+ * marked {@link #isIneffective(Row) ineffective}, so that its grants can be revoked. A module
+ * singleton of the type with rights of its own gets rows as well, showing the grants in effect on
+ * it for the operations applying to it. An attribute is
  * offered with the operations {@link SimpleBoundCommandGroup#READ} and
  * {@link SimpleBoundCommandGroup#WRITE} only, the operations an attribute grant decides.
  * </p>
@@ -78,20 +82,35 @@ public class TypeGrants {
 		List.of(SimpleBoundCommandGroup.READ, SimpleBoundCommandGroup.WRITE);
 
 	/**
-	 * A row of the grants: a role, either on the objects of the type or on one of their attributes.
+	 * A row of the grants: a role, either on the objects of the type, on one of their attributes,
+	 * or on a module singleton of the type with rights of its own.
 	 *
 	 * @param attribute
-	 *        The attribute the row is about, <code>null</code> for the objects of the type.
+	 *        The attribute the row is about, <code>null</code> for the objects of the type and for
+	 *        a singleton.
+	 * @param singleton
+	 *        The module singleton the row is about, <code>null</code> for the objects of the type
+	 *        and for an attribute.
 	 * @param role
 	 *        The role the row is about.
 	 */
-	public record Row(TLStructuredTypePart attribute, BoundedRole role) {
+	public record Row(TLStructuredTypePart attribute, TLObject singleton, BoundedRole role) {
 
 		/**
 		 * Creates a {@link Row}.
 		 */
 		public Row {
 			Objects.requireNonNull(role);
+			if (attribute != null && singleton != null) {
+				throw new IllegalArgumentException("A row is about an attribute or about a singleton.");
+			}
+		}
+
+		/**
+		 * Creates a {@link Row} about the objects of the type, or about one of their attributes.
+		 */
+		public Row(TLStructuredTypePart attribute, BoundedRole role) {
+			this(attribute, null, role);
 		}
 
 	}
@@ -158,6 +177,14 @@ public class TypeGrants {
 
 	private final List<TLStructuredTypePart> _attributes;
 
+	/**
+	 * The module singletons of the type with rights of their own, each with the roles of its rows.
+	 */
+	private final Map<TLObject, List<BoundedRole>> _singletons;
+
+	/** The {@link #_operations} followed by the operations applying to the {@link #_singletons} only. */
+	private final List<BoundCommandGroup> _columns;
+
 	/** The stored rules of the type and of its attributes, by the name of their entry. */
 	private final Map<String, List<AccessRule>> _storedRules = new HashMap<>();
 
@@ -202,6 +229,71 @@ public class TypeGrants {
 			_roles = Collections.emptyList();
 		}
 		_attributes = ownGrants ? attributes(type) : Collections.emptyList();
+		List<TLObject> singletons = singletons(rights, type);
+		_columns = columns(_operations, rights, singletons);
+		Map<TLObject, List<BoundedRole>> singletonRoles = new LinkedHashMap<>();
+		for (TLObject singleton : singletons) {
+			Set<BoundedRole> roles = new HashSet<>(analysis.getHoldableRoles(type));
+			for (BoundCommandGroup operation : _columns) {
+				if (rights.getObjectOperations(singleton).appliesTo(operation)) {
+					roles.addAll(rights.getAdmittingRoles(singleton, operation));
+				}
+			}
+			singletonRoles.put(singleton, sortedByName(roles));
+		}
+		_singletons = Collections.unmodifiableMap(singletonRoles);
+	}
+
+	/**
+	 * The module singletons of the given type whose rights are not those of the type: a singleton
+	 * the access definition declares operations for, or grants operations on.
+	 *
+	 * <p>
+	 * The rights of such a singleton are decided by its own entry of the access definition, see
+	 * {@link ModelAccessRights#hasSingletonRights(TLClass)}.
+	 * </p>
+	 */
+	private static List<TLObject> singletons(ModelAccessRights rights, TLClass type) {
+		boolean ownRights = rights.hasSingletonRights(type);
+		ApplicableOperations typeOperations = rights.getOperations(type);
+		List<TLObject> result = new ArrayList<>();
+		for (TLModuleSingleton entry : type.getModule().getSingletons()) {
+			TLObject singleton = entry.getSingleton();
+			if (singleton == null || singleton.tType() != type) {
+				continue;
+			}
+			if (ownRights || !rights.getObjectOperations(singleton).getOperations()
+				.equals(typeOperations.getOperations())) {
+				result.add(singleton);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The given operations of the type, completed by the operations applying to the given
+	 * singletons only: the built-in operations in their order, followed by the declared ones ordered
+	 * by their names.
+	 */
+	private static List<BoundCommandGroup> columns(List<BoundCommandGroup> typeOperations, ModelAccessRights rights,
+			List<TLObject> singletons) {
+		if (singletons.isEmpty()) {
+			return typeOperations;
+		}
+		Set<BoundCommandGroup> applying = new HashSet<>(typeOperations);
+		for (TLObject singleton : singletons) {
+			applying.addAll(rights.getObjectOperations(singleton).getOperations());
+		}
+		List<BoundCommandGroup> result = new ArrayList<>();
+		for (BoundCommandGroup builtIn : ApplicableOperations.BUILT_IN) {
+			if (applying.remove(builtIn)) {
+				result.add(builtIn);
+			}
+		}
+		List<BoundCommandGroup> declared = new ArrayList<>(applying);
+		declared.sort(Comparator.comparing(BoundCommandGroup::getID));
+		result.addAll(declared);
+		return Collections.unmodifiableList(result);
 	}
 
 	/**
@@ -371,15 +463,27 @@ public class TypeGrants {
 	 * that they are offered for revocation only.
 	 */
 	public boolean isIneffective(Row row) {
-		return row.attribute() == null && _ineffectiveRoles.contains(row.role());
+		return row.attribute() == null && row.singleton() == null && _ineffectiveRoles.contains(row.role());
 	}
 
 	/**
-	 * The operations applying to the type: the built-in operations first, the declared ones after
-	 * them.
+	 * The operations applying to the type or to one of its {@link #getSingletons() singletons}: the
+	 * built-in operations first, the declared ones after them.
 	 */
 	public List<BoundCommandGroup> getOperations() {
-		return _operations;
+		return _columns;
+	}
+
+	/**
+	 * The module singletons of the type with rights of their own: a singleton the access
+	 * definition declares operations for, or grants operations on.
+	 *
+	 * <p>
+	 * The entry of such a singleton decides its rights; the grants on the type do not apply to it.
+	 * </p>
+	 */
+	public Set<TLObject> getSingletons() {
+		return _singletons.keySet();
 	}
 
 	/**
@@ -402,6 +506,11 @@ public class TypeGrants {
 		for (BoundedRole role : _ineffectiveRoles) {
 			result.add(new Row(null, role));
 		}
+		for (Map.Entry<TLObject, List<BoundedRole>> singleton : _singletons.entrySet()) {
+			for (BoundedRole role : singleton.getValue()) {
+				result.add(new Row(null, singleton.getKey(), role));
+			}
+		}
 		for (TLStructuredTypePart attribute : _attributes) {
 			for (BoundedRole role : _roles) {
 				result.add(new Row(attribute, role));
@@ -411,12 +520,22 @@ public class TypeGrants {
 	}
 
 	/**
-	 * The places that may check the given operation on an object of the type.
+	 * The places that may check the given operation on an object of the type, followed by the
+	 * places checking it on the security root when that is one of the {@link #getSingletons()
+	 * singletons}.
 	 *
 	 * @see SecurityCoverageAnalysis#getUses(TLClass, BoundCommandGroup)
+	 * @see SecurityCoverageAnalysis#getRootUses(BoundCommandGroup)
 	 */
 	public List<OperationUse> getUses(BoundCommandGroup operation) {
-		return _analysis.getUses(_type, operation);
+		List<OperationUse> uses = _analysis.getUses(_type, operation);
+		TLObject root = SecurityCoverageAnalysis.getSecurityRoot();
+		if (root == null || !_singletons.containsKey(root)) {
+			return uses;
+		}
+		List<OperationUse> result = new ArrayList<>(uses);
+		result.addAll(_analysis.getRootUses(operation));
+		return result;
 	}
 
 	/**
@@ -426,10 +545,38 @@ public class TypeGrants {
 	 *         When the stored configuration cannot be parsed.
 	 */
 	public Cell getCell(Row row, BoundCommandGroup operation) throws ConfigurationException {
+		if (row.singleton() != null) {
+			return singletonCell(row.singleton(), row.role(), operation);
+		}
 		if (row.attribute() == null) {
 			return typeCell(row.role(), operation);
 		}
 		return attributeCell(row.attribute(), row.role(), operation);
+	}
+
+	/**
+	 * Whether the grant of the given operation can be changed in the given row.
+	 *
+	 * <p>
+	 * The grants on a {@link Row#singleton() singleton} are shown as they are in effect.
+	 * </p>
+	 *
+	 * @throws ConfigurationException
+	 *         When the stored configuration cannot be parsed.
+	 */
+	public boolean isEditable(Row row, BoundCommandGroup operation) throws ConfigurationException {
+		return row.singleton() == null && getCell(row, operation).editable();
+	}
+
+	/**
+	 * The grant in effect of the given operation to the given role on the given singleton.
+	 */
+	private Cell singletonCell(TLObject singleton, BoundedRole role, BoundCommandGroup operation) {
+		if (!_rights.getObjectOperations(singleton).appliesTo(operation)) {
+			return Cell.NOT_APPLICABLE;
+		}
+		boolean granted = _rights.getAdmittingRoles(singleton, operation).contains(role);
+		return new Cell(true, true, granted, Collections.emptySet(), Collections.emptyMap(), false, false);
 	}
 
 	private Cell typeCell(BoundedRole role, BoundCommandGroup operation) throws ConfigurationException {
@@ -667,8 +814,7 @@ public class TypeGrants {
 	 */
 	public void setGranted(Row row, BoundCommandGroup operation, boolean granted)
 			throws IOException, ConfigurationException {
-		Cell cell = getCell(row, operation);
-		if (!cell.editable()) {
+		if (!isEditable(row, operation)) {
 			throw new IllegalArgumentException("The grant of " + operation.getID() + " to " + row.role().getName()
 				+ " cannot be changed on " + TLModelUtil.qualifiedName(_type) + ".");
 		}

@@ -535,6 +535,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 GRANTS_CHECKED_BY__USERS;
 
 	/**
+	 * @en Checked on the security root by: {0}
+	 */
+	public static ResKey1 GRANTS_CHECKED_ON_ROOT__USERS;
+
+	/**
 	 * @en Checked on objects whose type is not declared by: {0}
 	 */
 	public static ResKey1 GRANTS_UNDECLARED__USERS;

@@ -46,6 +46,9 @@ import { randomId } from './ids'
 
 const { useEffect, useImperativeHandle, useMemo, useRef, useState } = React
 
+/** How long the sentence about a file that was not attached stays on screen. */
+const ATTACH_ERROR_MILLIS = 6000
+
 /** Shown for a reference candidate the host gave no icon of its own. */
 const DefaultSourceIcon = (
   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -454,6 +457,8 @@ export const Composer = React.memo(
 }, handle: React.Ref<ComposerApi>) {
   const [text, setText] = useState('')
   const [attachError, setAttachError] = useState('')
+  const attachErrorTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(attachErrorTimer.current), [])
   const [dropping, setDropping] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   // The compact dropdown beside the send button: effort and model, one level deep each.
@@ -535,9 +540,12 @@ export const Composer = React.memo(
   const addFiles = async (incoming: File[]) => {
     if (!attachmentsEnabled) return
     const rejected = await onAttach(incoming)
+    // One timer for the refusal on screen: a refusal that follows another one stays its own six
+    // seconds.
+    window.clearTimeout(attachErrorTimer.current)
     setAttachError(rejected)
     if (rejected) {
-      window.setTimeout(() => setAttachError(''), 6000)
+      attachErrorTimer.current = window.setTimeout(() => setAttachError(''), ATTACH_ERROR_MILLIS)
     }
   }
 
@@ -1024,17 +1032,20 @@ export const Composer = React.memo(
         </div>
       </div>
 
-      {notice || attachError ? (
+      {/* Why a file was not attached answers what the user just did, so it stands in front of the
+          conversation's notice for its time; that notice is back once it is gone. */}
+      {attachError ? (
         <ComposerNotice
-          text={notice || attachError}
-          detail={notice ? noticeDetail : ''}
-          tone={attachError && !notice ? 'warn' : noticeTone}
+          text={attachError}
+          tone="warn"
           labels={labels}
           onDismiss={() => {
-            onDismissNotice()
+            window.clearTimeout(attachErrorTimer.current)
             setAttachError('')
           }}
         />
+      ) : notice ? (
+        <ComposerNotice text={notice} detail={noticeDetail} tone={noticeTone} labels={labels} onDismiss={onDismissNotice} />
       ) : null}
 
       <div className={`composer-surface${dropping ? ' is-dropping' : ''}`} ref={surface}>

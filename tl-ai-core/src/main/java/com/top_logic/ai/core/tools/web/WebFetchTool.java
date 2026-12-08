@@ -8,11 +8,7 @@ package com.top_logic.ai.core.tools.web;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.ProxySelector;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
@@ -62,6 +58,13 @@ import com.top_logic.ai.core.scripting.Converters;
  * </p>
  *
  * <p>
+ * Every request connects through the filtering proxy of the running {@link WebToolsService}, see
+ * {@link WebToolsService.Egress}. While the service is not started, an address that passes the
+ * checks is answered with {@link #NO_SERVICE_REFUSAL} instead of being fetched; the checks
+ * themselves need no service.
+ * </p>
+ *
+ * <p>
  * What it returns is a page somebody else wrote, so it comes back inside the
  * {@link UntrustedEnvelope#PAGE_CONTENT untrusted-content envelope}. The tool's own sentences - every
  * {@code "Error: ..."} and the notice about a document it cannot extract text from - stay outside it:
@@ -100,53 +103,48 @@ public class WebFetchTool {
 		"script,style,noscript,iframe,svg,head,nav,footer,header,form,button,input,select,template";
 
 	/**
-	 * How many fetches may be connected at once through {@link Egress#PROXY}, counted in the units
-	 * {@link FilteringProxy#maxConnections(int)} takes: each unit is a browser's worth of sockets, far
-	 * more than the tool calls of one installation hold open at the same time.
+	 * The answer of a fetch while {@link WebToolsService} is not started: without the service, there
+	 * is no proxy to connect through.
 	 */
-	private static final int EGRESS_SESSIONS = 4;
+	static final String NO_SERVICE_REFUSAL =
+		"Error: web fetch is not available: the service " + WebToolsService.class.getSimpleName()
+			+ " is not started.";
 
 	/**
-	 * The filtering proxy every production fetch goes through, started on first use.
-	 *
-	 * <p>
-	 * <b>Why a proxy.</b> {@link UrlSafety#validateUrl(URI)} resolves the host and checks the
-	 * addresses, but an {@link HttpClient} connected by name would resolve it a second time, and a
-	 * rebinding host answers the second query with a private address (#581). The JDK client has no
-	 * per-client resolver to pin the checked address with. The {@link FilteringProxy} the browser
-	 * already uses resolves each connection once, checks every address and connects to exactly that
-	 * one, for plain HTTP and for the {@code CONNECT} tunnel of HTTPS alike. The certificate check
-	 * stays between the client and the origin, because the tunnel is blind.
-	 * </p>
-	 *
-	 * <p>
-	 * Its domain policy permits everything: the role's {@link BrowsingPolicy} is checked by the tool on
-	 * every hop, and the browser's installation-wide lists do not govern this tool. The SSRF check is
-	 * not a policy the proxy can be configured out of.
-	 * </p>
+	 * Where a {@link WebFetchTool} gets the proxy and the client of a fetch.
 	 */
-	private static final class Egress {
+	private interface EgressSource {
 
-		static final FilteringProxy PROXY =
-			FilteringProxy.start(host -> null, FilteringProxy.ssrfResolver(), EGRESS_SESSIONS);
+		/**
+		 * The proxy and the client for the next request, <code>null</code> if there is none.
+		 */
+		WebToolsService.Egress current();
 
-		static final HttpClient CLIENT = clientThrough(PROXY);
 	}
+
+	/**
+	 * The {@link WebToolsService.Egress} of the running {@link WebToolsService}, asked for with
+	 * every request: a tool created before the service has started, or kept while the service is
+	 * restarted, fetches through the proxy of the service that runs at that time.
+	 */
+	private static final EgressSource SERVICE_EGRESS = () -> {
+		WebToolsService service = WebToolsService.getInstance();
+		return service == null ? null : service.egress();
+	};
 
 	private final UrlSafety.NameLookup _names;
 
-	private final FilteringProxy _egress;
-
-	private final HttpClient _client;
+	private final EgressSource _egress;
 
 	private final FetchedDocuments _documents;
 
 	/**
-	 * Creates a {@link WebFetchTool}.
+	 * Creates a {@link WebFetchTool} that fetches through the proxy of the running
+	 * {@link WebToolsService}.
 	 */
 	public WebFetchTool() {
 		// Required public no-arg constructor for ReflectiveToolFactory.
-		this(UrlSafety.NameLookup.SYSTEM, Egress.PROXY, Egress.CLIENT, DOCUMENTS);
+		this(UrlSafety.NameLookup.SYSTEM, SERVICE_EGRESS, DOCUMENTS);
 	}
 
 	/**
@@ -155,23 +153,17 @@ public class WebFetchTool {
 	 * caller owns and closes {@code egress}.
 	 */
 	WebFetchTool(UrlSafety.NameLookup names, FilteringProxy egress) {
-		this(names, egress, clientThrough(egress), new FetchedDocuments());
+		this(names, fixed(WebToolsService.Egress.through(egress)), new FetchedDocuments());
 	}
 
-	private WebFetchTool(UrlSafety.NameLookup names, FilteringProxy egress, HttpClient client,
-			FetchedDocuments documents) {
+	private WebFetchTool(UrlSafety.NameLookup names, EgressSource egress, FetchedDocuments documents) {
 		_names = names;
 		_egress = egress;
-		_client = client;
 		_documents = documents;
 	}
 
-	private static HttpClient clientThrough(FilteringProxy egress) {
-		return HttpClient.newBuilder()
-			.connectTimeout(Duration.ofSeconds(15))
-			.followRedirects(HttpClient.Redirect.NEVER)
-			.proxy(ProxySelector.of(new InetSocketAddress(InetAddress.getLoopbackAddress(), egress.port())))
-			.build();
+	private static EgressSource fixed(WebToolsService.Egress egress) {
+		return () -> egress;
 	}
 
 	/**
@@ -298,6 +290,13 @@ public class WebFetchTool {
 				throw new Refusal("Error: " + validationError);
 			}
 
+			// Only now, after every check that needs no connection: the way out belongs to the
+			// service, and each hop takes the one of the service running at that time.
+			WebToolsService.Egress egress = _egress.current();
+			if (egress == null) {
+				throw new Refusal(NO_SERVICE_REFUSAL);
+			}
+
 			HttpRequest request = HttpRequest.newBuilder(uri)
 				.header("User-Agent", USER_AGENT)
 				.header("Accept", "text/html,application/xhtml+xml,application/pdf,text/plain;q=0.9,*/*;q=0.8")
@@ -308,12 +307,12 @@ public class WebFetchTool {
 			HttpResponse<InputStream> response;
 			try {
 				// Stopping the run ends the wait for the server.
-				response = RunCancellationBinding.whileBlocked(() -> _client.send(request, BodyHandlers.ofInputStream()));
+				response = RunCancellationBinding.whileBlocked(() -> egress.client().send(request, BodyHandlers.ofInputStream()));
 			} catch (IOException ex) {
 				// A refused HTTPS tunnel reaches the client only as an exception ("Tunnel failed,
 				// got: 403"); any other failure is reported as what it is.
 				String message = String.valueOf(ex.getMessage());
-				String refusal = message.contains("403") ? _egress.refusalFor(uri.getHost()) : null;
+				String refusal = message.contains("403") ? egress.proxy().refusalFor(uri.getHost()) : null;
 				if (refusal != null) {
 					throw new Refusal("Error: " + refusal);
 				}
@@ -324,7 +323,7 @@ public class WebFetchTool {
 				// Refused by the proxy at connect time - typically a host whose address changed
 				// since the check above. The reason is taken from the proxy, not from the header,
 				// which the upstream server could have written itself.
-				String refusal = _egress.refusalFor(uri.getHost());
+				String refusal = egress.proxy().refusalFor(uri.getHost());
 				if (refusal != null) {
 					discard(response);
 					throw new Refusal("Error: " + refusal);

@@ -175,12 +175,13 @@ public class FindingTools {
 	 * @return What was kept, or why nothing was.
 	 */
 	@ToolMethod(
-		description = "Keep the report of this research when it is final: the question, the report exactly"
-			+ " as you give it to the user (Markdown, citing each statement with a link to the source it"
-			+ " rests on), and optionally the effort and the status. The report's links are checked against"
-			+ " what the research read; the report is kept as a document of this chat, with the sources it"
-			+ " cites and the findings, and shown beside the chat where the page has a place for it. Call it"
-			+ " once. A second call in the same run replaces the document of the first.",
+		description = "Keep the report of this research when it is final: the question, the whole report"
+			+ " (Markdown, citing each statement with a link to the source it rests on), and optionally the"
+			+ " effort and the status. The report's links are checked against what the research read; the"
+			+ " report is kept as a document of this chat, with the sources it cites and the findings, and"
+			+ " shown beside the chat where the page has a place for it. Call it once. A second call in the"
+			+ " same run replaces the document of the first. The answer says what to answer with: a short"
+			+ " summary when the user sees the report, else the report itself.",
 		mode = ToolMode.READ, group = ToolGroups.INTERACTION,
 		marking = AnswerMarking.NONE)
 	public String saveReport(
@@ -234,9 +235,11 @@ public class FindingTools {
 			+ document.findings() + " findings. It is listed in the chat's documents.";
 		TLObject shown = kept(id, context);
 		if (shown == null || PresentationPlace.get().show(shown, context) != null) {
-			return kept;
+			return kept + " The user does not see it now: give the report as your answer.";
 		}
-		return kept + " The user now sees it beside the chat.";
+		return kept + " The user now sees it beside the chat, with its exports. Answer with a short summary:"
+			+ " the result and the key findings in a few sentences, and point to the report document; do not"
+			+ " repeat its content.";
 	}
 
 	/**

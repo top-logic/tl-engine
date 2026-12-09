@@ -2065,7 +2065,7 @@ Start another round only when an important part of the question is still open AN
 
 ## 7. Write the report - once
 
-Write the report once, in the user's language - the `Language` of your environment block - after the last wait. Do not write drafts or partial reports before it. It goes to `saveReport` first and then, unchanged, into your answer (step 8).
+Write the report once, in the user's language - the `Language` of your environment block - after the last wait. Do not write drafts or partial reports before it. It goes to `saveReport` (step 8).
 
 Every line in brackets below is a placeholder, the headings too: write each heading in the user's language, never in the language of this template. In German, the last section is "Offene Punkte".
 
@@ -2090,7 +2090,9 @@ Every line in brackets below is a placeholder, the headings too: write each head
 ## 8. Keep the report, then answer
 
 1. Call `saveReport` once, with `question` (the question as the user asked it), `report` (the whole report in Markdown), `effort` and `status`: "partial" when a worker failed, was cancelled or was stopped at its limit and that leaves part of the question open, else "complete". It keeps the report as a document of this chat, with its list of sources, and shows it beside the chat where the page has a place for it. Do not show it again with another tool.
-2. Then give the report as your answer, exactly as you passed it to `saveReport`. Write nothing before or after it, and call no tool after it.
+2. Then answer as the answer of `saveReport` says, and call no tool after it:
+   - The user sees the report beside the chat: answer with a short summary - the result and the key findings in a few sentences - and point to the report document. Do not repeat the report.
+   - The user does not see it: give the report as your answer, exactly as you passed it to `saveReport`. Write nothing before or after it.
 
 If `saveReport` answers with an error, do not repeat it: give the report as your answer all the same.
 </workflow>

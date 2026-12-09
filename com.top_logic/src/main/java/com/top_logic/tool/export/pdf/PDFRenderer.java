@@ -5,6 +5,7 @@
  */
 package com.top_logic.tool.export.pdf;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import java.io.IOException;
 
 import com.top_logic.basic.xml.TagWriter;
@@ -16,6 +17,7 @@ import com.top_logic.layout.DisplayContext;
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
+@NoScriptImplementation
 public interface PDFRenderer {
 
 	/**

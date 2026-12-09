@@ -4,9 +4,7 @@
 	defaultSelection="true"
 	namePrefix=""
 >
-	<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-		<impl class="com.top_logic.model.search.providers.ModelProviderByExpression"
-			expr="`DemoTypes#ROOT`"
-		/>
-	</model>
+	<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking"
+		impl="`DemoTypes#ROOT`"
+	/>
 </include>

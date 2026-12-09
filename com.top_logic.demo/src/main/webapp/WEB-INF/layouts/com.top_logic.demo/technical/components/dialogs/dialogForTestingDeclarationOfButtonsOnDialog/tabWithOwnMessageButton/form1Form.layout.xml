@@ -9,9 +9,9 @@
 			<en>Form 1</en>
 			<de>Formular 1</de>
 		</name>
-		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-			<script expr="`SecurityStructure#ROOT`"/>
-		</model>
+		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking"
+			impl="`SecurityStructure#ROOT`"
+		/>
 		<buttons>
 			<button id="ID_94a69552_64aa_474b_a0d7_f061e72c71bd"
 				class="com.top_logic.model.search.providers.CommandHandlerByExpression"

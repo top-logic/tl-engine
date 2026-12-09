@@ -6,7 +6,6 @@
 package com.top_logic.model.search.providers;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.col.Filter;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
@@ -23,8 +22,12 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * @see FilterByExpression
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ *
+ * @deprecated Configure the property with a TL-Script directly, e.g.
+ *             <code>selectionFilter="x -&gt; ..."</code>, see
+ *             {@link com.top_logic.model.search.script.ScriptImplementation}.
  */
-@InApp
+@Deprecated
 public class ScriptedFilter extends AbstractConfiguredInstance<ScriptedFilter.Config<?>> implements Filter<Object> {
 
 	private final QueryExecutor _function;

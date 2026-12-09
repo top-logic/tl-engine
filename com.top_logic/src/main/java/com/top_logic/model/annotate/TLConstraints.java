@@ -10,6 +10,7 @@ import java.util.List;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
+import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.model.annotate.util.ConstraintCheck;
 
@@ -23,9 +24,16 @@ import com.top_logic.model.annotate.util.ConstraintCheck;
 public interface TLConstraints extends TLAttributeAnnotation {
 
 	/**
+	 * Tag name of a {@link ConstraintCheck} in {@link #getConstraints()} that is implemented by a
+	 * script.
+	 */
+	String CONSTRAINT_TAG = "constraint";
+
+	/**
 	 * Constraints to be evaluated in the context of the annotated attribute.
 	 */
 	@DefaultContainer
+	@EntryTag(CONSTRAINT_TAG)
 	List<PolymorphicConfiguration<? extends ConstraintCheck>> getConstraints();
 
 }

@@ -407,8 +407,8 @@ with the dialog "Registrations", see
     deleted with it) is deleted itself. The command is disabled for the own account and for an
     administrator account.
 
-  "Revoke invitation" and "Revoke access" are switched by visibility (`rule-by-expression` with
-  `show-disabled="false"`), never shown both. "Send invitation again" is disabled for an accepted
+  "Revoke invitation" and "Revoke access" are switched by visibility (executability scripts
+  returning `false`), never shown both. "Send invitation again" is disabled for an accepted
   invitation.
 
 The messages of these commands are the keys `tl.security.selfservice.invitations.*` of the bundle

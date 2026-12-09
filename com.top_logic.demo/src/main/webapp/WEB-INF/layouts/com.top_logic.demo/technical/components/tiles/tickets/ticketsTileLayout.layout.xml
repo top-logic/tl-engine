@@ -15,8 +15,7 @@
 		<preview class="com.top_logic.model.search.tiles.ModelBasedTilePreview"
 			model="selection(com.top_logic.demo/technical/components/tiles/releasesTileLayout.layout.xml#Table)"
 		>
-			<description class="com.top_logic.model.search.tiles.DynamicTilePreviewText">
-				<text><![CDATA[release -> {
+			<description><![CDATA[release -> {
     open = $release.referers(`test.tiles:Ticket#planedIn`);
     byState = $open.indexReduce(t -> $t.get(`test.tiles:Ticket#state`), 0, cnt -> t -> $cnt + 1);
     #("{0} Tickets, davon {1} in Arbeit, {2} zugewiesen, {3} neu"@en, "{0} Tickts, {1} aktive, {2} assigned, {3} new"@en)
@@ -24,8 +23,7 @@
             $byState[`test.tiles:TicketState#ACTIVE`],
             $byState[`test.tiles:TicketState#ASSIGNED`], 
             $byState[`test.tiles:TicketState#NEW`])
-}]]></text>
-			</description>
+}]]></description>
 		</preview>
 		<components>
 			<layout-reference resource="com.top_logic.demo/technical/components/tiles/tickets/ticketsInnerLayout.layout.xml">

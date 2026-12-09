@@ -71,6 +71,29 @@ describe('a picture in an answer', () => {
   })
 })
 
+/** A link the model wrote to a screenshot or to an archived copy is read from the chat element too. */
+describe('a link in an answer', () => {
+  const linkOf = (markdown: string) => {
+    const box = document.createElement('div')
+    box.innerHTML = renderMarkdown(markdown, labels, undefined, TL_DATA_URL)
+    return box.querySelector('a')!.getAttribute('href')
+  }
+
+  it('to a screenshot is read from the chat element', () => {
+    expect(linkOf('[the page](/screenshot/a7f3b2)')).toBe(SCREENSHOT_DATA)
+  })
+
+  it('to an archived copy is read from the chat element', () => {
+    expect(linkOf('[the copy](/archived-page/h-42)')).toBe(
+      `${TL_DATA_URL}&key=${encodeURIComponent('archived-page/h-42')}`,
+    )
+  })
+
+  it('to anything else keeps its address', () => {
+    expect(linkOf('[docs](https://example.com/docs)')).toBe('https://example.com/docs')
+  })
+})
+
 describe('the full-size picture', () => {
   let mounted: Root | null = null
 

@@ -160,8 +160,9 @@ marked.setOptions({ gfm: true, breaks: true, renderer })
  *
  * A picture whose address ends in the reference of a screenshot (`/screenshot/<id>`, what
  * `browserScreenshot` tells the model to write) is read from the chat element under `dataUrl`
- * (`screenshotHref`): the reference is no address the application serves. Without `dataUrl` it is
- * left as written.
+ * (`screenshotHref`): the reference is no address the application serves. So is a link to such a
+ * reference or to the reference of an archived copy (`/archived-page/<handle>`, `archivedPageHref`),
+ * which the model may write as well. Without `dataUrl` both are left as written.
  */
 export function renderMarkdown(text: string, labels: Labels, citations?: Citation[], dataUrl = ''): string {
   // Set here rather than during render: the parse below is the only reader, and it runs
@@ -175,6 +176,10 @@ export function renderMarkdown(text: string, labels: Labels, citations?: Citatio
     if (node.nodeName === 'IMG') {
       const src = screenshotHref(dataUrl, node.getAttribute('src') ?? '')
       if (src) node.setAttribute('src', src)
+    } else if (node.nodeName === 'A') {
+      const target = node.getAttribute('href') ?? ''
+      const href = screenshotHref(dataUrl, target) ?? archivedPageHref(dataUrl, target)
+      if (href) node.setAttribute('href', href)
     }
     thumbnail(node)
   }

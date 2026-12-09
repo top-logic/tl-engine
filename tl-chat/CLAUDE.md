@@ -821,7 +821,7 @@ agent read it, so the citation still shows what the page said after it changed: 
 `archiveUrl` is the reference `/archived-page/{handle}`, and the link reads the copy from the chat
 control under the data key `archived-page/<handle>` (`archivedPageHref` in `api.ts`). A screenshot
 the agent shows as `![name](/screenshot/<id>)` is read the same way, under `screenshot/<id>`
-(`screenshotHref`). Clicking opens the source: the renderer named by `citation-renderer` decides that for a
+(`screenshotHref`), and so is a link the model writes to either reference. Clicking opens the source: the renderer named by `citation-renderer` decides that for a
 host kind (returning nothing leaves the web default, which opens the page).
 
 **Kinds are declared, not invented.** The framework knows `web` and `object`; a host declares its

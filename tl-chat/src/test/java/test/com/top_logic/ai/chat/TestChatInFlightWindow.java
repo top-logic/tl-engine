@@ -500,6 +500,26 @@ public class TestChatInFlightWindow extends BasicTestCase {
 		assertTrue("The window still shows the chat.", chatId.equals(windowB.getActiveSessionId()));
 	}
 
+	/**
+	 * The window whose own run works keeps the copy of the chat that run writes into, even when the
+	 * copy is marked as changed elsewhere; the mark waits for a read after the run.
+	 */
+	public void testTheWindowOfTheRunningRunKeepsItsCopyOfTheChat() throws Exception {
+		ConversationLog copy = _windowA.getSessionManager().getOrCreateConversationLog();
+		_windowA.getSessionManager().markChangedElsewhere(chatId());
+
+		ChatTranscripts.sessionDetail(_windowA, nina, chatId());
+
+		assertSame("The copy the run writes into is not replaced while the run works.",
+			copy, _windowA.getSessionManager().getOrCreateConversationLog());
+
+		_run.completeSuccessfully();
+		ChatTranscripts.sessionDetail(_windowA, nina, chatId());
+
+		assertNotSame("After the run the copy marked as changed elsewhere is read afresh.",
+			copy, _windowA.getSessionManager().getOrCreateConversationLog());
+	}
+
 	/** Records one finished run of the given chat, as a run of another window leaves it behind. */
 	private static void recordRun(AgentSession chat, ConversationLog log, String question, String answer) {
 		Turn turn = log.startTurn();

@@ -144,9 +144,12 @@ public final class ChatTranscripts {
 			.setTitle(ChatHistoryService.getTitle(session))
 			.setFeatures(featuresDto(backend));
 		boolean open = tracker != null && sessionId.equals(tracker.getActiveSessionId());
-		if (open) {
+		boolean ownRun = open && tracker.hasActiveProcessingStateFor(sessionId);
+		if (open && !ownRun) {
 			// A run of another window may have ended since the window opened the chat; its copy is
-			// then read afresh, or the window would show the chat without that run's turn.
+			// then read afresh, or the window would show the chat without that run's turn. Not while
+			// this window's own run works: reading afresh would replace the copy that run writes
+			// into. The mark stays, and the next read after the run takes it.
 			tracker.adoptActiveSessionId(sessionId, person);
 		}
 
@@ -172,7 +175,7 @@ public final class ChatTranscripts {
 		if (messagesJson != null && !messagesJson.isEmpty()) {
 			PersistedConversationV2 conv = PersistedConversationV2.readPersistedConversationV2(
 				new JsonReader(new StringR(messagesJson)));
-			if (running == null && !(open && tracker.hasActiveProcessingStateFor(sessionId))) {
+			if (running == null && !ownRun) {
 				InterruptedTranscript.endOpenApprovals(conv.getTurns(), Instant.now());
 			}
 			appendStreamedText(conv, running, response);

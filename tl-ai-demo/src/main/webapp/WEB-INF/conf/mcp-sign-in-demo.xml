@@ -4,6 +4,5 @@
 <root>
 	<alias>
 		<entry name="%MCP_SIGN_IN_DEMO_APP%" value="${env:tl_host:http://localhost:8080}%APP_CONTEXT%" comment="The address of this application as the MCP client of the demo reaches it: the public address tl_host, else the default port of the demo."/>
-		<entry name="%MCP_SIGN_IN_DEMO_CLIENT_ID%" value="${env:tl_mcp_sign_in_demo_client_id:}" comment="The client ID the authorization server of this application issued to the OAuth sign-in of the demo, see mcp-sign-in-oauth-demo.config.xml."/>
 	</alias>
 </root>

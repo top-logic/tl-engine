@@ -9,17 +9,9 @@
 	window of its own; the agent "Veranstaltungen über MCP (OAuth)" then reaches the data with the
 	rights of that person.
 
-	The authorization server accepts public clients only by dynamic registration (or a client ID
-	metadata document on https). So register the client once with the demo running, with the
-	address the authorization server sends the browser back to (<tl_host><context>/mcp-sign-in/callback):
-
-	    curl -s -X POST http://localhost:8080/tl-ai-demo/oauth/register -H 'Content-Type: application/json' \
-	        -d '{"client_name":"MCP sign-in demo","token_endpoint_auth_method":"none",
-	        "redirect_uris":["http://localhost:8080/tl-ai-demo/mcp-sign-in/callback"]}'
-
-	Start the demo again with the client_id of the answer in the variable
-	tl_mcp_sign_in_demo_client_id. The authorization server removes a registered client that nobody
-	authorized within a day: sign in on the day of the registration, or register again.
+	The sign-in names no class, so the application asks the server which sign-in it expects. The
+	server names its authorization server, and the application registers itself there as client at
+	the first sign-in. The scope limits the access to reading.
 -->
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
@@ -28,23 +20,12 @@
 			<instance class="com.top_logic.ai.core.mcp.McpServerRegistry">
 				<servers>
 					<server name="events-oauth">
-						<transport class="com.top_logic.ai.core.mcp.HttpMcpTransport"
-							url="%MCP_SIGN_IN_DEMO_APP%/mcp"
-						>
-							<sign-in class="com.top_logic.ai.core.mcp.OAuthSignIn"
-								client-id="%MCP_SIGN_IN_DEMO_CLIENT_ID%"
-								description="The events, sessions, venues, contacts and invoices of this demo application, read with the rights of the signed-in person."
-								issuer="%MCP_SIGN_IN_DEMO_APP%"
-								scope="agent-endpoints:model.read agent-endpoints:data.read"
-							>
+						<transport url="%MCP_SIGN_IN_DEMO_APP%/mcp">
+							<sign-in scope="agent-endpoints:model.read agent-endpoints:data.read">
 								<label>
 									<en>Events (OAuth)</en>
 									<de>Veranstaltungen (OAuth)</de>
 								</label>
-								<hint>
-									<en>Log in with your account of this application and allow the access.</en>
-									<de>Mit dem eigenen Konto dieser Anwendung anmelden und den Zugriff erlauben.</de>
-								</hint>
 							</sign-in>
 						</transport>
 					</server>

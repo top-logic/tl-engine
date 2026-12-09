@@ -57,7 +57,7 @@
 		<dependency name="Ticket_28604_changelog"
 			module="tl-doc"
 		/>
-		<dependency name="Ticket_30079_Remove_comments"
+		<dependency name="Ticket_30513_A_child_type"
 			module="tl-demo"
 		/>
 	</dependencies>

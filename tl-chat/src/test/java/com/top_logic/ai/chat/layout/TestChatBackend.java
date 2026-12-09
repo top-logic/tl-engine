@@ -114,6 +114,7 @@ public class TestChatBackend extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 
 		_window = new TaskProgressTracker();
+		_window.claim(_owner);
 		assertTrue(_window.setActiveSessionId(_sessionId, _owner));
 		_handler = new Handler(_window, _owner);
 		ChatEventHandlerRegistry.register(_handler);

@@ -19,6 +19,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.ai.core.agent.AgentTuning;
 import com.top_logic.ai.core.provider.ConfiguredModel;
 import com.top_logic.ai.core.provider.ModelRef;
@@ -45,11 +46,11 @@ import com.top_logic.ai.core.provider.ModelRefFormat;
  */
 @TagName("failover")
 @DisplayOrder({
-	FailoverConfig.QUOTA_TTL_SECONDS,
-	FailoverConfig.CAPACITY_TTL_SECONDS,
-	FailoverConfig.TRANSIENT_TTL_SECONDS,
-	FailoverConfig.RATE_LIMIT_WAIT_SECONDS,
 	FailoverConfig.CHAINS,
+	FailoverConfig.RATE_LIMIT_WAIT_SECONDS,
+	FailoverConfig.CAPACITY_TTL_SECONDS,
+	FailoverConfig.QUOTA_TTL_SECONDS,
+	FailoverConfig.TRANSIENT_TTL_SECONDS,
 })
 public interface FailoverConfig extends ConfigPart {
 
@@ -69,69 +70,107 @@ public interface FailoverConfig extends ConfigPart {
 	String CHAINS = "chains";
 
 	/**
-	 * How long a {@link HealthCause#QUOTA} mark holds, in seconds.
+	 * How long a model is not used after its provider reported that the quota of the account is
+	 * used up or that the API key is rejected, in seconds.
 	 *
 	 * <p>
-	 * An exhausted budget or a rejected key does not heal by itself, so this is the long one: a day
-	 * by default, which outlives the daily windows the providers reset on. {@code 0} makes the mark
-	 * hold until an administrator resets it, which is the right setting where somebody watches.
+	 * During this time, runs go to the fallback models at once. This only has an effect for runs of
+	 * a model that has fallback models: a run of a model without fallback models always calls its
+	 * model. The default is one day, because such a fault does not end by itself. Enter a shorter
+	 * time if the quota of the account is filled up more often, e.g. every hour.
 	 * </p>
+	 *
+	 * <p>
+	 * With the value {@code 0}, the model is not used until an administrator releases it with the
+	 * TL-Script function <code>aiModelHealthReset</code>, or until the service is restarted.
+	 * </p>
+	 *
+	 * @implNote The lifetime of a {@link HealthCause#QUOTA} mark of the {@link ModelAvailability}.
 	 *
 	 * @see #QUOTA_TTL_SECONDS
 	 */
 	@Name(QUOTA_TTL_SECONDS)
-	@Label("Quota mark lifetime (s)")
+	@Label("Lockout after exhausted quota or rejected key (s)")
 	@IntDefault(86_400)
+	@Advanced
 	int getQuotaTtlSeconds();
 
 	/**
-	 * How long a {@link HealthCause#CAPACITY} mark holds, in seconds.
+	 * How long a model is not used after its provider reported that it is overloaded or receives
+	 * too many requests, in seconds.
 	 *
 	 * <p>
-	 * Rate limiting and overload pass within seconds, and the run's own backoff has already waited
-	 * out the short ones by the time a failure reaches here. Long enough to get the rest of the run
-	 * onto another model, short enough that the next conversation starts where it was configured.
+	 * The run that got this answer has repeated its request before, and continues on a fallback
+	 * model. During the time entered here, other runs go to the fallback models at once. This only
+	 * has an effect for runs of a model that has fallback models. The default of 30 seconds lets the
+	 * next conversation start on the configured model again. Enter a longer time if the model stays
+	 * overloaded for minutes and every run loses time with attempts that fail.
 	 * </p>
+	 *
+	 * <p>
+	 * With the value {@code 0}, the model is not used until an administrator releases it with the
+	 * TL-Script function <code>aiModelHealthReset</code>, or until the service is restarted.
+	 * </p>
+	 *
+	 * @implNote The lifetime of a {@link HealthCause#CAPACITY} mark of the {@link ModelAvailability}.
 	 *
 	 * @see #CAPACITY_TTL_SECONDS
 	 */
 	@Name(CAPACITY_TTL_SECONDS)
-	@Label("Capacity mark lifetime (s)")
+	@Label("Lockout after overload (s)")
 	@IntDefault(30)
+	@Advanced
 	int getCapacityTtlSeconds();
 
 	/**
-	 * How long a {@link HealthCause#TRANSIENT} mark holds, in seconds.
+	 * How long the service remembers a failure of a model whose cause it does not know, in
+	 * seconds.
 	 *
 	 * <p>
-	 * A mark this weak never blocks a model outright - it costs the model one attempt per turn -
-	 * so its lifetime only decides how long the fault is remembered.
+	 * Such a failure does not lock the model: the run that got it continues on a fallback model,
+	 * and other runs still call the model. While the failure is remembered, the TL-Script function
+	 * <code>aiModelHealth</code> lists it, and the conversation step that failed does not call the model
+	 * a second time. Change the value if failures must be visible for a longer or a shorter time.
 	 * </p>
+	 *
+	 * <p>
+	 * With the value {@code 0}, the failure is remembered until an administrator removes it with
+	 * the TL-Script function <code>aiModelHealthReset</code>, or until the service is restarted.
+	 * </p>
+	 *
+	 * @implNote The lifetime of a {@link HealthCause#TRANSIENT} mark of the
+	 *           {@link ModelAvailability}.
 	 *
 	 * @see #TRANSIENT_TTL_SECONDS
 	 */
 	@Name(TRANSIENT_TTL_SECONDS)
-	@Label("Transient mark lifetime (s)")
+	@Label("Memory of failures of unknown cause (s)")
 	@IntDefault(300)
+	@Advanced
 	int getTransientTtlSeconds();
 
 	/**
-	 * How long, in seconds, an agent waits in total for a model that answers "too many requests"
-	 * (HTTP 429) before its turn fails.
+	 * How long a run waits in total for a model that answers "too many requests" (HTTP 429), in
+	 * seconds. After this time, the conversation step fails with the error of the model.
 	 *
 	 * <p>
-	 * The agent asks again with growing pauses, never sooner than the model's service asks for,
-	 * and the chat shows the user that it is waiting. Set it to at least the time one request of
-	 * the slowest model takes: what holds the model is usually another request of the same key. A
-	 * run whose model has a fallback chain does not wait this long - it moves on to the fallback
-	 * after its retries.
+	 * The run asks again with growing pauses, never sooner than the provider asks for, and the chat
+	 * shows the user that the agent is waiting. The wait applies to a run that has no further
+	 * fallback model: a run with a fallback model switches to it after a few attempts instead.
+	 * Enter at least the time that one request of the slowest model takes, because the model is
+	 * usually held by another request of the same API key.
+	 * </p>
+	 *
+	 * <p>
+	 * With the value {@code 0}, the run does not wait: the conversation step fails at once.
 	 * </p>
 	 *
 	 * @see #RATE_LIMIT_WAIT_SECONDS
 	 */
 	@Name(RATE_LIMIT_WAIT_SECONDS)
-	@Label("Rate-limit wait (s)")
+	@Label("Wait at rate limit (s)")
 	@IntDefault(AgentTuning.DEFAULT_RATE_LIMIT_WAIT_SECONDS)
+	@Advanced
 	int getRateLimitWaitSeconds();
 
 	/**

@@ -300,7 +300,7 @@ API and the React chat in React pages.
 |--|--|
 | Sources | `ui/src` (TypeScript, `.tsx`, `jsx: "react"` - the classic runtime, because React comes from the host) |
 | Bundler | Vite library build, entries `ui/src/main.tsx` (`tl-chat-ui.js`) and `ui/src/index.ts` (`tl-chat-seams.js`) |
-| Output | `src/main/webapp/script/tl-chat-ui.js`, `tl-chat-ui.css`, `tl-chat-seams.js` - **git-ignored build output, never commit it** |
+| Output | `src/main/webapp/script/tl-chat-ui.js`, `tl-chat-ui.css`, `tl-chat-seams.js` and the chunk both entries import, `tl-chat-shared-<hash>.js` - **git-ignored build output, never commit it**. The chunk's name changes with its content: the page loads the entries with a content version, but they import the chunk by name, and a fixed name kept a browser on an old copy, because the server answers the revalidation of a file of a jar with "not modified". The build deletes the chunks of earlier builds (`dropEarlierChunks` in `vite.config.ts`). |
 | Node | installed by `frontend-maven-plugin` into `ui/node/` (v20.20.2 - 20.19 or newer, because jsdom 29 reaches `@exodus/bytes` through a `require()` of an ES module); a local Node 20.19+ works too. After a version bump, delete `ui/node/` once: the plugin swaps the binary but keeps the old bundled npm, which then fails with "Class extends value undefined is not a constructor or null". |
 | Dependencies | `marked` (MIT) + `dompurify` (Apache-2.0 or MPL-2.0) for markdown, `highlight.js` (BSD-3-Clause) for code blocks - core plus 13 registered grammars. All three are bundled into `tl-chat-ui.js`, so their licences travel with the WAR. |
 
@@ -856,7 +856,7 @@ counts as seen while the dock is closed
 Everything the conversation *is* lives in `chat-store.ts`, not in a component: one `ChatStore` per
 `chat-id`, held in a module-scoped map and subscribed with `useSyncExternalStore` through
 `useChat(chatId, boot)`. The whole chat bundle is a single ES module instance in the browser
-(`tl-chat-ui.js` and `tl-chat-seams.js` are shims over one `tl-chat-shared.js`), so that map is one
+(`tl-chat-ui.js` and `tl-chat-seams.js` are shims over one `tl-chat-shared-<hash>.js`), so that map is one
 object for every chat element on the page - which is what lets several view elements show one
 conversation.
 

@@ -94,15 +94,12 @@ public class ModelsEditor extends AbstractEditor {
 	 * @return Always {@link HandlerResult#DEFAULT_RESULT}.
 	 */
 	static HandlerResult openModelChooser(DisplayContext context, ComplexField field, ConfigurationItem config) {
-		List<String> discovered = discover(config);
-		if (discovered.isEmpty()) {
-			InfoService.showInfo(I18NConstants.NO_MODELS_FROM_ENDPOINT);
-			return HandlerResult.DEFAULT_RESULT;
-		}
-
 		@SuppressWarnings("unchecked")
 		List<String> current = (List<String>) field.getValue();
-		List<String> options = merge(current, discovered);
+		List<String> options = chooserOptions(config, current);
+		if (options.isEmpty()) {
+			return HandlerResult.DEFAULT_RESULT;
+		}
 
 		FormContext chooserContext = new FormContext("loadModels", ResPrefix.GLOBAL);
 		ScriptingRecorder.annotateAsDontRecord(chooserContext);
@@ -125,30 +122,57 @@ public class ModelsEditor extends AbstractEditor {
 	}
 
 	/**
-	 * Discovers the available model IDs from the provider configured by the given
-	 * {@link ConfigurationItem}.
+	 * The models to choose from for the provider under edit: the models it currently has, followed
+	 * by those its server delivers.
 	 *
 	 * <p>
-	 * Delegates to the provider's own {@link LLMProviderConfig#discoverModels()}, which uses the
-	 * correct authentication headers for each provider. Any failure is reported to the user and
-	 * yields an empty result, so does a provider whose credentials are not available, which is not
-	 * asked at all.
+	 * If the server delivers no models or cannot be asked, the user is told so and the result is
+	 * empty: there is nothing to choose from, the models are entered by hand.
 	 * </p>
 	 *
 	 * @param config
 	 *        The provider configuration being edited.
-	 * @return The discovered model IDs, never {@code null}; empty if discovery is unsupported or
-	 *         fails.
+	 * @param current
+	 *        The models the provider currently has, may be {@code null}.
+	 * @return The models to choose from, empty if the server delivered none.
 	 */
-	public static List<String> discover(ConfigurationItem config) {
+	static List<String> chooserOptions(ConfigurationItem config, List<String> current) {
+		List<String> discovered = request(config);
+		if (discovered == null) {
+			return List.of();
+		}
+		if (discovered.isEmpty()) {
+			InfoService.showInfo(I18NConstants.NO_MODELS_FROM_ENDPOINT);
+			return List.of();
+		}
+		return merge(current, discovered);
+	}
+
+	/**
+	 * Asks the provider configured by the given {@link ConfigurationItem} for its models.
+	 *
+	 * <p>
+	 * Delegates to the provider's own {@link LLMProviderConfig#discoverModels()}, which uses the
+	 * correct authentication headers for each provider. A provider whose credentials are not
+	 * available is not asked at all.
+	 * </p>
+	 *
+	 * @param config
+	 *        The provider configuration being edited.
+	 * @return The model IDs the server delivered, empty if it delivered none. <code>null</code>
+	 *         if the provider could not be asked: the reason has then been reported to the user.
+	 */
+	private static List<String> request(ConfigurationItem config) {
 		if (!(config instanceof LLMProviderConfig.Config)) {
 			return List.of();
 		}
+
 		LLMProviderConfig.Config providerConfig = (LLMProviderConfig.Config) config;
 		String baseUrl = providerConfig.getBaseUrl();
 		if (StringServices.isEmpty(baseUrl)) {
 			return List.of();
 		}
+
 		try {
 			LLMProviderConfig provider = TypedConfigUtil.createInstance(providerConfig);
 			if (!provider.isAvailable()) {
@@ -157,12 +181,12 @@ public class ModelsEditor extends AbstractEditor {
 				InfoService.showError(secret == null
 					? I18NConstants.ERROR_DISCOVERY_UNAVAILABLE__PROVIDER.fill(providerConfig.getName())
 					: I18NConstants.ERROR_DISCOVERY_UNAVAILABLE__PROVIDER_SECRET.fill(providerConfig.getName(), secret));
-				return List.of();
+				return null;
 			}
 			return provider.discoverModels();
 		} catch (Exception ex) {
 			InfoService.showError(I18NConstants.MODEL_DISCOVERY_FAILED);
-			return List.of();
+			return null;
 		}
 	}
 

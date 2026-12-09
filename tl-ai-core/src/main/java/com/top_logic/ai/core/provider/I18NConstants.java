@@ -42,11 +42,13 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 LOADED_MODELS__COUNT;
 
 	/**
-	 * Info message shown when the provider endpoint returns no models.
+	 * Info message shown when no models were received from the server of the provider.
 	 *
-	 * @en The provider endpoint returned no models. Enter the model names manually.
-	 * @de Der Anbieter-Endpunkt hat keine Modelle zurückgegeben. Bitte die Modellnamen manuell
-	 *     eingeben.
+	 * @en The server of the provider delivered no list of models: it is not reachable, it refuses
+	 *     the request, or it offers no such list. Enter the model IDs by hand.
+	 * @de Der Server des Anbieters hat keine Modellliste geliefert: Er ist nicht erreichbar, er
+	 *     lehnt die Anfrage ab oder er bietet keine solche Liste an. Tragen Sie die Modell-IDs von
+	 *     Hand ein.
 	 */
 	public static ResKey NO_MODELS_FROM_ENDPOINT;
 

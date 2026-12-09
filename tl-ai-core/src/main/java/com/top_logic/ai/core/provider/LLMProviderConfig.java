@@ -75,16 +75,23 @@ public interface LLMProviderConfig {
 		String CREDENTIALS = "credentials";
 
 		/**
-		 * Model names enabled for this provider.
+		 * The IDs of the models of this provider that the application may use, separated by
+		 * commas, e.g. <code>gpt-4o, gpt-4o-mini</code>.
 		 *
 		 * <p>
-		 * Only models listed here are available for use. If empty, no models are exposed from
-		 * this provider.
+		 * Enter each ID exactly as the API of the provider expects it. Only these models can be
+		 * chosen in the application. If the field is empty, this provider offers no model.
+		 * </p>
+		 *
+		 * <p>
+		 * With "Load models", you ask the server of the provider for its models and choose from
+		 * them. Not every server delivers such a list: enter the IDs by hand then.
 		 * </p>
 		 */
 		@Name(MODELS)
 		@Format(CommaSeparatedStrings.class)
 		@PropertyEditor(ModelsEditor.class)
+		@ProviderModels
 		List<String> getModels();
 
 		/**

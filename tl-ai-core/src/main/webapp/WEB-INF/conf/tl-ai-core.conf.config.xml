@@ -285,6 +285,16 @@
 			application from starting, with a message saying where each of its sections now belongs;
 			see the developer article ai/providers (migrating from LLMService).
 		-->
+		<config service-class="com.top_logic.layout.configedit.ConfigControlService">
+			<instance>
+				<annotation-controls>
+					<annotation-control annotation="com.top_logic.ai.core.provider.ProviderModels">
+						<impl class="com.top_logic.ai.core.provider.ProviderModelsControlProvider"/>
+					</annotation-control>
+				</annotation-controls>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.ai.core.provider.LLMProviderService">
 			<instance class="com.top_logic.ai.core.provider.LLMProviderService">
 				<!--

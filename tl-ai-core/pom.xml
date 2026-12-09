@@ -59,6 +59,13 @@
       <artifactId>tl-layout-view</artifactId>
     </dependency>
 
+    <!-- The React configuration form gets the control that loads the models of an LLM provider.
+         Declared explicitly rather than relying on the transitive path through tl-layout-view. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-layout-configedit</artifactId>
+    </dependency>
+
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-element</artifactId>

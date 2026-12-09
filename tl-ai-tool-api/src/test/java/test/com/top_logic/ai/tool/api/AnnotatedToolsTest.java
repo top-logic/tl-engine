@@ -96,7 +96,7 @@ public class AnnotatedToolsTest extends TestCase {
      * the typographic closing mark: the JSON is broken only by that mark.
      */
     public void testAQuoteClosedByAPlainMarkIsRead() {
-        Tool tool = AnnotatedTools.from(new FieldTools()).get(0);
+        Tool tool = byName(AnnotatedTools.from(new FieldTools()), "set");
         String broken = "{\"definition\": \"Der \u201EBericht\" kommt montags.\", \"kind\": \"INFO\"}";
 
         ToolResult result = tool.execute(Map.of("fields", broken), null);
@@ -106,7 +106,7 @@ public class AnnotatedToolsTest extends TestCase {
 
     /** The same inside a list of records, and for an English opening mark. */
     public void testAQuoteInAListOfRecordsIsRead() {
-        Tool tool = AnnotatedTools.from(new FieldTools()).get(1);
+        Tool tool = byName(AnnotatedTools.from(new FieldTools()), "orders");
         String broken = "[{\"customer\": \"The \u201Cbig\" shop\", \"items\": []}]";
 
         ToolResult result = tool.execute(Map.of("orders", broken), null);
@@ -116,7 +116,7 @@ public class AnnotatedToolsTest extends TestCase {
 
     /** A text that is no JSON for another reason says where it breaks, not only its type. */
     public void testATextThatIsNoJsonNamesTheFault() {
-        Tool tool = AnnotatedTools.from(new FieldTools()).get(0);
+        Tool tool = byName(AnnotatedTools.from(new FieldTools()), "set");
 
         try {
             tool.execute(Map.of("fields", "{\"definition\": \"x\" \"kind\": 1}"), null);
@@ -130,7 +130,7 @@ public class AnnotatedToolsTest extends TestCase {
 
     /** Valid JSON is read as it is: a plain mark that ends a string after an open quote stays. */
     public void testValidJsonIsNotRepaired() {
-        Tool tool = AnnotatedTools.from(new FieldTools()).get(0);
+        Tool tool = byName(AnnotatedTools.from(new FieldTools()), "set");
 
         ToolResult result = tool.execute(Map.of("fields", "{\"definition\": \"\u201Eopen\"}"), null);
 

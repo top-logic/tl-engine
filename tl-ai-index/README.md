@@ -207,9 +207,10 @@ exact dot product of the raw vectors.
 
 ### TL-Script and Java
 
-- `aiIndexSearch(query, {"types": [...], "filters": {...}, "mode": "hybrid", "limit": 10})`
-  and `aiIndexSimilar(object, {...})` return objects, best first, under the session user's rights.
-  `aiIndexStatus()` tells where the index stands.
+- `searchIndex(query, {"types": [...], "filters": {...}, "mode": "hybrid", "limit": 10})`
+  and `searchSimilar(object, {...})` (module `tl-search`) return objects, best first, under the session
+  user's rights; `types` also finds the specializations of a type. `searchStatus()` tells where the index
+  stands. Without an active `SearchIndexService` they fail with a message for the user.
 - `SearchIndexService.getInstance().index().search(SearchRequest, SearchSecurity)` and `.similar(...)`
   return `Hits` with the chunk text, its locator (attribute, offsets, page) and the ranks.
 

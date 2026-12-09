@@ -97,7 +97,7 @@
 						<de>Verantwortlichen zum Admin machen</de>
 					</resourceKey>
 					<executability>
-						<rule-by-expression decision="model -> if($model.instanceOf(`DemoTypes:DemoTypes.A`), $model.get(`DemoTypes:DemoTypes.A#responsible`) != null &amp;&amp; canCall(makeResponsibleAdmin($model)), false)"/>
+						<rule is-executable="model -> if($model.instanceOf(`DemoTypes:DemoTypes.A`), $model.get(`DemoTypes:DemoTypes.A#responsible`) != null &amp;&amp; canCall(makeResponsibleAdmin($model)), false)"/>
 					</executability>
 				</button>
 				<reference command-id="addToClipboard"/>

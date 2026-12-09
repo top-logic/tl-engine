@@ -163,20 +163,23 @@ public class JsonConfigurationWriter {
 	 */
 	protected void writeContent(ConfigurationDescriptor staticType, ConfigurationItem item,
 			Set<String> skippedProperties) throws IOException {
-		writeContent(staticType, item, skippedProperties, false);
+		writeContent(staticType, item, skippedProperties, null);
 	}
 
 	/**
 	 * Writes the given {@link ConfigurationItem} when the actually expected type would be the given
 	 * static type.
 	 *
-	 * @param impliedType
-	 *        Whether the type of the item is implied by the property it is written for, so that
-	 *        neither a type annotation nor an implementation class is written, see
-	 *        {@link ScriptImplementations#isImpliedScriptElement(PropertyDescriptor, ConfigurationItem)}.
+	 * @param impliedProperties
+	 *        The names of the properties whose values are implied by the property the item is
+	 *        written for, see
+	 *        {@link ScriptImplementations#getImpliedScriptProperties(PropertyDescriptor, ConfigurationItem)}.
+	 *        If not <code>null</code>, the type of the item is implied, too: neither a type
+	 *        annotation, nor an implementation class, nor one of the given properties is written.
 	 */
 	private void writeContent(ConfigurationDescriptor staticType, ConfigurationItem item,
-			Set<String> skippedProperties, boolean impliedType) throws IOException {
+			Set<String> skippedProperties, Set<String> impliedProperties) throws IOException {
+		boolean impliedType = impliedProperties != null;
 		ConfigurationDescriptor descriptor = item.descriptor();
 
 		final PropertyDescriptor implClassProperty;
@@ -304,6 +307,9 @@ public class JsonConfigurationWriter {
 		}
 		for (PropertyDescriptor property : properties) {
 			if (skippedProperties.contains(property.getPropertyName())) {
+				continue;
+			}
+			if (impliedType && impliedProperties.contains(property.getPropertyName())) {
 				continue;
 			}
 			if (property == implClassProperty) {
@@ -653,7 +659,7 @@ public class JsonConfigurationWriter {
 	private void writeItemTag(PropertyDescriptor property, ConfigurationItem valueConfig) throws IOException {
 		writeName(property);
 		writeContent(property.getDefaultDescriptor(), valueConfig, Collections.emptySet(),
-			ScriptImplementations.isImpliedScriptElement(property, valueConfig));
+			ScriptImplementations.getImpliedScriptProperties(property, valueConfig));
 	}
 
 	/**
@@ -765,7 +771,8 @@ public class JsonConfigurationWriter {
 		for (int n = 0, cnt = value.size(); n < cnt; n++) {
 			ConfigurationItem entry = property.getConfigurationAccess().getConfig(value.get(n));
 			
-			writeContent(staticType, entry, Collections.emptySet());
+			writeContent(staticType, entry, Collections.emptySet(),
+				ScriptImplementations.getImpliedScriptProperties(property, entry));
 		}
 	}
 	

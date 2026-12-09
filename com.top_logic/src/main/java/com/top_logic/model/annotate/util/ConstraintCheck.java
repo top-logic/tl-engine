@@ -9,6 +9,9 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
+import com.top_logic.basic.config.script.ScriptConversion;
+import com.top_logic.basic.config.script.ScriptHidden;
+import com.top_logic.basic.config.script.ScriptWithoutSecurity;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.InAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
@@ -16,6 +19,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.TLConstraints;
 import com.top_logic.model.form.OverlayLookup;
+import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.util.Pointer;
 
 /**
@@ -74,7 +78,16 @@ public interface ConstraintCheck {
 	 * 
 	 * @return <code>null</code> for a successful check, or the reason why the check failed as
 	 *         internationalizable message.
+	 *
+	 * @implNote A script implementing this method always runs without access checks: e.g. a value
+	 *           that must be unique must be unique among all objects, not only among those the
+	 *           current user may see. Its result is converted by {@link ToConstraintMessage}:
+	 *           <code>null</code> or <code>true</code> is success, a {@link ResKey} or a text is the
+	 *           reason of the failure. Objects in the arguments of the message that the user may
+	 *           not discover are replaced by a placeholder.
 	 */
+	@ScriptWithoutSecurity
+	@ScriptConversion(ToConstraintMessage.class)
 	ResKey check(TLObject object, TLStructuredTypePart attribute);
 
 	/**
@@ -96,9 +109,17 @@ public interface ConstraintCheck {
 	 *        result. The tracing reports all those {@link Pointer}s to the given {@link Sink}.
 	 * @param overlays
 	 *        The overlay lookup, or <code>null</code> if not available.
+	 *
+	 * @implNote By default, the check is evaluated in a {@link TracingScope}, which reports all
+	 *           model values the evaluation reads, also those read by Java code.
 	 */
-	void traceDependencies(TLObject object, TLStructuredTypePart attribute, Sink<Pointer> trace,
-			OverlayLookup overlays);
+	@ScriptHidden
+	default void traceDependencies(TLObject object, TLStructuredTypePart attribute, Sink<Pointer> trace,
+			OverlayLookup overlays) {
+		try (TracingScope scope = TracingScope.open(trace, overlays)) {
+			check(object, attribute);
+		}
+	}
 
 	/**
 	 * The type of constraint. Whether it should be reported as an error or as a warning. Errors

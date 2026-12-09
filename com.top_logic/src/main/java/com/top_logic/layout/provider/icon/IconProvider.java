@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.provider.icon;
 
+import com.top_logic.basic.config.script.ScriptConversion;
+import com.top_logic.basic.config.script.ScriptHidden;
 import com.top_logic.layout.Flavor;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.basic.ThemeImage;
@@ -47,8 +49,12 @@ public interface IconProvider {
 	 * 
 	 * @return The icon to represent the given object with.
 	 * 
+	 * @implNote A TL-Script implementing this method receives the object only. Its result is
+	 *           converted by {@link ToIcon}.
+	 * 
 	 * @see #getIcon(Object)
 	 */
-	ThemeImage getIcon(Object object, Flavor flavor);
+	@ScriptConversion(ToIcon.class)
+	ThemeImage getIcon(Object object, @ScriptHidden Flavor flavor);
 
 }

@@ -6,7 +6,9 @@
 package com.top_logic.model.search.script;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.Method;
 import java.lang.reflect.Type;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,10 +18,12 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.ConfigurationDescriptor;
+import com.top_logic.basic.config.ConfigurationDescriptorBuilder;
 import com.top_logic.basic.config.ConfigurationDescriptorConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.script.MethodProperty;
+import com.top_logic.basic.config.script.ScriptHidden;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyDescriptorConfig;
@@ -54,8 +58,11 @@ import com.top_logic.model.search.expr.config.dom.Expr;
  * A method without parameters whose return type has a plain value representation (e.g.
  * <code>boolean</code>, {@link String}, an enumeration, see
  * {@link MethodProperty#getValueType(Type)}) is implemented by a value property of that type,
- * e.g. <code>&lt;provider is-computed-in-transaction="true" .../&gt;</code>. All other methods are
- * implemented by a TL-Script {@link Expr expression}.
+ * e.g. <code>&lt;provider is-computed-in-transaction="true" .../&gt;</code>. Such a method may declare
+ * the format and the editor of its value with the annotations of a configuration property
+ * ({@link MethodProperty#getValueAnnotations()}), the property then has the type the format
+ * produces. All other methods are implemented by a TL-Script {@link Expr expression}. A default
+ * method annotated {@link ScriptHidden} is no property.
  * </p>
  *
  * <p>
@@ -81,8 +88,9 @@ import com.top_logic.model.search.expr.config.dom.Expr;
  * value overrides the Java implementation of the default method.</li>
  * <li>An interface cannot be implemented by TL-Script, if one of its abstract methods is overloaded
  * or generic, or if the property name of a method clashes with the one of another method or with
- * the {@link PolymorphicConfiguration#IMPLEMENTATION_CLASS_NAME implementation class} or
- * {@link WithImplementedType#IMPLEMENTED_TYPE implemented type} properties. Overloaded or generic
+ * the {@link PolymorphicConfiguration#IMPLEMENTATION_CLASS_NAME implementation class},
+ * {@link WithImplementedType#IMPLEMENTED_TYPE implemented type} or
+ * {@link WithScriptSecurity#WITHOUT_SECURITY security} properties. Overloaded or generic
  * default methods are no properties and keep their Java implementation.</li>
  * </ul>
  *
@@ -105,6 +113,7 @@ public final class ScriptImplementationType {
 	private static final Set<String> RESERVED_NAMES = Set.of(
 		PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME,
 		WithImplementedType.IMPLEMENTED_TYPE,
+		WithScriptSecurity.WITHOUT_SECURITY,
 		ConfigurationItem.CONFIGURATION_INTERFACE_NAME);
 
 	/**
@@ -226,12 +235,25 @@ public final class ScriptImplementationType {
 			if (valueType != null) {
 				valueTypes.put(method, valueType);
 				set(property, PropertyDescriptorConfig.TYPE, valueType);
+				if (Collection.class.isAssignableFrom(valueType) || Map.class.isAssignableFrom(valueType)) {
+					// The value of a format producing a collection, whose element type is unknown.
+					set(property, PropertyDescriptorConfig.ELEMENT_TYPE, Object.class);
+				}
 			} else {
 				set(property, PropertyDescriptorConfig.TYPE, Expr.class);
 			}
 			set(property, PropertyDescriptorConfig.LABEL, ResKey.text(method.getPropertyName()));
+			Map<Class<? extends Annotation>, Annotation> annotations = new LinkedHashMap<>();
+			if (valueType != null) {
+				for (Annotation annotation : method.getValueAnnotations().values()) {
+					annotations.put(annotation.annotationType(), annotationItem(annotation));
+				}
+			}
 			if (method.isAbstract()) {
-				set(property, ANNOTATIONS, annotations(TypedConfiguration.newAnnotationItem(Mandatory.class)));
+				annotations.put(Mandatory.class, TypedConfiguration.newAnnotationItem(Mandatory.class));
+			}
+			if (!annotations.isEmpty()) {
+				set(property, ANNOTATIONS, annotations);
 			}
 			properties.put(property.getName(), property);
 		}
@@ -252,6 +274,34 @@ public final class ScriptImplementationType {
 				+ implementedType.getTypeName() + "': " + protocol.getErrors());
 		}
 		return new ScriptImplementationType(implementedType, implementedInterface, methods, valueTypes, descriptor);
+	}
+
+	/**
+	 * Creates the annotation item with the values of the given annotation of a method, the form in
+	 * which a {@link PropertyDescriptorConfig#getAnnotations() declared property} takes its
+	 * annotations.
+	 */
+	private static Annotation annotationItem(Annotation annotation) throws ConfigurationException {
+		Class<? extends Annotation> annotationType = annotation.annotationType();
+		Annotation result = TypedConfiguration.newAnnotationItem(annotationType);
+		ConfigurationItem item = (ConfigurationItem) result;
+		for (Method attribute : annotationType.getDeclaredMethods()) {
+			PropertyDescriptor property = item.descriptor().getProperty(attribute.getName());
+			if (property == null) {
+				property = item.descriptor().getProperty(
+					ConfigurationDescriptorBuilder.getDefaultConfigurationName(attribute.getName()));
+			}
+			try {
+				if (property == null) {
+					throw new ConfigurationException("No property for attribute '" + attribute.getName() + "'.");
+				}
+				item.update(property, attribute.invoke(annotation));
+			} catch (ReflectiveOperationException | RuntimeException | ConfigurationException ex) {
+				throw new ConfigurationException("Cannot apply the annotation '" + annotationType.getName()
+					+ "' of a method to the property implementing it.", ex);
+			}
+		}
+		return result;
 	}
 
 	private static PropertyDescriptorConfig newProperty(String name) {

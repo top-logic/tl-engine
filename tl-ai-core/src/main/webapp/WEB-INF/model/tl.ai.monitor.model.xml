@@ -91,18 +91,18 @@
 									at the field is the only place where the user still knows which
 									of the two dates they meant to change.
 								-->
-								<constraint-by-expression>
+								<constraint>
 									<check><![CDATA[
-										value -> object -> ifElse(isEmpty($value), null, {
+										object -> attribute -> ifElse(isEmpty($object.get($attribute)), null, {
 											from = $object.get(`tl.ai.monitor:Period#fromDay`);
 											ifElse(isEmpty($from), null,
-												ifElse($from.isDateGreater($value),
+												ifElse($from.isDateGreater($object.get($attribute)),
 													#('The end of the period must not lie before its start.'@en,
 														'Das Ende des Zeitraums darf nicht vor seinem Anfang liegen.'@de),
 													null));
 										})
 									]]></check>
-								</constraint-by-expression>
+								</constraint>
 							</constraints>
 						</annotations>
 					</property>

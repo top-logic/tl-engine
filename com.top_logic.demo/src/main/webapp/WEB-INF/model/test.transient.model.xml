@@ -177,8 +177,8 @@
 				>
 					<annotations>
 						<value-listeners>
-							<script>
-								<operation><![CDATA[setting -> newValue -> oldValue -> 
+							<listener>
+								<value-changed><![CDATA[setting -> attribute -> oldValue -> newValue -> 
   if ($newValue != null && $oldValue != null, {
     currentUntil = $setting.get(`test.transient:SettingsForm#bis`);
     if ($currentUntil != null, {
@@ -186,8 +186,8 @@
       $setting.set(`test.transient:SettingsForm#bis`, $newUntilMillis.toDate());
       info(#("Value of attribute ''{0}'' was adjusted to retain the currently set time period."@en, "Der Wert des Attributes ''{0}'' wurde angepasst um den gegenwärtig eingestellten Zeitraum beizubehalten."@de).fill(`test.transient:SettingsForm#bis`.label()));
     })
-  })]]></operation>
-							</script>
+  })]]></value-changed>
+							</listener>
 						</value-listeners>
 					</annotations>
 				</property>
@@ -196,14 +196,14 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression>
-								<check><![CDATA[value -> object -> if ($value == null, null, {
+							<constraint>
+								<check><![CDATA[object -> attribute -> if ($object.get($attribute) == null, null, {
   from = $object.get(`test.transient:SettingsForm#von`);
   if ($from == null, null,
-    if ($from.isDateGreater($value), #("''{0}'' must not be less then ''{1}''"@en, "''{0}'' darf nicht kleiner sein als ''{1}''"@de).fill(`test.transient:SettingsForm#bis`, `test.transient:SettingsForm#von`), null)
+    if ($from.isDateGreater($object.get($attribute)), #("''{0}'' must not be less then ''{1}''"@en, "''{0}'' darf nicht kleiner sein als ''{1}''"@de).fill(`test.transient:SettingsForm#bis`, `test.transient:SettingsForm#von`), null)
   )
 })]]></check>
-							</constraint-by-expression>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>

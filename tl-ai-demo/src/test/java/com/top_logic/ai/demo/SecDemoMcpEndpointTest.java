@@ -1075,7 +1075,7 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	private static Object eval(String script) {
 		try {
 			QueryExecutor executor = QueryExecutor.compile(ExprFormat.INSTANCE.getValue("script", script));
-			return executor.executeWith(executor.context(true, null, null), Args.none());
+			return executor.executeWith(executor.context(), Args.none());
 		} catch (ConfigurationException ex) {
 			throw new RuntimeException("Failed to parse TL-Script expression: " + script, ex);
 		}

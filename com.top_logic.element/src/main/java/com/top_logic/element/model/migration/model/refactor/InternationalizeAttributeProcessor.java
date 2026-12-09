@@ -26,6 +26,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.db.sql.Batch;
 import com.top_logic.basic.db.sql.CompiledStatement;
+import com.top_logic.basic.db.sql.SQLExpression;
 import com.top_logic.basic.db.sql.SQLSelect;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
@@ -135,8 +136,12 @@ public class InternationalizeAttributeProcessor extends AbstractConfiguredInstan
 			MORepository repository = context.getPersistentRepository();
 
 			MOClass table = (MOClass) repository.getType(objType);
-			MOReference tType = (MOReference) table.getAttribute(PersistentObject.T_TYPE_ATTR);
-			String tTypeColumn = tType.getColumn(ReferencePart.name).getDBName();
+			// A table whose rows all have the same type computes the type instead of storing it:
+			// all its rows are instances of the owner of the attribute.
+			SQLExpression instancesOfOwner =
+				table.getAttribute(PersistentObject.T_TYPE_ATTR) instanceof MOReference tType
+					? inSet(column(tType.getColumn(ReferencePart.name).getDBName()), implIds, DBType.ID)
+					: literalTrueLogical();
 
 			for (Entry<String, String> entry : getSourceColumns().entrySet()) {
 				String lang = entry.getKey();
@@ -152,7 +157,7 @@ public class InternationalizeAttributeProcessor extends AbstractConfiguredInstan
 					SQLSelect typeSelect = selectDistinct(
 						columns(columnDef(BasicTypes.IDENTIFIER_DB_NAME)),
 						table(table.getDBMapping().getDBName()),
-						inSet(column(tTypeColumn), implIds, DBType.ID));
+						instancesOfOwner);
 					select = query(
 						select(
 							columns(
@@ -186,7 +191,7 @@ public class InternationalizeAttributeProcessor extends AbstractConfiguredInstan
 								columnDef(BasicTypes.REV_MAX_DB_NAME),
 								columnDef(valueColumn)),
 							table(table.getDBMapping().getDBName()),
-							inSet(column(tTypeColumn), implIds, DBType.ID),
+							instancesOfOwner,
 							orders(
 								order(util.branchColumnRef()),
 								order(column(BasicTypes.IDENTIFIER_DB_NAME)),

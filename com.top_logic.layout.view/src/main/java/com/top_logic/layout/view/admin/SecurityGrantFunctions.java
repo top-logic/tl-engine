@@ -29,7 +29,7 @@ import com.top_logic.element.boundsec.manager.coverage.TypeGrants.Cell;
 import com.top_logic.element.boundsec.manager.coverage.TypeGrants.Row;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLModelPart;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.security.AccessParentFunction;
@@ -38,7 +38,8 @@ import com.top_logic.model.security.ApplicableOperations;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.security.OperationRestriction;
 import com.top_logic.model.security.RefererRelation;
-import com.top_logic.model.search.expr.config.operations.AdminOnly;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
@@ -60,12 +61,13 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
- * The functions write the access definition of the application, so they are reserved for an
- * administrator when called interactively.
+ * The functions write the access definition of the application. In a script evaluated with the
+ * access rights of the current user, they therefore require the operation
+ * {@link FunctionOperations#ADMINISTRATION} on the security root.
  * </p>
  */
 @ScriptPrefix("securityGrants")
-@AdminOnly
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class SecurityGrantFunctions extends TLScriptFunctions {
 
 	/**
@@ -258,14 +260,20 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The label of the given operation, with the places of the application checking it on the
-	 * type as its tooltip.
+	 * The label of the given operation, with what the operation allows as its tooltip.
 	 *
 	 * <p>
-	 * The places listed are those checking the operation on the type or on one of its
+	 * The tooltip of an operation applying to the objects of the type is the description of the
+	 * operation followed by the places of the application checking it on the type or on one of its
 	 * generalizations. A place not declaring the type it checks is listed for an operation an
 	 * application declares only; a built-in operation is checked by too many such places to tell
 	 * something about the type.
+	 * </p>
+	 *
+	 * <p>
+	 * The tooltip of an operation {@link TypeGrants#isSingletonOperation(BoundCommandGroup) declared
+	 * for a module singleton} of the type only, e.g. for the security root, is the description of
+	 * the operation: what a role granted it may do.
 	 * </p>
 	 *
 	 * @param grants
@@ -274,49 +282,64 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 *        An operation, see {@link #operations(TypeGrants)}.
 	 * @return An internationalized label in all supported languages.
 	 */
-	@Label("Label of an operation with its users")
+	@Label("Label of an operation with its description")
 	@SideEffectFree
 	public static ResKey operationLabel(@Mandatory TypeGrants grants, @Mandatory BoundCommandGroup operation) {
+		boolean singletonOperation = grants.isSingletonOperation(operation);
 		List<OperationUse> uses = grants.getUses(operation);
 		List<String> declared = new ArrayList<>();
 		List<String> undeclared = new ArrayList<>();
 		for (OperationUse use : uses) {
-			if (use.target() == OperationUse.Target.TYPE) {
-				declared.add(use.user());
-			} else if (!ApplicableOperations.isBuiltIn(operation)) {
-				undeclared.add(use.user());
+			switch (use.target()) {
+				case TYPE -> declared.add(use.user());
+				case ROOT -> {
+					// Checked on the security root, which the description of the operation tells.
+				}
+				case UNKNOWN -> {
+					if (!ApplicableOperations.isBuiltIn(operation)) {
+						undeclared.add(use.user());
+					}
+				}
 			}
 		}
+		boolean unchecked = uses.stream().allMatch(
+			use -> use.target() == OperationUse.Target.UNKNOWN && ApplicableOperations.isBuiltIn(operation));
 		ResKey.Builder builder = ResKey.builder();
 		ResKey.Builder tooltip = builder.suffix(ResKey.TOOLTIP);
 		for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
 			Resources resources = Resources.getInstance(locale);
 			builder.add(locale, resources.getString(labelKey(operation)));
-			tooltip.add(locale, operationTooltip(resources, operation, declared, undeclared));
+			tooltip.add(locale, singletonOperation ? description(resources, operation)
+				: operationTooltip(resources, operation, declared, undeclared, unchecked));
 		}
 		return builder.build();
 	}
 
-	private static String operationTooltip(Resources resources, BoundCommandGroup operation, List<String> declared,
-			List<String> undeclared) {
-		StringBuilder result = new StringBuilder();
+	/**
+	 * The description of the given operation, empty for an operation without one.
+	 */
+	private static String description(Resources resources, BoundCommandGroup operation) {
 		String description = resources.getString(labelKey(operation).tooltipOptional());
-		if (description != null && !description.isEmpty()) {
-			result.append(description).append(PARAGRAPH);
+		return description == null ? "" : description;
+	}
+
+	private static String operationTooltip(Resources resources, BoundCommandGroup operation, List<String> declared,
+			List<String> undeclared, boolean unchecked) {
+		List<String> paragraphs = new ArrayList<>();
+		String description = description(resources, operation);
+		if (!description.isEmpty()) {
+			paragraphs.add(description);
 		}
-		if (declared.isEmpty() && undeclared.isEmpty()) {
-			result.append(resources.getString(I18NConstants.GRANTS_NOT_CHECKED));
+		if (unchecked) {
+			paragraphs.add(resources.getString(I18NConstants.GRANTS_NOT_CHECKED));
 		}
 		if (!declared.isEmpty()) {
-			result.append(resources.getString(I18NConstants.GRANTS_CHECKED_BY__USERS.fill(list(declared))));
+			paragraphs.add(resources.getString(I18NConstants.GRANTS_CHECKED_BY__USERS.fill(list(declared))));
 		}
 		if (!undeclared.isEmpty()) {
-			if (!declared.isEmpty()) {
-				result.append(PARAGRAPH);
-			}
-			result.append(resources.getString(I18NConstants.GRANTS_UNDECLARED__USERS.fill(list(undeclared))));
+			paragraphs.add(resources.getString(I18NConstants.GRANTS_UNDECLARED__USERS.fill(list(undeclared))));
 		}
-		return result.toString();
+		return String.join(PARAGRAPH, paragraphs);
 	}
 
 	/**
@@ -347,18 +370,22 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * What the grants of the given row are on: the attribute, or the type for a row about the
-	 * objects of the type.
+	 * What the grants of the given row are on: the attribute, the module singleton, or the type for
+	 * a row about the objects of the type.
 	 *
 	 * @param grants
 	 *        The grants, see {@link #of(TLClass)}.
 	 * @param row
 	 *        A row, see {@link #rows(TypeGrants)}.
-	 * @return The attribute of the row, or the type for a row about the objects of the type.
+	 * @return The attribute or the singleton of the row, or the type for a row about the objects of
+	 *         the type.
 	 */
 	@Label("Model part of a row of the grants")
 	@SideEffectFree
-	public static TLModelPart part(@Mandatory TypeGrants grants, @Mandatory Row row) {
+	public static TLObject part(@Mandatory TypeGrants grants, @Mandatory Row row) {
+		if (row.singleton() != null) {
+			return row.singleton();
+		}
 		return row.attribute() != null ? row.attribute() : grants.getType();
 	}
 
@@ -388,7 +415,8 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 
 	/**
 	 * Whether the grant of the given operation can be changed in the given row: the operation
-	 * applies there, and the role does not hold it through an implying operation.
+	 * applies there, the role does not hold it through an implying operation, and the row is not
+	 * about a module singleton, whose grants are shown as they are in effect.
 	 *
 	 * @param grants
 	 *        The grants, see {@link #of(TLClass)}.
@@ -402,7 +430,12 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	@SideEffectFree
 	public static boolean editable(@Mandatory TypeGrants grants, @Mandatory Row row,
 			@Mandatory BoundCommandGroup operation) {
-		return cell(grants, row, operation).editable();
+		try {
+			return grants.isEditable(row, operation);
+		} catch (ConfigurationException ex) {
+			throw new TopLogicException(I18NConstants.ERROR_READING_ACCESS_DEFINITION__FILE
+				.fill(new SecurityDefinitionEditor().getGrantsFile().getPath()), ex);
+		}
 	}
 
 	/**
@@ -519,23 +552,29 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * What the role cell of the given row tells: that the role cannot be held on the type, so that
-	 * its grants never take effect and can only be revoked.
+	 * What the role cell of the given row tells: the {@link BoundedRole#getDescription()
+	 * description} of the role, and, for a role that cannot be held on the type, that its grants
+	 * never take effect and can only be revoked.
 	 *
 	 * @param grants
 	 *        The grants, see {@link #of(TLClass)}.
 	 * @param row
 	 *        A row, see {@link #rows(TypeGrants)}.
-	 * @return The tooltip in the language of the user, <code>null</code> for a role that can be
-	 *         held.
+	 * @return The tooltip in the language of the user, <code>null</code> for a role without a
+	 *         description that can be held.
 	 */
 	@Label("Tooltip of the role of a row of the grants")
 	@SideEffectFree
 	public static String roleTooltip(@Mandatory TypeGrants grants, @Mandatory Row row) {
-		if (!grants.isIneffective(row)) {
-			return null;
+		List<String> parts = new ArrayList<>();
+		String description = row.role().getDescription();
+		if (!description.isEmpty()) {
+			parts.add(description);
 		}
-		return Resources.getInstance().getString(I18NConstants.GRANTS_INEFFECTIVE);
+		if (grants.isIneffective(row)) {
+			parts.add(Resources.getInstance().getString(I18NConstants.GRANTS_INEFFECTIVE));
+		}
+		return parts.isEmpty() ? null : String.join(PARAGRAPH, parts);
 	}
 
 	private static Cell cell(TypeGrants grants, Row row, BoundCommandGroup operation) {

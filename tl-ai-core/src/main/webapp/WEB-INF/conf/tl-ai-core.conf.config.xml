@@ -2494,7 +2494,6 @@ Route by the nature of the request:
 							<skill name="tl-task-management"/>
 							<skill name="tl-prompt-model-editor"/>
 							<skill name="tl-prompt-model-explorer"/>
-							<skill name="tl-design-html-page"/>
 						</skills>
 						<delegations>
 							<delegation name="TL_ScriptWriter"/>

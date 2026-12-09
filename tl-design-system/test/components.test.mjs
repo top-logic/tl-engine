@@ -98,10 +98,12 @@ test('deaktiviert bleibt zeigbar: der Tooltip nennt den Grund (#29675)', () => {
     .replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(css, /pointer-events:\s*none/, 'ein deaktivierter Knopf muss den Zeiger empfangen');
   // Zeigen und Drücken ändern einen deaktivierten Knopf nicht.
-  assert.match(css, /\.tl-button:disabled,\s*\.tl-button:disabled:hover,\s*\.tl-button:disabled:active\s*\{/);
+  // Ein beschäftigter Knopf (busy) ist aria-disabled statt disabled, damit er den Fokus behält (S1, #30778),
+  // und sieht genauso aus.
+  assert.match(css, /\.tl-button:disabled,\s*\.tl-button:disabled:hover,\s*\.tl-button:disabled:active,\s*\.tl-button\[aria-disabled="true"\],\s*\.tl-button\[aria-disabled="true"\]:hover,\s*\.tl-button\[aria-disabled="true"\]:active\s*\{/);
   // Über einem deaktivierten Knopf bleibt der Zeiger default, auch in aria-busy: der Puls ist dort
   // der einzige Hinweis (docs/skalen.md, Busy).
-  assert.match(css, /\.tl-button:disabled:active\s*\{[^}]*cursor:\s*default/);
+  assert.match(css, /\.tl-button\[aria-disabled="true"\]:active\s*\{[^}]*cursor:\s*default/);
 });
 
 test('das Button-Specimen zeigt jede Erscheinung, die Tönung, sm, und jeden Zustand', () => {

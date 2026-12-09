@@ -216,8 +216,8 @@ const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
         display="icon-only"
         appearance="ghost"
         small
-        disabled={disabled || uploading}
-        aria-busy={uploading ? true : undefined}
+        disabled={disabled}
+        busy={uploading}
         onClick={() => {
           if (uploads) {
             fileInputRef.current?.click();

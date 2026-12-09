@@ -22,7 +22,7 @@ import com.top_logic.ai.core.provider.catalog.ResolvedModel;
 
 /**
  * Tests the TL-Script functions {@code aiModelCatalog()} and {@code aiModelCatalogStatus()}, which
- * the "AI models" section of the administration displays (ticket #29954).
+ * the configuration form of the LLM provider service displays in its section "Model catalog".
  */
 public class TestModelCatalogScriptFunctions extends TestCase {
 

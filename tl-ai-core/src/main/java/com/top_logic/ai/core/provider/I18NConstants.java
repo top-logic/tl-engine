@@ -53,6 +53,207 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey NO_MODELS_FROM_ENDPOINT;
 
 	/**
+	 * Column of the table of configured models: the provider of the model.
+	 *
+	 * @en Provider
+	 * @de Anbieter
+	 */
+	public static ResKey MODEL_DATA_PROVIDER;
+
+	/**
+	 * Column of the table of configured models: the ID of the model.
+	 *
+	 * @en Model
+	 * @de Modell
+	 */
+	public static ResKey MODEL_DATA_MODEL;
+
+	/**
+	 * Column of the table of configured models: where the data of the model comes from.
+	 *
+	 * @en Data source
+	 * @de Datenquelle
+	 */
+	public static ResKey MODEL_DATA_SOURCE;
+
+	/**
+	 * Column of the table of configured models: the context window of the model in tokens.
+	 *
+	 * @en Context window
+	 * @de Kontextfenster
+	 */
+	public static ResKey MODEL_DATA_CONTEXT_WINDOW;
+
+	/**
+	 * Column of the table of configured models: the maximum output of the model in tokens.
+	 *
+	 * @en Max. output
+	 * @de Max. Ausgabe
+	 */
+	public static ResKey MODEL_DATA_MAX_OUTPUT;
+
+	/**
+	 * Column of the table of configured models: the input price and the output price of the
+	 * model.
+	 *
+	 * @en Price input / output
+	 * @de Preis Eingabe / Ausgabe
+	 */
+	public static ResKey MODEL_DATA_PRICE;
+
+	/**
+	 * Column of the table of configured models: what the model supports.
+	 *
+	 * @en Supports
+	 * @de Unterstützt
+	 */
+	public static ResKey MODEL_DATA_CAPABILITIES;
+
+	/**
+	 * Capability of a model in the table of configured models.
+	 *
+	 * @en Reasoning
+	 * @de Reasoning
+	 */
+	public static ResKey MODEL_DATA_REASONING;
+
+	/**
+	 * Capability of a model in the table of configured models.
+	 *
+	 * @en Tool calls
+	 * @de Tool-Aufrufe
+	 */
+	public static ResKey MODEL_DATA_TOOL_CALLS;
+
+	/**
+	 * Data source of a model in the table of configured models that neither the catalog nor the
+	 * own model data describe.
+	 *
+	 * @en No data
+	 * @de Keine Daten
+	 */
+	public static ResKey MODEL_DATA_NONE;
+
+	/**
+	 * Price of a model in the table of configured models whose data names no price.
+	 *
+	 * @en No price
+	 * @de Kein Preis
+	 */
+	public static ResKey MODEL_DATA_NO_PRICE;
+
+	/**
+	 * Text below the table of configured models.
+	 *
+	 * @en The table shows the data the running service uses for the configured models. Limits are
+	 *     in tokens, prices in US dollars per million tokens. A change of this form applies when
+	 *     it is saved and the service is restarted.
+	 * @de Die Tabelle zeigt die Daten, mit denen der laufende Dienst die konfigurierten Modelle
+	 *     verwendet. Grenzen in Token, Preise in US-Dollar je Million Token. Eine Änderung in
+	 *     diesem Formular wirkt, wenn sie gespeichert und der Dienst neu gestartet ist.
+	 */
+	public static ResKey MODEL_DATA_LEGEND;
+
+	/**
+	 * Text below the table of configured models, if it lists a model without data.
+	 *
+	 * @en For a model without data, the service uses default values: a context window of {0}
+	 *     tokens, a maximum output of {1} tokens, with tool calls and temperature, without
+	 *     reasoning. Enter the values of the model under "Own model data".
+	 * @de Für ein Modell ohne Daten verwendet der Dienst Standardwerte: Kontextfenster {0} Token,
+	 *     maximale Ausgabe {1} Token, mit Tool-Aufrufen und Temperatur, ohne Reasoning. Tragen Sie
+	 *     die Werte des Modells unter „Eigene Modelldaten“ ein.
+	 */
+	public static ResKey2 MODEL_DATA_MISSING__CONTEXT_OUTPUT;
+
+	/**
+	 * Text below the table of configured models, if it lists a model without price.
+	 *
+	 * @en A run on a model without price costs nothing in a money budget. The token budgets still
+	 *     count it.
+	 * @de Ein Lauf auf einem Modell ohne Preis kostet in einem Geldbudget nichts. Die Token-Budgets
+	 *     zählen ihn weiterhin.
+	 */
+	public static ResKey MODEL_DATA_PRICE_MISSING;
+
+	/**
+	 * Text in place of the table of configured models, if no provider is configured with a model.
+	 *
+	 * @en The running service has no model: no provider is configured with models.
+	 * @de Der laufende Dienst hat kein Modell: Bei keinem Anbieter sind Modelle eingetragen.
+	 */
+	public static ResKey MODEL_DATA_NO_MODELS;
+
+	/**
+	 * Label of the button that reads the data of the models and the state of the catalog again.
+	 *
+	 * @en Refresh
+	 * @de Aktualisieren
+	 */
+	public static ResKey MODEL_DATA_REFRESH;
+
+	/**
+	 * State of the model catalog while the LLM provider service is not running.
+	 *
+	 * @en The LLM provider service is not running. The data of the models is known only while it
+	 *     runs.
+	 * @de Der LLM-Anbieterdienst läuft nicht. Die Daten der Modelle sind nur bekannt, solange er
+	 *     läuft.
+	 */
+	public static ResKey CATALOG_SERVICE_NOT_RUNNING;
+
+	/**
+	 * State of the model catalog when loading the current catalog is switched off.
+	 *
+	 * @en The current catalog is not loaded: the catalog data comes from the bundled catalog, which
+	 *     is delivered with the application. To load the current catalog, switch on "Load current
+	 *     catalog" under "Advanced".
+	 * @de Der aktuelle Katalog wird nicht geladen: Die Katalogdaten stammen aus dem mitgelieferten
+	 *     Katalog der Anwendung. Um den aktuellen Katalog zu laden, schalten Sie unter „Erweitert“
+	 *     die Einstellung „Aktuellen Katalog laden“ ein.
+	 */
+	public static ResKey CATALOG_SWITCHED_OFF;
+
+	/**
+	 * State of the model catalog when loading the current catalog is switched on, but no provider
+	 * looks its models up in the catalog.
+	 *
+	 * @en The current catalog is not loaded: no provider looks its models up in the catalog.
+	 * @de Der aktuelle Katalog wird nicht geladen: Kein Anbieter schlägt seine Modelle im Katalog
+	 *     nach.
+	 */
+	public static ResKey CATALOG_NOT_REQUESTED;
+
+	/**
+	 * State of the model catalog while the current catalog is being loaded.
+	 *
+	 * @en The current catalog is being loaded from {0}. Until it has arrived, the catalog data
+	 *     comes from the bundled catalog.
+	 * @de Der aktuelle Katalog wird gerade von {0} geladen. Bis er eingetroffen ist, stammen die
+	 *     Katalogdaten aus dem mitgelieferten Katalog.
+	 */
+	public static ResKey1 CATALOG_LOADING__URL;
+
+	/**
+	 * State of the model catalog after the current catalog was loaded.
+	 *
+	 * @en The current catalog was loaded from {0} on {1}.
+	 * @de Der aktuelle Katalog wurde am {1} von {0} geladen.
+	 */
+	public static ResKey2 CATALOG_LOADED__URL_TIME;
+
+	/**
+	 * State of the model catalog after loading the current catalog failed.
+	 *
+	 * @en The current catalog could not be loaded from {0}: {1}. The catalog data comes from the
+	 *     bundled catalog. The service loads the current catalog again when it is restarted.
+	 * @de Der aktuelle Katalog konnte nicht von {0} geladen werden: {1}. Die Katalogdaten stammen aus
+	 *     dem mitgelieferten Katalog. Der Dienst lädt den aktuellen Katalog erneut, wenn er neu
+	 *     gestartet wird.
+	 */
+	public static ResKey2 CATALOG_FAILED__URL_REASON;
+
+	/**
 	 * Error message shown when model discovery against the provider endpoint fails.
 	 *
 	 * @en Model discovery failed. Enter the model names manually.

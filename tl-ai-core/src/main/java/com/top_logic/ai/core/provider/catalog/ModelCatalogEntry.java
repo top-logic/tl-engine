@@ -28,6 +28,20 @@ import com.top_logic.ai.core.provider.LLMProviderService;
 public class ModelCatalogEntry {
 
 	/**
+	 * The context window in tokens of a model nothing is known about.
+	 *
+	 * @see #DEFAULT_MAX_OUTPUT
+	 */
+	public static final int DEFAULT_CONTEXT_WINDOW = 128_000;
+
+	/**
+	 * The maximum output in tokens of a model nothing is known about.
+	 *
+	 * @see #DEFAULT_CONTEXT_WINDOW
+	 */
+	public static final int DEFAULT_MAX_OUTPUT = 16_384;
+
+	/**
 	 * The prices of a model, per million tokens, in US dollars - the unit and the currency of the
 	 * models.dev catalog.
 	 *
@@ -181,7 +195,7 @@ public class ModelCatalogEntry {
 		 */
 		@Name(CONTEXT_WINDOW)
 		@Label("Context window (tokens)")
-		@IntDefault(128_000)
+		@IntDefault(DEFAULT_CONTEXT_WINDOW)
 		int getContextWindow();
 
 		/**
@@ -197,7 +211,7 @@ public class ModelCatalogEntry {
 		 */
 		@Name(MAX_OUTPUT)
 		@Label("Maximum output (tokens)")
-		@IntDefault(16_384)
+		@IntDefault(DEFAULT_MAX_OUTPUT)
 		int getMaxOutput();
 
 		/**

@@ -45,10 +45,10 @@ public record ResolvedModel(ModelInfo info, Origin origin) {
 		BUNDLED,
 
 		/**
-		 * The remote catalog loaded from the configured
+		 * The current catalog loaded from the configured
 		 * {@link LLMProviderService.ModelCatalogConfig#getCatalogUrl() catalog URL}.
 		 */
-		@Label("Remote catalog")
+		@Label("Current catalog")
 		REMOTE,
 
 		/**

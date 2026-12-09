@@ -294,6 +294,9 @@
 					<annotation-control annotation="com.top_logic.ai.core.provider.ConfiguredModel">
 						<impl class="com.top_logic.ai.core.provider.ConfiguredModelControlProvider"/>
 					</annotation-control>
+					<annotation-control annotation="com.top_logic.ai.core.provider.ModelCatalogDisplay">
+						<impl class="com.top_logic.ai.core.provider.ModelCatalogDisplayProvider"/>
+					</annotation-control>
 				</annotation-controls>
 			</instance>
 		</config>
@@ -320,8 +323,8 @@
 
 					The metadata of a model models.dev does not know goes into
 					<model-catalog><model-overrides>, where a run goes when its model cannot answer into
-					<failover>. The catalog element switches the catalog on: the copy of models.dev
-					bundled with the release. Only with fetch-remote-catalog="true" (alias
+					<failover>. The catalog is the copy of models.dev bundled with the release, also for
+					a configuration without the catalog element. Only with fetch-remote-catalog="true" (alias
 					%AI_FETCH_MODEL_CATALOG%, variable tl_ai_fetch_model_catalog, default false) is the
 					current catalog loaded in the background from its catalog-url
 					(https://models.dev/api.json); that request must be allowed by the operation.

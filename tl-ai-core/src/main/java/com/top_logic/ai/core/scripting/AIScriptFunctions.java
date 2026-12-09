@@ -1427,15 +1427,15 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * One map per pair of a configured provider and a model it is configured to serve, the providers
 	 * and their models in configuration order; a model served by two providers appears twice. The
 	 * keys are {@link #MODEL_PROVIDER}, {@link #MODEL_NAME}, {@link #MODEL_ORIGIN} (where the metadata
-	 * comes from: the bundled catalog, the remote catalog or a model override of the service
+	 * comes from: the bundled catalog, the remote catalog or the own model data of the service
 	 * configuration), the limits {@link #MODEL_CONTEXT_WINDOW} and {@link #MODEL_MAX_OUTPUT}, the
 	 * prices in US dollars per million tokens {@link #MODEL_INPUT_PRICE}, {@link #MODEL_OUTPUT_PRICE},
 	 * {@link #MODEL_CACHE_READ_PRICE} and {@link #MODEL_CACHE_WRITE_PRICE}, the capabilities
 	 * {@link #MODEL_REASONING}, {@link #MODEL_TOOL_CALL}, {@link #MODEL_ATTACHMENT} and
 	 * {@link #MODEL_STRUCTURED_OUTPUT}, and {@link #MODEL_KNOWLEDGE_CUTOFF},
 	 * {@link #MODEL_RELEASE_DATE} and {@link #MODEL_STATUS}. A value the catalog does not know is
-	 * absent. A model the catalog does not describe at all has only a provider and a name: the
-	 * service then works without limits and prices for it.
+	 * absent. A model neither the catalog nor the own model data describe has only a provider and a
+	 * name: a run on it uses default limits and capabilities and costs nothing in a money budget.
 	 * </p>
 	 *
 	 * <p>

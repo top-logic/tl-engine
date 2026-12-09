@@ -33,6 +33,7 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.ReadOnly;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
+import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -56,6 +57,7 @@ import com.top_logic.ai.core.provider.catalog.ModelsDevFetcher;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
 import com.top_logic.ai.core.provider.health.FailoverConfig;
 import com.top_logic.ai.core.provider.health.ModelAvailability;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -69,12 +71,13 @@ import com.top_logic.util.error.TopLogicException;
  * <li><b>Providers</b> - connection details for each LLM provider (API keys, base URLs, model
  * allowlists). Each provider entry defines how to reach a specific LLM API endpoint and which
  * models are enabled.</li>
- * <li><b>Failover</b> - where a run goes when the model it was configured with cannot answer.</li>
+ * <li><b>Failover</b> - the fallback models: where a run goes when the model it was configured
+ * with cannot answer.</li>
  * <li><b>Model Catalog</b> - where the metadata describing each model's capabilities (tool
  * calling, reasoning, temperature support) and limits (context window, max output tokens) comes
- * from: the catalog bundled with the application at startup and the
- * <a href="https://models.dev">models.dev</a> remote catalog in the background after it, with
- * optional manual overrides for local or unlisted models.</li>
+ * from: the catalog bundled with the application and, if that is switched on, the current
+ * <a href="https://models.dev">models.dev</a> catalog loaded in the background, with the own
+ * model data for local or unlisted models.</li>
  * </ol>
  *
  * <p>
@@ -164,17 +167,29 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		Map<String, LLMProviderConfig.Config> getProviders();
 
 		/**
-		 * Where the metadata describing each model's capabilities and limits comes from.
+		 * What the application knows about the models: their limits, their capabilities and their
+		 * prices.
 		 *
 		 * <p>
-		 * The metadata is taken from the <a href="https://models.dev">models.dev</a> catalog.
-		 * Manual overrides can be added for models not listed in the catalog (e.g. local or
-		 * custom-hosted models).
+		 * The table lists each model of the providers with its data and the source of the data. The
+		 * data comes from the public model catalog models.dev: a copy of it, the bundled catalog, is
+		 * delivered with the application. A run uses the limits and the capabilities of its model,
+		 * and a money budget uses the prices.
 		 * </p>
+		 *
+		 * <p>
+		 * For a model the catalog does not know, e.g. a model of a local server, enter the data
+		 * under "Own model data".
+		 * </p>
+		 *
+		 * @implNote A configuration without this section uses the catalog with its default
+		 *           settings.
 		 *
 		 * @see #MODEL_CATALOG
 		 */
 		@Name(MODEL_CATALOG)
+		@ItemDefault
+		@ModelCatalogDisplay
 		ModelCatalogConfig getModelCatalog();
 
 		/**
@@ -201,15 +216,20 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * Says where the metadata about each model's capabilities (tool calling, reasoning,
 	 * temperature support) and limits (context window, max output tokens) comes from, for all
 	 * models configured in the provider section. The service starts with the copy of the
-	 * <a href="https://models.dev">models.dev</a> catalog bundled with the application and loads
-	 * the current catalog in the background after its start. Models not found in the catalog
-	 * (e.g. locally hosted models) can be defined manually in the
-	 * {@link #getModelOverrides() own model data}. The resolved metadata is not part of this
-	 * configuration.
+	 * <a href="https://models.dev">models.dev</a> catalog bundled with the application and, if
+	 * {@link #getFetchRemoteCatalog() that is switched on}, loads the current catalog in the
+	 * background after its start. Models not found in the catalog (e.g. locally hosted models)
+	 * can be defined manually in the {@link #getModelOverrides() own model data}. The resolved
+	 * metadata is not part of this configuration.
 	 * </p>
 	 *
 	 * @see LLMProviderService#catalog()
 	 */
+	@DisplayOrder({
+		ModelCatalogConfig.FETCH_REMOTE_CATALOG,
+		ModelCatalogConfig.CATALOG_URL,
+		ModelCatalogConfig.MODEL_OVERRIDES,
+	})
 	public interface ModelCatalogConfig extends ConfigurationItem {
 
 		/** Default catalog URL. */
@@ -225,29 +245,45 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		String MODEL_OVERRIDES = "model-overrides";
 
 		/**
-		 * The URL of the remote model catalog.
+		 * The address the current model catalog is loaded from, if "Load current catalog" is
+		 * switched on.
+		 *
+		 * <p>
+		 * The address is displayed only and cannot be changed in this form.
+		 * </p>
 		 *
 		 * @see #CATALOG_URL
 		 */
 		@Name(CATALOG_URL)
+		@Label("Catalog URL")
 		@StringDefault(DEFAULT_CATALOG_URL)
 		@ReadOnly
+		@Advanced
 		String getCatalogUrl();
 
 		/**
-		 * Whether the current catalog is loaded from the catalog URL.
+		 * Whether the service loads the current model catalog from the catalog URL after its start.
 		 *
 		 * <p>
-		 * Switched off, no request is made at all and the catalog bundled with the application is
-		 * used alone. Switched on, the service still never waits for the current catalog: it starts
-		 * with the bundled one and loads the current one in the background. The request goes to
-		 * the catalog URL, which the operation of the installation must allow.
+		 * Switched off, the application sends no request and uses the bundled catalog, which is
+		 * delivered with it. That catalog is as old as the release of the application. Switch the
+		 * setting on if you use models that are newer than the release, or if the prices of your
+		 * models changed.
+		 * </p>
+		 *
+		 * <p>
+		 * The request goes to the catalog URL, so the network of the installation must allow it.
+		 * The service does not wait for the answer: it starts with the bundled catalog and uses the
+		 * current one as soon as it has arrived. If loading fails, the bundled catalog stays in
+		 * use.
 		 * </p>
 		 *
 		 * @see #FETCH_REMOTE_CATALOG
 		 */
 		@Name(FETCH_REMOTE_CATALOG)
+		@Label("Load current catalog")
 		@BooleanDefault(false)
+		@Advanced
 		boolean getFetchRemoteCatalog();
 
 		/**

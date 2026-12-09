@@ -47,6 +47,7 @@ import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ToolChoice;
+import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
@@ -1077,7 +1078,8 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		return new ModelInfo(
 			model,
 			null,
-			new ModelInfo.ModelLimits(128_000, 16_384, 0),
+			new ModelInfo.ModelLimits(ModelCatalogEntry.DEFAULT_CONTEXT_WINDOW,
+				ModelCatalogEntry.DEFAULT_MAX_OUTPUT, 0),
 			new ModelInfo.ModelCapabilities(false, true, true, false, false, null, null),
 			null, null, false, null);
 	}

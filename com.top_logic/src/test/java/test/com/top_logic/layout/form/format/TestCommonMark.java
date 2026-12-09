@@ -32,6 +32,7 @@ public class TestCommonMark extends TestCase {
 		String html = write("[link](javascript:alert(1)) ![image](javascript:alert(2))");
 		assertFalse(html, html.contains("javascript:"));
 		assertTrue("The link itself is kept: " + html, html.contains(">link</a>"));
+		assertFalse("A dropped target leaves no link to the page itself: " + html, html.contains("href"));
 	}
 
 	public void testOrdinaryLinksAreKept() throws IOException {
@@ -60,6 +61,22 @@ public class TestCommonMark extends TestCase {
 		assertFalse(html, html.contains("[ ]"));
 		assertFalse(html, html.contains("[x]"));
 		assertTrue(html, html.contains("<li>plain</li>"));
+	}
+
+	public void testStrikethroughAndInsert() throws IOException {
+		String html = write("~~gone~~ ++new++ about ~5 to ~10");
+		assertTrue(html, html.contains("<del>gone</del>"));
+		assertTrue(html, html.contains("<ins>new</ins>"));
+		assertTrue("A single tilde is text: " + html, html.contains("about ~5 to ~10"));
+	}
+
+	public void testLinksInNewTab() {
+		String html = CommonMark.toHtml("[a](https://www.top-logic.com/) <https://example.com/>", true);
+		assertEquals(html, 2, html.split("target=\"_blank\"", -1).length - 1);
+		assertEquals(html, 2, html.split("rel=\"nofollow noopener noreferrer\"", -1).length - 1);
+
+		String inPlace = CommonMark.toHtml("[a](https://www.top-logic.com/)");
+		assertFalse(inPlace, inPlace.contains("target="));
 	}
 
 	public void testToHtmlIsTheWrittenFragment() throws IOException {

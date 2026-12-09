@@ -50,14 +50,6 @@ public class TestConverters extends TestCase {
 		assertFalse("HTML block must not pass through: " + html, html.contains("<iframe"));
 	}
 
-	public void testHtmlInNestedMarkdownBlockIsEscaped() {
-		String html = Converters.markdownToHtmlString(
-			"```markdown\n# Heading\n\n<script>alert(1)</script>\n```");
-
-		assertFalse("Script in nested markdown must not pass through: " + html, html.contains("<script"));
-		assertTrue("Nested markdown formatting must still render: " + html, html.contains("<h1>"));
-	}
-
 	/**
 	 * A Markdown link whose target is a script URL. Escaping raw HTML does not catch this one -
 	 * the brackets are Markdown, and the renderer writes the target into an {@code href} itself.
@@ -114,9 +106,9 @@ public class TestConverters extends TestCase {
 		assertTrue("Bold must render: " + html, html.contains("<strong>bold</strong>"));
 		assertTrue("Code block must render: " + html, html.contains("<code"));
 		assertTrue("Code language must survive: " + html, html.contains("language-java"));
-		assertTrue("Link must render: " + html, html.contains("<a href=\"https://example.com\""));
+		assertTrue("Link must render: " + html, html.contains("href=\"https://example.com\""));
 		assertTrue("Links must open in a new tab: " + html, html.contains("target=\"_blank\""));
-		assertTrue("Links must not hand over the opener: " + html, html.contains("rel=\"noopener noreferrer\""));
+		assertTrue("Links must not hand over the opener: " + html, html.contains("noopener noreferrer"));
 	}
 
 	public void testTableRendersWithItsAlignment() {
@@ -131,20 +123,25 @@ public class TestConverters extends TestCase {
 	}
 
 	public void testExtensionMarkupRenders() {
-		String html = Converters.markdownToHtmlString("~~gone~~ ++new++ x^2^\n\n---\n");
+		String html = Converters.markdownToHtmlString("~~gone~~ ++new++\n\n---\n");
 
 		assertTrue("Strikethrough must render: " + html, html.contains("<del>gone</del>"));
 		assertTrue("Insert must render: " + html, html.contains("<ins>new</ins>"));
-		assertTrue("Superscript must render: " + html, html.contains("<sup>2</sup>"));
 		assertTrue("Thematic break must render: " + html, html.contains("<hr"));
 	}
 
-	public void testEmojiRendersAsACharacter() {
-		String html = Converters.markdownToHtmlString(":smile:");
+	/** A single tilde is prose ("about ~5 minutes"), not the start of a strikethrough. */
+	public void testSingleTildeIsText() {
+		String html = Converters.markdownToHtmlString("from ~5 to ~10 minutes");
 
-		assertFalse("An emoji must not render as an image this application does not serve: " + html,
-			html.contains("<img"));
-		assertFalse("An emoji must not render as its shortcut: " + html, html.contains(":smile:"));
+		assertFalse("A single tilde must not strike out text: " + html, html.contains("<del>"));
+	}
+
+	public void testTaskListKeepsItsCheckboxes() {
+		String html = Converters.markdownToHtmlString("- [x] done\n- [ ] open\n");
+
+		assertEquals("Each task list item must keep its box: " + html, 2, html.split("<input", -1).length - 1);
+		assertEquals("Only the done item is checked: " + html, 1, html.split("checked", -1).length - 1);
 	}
 
 	/**

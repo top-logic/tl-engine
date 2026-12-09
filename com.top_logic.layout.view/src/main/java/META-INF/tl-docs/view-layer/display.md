@@ -230,7 +230,7 @@ Every write of the source goes through `DocumentType#writeSource`: it runs the s
 - the rendering in a sandboxed frame, as [`<html display="document">`](#ready-made-html-html) shows it;
 - in edit mode, the source in a Markdown or HTML code editor (a rich-text editor for `tl.model.wysiwyg:Html`) with save and cancel. A `script` document has no edit mode, because the save of the form cannot run the script; its source is changed through `writeSource`.
 
-The view follows the object: a change made by another transaction (an agent editing the text) is shown at once. Without an object, or with an object whose type has no `<document>`, it shows nothing. In TL-Script, `documentExport(doc, format)` returns the export as `BinaryData` (without a format, the kind's first one), `documentFormats(doc)` the formats, and `markdownToHtml(text)` the HTML of a Markdown text.
+The view follows the object: a change made by another transaction (an agent editing the text) is shown at once. Without an object, or with an object whose type has no `<document>`, it shows nothing. In TL-Script, `documentExport(doc, format)` returns the export as `BinaryData` (without a format, the kind's first one), and `documentFormats(doc)` the formats.
 
 ## Colored values
 

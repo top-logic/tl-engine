@@ -1438,12 +1438,6 @@
 
 			<!-- Libraries of the AI modules -->
 			<dependency>
-				<!-- HTML to Markdown for the web tools of tl-ai-core. -->
-				<groupId>com.vladsch.flexmark</groupId>
-				<artifactId>flexmark-html2md-converter</artifactId>
-				<version>0.64.8</version>
-			</dependency>
-			<dependency>
 				<!-- Model Context Protocol SDK: the MCP client of tl-ai-core and the server of tl-ai-mcp-server. -->
 				<groupId>io.modelcontextprotocol.sdk</groupId>
 				<artifactId>mcp-core</artifactId>
@@ -1762,6 +1756,16 @@
 			<dependency>
 				<groupId>org.commonmark</groupId>
 				<artifactId>commonmark-ext-task-list-items</artifactId>
+				<version>${commonmark.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.commonmark</groupId>
+				<artifactId>commonmark-ext-gfm-strikethrough</artifactId>
+				<version>${commonmark.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.commonmark</groupId>
+				<artifactId>commonmark-ext-ins</artifactId>
 				<version>${commonmark.version}</version>
 			</dependency>
 			<dependency>

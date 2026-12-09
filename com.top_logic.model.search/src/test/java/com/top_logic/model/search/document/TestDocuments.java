@@ -348,11 +348,6 @@ public class TestDocuments extends AbstractSearchExpressionTest {
 		}
 	}
 
-	public void testMarkdownToHtml() throws Exception {
-		assertEquals("<h1>Title</h1>\n", eval("markdownToHtml('# Title')"));
-		assertNull(eval("markdownToHtml(null)"));
-	}
-
 	@SuppressWarnings("unchecked")
 	private List<String> formats(TLObject document) {
 		try {

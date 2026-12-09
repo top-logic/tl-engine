@@ -43,7 +43,23 @@ public class TestHtmlSanitizer extends TestCase {
 			"<form action=\"https://evil.example\"><input name=\"p\" type=\"password\"></form>");
 
 		assertFalse("A form must not survive: " + html, html.contains("<form"));
-		assertFalse("An input must not survive: " + html, html.contains("<input"));
+		assertFalse("An input must not keep its kind: " + html, html.contains("password"));
+		assertFalse("An input must not keep its name: " + html, html.contains("name="));
+		assertTrue("An input is only ever a read-only checkbox: " + html,
+			html.contains("type=\"checkbox\"") && html.contains("disabled"));
+	}
+
+	/**
+	 * The box of a task list item keeps its state: without it, the reader could not tell an open
+	 * item from a done one.
+	 */
+	public void testTaskListCheckboxSurvives() {
+		String html = HtmlSanitizer.sanitize("<ul><li><input type=\"checkbox\" disabled=\"\" checked=\"\"> done</li>"
+			+ "<li><input type=\"checkbox\" disabled=\"\" onclick=\"alert(1)\"> open</li></ul>");
+
+		assertEquals(html, 2, html.split("<input", -1).length - 1);
+		assertEquals("Only the done item is checked: " + html, 1, html.split("checked", -1).length - 1);
+		assertFalse("An event handler must not survive: " + html, html.contains("onclick"));
 	}
 
 	public void testStyleIsDropped() {

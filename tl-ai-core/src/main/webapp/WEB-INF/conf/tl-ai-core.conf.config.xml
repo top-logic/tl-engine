@@ -1641,11 +1641,6 @@ You are capable of work the user did not expect to be possible. The skill set is
 ]]></content>
 					<tools>
 						<tool name="documents.createDocument"/>
-						<tool name="layout-templates.createLayout"/>
-						<tool name="layout-templates.getLayout"/>
-						<tool name="layout-templates.getTopLevelLayoutKey"/>
-						<tool name="layout-templates.listLayoutTemplates"/>
-						<tool name="config-schema.getConfigSchema"/>
 					</tools>
 					</skill>
 					<skill name="tl-design-script-document"

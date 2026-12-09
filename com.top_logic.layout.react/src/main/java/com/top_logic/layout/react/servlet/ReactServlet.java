@@ -332,9 +332,18 @@ public class ReactServlet extends TopLogicServlet {
 	/**
 	 * Sends the content of the given file as the response, with its content type and - where it is
 	 * known - its size.
+	 *
+	 * <p>
+	 * The browser takes the declared content type as it is ({@code nosniff}), so a file of the user
+	 * cannot become a script or a page by its content. The response is not stored in any cache: its
+	 * URL names a window and a control, not a content, and the same URL serves another content once
+	 * the control shows another file; the content may also be confidential to the user.
+	 * </p>
 	 */
-	private static void sendData(HttpServletResponse response, BinaryData data) throws IOException {
+	static void sendData(HttpServletResponse response, BinaryData data) throws IOException {
 		response.setContentType(data.getContentType());
+		response.setHeader("X-Content-Type-Options", "nosniff");
+		response.setHeader("Cache-Control", "no-store");
 		String policy = contentSecurityPolicy(data.getContentType());
 		if (policy != null) {
 			response.setHeader("Content-Security-Policy", policy);
@@ -393,7 +402,6 @@ public class ReactServlet extends TopLogicServlet {
 		try {
 			BinaryData data = download.data();
 			ContentDisposition.setAttachment(response, data.getName());
-			response.setHeader("Cache-Control", "no-store");
 			sendData(response, data);
 		} finally {
 			download.discard();

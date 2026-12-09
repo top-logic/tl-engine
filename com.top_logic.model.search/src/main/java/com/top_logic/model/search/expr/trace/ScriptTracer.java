@@ -132,7 +132,7 @@ public class ScriptTracer {
 	public Object execute(KnowledgeBase kb, Sink<Pointer> trace, OverlayLookup overlays,
 			Object... args) {
 		try (TracingScope scope = TracingScope.open(trace, overlays)) {
-			return _debugExpr.evalWith(new EvalContext(false, kb, _model, null, null), Args.some(args));
+			return _debugExpr.evalWith(new EvalContext(kb, _model, null, null), Args.some(args));
 		}
 	}
 

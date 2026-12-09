@@ -85,6 +85,15 @@
 				</methods>
 			</instance>
 		</config>
+		<!-- The actors of an active step hold the roles of the step on the process execution. -->
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance>
+				<role-rule-contributors>
+					<contributor class="com.top_logic.bpe.execution.engine.StepRoleRuleContributor"/>
+				</role-rule-contributors>
+			</instance>
+		</config>
+
 		<!-- The elements of a process model and the tokens of a process execution are decided by the object holding them. -->
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance>
@@ -113,9 +122,48 @@
 					<class name="tl.bpe.bpml:TextAnnotation">
 						<access-parent><container/></access-parent>
 					</class>
+					<!--
+						A token is read and written through its process execution. Only the engine creates
+						and deletes tokens: Create and Delete are not delegated, and the token type revokes
+						them, also against grants on the module.
+					-->
 					<class name="tl.bpe.execution:Token">
-						<access-parent><container/></access-parent>
+						<access-parent><container operations="Read,Write,Export"/></access-parent>
+						<revoke operation="Create"/>
+						<revoke operation="Delete"/>
 					</class>
+					<!--
+						The state of a process execution is written by the engine only. A Write grant naming
+						no role withholds these attributes from every user who is not an administrator,
+						whatever the application grants on its execution types.
+					-->
+					<part name="tl.bpe.execution:ProcessExecution#activeTokens">
+						<grant operation="Write" roles=""/>
+					</part>
+					<part name="tl.bpe.execution:ProcessExecution#allTokens">
+						<grant operation="Write" roles=""/>
+					</part>
+					<part name="tl.bpe.execution:ProcessExecution#executionState">
+						<grant operation="Write" roles=""/>
+					</part>
+					<part name="tl.bpe.execution:ProcessExecution#process">
+						<grant operation="Write" roles=""/>
+					</part>
+					<part name="tl.bpe.execution:ProcessExecution#collaboration">
+						<grant operation="Write" roles=""/>
+					</part>
+					<part name="tl.bpe.execution:Token#node">
+						<grant operation="Write" roles=""/>
+					</part>
+					<part name="tl.bpe.execution:Token#finishBy">
+						<grant operation="Write" roles=""/>
+					</part>
+					<part name="tl.bpe.execution:Token#finishDate">
+						<grant operation="Write" roles=""/>
+					</part>
+					<part name="tl.bpe.execution:Token#previous">
+						<grant operation="Write" roles=""/>
+					</part>
 				</security-config>
 			</instance>
 		</config>

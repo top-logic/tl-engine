@@ -179,6 +179,40 @@
 			</instance>
 		</config>
 
+		<config service-class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
+			<instance class="com.top_logic.tool.boundsec.simple.CommandGroupRegistry">
+				<group name="Administration"
+					type="write"
+				/>
+				<group name="ExternalCommunication"
+					type="write"
+				/>
+			</instance>
+		</config>
+
+		<!--
+			The operations a TL-Script function may require of its caller
+			(com.top_logic.model.search.expr.config.operations.FunctionOperations). In a script evaluated
+			with the access rights of the current user, the user must hold the operation on the security
+			root: "Administration" for a function that reads or changes the configuration and the
+			technical state of the application, "ExternalCommunication" for a function that sends
+			messages or calls other systems. Without a grant, only the technical super user (root)
+			holds them; an application grants them to its roles with a
+			<grant operation="..." roles="..."/> in this entry.
+		-->
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<singleton name="SecurityStructure#ROOT">
+						<operations>
+							<operation name="Administration"/>
+							<operation name="ExternalCommunication"/>
+						</operations>
+					</singleton>
+				</security-config>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.tool.boundsec.SecurityObjectProviderManager">
 			<instance>
 				<dependencies>
@@ -232,6 +266,17 @@
 			</instance>
 		</config>
 		
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance>
+				<dependencies>
+					<!-- A role rule may contain a path step given by a search expression
+						(com.top_logic.model.search.rules.PathByExpression), compiled when the
+						rules are loaded at startup. -->
+					<dependency key="com.top_logic.model.search.expr.config.SearchBuilder$Module" value="true"/>
+				</dependencies>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.model.search.ModelBasedSearch" enabled="true">
 			<instance class="com.top_logic.model.search.ModelBasedSearch">
 				<searches>

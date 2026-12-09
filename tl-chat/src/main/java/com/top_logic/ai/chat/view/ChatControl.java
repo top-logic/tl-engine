@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import com.top_logic.ai.chat.api.AccountRuns;
@@ -46,6 +47,7 @@ import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -61,8 +63,13 @@ import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.citation.ArchivedPageView;
+import com.top_logic.ai.core.citation.PageArchive;
+import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.limits.RunLimits;
 import com.top_logic.ai.core.memory.ConversationMemory;
+import com.top_logic.ai.core.screenshots.ScreenshotService;
+import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Part;
@@ -102,11 +109,11 @@ import com.top_logic.util.TLContextManager;
  * {@link #CMD_CANCEL}, {@link #CMD_MESSAGE_SUBAGENT}, {@link #CMD_CANCEL_SUBAGENT}), the
  * auto-approve switch ({@link #CMD_SET_APPROVAL_MODE}), ratings ({@link #CMD_RATE}) and the prompt
  * improver ({@link #CMD_IMPROVE_PROMPT}); and it serves
- * the transcripts the
- * browser reads ({@link #getDownloadData(String)}): a chat's transcript is read from the
- * {@code /react-api/data} endpoint of the control, under a key {@link #DATA_SESSION} or
- * {@link #DATA_SUBAGENT}. Every one of them is checked against the acting account: a chat of
- * another account and an id that names nothing are answered alike.
+ * what the browser reads ({@link #getDownloadData(String)}) from the {@code /react-api/data}
+ * endpoint of the control: a chat's transcript under a key {@link #DATA_SESSION} or
+ * {@link #DATA_SUBAGENT}, a screenshot under {@link #DATA_SCREENSHOT} and an archived web page
+ * under {@link #DATA_ARCHIVED_PAGE}. Every one of them is checked against the acting account: a
+ * chat of another account and an id that names nothing are answered alike.
  * </p>
  */
 public abstract class ChatControl extends ReactControl implements DataProvider, UploadHandler {
@@ -187,6 +194,33 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * @see ChatTranscripts#subagentTranscript(TaskProgressTracker, Person, String, String)
 	 */
 	public static final String DATA_SUBAGENT = "subagent";
+
+	/**
+	 * First part of the data key of a screenshot: {@code screenshot/<screenshot id>}.
+	 *
+	 * <p>
+	 * The chat shows a Markdown image whose address ends in a
+	 * {@link ScreenshotService#reference(String) screenshot reference} with the picture read under
+	 * this key.
+	 * </p>
+	 *
+	 * @see #getDownloadData(String)
+	 */
+	public static final String DATA_SCREENSHOT = "screenshot";
+
+	/**
+	 * First part of the data key of the copy of a web page an agent run read:
+	 * {@code archived-page/<handle>}.
+	 *
+	 * <p>
+	 * The footnote of a web source opens it from the handle its
+	 * {@link PageArchive#reference(String) reference} names.
+	 * </p>
+	 *
+	 * @see #getDownloadData(String)
+	 * @see ArchivedPageView
+	 */
+	public static final String DATA_ARCHIVED_PAGE = "archived-page";
 
 	/**
 	 * Separator of the parts of a data key; each part after the first is URL-encoded.
@@ -1391,13 +1425,14 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	}
 
 	/**
-	 * The transcript a data key names, as JSON ({@link ChatSessionDetailResponse}), or
-	 * <code>null</code> - answered as not found - for a key that names nothing of the acting
-	 * account.
+	 * What a data key names, or <code>null</code> - answered as not found - for a key that names
+	 * nothing the acting account may read.
 	 *
 	 * <p>
-	 * A key is {@link #DATA_SESSION} or {@link #DATA_SUBAGENT}, followed by the ids it names, each
-	 * after a {@link #DATA_KEY_SEPARATOR}.
+	 * A key is {@link #DATA_SESSION} or {@link #DATA_SUBAGENT}, answered with the transcript as
+	 * JSON ({@link ChatSessionDetailResponse}), {@link #DATA_SCREENSHOT}, answered with the
+	 * picture, or {@link #DATA_ARCHIVED_PAGE}, answered with the copy as an HTML page; each is
+	 * followed by the ids it names, each after a {@link #DATA_KEY_SEPARATOR}.
 	 * </p>
 	 */
 	@Override
@@ -1408,6 +1443,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		String[] parts = key.split(DATA_KEY_SEPARATOR, -1);
 		advanceSessionRevision();
 		Person person = currentPerson();
+		if (DATA_SCREENSHOT.equals(parts[0]) && parts.length == 2) {
+			return screenshot(person, decode(parts[1]));
+		}
+		if (DATA_ARCHIVED_PAGE.equals(parts[0]) && parts.length == 2) {
+			return archivedPage(person, decode(parts[1]));
+		}
 		TaskProgressTracker tracker = _binding.tracker();
 		ChatSessionDetailResponse data;
 		try {
@@ -1428,6 +1469,50 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 		return BinaryDataFactory.createBinaryData(DtoMapper.toJson(data).getBytes(StandardCharsets.UTF_8),
 			CONTENT_TYPE_JSON);
+	}
+
+	/**
+	 * The picture of the screenshot with the given id, or <code>null</code> when there is none the
+	 * account may see.
+	 *
+	 * <p>
+	 * One answer for "no such screenshot" and for "not yours": the difference would tell a caller
+	 * which ids exist. A stored type that is no image is not served either, so that bytes a browser
+	 * would render as a document never reach this application's origin.
+	 * </p>
+	 */
+	private static BinaryData screenshot(Person person, String id) {
+		if (!ScreenshotService.Module.INSTANCE.isActive()) {
+			return null;
+		}
+		Screenshot screenshot = ScreenshotService.getInstance().findById(id).orElse(null);
+		if (!ScreenshotService.mayRead(screenshot, person)) {
+			return null;
+		}
+		BinaryDataSource image = screenshot.getImage();
+		if (image == null) {
+			return null;
+		}
+		String contentType = image.getContentType();
+		if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("image/")) {
+			return null;
+		}
+		return image.toData();
+	}
+
+	/**
+	 * The copy kept under the given handle as an HTML page, or <code>null</code> when there is none
+	 * the account may see; unknown and foreign handles are answered alike.
+	 */
+	private static BinaryData archivedPage(Person person, String handle) {
+		if (!PageArchive.Module.INSTANCE.isActive()) {
+			return null;
+		}
+		ArchivedPage page = PageArchive.getInstance().findByHandle(handle).orElse(null);
+		if (!PageArchive.mayRead(page, person)) {
+			return null;
+		}
+		return ArchivedPageView.file(page);
 	}
 
 	/**

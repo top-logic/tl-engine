@@ -148,8 +148,8 @@ public class TestConverters extends TestCase {
 	}
 
 	/**
-	 * A root-relative link has to survive: a tool returns one (e.g. to an archived page) whenever
-	 * the deployment declares no {@code %HOST%}, and the model puts it into its answer.
+	 * A root-relative link has to survive: a tool returns one (e.g. to an archived page), and the
+	 * model puts it into its answer.
 	 */
 	public void testRootRelativeLinkSurvives() {
 		String html = Converters.markdownToHtmlString("[report](/hype/archived-page/a7f3b2)");
@@ -177,7 +177,7 @@ public class TestConverters extends TestCase {
 	}
 
 	/**
-	 * A captured screenshot is shown by a root-relative image (issue #216), so the whole
+	 * A captured screenshot is written as a root-relative image (issue #216), so the whole
 	 * Markdown-to-HTML path - renderer and filter - has to keep one.
 	 */
 	public void testRootRelativeImageSurvives() {

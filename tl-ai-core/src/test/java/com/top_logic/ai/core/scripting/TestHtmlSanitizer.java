@@ -94,10 +94,9 @@ public class TestHtmlSanitizer extends TestCase {
 	}
 
 	/**
-	 * A link into this application stays relative. A tool returns a root-relative URL (e.g. to an
-	 * archived page) whenever the deployment declares no {@code %HOST%}, so rewriting it to an
-	 * absolute one against the filter's own resolution base would point the reader at the wrong
-	 * host.
+	 * A link into this application stays relative. An answer carries root-relative references (e.g.
+	 * to an archived page), so rewriting one to an absolute address against the filter's own
+	 * resolution base would point the reader at the wrong host.
 	 */
 	public void testRelativeLinkIsNeitherDroppedNorRewritten() {
 		String html = HtmlSanitizer.sanitize("<a href=\"/hype/archived-page/a7f3b2\">page</a>");
@@ -108,9 +107,9 @@ public class TestHtmlSanitizer extends TestCase {
 	}
 
 	/**
-	 * A captured screenshot reaches the reader as an image whose {@code src} is a route of this
-	 * application (issue #216), so the filter has to keep a root-relative image the same way it
-	 * keeps a root-relative link. It is the one thing that makes the picture visible at all.
+	 * A captured screenshot reaches the reader as an image whose {@code src} is the screenshot's
+	 * root-relative reference (issue #216), so the filter has to keep a root-relative image the same
+	 * way it keeps a root-relative link.
 	 */
 	public void testRelativeImageSurvives() {
 		String html = HtmlSanitizer.sanitize("<img src=\"/screenshot/a7f3b2\" alt=\"page.png\">");
@@ -120,7 +119,7 @@ public class TestHtmlSanitizer extends TestCase {
 		assertFalse("The resolution base must not leak into the output: " + html, html.contains("localhost"));
 	}
 
-	/** An absolute image URL is kept as well - the deployment that declares a %HOST% returns one. */
+	/** An absolute image URL is kept as well - an older answer carries one for a screenshot. */
 	public void testAbsoluteImageSurvives() {
 		String html = HtmlSanitizer.sanitize("<img src=\"https://apps.example.com/hype/screenshot/a7f3b2\">");
 

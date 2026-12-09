@@ -134,7 +134,7 @@ const CITATION: Citation = {
   id: 'https://example.org/fact',
   label: 'Example',
   url: 'https://example.org/fact',
-  archiveUrl: 'https://archive.example.org/fact',
+  archiveUrl: '/archived-page/fact',
   archivedAt: '2026-11-30',
 }
 

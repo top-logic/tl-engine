@@ -36,9 +36,11 @@ public class HtmlSanitizer {
 	 * <p>
 	 * jsoup validates a URL by resolving it and looking at the scheme of the result, so without a
 	 * base every relative URL fails the check and loses its attribute. Relative URLs are normal
-	 * here: a tool hands the model a root-relative link into the application (a screenshot, an
-	 * archived page, see {@link com.top_logic.ai.core.ApplicationUrl}) whenever the deployment
-	 * declares no {@code %HOST%}, and the model puts that link in its answer. Resolving against a
+	 * here: a tool hands the model a root-relative reference (a screenshot,
+	 * {@link com.top_logic.ai.core.screenshots.ScreenshotService#reference(String)}, an archived page,
+	 * {@link com.top_logic.ai.core.citation.PageArchive#reference(String)}), and the model puts it in
+	 * its answer, as a link of an older answer may still carry a path of the application. Resolving
+	 * against a
 	 * fixed {@code https} origin makes such a URL pass, while
 	 * {@link Safelist#preserveRelativeLinks(boolean)} keeps the original relative form in the
 	 * output. A scheme jsoup cannot resolve - {@code javascript:}, {@code data:}, {@code vbscript:}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { dataKey, DATA_SESSION, DATA_SUBAGENT, readRunState, turnsJsonToMessages } from './api'
+import { archivedPageHref, dataKey, DATA_SESSION, DATA_SUBAGENT, readRunState, turnsJsonToMessages } from './api'
 
 /**
  * What a re-opened chat makes of the recorded turns.
@@ -164,5 +164,26 @@ describe('dataKey', () => {
   it('encodes every id, so an id with a separator in it stays one part', () => {
     expect(dataKey(DATA_SESSION, 'a/b')).toBe('session/a%2Fb')
     expect(dataKey(DATA_SUBAGENT, 'sa-1', 'run 2')).toBe('subagent/sa-1/run%202')
+  })
+})
+
+/** The archived copy of a web source is read from the chat element by the handle its citation names. */
+describe('the address of an archived copy', () => {
+  const DATA = '/react-api/data?controlId=c1&windowName=w1'
+
+  it('takes the handle out of the reference', () => {
+    expect(archivedPageHref(DATA, '/archived-page/h-1')).toBe(`${DATA}&key=archived-page%2Fh-1`)
+  })
+
+  it('takes it also out of the address an older citation carries', () => {
+    expect(archivedPageHref(DATA, 'https://apps.example.com/app/archived-page/h-1?x=1')).toBe(
+      `${DATA}&key=archived-page%2Fh-1`,
+    )
+  })
+
+  it('is none for a citation without a copy, or without an element to read from', () => {
+    expect(archivedPageHref(DATA, undefined)).toBeNull()
+    expect(archivedPageHref(DATA, 'https://example.org/page')).toBeNull()
+    expect(archivedPageHref('', '/archived-page/h-1')).toBeNull()
   })
 })

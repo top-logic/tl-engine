@@ -86,7 +86,7 @@
 
 						<!--
 							An archived web page is the account's whose run read it, and the
-							/archived-page/ route asks the same (PageArchive.mayRead).
+							chat window asks the same before it shows the copy (PageArchive.mayRead).
 						-->
 						<rule id="tl.ai.archivedpage.owner"
 							inherit="true"

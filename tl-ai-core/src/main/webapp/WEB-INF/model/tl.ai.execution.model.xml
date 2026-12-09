@@ -833,7 +833,7 @@
 				</annotations>
 				<attributes>
 					<!--
-						The unguessable handle the /archived-page/{handle} route addresses this copy
+						The unguessable handle the reference /archived-page/{handle} names this copy
 						by.
 					-->
 					<property name="handle"

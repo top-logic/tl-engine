@@ -15,7 +15,7 @@
 				</annotations>
 				<attributes>
 					<!--
-						The unguessable handle the /screenshot/{id} route addresses this object by.
+						The unguessable handle the reference /screenshot/{id} names this object by.
 						Generic (flex) storage on purpose: the attribute was added to a type that
 						already shipped, and a flex attribute needs no table migration.
 					-->

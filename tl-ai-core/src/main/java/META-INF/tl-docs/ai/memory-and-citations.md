@@ -46,7 +46,7 @@ A `webSearch` hit is not registered: a result nobody opened was not read. A run 
 
 1. A reference that names a source on the reading list, of a **declared kind**, becomes a footnote `[n]` behind the marker's text, numbered per answer in reading order; a source cited twice keeps its number.
 2. A `tl:` reference that names nothing read loses its link and keeps its text.
-3. An `http(s)` address that names nothing read but occurs in the turn's tool results or in the user's message - a search hit, the address of a screenshot or an archived page - stays an ordinary link; any other address is invented and loses its link.
+3. An `http(s)` address that names nothing read but occurs in the turn's tool results or in the user's message - a search hit, say - stays an ordinary link; any other address is invented and loses its link.
 4. In an answer that cites, a `[n]` the model wrote itself is written `&#91;n&#93;`, so it cannot pass for a footnote. An answer that cites nothing is not touched.
 
 Images, relative links and links of other schemes are no markers. `CitationExcerpt` produces what the popover shows from what the tool read (`ReadSource.text`), never from the raw transport format: a window around the passage, highlighted, when the link title is a passage of at least 12 characters the read text contains and the kind has `passage="true"`; else the opening sentences of a page, an object's own prose field or its `label: value` fields, or the title.
@@ -84,7 +84,7 @@ Every page that enters a reading list is archived by `PageArchive` as a `tl.ai.e
 - in its own transaction on its own thread, so a copy is never rolled back with a turn;
 - **what the run read, not more**: a long document read in windows (`webFetch` with `offset`) is kept as every window read, in document order, with `[...]` for a part left out - the same text the reading list checks a quoted passage against; each further window extends the same copy under the same handle;
 - bounded by `max-chars` per copy (default 1 000 000, also the bound of the reading list's text), `retention-days` (default 90, 0 keeps all, purged daily) and `enabled`; the same page with the same text read again by the same account is stored once per process;
-- served at `/archived-page/{handle}` ([served content](doc:ai/chat-ui#served-content)).
+- shown in the chat window only, under the data key `archived-page/<handle>` of the chat control; the citation carries the reference `/archived-page/<handle>` as `archiveUrl` ([screenshots and archived pages](doc:ai/chat-ui#screenshots-and-archived-pages-in-the-chat)).
 
 ### Wire and rendering
 

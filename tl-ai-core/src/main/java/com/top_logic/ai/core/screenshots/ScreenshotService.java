@@ -23,7 +23,6 @@ import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
-import com.top_logic.ai.core.ApplicationUrl;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.screenshots.model.TlAiScreenshotsFactory;
@@ -54,8 +53,11 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 	/** Content type of the stored image. Screenshots are always captured as PNG. */
 	public static final String PNG_CONTENT_TYPE = "image/png";
 
-	/** The path {@link ScreenshotServlet} is mapped to, including its trailing slash. */
-	public static final String URL_PREFIX = "/screenshot/";
+	/**
+	 * The start of the {@link #reference(String) reference} of a screenshot, including its trailing
+	 * slash.
+	 */
+	public static final String REFERENCE_PREFIX = "/screenshot/";
 
 	/** Bytes of randomness for ids; 16 bytes encodes to 22 base64url characters without padding. */
 	private static final int ID_BYTE_LENGTH = 16;
@@ -64,19 +66,19 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 	 * What identifies a stored screenshot, as plain data.
 	 *
 	 * @param id
-	 *        The {@link Screenshot#getId() id} its viewing URL carries.
+	 *        The {@link Screenshot#getId() id} its reference carries.
 	 * @param objectId
 	 *        The external form of the object's identifier.
 	 */
 	public record Saved(String id, String objectId) {
 
 		/**
-		 * The URL at which {@link ScreenshotServlet} serves the screenshot.
+		 * The reference a tool writes for the screenshot.
 		 *
-		 * @see ScreenshotService#viewUrl(String)
+		 * @see ScreenshotService#reference(String)
 		 */
-		public String viewUrl() {
-			return ScreenshotService.viewUrl(id);
+		public String reference() {
+			return ScreenshotService.reference(id);
 		}
 	}
 
@@ -154,7 +156,7 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 	}
 
 	/**
-	 * Looks up a screenshot by the id its viewing URL carries.
+	 * Looks up a screenshot by the id its reference carries.
 	 *
 	 * <p>
 	 * The lookup is a scan over the type's instances: the id lives in generic (flex) storage, so
@@ -203,11 +205,11 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 	 * <b>The same rule is the shipped model policy</b> since #227: the {@code <security-config>} of
 	 * {@code tl-ai-core.binarySecurity.config.xml} grants Read on a screenshot to the account its
 	 * {@code owner} names, which is what {@code viewDocument} asks about through
-	 * {@code ModelSecurity.canRead}. This method is the same statement for the {@code /screenshot/}
-	 * route, which serves bytes to a browser rather than to a model and is therefore not asked
-	 * through a run's security context. The two agree by construction; an installation that
-	 * <em>widens</em> the model grant does not widen this route, which is the conservative
-	 * direction of the two.
+	 * {@code ModelSecurity.canRead}. This method is the same statement for the chat window, which
+	 * hands the bytes to a browser rather than to a model and is therefore not asked through a run's
+	 * security context. The two agree by construction; an installation that <em>widens</em> the model
+	 * grant does not widen what the chat window shows, which is the conservative direction of the
+	 * two.
 	 * </p>
 	 *
 	 * @param screenshot
@@ -226,33 +228,24 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 	}
 
 	/**
-	 * The URL at which {@link ScreenshotServlet} serves the given screenshot.
+	 * The reference a tool writes for the screenshot with the given id: {@value #REFERENCE_PREFIX}
+	 * and the id.
 	 *
-	 * @param screenshot
-	 *        The screenshot to address. May be <code>null</code>.
-	 * @return The absolute or root-relative URL, or <code>null</code> for no screenshot.
-	 * @see ApplicationUrl
-	 */
-	public static String viewUrl(Screenshot screenshot) {
-		if (screenshot == null) {
-			return null;
-		}
-		return viewUrl(screenshot.getId());
-	}
-
-	/**
-	 * The URL at which {@link ScreenshotServlet} serves the screenshot with the given id.
+	 * <p>
+	 * No address the application serves. A Markdown image with this reference shows the picture in
+	 * the chat window, which reads it from its own control; anywhere else it is a broken link.
+	 * Written without host and context path, so it does not depend on where the application runs.
+	 * </p>
 	 *
 	 * @param id
 	 *        The value of {@link Screenshot#getId()}. May be <code>null</code>.
-	 * @return The absolute or root-relative URL, or <code>null</code> for no id.
-	 * @see ApplicationUrl
+	 * @return The reference, or <code>null</code> for no id.
 	 */
-	public static String viewUrl(String id) {
+	public static String reference(String id) {
 		if (id == null || id.isEmpty()) {
 			return null;
 		}
-		return ApplicationUrl.of(URL_PREFIX + id);
+		return REFERENCE_PREFIX + id;
 	}
 
 	private String generateId() {

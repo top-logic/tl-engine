@@ -30,6 +30,8 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -39,7 +41,11 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
+import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.screenshots.ScreenshotService;
+import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
@@ -50,8 +56,9 @@ import de.haumacher.msgbuf.data.DataObject;
 /**
  * The chats of the account as the chat controls serve them: opening one
  * ({@link ChatControl#CMD_SELECT_SESSION}), deleting one ({@link ChatControl#CMD_DELETE_SESSION}),
- * reading a transcript ({@link ChatControl#getDownloadData(String)}), and the list and the
- * catalogue a conversation writes with every render.
+ * reading a transcript, a screenshot or an archived web page
+ * ({@link ChatControl#getDownloadData(String)}), and the list and the catalogue a conversation
+ * writes with every render.
  *
  * <p>
  * Every one of them takes a chat id from the browser, so every one of them is asked here for a chat
@@ -182,6 +189,45 @@ public class TestChatSessionCommands extends SecurityCheckedTestCase {
 		}
 	}
 
+	/**
+	 * A screenshot taken in a chat and a web page its run read are shown to the account the chat is
+	 * of; another account finds neither, exactly as for an id that names nothing.
+	 */
+	public void testScreenshotsAndArchivedPagesAreTheOwnersAlone() throws Exception {
+		Screenshot screenshot;
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			screenshot = ScreenshotService.getInstance().createScreenshot((AgentSession) annasChat, "page.png",
+				new byte[] { (byte) 0x89, 'P', 'N', 'G' }, "https://example.com/");
+			tx.commit();
+		}
+		PageArchive.Copy copy =
+			PageArchive.getInstance().archive("https://example.com/fest", "Sommerfest", "Am 4. Juli.", anna);
+		HistoryUtils.updateSessionRevision();
+		String screenshotKey = ChatControl.DATA_SCREENSHOT + ChatControl.DATA_KEY_SEPARATOR + screenshot.getId();
+		String pageKey = ChatControl.DATA_ARCHIVED_PAGE + ChatControl.DATA_KEY_SEPARATOR + copy.handle();
+
+		Probe owners = conversation(anna);
+		try {
+			BinaryData picture = owners.getDownloadData(screenshotKey);
+			assertNotNull("The owner sees the screenshot.", picture);
+			assertEquals(ScreenshotService.PNG_CONTENT_TYPE, picture.getContentType());
+			String page = read(owners.getDownloadData(pageKey));
+			assertTrue("The owner sees the copy: " + page, page.contains("Am 4. Juli."));
+		} finally {
+			owners.cleanupTree();
+		}
+
+		Probe others = conversation(ben);
+		try {
+			assertNull(others.getDownloadData(screenshotKey));
+			assertNull(others.getDownloadData(pageKey));
+			assertNull(others.getDownloadData(ChatControl.DATA_SCREENSHOT + ChatControl.DATA_KEY_SEPARATOR + "nothing"));
+			assertNull(others.getDownloadData(ChatControl.DATA_ARCHIVED_PAGE + ChatControl.DATA_KEY_SEPARATOR + "nothing"));
+		} finally {
+			others.cleanupTree();
+		}
+	}
+
 	/** Deleting another account's chat is refused, and the chat is still there. */
 	public void testDeletingAnotherAccountsChatIsRefused() throws Exception {
 		Probe conversation = conversation(ben);
@@ -283,7 +329,7 @@ public class TestChatSessionCommands extends SecurityCheckedTestCase {
 		return ChatSessionIds.idOf(annasChat);
 	}
 
-	/** The model, a login and the services a chat control reads. */
+	/** The model, a login and the services a chat control reads, the screenshots and the archive. */
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(
@@ -292,6 +338,8 @@ public class TestChatSessionCommands extends SecurityCheckedTestCase {
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
+				ScreenshotService.Module.INSTANCE,
+				PageArchive.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE));

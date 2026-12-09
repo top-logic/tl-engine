@@ -139,7 +139,8 @@ describe('renderMarkdown', () => {
 
   it('keeps a screenshot of this application', () => {
     // What makes a captured screenshot visible at all (issue #216): the tool hands the model a
-    // /screenshot/<id> URL and the model writes it as a markdown image.
+    // /screenshot/<id> reference and the model writes it as a markdown image, which the chat element
+    // then reads (image-preview.test.ts).
     const html = render(CORPUS.screenshot)
     expect(html).toContain('src="/screenshot/a7f3b2"')
     expect(html).toContain('alt="page.png"')

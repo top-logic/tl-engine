@@ -1,5 +1,5 @@
 ---
-description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and the routes /screenshot/{id} and /archived-page/{handle}.
+description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and how the chat shows screenshots and archived web pages (data keys screenshot/<id> and archived-page/<handle>).
 order: 67
 ---
 
@@ -212,12 +212,18 @@ A document the agent writes for the user - a report, a letter, slides - is a `tl
 - **Listed** in the rail section `documents` of both shipped chat pages: `tl-chat/chat-documents.view.xml`, a `<data-list>` over the documents of the open chat, which both pages embed with `<view-ref>`. A row opens the document in the pane; its row commands download the default export and delete the document after a confirmation. The section gives way to what the pane shows, like the other sections.
 - **Never a subject.** The derived channel `paneItem` of `albert.view.xml` leaves a `GeneratedDocument` out: a chat started while the pane shows a document would carry the document as its subject, and so pass a private object on to the next conversation.
 
-## Served content
+## Screenshots and archived pages in the chat
 
-`tl-ai-core` serves content on two routes, both behind a login. A page an agent writes is no route of its own: it is a [document of the chat](#documents-of-a-chat), shown in the document frame, which runs no script.
+A screenshot and the archived copy of a web page are shown only in the chat window. No servlet serves them: the chat control reads them as data of its own (`ChatControl.getDownloadData`, data endpoint `/react-api/data` of the window), and checks every request against the signed-in account. A page an agent writes is no data of this kind either: it is a [document of the chat](#documents-of-a-chat), shown in the document frame, which runs no script.
 
-- **`/screenshot/{id}`** (`ScreenshotServlet`) requires a **login** and then asks `ScreenshotService.mayRead` - the owner, or an administrator. A screenshot is a picture of a page somebody drove a browser to on their own account; the id is defence in depth, not the rule. A foreign id and an unknown id both answer 404, so the route says nothing about which ids exist. `browserScreenshot` returns `ScreenshotService.viewUrl(...)` and tells the model to write it as a Markdown image, which both rendering paths keep; see [screenshots](#screenshots).
-- **`/archived-page/{handle}`** (`ArchivedPageServlet`) follows the screenshot rule: it shows the copy of a web page an agent run read - login, then the reading account or an administrator, 404 for unknown and foreign handles alike - rendered through `Converters.markdownToHtmlString` under a CSP that loads nothing.
+| Data key | Answer | Who may read |
+|---|---|---|
+| `screenshot/<id>` | the image, only for a stored type `image/*` | `ScreenshotService.mayRead`: the owner, or an administrator |
+| `archived-page/<handle>` | the copy as an HTML page (`ArchivedPageView`), rendered through `Converters.markdownToHtmlString` | `PageArchive.mayRead`: the account whose run read the page, or an administrator |
+
+A foreign id, an unknown id and a type that is no image all answer "not found", so the answer says nothing about which ids exist. The data endpoint sends an HTML answer with its document policy (`ReactServlet.DOCUMENT_POLICY`); the archived page declares a stricter one of its own in the page, which loads nothing and sends no referrer.
+
+What a tool writes is a reference, not an address: `/screenshot/<id>` (`ScreenshotService.reference`) and `/archived-page/<handle>` (`PageArchive.reference`, carried by the citation as `archiveUrl`). The React chat turns them into addresses of its own control (`screenshotHref` and `archivedPageHref` in `tl-chat/ui/src/api.ts`): an image whose address ends in `/screenshot/<id>` is read from the chat element, and the "archived copy" link of a footnote opens the handle of `archiveUrl`. The absolute addresses an older answer carries (`https://host/app/screenshot/<id>`) are matched the same way. Outside the chat window a reference opens nothing.
 
 The model-level read policy for screenshots and cookie pools is described under [perceivable binaries](doc:ai/security/administration#the-shipped-read-policy-for-perceivable-binaries).
 
@@ -227,29 +233,18 @@ The model-level read policy for screenshots and cookie pools is described under 
 
 **A screenshot is a part of the conversation it was taken in**: the composition `tl.ai.execution:AgentSession#screenshots`. Deleting a chat (`AgentExecutionStore.deleteSession`) deletes its screenshots with it; a screenshot of an unattended run belongs to that run's background session and lives as long as it. The tool stores the capture through `AgentExecutionStore.createScreenshot`, which resolves the run's session on the store's writer thread and commits in a transaction of its own - the screenshot is not rolled back with the turn, which is why the tool is `USER_SCOPED` and not `DATA_WRITE`. Its `owner` is the session's owner. A run that is not recorded has no session, and `browserScreenshot` refuses there before it captures anything.
 
-`ScreenshotServlet`, mapped to `/screenshot/*` by the `web-fragment.xml` of `tl-ai-core`, answers `GET /screenshot/{id}` with the image:
-
-- **`{id}` is the screenshot's own handle**, not its TID: 16 bytes from `SecureRandom`, base64url, assigned by `ScreenshotService.createScreenshot`. `ScreenshotService.viewUrl(screenshot)` builds the URL, absolute when the deployment declares `%HOST%`, root-relative otherwise (`ApplicationUrl`).
-- The **content type** comes from `Screenshot#contentType`, but only within `image/*`; anything else is served as `application/octet-stream`, with `X-Content-Type-Options: nosniff`, so a stored non-image is never rendered as a document in the application's origin.
-- **Caching** is `private, max-age=31536000, immutable`: the bytes never change for the life of an id, and `private` keeps the answer out of shared caches.
-
-| Request | Answer |
-|---|---|
-| an anonymous session | 401 - a session an application gives a visitor is no login |
-| no cookie at all | 302 to the start page (the cookie probe of `TopLogicServlet`, as on every route of that base); a request that comes back still without a session gets 401 |
-| signed in, own screenshot (or an administrator) | 200 with the image |
-| signed in, somebody else's screenshot, or an unknown id | 404 |
-
-Neither refusal delivers the image or a login page in its place. A screenshot captured by an unattended run belongs to a session without an owner, has no owner itself, and is readable by administrators only. `TestScreenshotServlet` pins the answers, `TestScreenshotService` the rule. An installation that widens the model-level policy (another role on the `AiBinaryOwner` grants) widens `viewDocument`, not `/screenshot/{id}`, which keeps asking `ScreenshotService.mayRead`.
+- **`<id>` is the screenshot's own handle**, not its TID: 16 bytes from `SecureRandom`, base64url, assigned by `ScreenshotService.createScreenshot`.
+- A screenshot captured by an unattended run belongs to a session without an owner, has no owner itself, and is readable by administrators only. `TestScreenshotService` pins the rule. An installation that widens the model-level policy (another role on the `AiBinaryOwner` grants) widens `viewDocument`, not what the chat window shows, which keeps asking `ScreenshotService.mayRead`.
 
 The tool result tells the model to write the image into its answer:
 
 ```
 Saved screenshot "example.com-20260919-104500.png" (48213 bytes) from https://example.com/.
-View it at: /screenshot/a7f3b2... - show it to the user by writing exactly this markdown image
-into your answer: ![example.com-20260919-104500.png](/screenshot/a7f3b2...).
+Show it to the user by writing exactly this markdown image into your answer:
+![example.com-20260919-104500.png](/screenshot/a7f3b2...) - the chat shows the picture there;
+the reference is no address to open in a browser.
 ```
 
-Both rendering paths keep it: the React chat parses with `marked` and filters with `DOMPurify` (`tl-chat/ui/src/markdown.tsx`), and the Java path renders with flexmark and filters with `HtmlSanitizer`, whose allow-list keeps `img` with an `http`, `https` or relative `src` and drops `javascript:` and `data:`.
+Both rendering paths keep it: the React chat parses with `marked`, filters with `DOMPurify` and then points the image at its control (`tl-chat/ui/src/markdown.tsx`), and the Java path renders with flexmark and filters with `HtmlSanitizer`, whose allow-list keeps `img` with an `http`, `https` or relative `src` and drops `javascript:` and `data:`.
 
 In the React chat every picture of a message - a screenshot, a chart, a web image, written as Markdown or as HTML - is drawn as a thumbnail (`tl-chat/ui/src/image-preview.tsx`): at most `--chat-thumbnail-width` by `--chat-thumbnail-height` (`styles.css`, overridable by a theme), its aspect ratio kept. The thumbnail is a button - a click, Enter or Space opens the picture in full size in the browser's modal `<dialog>`; Escape, the close button or a click beside the picture closes it, and the focus goes back to the thumbnail. A picture inside a link is left to the link. The classic chat (`tl-chat-classic`) hosts the same React chat and shows the same thumbnails.

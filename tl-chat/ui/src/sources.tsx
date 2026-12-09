@@ -1,4 +1,5 @@
-import { React } from 'tl-react-bridge'
+import { React, useTLDataUrl } from 'tl-react-bridge'
+import { archivedPageHref } from './api'
 import { kindIcon, sourceOrigin } from './citations'
 import type { bundle } from './i18n'
 import type { ChatMessage, Citation } from './types'
@@ -145,6 +146,7 @@ export function SourceRow({
   onOpen: (source: CitedSource) => void
   onGoTo?: (messageId: string) => void
 }) {
+  const archive = archivedPageHref(useTLDataUrl(), source.citation.archiveUrl)
   return (
     <div className="source-row">
       <button type="button" className="source-head" onClick={() => onOpen(source)} title={labels.openSource}>
@@ -156,8 +158,8 @@ export function SourceRow({
           <span className="source-origin">{source.origin}</span>
         </span>
       </button>
-      {source.citation.archiveUrl ? (
-        <a className="source-archive" href={source.citation.archiveUrl} target="_blank" rel="noopener noreferrer">
+      {archive ? (
+        <a className="source-archive" href={archive} target="_blank" rel="noopener noreferrer">
           {labels.archivedCopy(source.citation.archivedAt ?? '')}
         </a>
       ) : null}

@@ -6,19 +6,16 @@
 package com.top_logic.ai.core.tools.web;
 
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.io.StringWriter;
-import java.lang.reflect.Proxy;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -28,26 +25,21 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
-import com.meterware.httpunit.GetMethodWebRequest;
-import com.meterware.servletunit.InvocationContext;
-import com.meterware.servletunit.ServletRunner;
 import com.top_logic.ai.tool.api.ReadSource;
-import com.top_logic.base.accesscontrol.Login;
-import com.top_logic.base.accesscontrol.SessionService;
-import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.ToolContext;
-import com.top_logic.ai.core.citation.ArchivedPageServlet;
+import com.top_logic.ai.core.citation.ArchivedPageView;
 import com.top_logic.ai.core.citation.CitationKinds;
 import com.top_logic.ai.core.citation.CitationValidator;
 import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.execution.AgentRunner;
+import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
@@ -76,7 +68,7 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * The real loop, the real runner, the real read tools - {@code getInstance} on three objects of the
  * knowledge base, {@code webFetch} on a page a local fixture server serves - and the real archive
- * and its route. Only the model is scripted: it reads, then writes its answer with links, and calls
+ * and its page. Only the model is scripted: it reads, then writes its answer with links, and calls
  * nothing to cite.
  * </p>
  */
@@ -97,8 +89,6 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 
 	private static Person carla;
 
-	private static ServletRunner runner;
-
 	/** What the fixture server answers at the moment. */
 	private final AtomicReference<String> _live = new AtomicReference<>(BEFORE);
 
@@ -109,8 +99,6 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 			anna = TestPerson.createPerson("anna-who-reads");
 			ben = TestPerson.createPerson("ben-who-does-not");
 			carla = TestPerson.createPerson("carla-the-third");
-			runner = new ServletRunner();
-			runner.registerServlet("archived-page/*", ArchivedPageServlet.class.getName());
 		}
 		TLContext.getContext().setPerson(anna);
 		_live.set(BEFORE);
@@ -151,7 +139,7 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 			assertEquals(CitationKinds.WEB, page.kind());
 			assertEquals(PAGE, page.url());
 			assertTrue("The page's footnote offers its archived copy: " + page.archiveUrl(),
-				page.archiveUrl().contains(PageArchive.URL_PREFIX));
+				page.archiveUrl().contains(PageArchive.REFERENCE_PREFIX));
 			assertTrue("Everything read is on the transcript's reading list.",
 				turn.sources().stream().map(ReadSource::id).toList().containsAll(cited));
 		}
@@ -197,16 +185,15 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 				assertTrue("The live page has changed.", fetch.webFetch(PAGE, null).contains(AFTER));
 			}
 
-			Recording owner = get(handleOf(archived), anna);
-			assertEquals(HttpServletResponse.SC_OK, owner._status);
-			assertTrue("The copy shows the page as it was read: " + owner.body(), owner.body().contains(BEFORE));
-			assertFalse("not as it is now", owner.body().contains(AFTER));
-			assertTrue("and says where it came from", owner.body().contains(PAGE));
+			String owner = copyFor(PageArchive.handleOf(archived), anna);
+			assertNotNull(owner);
+			assertTrue("The copy shows the page as it was read: " + owner, owner.contains(BEFORE));
+			assertFalse("not as it is now", owner.contains(AFTER));
+			assertTrue("and says where it came from", owner.contains(PAGE));
 			assertTrue("The newer reading has a copy of its own.",
-				get(handleOf(second.find(PAGE).archiveUrl()), anna).body().contains(AFTER));
+				copyFor(PageArchive.handleOf(second.find(PAGE).archiveUrl()), anna).contains(AFTER));
 
-			assertEquals("Another account does not get it.", HttpServletResponse.SC_NOT_FOUND,
-				get(handleOf(archived), ben)._status);
+			assertNull("Another account does not get it.", copyFor(PageArchive.handleOf(archived), ben));
 		}
 	}
 
@@ -241,9 +228,9 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 			CitationValidator.Result cited = CitationValidator.validate(
 				"Es steht [im Bericht](" + REPORT + " \"" + lastPage + "\").", list, List.of());
 			assertEquals("the last page is citable by its words", lastPage, cited.citations().get(0).passage());
-			Recording copy = get(handleOf(report.archiveUrl()), anna);
-			assertEquals(HttpServletResponse.SC_OK, copy._status);
-			assertTrue("and the archived copy shows it", copy.body().contains(lastPage));
+			String copy = copyFor(PageArchive.handleOf(report.archiveUrl()), anna);
+			assertNotNull(copy);
+			assertTrue("and the archived copy shows it", copy.contains(lastPage));
 		}
 	}
 
@@ -262,7 +249,7 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 					offset = nextOffset(fetch.webFetch(REPORT, offset));
 				} while (offset != null);
 			}
-			String handle = handleOf(list.find(REPORT).archiveUrl());
+			String handle = PageArchive.handleOf(list.find(REPORT).archiveUrl());
 
 			HistoryUtils.updateSessionRevision();
 			String stored = PageArchive.text(PageArchive.find(handle).get());
@@ -390,61 +377,23 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 		return result;
 	}
 
-	private static String handleOf(String archiveUrl) {
-		return archiveUrl.substring(archiveUrl.indexOf(PageArchive.URL_PREFIX) + PageArchive.URL_PREFIX.length());
-	}
-
-	private static Recording get(String handle, Person caller) throws Exception {
-		Recording response = new Recording();
-		InvocationContext invocation =
-			runner.newClient().newInvocation(new GetMethodWebRequest("http://localhost/archived-page/" + handle));
-		HttpServletRequest request = invocation.getRequest();
-		ThreadContext.withoutSecurityChecks(() -> {
-			SessionService.getInstance().loginUser(request, response.asResponse(), caller);
-		});
-		new Probe().get(request, response.asResponse());
-		return response;
-	}
-
-	/** Exposes the servlet's own dispatch to the test. */
-	static final class Probe extends ArchivedPageServlet {
-
-		void get(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-			doGet(req, resp);
+	/**
+	 * The archived copy under the handle as the chat window shows it to the caller, or
+	 * <code>null</code> when the caller may not see it.
+	 */
+	private static String copyFor(String handle, Person caller) throws IOException {
+		Optional<ArchivedPage> page = PageArchive.getInstance().findByHandle(handle);
+		if (page.isEmpty() || !PageArchive.mayRead(page.get(), caller)) {
+			return null;
 		}
-	}
-
-	/** What the servlet answered. */
-	static final class Recording {
-
-		int _status = HttpServletResponse.SC_OK;
-
-		private final StringWriter _text = new StringWriter();
-
-		String body() {
-			return _text.toString();
-		}
-
-		HttpServletResponse asResponse() {
-			return (HttpServletResponse) Proxy.newProxyInstance(HttpServletResponse.class.getClassLoader(),
-				new Class<?>[] { HttpServletResponse.class }, (proxy, method, args) -> {
-					switch (method.getName()) {
-						case "sendError":
-						case "setStatus":
-							_status = ((Integer) args[0]).intValue();
-							return null;
-						case "getWriter":
-							return new PrintWriter(_text);
-						default:
-							return null;
-					}
-				});
+		try (InputStream in = ArchivedPageView.file(page.get()).getStream()) {
+			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
 		}
 	}
 
 	/**
-	 * The services an agent run and the archive's route use: accounts and login, the model, the
-	 * archive and the declared kinds.
+	 * The services an agent run and the archive use: accounts, the model, the archive and the
+	 * declared kinds.
 	 */
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
@@ -452,8 +401,6 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 				new TestSuite(TestCitationsFromReadingList.class),
 				ModelService.Module.INSTANCE,
 				PageArchive.Module.INSTANCE,
-				CitationKinds.Module.INSTANCE,
-				SessionService.Module.INSTANCE,
-				Login.Module.INSTANCE));
+				CitationKinds.Module.INSTANCE));
 	}
 }

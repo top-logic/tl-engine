@@ -815,9 +815,12 @@ A footnote is a small grey number after the link's text. Hovering (or focusing) 
 source's kind icon and label, where it comes from and which one it is (the page's path, or the
 record's id), and what the source says: prose with the cited passage highlighted - the link's title,
 kept only when what the tool read really contains it - or, for a kind declared `passage="false"`,
-the record's fields as a field list. A web page also offers its **archived copy**
-(`/archived-page/{handle}`), kept when the agent read it, so the citation still shows what the page
-said after it changed. Clicking opens the source: the renderer named by `citation-renderer` decides that for a
+the record's fields as a field list. A web page also offers its **archived copy**, kept when the
+agent read it, so the citation still shows what the page said after it changed: the citation's
+`archiveUrl` is the reference `/archived-page/{handle}`, and the link reads the copy from the chat
+control under the data key `archived-page/<handle>` (`archivedPageHref` in `api.ts`). A screenshot
+the agent shows as `![name](/screenshot/<id>)` is read the same way, under `screenshot/<id>`
+(`screenshotHref`). Clicking opens the source: the renderer named by `citation-renderer` decides that for a
 host kind (returning nothing leaves the web default, which opens the page).
 
 **Kinds are declared, not invented.** The framework knows `web` and `object`; a host declares its

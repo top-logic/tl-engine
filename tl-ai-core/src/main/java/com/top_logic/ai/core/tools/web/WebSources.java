@@ -97,7 +97,7 @@ public final class WebSources {
 			PageArchive.Copy copy =
 				PageArchive.getInstance().archive(finalUrl, name, text, currentPerson(), handleOf(archiveUrl));
 			if (copy != null) {
-				archiveUrl = copy.viewUrl();
+				archiveUrl = copy.reference();
 				readAt = copy.fetchedAt();
 			}
 		}
@@ -127,8 +127,8 @@ public final class WebSources {
 
 	/** The handle of the copy an archive address names, or <code>null</code> for none. */
 	private static String handleOf(String archiveUrl) {
-		int at = archiveUrl == null ? -1 : archiveUrl.indexOf(PageArchive.URL_PREFIX);
-		return at < 0 ? null : archiveUrl.substring(at + PageArchive.URL_PREFIX.length());
+		int at = archiveUrl == null ? -1 : archiveUrl.indexOf(PageArchive.REFERENCE_PREFIX);
+		return at < 0 ? null : archiveUrl.substring(at + PageArchive.REFERENCE_PREFIX.length());
 	}
 
 	/** The account the run acts for, or <code>null</code> when the thread names none. */

@@ -21,7 +21,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.access.DeleteConstraint;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.providers.ConstraintCheckByExpression;
+import com.top_logic.model.annotate.util.ToConstraintMessage;
 import com.top_logic.util.TLResKeyUtil;
 
 /**
@@ -97,6 +97,6 @@ public class DeleteConstraintByExpression<C extends DeleteConstraintByExpression
 		// The check is evaluated unsecured, the message must name only objects the user may
 		// discover (R12 of the Discover specification).
 		ResKey veto = TLResKeyUtil.toResKey(result, errorKey);
-		return Optional.of(ConstraintCheckByExpression.maskUndiscoverable(veto));
+		return Optional.of(ToConstraintMessage.maskUndiscoverable(veto));
 	}
 }

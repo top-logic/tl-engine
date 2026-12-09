@@ -48,6 +48,9 @@ export const ITEM_INDEX_PROPERTY = '--item-index';
  */
 export const ITEM_CLASS = 'tl-item';
 
+/** The gap steps of the item containers (stack, grid, columns); each has a rule tl-*--gap-<step> in the design system. */
+export const GAPS = new Set(['compact', 'default', 'loose']);
+
 /** State key: the CSS class of the wrapper around each child (ReactLayoutControl.ITEM_CLASS). */
 const STATE_ITEM_CLASS = 'itemClass';
 

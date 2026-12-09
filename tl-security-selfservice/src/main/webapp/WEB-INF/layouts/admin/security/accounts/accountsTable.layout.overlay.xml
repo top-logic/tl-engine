@@ -23,10 +23,7 @@
 				<function><![CDATA[contact -> registrationPending($contact.get(`Contacts:PersonContact#account`))]]></function>
 			</target>
 			<executability>
-				<rule-by-expression
-					decision="registration -> $registration == null ? #&quot;tl.security.selfservice.registrations.approve.notPending&quot; : ($registration.get(`tl.security.selfservice:Registration#state`) == `tl.security.selfservice:RegistrationState#APPROVED` ? #&quot;tl.security.selfservice.registrations.approve.approved&quot; : true)"
-					show-disabled="true"
-				/>
+				<rule is-executable="registration -> $registration == null ? #&quot;tl.security.selfservice.registrations.approve.notPending&quot; : ($registration.get(`tl.security.selfservice:Registration#state`) == `tl.security.selfservice:RegistrationState#APPROVED` ? #&quot;tl.security.selfservice.registrations.approve.approved&quot; : true)"/>
 			</executability>
 			<operation><![CDATA[registration -> {
   sent = registrationApprove($registration);

@@ -19,8 +19,6 @@
 			elements="model -> $model.get(`DemoTypes:A#children`)"
 			modelForElement="element -> model -> $model"
 		/>
-		<defaultSelectionProvider class="com.top_logic.model.search.providers.ListSelectionProviderByExpression"
-			function="options -> $options.filter(o -> $o.instanceOf(`DemoTypes:DemoTypes.C.All`))"
-		/>
+		<defaultSelectionProvider>model -&gt; options -&gt; $options.filter(o -&gt; $o.instanceOf(`DemoTypes:DemoTypes.C.All`))</defaultSelectionProvider>
 	</arguments>
 </config:template-call>

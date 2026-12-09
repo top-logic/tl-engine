@@ -9,9 +9,9 @@
 			<en>View for testing dialog functions</en>
 			<de>Sicht zum Testeten von Dialogfunktionen</de>
 		</name>
-		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-			<script expr="`SecurityStructure#ROOT`"/>
-		</model>
+		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking"
+			impl="`SecurityStructure#ROOT`"
+		/>
 		<dialogs>
 			<layout-reference resource="com.top_logic.demo/technical/components/dialogs/dialogForTestingDeclarationOfButtonsOnDialog/dialog.layout.xml"/>
 		</dialogs>

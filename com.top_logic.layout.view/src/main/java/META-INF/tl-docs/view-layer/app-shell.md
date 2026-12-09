@@ -196,7 +196,11 @@ Build the items of a nested list with `SidebarElement.createItems(elements, cont
 
 ## The account menu: preferences as pages
 
-The `<menu id="account-menu">` of `user-menu.view.xml` lists the commands of its `<groups>` first and then the one-decision preferences of the person, which it takes from `<command-sources>`: `<language-commands/>`, `<theme-commands/>`, `<density-commands/>` and `<table-view-commands/>`. Each source offers a choice among alternatives (or, for the tables, switches). Listed one under the other they would make the menu as long as the number of alternatives, so the menu shows a source as a **page**: one row that names the preference and shows the choice in force, and that opens the alternatives in the same menu.
+The `<menu id="account-menu">` of `user-menu.view.xml` is composed in this order, each part set off from the one before by a separator: the **head** naming who is logged in, the one-decision preferences of the person from `<command-sources>` (`<language-commands/>`, `<theme-commands/>`, `<density-commands/>`, `<table-view-commands/>`, `<start-page-commands/>`), the commands of its `<groups>` (the group `account`: *Settings*, *My latest changes*, *Session log*, and what a module adds), and last the `<commands>` of the menu itself (*Logout*). Every menu is composed that way: sources, then groups, then `<commands>`. Leaving the session stays behind every group, also behind one a module contributes without a position, and is not the entry the keyboard lands on when the menu opens.
+
+**The head** is an avatar with the name and, under it, the login name. It is configured on the menu: `identity-name` names the channel carrying the account (its label is the name, and the avatar's initials), `identity-login` the channel carrying the login name. Both are read each time the menu opens, so a change is current; without `identity-name` the menu has no head. The login line is left out where the login name equals the name. The head is no entry: it cannot be chosen, takes no focus, and the arrows pass over it. `user-menu.view.xml` takes `accountName` for the name - an overlay redefines that channel to name the account differently - and its own channel `accountLogin` for the login name.
+
+Each preference source offers a choice among alternatives (or, for the tables, switches). Listed one under the other they would make the menu as long as the number of alternatives, so the menu shows a source as a **page**: one row that names the preference and shows the choice in force, and that opens the alternatives in the same menu.
 
 ```xml
 <menu id="account-menu">
@@ -208,6 +212,7 @@ The `<menu id="account-menu">` of `user-menu.view.xml` lists the commands of its
             <density-commands/>
             <table-view-commands/>
         </page>
+        <start-page-commands/>
     </command-sources>
 </menu>
 ```
@@ -219,6 +224,12 @@ The `<menu id="account-menu">` of `user-menu.view.xml` lists the commands of its
 - **On the page**, the way back (*‹ Title*) comes first, then the groups of its sources with their headings and entries as they would stand in the first level. A page with one source shows no heading of its own, since the title names it.
 - **A source outside a `<page>`** keeps its heading and entries in the first level, as before. A [same-path overlay](doc:view-layer/overlays) of a module can contribute a source either way, e.g. a `<page>` of its own next to the three above.
 - **A `<command-group>`** is a group of commands written in the view, like a `<group>` of `<groups>`, that stands among the sources where it is written. The groups of a menu always precede its sources, so a group that belongs after the rows of the pages is written as the last `<command-group>` of `<command-sources>`. Like a group, it is set off by a separator, headed by its `label` where it has one, and left out while none of its commands is available; its commands follow their input while the menu is displayed. Like the other sources it carries no `id`: an overlay contributes a `<command-group>` of its own beside it.
+
+**The start page** is a switch, `<start-page-commands/>`, in the first level between the preferences and the account's entries, and not on a page: it is on while the page in view is the stored start page, and running it remembers the page or forgets it again. Whether it is on is read each time the menu opens - after a navigation, too - and the menu stays open on a switch. A page without an address of its own is not offered it. The action `<remember-start-page/>` stays for other uses.
+
+**An entry with a description** shows a second line under its label (`CommandModel#getDescription()`, `SimpleCommandModel#setDescription`). The theme page uses it for its first entry, *System*, which follows the operating system and is set off from the themes by a separator (it has no clique, the themes share the clique `themes`): *Follows the operating system · Dark*, naming the theme the system's appearance selects. The server does not know which appearance the operating system prefers, so it sends both (`description`, `descriptionDark`) and the client shows the one that applies, following the system's `prefers-color-scheme` - not the mode of the page, which a chosen dark theme sets on a light system.
+
+**Resetting the personal settings** is no entry of the menu: it discards a lot and would stand beside the entries it discards. It is a section at the end of the *Account* tab of the settings dialog (`settings-tabs.view.xml`), with a sentence saying what is lost and the same confirmation.
 
 Choosing an entry on a page - an alternative (language, theme, density) or a switch (the *Tables* group: striped rows, column lines) - applies it at once and **leaves the menu open** on its page, showing the choice in force; a choice that reloads the window (the language) ends the menu with the reload. A switch leaves the menu open in every menu. A page carries only choices; a command that opens something belongs on the first level, where choosing it closes the menu. Opening a page puts the focus on the alternative in force. A choice row shows the `image` of its `<page>` like any entry; the value and the chevron set it apart. A row without one keeps an empty icon space where the first level has icons, so that the titles align. The menu opens on the first level each time, keeps its width while it is open, and goes back with *Escape*, the left arrow or a click on the way back; *Escape* on the first level closes it. Which page is shown is the client's alone: the server never learns of it.
 

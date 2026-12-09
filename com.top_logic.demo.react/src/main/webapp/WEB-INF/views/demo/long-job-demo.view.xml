@@ -57,9 +57,9 @@
 	The button after them starts a job whose commit the model constraints veto. Its body is a
 	ChunkedScriptJobBody with nothing but a preparation, which creates an object of the type
 	test.constraints:ConstraintTestType with two invalid values - a number above the maximum of its
-	value range and a text failing a constraint-by-expression. A failure of the preparation is not
-	retried or skipped like one of a chunk, so the job fails with the veto: the display shows the
-	summary of the veto as the error and lists each violated constraint below it.
+	value range and a text failing a constraint implemented by a script. A failure of the preparation
+	is not retried or skipped like one of a chunk, so the job fails with the veto: the display shows
+	the summary of the veto as the error and lists each violated constraint below it.
 	
 	The third button runs the same job inside a dialog. A command that is suspended waiting for a
 	job keeps the dialog it belongs to open: while the job runs, the close button of the dialog, the

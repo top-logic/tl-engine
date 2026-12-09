@@ -115,6 +115,7 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	 */
 	public void testTheReaderSeesTheAnswerLive() throws Exception {
 		TaskProgressTracker annasWindow = new TaskProgressTracker();
+		annasWindow.claim(anna);
 		assertTrue(annasWindow.setActiveSessionId(chat, anna));
 		TaskProgressTracker bensWindow = new TaskProgressTracker();
 		assertTrue("A reader opens the chat.", bensWindow.setActiveSessionId(chat, ben));
@@ -165,8 +166,10 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	 */
 	public void testOnlyTheRunsAccountIsAsked() throws Exception {
 		TaskProgressTracker annasWindow = new TaskProgressTracker();
+		annasWindow.claim(anna);
 		assertTrue(annasWindow.setActiveSessionId(chat, anna));
 		TaskProgressTracker bensWindow = new TaskProgressTracker();
+		bensWindow.claim(ben);
 		assertTrue(bensWindow.setActiveSessionId(chat, ben));
 
 		Recorder annas = new Recorder(annasWindow, anna);
@@ -198,8 +201,10 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	 */
 	public void testTheReadersWindowAnswersNoSubagent() {
 		TaskProgressTracker annasWindow = new TaskProgressTracker();
+		annasWindow.claim(anna);
 		assertTrue(annasWindow.setActiveSessionId(chat, anna));
 		TaskProgressTracker bensWindow = new TaskProgressTracker();
+		bensWindow.claim(ben);
 		assertTrue(bensWindow.setActiveSessionId(chat, ben));
 
 		assertNotNull(annasWindow.getActiveSubagentRegistry());

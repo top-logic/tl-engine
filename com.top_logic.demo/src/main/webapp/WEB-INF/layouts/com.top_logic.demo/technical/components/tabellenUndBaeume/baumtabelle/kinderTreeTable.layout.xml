@@ -42,8 +42,6 @@
 				</column>
 			</column-customizations>
 		</configurationProviders>
-		<selectionFilter class="com.top_logic.model.search.providers.ScriptedFilter">
-			<predicate>x -&gt; !$x.get(`DemoTypes:A#name`).stringEndsWith("-final")</predicate>
-		</selectionFilter>
+		<selectionFilter>x -&gt; !$x.get(`DemoTypes:A#name`).stringEndsWith("-final")</selectionFilter>
 	</arguments>
 </config:template-call>

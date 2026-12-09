@@ -43,7 +43,7 @@
 					<de>Anlage Abbrechen</de>
 				</resourceKey>
 				<executability>
-					<rule-by-expression decision="input -> $input != null"/>
+					<rule is-executable="input -> $input != null"/>
 				</executability>
 				<postCreateActions>
 					<setModel target="model(self())"/>
@@ -60,7 +60,7 @@
 					<de>Objekt speichern</de>
 				</resourceKey>
 				<executability>
-					<rule-by-expression decision="model -> $model != null"/>
+					<rule is-executable="model -> $model != null"/>
 				</executability>
 				<postCreateActions>
 					<setModel target="selection(com.top_logic.demo/technical/components/generalForms/contextSelectorTable.layout.xml#Table)"/>
@@ -82,7 +82,7 @@
 					</tooltip>
 				</resourceKey>
 				<executability>
-					<rule-by-expression decision="model -> $model != null"/>
+					<rule is-executable="model -> $model != null"/>
 				</executability>
 				<postCreateActions>
 					<setModel target="model(self())"/>

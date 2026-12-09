@@ -9,9 +9,9 @@
 			<en>Form 2</en>
 			<de>Formular 2</de>
 		</name>
-		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-			<script expr="`SecurityStructure#ROOT`"/>
-		</model>
+		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking"
+			impl="`SecurityStructure#ROOT`"
+		/>
 		<forms>
 			<form type="SecurityStructure:Root">
 				<formDefinition>

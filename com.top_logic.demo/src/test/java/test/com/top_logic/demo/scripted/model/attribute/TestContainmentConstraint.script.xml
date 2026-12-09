@@ -478,7 +478,7 @@
 							<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
 								<values>
 									<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ClassNaming$Name"
-										value="com.top_logic.model.search.providers.ConstraintCheckByExpression"
+										value="com.top_logic.model.search.script.ScriptImplementation"
 									/>
 								</values>
 							</value>
@@ -511,12 +511,13 @@
 											value="0"
 										/>
 									</object>
-									<labeled-member label="Konsistenzregel über Ausdruck"/>
-									<labeled-member label="Überprüfung"/>
+									<labeled-member label="TL-Script"/>
+									<labeled-member label="Überprüfen"/>
 								</path>
 							</field>
 							<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name">
-								<value><![CDATA[value -> self -> {
+								<value><![CDATA[self -> attribute -> {
+  value = $self.get($attribute);
   container = $self.referers(`test.containment.constraint:Container#content`).singleElement();
   contents = $container.get(`test.containment.constraint:Container#content`);
   index = $contents.elementIndex($self);

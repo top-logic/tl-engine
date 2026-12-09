@@ -1,5 +1,5 @@
 ---
-description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), and how the type selector of a PolymorphicConfiguration property labels its options.
+description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, and when it offers TL-Script (@NoScriptImplementation).
 order: 50
 ---
 
@@ -97,6 +97,11 @@ the implementation classes the property accepts.
   parentheses behind the label, so that they can be told apart. Better give them different labels.
 - The tooltip of an option is the documentation of its class (the class comment). Write its first
   sentence for the person who chooses: say when to choose this implementation.
+
+- "TL-Script" is an option where a script can implement the interface of the property. Annotate
+  an interface that only Java code can implement with `@NoScriptImplementation`: its properties do
+  not offer the option, and a script in their configuration is an error. Credentials, client TLS
+  and secret sources are annotated this way.
 
 The classic UI labels an implementation class with its label followed by the class name
 (`ClassLabelProvider`).

@@ -70,9 +70,9 @@ cannot (a plain knowledge item standing for itself) grants no role, so only the 
    altogether, while a restricted one is still decided by its own roles; another access parent of
    the object may still allow the operation.
 5. The roles granted the operation, or an operation implying it, on the object's type are looked
-   up (for a module singleton, the
-   singleton's own grants take precedence; `Discover` on such a singleton is implied by its own
-   grants and by the rights on the attributes and compositions of its type).
+   up (for a module singleton whose `<singleton>` entry names the operation, its own grants
+   **replace** those of its type for this operation, see
+   [Singleton rights](#singleton-rights-which-operations-a-singleton-decides)).
 6. `AccessManager.hasRole(person, object, roles)` decides whether the user holds one of them on the
    object.
 7. For an attribute value: the attribute rights in effect for the object's type and the attribute's
@@ -126,7 +126,7 @@ instead of replacing them.
 			<module name="tl.demo.projectManagement">
 				<grant inherit="true" operation="Read" roles="demo.react.ProjectMember, demo.react.ProjectAdmin"/>
 			</module>
-			<!-- Grants on a module singleton, taking precedence over the class grants. -->
+			<!-- Grants on a module singleton, replacing the class grants of the operations it names. -->
 			<singleton name="SecurityStructure#ROOT">
 				<grant operation="Read" roles="Viewer"/>
 			</singleton>
@@ -239,6 +239,44 @@ check it on with `<access-control>` and are decided by these grants as well (art
 `view-layer/access-control` of the module `com.top_logic.layout.view`). The operation `Administration` of the
 engine's administration views is declared on the security root (`<singleton
 name="SecurityStructure#ROOT">`) and granted there.
+
+### Singleton rights: which operations a `<singleton>` decides
+
+A `<singleton name="...">` entry grants operations on one module singleton. It replaces the grants
+of the singleton's type **per operation**, like an attribute right does for an attribute:
+
+- An operation the entry names in a `<grant>` or `<revoke>` is decided by the entry alone. The
+  grants of the type for this operation do not apply to the singleton. A `<revoke>` without roles
+  denies the operation to everyone on the singleton.
+- Every other operation is decided by the grants of the singleton's type (with its module and
+  inherited grants), as for any other object of the type.
+- `Discover` on the singleton is held by every role holding an operation on it, and by the rights on
+  the attributes and compositions of its type.
+- An operation granted on the singleton implies the operations declared `implied-by` it, as on a
+  type.
+
+```xml
+<singleton name="SecurityStructure#ROOT">
+	<grant operation="Read" roles="Viewer"/>
+	<grant operation="Administration" roles="Administrator"/>
+</singleton>
+<class name="SecurityStructure:Root">
+	<operations>
+		<operation name="MyOperation"/>
+	</operations>
+	<grant operation="Read" roles="Guest"/>
+	<grant operation="MyOperation" roles="Administrator"/>
+</class>
+```
+
+On `SecurityStructure#ROOT`, `Read` is granted to `Viewer` only (the singleton entry names it),
+`Administration` to `Administrator`, and `MyOperation` to `Administrator` by the class grant (the
+singleton entry does not name it). An entry with `<operations>` only, like the one of the engine
+declaring `Administration`, decides nothing: the singleton is decided by the grants of its type.
+
+The coverage check counts the rights of a singleton for its type: a type whose singleton is granted
+`Read` (or another operation) is not reported as having no read grant, and an operation the
+singleton grants is not reported as ungranted.
 
 ### Discover attributes: what `Discover` makes readable
 
@@ -1019,7 +1057,7 @@ module not listed in its `excluded-modules` and reports, per type:
 | Finding | Meaning | Fix |
 |---|---|---|
 | no role source | neither a role rule nor a role parent rule applies and the type has no access parent, so no user can hold a role and every access is denied (direct assignments do not count as a definition); for a composition part, the message names the compositions holding it | access parent (`<container/>` for a composition part), role parent rule, role rule, or mark internal |
-| no read grant | no role is granted `Read` on the type (after module and inherited grants), so its objects are inaccessible to every user | grant on the type or its module, or mark internal |
+| no read grant | no role is granted `Read` on the type (after module and inherited grants) or an operation on a singleton of the type, so its objects are inaccessible to every user | grant on the type, its module or its singleton, or mark internal |
 | dead grant | an operation is granted to roles that no rule can deliver where the operation is checked; the grant never takes effect. `Create` is checked on the context the caller passes (`isAllowedCreate(person, type, context)`, the security root without context). As the context is not known statically, a role counts when it can be delivered on one of the plausible contexts or their role parents: the security root; a container, i.e. a concrete class whose composition - as in effect on that class, a narrowing override included - holds the type or one of its generalizations; a type the created type references (the targets of its references in effect, inverse references included, and their specializations; computed references and its own compositions left out). Every other operation is checked on the type or its role parents | add a rule delivering the role there, or grant a role delivered there |
 | shadowed rules | the type has a configured access parent, but role rules or role parent rules apply to it; they have no effect | delete the rules, or drop the access parent |
 | ignored grant | an operation is granted on the type (by the type or a generalization; a grant of a module entry only is not reported), but the access parent decides it alone; the grant has no effect | name the object itself as candidate (`<any-of><self/>...</any-of>`), or revoke the grant |

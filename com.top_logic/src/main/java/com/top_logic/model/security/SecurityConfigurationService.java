@@ -94,6 +94,7 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
+import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -1100,6 +1101,12 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	/**
 	 * Enters the rights of a {@link TLPartAccessRights part entry} into {@link #_declaredPartRights}
 	 * under the type named in the entry, which may define, override or only inherit the attribute.
+	 *
+	 * <p>
+	 * A revocation with roles of an operation that no preceding rule of the entry grants is a
+	 * configuration error: an attribute without a grant of the operation is not restricted, so
+	 * there is nothing to take the roles from.
+	 * </p>
 	 */
 	private void handleTLPart(InstantiationContext context, TLObject part, TLPartAccessRights config) {
 		if (!(part instanceof TLStructuredTypePart typePart)) {
@@ -1114,9 +1121,18 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		Predicate<BoundCommandGroup> applies = type instanceof TLClass clazz
 			? getOperations(clazz)::appliesTo
 			: ApplicableOperations::isBuiltIn;
-		applyRules(resolveRules(context, config, applies),
-			_declaredPartRights.computeIfAbsent(type, unused -> new HashMap<>())
-				.computeIfAbsent(typePart.getName(), unused -> new HashMap<>()));
+		Map<BoundCommandGroup, Set<BoundedRole>> rights = _declaredPartRights
+			.computeIfAbsent(type, unused -> new HashMap<>())
+			.computeIfAbsent(typePart.getName(), unused -> new HashMap<>());
+		for (ResolvedRule rule : resolveRules(context, config, applies)) {
+			if (!applyRule(rule, rights)) {
+				// Unlike on a class, where no role holds an operation without an entry, an attribute
+				// without an entry is not restricted at all: the revocation cannot restrict it.
+				context.asI18NLog(Resources.getLogInstance()).error(
+					I18NConstants.ERROR_REVOKE_WITHOUT_GRANT__ATTRIBUTE_OPERATION.fill(qualifiedName,
+						rule.operation().getID()));
+			}
+		}
 	}
 
 	/**
@@ -1705,21 +1721,26 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 	/**
 	 * Adds the roles of a grant to the operation's role set, or removes the roles of a revocation
 	 * from it. A revocation without roles drops the operation's entry.
+	 *
+	 * @return Whether the rule found what it changes: <code>false</code> for a revocation with
+	 *         roles when the operation has no entry, which leaves the rights unchanged.
 	 */
-	private static void applyRule(ResolvedRule rule, Map<BoundCommandGroup, Set<BoundedRole>> rights) {
+	private static boolean applyRule(ResolvedRule rule, Map<BoundCommandGroup, Set<BoundedRole>> rights) {
 		BoundCommandGroup operation = rule.operation();
 		if (!rule.revoke()) {
 			rights.computeIfAbsent(operation, unused -> new HashSet<>()).addAll(rule.roles());
-			return;
+			return true;
 		}
 		if (rule.roles().isEmpty()) {
 			rights.remove(operation);
-			return;
+			return true;
 		}
 		Set<BoundedRole> allowed = rights.get(operation);
-		if (allowed != null) {
-			allowed.removeAll(rule.roles());
+		if (allowed == null) {
+			return false;
 		}
+		allowed.removeAll(rule.roles());
+		return true;
 	}
 
 	/**

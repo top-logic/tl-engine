@@ -1,5 +1,5 @@
 ---
-description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice, the group of rarely needed properties (@Advanced), a collection of short entries (@OpenEntries), an implementation that is no choice (@Hidden), a single configuration displayed without creating it (@ItemDefault), and replacing the group of an item or collection property by a control of your own (ConfigStructure, createStructureControl).
+description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice, the group of rarely needed properties (@Advanced), a group of properties with a heading of its own (meta-annotation @PropertyGroup), a collection of short entries (@OpenEntries), an implementation that is no choice (@Hidden), a single configuration displayed without creating it (@ItemDefault), and replacing the group of an item or collection property by a control of your own (ConfigStructure, createStructureControl).
 order: 50
 ---
 
@@ -154,6 +154,51 @@ properties of a configuration in one group "Advanced" after the other properties
 List every property in the `@DisplayOrder` of the configuration, also the inherited ones. An
 inherited property that is not listed is displayed after the listed ones, a property of the
 interface itself that is not listed is not displayed at all.
+
+## Groups of properties
+
+Properties of a configuration that belong together get a group with a heading of their own. A
+group is an annotation of your own that is marked with the meta-annotation `@PropertyGroup`
+(`com.top_logic.layout.form.values.edit.annotation`). Annotate each property of the group with it:
+
+```java
+/**
+ * Where the server is reached.
+ */
+@PropertyGroup
+@Label("Connection")
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.METHOD)
+public @interface Connection {
+	// Pure marker.
+}
+
+@Name(HOST)
+@Connection
+String getHost();
+
+@Name(PORT)
+@Connection
+int getPort();
+```
+
+- The heading of the group is the label of the annotation (`@Label`, without one a label derived
+  from its name). The help text at the heading is the class comment of the annotation, written for
+  the user of the form. The build generates both texts into `messages_en.properties`, the German
+  texts are written by hand (key: the class name of the annotation, and the same key with
+  `.tooltip`).
+- The group is displayed at the place of its first property in the `@DisplayOrder`, its properties
+  in their display order. The properties of a group need not be adjacent in the order.
+- `@PropertyGroup(closed = true)` closes the group when the form is opened. The group stays closed
+  if its properties hold values, other than the group "Advanced": use it for long lists that are
+  in the way of the other properties. A closed group is open only while one of its `@Mandatory`
+  properties has no value. A mandatory property stays in its group.
+- A property that is also annotated `@Advanced` is displayed in the group "Advanced", which stays
+  the last group.
+- A form that is read only displays the groups too. The classic UI displays an annotated property
+  at its normal place.
+- The content of a group is indented under its heading, as the entries of a collection are, so
+  that the end of the group is visible.
 
 ## Collections of short entries
 

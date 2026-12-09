@@ -19,8 +19,8 @@ import com.top_logic.basic.config.annotation.TagName;
  * <p>
  * The configuration form of the React UI displays the annotated properties of a configuration
  * together in one group "Advanced" after all other properties. The group is closed when the form
- * is opened, unless one of its properties holds a value: the normal case shows only the properties
- * most users need, and a value that is set is never hidden.
+ * is opened, also if one of its properties holds a value: the form shows only the properties most
+ * users need, and it looks the same in every application.
  * </p>
  *
  * <p>

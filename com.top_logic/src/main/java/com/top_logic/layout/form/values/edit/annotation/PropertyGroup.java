@@ -47,7 +47,7 @@ public @interface PropertyGroup {
 	 * Whether the group is closed when the form is opened.
 	 *
 	 * <p>
-	 * A closed group stays closed if its properties hold values, other than the group of the
+	 * A closed group stays closed if its properties hold values, the same as the group of the
 	 * {@link Advanced} properties: a group that is closed to keep long lists out of the way would
 	 * otherwise always be open, since such lists hold values. It is open only if one of its
 	 * properties is {@link Mandatory} and has no value: a value the user must enter would not be

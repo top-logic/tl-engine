@@ -3292,14 +3292,13 @@ public class TestConfigEditorControl extends TestCase {
 			fieldLabels(children.subList(0, children.size() - 1)));
 		ReactFormGroupControl group = (ReactFormGroupControl) children.get(children.size() - 1);
 		assertEquals(List.of(AdvancedConfig.TIMEOUT, AdvancedConfig.NOTE), fieldLabels(group.displayedChildren()));
-		assertTrue("No property of the group holds a value.", group.isCollapsed());
+		assertTrue(group.isCollapsed());
 	}
 
 	/**
-	 * The group of the rarely needed properties is open while one of them holds a value: a value
-	 * that is set is not hidden.
+	 * The group of the rarely needed properties is closed also if one of them holds a value.
 	 */
-	public void testAdvancedGroupIsOpenWithValue() {
+	public void testAdvancedGroupStaysClosedWithValue() {
 		AdvancedConfig config = TypedConfiguration.newConfigItem(AdvancedConfig.class);
 		config.update(config.descriptor().getProperty(AdvancedConfig.NOTE), "set");
 
@@ -3307,7 +3306,7 @@ public class TestConfigEditorControl extends TestCase {
 
 		List<ReactControl> children = editor.getChildrenList();
 		ReactFormGroupControl group = (ReactFormGroupControl) children.get(children.size() - 1);
-		assertFalse(group.isCollapsed());
+		assertTrue(group.isCollapsed());
 	}
 
 	/**
@@ -3351,8 +3350,8 @@ public class TestConfigEditorControl extends TestCase {
 	}
 
 	/**
-	 * A group that is declared closed is closed also if one of its properties holds a value, other
-	 * than the group of the rarely needed properties. A group that is not declared closed is open.
+	 * A group that is declared closed is closed also if one of its properties holds a value. A group
+	 * that is not declared closed is open.
 	 */
 	public void testAClosedGroupStaysClosedWithValue() {
 		GroupedConfig config = TypedConfiguration.newConfigItem(GroupedConfig.class);

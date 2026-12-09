@@ -143,8 +143,8 @@ Annotate a property that few users need with `@Advanced`
 properties of a configuration in one group "Advanced" after the other properties, in their
 `@DisplayOrder`.
 
-- The group is closed when the form is opened. It is open if one of its properties holds a value,
-  so that a value that is set is never hidden.
+- The group is closed when the form is opened, also if one of its properties holds a value: the
+  form looks the same in every application.
 - A `@Mandatory` property is displayed at its normal place, also if it is annotated: a missing
   value would not be seen in a closed group.
 - A sub-interface that overrides an annotated property keeps the annotation. To annotate an
@@ -190,7 +190,7 @@ int getPort();
 - The group is displayed at the place of its first property in the `@DisplayOrder`, its properties
   in their display order. The properties of a group need not be adjacent in the order.
 - `@PropertyGroup(closed = true)` closes the group when the form is opened. The group stays closed
-  if its properties hold values, other than the group "Advanced": use it for long lists that are
+  if its properties hold values, the same as the group "Advanced": use it for long lists that are
   in the way of the other properties. A closed group is open only while one of its `@Mandatory`
   properties has no value. A mandatory property stays in its group.
 - A property that is also annotated `@Advanced` is displayed in the group "Advanced", which stays

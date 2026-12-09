@@ -106,7 +106,7 @@ import com.top_logic.util.Resources;
  * <p>
  * The properties annotated with {@link Advanced} are displayed together in one collapsible group
  * after all other properties, in their display order. The group is closed when the editor is
- * built, unless one of its properties holds a value. A mandatory property is displayed at its
+ * built, also if one of its properties holds a value. A mandatory property is displayed at its
  * normal place, also if it is annotated.
  * </p>
  *
@@ -342,11 +342,6 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 			Consumer<ReactControl> place;
 			Class<? extends Annotation> groupType = groupOf(property);
 			if (isAdvanced(property, display)) {
-				if (config.valueSet(property) && !ConfigValidation.isEmpty(config.value(property))) {
-					// A value in the group must not stay unseen: the group is closed only while it
-					// is empty.
-					advanced.open();
-				}
 				place = advanced::add;
 			} else if (groupType != null) {
 				PropertySection group = groups.computeIfAbsent(groupType, PropertySection::new);

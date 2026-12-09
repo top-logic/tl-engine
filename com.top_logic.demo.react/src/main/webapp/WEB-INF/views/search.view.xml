@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The search over the search index of the application (tl-search): an input and a table of the
+	objects found, best first.
+
+	The table searches while the user types: the input writes what is typed to the channel query
+	once the typing has paused for the debounce, and the table computes its rows anew from
+	searchIndex(). The last word of the query also finds the words it begins, so the first letters
+	of a name find the object. An object is found by the text of every attribute the model marks as
+	relevant for the full-text search, not only by its name; the classes of the model itself are
+	not indexed. An empty query shows no rows.
+
+	A double-click on a row, or Enter on it, shows the object where the application displays
+	objects of its type (show-object).
+-->
+<view>
+	<channels>
+		<channel name="query"/>
+		<channel name="hit"/>
+	</channels>
+	<panel>
+		<title>
+			<en>Search</en>
+			<de>Suche</de>
+		</title>
+		<value-input
+			clearable="true"
+			debounce="300ms"
+			icon="css:bi bi-search"
+			label-position="hide-label"
+			type="tl.core:String"
+			value="query"
+		>
+			<label>
+				<en>Search</en>
+				<de>Suche</de>
+			</label>
+			<placeholder>
+				<en>Search all objects</en>
+				<de>Alle Objekte durchsuchen</de>
+			</placeholder>
+		</value-input>
+		<table selection="hit">
+			<on-activate class="com.top_logic.layout.view.command.GenericViewCommand">
+				<show-object/>
+			</on-activate>
+			<inputs>
+				<input channel="query"/>
+			</inputs>
+			<columns>
+				<computed-column name="object"
+					type="tl.core:String"
+				>
+					<label>
+						<en>Object</en>
+						<de>Objekt</de>
+					</label>
+					<value>label($row)</value>
+				</computed-column>
+				<computed-column name="type"
+					type="tl.core:String"
+				>
+					<label>
+						<en>Type</en>
+						<de>Typ</de>
+					</label>
+					<value>$row.type().label()</value>
+				</computed-column>
+			</columns>
+			<rows>if($query == null || $query.trim() == '', [], searchIndex($query, {"limit": 50}))</rows>
+		</table>
+	</panel>
+</view>

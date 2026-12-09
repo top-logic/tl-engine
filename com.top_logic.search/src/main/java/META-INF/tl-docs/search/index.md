@@ -1,0 +1,293 @@
+---
+description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their options, the configuration of SearchIndexService (location, embedder, chunking, min-similarity, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder), generations and rebuild, and the status and rebuild in the React administration (tl-search-view).
+---
+
+# The search index
+
+The module `tl-search` keeps a search index of the application's objects. It finds an object by what
+its text says: by its words (BM25, German and English analysis) and by its meaning (vectors of an
+embedding model) in one query, fused by Reciprocal Rank Fusion, so a German question finds an English
+text. Without an embedding model the index searches by words.
+
+Every search runs under the rights of the reader, checked per hit. The index is derived data in a
+Lucene directory of its own and follows the commits of the application by itself.
+
+An application depending on `tl-search` has the index: the module switches its `SearchIndexService` on.
+A React application adds `tl-search-view` for the status and the rebuild of the index in its
+administration (see [Administration](#administration)). The agents of `tl-ai-index` search the same
+index with the tools `index.search` and `index.similar`, see the article `ai/semantic-memory` of `tl-ai-core`.
+
+## What is indexed
+
+The model decides what the index holds; there is no list of types to configure.
+
+The index holds the objects of every concrete class of the model, with one text for each attribute
+that is relevant for the full-text search. The text of a value comes from the attribute's `<full-text>`
+annotation where it has one (a file contributes its content), otherwise from the value: a reference
+contributes the label of the referenced object.
+
+- `<fulltext-relevant value="false"/>` at an attribute leaves the attribute out.
+- `<fulltext-relevant value="false"/>` at a class leaves its objects out. Its specializations inherit
+  this and may set `true` again.
+- At a module, `<fulltext-relevant>` is the default for the module's classes. The engine sets `false`
+  at its technical modules, e.g. `tl.model`, `tl.core` and `tl.accounts`, so a search for the name of a
+  model class finds no part of the model.
+- A class the access configuration declares `internal` is never indexed (see
+  [access configuration](doc:access-configuration)).
+
+```xml
+<module name="my.module">
+	<class name="MyType">
+		<attributes>
+			<property name="title" type="tl.core:String"/>
+			<property name="internalNote" type="tl.core:String">
+				<annotations>
+					<fulltext-relevant value="false"/>
+				</annotations>
+			</property>
+		</attributes>
+	</class>
+</module>
+```
+
+### Computed texts and filter values
+
+A text the object does not store, or a filter value computed from other attributes, is a derived
+attribute of the class. It is indexed like a stored one and checked for read access like one; the index
+computes it again when the object changes.
+
+```xml
+<property name="summary" type="tl.core:String">
+	<annotations>
+		<storage-algorithm>
+			<query>
+				<expr><![CDATA[self -> $self.get(`my.module:MyType#title`) + ' ' + $self.get(`my.module:MyType#code`)]]></expr>
+			</query>
+		</storage-algorithm>
+	</annotations>
+</property>
+```
+
+A derived text is computed from the object's state at the time the object is indexed; a change of
+another object the expression reads does not index this object again. Only the object's own attributes
+are followed: a reference contributes the label the referenced object had when this object was indexed.
+
+### Filters
+
+Every attribute of an indexed class whose value is an enumeration value, a referenced object or a truth
+value - also with several values, also derived - is a filter under its name, without configuration and
+whether or not the attribute is relevant for the full text. A search filtered by it finds only the
+objects with one of the given values. A reader filtering by an attribute must be allowed to read that
+attribute.
+
+### Which texts are found by meaning
+
+Only the text of a text-like attribute is embedded and found by meaning: one whose value type is a
+primitive of the kind `String`, or one with an explicit `<full-text>` annotation at the attribute or its
+value type (formatted text, internationalized text, the content of a file) - unless the value is a
+number, a date or a truth value. All other texts (numbers, dates, the labels of referenced objects) are
+found by their words only. The object's label goes in front of each chunk when it is embedded.
+
+## Searching
+
+- **Prefix search.** The last word of a query also matches as the beginning of a word, so a field that
+  searches while the user types finds "Ticket" for "Tick". A text with the whole word ranks higher; a
+  word before the last matches only whole, and the middle of a word never matches.
+- **Languages.** Every text is analyzed as German and as English, and both analyses remove the stop
+  words of both languages. A word that is a stop word in the other language ("die", "war", "hat",
+  "Not") is therefore found by meaning only. German compounds are not split; the meaning side covers
+  many of them.
+- **Rights.** Per hit, best first: the object must be readable, and so must the attribute the matched
+  text comes from and every attribute the search filters by. A page that is not full searches on until
+  it is full or the index has nothing more for the query. A search in a system context, where every read
+  is allowed, is refused.
+- **Freshness.** A search does not see the commits of the last seconds, nor the running transaction.
+
+### TL-Script
+
+| Function | Answer |
+|---|---|
+| `searchIndex(query, options)` | The objects found for the query, best first. |
+| `searchSimilar(object, options)` | The objects whose content is close to the given object's, best first, without it. |
+| `searchStatus()` | Where the index stands: a dictionary with `ready`, `indexedRevision`, `headRevision`, `pendingRevisions`, `rebuilding`, `buildTotal`, `buildDone`, `meaning`, `lastError` and `embedderProblem`. |
+
+The options are a dictionary, every entry optional:
+
+| Option | Meaning |
+|---|---|
+| `types` | Qualified type names or types; a hit has one of them or a specialization. |
+| `filters` | Per filter attribute name an enumeration value, an object, a truth value, or a list of them. |
+| `mode` | `"hybrid"` (default), `"words"` or `"meaning"`. |
+| `limit` | How many objects at most: 10 by default, at most 50. |
+
+```
+searchIndex("pump", {
+	"types": ["my.module:MyType"],
+	"filters": {"state": `my.module:State#OPEN`},
+	"limit": 20
+})
+```
+
+The answer holds only objects the current user may read. Without an active `SearchIndexService` the
+functions fail with a message for the user.
+
+A search field over a table is an input writing to a channel and a table whose rows are the answer of
+`searchIndex`, computed again when the channel changes:
+
+```xml
+<value-input clearable="true" debounce="300ms" type="tl.core:String" value="query">...</value-input>
+<table>
+	<inputs>
+		<input channel="query"/>
+	</inputs>
+	...
+	<rows>if($query == null || $query.trim() == '', [], searchIndex($query))</rows>
+</table>
+```
+
+In Java, `SearchIndexService.getInstance().index()` answers `search(SearchRequest, SearchSecurity)`
+and `similar(...)` with `Hits` carrying the matched chunk, its locator (attribute, offsets, page) and
+the ranks.
+
+## Configuration
+
+The configuration of the service is technical; the module configures the service with its defaults.
+
+```xml
+<config service-class="com.top_logic.search.SearchIndexService">
+	<instance class="com.top_logic.search.SearchIndexService">
+		<embedder class="com.top_logic.search.embed.OpenAiCompatibleEmbedder"
+			base-url="https://embed.example.com"
+			model="my-embedding-model"
+			dimensions="768"
+			query-prefix="query: "
+		>
+			<api-key name="my_embed_api_key"/>
+		</embedder>
+		<chunking max-chars="1200" overlap-sentences="1" page-marker="^\[p\.(\d+)\]$"/>
+	</instance>
+</config>
+```
+
+| Setting | Meaning |
+|---|---|
+| `location` | Directory of the index, default `%VAR_PATH%/tl-search`. Holds the text of every indexed object: protect it like the database files. |
+| `embedder` | How texts become vectors. None: the index searches words only. |
+| `chunking` | `max-chars` (default 1200), `overlap-sentences` (1), `page-marker` (a regular expression for a line that starts a page, the page number as group 1), `max-text-chars` (2,000,000 per text). |
+| `min-similarity` | The lowest cosine to the query that finds a chunk by meaning (default 0: off). Without it, a query that nothing means still gets the nearest, unrelated chunks. It depends on the model: measure related and unrelated texts of the application and set it between. |
+| `max-candidates` | How many chunks each side reads in one round of a search (2000). It bounds the work of a round, not the depth of a search. |
+| `batch-size`, `revision-slice`, `build-step-millis` | Worker tuning: objects per batch (64), revisions per commit (1000), length of a build step (10 s). |
+
+### Embedders
+
+- `OpenAiCompatibleEmbedder` - `POST <base-url>/v1/embeddings`, one batch per request, retried on
+  network errors, 429 and 5xx. vLLM, text-embeddings-inference, the server of llama.cpp and Ollama serve
+  this route. `send-dimensions="true"` asks the server to cut the vector. The key is sent as
+  `Authorization: Bearer`; best as `<api-key name="my_embed_api_key"/>`, naming the variable that
+  holds the plain key. The attribute form `api-key="..."` is an encrypted key, or one with the prefix
+  `unencrypted:` written without a space after the colon. Instead of a key, `<credentials>` take any
+  `CredentialProvider`, e.g. an OAuth2 access token; configuring both is an error. A request rejected
+  with 401 is repeated once with fresh credentials.
+- `OnnxEmbedder` (module `tl-ai-index-onnx`) - runs the model in the application's JVM on the CPU, see
+  [below](#the-in-process-model).
+- Every embedder has `dimensions` (mandatory; fewer than the model's own cut a Matryoshka-trained
+  vector and normalize it again), `query-prefix`, `passage-prefix` and `batch-size`. The prefixes per
+  model: e5 `query: ` / `passage: `; arctic-embed v2 `query: ` / none.
+
+### The in-process model
+
+```xml
+<embedder class="com.top_logic.ai.index.onnx.OnnxEmbedder"
+	model-dir="%VAR_PATH%/models/snowflake-arctic-embed-m-v2.0"
+	model-file="model_int8.onnx"
+	pooling="CLS"
+	dimensions="768"
+	query-prefix="query: "
+	threads="4"
+/>
+```
+
+For `multilingual-e5-small`: `pooling="MEAN"`, `dimensions="384"`, `query-prefix="query: "`,
+`passage-prefix="passage: "`. Further settings: `max-tokens` (512), `max-batch-tokens` (8192),
+`rows-per-inference` (1, see below), `model` (the stored model name; the directory's name by default).
+The module brings ONNX Runtime (MIT) and the DJL tokenizers (Apache-2.0), about 73 MB of native
+libraries.
+
+The model files are not in any jar. Fetch them from the official repositories into the model directory
+and compare the checksums:
+
+```bash
+d=$VAR_PATH/models/snowflake-arctic-embed-m-v2.0; mkdir -p $d && cd $d
+curl -L -o model_int8.onnx https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0/resolve/main/onnx/model_int8.onnx
+curl -L -o tokenizer.json  https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v2.0/resolve/main/tokenizer.json
+# sha256 (2026-10-14): model_int8.onnx 03d923bb1850ebdccb068e2f3abd8aa43fe81c50d07d037ef103fe3d0fb78e3b
+#                      tokenizer.json  f1cc44ad7faaeec47241864835473fd5403f2da94673f3f764a77ebcb0a803ec
+
+d=$VAR_PATH/models/multilingual-e5-small; mkdir -p $d && cd $d
+curl -L -o model_int8.onnx https://huggingface.co/intfloat/multilingual-e5-small/resolve/main/onnx/model_qint8_avx512_vnni.onnx
+curl -L -o tokenizer.json  https://huggingface.co/intfloat/multilingual-e5-small/resolve/main/tokenizer.json
+# sha256 (2026-10-14): model_int8.onnx dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88
+#                      tokenizer.json  0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39
+```
+
+Licences: arctic-embed-m-v2.0 Apache-2.0, multilingual-e5-small MIT.
+
+- **Offline.** The embedder sets `ai.djl.offline=true` before the tokenizer loads; without it DJL
+  downloads a GPU build of itself when it finds a CUDA GPU and reports telemetry. The native library of
+  the tokenizer is extracted into `~/.djl.ai` (or `DJL_CACHE_DIR`), the one of ONNX Runtime into
+  `java.io.tmpdir` (or `onnxruntime.native.path`) - both must be writable. Linux needs glibc 2.28; on a
+  musl image (Alpine) the native libraries do not load, and the index searches words only.
+- **CPU.** `threads` per inference, on the low-priority thread of the index worker. On a laptop CPU
+  (4 threads, int8, passages of about 60 tokens): arctic-embed-m-v2.0 about 47 passages/s, e5-small
+  about 140 (230 with `rows-per-inference="16"`); a first load of a million chunks wants a night or an
+  embedding server with a GPU. A query takes about 8 ms (arctic) or 3 ms (e5).
+- **One text per inference.** An int8 model quantizes its activations with a scale computed over the
+  whole batch, so a text's vector depends on its batch-mates. `rows-per-inference` is therefore 1 by
+  default.
+- **Memory.** 0.5 to 1.3 GB of native memory outside the Java heap.
+- **Redeploy.** Restart the JVM: a native library stays loaded until the JVM ends.
+
+## How the index follows the application
+
+A commit only wakes the index worker. The worker reads every change after its watermark from the
+history of the database: rows of the indexed types' tables and of their link tables, mapped to the
+owning object. It indexes the changed objects again in batches - one embedder call per batch - and
+commits the new watermark with their chunks. A crash, a restart and a long downtime are the same loop as
+normal work. The worker runs in a system interaction with low thread priority.
+
+- **Generations.** The indexed classes of the model, the chunking and the embedder have a fingerprint.
+  A configuration with another fingerprint builds a new generation beside the serving one
+  (`<location>/gen-<n>`), from a key file of all objects, in batches, resumable after a stop; it then
+  catches up with the history and replaces the old one. Vectors of texts that did not change are taken
+  over, so a change of the analysis embeds nothing. While the new generation is built, the old one
+  serves and follows the commits.
+- **Rebuild.** `SearchIndex.rebuild()` builds a new generation of the same configuration the same way,
+  e.g. after a defect of the index; a stop continues it at the next start.
+- **Embedder not available.** When the configured embedder cannot be created (model files missing,
+  native library not loaded), the existing index serves and follows the commits with words only. No new
+  generation is built and nothing is deleted. At the next start with the embedder, a new generation
+  embeds only the chunks written without a vector meanwhile.
+- **Failing object.** When the text of one object cannot be computed (a derived attribute fails), the
+  object keeps its chunks, a warning names it, and the worker goes on with the others. An embedder that
+  fails stops the worker for the whole batch; it tries again after a growing pause (up to 10 minutes).
+- **History compaction.** A watermark the history no longer reaches builds a new generation.
+- **Cluster.** Each node keeps its own index and reads the shared history itself; nothing is locked or
+  shared.
+- **Not followed:** unversioned types after `HistoryCleanup` removed their old rows.
+
+## Administration
+
+With `tl-search-view`, the page of the service in the administration of a React application
+(Administration → System → Services → *Search index*) shows where the index stands - the revision it
+holds of the revisions of the database, whether it searches by meaning, a rebuild in progress with the
+objects indexed so far, and the last error of the index or of its embedder. Its command *Rebuild*
+builds the index anew as a background job: the current index answers searches meanwhile, the job shows
+how many objects the new index holds, and it ends with the revision the new index holds once it serves.
+The command requires the operation Administration (TL-Script `searchAdminRebuild`).
+
+## Operation
+
+- Java 20 to 23 with `--add-modules jdk.incubator.vector` lets Lucene use SIMD vector code; Java 17
+  works, slower.
+- About 1 GB of page cache per million 768-dimensional chunks for the vectors; the stored text and the
+  word fields need about as much disk again.

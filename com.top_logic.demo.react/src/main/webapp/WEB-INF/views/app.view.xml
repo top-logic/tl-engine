@@ -127,6 +127,15 @@
 							<de>Abnahmestände</de>
 						</label>
 					</nav-item>
+					<nav-item id="search"
+						icon="css:bi bi-search"
+					>
+						<view-ref view="search.view.xml"/>
+						<label>
+							<en>Search</en>
+							<de>Suche</de>
+						</label>
+					</nav-item>
 				</section>
 				<!--
 					The technical demo pages, folded away under one heading. A group holds

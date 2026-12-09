@@ -51,7 +51,7 @@ The index of `tl-ai-vector-index` is populated by a background daemon under syst
 
 ## The hybrid index
 
-The engine module `tl-search` keeps its own Lucene index of the objects the model marks as relevant for the full text, and `tl-ai-index` lets agents search it: words and meaning per chunk of an object's text. Like the vector index it is written by a worker in a system interaction, so its contents are unrestricted; unlike it, the rights are checked per hit, in `IndexSearch`, and the search goes on until the page is full:
+The engine module `tl-search` keeps its own Lucene index of the objects the model marks as relevant for the full text (see the article `search/index` of `tl-search`), and `tl-ai-index` lets agents search it: words and meaning per chunk of an object's text. Like the vector index it is written by a worker in a system interaction, so its contents are unrestricted; unlike it, the rights are checked per hit, in `IndexSearch`, and the search goes on until the page is full:
 
 1. **No reader, no search.** A call in a system context, or with no user, throws `SearchRefusedException`. The engine answers every read check with "allowed" there, so a search would disclose every indexed text.
 2. **Filters in the query.** The requested types and attribute values filter both the word and the vector search inside the index. The index holds no rights: who may read what is asked per hit.

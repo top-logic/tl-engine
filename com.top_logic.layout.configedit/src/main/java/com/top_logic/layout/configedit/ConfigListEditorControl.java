@@ -14,9 +14,11 @@ import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationListener;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.copy.ConfigCopier;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.LabelComparator;
@@ -923,7 +925,8 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 *
 	 * <p>
 	 * Uses the title property value if available and non-empty. Otherwise marks the label as a
-	 * placeholder showing the type name plus an "(empty)" hint.
+	 * placeholder showing the {@link #typeName(ConfigurationItem) type name} plus an "(empty)"
+	 * hint.
 	 * </p>
 	 */
 	private Label resolveElementLabel(ConfigurationItem item) {
@@ -931,7 +934,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		if (fixedTitle != null) {
 			return new Label(fixedTitle, false);
 		}
-		String typeName = ConfigTagName.of(item);
+		String typeName = typeName(item);
 		if (isTypeKeyed(item)) {
 			// The key is the entry's own type, so the type is what it should be called - and by the
 			// name the user knows it under, the same label the type selector shows, not the tag
@@ -951,6 +954,31 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		String label = Resources.getInstance()
 			.getString(I18NConstants.LIST_ELEMENT_EMPTY_TITLE__TYPE.fill(typeName));
 		return new Label(label, true);
+	}
+
+	/**
+	 * What the type of the given entry is called in its title.
+	 *
+	 * <p>
+	 * A configuration interface with a {@link com.top_logic.basic.config.annotation.Label} is called
+	 * by that label, which is translated. The configuration of an implementation whose interface
+	 * declares no tag name is called by the label of the implementation, as the type selector calls
+	 * it. Every other entry is called by its {@link ConfigTagName tag name}.
+	 * </p>
+	 */
+	private static String typeName(ConfigurationItem item) {
+		Class<?> configInterface = item.descriptor().getConfigurationInterface();
+		// Named in full: this class has a Label of its own.
+		if (ConfigPropertyOptions.customizations().getAnnotation(item.descriptor(),
+			com.top_logic.basic.config.annotation.Label.class) != null) {
+			return PolymorphicOptions.labelFor(configInterface);
+		}
+		if (item instanceof PolymorphicConfiguration<?> implementation
+			&& implementation.getImplementationClass() != null
+			&& configInterface.getAnnotation(TagName.class) == null) {
+			return PolymorphicOptions.labelFor(implementation);
+		}
+		return ConfigTagName.of(item);
 	}
 
 	/**

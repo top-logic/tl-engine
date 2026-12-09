@@ -40,6 +40,7 @@ import com.top_logic.basic.config.annotation.Binding;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Key;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.Name;
@@ -811,6 +812,22 @@ public class TestConfigEditorControl extends TestCase {
 	@Hidden
 	public static class ConfiguredOnly implements Unimplemented {
 		// No state required for the test.
+	}
+
+	/** An entry without key and title that declares what it is called. */
+	@Label("Labelled entry")
+	public interface LabelledItem extends ConfigurationItem {
+		// No properties required for the test.
+	}
+
+	/** Test config with a list whose entries are titled by their type. */
+	public interface LabelledListConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getLabelled()}. */
+		String LABELLED = "labelled";
+
+		@Name(LABELLED)
+		java.util.List<LabelledItem> getLabelled();
 	}
 
 	/** Test config with collections of configurations of an implementation. */
@@ -2037,6 +2054,34 @@ public class TestConfigEditorControl extends TestCase {
 		// - and notably not the tag name, which for this type would be the bare "ListItem".
 		assertEquals("The entry is titled by its type's label.",
 			PolymorphicOptions.labelFor(ListItem.class), headerOf(elementGroups(editor).get(0)));
+	}
+
+	/**
+	 * An entry without key and title property is titled by the label its type declares, which is
+	 * translated, not by the name of the type in the configuration file.
+	 */
+	public void testALabelledTypeTitlesItsEntries() {
+		LabelledListConfig config = TypedConfiguration.newConfigItem(LabelledListConfig.class);
+		config.getLabelled().add(TypedConfiguration.newConfigItem(LabelledItem.class));
+
+		TestableConfigListEditorControl editor = new TestableConfigListEditorControl(createTestContext(), config,
+			config.descriptor().getProperty(LabelledListConfig.LABELLED));
+
+		assertEquals(PolymorphicOptions.labelFor(LabelledItem.class), headerOf(elementGroups(editor).get(0)));
+	}
+
+	/**
+	 * The configuration of an implementation is titled by the label of the implementation, as the
+	 * type selector calls it, not by the name of its configuration interface.
+	 */
+	public void testAnImplementationTitlesItsEntry() throws ConfigurationException {
+		ImplementationListConfig config = TypedConfiguration.newConfigItem(ImplementationListConfig.class);
+		config.getUnimplemented().add(TypedConfiguration.createConfigItemForImplementationClass(ConfiguredOnly.class));
+
+		TestableConfigListEditorControl editor = new TestableConfigListEditorControl(createTestContext(), config,
+			config.descriptor().getProperty(ImplementationListConfig.UNIMPLEMENTED));
+
+		assertEquals(PolymorphicOptions.labelFor(ConfiguredOnly.class), headerOf(elementGroups(editor).get(0)));
 	}
 
 	/**

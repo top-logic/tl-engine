@@ -176,6 +176,12 @@ instead of replacing them.
   `<module>` the operation is then granted to nobody (including what the module and the
   generalizations contributed), on a `<part>` the attribute is no longer restricted and the class
   decision applies. A later `<grant>` may grant the operation again.
+- On a `<part>`, a `<revoke>` with `roles` needs a preceding `<grant>` of the operation on the same
+  attribute, in the same or an underlying configuration layer; otherwise the start fails with a
+  configuration error. Without such a grant the attribute is not restricted, and the class rights
+  apply, so there are no roles to take away. To deny an operation on an attribute to all roles,
+  write `<grant operation="Read" roles=""/>` on the `<part>`; to leave it to some roles only, name
+  these roles in the `<grant>` of the `<part>`.
 - `inherit="true"` passes the rule on to the specializations of the type. The rights of a type are
   computed as: what its generalizations pass on, plus the module rules of its module, plus its own
   rules. A module rule applies to every class of the module, also to specializations defined in

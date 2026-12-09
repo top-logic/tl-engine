@@ -984,8 +984,8 @@ public class TestObjectEditTool extends BasicTestCase {
 			}));
 
 		assertEquals(1, asked.size());
-		assertEquals(Resources.getInstance().getString(
-			OBJECT_UPDATED__OBJECT.fill(MetaLabelProvider.INSTANCE.getLabel(agent))), asked.get(0).summary());
+		assertEquals(TLContextManager.inPersonContext(_owner, () -> Resources.getInstance().getString(
+			OBJECT_UPDATED__OBJECT.fill(MetaLabelProvider.INSTANCE.getLabel(agent)))), asked.get(0).summary());
 	}
 
 	private static Conversation conversation(String text) {

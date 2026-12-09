@@ -17,6 +17,8 @@ import java.util.Set;
 
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.element.model.copy.I18NConstants;
+import com.top_logic.knowledge.service.AfterCommitAction;
+import com.top_logic.knowledge.service.CommitActions;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -64,16 +66,35 @@ import com.top_logic.util.error.TopLogicException;
  * also needs the right to delete each part taken out of a composition, which the store deletes. A
  * refusal of a write or a delete is reported before anything is written, a refusal of a creation
  * aborts the store; either way the enclosing transaction is to be rolled back. The store must run
- * within a transaction; the buffers themselves are left as they are.
+ * within a transaction.
+ * </p>
+ *
+ * <p>
+ * The store leaves every buffer as it is: a buffer keeps its values and a new object stays the new
+ * (transient) object, so that the editing state is still the one the user entered when the
+ * transaction is rolled back or its commit fails, and a later store writes it again. Whoever holds
+ * the buffers cleans them up after the outermost transaction is committed, see
+ * {@link CommitActions#afterCommit(AfterCommitAction)}.
+ * </p>
+ *
+ * <p>
+ * An instance stands for one save: it remembers the buffers it stored and the persistent object
+ * it created for each new object. All parts of a save that store their buffers one after the other
+ * - a form and the tables editing the rows of its object - {@link #store(List, TLObject, TLReference)
+ * store} through the same instance, so that a buffer is written once and a new object reached by
+ * several of them is created once and written everywhere as the same persistent object.
+ * </p>
+ *
+ * <p>
+ * Before the first of them stores, each part {@link #add(List, TLObject, TLReference) announces}
+ * its buffers. The save thereby knows the composition holding a new object when it creates the
+ * object, whichever part reaches it first: a new row of a table that a reference of another buffer
+ * points to is created as part of its container, also when the buffer with the reference is stored
+ * before the table. A composition announced for a new object that was already created without one
+ * is refused.
  * </p>
  */
 public class BufferSave {
-
-	/** The overlays reached, in the order they were reached. */
-	private final List<TLObjectOverlay> _overlays = new ArrayList<>();
-
-	/** The new objects reached, in the order they were reached. */
-	private final List<TLObject> _newObjects = new ArrayList<>();
 
 	/** The persistent object created for each new object reached. */
 	private final Map<TLObject, TLObject> _created = new IdentityHashMap<>();
@@ -81,7 +102,26 @@ public class BufferSave {
 	/** The context each new object reached through a composition is created in. */
 	private final Map<TLObject, Context> _contexts = new IdentityHashMap<>();
 
-	private final Set<TLObject> _visited = Collections.newSetFromMap(new IdentityHashMap<>());
+	/** The overlays and new objects whose values this save has written. */
+	private final Set<TLObject> _written = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/**
+	 * The buffers reached from the buffers of one call.
+	 */
+	private static final class Reach {
+
+		/** The overlays reached, in the order they were reached. */
+		final List<TLObjectOverlay> _overlays = new ArrayList<>();
+
+		/** The new objects reached, in the order they were reached. */
+		final List<TLObject> _newObjects = new ArrayList<>();
+
+		final Set<TLObject> _visited = Collections.newSetFromMap(new IdentityHashMap<>());
+
+		Reach() {
+			// Nothing reached yet.
+		}
+	}
 
 	/**
 	 * The context a new object is created in.
@@ -134,51 +174,117 @@ public class BufferSave {
 	 * @return The persistent objects the buffers stand for, in the same order.
 	 */
 	public static List<TLObject> save(List<? extends TLObject> buffers, TLObject container, TLReference reference) {
-		return save(buffers, container, reference, List.of());
+		return new BufferSave().store(buffers, container, reference);
 	}
 
 	/**
-	 * Stores the given buffers as {@link #save(List, TLObject, TLReference)} does, and makes the
-	 * given holders refer to what was stored.
+	 * Creates a {@link BufferSave} for one save, whose parts store their buffers through
+	 * {@link #store(List, TLObject, TLReference)}.
+	 */
+	public BufferSave() {
+		// Nothing stored yet.
+	}
+
+	/**
+	 * Stores the given buffer as part of this save, see {@link #store(List, TLObject, TLReference)}.
+	 *
+	 * @param buffer
+	 *        A buffer of a root level, or an original, which is stored as it is.
+	 * @return The persistent object the buffer stands for.
+	 */
+	public TLObject store(TLObject buffer) {
+		return store(List.of(buffer), null, null).get(0);
+	}
+
+	/**
+	 * Announces buffers that a later {@link #store(List, TLObject, TLReference)} of this save
+	 * stores, without storing anything.
 	 *
 	 * <p>
-	 * A holder is a buffer that is not stored here - the editing buffer of a form, which the form
-	 * stores itself - but whose references hold buffers or new objects stored here: the new row of
-	 * a table inserted into a composition of the form's object, say. Each such value is replaced in
-	 * the holder by the persistent object it is stored as, so that storing the holder afterwards
-	 * neither creates a new object a second time nor writes a buffer. Other values of the holder are
-	 * left as they are.
+	 * The save learns the composition holding each new object reachable from the buffers. All parts
+	 * of a save announce their buffers before the first of them stores, so that a new object is
+	 * created as part of its container, whichever part reaches it first.
+	 * </p>
+	 *
+	 * @param buffers
+	 *        Buffers of a root level, or originals.
+	 * @param container
+	 *        The persistent object holding the buffers, the context new objects among them are
+	 *        created in; {@code null} for none.
+	 * @param reference
+	 *        The reference of the container holding the buffers, {@code null} for none.
+	 * @throws IllegalStateException
+	 *         If a new object held in a composition was already created without one.
+	 */
+	public void add(List<? extends TLObject> buffers, TLObject container, TLReference reference) {
+		reach(buffers, container, reference);
+	}
+
+	/**
+	 * Stores the given buffers as part of this save, and the buffers reachable from them through
+	 * compositions, and the new objects these refer to.
+	 *
+	 * <p>
+	 * What an earlier call stored is not written again: a buffer stored before is skipped, and a
+	 * new object created before is written as the persistent object created for it then.
 	 * </p>
 	 *
 	 * @param buffers
 	 *        Buffers of a root level, or originals, which are stored as they are.
 	 * @param container
-	 *        The persistent object holding the buffers, see
-	 *        {@link #save(List, TLObject, TLReference)}.
+	 *        The persistent object holding the buffers, the context new objects among them are
+	 *        created in; {@code null} for none.
 	 * @param reference
-	 *        The reference of the container holding the buffers, {@code null} for none.
-	 * @param holders
-	 *        Buffers not stored here whose references are to be updated.
+	 *        The reference of the container holding the buffers, {@code null} for none. The value
+	 *        of the reference itself is not written.
 	 * @return The persistent objects the buffers stand for, in the same order.
+	 * @throws IllegalStateException
+	 *         If a new object held in a composition was already created without one, see
+	 *         {@link #add(List, TLObject, TLReference)}.
 	 */
-	public static List<TLObject> save(List<? extends TLObject> buffers, TLObject container, TLReference reference,
-			Collection<? extends TLObjectOverlay> holders) {
-		BufferSave save = new BufferSave();
-		for (TLObject buffer : buffers) {
-			save.visit(buffer, container, reference);
+	public List<TLObject> store(List<? extends TLObject> buffers, TLObject container, TLReference reference) {
+		Reach reach = reach(buffers, container, reference);
+		reach._overlays.removeAll(_written);
+		reach._newObjects.removeAll(_written);
+		for (TLObject newObject : reach._newObjects) {
+			created(newObject);
 		}
-		save.createNewObjects();
-		save.checkWrite();
-		save.checkDelete();
-		save.write();
+		checkWrite(reach);
+		checkDelete(reach);
+		write(reach);
+		_written.addAll(reach._overlays);
+		_written.addAll(reach._newObjects);
 		List<TLObject> result = new ArrayList<>(buffers.size());
 		for (TLObject buffer : buffers) {
-			result.add((TLObject) save.resolve(buffer));
-		}
-		for (TLObjectOverlay holder : holders) {
-			save.updateHolder(holder);
+			result.add((TLObject) resolve(buffer));
 		}
 		return result;
+	}
+
+	/**
+	 * Makes the following calls write all buffers again, as the persistent objects created for
+	 * them so far.
+	 *
+	 * <p>
+	 * A save that stores its buffers once more within the same transaction - after the user changed
+	 * them further - calls this before, so that the new objects stored before are not created a
+	 * second time.
+	 * </p>
+	 */
+	void storeAgain() {
+		_written.clear();
+	}
+
+	/**
+	 * Collects the buffers reachable from the given ones, and the compositions holding the new
+	 * objects among them.
+	 */
+	private Reach reach(List<? extends TLObject> buffers, TLObject container, TLReference reference) {
+		Reach reach = new Reach();
+		for (TLObject buffer : buffers) {
+			visit(reach, buffer, container, reference);
+		}
+		return reach;
 	}
 
 	/**
@@ -203,26 +309,24 @@ public class BufferSave {
 	 */
 	static void checkApply(List<? extends TLObject> buffers) {
 		BufferSave save = new BufferSave();
-		for (TLObject buffer : buffers) {
-			save.visit(buffer, null, null);
-		}
-		for (TLObjectOverlay overlay : save._overlays) {
+		Reach reach = save.reach(buffers, null, null);
+		for (TLObjectOverlay overlay : reach._overlays) {
 			overlay.checkApply();
 		}
-		save.checkDelete();
+		save.checkDelete(reach);
 	}
 
 	/**
-	 * Ensures that the current user may delete each part that {@link #write()} deletes: each part
-	 * that a changed composition of an existing object no longer holds.
+	 * Ensures that the current user may delete each part that {@link #write(Reach)} deletes: each
+	 * part that a changed composition of an existing object no longer holds.
 	 *
 	 * <p>
 	 * The save deletes such a part. A remove from a composition in TL-Script keeps the part and
 	 * needs no right to delete it; the delete is a decision of the user interface.
 	 * </p>
 	 */
-	private void checkDelete() {
-		for (TLObjectOverlay overlay : _overlays) {
+	private void checkDelete(Reach reach) {
+		for (TLObjectOverlay overlay : reach._overlays) {
 			TLObject target = (TLObject) storedObjects(overlay);
 			if (target.tTransient()) {
 				// A new object holds no stored part.
@@ -255,54 +359,6 @@ public class BufferSave {
 	}
 
 	/**
-	 * Replaces the buffers and new objects stored here in the references of the given holder by the
-	 * persistent objects they are stored as.
-	 */
-	private void updateHolder(TLObjectOverlay holder) {
-		for (TLStructuredTypePart part : holder.getChangedParts()) {
-			if (!(part instanceof TLReference)) {
-				continue;
-			}
-			Object value = holder.tValue(part);
-			Object stored = resolveStored(value);
-			if (stored != value) {
-				holder.tUpdate(part, stored);
-			}
-		}
-	}
-
-	/**
-	 * The given value with each buffer and new object stored here replaced by its persistent
-	 * object; the value itself where it holds none.
-	 */
-	private Object resolveStored(Object value) {
-		if (value instanceof Collection<?> collection) {
-			List<Object> result = new ArrayList<>(collection.size());
-			boolean changed = false;
-			for (Object element : collection) {
-				Object resolved = resolveStored(element);
-				changed |= resolved != element;
-				result.add(resolved);
-			}
-			if (!changed) {
-				return value;
-			}
-			return collection instanceof Set<?> ? new LinkedHashSet<>(result) : result;
-		}
-		if (value instanceof TLObjectOverlay overlay && _visited.contains(overlay)) {
-			return resolve(overlay);
-		}
-		if (value instanceof TLObject object && _created.containsKey(object)) {
-			return _created.get(object);
-		}
-		return value;
-	}
-
-	private BufferSave() {
-		// Created by save().
-	}
-
-	/**
 	 * Collects the given object, when it is a buffer, the buffers reachable from it through
 	 * compositions, and the new objects in its other references.
 	 *
@@ -311,36 +367,40 @@ public class BufferSave {
 	 * @param reference
 	 *        The composition holding the object, {@code null} for none.
 	 */
-	private void visit(Object object, TLObject container, TLReference reference) {
+	private void visit(Reach reach, Object object, TLObject container, TLReference reference) {
 		if (!(object instanceof TLObject buffer)) {
 			return;
 		}
 		if (buffer instanceof TLObjectOverlay overlay) {
-			if (!_visited.add(overlay)) {
+			if (!reach._visited.add(overlay)) {
 				if (reference != null) {
 					// The object it buffers may have been reached before through no composition.
-					visit(overlay.getBase(), container, reference);
+					visit(reach, overlay.getBase(), container, reference);
 				}
 				return;
 			}
 			// An overlay of a buffer stores into what its base is stored as.
-			visit(overlay.getBase(), container, reference);
-			_overlays.add(overlay);
+			visit(reach, overlay.getBase(), container, reference);
+			reach._overlays.add(overlay);
 		} else if (buffer.tTransient()) {
 			if (reference != null) {
 				// Reached through a composition, also after having been reached through a reference
 				// or as one of the stored buffers: the composition decides the context.
 				Context before = _contexts.get(buffer);
 				if (before == null || before.reference() == null) {
+					if (_created.containsKey(buffer)) {
+						throw new IllegalStateException("A new object held in the composition '" + reference
+							+ "' was created before the composition was announced: " + buffer);
+					}
 					_contexts.put(buffer, new Context(container, reference));
 				}
 			} else if (container != null) {
 				_contexts.putIfAbsent(buffer, new Context(container, null));
 			}
-			if (!_visited.add(buffer)) {
+			if (!reach._visited.add(buffer)) {
 				return;
 			}
-			_newObjects.add(buffer);
+			reach._newObjects.add(buffer);
 		} else {
 			// An original: nothing below it is edited.
 			return;
@@ -352,10 +412,10 @@ public class BufferSave {
 			boolean composite = ref.isComposite();
 			for (Object element : asCollection(buffer.tValue(part))) {
 				if (composite) {
-					visit(element, buffer, ref);
+					visit(reach, element, buffer, ref);
 				} else if (isNewObject(element)) {
 					// Not a part of the referencing object.
-					visit(element, null, null);
+					visit(reach, element, null, null);
 				}
 			}
 		}
@@ -367,15 +427,6 @@ public class BufferSave {
 	 */
 	private static boolean isNewObject(Object value) {
 		return value instanceof TLObject object && EditLevel.isNew(object);
-	}
-
-	/**
-	 * Creates the persistent objects of all new objects reached.
-	 */
-	private void createNewObjects() {
-		for (TLObject newObject : _newObjects) {
-			created(newObject);
-		}
 	}
 
 	/**
@@ -434,8 +485,8 @@ public class BufferSave {
 	/**
 	 * Ensures that the current user may write every attribute an overlay modifies.
 	 */
-	private void checkWrite() {
-		for (TLObjectOverlay overlay : _overlays) {
+	private void checkWrite(Reach reach) {
+		for (TLObjectOverlay overlay : reach._overlays) {
 			TLObject target = (TLObject) resolve(overlay);
 			if (_created.containsValue(target)) {
 				// The values of a new object are not checked attribute by attribute.
@@ -450,10 +501,10 @@ public class BufferSave {
 	}
 
 	/**
-	 * Writes the values of all collected buffers and deletes the parts taken out of compositions.
+	 * Writes the values of the collected buffers and deletes the parts taken out of compositions.
 	 */
-	private void write() {
-		for (TLObject newObject : _newObjects) {
+	private void write(Reach reach) {
+		for (TLObject newObject : reach._newObjects) {
 			TLObject target = _created.get(newObject);
 			for (TLStructuredTypePart part : EditLevel.bufferedParts(newObject)) {
 				if (isComputedInTransaction(part)) {
@@ -468,7 +519,7 @@ public class BufferSave {
 		}
 		// Overlays of new objects write their changes over the values of the new objects.
 		List<TLObject> removed = new ArrayList<>();
-		for (TLObjectOverlay overlay : _overlays) {
+		for (TLObjectOverlay overlay : reach._overlays) {
 			TLObject target = (TLObject) resolve(overlay);
 			for (TLStructuredTypePart part : overlay.getChangedParts()) {
 				if (!overlay.isModified(part)) {

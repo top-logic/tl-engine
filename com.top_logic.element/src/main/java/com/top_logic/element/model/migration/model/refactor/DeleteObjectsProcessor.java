@@ -45,6 +45,11 @@ import com.top_logic.model.migration.data.Type;
  * the deleted objects to other non-deleted objects. If you fail to do so, your database becomes
  * inconsistent and invalid-link-errors may occur at runtime.
  * </p>
+ * 
+ * <p>
+ * To replace objects that share a key by one of them, with the references to them redirected to the
+ * remaining object, use {@link MergeDuplicateObjectsProcessor}.
+ * </p>
  */
 public class DeleteObjectsProcessor extends AbstractConfiguredInstance<DeleteObjectsProcessor.Config<?>>
 		implements MigrationProcessor {

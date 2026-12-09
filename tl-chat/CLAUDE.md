@@ -381,7 +381,7 @@ rename through `tl-chat/rename-chat.view.xml`), the conversation with `present="
 `<side-rail id="rail">` with Progress, Sources, Documents (`tl-chat/chat-documents.view.xml`) and Memory, open on the first visit. While `paneObject`
 holds something, the rail's section `presented` (visibility `!isEmpty($paneObject)`, `reveal="true"`,
 `header="false"`: the pane's own title bar is its header) shows it in a `<presentation-pane>`, and the other sections, which carry `isEmpty($paneObject)`, give
-way to it. Documents alone stays below a shown document, so the user changes to another one without closing the pane. The button at the head of the transcript is a command of `<chat-conversation><commands>`
+way to it. The button at the head of the transcript is a command of `<chat-conversation><commands>`
 that toggles the rail's `open-channel` `railOpen` and is pressed while it is open
 (`active-expr="$railOpen"`); its badge is the rail's `badge-channel` `railBadge`. The derived channel `paneItem` (the
 one object in the pane, empty for a table or a chart) is the conversation's `subject`, and the chat

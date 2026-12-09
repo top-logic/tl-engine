@@ -332,9 +332,8 @@
 							<chat-sources badge="sourcesBadge"/>
 						</section>
 						<!--
-							The documents the agent created in the open chat; a row opens one in the pane. While the
-							pane shows a document, the section stays below it. It takes the height of its list, at most
-							240 px, and leaves the rest of the column to the document.
+							The documents the agent created in the open chat; a row opens one in the pane, which then
+							has the column to itself. The section takes the height of its list, at most 240 px.
 						-->
 						<section name="documents"
 							badge="documentsBadge"
@@ -346,7 +345,7 @@
 								<de>Dokumente</de>
 							</label>
 							<visibility
-								expr="isEmpty($paneObject) || $paneObject.instanceOf(`tl.ai.execution:GeneratedDocument`)"
+								expr="isEmpty($paneObject)"
 								inputs="paneObject"
 							/>
 							<view-ref view="tl-chat/chat-documents.view.xml">

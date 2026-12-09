@@ -61,6 +61,22 @@ public class TestReactRenderedTextControl extends TestCase {
 		assertTrue(html, html.contains("<ins>new</ins>"));
 	}
 
+	public void testTaskListPassesTheSafetyCheck() {
+		AbstractFieldModel model = new AbstractFieldModel("- [ ] open\n- [x] done\n");
+		model.setEditable(false);
+		ReactRenderedTextControl control = create(model, CommonMark::toHtml);
+
+		Map<String, Object> state = display(control);
+		assertNull("A task list must pass the HTML safety check.", state.get(ReactHtmlControl.ERROR));
+		String html = (String) state.get(ReactHtmlControl.HTML);
+		assertTrue(html, html.contains("type=\"checkbox\""));
+		assertTrue(html, html.contains("checked"));
+	}
+
+	public void testEditableInputIsRejectedBySafetyCheck() {
+		assertRejected("<input type=\"checkbox\">");
+	}
+
 	public void testSwitchesWithTheEditability() {
 		AbstractFieldModel model = new AbstractFieldModel("first");
 		ReactRenderedTextControl control = create(model, CommonMark::toHtml);

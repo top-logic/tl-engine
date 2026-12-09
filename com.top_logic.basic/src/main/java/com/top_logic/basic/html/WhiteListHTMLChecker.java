@@ -40,6 +40,21 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 */
 	private static final String END_PROBE = "tl-end-probe";
 
+	/** Name of the element of a checkbox. */
+	private static final String INPUT_TAG = "input";
+
+	/** Value of the attribute {@value SafeHTML#TYPE_ATTR} of a checkbox. */
+	private static final String CHECKBOX_TYPE = "checkbox";
+
+	/** Attribute that makes a checkbox read-only. */
+	private static final String DISABLED_ATTR = "disabled";
+
+	/**
+	 * The only attributes of a read-only checkbox, see {@link #isReadOnlyCheckbox(String, Element)}.
+	 */
+	private static final Set<String> READ_ONLY_CHECKBOX_ATTRIBUTES =
+		Set.of(SafeHTML.TYPE_ATTR, DISABLED_ATTR, "checked");
+
 	/**
 	 * Creates a {@link WhiteListHTMLChecker}.
 	 */
@@ -88,6 +103,11 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 * </p>
 	 *
 	 * <p>
+	 * A read-only checkbox is allowed, also when the element <code>input</code> is not, see
+	 * {@link #isReadOnlyCheckbox(String, Element)}.
+	 * </p>
+	 *
+	 * <p>
 	 * The text must end in the state in which it starts, so that it ends where the next text of
 	 * the page starts. Therefore, the text is read with an element after it, which the browser
 	 * must build as an element: the text must not end inside a tag, a comment or raw text.
@@ -111,6 +131,9 @@ class WhiteListHTMLChecker implements HTMLChecker {
 				throw new UnsafeHTMLException(I18NConstants.MISSING_END_TAG.fill(name));
 			}
 			String tag = localName(name);
+			if (isReadOnlyCheckbox(tag, element)) {
+				continue;
+			}
 			if (!isPageElement(document, element)) {
 				checkElementName(tag, element.attr(SafeHTML.TYPE_ATTR));
 			}
@@ -140,6 +163,33 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 */
 	private static boolean isNamespaceDeclaration(String attribute) {
 		return attribute.equals(XMLNS) || attribute.startsWith(XMLNS + ":");
+	}
+
+	/**
+	 * Whether the given element is a read-only checkbox: an element <code>input</code> of the type
+	 * <code>checkbox</code> that is <code>disabled</code>, with no attribute other than
+	 * <code>type</code>, <code>disabled</code> and <code>checked</code>.
+	 *
+	 * <p>
+	 * A Markdown task list item starts with such a checkbox. It cannot be changed, belongs to no
+	 * form, sends nothing and runs nothing; without a name or an id, it cannot stand in for another
+	 * element of the page either.
+	 * </p>
+	 *
+	 * @param tag
+	 *        The local name of the element.
+	 */
+	private static boolean isReadOnlyCheckbox(String tag, Element element) {
+		if (!INPUT_TAG.equals(tag) || !CHECKBOX_TYPE.equalsIgnoreCase(element.attr(SafeHTML.TYPE_ATTR))
+			|| !element.hasAttr(DISABLED_ATTR)) {
+			return false;
+		}
+		for (Attribute attribute : element.attributes()) {
+			if (!READ_ONLY_CHECKBOX_ATTRIBUTES.contains(attribute.getKey())) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

@@ -267,6 +267,36 @@ public class TestSafeHTML extends BasicTestCase {
 		assertInvalidAttribute("<p><img src=\"x\" onerror=\"alert(1)\"></p>", "onerror", IMG_TAG);
 	}
 
+	/**
+	 * Test that the read-only checkbox of a Markdown task list item is allowed, checked or not.
+	 */
+	public void testReadOnlyCheckbox() throws I18NException {
+		_safeHTML.check("<ul><li><input type=\"checkbox\" disabled=\"\"> open</li>"
+			+ "<li><input type=\"checkbox\" disabled=\"\" checked=\"\"> done</li></ul>");
+	}
+
+	/**
+	 * Test that an input other than a read-only checkbox is refused: another type, a checkbox the
+	 * user can change, and a checkbox with any further attribute.
+	 */
+	public void testOtherInputIsRefused() {
+		assertInvalidTag("<input type=\"text\" disabled=\"\">", "input");
+		assertInvalidTag("<input disabled=\"\">", "input");
+		assertInvalidTag("<input type=\"checkbox\">", "input");
+		assertInvalidTag("<input type=\"checkbox\" disabled=\"\" name=\"x\">", "input");
+		assertInvalidTag("<input type=\"checkbox\" disabled=\"\" form=\"f\">", "input");
+		assertInvalidTag("<input type=\"checkbox\" disabled=\"\" onclick=\"alert(1)\">", "input");
+	}
+
+	private void assertInvalidTag(String html, String tag) {
+		try {
+			_safeHTML.check(html);
+			fail("Not refused: " + html);
+		} catch (I18NException exception) {
+			assertEquals(I18NConstants.INVALID_TAG_NAME.fill(tag), getErrorKey(exception));
+		}
+	}
+
 	private void assertInvalidAttribute(String html, String attribute, String tag) {
 		try {
 			_safeHTML.check(html);

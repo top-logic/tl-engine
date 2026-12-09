@@ -178,11 +178,13 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		ModelCatalogConfig getModelCatalog();
 
 		/**
-		 * Where a run goes when the model it was configured with cannot answer, and how long this
-		 * installation remembers that a model could not.
+		 * The fallback models: the models a run continues on when the model it was configured with
+		 * cannot answer.
 		 *
 		 * <p>
-		 * Empty by default, and an empty section changes nothing.
+		 * Without fallback models, such a run fails with the error of the model. Add this section
+		 * and one entry for each model that needs fallback models. The group "Advanced" holds the
+		 * times that say how long a model that failed is not used.
 		 * </p>
 		 *
 		 * @see #FAILOVER

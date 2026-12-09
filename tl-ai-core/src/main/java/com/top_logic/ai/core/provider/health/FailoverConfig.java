@@ -20,26 +20,27 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.layout.form.values.edit.annotation.Advanced;
+import com.top_logic.layout.form.values.edit.annotation.OpenEntries;
 import com.top_logic.ai.core.agent.AgentTuning;
 import com.top_logic.ai.core.provider.ConfiguredModel;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ModelRefFormat;
 
 /**
- * Where a run goes when the model it was configured with cannot answer.
+ * The fallback models of the LLM providers: where a run goes when the model it was configured with
+ * cannot answer.
  *
  * <p>
- * Empty by default, and an empty section changes nothing: a run that loses its model fails exactly
- * as it did before. An installation that lists a fallback buys the other behaviour - the run
- * continues on the next healthy model of the chain, and the switch is recorded on the run so an
- * operator sees why it ended up somewhere else than configured.
+ * Empty by default, and an empty section changes nothing: a run that loses its model fails. With
+ * fallback models, the run continues on the next model that is available, and the switch is
+ * recorded on the run, so that an operator sees why it ended on another model than configured.
  * </p>
  *
  * <p>
- * The chain is looked up by model <em>name</em>, whichever provider serves it: a fallback is about
- * the model an agent asked for, and the agents that ask for the same model want the same way out.
- * A fallback entry is a {@link ModelRef} and may name its own provider, which is how the same model
- * served by two accounts - or by Anthropic and by Bedrock - becomes a fallback for itself.
+ * The fallback models are looked up by model <em>name</em>, whichever provider serves the model:
+ * the agents that ask for the same model get the same fallback models. A fallback model is a
+ * {@link ModelRef} and may name its own provider, which is how the same model served by two
+ * accounts, or by two cloud services, becomes a fallback model for itself.
  * </p>
  *
  * @see ModelAvailability
@@ -174,30 +175,45 @@ public interface FailoverConfig extends ConfigPart {
 	int getRateLimitWaitSeconds();
 
 	/**
-	 * The fallback chains, keyed by the model they are the way out of.
+	 * The models a run continues on when its model cannot answer.
 	 *
 	 * <p>
-	 * A model that is not listed has no fallback, which is the default for every model.
+	 * Each entry names a model and its fallback models. A run whose model cannot answer continues
+	 * on the first fallback model that is available, and stays on it until the run ends. A model
+	 * without an entry has no fallback model: its run fails with the error of the model.
 	 * </p>
+	 *
+	 * @implNote An entry applies to the model name, whichever provider serves the model, see
+	 *           {@link Chain#getName()}.
 	 *
 	 * @see #CHAINS
 	 */
 	@Name(CHAINS)
+	@Label("Fallback models")
 	@EntryTag("model")
 	@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
+	@OpenEntries
 	Map<String, Chain> getChains();
 
 	/**
-	 * Where runs of one model go when it cannot answer, in order.
+	 * The fallback models of one model: where the runs of the model go when it cannot answer, in
+	 * order.
 	 */
 	@TagName("model")
+	@Label("Fallback models of a model")
 	interface Chain extends NamedConfigMandatory, ConfigPart {
 
 		/** Configuration property name for {@link #getFallbacks()}. */
 		String FALLBACKS = "fallbacks";
 
 		/**
-		 * The model this chain is the way out of.
+		 * The model whose runs continue on the fallback models when it cannot answer: its ID as it
+		 * is entered in the field "Models" of the provider.
+		 *
+		 * <p>
+		 * Enter the ID without the name of the provider in front. The entry applies to the model of
+		 * this ID at every provider that offers it.
+		 * </p>
 		 */
 		@Override
 		@Label("Model")
@@ -205,25 +221,34 @@ public interface FailoverConfig extends ConfigPart {
 		String getName();
 
 		/**
-		 * The models to try instead, in order.
+		 * The models a run continues on, in the order in which they are tried.
 		 *
 		 * <p>
-		 * Tried from the first onwards, skipping the ones that are themselves marked. A chain
-		 * whose entries are all marked fails the run with the error of the last model that was
-		 * actually called.
+		 * The run takes the first model that is available: a model that is locked after a failure,
+		 * or whose provider has no API key, is passed over. If no fallback model can answer, the
+		 * run fails with the error of the last model that was called.
+		 * </p>
+		 *
+		 * <p>
+		 * A fallback model is written {@code provider/model}, or only {@code model} if one provider
+		 * offers the model. The provider may differ from the provider of the model above: the same
+		 * model at a second provider is a fallback model, too.
 		 * </p>
 		 *
 		 * @see #FALLBACKS
 		 */
 		@Name(FALLBACKS)
+		@Label("Fallback models")
 		@EntryTag("fallback")
+		@ConfiguredModel
 		List<Target> getFallbacks();
 	}
 
 	/**
-	 * One model in a fallback chain.
+	 * One fallback model of a model.
 	 */
 	@TagName("fallback")
+	@Label("Fallback model")
 	interface Target extends ConfigurationItem {
 
 		/** Configuration property name for {@link #getModel()}. */
@@ -233,9 +258,8 @@ public interface FailoverConfig extends ConfigPart {
 		 * The model to run on instead, written {@code provider/model} or only {@code model}.
 		 *
 		 * <p>
-		 * Cross-provider is the point: the tool schemas, the response format and the sampling
-		 * options are rebuilt for whatever provider serves this model. A model two provider
-		 * entries expose has to name the provider it means.
+		 * The provider may differ from the provider of the model that cannot answer. A model that
+		 * two providers offer must be written with the provider.
 		 * </p>
 		 *
 		 * @see #MODEL

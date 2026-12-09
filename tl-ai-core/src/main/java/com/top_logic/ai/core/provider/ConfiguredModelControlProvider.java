@@ -5,15 +5,23 @@
  */
 package com.top_logic.ai.core.provider;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.function.Supplier;
 
+import com.top_logic.ai.core.provider.health.FailoverConfig;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.PropertyKind;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.configedit.ConfigAnnotationControlProvider;
 import com.top_logic.layout.configedit.ConfigControlService;
 import com.top_logic.layout.configedit.ConfigFieldModel;
 import com.top_logic.layout.configedit.ConfigSelectFieldModel;
+import com.top_logic.layout.configedit.ConfigStructure;
+import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.values.edit.IdentityOptionMapping;
 import com.top_logic.layout.react.ReactContext;
@@ -35,6 +43,11 @@ import com.top_logic.layout.react.field.FixedOptionsFieldModel;
  * <p>
  * A property that names an option function is offered the options of that function instead, and
  * the entered name becomes a value of the property type.
+ * </p>
+ *
+ * <p>
+ * The fallback models of a model, a list of {@link FailoverConfig.Target}s, are displayed as one
+ * field in which several models are chosen and arranged.
  * </p>
  */
 public class ConfiguredModelControlProvider implements ConfigAnnotationControlProvider<ConfiguredModel> {
@@ -58,6 +71,29 @@ public class ConfiguredModelControlProvider implements ConfigAnnotationControlPr
 			return choice;
 		}
 		return createChoice(context, new ModelChoice(model, options(model), false), false);
+	}
+
+	/**
+	 * Displays the fallback models of a model as one field: the references to the models, in the
+	 * order in which they are tried.
+	 *
+	 * <p>
+	 * Each fallback model is an item with one property. As a list of such items, the fallback
+	 * models would be a list of entries of one field each.
+	 * </p>
+	 */
+	@Override
+	public ReactControl createStructureControl(ReactContext context, ConfigStructure structure,
+			ConfiguredModel annotation) {
+		PropertyDescriptor property = structure.getProperty();
+		if (property.kind() != PropertyKind.LIST || property.getElementType() != FailoverConfig.Target.class) {
+			return null;
+		}
+		FallbackModels field = new FallbackModels(structure.getConfig(), property, structure::reportChange);
+		field.setEditable(structure.isEditable());
+		ModelChoice choice =
+			new ModelChoice(field, () -> texts(ConfiguredModels.of(structure.getFormModel()), true), true);
+		return structure.createField(context, createChoice(context, choice, true), true);
 	}
 
 	/**
@@ -97,6 +133,76 @@ public class ConfiguredModelControlProvider implements ConfigAnnotationControlPr
 
 	private static boolean namesReference(PropertyDescriptor property) {
 		return property.getType() == ModelRef.class;
+	}
+
+	/**
+	 * The fallback models of a model as a list of references, written {@code provider/model} or
+	 * only {@code model}.
+	 *
+	 * <p>
+	 * The configuration holds one {@link FailoverConfig.Target} for each reference, in the order of
+	 * the list.
+	 * </p>
+	 */
+	static class FallbackModels extends AbstractFieldModel {
+
+		private final ConfigurationItem _config;
+
+		private final PropertyDescriptor _property;
+
+		private final Runnable _changed;
+
+		/**
+		 * Creates a {@link FallbackModels}.
+		 *
+		 * @param config
+		 *        The item holding the fallback models.
+		 * @param property
+		 *        The list property of {@link FailoverConfig.Target}s.
+		 * @param changed
+		 *        Called after the fallback models in the configuration were replaced.
+		 */
+		FallbackModels(ConfigurationItem config, PropertyDescriptor property, Runnable changed) {
+			super(references(config, property));
+			_config = config;
+			_property = property;
+			_changed = changed;
+		}
+
+		@Override
+		public void setValue(Object value) {
+			List<String> references = new ArrayList<>();
+			List<FailoverConfig.Target> targets = new ArrayList<>();
+			if (value instanceof Collection<?> selection) {
+				for (Object entry : selection) {
+					ModelRef model = entry == null ? null : ModelRef.parse(entry.toString());
+					if (model == null || references.contains(model.toString())) {
+						continue;
+					}
+					FailoverConfig.Target target = TypedConfiguration.newConfigItem(FailoverConfig.Target.class);
+					target.update(target.descriptor().getProperty(FailoverConfig.Target.MODEL), model);
+					references.add(model.toString());
+					targets.add(target);
+				}
+			}
+			if (references.equals(getValue())) {
+				return;
+			}
+			_config.update(_property, targets);
+			super.setValue(references);
+			_changed.run();
+		}
+
+		private static List<String> references(ConfigurationItem config, PropertyDescriptor property) {
+			List<String> result = new ArrayList<>();
+			for (Object entry : (List<?>) config.value(property)) {
+				ModelRef model = ((FailoverConfig.Target) entry).getModel();
+				if (model != null) {
+					result.add(model.toString());
+				}
+			}
+			return result;
+		}
 	}
 
 	/**

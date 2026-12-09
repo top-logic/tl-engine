@@ -24,6 +24,11 @@ import com.top_logic.layout.form.values.edit.annotation.ControlAnnotation;
  * </p>
  *
  * <p>
+ * The annotation is also given at the list of the fallback models of a model, which the form then
+ * displays as one field holding several models in order.
+ * </p>
+ *
+ * <p>
  * A property of type {@link ModelRef} is offered the references to the models, written
  * {@code provider/model}, and the model name alone for a model only one provider exposes. A text
  * property is offered the model names without provider.

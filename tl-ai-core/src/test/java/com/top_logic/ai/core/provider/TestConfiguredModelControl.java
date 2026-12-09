@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.provider;
 
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -15,6 +16,7 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.core.agent.AgentService;
+import com.top_logic.ai.core.provider.ConfiguredModelControlProvider.FallbackModels;
 import com.top_logic.ai.core.provider.ConfiguredModelControlProvider.ModelChoice;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.health.FailoverConfig;
@@ -26,10 +28,12 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.configedit.ConfigControlService;
+import com.top_logic.layout.configedit.ConfigEditorControl;
 import com.top_logic.layout.configedit.ConfigFieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -87,6 +91,59 @@ public class TestConfiguredModelControl extends TestCase {
 
 		assertEquals(new ModelRef("other", "unknown"), target.getModel());
 		assertEquals("other/unknown", choice(field).getValue());
+	}
+
+	/**
+	 * The fallback models chosen in the form are stored as the list of fallback elements the
+	 * configuration file holds, in the chosen order. A reference that is chosen twice is stored
+	 * once.
+	 */
+	public void testChosenFallbacksAreStoredInOrder() throws ConfigurationException {
+		FailoverConfig failover = failover("<fallback model='first/one'/>");
+		FailoverConfig.Chain chain = failover.getChains().get("main");
+		int[] changes = { 0 };
+		FallbackModels field = new FallbackModels(chain,
+			chain.descriptor().getProperty(FailoverConfig.Chain.FALLBACKS), () -> changes[0]++);
+		assertEquals(List.of("first/one"), field.getValue());
+
+		field.setValue(List.of("other/unknown", "first/one", "other/unknown", "two"));
+
+		assertEquals(List.of("other/unknown", "first/one", "two"), field.getValue());
+		assertEquals(1, changes[0]);
+		FailoverConfig expected = failover(
+			"<fallback model='other/unknown'/><fallback model='first/one'/><fallback model='two'/>");
+		assertEquals(xml(expected), xml(failover));
+
+		field.setValue(List.of("other/unknown", "first/one", "two"));
+		assertEquals("The same models are no change.", 1, changes[0]);
+	}
+
+	/** The form displays the fallback models as one field, not as a list of entries. */
+	public void testFallbacksAreOneChoice() throws ConfigurationException {
+		ReactContext context =
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+		FailoverConfig.Chain chain = failover("<fallback model='first/one'/>").getChains().get("main");
+
+		ConfigEditorControl editor = new ConfigEditorControl(context, chain,
+			Set.of(chain.descriptor().getProperty(FailoverConfig.Chain.NAME_ATTRIBUTE)));
+
+		List<ReactControl> fields = editor.displayedChildren();
+		assertEquals(1, fields.size());
+		assertTrue(fields.get(0) instanceof ReactFormFieldChromeControl);
+		List<ReactControl> inputs = fields.get(0).displayedChildren();
+		assertEquals(1, inputs.size());
+		assertTrue(((ReactDropdownSelectControl) inputs.get(0)).hasFreeEntry());
+	}
+
+	private static FailoverConfig failover(String fallbacks) throws ConfigurationException {
+		String xml = "<failover xmlns:config='http://www.top-logic.com/ns/config/6.0' config:interface='"
+			+ FailoverConfig.class.getName() + "'><chains><model name='main'><fallbacks>" + fallbacks
+			+ "</fallbacks></model></chains></failover>";
+		return (FailoverConfig) TypedConfiguration.parse(CharacterContents.newContent(xml));
+	}
+
+	private static String xml(ConfigurationItem item) {
+		return TypedConfiguration.toStringRaw("failover", item);
 	}
 
 	/** The empty name of a new entry is no chosen model. */

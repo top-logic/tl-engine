@@ -50,7 +50,6 @@
 					<module key="com.top_logic.ai.core.citation.CitationKinds$Module" value="true"/>
 					<!-- Page Archive: a copy of every web page an agent run read, for its citations -->
 					<module key="com.top_logic.ai.core.citation.PageArchive$Module" value="true"/>
-					<module key="com.top_logic.ai.core.research.ResearchRuns$Module" value="true"/>
 					<!--
 						Role-based tool access, applied to every agent run. Active by default and not
 						switchable: a policy present while the module was off would be silently
@@ -277,14 +276,6 @@
 				max-chars="1000000"
 				retention-days="90"
 			/>
-		</config>
-
-		<!--
-			Keeps research runs as tl.ai.execution:ResearchRun objects when the research skill calls
-			research.saveReport (Issue #764), in a transaction of its own on its own thread.
-		-->
-		<config service-class="com.top_logic.ai.core.research.ResearchRuns">
-			<instance class="com.top_logic.ai.core.research.ResearchRuns"/>
 		</config>
 
 		<config service-class="com.top_logic.ai.core.agent.subagent.SubagentWorkers">
@@ -2101,11 +2092,10 @@ Every line in brackets below is a placeholder, the headings too: write each head
 - Combine the reports into one text by topic. Do not copy the reports one after the other.
 - Do not write your own list of sources: the reader sees footnotes and the list of sources under the answer.
 
-## 8. Keep the run, then answer
+## 8. Keep the report, then answer
 
-1. Call `saveReport` once, with `question` (the question as the user asked it), `report` (the whole report in Markdown), `effort`, `plan` (the sub-questions, one per line) and `status`: "partial" when a worker failed, was cancelled or was stopped at its limit and that leaves part of the question open, else "complete". It answers the id of the kept run.
-2. If you have the tool `present`, call it with `ids` = [that id] and `as` = "FORM": it opens the report beside the chat. Without `present`, skip this.
-3. Then give the report as your answer, exactly as you passed it to `saveReport`. Write nothing before or after it, and call no tool after it.
+1. Call `saveReport` once, with `question` (the question as the user asked it), `report` (the whole report in Markdown), `effort` and `status`: "partial" when a worker failed, was cancelled or was stopped at its limit and that leaves part of the question open, else "complete". It keeps the report as a document of this chat, with its list of sources, and shows it beside the chat where the page has a place for it. Do not show it again with another tool.
+2. Then give the report as your answer, exactly as you passed it to `saveReport`. Write nothing before or after it, and call no tool after it.
 
 If `saveReport` answers with an error, do not repeat it: give the report as your answer all the same.
 </workflow>
@@ -3365,8 +3355,8 @@ Note what the last example does NOT do: it does not say the pattern is wrong, an
 					</factory>
 					<!--
 						recordFinding / listFindings / readSource (Issue #752): the findings of a research
-						run tree, kept on its reading list. saveReport (Issue #764) keeps the run with its
-						report as a ResearchRun. An agent lists them as research.recordFinding,
+						run tree, kept on its reading list. saveReport keeps the report as a document of the
+						lead run's chat. An agent lists them as research.recordFinding,
 						research.listFindings, research.readSource and research.saveReport.
 					-->
 					<factory name="research">

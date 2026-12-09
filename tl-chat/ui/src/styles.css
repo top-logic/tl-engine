@@ -654,7 +654,7 @@
 }
 
 /*
- * A document a form shows in place - a research run's report (#764). The pane is a narrow column,
+ * A document a form shows in place - the HTML value of a binary attribute (#764). The pane is a narrow column,
  * and in a drawer about 280 px of text: a German compound such as "Photovoltaikanlagen" in a heading
  * is wider than that, and the engine's `overflow-wrap: break-word` split it at the column's edge,
  * with no hyphen (#862). So a long word is hyphenated, in the language the document declares or else

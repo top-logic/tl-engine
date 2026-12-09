@@ -10,7 +10,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 
 /**
- * I18N constants of a kept research run, which a person reads.
+ * I18N constants of the document a research report is kept as, which a person reads.
  */
 public class I18NConstants extends I18NConstantsBase {
 
@@ -21,6 +21,38 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @de Recherchebericht, {0}
 	 */
 	public static ResKey1 REPORT_META__DATE;
+
+	/**
+	 * The effort of a quick research.
+	 *
+	 * @en Quick research
+	 * @de Schnelle Recherche
+	 */
+	public static ResKey EFFORT_QUICK;
+
+	/**
+	 * The effort of a standard research.
+	 *
+	 * @en Standard research
+	 * @de Standard-Recherche
+	 */
+	public static ResKey EFFORT_STANDARD;
+
+	/**
+	 * The effort of a deep research.
+	 *
+	 * @en Deep research
+	 * @de Gründliche Recherche
+	 */
+	public static ResKey EFFORT_DEEP;
+
+	/**
+	 * The status of a research report that answers its question.
+	 *
+	 * @en Complete
+	 * @de Vollständig
+	 */
+	public static ResKey COMPLETE;
 
 	/**
 	 * The status of a research report that does not answer everything.
@@ -39,14 +71,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey SOURCES;
 
 	/**
-	 * The link to the copy of a web page a research run read.
-	 *
-	 * @en Archived copy
-	 * @de Archivierte Kopie
-	 */
-	public static ResKey ARCHIVED_COPY;
-
-	/**
 	 * When a source of a research report was read.
 	 *
 	 * @en Read {0}
@@ -55,20 +79,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 READ_AT__DATE;
 
 	/**
-	 * The name of a source of a research run whose page or object was deleted.
+	 * The heading of the findings of a research report.
 	 *
-	 * @en {0} (deleted)
-	 * @de {0} (gelöscht)
+	 * @en Findings
+	 * @de Befunde
 	 */
-	public static ResKey1 DELETED__NAME;
-
-	/**
-	 * The name of a web source of a research run whose archived page was deleted.
-	 *
-	 * @en Deleted web page
-	 * @de Gelöschte Webseite
-	 */
-	public static ResKey DELETED_PAGE;
+	public static ResKey FINDINGS;
 
 	static {
 		initConstants(I18NConstants.class);

@@ -22,11 +22,9 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
-import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
@@ -40,8 +38,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
-import com.top_logic.ai.core.execution.model.ResearchRun;
-import com.top_logic.ai.core.execution.model.ResearchSource;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.limits.RunLimitsConfig;
@@ -52,11 +49,12 @@ import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
-import com.top_logic.ai.core.research.ResearchRuns;
 import com.top_logic.ai.core.scripting.AIScriptFunctions;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.tools.web.WebSearchHit;
 import com.top_logic.ai.core.tools.web.WebToolsService;
+import com.top_logic.model.search.document.DocumentKinds;
+import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -118,7 +116,8 @@ public class TestHeadlessResearch extends BasicTestCase {
 
 	/**
 	 * Started without an account, for a named owner: the lead researches with the skill, the report
-	 * with its source lands in a chat of the owner, and the run is kept for the owner (#794).
+	 * with its source lands in a chat of the owner, and the report is kept as a document of that chat
+	 * (#794).
 	 */
 	public void testAScheduledResearchWritesTheReportIntoTheOwnersChats() throws Exception {
 		Person root = PersonManager.getManager().getRoot();
@@ -149,28 +148,17 @@ public class TestHeadlessResearch extends BasicTestCase {
 		assertEquals("The report is what the handle answers.", report,
 			AIScriptFunctions.agentRunResult(handle, false));
 
-		ResearchRun kept = keptRun(QUESTION);
-		assertEquals("The run is kept for the owner, not for the system context it was started in.", root,
-			kept.getOwner());
-		assertEquals(TlAiExecutionFactory.getQUICKResearchEffortClassifier(), kept.getEffort());
-		ResearchSource cited = kept.getSources().get(0);
-		assertEquals("The page the report cites comes first, with its footnote.", Integer.valueOf(1),
-			cited.getFootnote());
-		assertEquals("The fixture web archives nothing, so the page is kept with its address.", URL, cited.getUrl());
-	}
-
-	/** The research run kept for the given question. */
-	private static ResearchRun keptRun(String question) {
 		HistoryUtils.updateSessionRevision();
-		for (TLObject object : MetaElementUtil.getAllInstancesOf(TlAiExecutionFactory.getResearchRunType(),
-			TLObject.class)) {
-			ResearchRun run = (ResearchRun) object;
-			if (question.equals(run.getQuestion())) {
-				return run;
-			}
-		}
-		fail("No research run was kept for: " + question);
-		return null;
+		assertEquals("The report is kept as one document of the chat.", 1, session.getDocuments().size());
+		GeneratedDocument document = session.getDocuments().get(0);
+		assertEquals(QUESTION, document.getName());
+		assertEquals("markdown", document.getKind());
+		assertEquals("The document belongs to the owner, not to the system context it was started in.", root,
+			document.getOwner());
+		String markdown = DocumentType.ofOrFail(document).source(document);
+		assertTrue("The footnote of the report: " + markdown, markdown.contains(FACT + "[1]"));
+		assertTrue("The page the report cites is its first source: " + markdown,
+			markdown.contains("1. [Austria subsidy page](<" + URL + ">)"));
 	}
 
 	/** A run of an account whose budget is spent asks no model and says why in its chat. */
@@ -243,7 +231,7 @@ public class TestHeadlessResearch extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 	}
 
-	/** The lead loads the skill, spawns one worker, waits, keeps the run and writes; the worker searches and reads. */
+	/** The lead loads the skill, spawns one worker, waits, keeps the report and writes; the worker searches and reads. */
 	private static Reply reply(ProviderRequest request, int turn) {
 		CALLS.incrementAndGet();
 		String prompt = String.valueOf(request.systemPrompt());
@@ -300,7 +288,7 @@ public class TestHeadlessResearch extends BasicTestCase {
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
-				ResearchRuns.Module.INSTANCE,
+				DocumentKinds.Module.INSTANCE,
 				SubagentWorkers.Module.INSTANCE));
 	}
 }

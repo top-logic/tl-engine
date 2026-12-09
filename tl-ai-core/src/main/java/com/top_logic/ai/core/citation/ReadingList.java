@@ -122,6 +122,9 @@ public final class ReadingList {
 
 	private int _findingCount;
 
+	/** See {@link #reportDocument()}. */
+	private String _reportDocument;
+
 	/** Creates an empty reading list. */
 	public ReadingList() {
 		// Empty.
@@ -244,6 +247,25 @@ public final class ReadingList {
 	/** The finding with the given id, or <code>null</code>. */
 	public synchronized Finding finding(String id) {
 		return id == null ? null : _findings.get(id.strip());
+	}
+
+	/**
+	 * The id of the document this run kept its research report in, or <code>null</code> before it
+	 * kept one.
+	 *
+	 * <p>
+	 * Kept with the run's reading list because it has the run's scope: a second report of the same
+	 * run replaces the document of the first. It is not taken over by {@link #addAll(ReadingList)}:
+	 * a sub-agent's report is no report of the run that receives it.
+	 * </p>
+	 */
+	public synchronized String reportDocument() {
+		return _reportDocument;
+	}
+
+	/** Records the document this run kept its research report in. */
+	public synchronized void setReportDocument(String id) {
+		_reportDocument = id;
 	}
 
 	private static long pow(int base, int exponent) {

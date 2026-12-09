@@ -11,8 +11,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -23,11 +21,9 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
-import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
-import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
@@ -48,10 +44,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentRunner;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
 import com.top_logic.ai.core.execution.model.AgentSession;
-import com.top_logic.ai.core.execution.model.ResearchFinding;
-import com.top_logic.ai.core.execution.model.ResearchRun;
-import com.top_logic.ai.core.execution.model.ResearchSource;
-import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.Message;
@@ -65,7 +58,6 @@ import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
-import com.top_logic.ai.core.research.ResearchRuns;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
@@ -77,6 +69,8 @@ import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.tools.web.WebSearchHit;
 import com.top_logic.ai.core.tools.web.WebToolsService;
 import com.top_logic.util.TLContextManager;
+import com.top_logic.model.search.document.DocumentKinds;
+import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -108,12 +102,6 @@ public class TestDeepResearchSkill extends BasicTestCase {
 	private static final String QUESTION = "Compare the heat pump subsidies of Germany, Austria and Denmark.";
 
 	private static final String INVENTED = "https://invented.test/never-read";
-
-	/** The plan the lead shows and keeps with the run. */
-	private static final String PLAN = "1. Germany\n2. Austria\n3. Denmark";
-
-	/** The id of the kept run in the answer of {@code saveReport}. */
-	private static final Pattern KEPT = Pattern.compile("Kept research run (\\S+?): ");
 
 	private static final List<Topic> TOPICS = List.of(
 		new Topic("Germany", "heat pump subsidy Germany 2026", "https://bafa.de.test/heat-pumps",
@@ -200,7 +188,7 @@ public class TestDeepResearchSkill extends BasicTestCase {
 		assertEquals(StopReason.COMPLETE, run.stopReason());
 		List<String> leadCalls = run.toolCalls();
 		assertEquals("The lead loads the skill, starts one worker per sub-question in one turn, waits,"
-			+ " lists the findings and keeps the run before it answers. Without a page there is no present.",
+			+ " lists the findings and keeps the report before it answers. Without a page there is no present.",
 			List.of("loadSkill", "spawn_subagent", "spawn_subagent", "spawn_subagent", "wait_for_subagent",
 				"listFindings", "saveReport"),
 			leadCalls);
@@ -241,41 +229,20 @@ public class TestDeepResearchSkill extends BasicTestCase {
 			run.response().startsWith("# Heat pump subsidies compared"));
 
 		String kept = run.result("saveReport");
-		Matcher id = KEPT.matcher(kept);
-		assertTrue("The run is kept: " + kept, id.find());
-		ResearchRun researchRun = newestResearchRun();
-		assertEquals(QUESTION, researchRun.getQuestion());
-		assertEquals(root, researchRun.getOwner());
-		assertEquals(TlAiExecutionFactory.getSTANDARDResearchEffortClassifier(), researchRun.getEffort());
-		assertEquals(PLAN, researchRun.getPlan());
-		assertNotNull("The run references the lead run that kept it.", researchRun.getExecution());
-		Set<String> keptSources = new TreeSet<>();
-		for (ResearchSource source : researchRun.getCitedSources()) {
-			// The fixture web archives nothing, so a page is kept with its address.
-			keptSources.add(source.getUrl());
-		}
-		assertEquals("The kept run cites the pages the report cites.", read, keptSources);
-		assertEquals("Every worker's finding is kept with it.", TOPICS.size(), researchRun.getFindings().size());
-		for (ResearchFinding finding : researchRun.getFindings()) {
-			assertNotNull("A finding references its source: " + finding.getFindingId(), finding.getSource());
-			assertEquals("A finding references the worker run that recorded it.", WORKER,
-				finding.getRecordedBy().getAgentName());
-		}
-	}
-
-	/** The research run kept last. */
-	private static ResearchRun newestResearchRun() {
+		assertTrue("The report is kept: " + kept, kept.startsWith("Kept the report as a document of this chat"));
 		HistoryUtils.updateSessionRevision();
-		ResearchRun newest = null;
-		for (TLObject object : MetaElementUtil.getAllInstancesOf(TlAiExecutionFactory.getResearchRunType(),
-			TLObject.class)) {
-			ResearchRun run = (ResearchRun) object;
-			if (newest == null || !run.getFinished().before(newest.getFinished())) {
-				newest = run;
-			}
+		assertEquals("The report is one document of the conversation.", 1, session.getDocuments().size());
+		GeneratedDocument document = session.getDocuments().get(0);
+		assertEquals(QUESTION, document.getName());
+		assertEquals(root, document.getOwner());
+		String markdown = DocumentType.ofOrFail(document).source(document);
+		for (Topic topic : TOPICS) {
+			assertTrue("The document lists every page the report cites: " + markdown,
+				markdown.contains("](<" + topic.url() + ">)"));
 		}
-		assertNotNull("A research run was kept.", newest);
-		return newest;
+		String findingsSection = markdown.substring(markdown.lastIndexOf("\n## "));
+		assertEquals("Every worker's finding is in the document: " + markdown, TOPICS.size(),
+			findingsSection.split("\n- ", -1).length - 1);
 	}
 
 	/**
@@ -306,7 +273,7 @@ public class TestDeepResearchSkill extends BasicTestCase {
 				return Reply.of(call("listFindings", "{}"));
 			case 4:
 				return Reply.of(call("saveReport", "{\"question\": " + json(QUESTION) + ", \"report\": "
-					+ json(report()) + ", \"effort\": \"standard\", \"plan\": " + json(PLAN) + "}"));
+					+ json(report()) + ", \"effort\": \"standard\"}"));
 			default:
 				return Reply.of(new TextContent(report()));
 		}
@@ -453,7 +420,7 @@ public class TestDeepResearchSkill extends BasicTestCase {
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
-				ResearchRuns.Module.INSTANCE,
+				DocumentKinds.Module.INSTANCE,
 				SubagentWorkers.Module.INSTANCE));
 	}
 }

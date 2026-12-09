@@ -55,7 +55,7 @@ import com.top_logic.util.error.TopLogicException;
  * and works on a background thread as its owner. It is recorded as a <em>chat session</em> of the
  * owner, not as a background session, because the report is meant to be read: the session appears
  * in the owner's chat list, opens like any chat, and shows the report with its footnotes and the
- * cards of the workers. The new entry in the list is how the owner learns that the report is there.
+ * cards of the workers, and the report as a document among the chat's documents. The new entry in the list is how the owner learns that the report is there.
  * The engine has no notification for an account that is not logged in, and mail is a module this
  * product does not depend on.
  * </p>

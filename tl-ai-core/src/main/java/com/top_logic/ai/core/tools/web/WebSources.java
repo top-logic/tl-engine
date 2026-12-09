@@ -33,7 +33,7 @@ public final class WebSources {
 	 *
 	 * <p>
 	 * A page chooses its own title, and the title travels further than the page's text: into the
-	 * footnotes of an answer, the findings a worker delivers and the kept research run. One bounded
+	 * footnotes of an answer, the findings a worker delivers and the kept research report. One bounded
 	 * line names a page; it is no channel for a paragraph of instructions.
 	 * </p>
 	 */

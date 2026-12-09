@@ -84,8 +84,8 @@ import com.top_logic.util.model.ModelService;
  * window - a document read in <i>k</i> windows would cost <i>k</i> commits and some <i>k</i>²/2
  * windows of bytes. The first window is therefore stored at once, so the citation has an address,
  * and what later windows add is only remembered: the copy is given the longer text when the run
- * ends, when somebody opens it, when a research run is kept with it, at the latest a minute after it
- * was first extended, and when the service shuts down.
+ * ends, when somebody opens it, at the latest a minute after it was first extended, and when the
+ * service shuts down.
  * The copy can therefore lag what the run read while the run is still reading; a process that dies
  * meanwhile keeps the windows written until then.
  * </p>
@@ -93,8 +93,7 @@ import com.top_logic.util.model.ModelService;
  * <p>
  * <b>Bounded.</b> At most {@link Config#getMaxChars()} characters of a page are kept, the same page
  * read twice with the same text by the same account is stored once (within the life of the
- * process), and copies older than {@link Config#getRetentionDays()} are deleted once a day - except a
- * copy a kept research run references, which lives as long as the run.
+ * process), and copies older than {@link Config#getRetentionDays()} are deleted once a day.
  * </p>
  *
  * @see #archive(String, String, String, Person)
@@ -179,8 +178,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 		 * After how many days an archived copy is deleted; 0 keeps every copy.
 		 *
 		 * <p>
-		 * A citation of a deleted copy still links to the live page. A copy a kept research run
-		 * references is kept as long as the run.
+		 * A citation of a deleted copy still links to the live page.
 		 * </p>
 		 *
 		 * @see #getRetentionDays()
@@ -703,7 +701,7 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 			TLObject.class)) {
 			ArchivedPage page = (ArchivedPage) object;
 			Date fetchedAt = page.getFetchedAt();
-			if (fetchedAt != null && fetchedAt.toInstant().isBefore(cutoff) && !isResearchSource(page)) {
+			if (fetchedAt != null && fetchedAt.toInstant().isBefore(cutoff)) {
 				expired.add(page);
 			}
 		}
@@ -724,14 +722,6 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 			_known.clear();
 		}
 		return expired.size();
-	}
-
-	/**
-	 * Whether a kept research run rests on the copy: it then lives as long as the run, so that the
-	 * run's quotes can still be checked against what its sources said.
-	 */
-	private static boolean isResearchSource(ArchivedPage page) {
-		return !page.tReferers(TlAiExecutionFactory.getPageResearchSourceAttr()).isEmpty();
 	}
 
 	private void purgeQuietly() {

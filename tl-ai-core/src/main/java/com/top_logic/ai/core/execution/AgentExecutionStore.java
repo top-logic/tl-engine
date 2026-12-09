@@ -1965,6 +1965,33 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
+	 * Gives a stored document a new name and content, in its own transaction on the writer thread
+	 * like {@link #createDocument(AgentExecution, String, String, DocumentType.Write)}.
+	 *
+	 * @param document
+	 *        The document; its kind stays as it is.
+	 * @param name
+	 *        Its new title.
+	 * @param content
+	 *        Its new source and the file made of it, prepared for its kind.
+	 * @return Whether the document was changed; <code>false</code> when it was deleted meanwhile.
+	 */
+	public boolean replaceDocument(GeneratedDocument document, String name, DocumentType.Write content) {
+		Objects.requireNonNull(document, "No document to replace.");
+		return write(() -> {
+			if (!document.tValid()) {
+				return Boolean.FALSE;
+			}
+			try (Transaction tx = beginTx("Replace document")) {
+				document.setName(name);
+				DocumentType.ofOrFail(document).store(document, content);
+				tx.commit();
+				return Boolean.TRUE;
+			}
+		}).booleanValue();
+	}
+
+	/**
 	 * Deletes one document.
 	 *
 	 * <p>

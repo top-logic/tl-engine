@@ -981,7 +981,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * <b>Where the report goes.</b> The run is recorded as a chat of the owner, titled "Research:" and
 	 * the start of the question. The chat appears in the owner's chat list, and the owner reads the
-	 * report there, with its footnotes. {@link #agentRunResult(Object, boolean)} returns the same
+	 * report there, with its footnotes, and as a document of the chat with its list of sources. {@link #agentRunResult(Object, boolean)} returns the same
 	 * report for the handle; {@link #agentRunStatus(Object, boolean)} and
 	 * {@link #agentRunCancel(Object, boolean)} work as for {@link #agentChatAsync(String, Object, TLObject)}.
 	 * As there, read the handle in a later request than the one that started the run.

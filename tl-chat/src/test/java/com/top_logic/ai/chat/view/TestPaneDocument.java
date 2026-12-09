@@ -23,18 +23,6 @@ public class TestPaneDocument extends TestCase {
 		assertTrue(shown, shown.contains("<p>Text</p>"));
 	}
 
-	/** What is for the reader of the download is left out; the form shows it as fields. */
-	public void testWhatIsForTheDownloadOnlyIsLeftOut() {
-		String shown = PresentationPane.inPlace("<html><body><div class=\"report\">"
-			+ "<p class=\"title download-only\"><strong>The question</strong></p>"
-			+ "<p class=\"meta download-only\">Research report, 11 Oct 2026</p>"
-			+ "<p>The answer.</p></div></body></html>");
-
-		assertFalse(shown, shown.contains("The question"));
-		assertFalse(shown, shown.contains("Research report"));
-		assertTrue(shown, shown.contains("<p>The answer.</p>"));
-	}
-
 	/** The pane hyphenates by language, so the body is in the language the document declares. */
 	public void testTheDeclaredLanguageGoesWithTheBody() {
 		String shown = PresentationPane.inPlace("<!DOCTYPE html><html lang=\"de\"><head></head>"

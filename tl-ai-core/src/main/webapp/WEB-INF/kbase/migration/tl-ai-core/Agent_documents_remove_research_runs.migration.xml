@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Deletes the research runs: the classes tl.ai.execution:ResearchRun, ResearchSource and
+	ResearchFinding with their objects, and the enumerations ResearchEffort and ResearchStatus. A
+	research run keeps its report as a document of its chat (tl.ai.execution:GeneratedDocument) now.
+	A stored run is not converted: its report is the answer of its chat, which stays.
+
+	The classes have no table of their own; their objects are rows of GenericObject. The archived
+	pages the sources referenced stay and fall under the retention of the page archive.
+
+	The processors skip what is already missing, so a repetition deletes nothing more.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Agent_documents_remove_research_runs"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30335_delete_encryption_format"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30039_delete_password_reset_input"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Agent_documents_remove_generated_html_pages"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<!--
+			Each deletes the objects of its class with their flex attributes and their links, the
+			references of the class's attributes included. The parts go before the run that holds them.
+		-->
+		<delete-class name="tl.ai.execution:ResearchFinding"
+			type-table="GenericObject"
+		/>
+		<delete-class name="tl.ai.execution:ResearchSource"
+			type-table="GenericObject"
+		/>
+		<delete-class name="tl.ai.execution:ResearchRun"
+			type-table="GenericObject"
+		/>
+		<delete-enumeration name="tl.ai.execution:ResearchEffort"/>
+		<delete-enumeration name="tl.ai.execution:ResearchStatus"/>
+	</processors>
+</migration>

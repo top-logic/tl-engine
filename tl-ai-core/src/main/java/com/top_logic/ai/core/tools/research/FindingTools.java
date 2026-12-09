@@ -13,25 +13,35 @@ import com.top_logic.ai.tool.api.AnswerMarking;
 import com.top_logic.ai.tool.api.P;
 import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.ai.tool.api.RunInfo;
-import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.basic.Logger;
+import com.top_logic.ai.core.agent.PresentationPlace;
+import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.citation.CitationKinds;
 import com.top_logic.ai.core.citation.Finding;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
+import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.RunInfoBinding;
+import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.research.ResearchReport;
-import com.top_logic.ai.core.research.ResearchRuns;
-import com.top_logic.ai.core.tools.web.BrowsingPolicies;
+import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.core.tools.document.DocumentTools;
+import com.top_logic.ai.core.tools.model.TidResolver;
 import com.top_logic.ai.core.tools.web.WebFetchTool;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.search.document.DocumentKind;
+import com.top_logic.model.search.document.DocumentKinds;
+import com.top_logic.model.search.document.DocumentType;
 
 /**
  * The research tools that work on what a run tree read: record a finding, list the findings, read a
- * source again, and keep the run with its report.
+ * source again, and keep the report as a document.
  *
  * <p>
  * A research worker reads pages and records what it found as {@link Finding findings} - a claim with
@@ -44,11 +54,12 @@ import com.top_logic.ai.core.tools.web.WebFetchTool;
  * </p>
  *
  * <p>
- * <b>Mode and group.</b> All three are {@link ToolMode#READ}: they change nothing of the application
- * and reach nothing outside it - a finding is kept in the memory of the run, like the reading list it
- * belongs to. They are {@link ToolGroups#INTERACTION} tools, the run's own working primitives, which
- * every account has and a background research worker reaches without a grant of its own: a worker
- * that may read pages may write down what it read.
+ * <b>Mode and group.</b> All four are {@link ToolMode#READ}: they change no business data and reach
+ * nothing outside the application - a finding is kept in the memory of the run, like the reading list
+ * it belongs to, and the report is a document of the acting user's own conversation, stored outside
+ * the turn's transaction like one {@link DocumentTools} writes. They are {@link ToolGroups#INTERACTION}
+ * tools, the run's own working primitives, which every account has and a background research run
+ * reaches without a grant of its own: a worker that may read pages may write down what it read.
  * </p>
  */
 public class FindingTools {
@@ -61,6 +72,9 @@ public class FindingTools {
 
 	/** The longest claim. */
 	static final int MAX_CLAIM = 600;
+
+	/** The document kind a research report is kept in. */
+	static final String MARKDOWN = "markdown";
 
 	/**
 	 * Creates a {@link FindingTools}.
@@ -131,7 +145,22 @@ public class FindingTools {
 	}
 
 	/**
-	 * Keeps the research run when its report is written.
+	 * Keeps the report of a research run as a Markdown document of the lead run's chat.
+	 *
+	 * <p>
+	 * The document is stored like one {@link DocumentTools#createDocument documents.createDocument}
+	 * writes - a {@link GeneratedDocument} of the run's conversation, written by the
+	 * {@link AgentExecutionStore} - so the report is in the chat's documents also when the research
+	 * ran without a chat window. Where the run has a place beside the conversation, the document is
+	 * shown there.
+	 * </p>
+	 *
+	 * <p>
+	 * <b>Once per lead run.</b> The run's reading list remembers the document
+	 * ({@link ReadingList#reportDocument()}); a second call of the same run replaces its name and
+	 * content instead of keeping a second document. A document the user deleted meanwhile is created
+	 * again.
+	 * </p>
 	 *
 	 * @param question
 	 *        The question the run answered.
@@ -139,40 +168,31 @@ public class FindingTools {
 	 *        The report, Markdown with links to the sources it rests on.
 	 * @param effort
 	 *        quick, standard or deep; {@code null} when not given.
-	 * @param plan
-	 *        The sub-questions; {@code null} when not given.
 	 * @param status
 	 *        complete or partial; {@code null} for complete.
 	 * @param context
-	 *        The run, whose read rights resolve the objects the sources name.
-	 * @return The id of the kept run, or why it was not kept.
+	 *        The run, whose conversation keeps the document.
+	 * @return What was kept, or why nothing was.
 	 */
 	@ToolMethod(
-		description = "Keep this research run when its report is final: the question, the report exactly"
+		description = "Keep the report of this research when it is final: the question, the report exactly"
 			+ " as you give it to the user (Markdown, citing each statement with a link to the source it"
-			+ " rests on), and optionally the effort, the plan and the status. The report's links are"
-			+ " checked against what the research read; the sources it cites, the sources read and not"
-			+ " cited, and all findings are kept with it, as a document the user can open and download."
-			+ " Call it once. A second call in the same run replaces what the first one kept. The answer"
-			+ " gives the run's id; to open the report for the user, call present with that id, where the"
-			+ " page offers it.",
+			+ " rests on), and optionally the effort and the status. The report's links are checked against"
+			+ " what the research read; the report is kept as a document of this chat, with the sources it"
+			+ " cites and the findings, and shown beside the chat where the page has a place for it. Call it"
+			+ " once. A second call in the same run replaces the document of the first.",
 		mode = ToolMode.READ, group = ToolGroups.INTERACTION,
 		marking = AnswerMarking.NONE)
 	public String saveReport(
 			@P("The research question, as the user asked it.") String question,
 			@P("The report, Markdown, citing its sources with links.") String report,
 			@P(value = "Optional: the effort level: quick, standard or deep.", required = false) String effort,
-			@P(value = "Optional: the sub-questions the research was split into, one per line.",
-				required = false) String plan,
 			@P(value = "Optional: complete (the default), or partial when the research stopped before it"
 				+ " had answered everything.", required = false) String status,
-			ToolExecutionContext context) {
+			ToolContext context) {
 		ReadingList list = ReadingListBinding.current();
 		if (list == null) {
-			return "Error: a research run is kept only within an agent run.";
-		}
-		if (!ResearchRuns.Module.INSTANCE.isActive()) {
-			return "Error: this application keeps no research runs. Give the user the report as your answer.";
+			return "Error: a research report is kept only within an agent run.";
 		}
 		if (question == null || question.isBlank() || report == null || report.isBlank()) {
 			return "Error: question and report are required.";
@@ -185,24 +205,56 @@ public class FindingTools {
 			&& !ResearchReport.EFFORTS.contains(effort.strip().toLowerCase(Locale.ROOT))) {
 			return "Error: effort must be quick, standard or deep.";
 		}
-		ResearchReport kept = ResearchReport.compose(question, report, effort, plan, status, list,
-			context == null ? null : context::resolveObject, RunInfoBinding.current().runId(), Instant.now());
-		ResearchRuns.Saved saved;
-		try {
-			saved = ResearchRuns.getInstance().save(kept, BrowsingPolicies.currentAccountQuietly());
-		} catch (ResearchRuns.StillWriting ex) {
-			// The write goes on and is kept; a second call would only replace it with the same.
-			return "The research run is still being written and will be kept. Do not call saveReport again;"
-				+ " give the user the report as your answer.";
-		} catch (IllegalStateException ex) {
-			Logger.error("Keeping a research run failed.", ex, FindingTools.class);
-			return "Error: the research run could not be kept: " + ex.getMessage();
+		AgentExecution origin = context == null ? null : context.executionHandle().get();
+		DocumentKind markdown = DocumentKinds.Module.INSTANCE.isActive()
+			? DocumentKinds.getInstance().getKind(MARKDOWN)
+			: null;
+		if (origin == null || markdown == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+			return "Error: this run keeps no documents. Give the user the report as your answer.";
 		}
-		String id = saved.id();
-		return (saved.replaced() ? "Replaced the research run this run kept before, " : "Kept research run ") + id
-			+ ": " + kept.cited().size() + " cited sources, " + kept.alsoRead().size()
-			+ " sources read and not cited, " + kept.findings().size()
-			+ " findings. To open the report for the user, call present with ids [\"" + id + "\"].";
+		ResearchReport.Document document = ResearchReport.write(question, report, effort, status, list,
+			RunEnvironment.runLocale(), RunEnvironment.runZone(), Instant.now());
+		String id;
+		boolean replaced;
+		try {
+			DocumentType.Write write = DocumentType.prepare(markdown, document.markdown());
+			AgentExecutionStore store = AgentExecutionStore.getInstance();
+			GeneratedDocument before = kept(list.reportDocument(), context);
+			replaced = before != null && store.replaceDocument(before, document.name(), write);
+			id = replaced ? list.reportDocument()
+				: store.createDocument(origin, document.name(), MARKDOWN, write);
+		} catch (RuntimeException ex) {
+			Logger.error("Keeping a research report failed: " + ex.getMessage(), ex, FindingTools.class);
+			return "Error: the report could not be kept: " + ex.getMessage()
+				+ " Give the user the report as your answer.";
+		}
+		list.setReportDocument(id);
+		String kept = (replaced ? "Replaced the report document of this run" : "Kept the report as a document")
+			+ " of this chat ('" + document.name() + "'): " + document.cited() + " cited sources, "
+			+ document.findings() + " findings. It is listed in the chat's documents.";
+		TLObject shown = kept(id, context);
+		if (shown == null || PresentationPlace.get().show(shown, context) != null) {
+			return kept;
+		}
+		return kept + " The user now sees it beside the chat.";
+	}
+
+	/**
+	 * The document stored under the given id, as the run reads it; {@code null} for none and for one
+	 * that was deleted.
+	 */
+	private static GeneratedDocument kept(String id, ToolContext context) {
+		if (id == null) {
+			return null;
+		}
+		try {
+			context.catchUpWithCommits();
+			return TidResolver.resolve(id, ReadFilter.of(context).security()) instanceof GeneratedDocument document
+				? document
+				: null;
+		} catch (IllegalArgumentException ex) {
+			return null;
+		}
 	}
 
 	/**

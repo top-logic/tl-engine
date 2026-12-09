@@ -94,9 +94,7 @@ import com.top_logic.util.Resources;
  * and nothing else does: such a table annotated {@code <collapsed/>} ({@link CollapsedDisplay}) is
  * shown in a group of its own, closed, and a binary attribute whose value is an HTML document is
  * shown below its field - read in place, in the pane's typography, and still downloadable from the
- * field. A research run is shown this way: its report, then its cited sources and findings, and
- * what it read and did not cite folded away - two computed selections of its one composition of
- * sources.
+ * field.
  * </p>
  *
  * <p>
@@ -152,11 +150,6 @@ final class PresentationPane {
 
 	/** The content type of a binary value the pane shows as a document. */
 	private static final String HTML_TYPE = "text/html";
-
-	/**
-	 * The class of an element of an HTML document that is in the download only, not in the pane.
-	 */
-	public static final String DOWNLOAD_ONLY = "download-only";
 
 	/** The class of a composition's table in a group that already names the composition. */
 	private static final String GROUPED_TABLE = "tl-chat-pane__grouped-table";
@@ -541,12 +534,6 @@ final class PresentationPane {
 	 * content its own typography. What the content may contain is decided where it is shown, by the
 	 * application's HTML safety check.
 	 * </p>
-	 *
-	 * <p>
-	 * An element of class {@value #DOWNLOAD_ONLY} is left out: it is in the document for the reader of
-	 * the download, and the form already shows what it says as fields - the title and the date of a
-	 * report, for example.
-	 * </p>
 	 */
 	static String htmlDocument(TLObject object, TLStructuredTypePart part) {
 		Object value = object.tValue(part);
@@ -566,7 +553,7 @@ final class PresentationPane {
 	}
 
 	/**
-	 * What the pane shows of an HTML document: its body, without what is for the download only.
+	 * What the pane shows of an HTML document: its body.
 	 *
 	 * <p>
 	 * The language the document declares on its {@code <html>} element goes with the body, on an
@@ -577,7 +564,6 @@ final class PresentationPane {
 	static String inPlace(String document) {
 		Document parsed = Jsoup.parse(document);
 		Element body = parsed.body();
-		body.select("." + DOWNLOAD_ONLY).remove();
 		String lang = parsed.selectFirst("html").attr("lang").strip();
 		if (lang.isEmpty()) {
 			return body.html();

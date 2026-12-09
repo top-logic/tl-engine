@@ -341,6 +341,7 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 		// only confirming changes the field's value, which is what could restart the editor.
 		ReactButtonControl confirm = buttonLabelled(holder, label(I18NConstants.CONFIRM_ENTRY));
 		assertNotNull("A pending entry must offer a Confirm button.", confirm);
+		TestFormCommitsPendingEntries.fillMandatoryValues(holder);
 		confirm.executeCommand("click", Collections.emptyMap());
 
 		assertEquals("The annotation must have reached the field.",

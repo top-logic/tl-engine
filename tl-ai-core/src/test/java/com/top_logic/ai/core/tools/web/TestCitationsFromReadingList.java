@@ -380,8 +380,14 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 	/**
 	 * The archived copy under the handle as the chat window shows it to the caller, or
 	 * <code>null</code> when the caller may not see it.
+	 *
+	 * <p>
+	 * Reads at the newest revision first, as the chat control's data request does: the archive
+	 * writes the copy on its own thread.
+	 * </p>
 	 */
 	private static String copyFor(String handle, Person caller) throws IOException {
+		HistoryUtils.updateSessionRevision();
 		Optional<ArchivedPage> page = PageArchive.getInstance().findByHandle(handle);
 		if (page.isEmpty() || !PageArchive.mayRead(page.get(), caller)) {
 			return null;

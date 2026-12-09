@@ -94,6 +94,12 @@ public class TestSelfRegistration extends BasicTestCase {
 	/** Kind of the record of the test callback. */
 	private static final String CALLBACK_RECORD = "callback";
 
+	/** Script answering the pending registration of the account it is called with. */
+	private static final String PENDING = "account -> " + RegistrationFunctions.PENDING + "($account)";
+
+	/** Script rejecting the registration it is called with. */
+	private static final String REJECT = "registration -> " + RegistrationFunctions.REJECT + "($registration)";
+
 	private static int _clientCounter;
 
 	private final List<String> _accounts = new ArrayList<>();
@@ -288,6 +294,83 @@ public class TestSelfRegistration extends BasicTestCase {
 			SecuredCalls.removeRole(approver, SecuredCalls.READER_ROLE);
 			SecuredCalls.removeRole(approver, SecuredCalls.WRITER_ROLE);
 		}
+	}
+
+	/**
+	 * The TL-Script function answering the pending registration of an account answers only a
+	 * registration the current user may see in a script evaluated with the access rights of the
+	 * current user, and every pending registration in a script evaluated without access checks.
+	 */
+	public void testPendingFunctionFiltersUndiscoverable() throws Exception {
+		configure(SelfRegistrationMode.APPROVAL, false, null);
+
+		Person account = register("pending-function@example.com");
+		Registration record = SelfRegistration.pendingRegistration(account);
+		assertNotNull(record);
+
+		Person caller = createApprover();
+		TLContextManager.inPersonContext(caller, () -> {
+			assertNull(SecuredCalls.call(PENDING, account));
+			assertSame(record, SecuredCalls.callUnsecured(PENDING, account));
+		});
+
+		SecuredCalls.assignRole(caller, SecuredCalls.READER_ROLE);
+		try {
+			TLContextManager.inPersonContext(caller, () -> {
+				assertSame(record, SecuredCalls.call(PENDING, account));
+				assertSame(record, SecuredCalls.callUnsecured(PENDING, account));
+			});
+		} finally {
+			SecuredCalls.removeRole(caller, SecuredCalls.READER_ROLE);
+		}
+	}
+
+	/**
+	 * The TL-Script function rejecting a registration requires the right to delete the account in a
+	 * script evaluated with the access rights of the current user; without it, nothing is deleted.
+	 */
+	public void testRejectFunctionRequiresDeleteRight() throws Exception {
+		configure(SelfRegistrationMode.APPROVAL, false, null);
+
+		Person account = register("reject-function@example.com");
+		Registration record = SelfRegistration.pendingRegistration(account);
+		assertNotNull(record);
+
+		Person rejecter = createApprover();
+		SecuredCalls.assignRole(rejecter, SecuredCalls.READER_ROLE);
+		try {
+			TLContextManager.inPersonContext(rejecter,
+				() -> assertRefused(com.top_logic.model.security.I18NConstants.DELETE_PERMISSION_DENIED__OBJECT,
+					() -> rejectByFunction(record, true)));
+			assertTrue(account.tValid());
+			assertTrue(record.tValid());
+			assertSame(record, SelfRegistration.pendingRegistration(account));
+
+			SecuredCalls.assignRole(account, rejecter, SecuredCalls.ACCOUNT_DELETER_ROLE);
+			TLContextManager.inPersonContext(rejecter, () -> rejectByFunction(record, true));
+			assertFalse(account.tValid());
+			assertFalse(record.tValid());
+		} finally {
+			SecuredCalls.removeRole(rejecter, SecuredCalls.READER_ROLE);
+		}
+	}
+
+	/**
+	 * The TL-Script function rejecting a registration does not check the access rights in a script
+	 * evaluated without access checks.
+	 */
+	public void testUnsecuredRejectFunctionIsNotChecked() throws Exception {
+		configure(SelfRegistrationMode.APPROVAL, false, null);
+
+		Person account = register("reject-unsecured@example.com");
+		Registration record = SelfRegistration.pendingRegistration(account);
+		assertNotNull(record);
+
+		Person rejecter = createApprover();
+		TLContextManager.inPersonContext(rejecter, () -> rejectByFunction(record, false));
+		assertFalse(account.tValid());
+		assertFalse(record.tValid());
+		assertNull(Person.byName(kb(), "reject-unsecured@example.com"));
 	}
 
 	/**
@@ -646,6 +729,24 @@ public class TestSelfRegistration extends BasicTestCase {
 	private static void reject(Registration registration) {
 		try (Transaction tx = kb().beginTransaction(ResKey.text("Reject registration"))) {
 			registration().reject(registration);
+			tx.commit();
+		}
+	}
+
+	/**
+	 * Rejects the given registration through the TL-Script function in a transaction of its own;
+	 * the transaction is rolled back if the rejection fails.
+	 *
+	 * @param secured
+	 *        Whether the function is evaluated with the access rights of the current user.
+	 */
+	private static void rejectByFunction(Registration registration, boolean secured) {
+		try (Transaction tx = kb().beginTransaction(ResKey.text("Reject registration"))) {
+			if (secured) {
+				SecuredCalls.call(REJECT, registration);
+			} else {
+				SecuredCalls.callUnsecured(REJECT, registration);
+			}
 			tx.commit();
 		}
 	}

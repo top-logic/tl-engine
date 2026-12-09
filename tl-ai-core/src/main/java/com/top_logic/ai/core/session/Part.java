@@ -209,7 +209,7 @@ public sealed interface Part {
 	 * @param displayReason human-readable reason shown to user
 	 * @param mode what the tool was classified as, or {@code null} if it was not recorded
 	 * @param summary what the call changes, in the language of the user who was asked, or
-	 *        {@code null} when the tool describes its calls only by its name
+	 *        {@code null} when the tool's commit message is the same for every call
 	 * @param decision user's decision, or {@code null} if pending
 	 * @param userComment optional user comment
 	 * @param resolvedAt when the decision was made, or {@code null}

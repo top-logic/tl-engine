@@ -404,17 +404,26 @@ public class ToolCatalog implements ToolRegistry {
 	/**
 	 * What the given call changes, as the person asked to approve it reads it: its
 	 * {@link #commitMessage(Tool, ToolCall, ToolContext) commit message} in the language of the run's
-	 * user, or <code>null</code> when the tool describes its calls only by its name.
+	 * user, or <code>null</code> when that message is the same for every call.
 	 *
 	 * <p>
 	 * The arguments of a call name objects by their ids, which say nothing to a person; the commit
 	 * message names them by their labels. Asked with the context the call runs with, so that it
 	 * names only what the call's user may read.
 	 * </p>
+	 *
+	 * <p>
+	 * The card shows a summary in place of the arguments, so only a message that carries values of
+	 * the call may stand for them: a message filled with arguments, or a {@link ResKey#text(String)
+	 * text} a commit-message script computed (its text is its argument). A message without
+	 * arguments - a constant such as the one of <code>changeData</code>, or the configured label of
+	 * a script tool - says the same for every call and would hide the script or the values the
+	 * person approves.
+	 * </p>
 	 */
 	public static String approvalSummary(Tool tool, ToolCall call, ToolContext context) {
 		ResKey message = commitMessage(tool, call, context);
-		if (message.equals(genericCommitMessage(tool))) {
+		if (message.arguments().length == 0 || message.equals(genericCommitMessage(tool))) {
 			return null;
 		}
 		return Resources.getInstance().getString(message);

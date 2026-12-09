@@ -308,7 +308,7 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 
 	/**
 	 * For an approval, what the call changes, in the language of the user who was asked and naming
-	 * objects by their labels. Empty when the tool describes its calls only by its name, when the
+	 * objects by their labels. Empty when the tool's commit message is the same for every call, when the
 	 * run that asked is no longer waiting, or for a question.
 	 */
 	public final String getSummary() {

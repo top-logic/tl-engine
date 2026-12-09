@@ -294,7 +294,7 @@ message PendingInteractionDto {
 
 	/**
 	 * For an approval, what the call changes, in the language of the user who was asked and naming
-	 * objects by their labels. Empty when the tool describes its calls only by its name, when the
+	 * objects by their labels. Empty when the tool's commit message is the same for every call, when the
 	 * run that asked is no longer waiting, or for a question.
 	 */
 	string summary;
@@ -732,7 +732,7 @@ message ApprovalRequiredEvent {
 
 	/**
 	 * What the call changes, in the user's language and naming objects by their labels, which a UI
-	 * shows in place of {@link #argsJson}. Empty when the tool describes its calls only by its name.
+	 * shows in place of {@link #argsJson}. Empty when the tool's commit message is the same for every call.
 	 */
 	string summary;
 }

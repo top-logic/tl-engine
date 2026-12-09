@@ -214,7 +214,7 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 
 	/**
 	 * What the call changes, in the user's language and naming objects by their labels, which a UI
-	 * shows in place of {@link #getArgsJson()}. Empty when the tool describes its calls only by its name.
+	 * shows in place of {@link #getArgsJson()}. Empty when the tool's commit message is the same for every call.
 	 */
 	public final String getSummary() {
 		return _summary;

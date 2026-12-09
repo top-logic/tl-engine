@@ -327,8 +327,8 @@ public final class RunStateFrame {
 
 	/**
 	 * What the approval's call changes, read off the run that waits for it like
-	 * {@link #toolMode(UserInteractionStore, String)}; empty when nobody waits or the tool describes
-	 * its calls only by its name.
+	 * {@link #toolMode(UserInteractionStore, String)}; empty when nobody waits or the tool's commit message
+	 * is the same for every call.
 	 */
 	private static String summary(UserInteractionStore store, String requestId) {
 		PendingApproval approval = store == null ? null : store.pendingApproval(requestId);

@@ -178,7 +178,7 @@ public class ApprovalPartDto extends de.haumacher.msgbuf.data.AbstractDataObject
 
 	/**
 	 * What the call changes, in the language of the user who was asked, named by labels; empty when
-	 * the tool describes its calls only by its name, and in a transcript written before it was
+	 * the tool's commit message is the same for every call, and in a transcript written before it was
 	 * recorded.
 	 */
 	public final String getSummary() {

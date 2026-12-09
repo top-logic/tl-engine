@@ -15,6 +15,7 @@ import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.ToolSchema;
+import com.top_logic.basic.util.ResKey;
 
 /**
  * {@link Tool}s for tests that need a catalog entry rather than a tool.
@@ -95,6 +96,8 @@ public final class ToolStubs {
 
 		private Function<ToolExecutionContext, String> _unavailable = context -> null;
 
+		private ResKey _commitMessage;
+
 		Builder(String name) {
 			_name = name;
 			_description = "Stub: " + name;
@@ -157,6 +160,16 @@ public final class ToolStubs {
 			return this;
 		}
 
+		/**
+		 * The commit message of every call. Defaults to the generic one naming the tool.
+		 *
+		 * @see Tool#commitMessage(Map, ToolExecutionContext)
+		 */
+		public Builder commitMessage(ResKey commitMessage) {
+			_commitMessage = commitMessage;
+			return this;
+		}
+
 		/** The stub. */
 		public Tool build() {
 			String name = _name;
@@ -167,6 +180,7 @@ public final class ToolStubs {
 			boolean concurrencySafe = _concurrencySafe;
 			BiFunction<Map<String, Object>, ToolExecutionContext, ToolResult> execute = _execute;
 			Function<ToolExecutionContext, String> unavailable = _unavailable;
+			ResKey commitMessage = _commitMessage;
 			ToolSchema schema =
 				_schema != null ? _schema : new ToolSchema(_name, _description, NO_ARGUMENTS);
 
@@ -214,6 +228,11 @@ public final class ToolStubs {
 				@Override
 				public String unavailableReason(ToolExecutionContext context) {
 					return unavailable.apply(context);
+				}
+
+				@Override
+				public ResKey commitMessage(Map<String, Object> arguments, ToolExecutionContext context) {
+					return commitMessage != null ? commitMessage : Tool.super.commitMessage(arguments, context);
 				}
 			};
 		}

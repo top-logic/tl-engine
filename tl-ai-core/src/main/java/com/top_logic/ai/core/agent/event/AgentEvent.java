@@ -346,7 +346,7 @@ public sealed interface AgentEvent {
 	 *        that speaks the user's language phrases the question from this rather than from
 	 *        {@link #displayReason()}, which is written once, in English, by the security context
 	 * @param summary what the call changes, in the user's language and named by labels, or
-	 *        <code>null</code> when the tool describes its calls only by its name; a UI shows it in
+	 *        <code>null</code> when the tool's commit message is the same for every call; a UI shows it in
 	 *        place of the raw arguments, whose object ids say nothing to a person
 	 * @param timeout how long the request waits for the user's decision, counted from
 	 *        {@link #timestamp()}; a UI shows the remaining time and the request resolves as

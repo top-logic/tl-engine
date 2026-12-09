@@ -563,7 +563,7 @@ export interface PendingInteraction {
   toolMode: string
   /**
    * For an approval still being waited on, what the call changes, in the user's language and
-   * naming objects by their labels. Empty when the tool describes its calls only by its name.
+   * naming objects by their labels. Empty when the tool's commit message is the same for every call.
    */
   summary: string
   /**

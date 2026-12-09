@@ -548,7 +548,7 @@ public class ExcelFile extends GenericMethod {
 
 		Cell cell = row.createCell(colNum);
 
-		LocalDateTime date = asExcelDate(value);
+		LocalDateTime date = inExcelRange(asExcelDate(value));
 		if (date != null && !hasNumberFormat(styleProps)) {
 			styleProps = withNumberFormat(styleProps,
 				date.toLocalTime().equals(LocalTime.MIDNIGHT) ? DEFAULT_DATE_FORMAT : DEFAULT_DATE_TIME_FORMAT);
@@ -637,6 +637,17 @@ public class ExcelFile extends GenericMethod {
 			return offset.toLocalDateTime();
 		}
 		return null;
+	}
+
+	/**
+	 * The given date if Excel can show it: Excel has no date before 1900 or after 9999, a date
+	 * outside is written as text.
+	 */
+	private static LocalDateTime inExcelRange(LocalDateTime date) {
+		if (date == null || date.getYear() < 1900 || date.getYear() > 9999) {
+			return null;
+		}
+		return date;
 	}
 
 	private static boolean hasNumberFormat(Map<String, Object> styleProps) {

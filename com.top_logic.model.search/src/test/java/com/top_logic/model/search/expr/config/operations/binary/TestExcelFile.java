@@ -114,6 +114,12 @@ public class TestExcelFile extends AbstractSearchExpressionTest {
 		assertFalse("The date format is not given to other cells of the style.", DateUtil.isCellDateFormatted(number));
 	}
 
+	public void testDateOutsideExcelIsText() throws Exception {
+		Row row = writeRow("values -> excelFile([excelSheet([$values])])", List.of(LocalDate.of(1899, 12, 31)));
+
+		assertEquals(CellType.STRING, row.getCell(0).getCellType());
+	}
+
 	private static void assertDateCell(Cell cell, String format, LocalDateTime value) {
 		assertEquals(CellType.NUMERIC, cell.getCellType());
 		assertTrue(DateUtil.isCellDateFormatted(cell));

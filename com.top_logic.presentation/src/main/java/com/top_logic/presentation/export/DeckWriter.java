@@ -527,13 +527,17 @@ public final class DeckWriter {
 	private void writeNotes(XSLFSlide slide, String notes, String path) {
 		XSLFNotes notesSlide = _slideShow.getNotesSlide(slide);
 		for (XSLFTextShape shape : notesSlide.getPlaceholders()) {
-			if (shape.getTextType() == Placeholder.BODY) {
+			Placeholder type = shape.getTextType();
+			if (type == Placeholder.BODY) {
 				List<ParagraphSpec> paragraphs = new ArrayList<>();
 				for (String line : notes.split("\\r\\n|\\r|\\n", -1)) {
 					paragraphs.add(ParagraphSpec.plain(line));
 				}
 				_text.write(shape, TextSpec.of(paragraphs), path);
-				return;
+			} else if (type == Placeholder.DATETIME || type == Placeholder.SLIDE_NUMBER) {
+				// POI copies these placeholders from its default notes master with their sample
+				// text as fixed runs: a fixed date and "‹#›" instead of the slide number.
+				notesSlide.removeShape(shape);
 			}
 		}
 	}

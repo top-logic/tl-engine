@@ -135,7 +135,8 @@ public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
 			+ "<" + DirectorySecretStore.Config.TAG_NAME + " directory='" + _dir + "'/>"
 			+ "</stores></store>");
 
-		ResKey expected = com.top_logic.basic.credential.I18NConstants.ERROR_SECRET_NOT_STORABLE__NAME.fill(SECRET);
+		ResKey expected =
+			com.top_logic.basic.credential.I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME.fill(SECRET);
 		assertProblems(expected, expected, named());
 	}
 

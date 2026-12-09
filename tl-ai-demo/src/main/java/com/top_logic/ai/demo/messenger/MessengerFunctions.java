@@ -6,7 +6,6 @@
 package com.top_logic.ai.demo.messenger;
 
 import com.top_logic.ai.chat.api.AccountRuns;
-import com.top_logic.ai.chat.run.HeadlessChatOutcome;
 import com.top_logic.ai.chat.run.HeadlessChatRequest;
 import com.top_logic.ai.chat.run.HeadlessChatRun;
 import com.top_logic.ai.chat.run.SessionRecord;
@@ -40,11 +39,13 @@ public class MessengerFunctions extends TLScriptFunctions {
 	 * <p>
 	 * The run is recorded in a chat of the user about the invoice, so it can also be followed and
 	 * answered in the chat. Its approvals and questions become messages on the page "Messages". The
-	 * function returns at once; the run works on a thread of its own.
+	 * function returns once the message is sent; how the run ended is logged.
 	 * </p>
 	 *
 	 * @param invoice
 	 *        The invoice to check.
+	 * @throws TopLogicException
+	 *         If the chat of the check could not be created; nothing was sent then.
 	 */
 	public static void check(@Mandatory TLObject invoice) {
 		Person person = TLContext.currentUser();
@@ -55,18 +56,9 @@ public class MessengerFunctions extends TLScriptFunctions {
 			null, ApprovalMode.MANUAL,
 			new SessionRecord(resources.getString(I18NConstants.CHECK_TITLE__NUMBER.fill(number)), invoice),
 			new MessengerListener(person, invoice));
-		Thread runner = new Thread(() -> run(request, number), "demo-messenger-check");
-		runner.setDaemon(true);
-		runner.start();
-	}
-
-	private static void run(HeadlessChatRequest request, String number) {
-		try {
-			HeadlessChatOutcome outcome = HeadlessChatRun.run(request, new CancellationToken());
-			Logger.info("Check of invoice " + number + " ended: " + outcome.status(), MessengerFunctions.class);
-		} catch (RuntimeException ex) {
-			Logger.error("Check of invoice " + number + " failed.", ex, MessengerFunctions.class);
-		}
+		HeadlessChatRun.start(request, CancellationToken.UNCANCELLABLE).thenAccept(
+			outcome -> Logger.info("Check of invoice " + number + " ended: " + outcome.status(),
+				MessengerFunctions.class));
 	}
 
 	/**

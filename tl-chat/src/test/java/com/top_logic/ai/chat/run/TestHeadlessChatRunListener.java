@@ -55,9 +55,9 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * The listener of an application on a {@link HeadlessChatRun} hears every approval and question
- * the run and its subagents wait for, also after the run has returned, and every end of one; the
+ * the run and its subagents wait for, also after the run has ended, and every end of one; the
  * application answers through {@link AccountRuns#respond}, and the caller's token stops the run's
- * subagents after the return.
+ * subagents after the end.
  *
  * <p>
  * The runs go the whole way through the chat to the scripted model. The lead
@@ -371,20 +371,10 @@ public class TestHeadlessChatRunListener extends BasicTestCase {
 		return new ChatRunOptions(LEAD, null, false, List.of());
 	}
 
-	/** Runs the request on a thread of its own, as an application does. */
+	/** Starts the request as an application does. */
 	private static CompletableFuture<HeadlessChatOutcome> start(HeadlessChatRequest request,
 			CancellationToken cancel) {
-		CompletableFuture<HeadlessChatOutcome> result = new CompletableFuture<>();
-		Thread caller = new Thread(() -> {
-			try {
-				result.complete(HeadlessChatRun.run(request, cancel));
-			} catch (RuntimeException | AssertionError ex) {
-				result.completeExceptionally(ex);
-			}
-		}, "TestHeadlessChatRunListener-caller");
-		caller.setDaemon(true);
-		caller.start();
-		return result;
+		return HeadlessChatRun.start(request, cancel).toCompletableFuture();
 	}
 
 	/** The services of a chat run on the scripted model, with its subagents. */

@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.run;
 import java.util.ArrayDeque;
 import java.util.Objects;
 import java.util.Queue;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -36,8 +37,14 @@ import com.top_logic.basic.thread.ThreadContext;
  * subagents, so that the calls of all of them arrive in one order. A call that fails is logged; the
  * run goes on, and the calls after it still arrive.
  * </p>
+ *
+ * <p>
+ * As an {@link Executor} it runs what the application attached to the end of the run, on the same
+ * queue: after every call the listener got before the run ended, never on the run's worker and
+ * never on the thread that stopped the run.
+ * </p>
  */
-final class InteractionDispatcher implements InteractionListener {
+final class InteractionDispatcher implements InteractionListener, Executor {
 
 	private static final AtomicInteger THREAD_NUMBER = new AtomicInteger();
 
@@ -89,6 +96,11 @@ final class InteractionDispatcher implements InteractionListener {
 		enqueue(() -> _listener.ended(requestId, answer));
 	}
 
+	@Override
+	public void execute(Runnable call) {
+		enqueue(Objects.requireNonNull(call));
+	}
+
 	private void enqueue(Runnable call) {
 		synchronized (_calls) {
 			_calls.add(call);
@@ -106,7 +118,7 @@ final class InteractionDispatcher implements InteractionListener {
 				try {
 					call.run();
 				} catch (RuntimeException ex) {
-					Logger.error("The interaction listener of an application failed: " + ex.getMessage(), ex,
+					Logger.error("A call to an application at a headless chat run failed: " + ex.getMessage(), ex,
 						InteractionDispatcher.class);
 				}
 			}

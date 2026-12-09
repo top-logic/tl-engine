@@ -39,8 +39,9 @@ import com.top_logic.knowledge.wrap.person.Person;
  *        or in a chat window. A run with a listener asks the person and is recorded: it needs an
  *        approval mode other than {@link ApprovalMode#AUTO_APPROVE} and a session. The listener is
  *        called one call after the other, in the order the requests were asked and ended, on a
- *        thread of its own and in a system context, also after {@link HeadlessChatRun#run} has
- *        returned, for as long as a subagent of the run works.
+ *        thread of its own and in a system context, also after the run has ended, for as long as
+ *        a subagent of the run works. What the caller attaches to the stage of
+ *        {@link HeadlessChatRun#start} runs on the same queue.
  */
 public record HeadlessChatRequest(Person account, String message, ChatRunOptions options,
 		ApprovalMode approvalMode, SessionRecord session, InteractionListener listener) {

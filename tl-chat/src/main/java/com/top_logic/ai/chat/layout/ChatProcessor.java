@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
@@ -90,6 +91,7 @@ import com.top_logic.ai.core.tools.interaction.ToolRegistryReloadFlag;
 import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
+import com.top_logic.util.TLContextManager;
 
 /**
  * Background processing logic for the chat component.
@@ -562,7 +564,8 @@ public class ChatProcessor {
 	 *        Task progress tracker for this session.
 	 * @param userSession
 	 *        The user's application-window sub-session the background agent runs in, so its tools
-	 *        operate on the user's UI. Must not be null.
+	 *        operate on the user's UI. <code>null</code> for a run without a window, which acts as
+	 *        the {@link TaskProgressTracker#getAccount() account} of the chat.
 	 * @param userName
 	 *        Display name of the user sending the message.
 	 * @param userMessage
@@ -699,6 +702,7 @@ public class ChatProcessor {
 			Logger.info("Chat run refused for '" + userName + "': " + ex.getMessage(), ChatProcessor.class);
 			ResKey reason = I18NConstants.TOO_MANY_RUNS_IN_PROGRESS;
 			state.completeSuccessfully();
+			state.markEnded();
 			tracker.removeProcessingState(taskId);
 			chat.chat().addMessage(new ChatMessage("System", Resources.getInstance().getString(reason)));
 			return SendResult.rejected(reason);
@@ -805,6 +809,7 @@ public class ChatProcessor {
 		} catch (ChatRunExecutor.NoRoom ex) {
 			discardCurrentTurn(convLog);
 			state.completeSuccessfully();
+			state.markEnded();
 			tracker.removeProcessingState(taskId);
 			return false;
 		}
@@ -1347,23 +1352,38 @@ public class ChatProcessor {
 				// News that arrived too late for this turn to read waits for the next one. After a stop,
 				// no turn is started for news until the user's next message, as after the stop button:
 				// a stop by the cancel marker or of a scheduled task reaches only the token of the run.
-				SubagentWaker waker = _taskTracker.getSessionManager().getSubagentWaker(state.getSessionId());
-				if (waker != null) {
-					if (state.getCancellationToken().isCancelled()) {
-						waker.userStopped();
+				try {
+					SubagentWaker waker = _taskTracker.getSessionManager().getSubagentWaker(state.getSessionId());
+					if (waker != null) {
+						if (state.getCancellationToken().isCancelled()) {
+							waker.userStopped();
+						}
+						waker.leadRunEnded();
 					}
-					waker.leadRunEnded();
+				} finally {
+					state.markEnded();
 				}
 			}
 		}
 
 		/**
 		 * Runs the given job in a sub-session derived from the one of the window the message was sent
-		 * in, or, without a window, in an interaction without a sub-session.
+		 * in, or, without a window, as the account of the chat, in a context of the job's own.
+		 *
+		 * <p>
+		 * A run without a window takes its account from the chat, not from the thread that sent the
+		 * message: that thread may have acted as the account only for the send, and may act as
+		 * somebody else by the time a worker takes the run.
+		 * </p>
 		 */
 		private void inRunContext(ComputationEx2<Void, RuntimeException, RuntimeException> job) {
 			if (_userSession == null) {
-				ThreadContextManager.inContext(null, job);
+				Person account = _taskTracker.getAccount();
+				if (account == null) {
+					ThreadContextManager.inContext(null, job);
+				} else {
+					TLContextManager.inPersonContext(account, job);
+				}
 			} else {
 				ThreadContextManager.inDerivedContext(_userSession, job);
 			}
@@ -1507,6 +1527,9 @@ public class ChatProcessor {
 	public static class AIProcessingState {
 		private final Object _lock = new Object();
 
+		/** Completed when the run has ended; see {@link #onEnded(Runnable)}. */
+		private final CompletableFuture<Void> _ended = new CompletableFuture<>();
+
 		// Processing status
 		private volatile boolean _processing = false;
 		private volatile boolean _completed = false;
@@ -1596,6 +1619,42 @@ public class ChatProcessor {
 		 */
 		void setWaiting(RunWaitingEvent waiting) {
 			_waiting = waiting;
+		}
+
+		/**
+		 * Runs the given action once the run has ended and its worker is done with it.
+		 *
+		 * <p>
+		 * The action runs on the thread that ends the run, normally the run's worker after it left
+		 * the run's context, or at once on the calling thread when the run has already ended. It must
+		 * not block. An action that throws is logged.
+		 * </p>
+		 *
+		 * @param action
+		 *        What to do at the end.
+		 */
+		public void onEnded(Runnable action) {
+			_ended.thenRun(() -> {
+				try {
+					action.run();
+				} catch (RuntimeException ex) {
+					Logger.error("An action at the end of run " + _currentTaskId + " failed: " + ex.getMessage(), ex,
+						ChatProcessor.class);
+				}
+			});
+		}
+
+		/**
+		 * Tells the {@link #onEnded(Runnable)} actions that the run has ended.
+		 *
+		 * <p>
+		 * Called after {@link #completeSuccessfully()} or {@link #completeWithError(Throwable)}, once
+		 * nothing of the run is left to do, and outside {@link #_lock}, so that no action runs under
+		 * it.
+		 * </p>
+		 */
+		void markEnded() {
+			_ended.complete(null);
 		}
 
 		/** Whether AI is currently processing (not yet completed). */

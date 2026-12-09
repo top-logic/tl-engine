@@ -19,20 +19,20 @@ import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.knowledge.wrap.person.Person;
 
 /**
- * The background subagents of one {@link HeadlessChatRun}, also after {@link HeadlessChatRun#run}
- * has returned.
+ * The background subagents of one {@link HeadlessChatRun}, also after the run
+ * has ended.
  *
  * <p>
  * Listens to the {@link SubagentJobRegistry} of the run from before its message is sent: hands the
- * store of every subagent that starts to the application's listener, and once the run has returned
+ * store of every subagent that starts to the application's listener, and once the run has ended
  * makes a subagent that starts only then answerable by the account, because the run's window, which
- * did that before, has ended. After the return the caller's cancellation token stops the subagents
+ * did that before, has ended. After the end the caller's cancellation token stops the subagents
  * through {@link SubagentJobRegistry#cancelAll()}, as the stop button of a chat does; their open
  * requests then end as cancelled.
  * </p>
  *
  * <p>
- * All this ends when the run has returned and its last subagent has ended. The registry is held as
+ * All this ends when the run has ended and its last subagent has ended. The registry is held as
  * a reference, not borrowed from {@link SubagentRegistries}: a borrow would keep a registry nobody
  * reads from being stopped after {@link SubagentRegistries} gave it up as abandoned.
  * </p>
@@ -98,7 +98,7 @@ final class HeadlessSubagents implements SubagentJobRegistry.Listener {
 	}
 
 	/**
-	 * The run has returned, and the window it ran in is about to end.
+	 * The run has ended, and the window it ran in is about to end.
 	 *
 	 * <p>
 	 * To be called before that window ends, so that no subagent starts in between unregistered.

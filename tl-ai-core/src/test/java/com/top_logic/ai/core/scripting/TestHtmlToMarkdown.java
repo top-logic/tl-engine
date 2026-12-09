@@ -67,6 +67,25 @@ public class TestHtmlToMarkdown extends TestCase {
 			convert("<a href=\"https://en.example.org/wiki/A_(b) c\">Page</a>"));
 	}
 
+	public void testLinkWhoseTextIsNoWebAddressIsEscaped() {
+		assertEquals("[\\*\\*x\\*\\*](**x**)", convert("<a href=\"**x**\">**x**</a>"));
+	}
+
+	public void testLinkAddressCannotEscapeItsEnd() {
+		assertEquals("[a](https://example.com/x%5C) b", convert("<a href=\"https://example.com/x\\\">a</a> b"));
+		assertEquals("[a](https://example.com/%0a#%20x)", convert("<a href=\"https://example.com/&#10;# x\">a</a>"));
+	}
+
+	public void testCodeBlockLanguageIsAName() {
+		assertEquals("```java\nx\n```", convert("<pre><code class=\"language-java\">x</code></pre>"));
+		assertEquals("```\nx\n```", convert("<pre><code class=\"language-x`y\">x</code></pre>"));
+	}
+
+	public void testTildeRunsAreEscaped() {
+		assertEquals("\\~\\~\\~ and \\~\\~gone\\~\\~, from ~5 to ~10",
+			convert("<p>~~~ and ~~gone~~, from ~5 to ~10</p>"));
+	}
+
 	public void testLinkWithoutTargetOrText() {
 		assertEquals("plain", convert("<p><a>plain</a><a href=\"https://example.com/\"></a></p>"));
 	}

@@ -7,6 +7,7 @@ package com.top_logic.ai.core.scripting;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -54,6 +55,11 @@ public final class HtmlToMarkdown {
 	private static final Pattern BACKTICKS = Pattern.compile("`+");
 
 	private static final Pattern TEXT_ALIGN = Pattern.compile("text-align\\s*:\\s*(\\w+)");
+
+	/**
+	 * A language name an info string of a code fence can hold: no space, no backtick.
+	 */
+	private static final Pattern LANGUAGE = Pattern.compile("[\\w+#.-]+");
 
 	/**
 	 * A line start that <i>Markdown</i> would read as a heading, block quote, list item or the
@@ -193,12 +199,15 @@ public final class HtmlToMarkdown {
 	 */
 	private static String language(Element code) {
 		for (String cssClass : code.classNames()) {
+			String language;
 			if (cssClass.startsWith("language-")) {
-				return cssClass.substring("language-".length());
+				language = cssClass.substring("language-".length());
+			} else if (cssClass.startsWith("lang-")) {
+				language = cssClass.substring("lang-".length());
+			} else {
+				continue;
 			}
-			if (cssClass.startsWith("lang-")) {
-				return cssClass.substring("lang-".length());
-			}
+			return LANGUAGE.matcher(language).matches() ? language : "";
 		}
 		return "";
 	}
@@ -339,9 +348,9 @@ public final class HtmlToMarkdown {
 	 * cell.
 	 */
 	private static String alignment(Element cell) {
-		String align = cell.attr("align").strip().toLowerCase();
+		String align = cell.attr("align").strip().toLowerCase(Locale.ROOT);
 		if (align.isEmpty()) {
-			Matcher style = TEXT_ALIGN.matcher(cell.attr("style").toLowerCase());
+			Matcher style = TEXT_ALIGN.matcher(cell.attr("style").toLowerCase(Locale.ROOT));
 			if (style.find()) {
 				align = style.group(1);
 			}
@@ -473,13 +482,19 @@ public final class HtmlToMarkdown {
 	}
 
 	/**
-	 * Whether the text of a link is its address, so that the address alone says everything.
+	 * Whether the text of a link is its web or mail address, so that the address alone says
+	 * everything. Other text is no address <i>Markdown</i> links by itself, and is written escaped
+	 * in a link.
 	 */
 	private static boolean isBareAddress(String text, String href) {
 		if (text.isEmpty() || text.chars().anyMatch(Character::isWhitespace)) {
 			return false;
 		}
-		return text.equals(href) || ("mailto:" + text).equals(href);
+		if (("mailto:" + text).equals(href)) {
+			return true;
+		}
+		String scheme = text.toLowerCase(Locale.ROOT);
+		return text.equals(href) && (scheme.startsWith("https://") || scheme.startsWith("http://"));
 	}
 
 	private static void image(StringBuilder out, Element image) {
@@ -493,7 +508,8 @@ public final class HtmlToMarkdown {
 	}
 
 	/**
-	 * The address as a link destination: characters that would end it are percent-encoded.
+	 * The address as a link destination: characters that would end it or escape its end are
+	 * percent-encoded.
 	 */
 	private static String destination(String url) {
 		StringBuilder result = new StringBuilder(url.length());
@@ -505,7 +521,14 @@ public final class HtmlToMarkdown {
 				case ')' -> result.append("%29");
 				case '<' -> result.append("%3C");
 				case '>' -> result.append("%3E");
-				default -> result.append(ch);
+				case '\\' -> result.append("%5C");
+				default -> {
+					if (ch < ' ' || ch == 0x7F) {
+						result.append('%').append(Character.forDigit(ch >> 4, 16)).append(Character.forDigit(ch & 0xF, 16));
+					} else {
+						result.append(ch);
+					}
+				}
 			}
 		}
 		return result.toString();
@@ -551,7 +574,8 @@ public final class HtmlToMarkdown {
 
 	/**
 	 * The text with every character escaped that <i>Markdown</i> reads as inline markup. An
-	 * underscore inside a word is no markup and stays as it is.
+	 * underscore inside a word is no markup and stays as it is, a single tilde neither: only two or
+	 * more strike text through or start a code fence.
 	 */
 	private static String escape(String text) {
 		StringBuilder result = new StringBuilder(text.length());
@@ -566,6 +590,12 @@ public final class HtmlToMarkdown {
 						&& Character.isLetterOrDigit(text.charAt(n - 1))
 						&& Character.isLetterOrDigit(text.charAt(n + 1));
 					if (!inWord) {
+						result.append('\\');
+					}
+					break;
+				case '~':
+					boolean inRun = (n > 0 && text.charAt(n - 1) == '~') || (n < cnt - 1 && text.charAt(n + 1) == '~');
+					if (inRun) {
 						result.append('\\');
 					}
 					break;

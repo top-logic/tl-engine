@@ -134,6 +134,21 @@ public interface ConfigCollection {
 	}
 
 	/**
+	 * Whether every entry is displayed open, without the option to close it, and with the label of
+	 * its key in front of the key.
+	 *
+	 * <p>
+	 * For a collection of short entries, which are read as rows. Otherwise an entry is a group that
+	 * is closed until the user opens it, headed by its key or title alone.
+	 * </p>
+	 *
+	 * @see com.top_logic.layout.form.values.edit.annotation.OpenEntries
+	 */
+	default boolean showsEntriesOpen() {
+		return false;
+	}
+
+	/**
 	 * A fixed title of the given entry, heading its group, or {@code null} to title the entry by
 	 * itself - its key, its {@link #titleProperty(ConfigurationItem) title property} or its type.
 	 */

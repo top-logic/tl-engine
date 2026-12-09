@@ -19,6 +19,13 @@ import com.top_logic.layout.react.control.ReactControl;
  * is registered for its annotation type in the configuration of the {@link ConfigControlService}.
  * </p>
  *
+ * <p>
+ * A property edited in one field gets its control from
+ * {@link #createControl(ReactContext, ConfigFieldModel, Annotation)}. A property that holds an item
+ * or a collection of items gets its display from
+ * {@link #createStructureControl(ReactContext, ConfigStructure, Annotation)}.
+ * </p>
+ *
  * @param <A>
  *        The annotation type this provider is registered for.
  *
@@ -69,6 +76,32 @@ public interface ConfigAnnotationControlProvider<A extends Annotation> {
 	 * @return The control for the field input widget, never <code>null</code>.
 	 */
 	ReactControl createControl(ReactContext context, ConfigFieldModel model, A annotation);
+
+	/**
+	 * Creates the display of a structured property annotated with the given annotation: a property
+	 * that holds an item or a collection of items, which a form displays as a group instead of a
+	 * field.
+	 *
+	 * <p>
+	 * The control takes the place of the group in the form. It displays the label of the property
+	 * itself, e.g. with {@link ConfigStructure#createHeader(ReactContext)}. A provider that edits
+	 * the value reports each change with {@link ConfigStructure#reportChange()}, unless a field or
+	 * an editor created by the given structure made it.
+	 * </p>
+	 *
+	 * @param context
+	 *        The React context for ID allocation and SSE registration.
+	 * @param structure
+	 *        The property with the configuration holding it, and the factories for the standard
+	 *        parts of its display.
+	 * @param annotation
+	 *        The annotation found for the property.
+	 * @return The control displaying the property, or <code>null</code> to display the property
+	 *         as if it did not carry the annotation; <code>null</code> by default.
+	 */
+	default ReactControl createStructureControl(ReactContext context, ConfigStructure structure, A annotation) {
+		return null;
+	}
 
 	/**
 	 * Whether the control this provider creates for the given model takes the whole row of a form

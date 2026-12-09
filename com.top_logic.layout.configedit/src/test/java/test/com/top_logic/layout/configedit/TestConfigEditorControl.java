@@ -63,6 +63,7 @@ import com.top_logic.layout.configedit.ConfigFieldModel;
 import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.configedit.ConfigItemValue;
 import com.top_logic.layout.configedit.ConfigListEditorControl;
+import com.top_logic.layout.configedit.ConfigStructure;
 import com.top_logic.layout.configedit.FieldCollectionValue;
 import com.top_logic.layout.configedit.I18NConstants;
 import com.top_logic.layout.configedit.PolymorphicItemControl;
@@ -77,6 +78,7 @@ import com.top_logic.layout.form.values.edit.annotation.ControlAnnotation;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Html;
 import com.top_logic.layout.form.values.edit.annotation.Inline;
+import com.top_logic.layout.form.values.edit.annotation.OpenEntries;
 import com.top_logic.layout.form.values.edit.annotation.RenderWholeLine;
 import com.top_logic.layout.form.values.edit.mode.HideActiveIf;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -85,6 +87,7 @@ import com.top_logic.layout.react.TooltipContent;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.layout.LabelPosition;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
 import com.top_logic.layout.react.control.layout.ReactFormLayoutControl;
@@ -143,6 +146,85 @@ public class TestConfigEditorControl extends TestCase {
 		@Name(TEXT)
 		@PlainControl
 		String getText();
+	}
+
+	/**
+	 * Test annotation of a structured property, mapped to {@link OwnDisplayProvider} in the
+	 * {@link com.top_logic.layout.configedit.ConfigControlService.Config#getAnnotationControls()
+	 * annotation map} of this module's test configuration.
+	 */
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	@ControlAnnotation
+	public @interface OwnDisplay {
+		// Pure marker.
+	}
+
+	/**
+	 * {@link ConfigAnnotationControlProvider} displaying a structured property that holds a value
+	 * as a text naming the property. It declines a property without value and every field.
+	 */
+	public static class OwnDisplayProvider implements ConfigAnnotationControlProvider<OwnDisplay> {
+
+		/** Prefix of the text displayed for a property. */
+		public static final String PREFIX = "own display of ";
+
+		@Override
+		public boolean accepts(ConfigFieldModel model, OwnDisplay annotation) {
+			return false;
+		}
+
+		@Override
+		public ReactControl createControl(ReactContext context, ConfigFieldModel model, OwnDisplay annotation) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public ReactControl createStructureControl(ReactContext context, ConfigStructure structure,
+				OwnDisplay annotation) {
+			Object value = structure.getConfig().value(structure.getProperty());
+			if (value == null || (value instanceof List<?> list && list.isEmpty())) {
+				return null;
+			}
+			return new ReactTextControl(context, PREFIX + structure.getLabel());
+		}
+	}
+
+	/** Configuration with properties displayed by an {@link OwnDisplayProvider}. */
+	public interface OwnDisplayConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getEntries()}. */
+		String ENTRIES = "entries";
+
+		/** Property name for {@link #getInner()}. */
+		String INNER = "inner";
+
+		/** Property name for {@link #getText()}. */
+		String TEXT = "text";
+
+		@Name(ENTRIES)
+		@OwnDisplay
+		List<ListItem> getEntries();
+
+		@Name(INNER)
+		@OwnDisplay
+		InnerConfig getInner();
+
+		@Name(TEXT)
+		@OwnDisplay
+		String getText();
+	}
+
+	/** Configuration with a keyed collection whose entries are displayed open. */
+	public interface OpenEntriesConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getRows()}. */
+		String ROWS = "rows";
+
+		@Name(ROWS)
+		@OpenEntries
+		@Key(ListItem.NAME)
+		List<ListItem> getRows();
 	}
 
 	/** Configuration with a mandatory, non-polymorphic ITEM property. */
@@ -3294,6 +3376,88 @@ public class TestConfigEditorControl extends TestCase {
 			rendersProperty(config, CustomizedConfig.SHOWN));
 		assertFalse("A property hidden by configuration must not be rendered.",
 			rendersProperty(config, CustomizedConfig.HIDDEN_BY_CONFIGURATION));
+	}
+
+	/**
+	 * A structured property with an annotation mapped to a provider is displayed by the control of
+	 * the provider, in place of the group the editor would build.
+	 */
+	public void testProviderDisplaysStructuredProperty() {
+		OwnDisplayConfig config = TypedConfiguration.newConfigItem(OwnDisplayConfig.class);
+		ListItem entry = TypedConfiguration.newConfigItem(ListItem.class);
+		entry.setName("first");
+		config.getEntries().add(entry);
+		config.update(config.descriptor().getProperty(OwnDisplayConfig.INNER),
+			TypedConfiguration.newConfigItem(InnerConfig.class));
+
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+
+		List<Object> texts = new ArrayList<>();
+		for (ReactControl child : editor.getChildrenList()) {
+			assertFalse("No group of the editor for a property the provider displays.",
+				child instanceof ReactFormGroupControl);
+			if (child instanceof ReactTextControl text) {
+				texts.add(text.getText());
+			}
+		}
+		assertEquals(List.of(OwnDisplayProvider.PREFIX + OwnDisplayConfig.ENTRIES,
+			OwnDisplayProvider.PREFIX + OwnDisplayConfig.INNER), texts);
+	}
+
+	/**
+	 * A structured property its provider declines is displayed as without the annotation: a
+	 * collection as a group with its entries, an item without value as the header that creates it.
+	 * A field is never offered to the provider as a structure.
+	 */
+	public void testDeclinedStructuredPropertyIsDisplayedByTheEditor() {
+		OwnDisplayConfig config = TypedConfiguration.newConfigItem(OwnDisplayConfig.class);
+
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+
+		int groups = 0;
+		for (ReactControl child : editor.getChildrenList()) {
+			assertFalse(child instanceof ReactTextControl);
+			if (child instanceof ReactFormGroupControl) {
+				groups++;
+			}
+		}
+		assertEquals("The collection and the item.", 2, groups);
+		assertEquals(List.of(OwnDisplayConfig.TEXT), fieldLabels(editor.getChildrenList()));
+	}
+
+	/**
+	 * The entries of a collection annotated with {@link OpenEntries} are open and cannot be closed,
+	 * and the key of an entry shows its label. Without the annotation, an entry is closed and its
+	 * key has no label.
+	 */
+	public void testOpenEntries() {
+		OpenEntriesConfig open = TypedConfiguration.newConfigItem(OpenEntriesConfig.class);
+		ListItem row = TypedConfiguration.newConfigItem(ListItem.class);
+		row.setName("row");
+		open.getRows().add(row);
+		ReactFormGroupControl openEntry = entryGroup(open, OpenEntriesConfig.ROWS);
+		assertFalse(isEntry(openEntry));
+		assertFalse(openEntry.isCollapsed());
+		assertEquals(LabelPosition.SIDE.getExternalName(), keyLabelPosition(openEntry));
+
+		ListTestConfig closed = TypedConfiguration.newConfigItem(ListTestConfig.class);
+		ListItem item = TypedConfiguration.newConfigItem(ListItem.class);
+		item.setName("item");
+		closed.getKeyedItems().add(item);
+		ReactFormGroupControl closedEntry = entryGroup(closed, ListTestConfig.KEYED_ITEMS);
+		assertTrue(isEntry(closedEntry));
+		assertTrue(closedEntry.isCollapsed());
+		assertEquals(LabelPosition.HIDDEN.getExternalName(), keyLabelPosition(closedEntry));
+	}
+
+	private ReactFormGroupControl entryGroup(ConfigurationItem config, String property) {
+		TestableConfigListEditorControl list = new TestableConfigListEditorControl(createTestContext(), config,
+			config.descriptor().getProperty(property));
+		return (ReactFormGroupControl) list.getChildrenList().get(0);
+	}
+
+	private static Object keyLabelPosition(ReactFormGroupControl entry) {
+		return entry.getHeader().scriptingScalarState().get("labelPosition");
 	}
 
 	public static Test suite() {

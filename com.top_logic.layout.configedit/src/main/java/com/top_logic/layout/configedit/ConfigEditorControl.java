@@ -78,6 +78,14 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
+ * A structured property - an ITEM property not edited as text, or a LIST, ARRAY or MAP property -
+ * that carries an annotation mapped in the {@link ConfigControlService} is displayed by the control
+ * the mapped provider creates for it, see
+ * {@link ConfigControlService#createStructureControl(ReactContext, ConfigStructure)}. The property
+ * is displayed as described above if no provider creates a control.
+ * </p>
+ *
+ * <p>
  * The properties are displayed in the order of a {@link DisplayOrder} annotation of the item's
  * interface, the same as in other configuration forms. Without one, the properties of a super
  * interface come before the ones the interface declares itself.
@@ -318,6 +326,18 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 				place = this::addChild;
 			}
 
+			if (isStructured(config, property)) {
+				// A provider mapped to an annotation of the property may display it in its own way.
+				ReactControl custom = ConfigControlService.getInstance().createStructureControl(context,
+					structure(config, property, groupEditable && !property.isInstanceValued()));
+				if (custom != null) {
+					place.accept(custom);
+					followMode(config, property, custom, null);
+					disableIfDisabled(config, property, display);
+					continue;
+				}
+			}
+
 			// An item the configuration writes as text - a TL-Script expression, for instance - is
 			// edited as that text below, instead of as a form over its syntax tree. An item whose
 			// format cannot express the value it currently holds has no such text and gets the
@@ -371,17 +391,8 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 				// The configurations of instances that already exist cannot be changed.
 				ConfigListEditorControl listEditor = new ConfigListEditorControl(context, config, property,
 					_index, groupEditable && !property.isInstanceValued(), _formModel);
-				// Over the full row, like the nested-item group above: a collection holds whole
-				// forms - one per entry, each with its own header and actions - and a third of the
-				// row is not a place to put a form. It also keeps a collection recognizable as one
-				// section rather than as a column of the surrounding grid.
-				// The button adding an entry stands next to the name of the collection, so that it is
-				// clear which collection it adds to - see ConfigListEditorControl#headerAddButton().
-				ReactButtonControl addButton = listEditor.headerAddButton();
-				ReactFormGroupControl listGroup = new ReactFormGroupControl(
-					context, null, true, false, GroupBorder.SUBTLE, true,
-					addButton == null ? List.of() : List.of(addButton), List.of(listEditor));
-				listGroup.setHeader(createGroupHeader(context, property));
+				ReactFormGroupControl listGroup =
+					collectionGroup(context, listEditor, createGroupHeader(context, property));
 				place.accept(listGroup);
 				followMode(config, property, listGroup, null);
 				disableIfDisabled(config, property, display);
@@ -430,6 +441,57 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 			addChild(new ReactFormGroupControl(context, Resources.getInstance().getString(I18NConstants.ADVANCED),
 				true, !advancedHoldsValue, GroupBorder.SUBTLE, true, List.of(), advanced));
 		}
+	}
+
+	/**
+	 * Whether the given property holds an item or a collection of items that the form displays as a
+	 * group: an ITEM property not edited as text, or a LIST, ARRAY or MAP property.
+	 */
+	private static boolean isStructured(ConfigurationItem config, PropertyDescriptor property) {
+		switch (property.kind()) {
+			case ITEM:
+				return !ConfigControlService.isEditedAsText(config, property);
+			case LIST:
+			case ARRAY:
+			case MAP:
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	/**
+	 * The given structured property as a provider mapped to one of its annotations receives it.
+	 *
+	 * @param editable
+	 *        Whether the display of the property accepts changes.
+	 */
+	private ConfigStructure structure(ConfigurationItem config, PropertyDescriptor property, boolean editable) {
+		return new ConfigStructure(config, property, _formModel, _index, editable, resolveLabel(property),
+			resolveTooltip(property), (nestedContext, item, hiddenProperties) -> newEditor(nestedContext, item,
+				hiddenProperties, false, _index, editable, _formModel, property));
+	}
+
+	/**
+	 * The group displaying a collection: the given heading with the button adding an entry, the
+	 * entries of the given editor below.
+	 *
+	 * <p>
+	 * The group takes the whole row of the form: a collection holds whole forms, one per entry, each
+	 * with its own header and actions, and a third of the row is not a place to put a form. It also
+	 * keeps a collection recognizable as one section instead of a column of the surrounding grid.
+	 * The button adding an entry stands next to the name of the collection, so that it is clear
+	 * which collection it adds to, see {@link ConfigListEditorControl#headerAddButton()}.
+	 * </p>
+	 */
+	static ReactFormGroupControl collectionGroup(ReactContext context, ConfigListEditorControl listEditor,
+			ReactControl header) {
+		ReactButtonControl addButton = listEditor.headerAddButton();
+		ReactFormGroupControl listGroup = new ReactFormGroupControl(
+			context, null, true, false, GroupBorder.SUBTLE, true,
+			addButton == null ? List.of() : List.of(addButton), List.of(listEditor));
+		listGroup.setHeader(header);
+		return listGroup;
 	}
 
 	/**

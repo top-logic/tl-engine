@@ -1,5 +1,5 @@
 ---
-description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice, and the group of rarely needed properties (@Advanced).
+description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice, the group of rarely needed properties (@Advanced), a collection of short entries (@OpenEntries), and replacing the group of an item or collection property by a control of your own (ConfigStructure, createStructureControl).
 order: 50
 ---
 
@@ -149,6 +149,14 @@ List every property in the `@DisplayOrder` of the configuration, also the inheri
 inherited property that is not listed is displayed after the listed ones, a property of the
 interface itself that is not listed is not displayed at all.
 
+## Collections of short entries
+
+The React form displays an entry of a list, array or map property as a group that is closed when
+the form is opened, headed by its key or title. Annotate a collection whose entries consist of a
+few fields with `@OpenEntries` (`com.top_logic.layout.form.values.edit.annotation`): every entry
+is then open and cannot be closed, and the key of an entry shows its label, so that an entry reads
+as a row of labelled fields. The classic UI ignores the annotation.
+
 ## Contributing or overriding a mapping
 
 A module adds or replaces entries in its own `*.config.xml`. Entries are keyed by the annotation
@@ -218,6 +226,28 @@ An `<annotation-control>` takes a `ConfigAnnotationControlProvider`, a `<provide
 
 Both return `null` to decline: the property is then displayed as if it did not carry the
 annotation, and the next entry or step decides.
+
+### Displaying an item or a collection in your own way
+
+The React form edits an item property or a collection property (kind `ITEM`, `LIST`, `ARRAY` or
+`MAP`) as a group, not as a field. An annotation mapped in `<annotation-controls>` can replace
+that group: override `ConfigAnnotationControlProvider.createStructureControl(context, structure,
+annotation)`. The method returns `null` by default, which leaves the group to the form.
+
+The `ConfigStructure` holds the configuration, the property, the form model and whether the form
+is editable. It creates the standard parts, so that a provider composes its display from them
+instead of building them again:
+
+- `createHeader(context)`: the label of the property with its help.
+- `createField(context, input, wholeLine)`: an input as the field of the property.
+- `createEditor(context, item, hiddenProperties)`: the form of an item of the property.
+- `createCollectionGroup(context, collection, property)`: the group of a collection with its
+  "add" button, e.g. over a `ConfigCollectionValue` or over a `ConfigCollection` that treats its
+  entries in its own way.
+
+A provider that changes the configuration without one of these parts calls
+`ConfigStructure.reportChange()`, so that the form knows that it holds a change. A provider that
+only displays fields implements `accepts` to return `false` for a structure-only annotation.
 
 ## A meaning annotation of your own
 

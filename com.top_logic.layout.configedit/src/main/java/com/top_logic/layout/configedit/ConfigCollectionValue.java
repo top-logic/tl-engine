@@ -19,6 +19,7 @@ import com.top_logic.basic.config.PropertyDescriptorImpl;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.layout.form.values.edit.Labels;
+import com.top_logic.layout.form.values.edit.annotation.OpenEntries;
 import com.top_logic.layout.form.values.edit.annotation.TitleProperty;
 
 /**
@@ -254,6 +255,14 @@ public final class ConfigCollectionValue implements ConfigCollection {
 			return null;
 		}
 		return entry.descriptor().getProperty(declaredKeyProperty.getPropertyName());
+	}
+
+	/**
+	 * Whether the edited property is annotated with {@link OpenEntries}.
+	 */
+	@Override
+	public boolean showsEntriesOpen() {
+		return ConfigPropertyOptions.customizations().getAnnotation(_property, OpenEntries.class) != null;
 	}
 
 	/**

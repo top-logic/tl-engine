@@ -447,6 +447,45 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	}
 
 	/**
+	 * Creates the display of the given structured property, if a provider mapped to one of its
+	 * annotations displays it.
+	 *
+	 * <p>
+	 * The {@link Config#getAnnotationControls() annotation map} is consulted in its order: the first
+	 * entry whose annotation the property carries and whose provider
+	 * {@link ConfigAnnotationControlProvider#createStructureControl(ReactContext, ConfigStructure, Annotation)
+	 * creates a control} decides.
+	 * </p>
+	 *
+	 * @param context
+	 *        The React context for ID allocation and SSE registration.
+	 * @param structure
+	 *        The property that holds an item or a collection of items.
+	 * @return The control displaying the property, or <code>null</code> if the form displays the
+	 *         property as a group of its own.
+	 */
+	public ReactControl createStructureControl(ReactContext context, ConfigStructure structure) {
+		for (Map.Entry<Class<? extends Annotation>, ConfigAnnotationControlProvider<?>> entry : _providerByAnnotation) {
+			ReactControl result = structureControl(context, structure, entry.getKey(), entry.getValue());
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
+	}
+
+	private static <A extends Annotation> ReactControl structureControl(ReactContext context,
+			ConfigStructure structure, Class<A> annotationType, ConfigAnnotationControlProvider<?> provider) {
+		A annotation = annotation(structure.getProperty(), annotationType);
+		if (annotation == null) {
+			return null;
+		}
+		@SuppressWarnings("unchecked")
+		ConfigAnnotationControlProvider<A> typedProvider = (ConfigAnnotationControlProvider<A>) provider;
+		return typedProvider.createStructureControl(context, structure, annotation);
+	}
+
+	/**
 	 * Whether the control {@link #createControl(ReactContext, ConfigFieldModel)} creates for the
 	 * given model takes the whole row of a form with several columns.
 	 *

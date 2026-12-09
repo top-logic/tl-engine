@@ -432,9 +432,10 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 
 		// Framed, so that the fields of an entry - and the collections nested in it - read as
 		// belonging to the entry, and its frame inside the frame of the entry around it shows the
-		// level it is on.
+		// level it is on. Short entries are displayed open and cannot be closed.
+		boolean open = _value.showsEntriesOpen();
 		ReactFormGroupControl group = new ReactFormGroupControl(
-			_context, null, true, !expanded, GroupBorder.OUTLINED, true,
+			_context, null, !open, !open && !expanded, GroupBorder.OUTLINED, true,
 			headerActions, bodyChildren);
 		ReactControl header = createEntryHeader(item, keyProperty, null, label);
 		group.setHeader(header);
@@ -505,7 +506,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 
 		// Framed like a committed entry, see createElementGroup(ConfigurationItem, int, int, boolean).
 		ReactFormGroupControl group = new ReactFormGroupControl(
-			_context, null, true, false, GroupBorder.OUTLINED, true,
+			_context, null, !_value.showsEntriesOpen(), false, GroupBorder.OUTLINED, true,
 			headerActions, bodyChildren);
 		ReactControl header = createEntryHeader(entry, keyProperty, pending, label);
 		group.setHeader(header);
@@ -621,8 +622,11 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		ReactControl input = ConfigControlService.getInstance().createControl(_context, model);
 
 		String label = Labels.propertyLabel(keyProperty, false);
+		// The key of an entry that is displayed open is read as one of its fields, so it shows its
+		// label. Otherwise the key heads the entry like a title, which has no label.
+		LabelPosition labelPosition = _value.showsEntriesOpen() ? LabelPosition.SIDE : LabelPosition.HIDDEN;
 		ReactFormFieldChromeControl chrome = new ReactFormFieldChromeControl(_context, label,
-			model.isMandatory(), false, null, null, LabelPosition.HIDDEN, false, true, input);
+			model.isMandatory(), false, null, null, labelPosition, false, true, input);
 		// Detach when this specific field is disposed (on the next rebuild(), or when this whole
 		// control is cleaned up) - the same lifecycle ConfigEditorControl#addCleanupAction(Runnable)
 		// ties its own field models to, just anchored on the field's own chrome control instead of
@@ -670,7 +674,9 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 * <p>
 	 * The key control is labelled for the tooltip but rendered {@link LabelPosition#HIDDEN}: the
 	 * header is a single row shared with the collapse toggle and the Confirm and Remove buttons,
-	 * which a label stacked above the input would push apart.
+	 * which a label stacked above the input would push apart. In a collection that
+	 * {@link ConfigCollection#showsEntriesOpen() displays its entries open}, the label stands beside
+	 * the key: such an entry is read as a row of labelled fields, of which the key is the first.
 	 * </p>
 	 */
 	private ReactControl createEntryHeader(ConfigurationItem item, PropertyDescriptor keyProperty,

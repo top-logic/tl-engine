@@ -23,6 +23,9 @@
 					<annotation-control annotation="test.com.top_logic.layout.configedit.TestConfigEditorControl$PlainControl">
 						<impl class="test.com.top_logic.layout.configedit.TestConfigEditorControl$PlainControlProvider"/>
 					</annotation-control>
+					<annotation-control annotation="test.com.top_logic.layout.configedit.TestConfigEditorControl$OwnDisplay">
+						<impl class="test.com.top_logic.layout.configedit.TestConfigEditorControl$OwnDisplayProvider"/>
+					</annotation-control>
 				</annotation-controls>
 			</instance>
 		</config>

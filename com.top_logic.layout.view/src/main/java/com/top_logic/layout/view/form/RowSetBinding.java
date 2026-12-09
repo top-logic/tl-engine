@@ -120,12 +120,13 @@ public interface RowSetBinding {
 	void updateMembership(TLObject owner, List<TLObject> currentRows);
 
 	/**
-	 * Commits the row set, within the transaction storing the edit session.
+	 * Commits the row set, within the transaction storing the edit session: applies the remove
+	 * semantics of this binding to the objects taken out of the row set during the edit session.
 	 *
 	 * <p>
-	 * Attribute bindings write the persisted row list back to the bound attribute of the editing
-	 * buffer of the owner. All bindings apply their remove semantics to the objects taken out of
-	 * the row set during the edit session.
+	 * The editing buffer of the owner is left as it is. It holds the rows of the edit session (see
+	 * {@link #updateMembership(TLObject, List)}), which the save of the owner writes to the
+	 * {@link #getBoundPart() bound attribute} as their persistent objects.
 	 * </p>
 	 *
 	 * @param owner

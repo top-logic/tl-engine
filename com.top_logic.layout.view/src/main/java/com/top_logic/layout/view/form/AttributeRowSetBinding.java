@@ -137,10 +137,6 @@ public class AttributeRowSetBinding implements RowSetBinding {
 
 	@Override
 	public void commit(TLObject owner, List<TLObject> persistedRows, List<TLObject> originalRows) {
-		// Update the reference in the editing buffer of the owner, so that applying the buffer
-		// writes the persisted row list to the owner.
-		owner.tUpdate(_part, withHiddenRows(owner, persistedRows));
-
 		if (getRemoveMode() == RemoveMode.DELETE) {
 			// Delete objects taken out of a composition (present originally, absent now).
 			Set<TLObject> current = new HashSet<>(persistedRows);

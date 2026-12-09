@@ -806,6 +806,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/** What is rendered in the cells of the currently buffered rows, keyed by row key. */
 	private final Map<Object, RowCells> _cellCache = new LinkedHashMap<>();
 
+	/**
+	 * The {@link Row#key() keys} of the rows whose cell classes and cell roles are computed again
+	 * with the next push of the rows, see {@link #refreshCellStyling(Collection)}.
+	 */
+	private final Set<Object> _staleCellStyling = new HashSet<>();
+
 	/** View-supplied custom filter UIs, keyed by column name. */
 	private final Map<String, ColumnFilterUI> _filterUIs = new LinkedHashMap<>();
 
@@ -1196,6 +1202,37 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * Computes the styling the cells of the given rows take from their values again - their
+	 * {@link TableView#cellCssClass(Row, String) CSS classes} and their
+	 * {@link TableView#cellColor(Row, String) color roles} - and re-renders the current viewport,
+	 * keeping the cell controls of those rows as they are.
+	 *
+	 * <p>
+	 * For a change of a value in a row whose cells must not be built again - a row being edited,
+	 * whose inputs keep their focus and what is being typed -, while the classes and the roles of
+	 * its cells follow the value. A row without cells is left alone: its styling is computed when
+	 * its cells are built.
+	 * </p>
+	 *
+	 * @param rowKeys
+	 *        The {@link Row#key() keys} of the rows whose cell styling is stale.
+	 *
+	 * @see #invalidateRowCells(Collection) Building the cells of a row again.
+	 */
+	public void refreshCellStyling(Collection<Object> rowKeys) {
+		boolean changed = false;
+		for (Object key : rowKeys) {
+			if (_cellCache.containsKey(key)) {
+				_staleCellStyling.add(key);
+				changed = true;
+			}
+		}
+		if (changed) {
+			updateViewport(_viewportStart, _viewportCount);
+		}
+	}
+
+	/**
 	 * Pushes the table again after the {@link TableView#namedFilters() named filters} were replaced
 	 * on the {@link #getView() view} directly, the rows and their content staying as they are.
 	 *
@@ -1545,7 +1582,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		List<Map<String, Object>> rowStates = new ArrayList<>();
 		int index = bufferedStart;
 		for (Row<R> row : rows) {
-			RowCells cells = _cellCache.computeIfAbsent(row.key(), key -> createCells(row));
+			RowCells cells = _cellCache.get(row.key());
+			if (cells == null) {
+				cells = createCells(row);
+				_cellCache.put(row.key(), cells);
+			} else if (_staleCellStyling.contains(row.key())) {
+				cells = cells.withStyling(cellCssClasses(row), cellRoles(row));
+				_cellCache.put(row.key(), cells);
+			}
 
 			Map<String, Object> rowState = new LinkedHashMap<>();
 			rowState.put(ROW_ID, rowId(row));
@@ -1584,6 +1628,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			rowStates.add(rowState);
 			index++;
 		}
+
+		// The cells of a row that left the buffer are gone, and those of every other row are current.
+		_staleCellStyling.clear();
 
 		_viewportStart = start;
 		_viewportCount = count;
@@ -1903,8 +1950,6 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	private RowCells createCells(Row<R> row) {
 		Map<String, ReactControl> controls = new LinkedHashMap<>();
 		Map<String, String> tooltips = new LinkedHashMap<>();
-		Map<String, String> cssClasses = new LinkedHashMap<>();
-		Map<String, String> roles = new LinkedHashMap<>();
 		String typeClass = row.kind() == RowKind.GROUP_HEADER ? GROUP_HEADER_TYPE_CLASS : null;
 		for (ColumnView column : _view.columns()) {
 			CellContent content = _view.cell(row, column.name());
@@ -1914,16 +1959,38 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			if (!StringServices.isEmpty(tooltip)) {
 				tooltips.put(column.name(), tooltip);
 			}
-			String cssClass = _view.cellCssClass(row, column.name());
-			if (!StringServices.isEmpty(cssClass)) {
-				cssClasses.put(column.name(), cssClass);
-			}
+		}
+		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row));
+	}
+
+	/**
+	 * The external name of the {@link TableView#cellColor(Row, String) color role} of each cell of
+	 * the given row that has one, by column name.
+	 */
+	private Map<String, String> cellRoles(Row<R> row) {
+		Map<String, String> roles = new LinkedHashMap<>();
+		for (ColumnView column : _view.columns()) {
 			ValueColor color = _view.cellColor(row, column.name());
 			if (color != null) {
 				roles.put(column.name(), color.getExternalName());
 			}
 		}
-		return new RowCells(controls, tooltips, cssClasses, roles);
+		return roles;
+	}
+
+	/**
+	 * The {@link TableView#cellCssClass(Row, String) CSS class} of each cell of the given row that
+	 * has one, by column name.
+	 */
+	private Map<String, String> cellCssClasses(Row<R> row) {
+		Map<String, String> cssClasses = new LinkedHashMap<>();
+		for (ColumnView column : _view.columns()) {
+			String cssClass = _view.cellCssClass(row, column.name());
+			if (!StringServices.isEmpty(cssClass)) {
+				cssClasses.put(column.name(), cssClass);
+			}
+		}
+		return cssClasses;
 	}
 
 	/**
@@ -1935,7 +2002,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * All are built once per row, so the row is rendered once however often its state is pushed.
 	 * They are built again when the row's cells are invalidated - by
 	 * {@link #invalidateRowCells(Collection)}, {@link #refreshData()}, or the row leaving the
-	 * buffered window. The {@link TableView#rowCssClass(Row) row class} and the
+	 * buffered window; the CSS classes and the color roles alone are computed again
+	 * by {@link #refreshCellStyling(Collection)}. The {@link TableView#rowCssClass(Row) row class} and the
 	 * {@link TableView#rowColor(Row) row color}, in contrast, are evaluated with every push.
 	 * </p>
 	 *
@@ -1953,6 +2021,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private record RowCells(Map<String, ReactControl> controls, Map<String, String> tooltips,
 			Map<String, String> cssClasses, Map<String, String> roles) {
+
+		/** These cells with the given CSS classes and color roles in place of their own. */
+		RowCells withStyling(Map<String, String> newCssClasses, Map<String, String> newRoles) {
+			return new RowCells(controls(), tooltips(), newCssClasses, newRoles);
+		}
 
 		/** Disposes the cell controls. */
 		void dispose() {

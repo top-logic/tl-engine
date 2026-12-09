@@ -305,6 +305,18 @@ public abstract class AbstractLinkTableMigrationTest extends BasicTestCase {
 	 *        Further work with the context and connection after the processor, before the commit.
 	 */
 	protected BufferingProtocol migrate(MigrationProcessor processor, ContextAction after) throws Exception {
+		BufferingProtocol log = run(processor, after);
+		assertFalse("Migration reported errors: " + log.getErrors(), log.hasErrors());
+		return log;
+	}
+
+	/**
+	 * Runs the given processor like {@link #migrate(MigrationProcessor, ContextAction)}, without
+	 * expecting it to succeed.
+	 *
+	 * @return The log with the errors the processor reported.
+	 */
+	protected BufferingProtocol run(MigrationProcessor processor, ContextAction after) throws Exception {
 		BufferingProtocol log = new BufferingProtocol();
 		PooledConnection connection = pool().borrowWriteConnection();
 		try {
@@ -322,7 +334,6 @@ public abstract class AbstractLinkTableMigrationTest extends BasicTestCase {
 		} finally {
 			pool().releaseWriteConnection(connection);
 		}
-		assertFalse("Migration reported errors: " + log.getErrors(), log.hasErrors());
 		return log;
 	}
 

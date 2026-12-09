@@ -70,6 +70,13 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
+ * A LIST, ARRAY or MAP property is not displayed while it is empty and no entry could be added to
+ * it, since its entries are configurations of an implementation and no implementation can be
+ * chosen, see {@link PolymorphicOptions.Choices#offersNoImplementation(PropertyDescriptor)}. A
+ * button adding an entry would create an entry without implementation.
+ * </p>
+ *
+ * <p>
  * An ITEM property annotated with {@link Inline} that holds an item is rendered without a group:
  * a nested {@link ConfigEditorControl} for the item is laid out {@link #setInline(boolean) inline},
  * so that the item's fields take their places in this form among the fields of this editor. It
@@ -388,9 +395,15 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 
 			if (property.kind() == PropertyKind.LIST || property.kind() == PropertyKind.ARRAY
 				|| property.kind() == PropertyKind.MAP) {
+				PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
+				if (choices.offersNoImplementation(property) && ConfigValidation.isEmpty(config.value(property))) {
+					// Nothing to display, and nothing that could be added.
+					continue;
+				}
 				// The configurations of instances that already exist cannot be changed.
-				ConfigListEditorControl listEditor = new ConfigListEditorControl(context, config, property,
-					_index, groupEditable && !property.isInstanceValued(), _formModel);
+				ConfigListEditorControl listEditor = new ConfigListEditorControl(context,
+					new ConfigCollectionValue(config, property), choices, _index,
+					groupEditable && !property.isInstanceValued(), _formModel);
 				ReactFormGroupControl listGroup =
 					collectionGroup(context, listEditor, createGroupHeader(context, property));
 				place.accept(listGroup);

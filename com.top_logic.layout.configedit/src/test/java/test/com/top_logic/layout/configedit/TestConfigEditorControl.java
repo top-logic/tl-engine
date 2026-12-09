@@ -48,6 +48,7 @@ import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.func.Function2;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
@@ -792,6 +793,42 @@ public class TestConfigEditorControl extends TestCase {
 		@Name(BY_TYPE)
 		@Key(ConfigurationItem.CONFIGURATION_INTERFACE_NAME)
 		java.util.List<ListItem> getByType();
+	}
+
+	/**
+	 * An interface no implementation of which can be chosen in a form: its only implementation
+	 * class is hidden, and it accepts no script.
+	 */
+	@NoScriptImplementation
+	public interface Unimplemented {
+		// Marker interface.
+	}
+
+	/**
+	 * An implementation of {@link Unimplemented} that an application configures by its class name:
+	 * the class is {@link Hidden}, so that no form offers it.
+	 */
+	@Hidden
+	public static class ConfiguredOnly implements Unimplemented {
+		// No state required for the test.
+	}
+
+	/** Test config with collections of configurations of an implementation. */
+	public interface ImplementationListConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getUnimplemented()}. */
+		String UNIMPLEMENTED = "unimplemented";
+
+		/** Property name for {@link #getHandlers()}. */
+		String HANDLERS = "handlers";
+
+		/** A list no implementation can be chosen for. */
+		@Name(UNIMPLEMENTED)
+		java.util.List<PolymorphicConfiguration<? extends Unimplemented>> getUnimplemented();
+
+		/** A list offering {@link HandlerA} and {@link HandlerB}. */
+		@Name(HANDLERS)
+		java.util.List<PolymorphicConfiguration<? extends Handler>> getHandlers();
 	}
 
 	/**
@@ -2364,6 +2401,37 @@ public class TestConfigEditorControl extends TestCase {
 
 		config.setHide(true);
 		assertTrue("The group is hidden once its mode is invisible.", group.isHidden());
+	}
+
+	/**
+	 * An empty collection of configurations of an implementation is not displayed while no
+	 * implementation can be chosen: its button would add an entry without implementation.
+	 */
+	public void testEmptyCollectionWithoutImplementationIsNotDisplayed() {
+		ImplementationListConfig config = TypedConfiguration.newConfigItem(ImplementationListConfig.class);
+
+		assertFalse(rendersProperty(config, ImplementationListConfig.UNIMPLEMENTED));
+	}
+
+	/**
+	 * An empty collection of configurations of an implementation is displayed if an implementation
+	 * can be chosen.
+	 */
+	public void testEmptyCollectionWithImplementationIsDisplayed() {
+		ImplementationListConfig config = TypedConfiguration.newConfigItem(ImplementationListConfig.class);
+
+		assertTrue(rendersProperty(config, ImplementationListConfig.HANDLERS));
+	}
+
+	/**
+	 * A collection holding an entry is displayed, also if no implementation can be chosen: an
+	 * application configured an implementation that the form does not offer.
+	 */
+	public void testFilledCollectionWithoutImplementationIsDisplayed() throws ConfigurationException {
+		ImplementationListConfig config = TypedConfiguration.newConfigItem(ImplementationListConfig.class);
+		config.getUnimplemented().add(TypedConfiguration.createConfigItemForImplementationClass(ConfiguredOnly.class));
+
+		assertTrue(rendersProperty(config, ImplementationListConfig.UNIMPLEMENTED));
 	}
 
 	/**

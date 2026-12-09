@@ -86,6 +86,24 @@ public class PolymorphicOptions {
 		public boolean hasOptions() {
 			return mapping != null;
 		}
+
+		/**
+		 * Whether the value of the given property is the configuration of an implementation, and
+		 * these options offer none: neither an implementation class nor a script.
+		 *
+		 * <p>
+		 * A value of such a property cannot be created in a form. An application may still
+		 * configure an implementation that is not offered, and the property offers an
+		 * implementation as soon as one is found.
+		 * </p>
+		 *
+		 * @param property
+		 *        The property these options were {@link PolymorphicOptions#compute(ConfigurationItem,
+		 *        PropertyDescriptor) computed} for.
+		 */
+		public boolean offersNoImplementation(PropertyDescriptor property) {
+			return property.getInstanceType() != null && options.isEmpty();
+		}
 	}
 
 	/**

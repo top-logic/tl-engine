@@ -11,6 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import junit.framework.Test;
 
@@ -201,6 +203,30 @@ public class TestDocuments extends AbstractSearchExpressionTest {
 		set(page, "body", square + square);
 
 		assertEquals("Two squares of the width of the page need two pages.", 2, pages(bytes(pdf(page))));
+	}
+
+	public void testPdfPrintsTheNumberOfAListItemOnce() throws Exception {
+		String words = " Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor".repeat(6);
+		StringBuilder list = new StringBuilder("<ol>");
+		for (int item = 1; item <= 40; item++) {
+			list.append("<li>Item").append(words).append("</li>");
+		}
+		list.append("</ol>");
+		TLObject page = newObject(PAGE, "List");
+		set(page, "format", "html");
+		set(page, "body", list.toString());
+
+		byte[] pdf = bytes(pdf(page));
+		assertTrue("The list continues on further pages.", pages(pdf) > 1);
+		String text = pdfText(pdf);
+		for (int item = 1; item <= 40; item++) {
+			Matcher number = Pattern.compile("(?<!\\d)" + item + "\\.").matcher(text);
+			int count = 0;
+			while (number.find()) {
+				count++;
+			}
+			assertEquals("Number of item " + item + " in: " + text, 1, count);
+		}
 	}
 
 	private static int pages(byte[] pdf) throws IOException {

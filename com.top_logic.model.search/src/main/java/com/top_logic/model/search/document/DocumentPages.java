@@ -83,11 +83,17 @@ public final class DocumentPages {
 	 * renderer gives each column the width of its widest word and cuts the columns that end beyond
 	 * the right edge of the paper.
 	 * </p>
+	 *
+	 * <p>
+	 * A list item is not split across pages: the renderer would draw its marker again on the next
+	 * page, so the number of an item of an ordered list would be printed twice.
+	 * </p>
 	 */
 	private static final String PRINT_STYLE = "@media print{"
 		+ "article,aside,details,figcaption,figure,footer,header,hgroup,main,nav,section,summary{display:block}"
 		+ "table{width:100%;font-size:9pt}"
-		+ "table th,table td{word-wrap:break-word;padding:3px 4px}}";
+		+ "table th,table td{word-wrap:break-word;padding:3px 4px}"
+		+ "li{page-break-inside:avoid}}";
 
 	/**
 	 * The style every page gets for its PDF, after its own style: the text is set in the embedded

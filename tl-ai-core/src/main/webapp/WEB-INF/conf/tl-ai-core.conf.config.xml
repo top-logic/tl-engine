@@ -1547,7 +1547,7 @@ Available tools:
 					</tools>
 					</skill>
 					<skill name="tl-design-html-page"
-						description="Load before you call createDocument with kind html for a page that has to look designed: a report, dashboard, slideshow, infographic, essay or any other visual artefact as an HTML page. How to commit to a direction, set type, colour and layout, and what the document frame shows (no scripts, nothing from another host)."
+						description="Load before you call createDocument with kind html for a page that has to look designed: a report, dashboard, slideshow, infographic, essay or any other visual artefact as an HTML page. How to commit to a direction, set type, colour and layout, and how to build the page so that it works in the document frame (no scripts, nothing from another host), in a narrow pane and as PDF (CSS 2.1, charts as SVG images)."
 					>
 						<content><![CDATA[# design-html-page — design a page worth reading
 
@@ -1576,51 +1576,51 @@ You are really trying. So:
 
 The page loads no font from another host, so a typeface is a `font-family` stack of faces the reader's system has: serif, sans-serif, monospace, and the named faces you put in front of the generic one. Pair a **display stack with character** with a **body stack that reads well**, both chosen on purpose.
 
-Do not default to the obvious. One sans-serif for everything is the AI tell. Pick the stack because it carries the mood you committed to, not because it looks safe. Hierarchy comes from family contrast, weight, size, letter-spacing and case together — never just size.
+Do not default to the obvious. One sans-serif for everything is the AI tell. Pick the stack because it carries the mood you committed to, not because it looks safe. Hierarchy comes from family contrast, weight, size, letter-spacing and case together — never just size. End every stack with its generic family: the PDF sets the body in its own sans-serif and prints every other stack in Helvetica, Times or Courier, which know only Western European characters. So write a minus as `-`, never `−`, and put arrows and other symbols only in text of the body font. Set figures in the body or a sans-serif stack; the PDF prints monospace as Courier.
 
 ## Colour: dominant, then sharp
 
-One dominant ground — paper, ink, muted, deep. One or two accents used **sparingly** for emphasis, never as decoration. Evenly-distributed palettes read flat; dominance-and-punch reads designed. Define every colour as a CSS custom property on `:root`. Zero hex literals anywhere else.
+One dominant ground — paper, ink, muted, deep. One or two accents used **sparingly** for emphasis, never as decoration. Evenly-distributed palettes read flat; dominance-and-punch reads designed. Name the palette in a comment at the top of the style (`/* ink #1f1d1a, paper #f6f1e7, rust #b5402a */`) and write these hex values directly in the rules: the PDF ignores `var()`.
 
 If you find yourself reaching for a purple-blue gradient on white, you are not committing — you are defaulting. Pick something with a position.
 
 ## Layout: surprise the eye
 
-Asymmetry. Deliberate overlap. Diagonal rhythm. Generous negative space *or* controlled density — both work, in-between doesn't. The hero / three-cards / footer template is only correct when the content genuinely calls for it; usually it doesn't.
+Asymmetry through widths, weights and white space. Generous negative space *or* controlled density — both work, in-between doesn't. The hero / three-cards / footer template is only correct when the content genuinely calls for it; usually it doesn't.
 
 ## Atmosphere: never flat
 
-Backgrounds carry depth — subtle SVG grain, a gradient mesh, a fine geometric pattern, layered transparencies. Rules and borders vary in weight: hairlines for delicacy, doubles for structure, dotted for breath. Motion is one orchestrated reveal that earns its keep, not a dozen scattered fidgets.
+Depth comes from solid colour fields, a dark band, an accent edge, and rules of varied weight: hairlines for delicacy, doubles for structure, dotted for breath. Every element rests visible: the PDF prints no motion, so nothing starts hidden or off-screen.
 
-## What the document frame shows
+## One page, three places
 
-The document is shown in a sandboxed frame that runs no script and loads nothing from another host. Concretely:
+The reader sees the page in a sandboxed frame beside the chat, often a pane only 360 px wide, and exports it as an A4 PDF. The frame runs no script and loads nothing from another host (`<script>`, external stylesheets, web fonts, remote images, `<iframe>` and forms do nothing); the PDF renderer knows CSS 2.1. Build only with what works in all three places:
 
-- Inline `<style>`, CSS animations and transitions: yes
-- Inline `<svg>`: yes, the way to draw a chart, a diagram or a bespoke illustration
-- Images and fonts as `data:` URLs: yes
-- `<script>`, external stylesheets, web fonts and images from another host, `<iframe>`, forms: no, they do not run or load
-
-A chart is inline SVG you draw from the figures; a diagram is SVG boxes and paths. Everything the reader sees has to be in the HTML.
+- **Works everywhere:** block flow, tables, `display: inline-block`, floats, `display: table-cell`, borders, `border-radius`, `background-color` (hex, `rgb()`, `rgba()`), `opacity`, `position`, `::before` content, `letter-spacing`, `text-transform`, `page-break-before/-after/-inside`, images as `data:` URLs.
+- **Screen only, lost in the PDF:** grid and flex (the items stack in one column, a label and its value run together), `var()`, `calc()`, `clamp()`, `rem`, `vw`, `vh`, gradients, `box-shadow`, `transform`, inline `<svg>` (only its text prints), animations. Never let content depend on them.
+- **Sizes:** `font-size` in pt (body 10–11pt, headline at most 28pt), lengths in em or %, px only for hairlines. The PDF prints a px at two thirds of its screen size.
+- **Narrow pane:** `body {max-width: 46em; margin: 0 auto; overflow-wrap: break-word}`, no fixed width above 20em, a wide table inside `<div style="overflow-x: auto">`, and a `@media (max-width: 32em)` block that shrinks the headline and puts side-by-side parts below each other (the PDF ignores it).
+- **Key figures:** each figure is a box with `display: inline-block; vertical-align: top; width: 23%; min-width: 8.5em; box-sizing: border-box`, its label and value in separate `display: block` elements: four in a row on paper, wrapping in a narrow pane.
+- **Charts and diagrams:** SVG you draw from the figures, in an `<img>` with a data URI: `<img alt="…" style="width: 100%" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 560 240' font-family='Helvetica, Arial, sans-serif'>…</svg>">`. Inside it: single quotes only, `#` written as `%23`, no `"` and no `&`, no `width` or `height` on the root, text 15 units or larger.
 
 ## Format follows content
 
 Pick the shape the content actually wants:
 
-- **Longform / editorial** — narrow column, generous leading, pull quotes, drop caps.
-- **Dashboard / tile grid** — dense KPI surface, tabular numerals, status accents.
-- **Slideshow** — full-viewport sections with scroll-snap.
-- **Infographic** — vertical flow, big inline SVG, minimal prose.
-- **Reference / longform-with-anchors** — sectioned, sidebar TOC.
+- **Longform / editorial** — narrow column, generous leading, pull quotes.
+- **Dashboard** — key-figure row, charts, dense tables, status accents.
+- **Slideshow** — one section per page (`page-break-before: always`), one big statement or chart each.
+- **Infographic** — vertical flow, big SVG images, minimal prose.
+- **Reference** — sectioned, a table of contents at the top.
 
 If the user didn't specify, pick the one that fits and name your choice in the reply.
 
 ## Quality bar
 
 - **Accuracy** — every fact in the page came from the user. No invented numbers.
-- **Self-containment** — one HTML file, all CSS inline, every graphic inline SVG or a `data:` URL.
+- **Self-containment** — one HTML file, all CSS inline, every graphic an SVG `data:` image.
 - **Semantic HTML** — `<header> <main> <section> <article> <nav> <footer>`, heading hierarchy without skips, alt text on every meaningful image, `<title>` and `<desc>` on every bespoke `<svg>`.
-- **Print-friendly** — a `@media print` block that hides the decoration; the PDF export prints the page.
+- **Three places** — reads in the wide frame, fits a 360 px pane without sideways scrolling, prints to A4 with its layout, colours and charts.
 - **Visual rhythm** — vary block types within the page (header → diagram → text → quote → table → footer). Avoid long stretches of one shape.
 
 ## Before you call createDocument — the self-check
@@ -1631,14 +1631,16 @@ Look at the document you are about to save. Ask one question:
 
 If yes, you defaulted somewhere. Find the most obvious tell and fix it before saving. Common ones: a sans-serif you didn't think about, a gradient you reached for, three evenly-spaced cards in a row, a palette that doesn't commit, decoration in service of nothing.
 
+Then read the style once more for the PDF and the narrow pane: nothing the reader needs rests on a "screen only" construct, no width is fixed above 20em, and every chart is an `<img>`.
+
 ## Working procedure
 
 1. Read the request. Identify topic, audience, the concrete facts and figures, and what shape the content wants.
 2. **Commit to a direction.** State it to yourself in one sentence: aesthetic + format. Then ask one more question: *what is the one thing a reader will remember about this page a week later?* Hold both through everything that follows.
-3. Choose a font pair and a palette that serve that direction. Define palette tokens on `:root`.
-4. Compose the HTML in one pass. Inline all custom CSS. Reference tokens — no hex outside `:root`.
+3. Choose a font pair and a palette that serve that direction. Name the palette in a comment at the top of the style.
+4. Compose the HTML in one pass from the constructs that work everywhere. Inline all custom CSS.
 5. Run the self-check above. Fix anything that reads as default.
-6. **Announce the choice.** Before calling `createDocument`, send one short sentence to the reader naming what you're about to make — the aesthetic direction, the format, and (if you have one) a signature touch — and tell them this will take a moment to generate. The tool call and the subsequent page render take a few seconds; this sentence streams immediately and gives the reader something to read while it happens. Examples: *"Alright — an editorial broadside in vermillion-on-cream, with sticky margin notes and a flow strip that auto-plays. Give me a moment to put it together."* / *"Making this as a dark KPI dashboard, monospace numerals, one orange status accent — one second while it renders."*
+6. **Announce the choice.** Before calling `createDocument`, send one short sentence to the reader naming what you're about to make — the aesthetic direction, the format, and (if you have one) a signature touch — and tell them this will take a moment to generate. The tool call and the subsequent page render take a few seconds; this sentence streams immediately and gives the reader something to read while it happens. Examples: *"Alright — an editorial broadside in vermillion-on-cream, with a timeline down the margin and one big bar chart. Give me a moment to put it together."* / *"Making this as a dark KPI dashboard, monospace numerals, one orange status accent — one second while it renders."*
 7. Call `createDocument(name, "html", html)`. `name` is short and human; it names the document and its exports.
 8. Answer in one sentence what you made. Direction was already named in step 6 — don't repeat yourself.
 

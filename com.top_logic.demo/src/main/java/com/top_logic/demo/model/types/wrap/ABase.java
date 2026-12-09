@@ -18,9 +18,32 @@ public interface ABase extends com.top_logic.demo.model.types.DemoTypesA, com.to
 	String A_TYPE = "A";
 
 	/**
+	 * Part <code>childType</code> of <code>A</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.model:TLClass</code> in configuration.
+	 * </p>
+	 */
+	String CHILD_TYPE_ATTR = "childType";
+
+	/**
 	 * Name of the table storing {@link #A_TYPE} objects.
 	 */
 	String TABLE_NAME = "DemoTypes";
+
+	/**
+	 * Getter for part {@link #CHILD_TYPE_ATTR}.
+	 */
+	default com.top_logic.model.TLClass getChildType() {
+		return (com.top_logic.model.TLClass) tValueByName(CHILD_TYPE_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #CHILD_TYPE_ATTR}.
+	 */
+	default void setChildType(com.top_logic.model.TLClass newValue) {
+		tUpdateByName(CHILD_TYPE_ATTR, newValue);
+	}
 
 	/**
 	 * Getter for part {@link #CHILDREN_ATTR}.

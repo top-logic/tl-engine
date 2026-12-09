@@ -108,11 +108,11 @@ public class StoredReport extends AttributedWrapper {
 	}
 	
     /**
-     * @see com.top_logic.knowledge.wrap.AbstractWrapper#getCreator()
+     * @see com.top_logic.model.TLObject#tCreator()
      */
     @Override
-	public Person getCreator() {
-        Person theP = super.getCreator();
+	public Person tCreator() {
+        Person theP = super.tCreator();
         if (theP == null) {
             return PersonManager.getManager().getRoot();
         }
@@ -150,12 +150,12 @@ public class StoredReport extends AttributedWrapper {
         if (StringServices.isEmpty(aType)) {
             throw new IllegalArgumentException("Given business object type is null");
         }
-        this.setValue(StoredReport.ATTRIBUTE_BO_TYPE, aType);
+        this.tSetData(StoredReport.ATTRIBUTE_BO_TYPE, aType);
     }
     
     /** The type of the reported business objects. */
     public String getBOType() {
-    	Object theVal = this.getValue(StoredReport.ATTRIBUTE_BO_TYPE);
+    	Object theVal = this.tGetData(StoredReport.ATTRIBUTE_BO_TYPE);
     	if(theVal instanceof String) {
     		return (String) theVal;
     	}

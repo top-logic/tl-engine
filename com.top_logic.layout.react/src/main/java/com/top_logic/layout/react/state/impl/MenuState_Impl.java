@@ -463,6 +463,12 @@ public class MenuState_Impl extends com.top_logic.layout.react.state.impl.Contro
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.MenuState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	@Override
 	public String jsonType() {
 		return MENU_STATE__TYPE;
 	}

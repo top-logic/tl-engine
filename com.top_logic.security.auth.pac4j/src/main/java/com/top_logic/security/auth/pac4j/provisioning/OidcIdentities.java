@@ -124,7 +124,7 @@ public class OidcIdentities {
 	 */
 	public static OidcIdentity connect(Person account, String client, String subject) throws TopLogicException {
 		Objects.requireNonNull(account, "No account.");
-		OidcIdentity existing = findIdentity(account.getKnowledgeBase(), client, subject);
+		OidcIdentity existing = findIdentity(account.tKnowledgeBase(), client, subject);
 		if (existing != null) {
 			if (account.equals(getOwner(existing))) {
 				return existing;

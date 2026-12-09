@@ -14,19 +14,20 @@ import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.base.mail.MailText;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.DeleteObject;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.security.DeleteRight;
 import com.top_logic.security.captcha.CaptchaService;
 import com.top_logic.security.selfservice.I18NConstants;
 import com.top_logic.security.selfservice.model.Invitation;
@@ -120,17 +121,46 @@ public class SelfRegistration {
 		boolean getCaptcha();
 
 		/**
-		 * Function called with each registered account before the registration is stored.
+		 * Function called with each registered account before the registration is stored, see
+		 * {@link AccountCallback}.
 		 *
 		 * <p>
 		 * The function assigns e.g. roles or groups to the account. It answers <code>null</code> to
 		 * accept the account, or an internationalizable value as the reason to refuse it, which
 		 * rolls the registration back. It runs without access checks, since nobody is logged in.
+		 * As TL-Script a function taking the account, e.g. <code>account -&gt; ...</code>; a Java
+		 * class implementing {@link AccountCallback} can be given instead.
 		 * </p>
 		 */
 		@Name(CALLBACK)
 		@Nullable
-		Expr getCallback();
+		PolymorphicConfiguration<? extends AccountCallback> getCallback();
+
+		/**
+		 * Function called with each account registered by a visitor, before the registration is
+		 * stored.
+		 *
+		 * @see Config#getCallback()
+		 */
+		interface AccountCallback {
+
+			/**
+			 * Processes the registered account, e.g. assigns roles or groups to it, and decides
+			 * whether it is accepted.
+			 *
+			 * <p>
+			 * Called without access checks, since nobody is logged in, within the transaction
+			 * creating the account.
+			 * </p>
+			 *
+			 * @param account
+			 *        The registered account.
+			 * @return <code>null</code> to accept the account, otherwise the reason to refuse it,
+			 *         which rolls the registration back.
+			 */
+			ResKey registered(Person account);
+
+		}
 
 		/**
 		 * The subject and the content of the mail sending the verification code of a registration.
@@ -147,27 +177,29 @@ public class SelfRegistration {
 		MailText getRegistrationText();
 
 		/**
-		 * The TL-Script expression sending the verification code of a registration.
+		 * The function sending the verification code of a registration, see
+		 * {@link InvitationModule.Config.CodeMail}.
 		 *
 		 * <p>
-		 * The expression is called with the e-mail address as first argument, the application title
-		 * as second argument, the verification code as third argument, and the
-		 * {@link #getRegistrationText() subject and the content} of the mail as fourth and fifth
-		 * argument. Subject and content are passed unfilled; the expression fills them with the
-		 * application title and the code, and may add further information. It runs without access
-		 * checks, since nobody is logged in. An answer <code>false</code> means that the mail was
-		 * not sent.
+		 * As TL-Script a function taking the e-mail address, the application title, the
+		 * verification code, and the {@link #getRegistrationText() subject and the content} of the
+		 * mail, e.g.
+		 * <code>email -&gt; applicationName -&gt; code -&gt; subject -&gt; body -&gt; ...</code>.
+		 * Subject and content are passed unfilled; the function fills them with the application
+		 * title and the code, and may add further information. It runs without access checks,
+		 * since nobody is logged in. An answer <code>false</code> means that the mail was not sent.
+		 * A Java class implementing {@link InvitationModule.Config.CodeMail} can be given instead.
 		 * </p>
 		 *
 		 * <p>
-		 * The expression runs in the default language of the application, since the visitor has
+		 * The function runs in the default language of the application, since the visitor has
 		 * neither an account nor an invitation with a language, so that <code>localize()</code>
 		 * writes the texts in this language.
 		 * </p>
 		 */
 		@Name(REGISTRATION_MAIL)
 		@Nullable
-		Expr getRegistrationMail();
+		PolymorphicConfiguration<? extends InvitationModule.Config.CodeMail> getRegistrationMail();
 
 		/**
 		 * The subject and the content of the mail sent instead of the verification code when an
@@ -185,29 +217,61 @@ public class SelfRegistration {
 		MailText getRegistrationExistsText();
 
 		/**
-		 * The TL-Script expression sent instead of the {@link #getRegistrationMail() verification
-		 * code} when an account with the address exists already.
+		 * The function sending a mail instead of the {@link #getRegistrationMail() verification
+		 * code} when an account with the address exists already, see
+		 * {@link RegistrationExistsMail}.
 		 *
 		 * <p>
-		 * The expression is called with the e-mail address as first argument, the application title
-		 * as second argument, and the {@link #getRegistrationExistsText() subject and the content}
-		 * of the mail as third and fourth argument. Subject and content are passed unfilled; the
-		 * expression fills them with the application title, and may add further information. It
-		 * runs without access checks, since nobody is logged in. An answer <code>false</code> means
-		 * that the mail was not sent.
+		 * As TL-Script a function taking the e-mail address, the application title, and the
+		 * {@link #getRegistrationExistsText() subject and the content} of the mail, e.g.
+		 * <code>email -&gt; applicationName -&gt; subject -&gt; body -&gt; ...</code>. Subject and
+		 * content are passed unfilled; the function fills them with the application title, and may
+		 * add further information. It runs without access checks, since nobody is logged in. An
+		 * answer <code>false</code> means that the mail was not sent. A Java class implementing
+		 * {@link RegistrationExistsMail} can be given instead.
 		 * </p>
 		 *
 		 * <p>
-		 * The expression runs in the language of the existing account, or in the default language
-		 * of the application if the account has none, so that <code>localize()</code> writes the
-		 * texts in this language.
+		 * The function runs in the language of the existing account, or in the default language of
+		 * the application if the account has none, so that <code>localize()</code> writes the texts
+		 * in this language.
 		 * </p>
 		 *
 		 * @see InvitationModule#accountLanguage(Person)
 		 */
 		@Name(REGISTRATION_EXISTS_MAIL)
 		@Nullable
-		Expr getRegistrationExistsMail();
+		PolymorphicConfiguration<? extends RegistrationExistsMail> getRegistrationExistsMail();
+
+		/**
+		 * Sending of the mail telling that the address of a registration belongs to an account
+		 * already.
+		 *
+		 * @see Config#getRegistrationExistsMail()
+		 */
+		interface RegistrationExistsMail {
+
+			/**
+			 * Sends the mail telling that an account with the address exists already.
+			 *
+			 * <p>
+			 * Called without access checks, since nobody is logged in, in the language of the
+			 * existing account.
+			 * </p>
+			 *
+			 * @param email
+			 *        The address of the recipient.
+			 * @param applicationTitle
+			 *        The title of the application in the language of the recipient.
+			 * @param subject
+			 *        The unfilled subject of the mail, see {@link Config#getRegistrationExistsText()}.
+			 * @param body
+			 *        The unfilled content of the mail, see {@link Config#getRegistrationExistsText()}.
+			 * @return Whether the mail was sent; only {@link Boolean#FALSE} counts as failure.
+			 */
+			Object send(String email, String applicationTitle, ResKey subject, ResKey body);
+
+		}
 
 		/**
 		 * The subject and the content of the mail telling a registered person that the
@@ -225,30 +289,61 @@ public class SelfRegistration {
 		MailText getApprovalText();
 
 		/**
-		 * The TL-Script expression telling a registered person that the registration has been
-		 * approved.
+		 * The function telling a registered person that the registration has been approved, see
+		 * {@link ApprovalMail}.
 		 *
 		 * <p>
-		 * The expression is called with the e-mail address of the registration as first argument,
-		 * the application title as second argument, the address of the login page of the
-		 * application as third argument, and the {@link #getApprovalText() subject and the content}
-		 * of the mail as fourth and fifth argument. Subject and content are passed unfilled; the
-		 * expression fills them with the application title and the address, and may add further
-		 * information. It runs without access checks: the recipient is fixed by the registration.
-		 * Without a value, no mail is sent.
+		 * As TL-Script a function taking the e-mail address of the registration, the application
+		 * title, the address of the login page of the application, and the
+		 * {@link #getApprovalText() subject and the content} of the mail, e.g.
+		 * <code>email -&gt; applicationName -&gt; link -&gt; subject -&gt; body -&gt; ...</code>.
+		 * Subject and content are passed unfilled; the function fills them with the application
+		 * title and the address, and may add further information. It runs without access checks:
+		 * the recipient is fixed by the registration. Without a value, no mail is sent. A Java
+		 * class implementing {@link ApprovalMail} can be given instead.
 		 * </p>
 		 *
 		 * <p>
-		 * The expression runs in the language of the registered account, or in the default
-		 * language of the application if the account has none, so that <code>localize()</code>
-		 * writes the texts in this language.
+		 * The function runs in the language of the registered account, or in the default language
+		 * of the application if the account has none, so that <code>localize()</code> writes the
+		 * texts in this language.
 		 * </p>
 		 *
 		 * @see InvitationModule#accountLanguage(Person)
 		 */
 		@Name(APPROVAL_MAIL)
 		@Nullable
-		Expr getApprovalMail();
+		PolymorphicConfiguration<? extends ApprovalMail> getApprovalMail();
+
+		/**
+		 * Sending of the mail telling a registered person that the registration has been approved.
+		 *
+		 * @see Config#getApprovalMail()
+		 */
+		interface ApprovalMail {
+
+			/**
+			 * Sends the approval mail.
+			 *
+			 * <p>
+			 * Called without access checks, in the language of the registered account.
+			 * </p>
+			 *
+			 * @param email
+			 *        The address of the registration.
+			 * @param applicationTitle
+			 *        The title of the application in the language of the recipient.
+			 * @param loginUrl
+			 *        The address of the login page of the application.
+			 * @param subject
+			 *        The unfilled subject of the mail, see {@link Config#getApprovalText()}.
+			 * @param body
+			 *        The unfilled content of the mail, see {@link Config#getApprovalText()}.
+			 * @return Whether the mail was sent; only {@link Boolean#FALSE} counts as failure.
+			 */
+			Object send(String email, String applicationTitle, String loginUrl, ResKey subject, ResKey body);
+
+		}
 	}
 
 	/**
@@ -267,41 +362,31 @@ public class SelfRegistration {
 
 	private final Config _config;
 
-	private final QueryExecutor _registrationMail;
+	private final InvitationModule.Config.CodeMail _registrationMail;
 
-	private final QueryExecutor _registrationExistsMail;
+	private final Config.RegistrationExistsMail _registrationExistsMail;
 
-	private final QueryExecutor _approvalMail;
+	private final Config.ApprovalMail _approvalMail;
 
-	private final QueryExecutor _callback;
+	private final Config.AccountCallback _callback;
 
 	/**
 	 * Creates a {@link SelfRegistration}.
 	 *
+	 * @param context
+	 *        The context to instantiate the configured functions in.
 	 * @param module
 	 *        The module creating the accounts.
 	 * @param config
 	 *        The configuration.
 	 */
-	SelfRegistration(InvitationModule module, Config config) {
+	SelfRegistration(InstantiationContext context, InvitationModule module, Config config) {
 		_module = module;
 		_config = config;
-		_registrationMail = compileAnonymous(config.getRegistrationMail());
-		_registrationExistsMail = compileAnonymous(config.getRegistrationExistsMail());
-		_callback = compileAnonymous(config.getCallback());
-		_approvalMail = compileAnonymous(config.getApprovalMail());
-	}
-
-	/**
-	 * Compiles an expression that runs without access checks, e.g. before anyone is logged in.
-	 */
-	private static QueryExecutor compileAnonymous(Expr expr) {
-		if (expr == null) {
-			return null;
-		}
-		QueryExecutor executor = QueryExecutor.compile(expr);
-		executor.disableSecurity();
-		return executor;
+		_registrationMail = context.getInstance(config.getRegistrationMail());
+		_registrationExistsMail = context.getInstance(config.getRegistrationExistsMail());
+		_callback = context.getInstance(config.getCallback());
+		_approvalMail = context.getInstance(config.getApprovalMail());
 	}
 
 	/**
@@ -403,16 +488,19 @@ public class SelfRegistration {
 		VerificationCode code = new VerificationCode();
 		Locale existsLanguage = existsLanguage(address);
 		Object sent;
+		// The visitor is not logged in: the mail functions run without access checks.
 		if (existsLanguage != null) {
 			MailText text = _config.getRegistrationExistsText();
 			sent = InvitationModule.inLanguage(existsLanguage,
-				() -> _registrationExistsMail.execute(address, InvitationModule.applicationTitle(),
-					text.getSubject(), text.getBody()));
+				() -> InvitationModule.withoutSecurityChecks(
+					() -> _registrationExistsMail.send(address, InvitationModule.applicationTitle(),
+						text.getSubject(), text.getBody())));
 		} else {
 			MailText text = _config.getRegistrationText();
 			sent = InvitationModule.inLanguage(InvitationModule.defaultLanguage(),
-				() -> _registrationMail.execute(address, InvitationModule.applicationTitle(), code.getCode(),
-					text.getSubject(), text.getBody()));
+				() -> InvitationModule.withoutSecurityChecks(
+					() -> _registrationMail.send(address, InvitationModule.applicationTitle(), code.getCode(),
+						text.getSubject(), text.getBody())));
 		}
 		if (Boolean.FALSE.equals(sent)) {
 			throw new TopLogicException(I18NConstants.ERROR_VERIFICATION_CODE_NOT_SENT);
@@ -485,7 +573,11 @@ public class SelfRegistration {
 				account.setLocked(true);
 			}
 			if (_callback != null) {
-				InvitationModule.checkAccountCallback(_callback, account);
+				// The visitor is not logged in: the callback runs without access checks.
+				ResKey refusal = InvitationModule.withoutSecurityChecks(() -> _callback.registered(account));
+				if (refusal != null) {
+					throw InvitationModule.accountRefusal(refusal);
+				}
 			}
 
 			Registration registration = TlSecuritySelfserviceFactory.getInstance().createRegistration();
@@ -538,9 +630,11 @@ public class SelfRegistration {
 		MailText text = _config.getApprovalText();
 		Locale language =
 			account != null ? InvitationModule.accountLanguage(account) : InvitationModule.defaultLanguage();
+		// The recipient is fixed by the registration: the mail function runs without access checks.
 		return InvitationModule.inLanguage(language,
-			() -> _approvalMail.execute(registration.getEmail(), InvitationModule.applicationTitle(), loginUrl,
-				text.getSubject(), text.getBody()));
+			() -> InvitationModule.withoutSecurityChecks(
+				() -> _approvalMail.send(registration.getEmail(), InvitationModule.applicationTitle(), loginUrl,
+					text.getSubject(), text.getBody())));
 	}
 
 	/**
@@ -564,16 +658,16 @@ public class SelfRegistration {
 	 * @throws TopLogicException
 	 *         With {@link I18NConstants#ERROR_REGISTRATION_NOT_PENDING} if the registration is not
 	 *         {@link #isPending(Registration) pending}, or with
-	 *         {@link com.top_logic.model.search.expr.I18NConstants#DELETE_PERMISSION_DENIED__OBJECT}
+	 *         {@link com.top_logic.model.security.I18NConstants#DELETE_PERMISSION_DENIED__OBJECT}
 	 *         if the current user may not delete the account (see
-	 *         {@link DeleteObject#checkDeletePermission(TLObject)}); nothing is deleted then.
+	 *         {@link DeleteRight#checkDeletePermission(TLObject)}); nothing is deleted then.
 	 */
 	public void reject(Registration registration) {
 		if (!isPending(registration)) {
 			throw new TopLogicException(I18NConstants.ERROR_REGISTRATION_NOT_PENDING);
 		}
 		Person account = registration.getAccount();
-		DeleteObject.checkDeletePermission(account);
+		DeleteRight.checkDeletePermission(account);
 
 		List<TLObject> deleted = new ArrayList<>(2);
 		if (account.getUser() instanceof TLObject user && user.tValid()) {

@@ -424,6 +424,9 @@ public interface DropdownSelectState extends com.top_logic.layout.react.state.Fi
 	@Override
 	com.top_logic.layout.react.state.DropdownSelectState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.DropdownSelectState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.DropdownSelectState readDropdownSelectState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.DropdownSelectState_Impl result = new com.top_logic.layout.react.state.impl.DropdownSelectState_Impl();

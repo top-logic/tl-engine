@@ -12,9 +12,9 @@ import junit.framework.Test;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -29,7 +29,6 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.form.AttributeFieldModel;
 import com.top_logic.layout.view.form.ScriptSuggestionSource;
 import com.top_logic.layout.view.form.TextInputControlProvider;
-import com.top_logic.model.search.expr.config.ExprFormat;
 
 /**
  * Tests the {@link TextInputControlProvider.Config#getSuggestions() suggestions} of a text field,
@@ -164,8 +163,8 @@ public class TestTextInputSuggestions extends AbstractModelAccessTest {
 	private ReactTextInputControl control(String function, FieldModel model) throws ConfigurationException {
 		TextInputControlProvider.Config config = TypedConfiguration.newConfigItem(TextInputControlProvider.Config.class);
 		if (function != null) {
-			TypedConfigUtil.setProperty(config, TextInputControlProvider.Config.SUGGESTIONS,
-				ExprFormat.INSTANCE.getValue(TextInputControlProvider.Config.SUGGESTIONS, function));
+			PropertyDescriptor property = config.descriptor().getProperty(TextInputControlProvider.Config.SUGGESTIONS);
+			config.update(property, property.getValueProvider().getValue(property.getPropertyName(), function));
 		}
 		TextInputControlProvider provider =
 			(TextInputControlProvider) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);

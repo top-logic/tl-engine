@@ -173,7 +173,7 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 			}
 		}
 		_promptContributors = List.copyOf(instances);
-		_subjectTypes = new SubjectTypes(getConfig().getSubjectTypes());
+		_subjectTypes = new SubjectTypes(_context, getConfig().getSubjectTypes());
 		_instance = this;
 	}
 

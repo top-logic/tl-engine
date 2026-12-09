@@ -184,6 +184,7 @@ public class TestControlStateSchema extends TestCase {
 			setHasWarnings(true);
 			setErrorMessage("error");
 			setHidden(true);
+			requestFocus();
 			setCssClass("css");
 		}
 	}
@@ -212,6 +213,7 @@ public class TestControlStateSchema extends TestCase {
 		button.setNavigateUrl("https://example.com/");
 		button.setNavigateNewWindow(true);
 		button.setHidden(true);
+		button.requestFocus();
 		button.setCssClass("css");
 		button.setBadge(new BadgeDisplay("3", false, BadgeRole.ERROR, "3 new"));
 
@@ -515,6 +517,7 @@ public class TestControlStateSchema extends TestCase {
 		// Creates the content of the expanded section.
 		control.attach();
 		control.setHidden(true);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -579,6 +582,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setLabel("Label");
 		control.setIcon(ThemeImage.cssIcon("fas fa-home"));
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -791,6 +795,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setClosable(true);
 		control.setActions(List.of(toggle()));
 		control.setCssClass("css");
+		control.requestFocus();
 
 		Map<?, ?> state = state(control);
 		assertDeclared(state, AlertState.class);
@@ -813,6 +818,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setTooltip("<p>Tooltip</p>", null);
 		control.setTooltipText("Tooltip");
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 		control.setResetAction(() -> {
 			// Nothing to reset.
@@ -847,6 +853,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setRole("alert");
 		control.setTooltip("<p>Tooltip</p>", null, false);
 		control.setHidden(false);
+		control.requestFocus();
 
 		Map<?, ?> state = state(control);
 		assertDeclared(state, TextState.class);
@@ -891,6 +898,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setKind(LinkKind.EMAIL);
 		control.setNewWindow(false);
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -913,6 +921,7 @@ public class TestControlStateSchema extends TestCase {
 		ReactCardControl control = new ReactCardControl(createContext(), "Title", CardVariant.ELEVATED,
 			CardPadding.COMPACT, List.of(toggle()), toggle());
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -948,6 +957,7 @@ public class TestControlStateSchema extends TestCase {
 			new ReactToolbarControl(context), List.of(toggle()), toggle());
 		control.setTitle("Other title");
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -977,6 +987,7 @@ public class TestControlStateSchema extends TestCase {
 				// Not navigated.
 			});
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -993,6 +1004,7 @@ public class TestControlStateSchema extends TestCase {
 		ReactProgressControl control = new ReactProgressControl(createContext(), null, null);
 		control.setProgress(Double.valueOf(0.5), "1 / 2");
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 
 		Map<?, ?> state = state(control);
@@ -1030,6 +1042,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setPlaceholder("placeholder");
 		control.setSubmitListener(value -> {});
 		control.setHidden(false);
+		control.requestFocus();
 		control.setCssClass("css");
 	}
 

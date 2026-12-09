@@ -14,17 +14,18 @@ import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.suggest.Suggestion;
 import com.top_logic.layout.react.control.suggest.SuggestionSource;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.layout.view.form.TextInputControlProvider.Config.SuggestionFunction;
+import com.top_logic.model.TLObject;
 
 /**
- * {@link SuggestionSource} computing the suggestions for a text field by a TL-Script function.
+ * {@link SuggestionSource} computing the suggestions for a text field by a configured
+ * {@link SuggestionFunction}, typically a TL-Script function.
  *
  * <p>
- * The function has the signature {@code self -> text -> caret -> entries}: {@code self} is the
- * object the field edits an attribute of (the {@link AttributeFieldModel#getObject() object of an
- * attribute field}, read anew for every computation), or {@code null} for a field editing no
- * attribute; {@code text} is the text typed so far; {@code caret} is the caret position in it.
+ * The function receives the object the field edits an attribute of (the
+ * {@link AttributeFieldModel#getObject() object of an attribute field}, read anew for every
+ * computation), or {@code null} for a field editing no attribute, the text typed so far and the
+ * caret position in it.
  * </p>
  *
  * <p>
@@ -50,7 +51,7 @@ public class ScriptSuggestionSource implements SuggestionSource {
 	/** Key of the end of the replaced range in a dictionary entry, an exclusive character offset. */
 	public static final String TO = "to";
 
-	private final QueryExecutor _function;
+	private final SuggestionFunction _function;
 
 	private final FieldModel _model;
 
@@ -58,19 +59,22 @@ public class ScriptSuggestionSource implements SuggestionSource {
 	 * Creates a {@link ScriptSuggestionSource}.
 	 *
 	 * @param function
-	 *        The compiled function computing the suggestions.
+	 *        The function computing the suggestions.
 	 * @param model
 	 *        The model of the field the suggestions are offered for.
 	 */
-	public ScriptSuggestionSource(QueryExecutor function, FieldModel model) {
+	public ScriptSuggestionSource(SuggestionFunction function, FieldModel model) {
 		_function = function;
 		_model = model;
 	}
 
 	@Override
 	public List<Suggestion> suggest(String text, int caret) {
-		Object self = _model instanceof AttributeFieldModel attributeModel ? attributeModel.getObject() : null;
-		List<?> entries = SearchExpression.asList(_function.execute(self, text, Integer.valueOf(caret)));
+		TLObject self = _model instanceof AttributeFieldModel attributeModel ? attributeModel.getObject() : null;
+		List<?> entries = _function.getSuggestions(self, text, caret);
+		if (entries == null) {
+			return List.of();
+		}
 
 		List<Suggestion> result = new ArrayList<>(entries.size());
 		for (Object entry : entries) {

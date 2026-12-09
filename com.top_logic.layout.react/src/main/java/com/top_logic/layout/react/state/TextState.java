@@ -436,6 +436,9 @@ public interface TextState extends com.top_logic.layout.react.state.ControlState
 	@Override
 	com.top_logic.layout.react.state.TextState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.TextState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.TextState readTextState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.TextState_Impl result = new com.top_logic.layout.react.state.impl.TextState_Impl();

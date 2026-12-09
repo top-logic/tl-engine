@@ -1,12 +1,19 @@
 import {
+  ICON_ADD,
+  ICON_FILE,
+  ICON_IMPROVE,
   ICON_NEXT,
   ICON_SEARCH,
+  ICON_SEND,
+  ICON_STOP,
+  ICON_UNDO,
   Menu,
   MenuHeader,
   MenuItem,
   MenuSeparator,
   React,
   ThemeIcon,
+  tooltipProps,
   useMenuPages,
   usePart,
   usePopupTrigger,
@@ -14,7 +21,7 @@ import {
 import type { ListboxEntry, ListboxPartProps } from 'tl-react-bridge'
 import { ForbiddenError } from './api'
 import type { InteractionAnswer, PromptImproved } from './api'
-import { ACCEPT_ATTRIBUTE, dragHasFiles } from './attachments'
+import { dragHasFiles } from './attachments'
 import { ContextUsage, formatTokens } from './context-usage'
 import type { RunStore } from './store'
 import type { bundle } from './i18n'
@@ -45,6 +52,9 @@ import type {
 import { randomId } from './ids'
 
 const { useEffect, useImperativeHandle, useMemo, useRef, useState } = React
+
+/** How long the sentence about a file that was not attached stays on screen. */
+const ATTACH_ERROR_MILLIS = 6000
 
 /** Shown for a reference candidate the host gave no icon of its own. */
 const DefaultSourceIcon = (
@@ -100,11 +110,6 @@ function paneTitle(pane: MenuPane, labels: Labels): string {
 }
 
 const Icon = {
-  plus: (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M8 3.5v9M3.5 8h9" />
-    </svg>
-  ),
   paperclip: (
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <path d="M12.5 7.5 7.8 12.2a2.9 2.9 0 0 1-4.1-4.1l5-5a1.9 1.9 0 1 1 2.7 2.7l-5 5a.9.9 0 1 1-1.3-1.3l4.6-4.6" />
@@ -139,27 +144,6 @@ const Icon = {
       <path d="M6.5 14h3" />
     </svg>
   ),
-  caret: (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
-    </svg>
-  ),
-  spark: (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M8 2.5 9.3 6 12.8 7.3 9.3 8.6 8 12.1 6.7 8.6 3.2 7.3 6.7 6z" />
-    </svg>
-  ),
-  close: (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="m4 4 8 8M12 4l-8 8" />
-    </svg>
-  ),
-  undo: (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M3 8a5 5 0 1 0 1.6-3.7" />
-      <path d="M2.7 2v3h3" />
-    </svg>
-  ),
 }
 
 const SendButton = React.memo(function SendButton({
@@ -175,23 +159,16 @@ const SendButton = React.memo(function SendButton({
   onSend: () => void
   onStop: () => void
 }) {
+  const Button = usePart('Button')
   return (
-    <button
-      type="button"
-      className={`send-button${busy ? ' is-busy' : ''}`}
+    <Button
+      label={busy ? labels.stopRun : labels.send}
+      image={busy ? ICON_STOP : ICON_SEND}
+      display="icon-only"
+      appearance="primary"
       disabled={!busy && disabled}
       onClick={busy ? onStop : onSend}
-      aria-label={busy ? labels.stopRun : labels.send}
-      title={busy ? labels.stopRun : labels.send}
-    >
-      {busy ? (
-        <span className="send-stop" />
-      ) : (
-        <svg viewBox="0 0 16 16" aria-hidden="true" className="send-arrow">
-          <path d="M8 12.5v-9M4.2 7.3 8 3.5l3.8 3.8" />
-        </svg>
-      )}
-    </button>
+    />
   )
 })
 
@@ -343,6 +320,7 @@ export const Composer = React.memo(
   extraMenuItems,
   referenceCandidates,
   attachmentsEnabled = true,
+  attachmentAccept = '',
   agentPicker = true,
   modelPicker: modelPickerEnabled = true,
   thinking = true,
@@ -429,6 +407,11 @@ export const Composer = React.memo(
   referenceCandidates?: (query: string) => ReferenceCandidate[]
   /** Whether files can be attached. Default on, matching today's composer. */
   attachmentsEnabled?: boolean
+  /**
+   * The file types the file picker offers, as the `accept` attribute of a file input takes them;
+   * empty for every type.
+   */
+  attachmentAccept?: string
   agentPicker?: boolean
   modelPicker?: boolean
   thinking?: boolean
@@ -448,6 +431,8 @@ export const Composer = React.memo(
 }, handle: React.Ref<ComposerApi>) {
   const [text, setText] = useState('')
   const [attachError, setAttachError] = useState('')
+  const attachErrorTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(attachErrorTimer.current), [])
   const [dropping, setDropping] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   // The compact dropdown beside the send button: effort and model, one level deep each.
@@ -456,6 +441,10 @@ export const Composer = React.memo(
   // The triggers of the two menus, at which the menus stand.
   const [plusTrigger, setPlusTrigger] = useState<HTMLButtonElement | null>(null)
   const [modelTrigger, setModelTrigger] = useState<HTMLButtonElement | null>(null)
+  const MenuTrigger = usePart('MenuTrigger')
+  const Checkbox = usePart('Checkbox')
+  const Chip = usePart('Chip')
+  const Spinner = usePart('Spinner')
   /**
    * The draft the "improve" pause has elapsed for, or null while none has.
    *
@@ -529,9 +518,12 @@ export const Composer = React.memo(
   const addFiles = async (incoming: File[]) => {
     if (!attachmentsEnabled) return
     const rejected = await onAttach(incoming)
+    // One timer for the refusal on screen: a refusal that follows another one stays its own six
+    // seconds.
+    window.clearTimeout(attachErrorTimer.current)
     setAttachError(rejected)
     if (rejected) {
-      window.setTimeout(() => setAttachError(''), 6000)
+      attachErrorTimer.current = window.setTimeout(() => setAttachError(''), ATTACH_ERROR_MILLIS)
     }
   }
 
@@ -963,9 +955,8 @@ export const Composer = React.memo(
         />
         <div className="composer-chips">
           {waitingForYou > 0 ? (
-            <span className="overlay-chip is-waiting" role="status">
-              <span className="waiting-dot" aria-hidden="true" />
-              {labels.subagentsWaitingForYou(waitingForYou)}
+            <span role="status">
+              <Chip label={labels.subagentsWaitingForYou(waitingForYou)} colorRole="warning" />
             </span>
           ) : null}
           <SubagentActivityPanel
@@ -981,71 +972,73 @@ export const Composer = React.memo(
             onLoadTranscript={onLoadSubagentTranscript}
           />
           {connection === 'reconnecting' ? (
-            <span className="overlay-chip is-muted" role="status">
-              <span className="chip-spinner" aria-hidden="true" />
-              {labels.reconnecting}
+            <span role="status">
+              <Chip
+                label={
+                  <>
+                    <Spinner size="small" />
+                    {labels.reconnecting}
+                  </>
+                }
+              />
             </span>
           ) : null}
           {promptImprovementEnabled && improving ? (
-            <button type="button" className="overlay-chip" onClick={cancelImprove}>
-              <span className="chip-spinner" aria-hidden="true" />
-              {labels.improving}
-              <span>{labels.cancel}</span>
-            </button>
+            <Chip
+              label={
+                <>
+                  <Spinner size="small" />
+                  {labels.improving}
+                </>
+              }
+              detail={labels.cancel}
+              onClick={cancelImprove}
+            />
           ) : null}
           {promptImprovementEnabled && !improving && improveUnchanged ? (
-            <span className="overlay-chip is-muted" role="status">
-              {labels.improveNoChanges}
+            <span role="status">
+              <Chip label={labels.improveNoChanges} />
             </span>
           ) : null}
           {promptImprovementEnabled && !improving && undoDraft != null ? (
-            <button type="button" className="overlay-chip" onClick={undoImprove}>
-              {Icon.undo}
-              {labels.undoImprovement}
-            </button>
+            <Chip label={labels.undoImprovement} icon={ICON_UNDO} onClick={undoImprove} />
           ) : null}
           {promptImprovementEnabled && !improving && !improveUnchanged && undoDraft == null && improveVisible ? (
-            <button type="button" className="overlay-chip is-accent" onClick={() => void runImprove()}>
-              {Icon.spark}
-              {labels.improvePrompt}
-            </button>
+            <Chip label={labels.improvePrompt} icon={ICON_IMPROVE} colorRole="brand" onClick={() => void runImprove()} />
           ) : null}
           {improveError ? (
-            <button type="button" className="overlay-chip is-error" onClick={() => void runImprove()}>
-              {improveError} · {labels.retry}
-            </button>
+            <Chip label={`${improveError} · ${labels.retry}`} colorRole="error" onClick={() => void runImprove()} />
           ) : null}
         </div>
       </div>
 
-      {notice || attachError ? (
+      {/* Why a file was not attached answers what the user just did, so it stands in front of the
+          conversation's notice for its time; that notice is back once it is gone. */}
+      {attachError ? (
         <ComposerNotice
-          text={notice || attachError}
-          detail={notice ? noticeDetail : ''}
-          tone={attachError && !notice ? 'warn' : noticeTone}
+          text={attachError}
+          tone="warn"
           labels={labels}
           onDismiss={() => {
-            onDismissNotice()
+            window.clearTimeout(attachErrorTimer.current)
             setAttachError('')
           }}
         />
+      ) : notice ? (
+        <ComposerNotice text={notice} detail={noticeDetail} tone={noticeTone} labels={labels} onDismiss={onDismissNotice} />
       ) : null}
 
       <div className={`composer-surface${dropping ? ' is-dropping' : ''}`} ref={surface}>
         {attachments.length > 0 ? (
           <div className="attach-row">
             {attachments.map((item) => (
-              <span key={item.id} className="attach-chip">
-                {Icon.paperclip}
-                <span className="attach-name">{item.fileName}</span>
-                <button
-                  type="button"
-                  aria-label={labels.removeFile(item.fileName)}
-                  onClick={() => onRemoveAttachment(item.id)}
-                >
-                  {Icon.close}
-                </button>
-              </span>
+              <Chip
+                key={item.id}
+                label={item.fileName}
+                icon={ICON_FILE}
+                onRemove={() => onRemoveAttachment(item.id)}
+                removeLabel={labels.removeFile(item.fileName)}
+              />
             ))}
           </div>
         ) : null}
@@ -1058,6 +1051,7 @@ export const Composer = React.memo(
         <div className="composer-input" ref={setInputBox}>
           <TokenInput
             ref={area}
+            focusTarget
             combobox={
               referenceCandidates
                 ? {
@@ -1144,7 +1138,7 @@ export const Composer = React.memo(
             <input
               ref={file}
               type="file"
-              accept={ACCEPT_ATTRIBUTE}
+              accept={attachmentAccept || undefined}
               multiple
               hidden
               onChange={async (event) => {
@@ -1158,17 +1152,15 @@ export const Composer = React.memo(
 
           {showPlus ? (
             <div className="plus-menu">
-              <button
-                type="button"
+              <MenuTrigger
                 ref={setPlusTrigger}
-                className={`plus-trigger${menuOpen ? ' is-open' : ''}`}
-                aria-haspopup={plusTriggerProps.haspopup}
-                aria-expanded={plusTriggerProps.expanded}
-                aria-label={labels.plusMenuLabel}
+                appearance="secondary"
+                expanded={plusTriggerProps.expanded}
+                haspopup={plusTriggerProps.haspopup}
+                label={labels.plusMenuLabel}
+                icon={ICON_ADD}
                 onClick={plusTriggerProps.onClick}
-              >
-                {Icon.plus}
-              </button>
+              />
               <Menu
                 open={menuOpen}
                 anchor={plusTrigger}
@@ -1192,19 +1184,16 @@ export const Composer = React.memo(
           <div className="composer-actions">
             {showModelMenu ? (
               <div className="model-menu">
-                <button
-                  type="button"
+                <MenuTrigger
                   ref={setModelTrigger}
-                  className={`model-trigger${modelMenuOpen ? ' is-open' : ''}`}
-                  aria-haspopup={modelTriggerProps.haspopup}
-                  aria-expanded={modelTriggerProps.expanded}
+                  appearance="ghost"
+                  expanded={modelTriggerProps.expanded}
+                  haspopup={modelTriggerProps.haspopup}
+                  label={triggerLabel}
                   aria-label={`${labels.model}: ${triggerLabel}`}
-                  title={`${labels.model}: ${triggerLabel}`}
+                  {...tooltipProps(`${labels.model}: ${triggerLabel}`)}
                   onClick={modelTriggerProps.onClick}
-                >
-                  <span>{triggerLabel}</span>
-                  {Icon.caret}
-                </button>
+                />
                 <Menu
                   open={modelMenuOpen}
                   anchor={modelTrigger}
@@ -1233,20 +1222,13 @@ export const Composer = React.memo(
 
       <div className="composer-foot">
         {autoApproveSwitch ? (
-          <button
-            type="button"
-            className={`approve-switch${autoApprove ? ' is-on' : ''}`}
-            role="switch"
-            aria-checked={autoApprove}
-            aria-label={labels.autoApprove}
-            title={labels.autoApprove}
-            onClick={onToggleAutoApprove}
-          >
-            <span className="approve-switch-track" aria-hidden="true">
-              <span className="approve-switch-knob" />
-            </span>
-            <span className="approve-switch-label">{labels.autoApprove}</span>
-          </button>
+          <Checkbox
+            display="switch"
+            checked={autoApprove}
+            label={labels.autoApprove}
+            {...tooltipProps(labels.autoApprove)}
+            onChange={() => onToggleAutoApprove()}
+          />
         ) : null}
         {enterHint ? (
           <span className="composer-hint" title={labels.enterSends}>

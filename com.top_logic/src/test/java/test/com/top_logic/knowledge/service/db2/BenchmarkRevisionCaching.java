@@ -18,7 +18,7 @@ import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 
 /**
- * Benchmark testing performance of {@link Wrapper#getCreated()} lookups.
+ * Benchmark testing performance of {@link Wrapper#tCreationDate()} lookups.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -46,7 +46,7 @@ public class BenchmarkRevisionCaching extends AbstractDBKnowledgeBaseClusterTest
 		for (int n = 0; n < 2; n++) {
 			int cnt = 0;
 			for (BObj b : WrapperFactory.getWrappersForKOs(BObj.class, kb().getAllKnowledgeObjects(B_NAME))) {
-				assertNotNull(b.getCreated());
+				assertNotNull(b.tCreationDate());
 				cnt++;
 
 				long time = System.nanoTime();

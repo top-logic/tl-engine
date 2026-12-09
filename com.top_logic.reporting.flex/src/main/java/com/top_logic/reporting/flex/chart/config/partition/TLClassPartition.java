@@ -69,7 +69,7 @@ public class TLClassPartition implements PartitionFunction {
 		}
 		Partition result = map.get(type);
 		if (result == null) {
-			result = new Partition(parent, (Comparable<?>) type, Collections.emptyList());
+			result = new Partition(parent, type, Collections.emptyList());
 			map.put(type, result);
 		}
 		return result;

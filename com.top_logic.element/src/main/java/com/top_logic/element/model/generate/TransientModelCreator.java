@@ -89,7 +89,7 @@ public class TransientModelCreator {
 		TLModule module = TLModelUtil.makeModule(_model, moduleName);
 
 		// Global MetaElements
-		_modelResolver.setupScope(module, module, moduleConf);
+		_modelResolver.setupModule(module, moduleConf);
 		return module;
 	}
 

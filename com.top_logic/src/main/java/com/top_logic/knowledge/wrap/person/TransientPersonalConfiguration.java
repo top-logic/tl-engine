@@ -240,7 +240,7 @@ public class TransientPersonalConfiguration implements PersonalConfiguration {
 		}
 		_storage.clear();
 		try {
-			for (String attributeName : persistentConfig.getAllAttributeNames()) {
+			for (String attributeName : persistentConfig.tHandle().getAllAttributeNames()) {
 				if (KBUtils.KA_SYSTEM_ATTRIBUTES.contains(attributeName)) {
 					// ignore system attributes.
 					continue;

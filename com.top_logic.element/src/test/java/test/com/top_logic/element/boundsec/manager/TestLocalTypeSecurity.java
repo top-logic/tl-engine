@@ -18,7 +18,6 @@ import test.com.top_logic.element.util.ElementWebTestSetup;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -26,6 +25,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLScope;
 import com.top_logic.model.TLType;
@@ -42,9 +42,9 @@ import com.top_logic.util.model.ModelService;
  * Test of the model based access rights of objects whose type is declared locally in another
  * object, against the model module {@code TestLocalTypeSecurity} of the element test application.
  * <p>
- * A {@code Holder} declares local types specializing the global types {@code Item} (a composition
- * part delegating to its container), {@code Free} (without security) and {@code Granted} (with
- * grants of its own). The owner of a holder is responsible for it by a role rule. A local type is
+ * A {@code Holder} is the scope of local types the test creates for it, specializing the global
+ * types {@code Item} (a composition part delegating to its container), {@code Free} (without
+ * security) and {@code Granted} (with grants of its own). The owner of a holder is responsible for it by a role rule. A local type is
  * treated as a global specialization of its generalizations without a configuration of its own,
  * which {@code ItemSub} and {@code GrantedSub} are.
  * </p>
@@ -54,15 +54,15 @@ public class TestLocalTypeSecurity extends BasicTestCase {
 
 	private static final String MODULE = "TestLocalTypeSecurity";
 
-	private static final String HOLDER_NAME = "Holder";
-
-	private static final String HOLDER = MODULE + ":" + HOLDER_NAME;
+	private static final String HOLDER = MODULE + ":Holder";
 
 	private static final String ITEM_SUB = MODULE + ":ItemSub";
 
 	private static final String GRANTED = MODULE + ":Granted";
 
 	private static final String GRANTED_SUB = MODULE + ":GrantedSub";
+
+	private static final String LOCAL_BASE = "LocalBase";
 
 	private static final String LOCAL_ITEM = "LocalItem";
 
@@ -262,7 +262,26 @@ public class TestLocalTypeSecurity extends BasicTestCase {
 		TLClass holderType = type(HOLDER);
 		TLObject result = create(holderType);
 		result.tUpdateByName(OWNER, owner);
-		DynamicModelService.getInstance().setupLocalScope(holderType.getModule(), (TLScope) result, HOLDER_NAME);
+		createLocalTypes(holderType.getModule(), (TLScope) result);
+		return result;
+	}
+
+	/**
+	 * Creates the types in the scope of a holder: <code>LocalBase</code> and its specialization
+	 * <code>LocalItem</code> of <code>Item</code>, <code>LocalFree</code> of <code>Free</code>,
+	 * and <code>LocalGranted</code> of <code>Granted</code>.
+	 */
+	private static void createLocalTypes(TLModule module, TLScope holder) {
+		TLClass localBase = localClass(module, holder, LOCAL_BASE, TLModelUtil.tlObjectType(module.getModel()));
+		localBase.setAbstract(true);
+		localClass(module, holder, LOCAL_ITEM, localBase, type(MODULE + ":Item"));
+		localClass(module, holder, LOCAL_FREE, type(MODULE + ":Free"));
+		localClass(module, holder, LOCAL_GRANTED, type(GRANTED));
+	}
+
+	private static TLClass localClass(TLModule module, TLScope holder, String name, TLClass... generalizations) {
+		TLClass result = TLModelUtil.addClass(module, holder, name);
+		TLModelUtil.setGeneralizations(result, List.of(generalizations));
 		return result;
 	}
 

@@ -74,7 +74,7 @@ public class TestKBBasedReferenceMetaAttributes extends BasicTestCase {
         // Create a three step hierarchy MetaElements and add them to the list (holder)
 		TLModel tlModel = ModelService.getApplicationModel();
 		TLModule module = TLModelUtil.makeModule(tlModel, TestKBBasedReferenceMetaAttributes.class.getName());
-		TLClass me = TestMetaElementFactory.addME(module, attributed, "referenceTest");
+		TLClass me = TestMetaElementFactory.addME(module, "referenceTest");
         
 		PersistentObjectImpl.setMetaElement(attributed, me);
 		TLType referenceType = attributed.tType();
@@ -88,7 +88,7 @@ public class TestKBBasedReferenceMetaAttributes extends BasicTestCase {
 
         assertTrue (MetaElementUtil.hasLocalMetaAttribute(me, "typedSet"));
         
-        attributed.setValue("typedSet", Collections.singletonList(attributed));
+        attributed.tUpdateByName("typedSet", Collections.singletonList(attributed));
 
         // check single wrapper attribute
 		ReferenceConfig singletonConfig =
@@ -101,7 +101,7 @@ public class TestKBBasedReferenceMetaAttributes extends BasicTestCase {
 
         assertTrue (MetaElementUtil.hasLocalMetaAttribute(me, "typed"));
         
-        attributed.setValue("typed", attributed);
+        attributed.tUpdateByName("typed", attributed);
         
         // check attribute without reference builder
 		ReferenceConfig regularConfig = TestKBBasedMetaAttributes.referenceConfig("typedNoRefBuilder",

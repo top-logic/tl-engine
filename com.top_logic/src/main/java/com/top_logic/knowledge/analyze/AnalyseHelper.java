@@ -14,6 +14,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.Filter;
 import com.top_logic.basic.col.filter.FilterFactory;
 import com.top_logic.basic.col.filter.NotEqualsFilter;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 
 /**
@@ -36,7 +37,7 @@ public class AnalyseHelper {
      * @param    aKO    The knowledge object to be analysed.
      * @return   The collection of similar information, will never be <code>null</code>.
      */
-	public Collection<? extends KnowledgeObjectResult> searchSimilar(KnowledgeObject aKO) {
+	public Collection<? extends KnowledgeObjectResult> searchSimilar(KnowledgeItem aKO) {
         return (this.searchSimilar(aKO, null));
     }
 
@@ -47,7 +48,7 @@ public class AnalyseHelper {
      * @param    aFilter    The filter to be used additionaly for filtering.
      * @return   The collection of similar information, will never be <code>null</code>.
      */
-	public Collection<? extends KnowledgeObjectResult> searchSimilar(KnowledgeObject aKO,
+	public Collection<? extends KnowledgeObjectResult> searchSimilar(KnowledgeItem aKO,
 			Filter<? super KnowledgeObject> aFilter) {
 
         if (aKO != null) {
@@ -92,7 +93,7 @@ public class AnalyseHelper {
      * @param    aKO    The object to be analysed.
      * @return   The collection of found keywords.
      */
-	public Collection<String> searchKeywords(KnowledgeObject aKO) {
+	public Collection<String> searchKeywords(KnowledgeItem aKO) {
         if (aKO != null) {
 			AnalyzeService theService = DefaultAnalyzeService.getAnalyzeService();
 

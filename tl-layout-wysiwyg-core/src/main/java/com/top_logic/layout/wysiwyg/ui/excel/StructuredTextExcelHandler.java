@@ -12,6 +12,7 @@ import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.parser.Parser;
 
 import com.top_logic.base.office.PoiTypeHandler;
 import com.top_logic.base.office.excel.POITypeSupporter;
@@ -35,9 +36,11 @@ public class StructuredTextExcelHandler implements PoiTypeHandler {
 
 	@Override
 	public int setValue(Cell aCell, Workbook aWorkbook, Object aValue, POITypeSupporter aSupport) {
-		StructuredText text = (StructuredText) aValue;
-		Document html = Jsoup.parse(text.getSourceCode());
-		TLObjectLinkUtil.maskLinks(html, null);
+		String source = ((StructuredText) aValue).getSourceCode();
+		// The source positions find the label of a link whose start tag the parser put into other
+		// character data.
+		Document html = Jsoup.parse(source, "", Parser.htmlParser().setTrackPosition(true));
+		TLObjectLinkUtil.maskLinks(html, source, null);
 
 		RichTextBuilder builder = new RichTextBuilder(aWorkbook).append(html);
 		RichTextString rts = builder.getText();

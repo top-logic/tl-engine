@@ -24,7 +24,7 @@ import com.top_logic.util.model.ModelService;
 public class TestConversationBackendService extends BasicTestCase {
 
 	private static final BackendFeatures ATTACHMENTS_ONLY =
-		new BackendFeatures(false, false, false, false, false, false, true, false);
+		new BackendFeatures(false, false, false, false, false, false, AttachmentPolicy.MODEL_READABLE, false);
 
 	private static final String CLAIMED_TYPE = "tl.ai.execution:AgentSession";
 
@@ -50,12 +50,12 @@ public class TestConversationBackendService extends BasicTestCase {
 
 	/** A type no resolver answers offers what the framework's own agent offers. */
 	public void testUnclaimedTypeIsAnsweredInternally() {
-		assertEquals(BackendFeatures.INTERNAL, ConversationBackendService.featuresFor(type(UNCLAIMED_TYPE)));
+		assertEquals(ConversationBackendService.internalFeatures(), ConversationBackendService.featuresFor(type(UNCLAIMED_TYPE)));
 	}
 
 	/** A conversation about nothing offers what the framework's own agent offers. */
 	public void testNoTypeIsAnsweredInternally() {
-		assertEquals(BackendFeatures.INTERNAL, ConversationBackendService.featuresFor(null));
+		assertEquals(ConversationBackendService.internalFeatures(), ConversationBackendService.featuresFor(null));
 	}
 
 	private static TLStructuredType type(String name) {

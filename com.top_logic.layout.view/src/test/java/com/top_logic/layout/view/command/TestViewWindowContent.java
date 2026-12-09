@@ -36,7 +36,7 @@ import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.model.listen.ModelScope;
 
 /**
- * Tests that a window opened by an {@link OpenViewWindowCommand} shows the values its opener
+ * Tests that a window opened by an {@link OpenViewWindowAction} shows the values its opener
  * computed, first and whenever the opener shows new ones.
  */
 public class TestViewWindowContent extends TestCase {

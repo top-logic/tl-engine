@@ -50,11 +50,6 @@ public class TestReferenceFactory extends BasicTestCase {
 			throw new UnsupportedOperationException();
 		}
 
-		@Override
-		public int compareTo(Wrapper o) {
-			throw new UnsupportedOperationException();
-		}
-
 	}
 
 	private static final String REF_FACTORY_NAME = ReferenceFactory.class.getSimpleName();

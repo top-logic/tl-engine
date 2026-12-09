@@ -15,6 +15,42 @@
 						<property name="name"
 							type="tl.core:String"
 						/>
+						<property name="htmlCode"
+							type="tl.model.search:Code"
+						>
+							<annotations>
+								<code-editor-language value="ace/mode/html"/>
+							</annotations>
+						</property>
+						<property name="plainCode"
+							type="tl.model.search:Code"
+						/>
+						<property name="unknownCode"
+							type="tl.model.search:Code"
+						>
+							<annotations>
+								<code-editor-language value="ace/mode/unknown"/>
+							</annotations>
+						</property>
+						<property name="textCode"
+							type="tl.model.search:Code"
+						>
+							<annotations>
+								<input-control>
+									<impl class="com.top_logic.layout.view.form.TextInputControlProvider"/>
+								</input-control>
+							</annotations>
+						</property>
+						<property name="json"
+							type="tl.util:JSON"
+						/>
+						<property name="markdownJson"
+							type="tl.util:JSON"
+						>
+							<annotations>
+								<code-editor-language value="ace/mode/markdown"/>
+							</annotations>
+						</property>
 					</attributes>
 				</class>
 			</types>

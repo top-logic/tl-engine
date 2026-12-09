@@ -5,18 +5,17 @@
  */
 package com.top_logic.layout.formeditor.parts;
 
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DerivedRef;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.layout.editor.config.TypeTemplateParameters;
-import com.top_logic.layout.form.values.edit.annotation.ItemDisplay;
-import com.top_logic.layout.form.values.edit.annotation.ItemDisplay.ItemDisplayType;
 import com.top_logic.model.form.definition.AttributeDefinition;
 import com.top_logic.model.form.definition.FormElement;
 import com.top_logic.model.form.definition.VisibilityConfig;
-import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -41,16 +40,32 @@ public interface ForeignAttributeDefinition extends FormElement<ForeignAttribute
 	String ITEM = "item";
 
 	/**
-	 * {@link Expr} for an item of the configured {@link #getType() type}.
+	 * The object of the configured {@link #getType() type} whose attribute is displayed.
 	 */
 	@Name(ITEM)
-	@ItemDisplay(ItemDisplayType.VALUE)
 	@Mandatory
-	Expr getItem();
+	PolymorphicConfiguration<? extends ItemProvider> getItem();
 
 	@DerivedRef(TYPE)
 	@Override
 	TLModelPartRef getOwner();
 
-}
+	/**
+	 * Computation of the object whose attribute a {@link ForeignAttributeDefinition} displays.
+	 */
+	interface ItemProvider {
 
+		/**
+		 * The object whose attribute is displayed.
+		 *
+		 * @param model
+		 *        The object the form containing the attribute is displayed for.
+		 * @return The object of the configured {@link ForeignAttributeDefinition#getType() type}
+		 *         whose attribute is displayed, or <code>null</code>, if there is none. Without
+		 *         an object, the attribute is not editable.
+		 */
+		TLObject getItem(TLObject model);
+
+	}
+
+}

@@ -46,7 +46,7 @@ public class ModifiedDateLabelProvider extends ProxyLabelProvider {
 
 	@Override
 	public String getLabel(Object object) {
-		return super.getLabel(((Wrapper) object).getModified());
+		return super.getLabel(((Wrapper) object).tLastModificationDate());
 	}
 
 }

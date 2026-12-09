@@ -76,6 +76,18 @@ export interface ControlStateJson {
 	 * the component brings itself.
 	 */
 	cssClass: string;
+
+	/**
+	 * The number of the last request to move the keyboard focus into the control, absent while
+	 * there was none. Each request has a number of its own, so that the client answers a request
+	 * once, also when the same control is asked twice in a row.
+	 *
+	 * <p>
+	 * The client focuses the element of the component that is marked as focus target, otherwise
+	 * the first form field in the component, otherwise its first focusable element.
+	 * </p>
+	 */
+	focus: number;
 }
 
 /**

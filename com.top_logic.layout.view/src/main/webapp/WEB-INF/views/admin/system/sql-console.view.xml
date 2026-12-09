@@ -31,7 +31,7 @@
 	Titled <panel>s are used (not the chrome-less <full-page>) because the input and the history
 	carry toolbar commands.
 -->
-<view>
+<view help="admin/system/sql-console">
 	<channels>
 		<channel name="statement"/>
 		<channel name="maxRows"

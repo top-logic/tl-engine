@@ -8,6 +8,7 @@ package com.top_logic.layout.view.admin;
 import java.io.IOError;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -57,6 +58,7 @@ import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.model.TableSelectionBinding;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.model.TLClass;
@@ -137,6 +139,12 @@ public class SecurityCoverageTable implements UIElement {
 
 	/** Id of the column showing the roles that may read the analyzed type. */
 	public static final String COLUMN_READ_ROLES = "readRoles";
+
+	/** Separates the label of a role from its description in the tooltip of a cell of roles. */
+	private static final String ROLE_DESCRIPTION_SEPARATOR = ": ";
+
+	/** Separates the roles in the tooltip of a cell of roles. */
+	private static final String LINE_SEPARATOR = "\n";
 
 	/** Id of the column showing the role rules applying to the analyzed type. */
 	public static final String COLUMN_ROLE_RULES = "roleRules";
@@ -434,8 +442,8 @@ public class SecurityCoverageTable implements UIElement {
 		columns.add(withUnattachedLabels(objectColumn(COLUMN_TYPE, I18NConstants.COVERAGE_COLUMN_TYPE,
 			TL_MODEL_PART_TYPE, false, row -> isModelRow(row) ? modelValue(row) : null, 300)));
 		columns.add(statusColumn());
-		columns.add(objectColumn(COLUMN_READ_ROLES, I18NConstants.COVERAGE_COLUMN_READ_ROLES, BoundedRole.ROLE_TYPE,
-			true, ofType(SecurityCoverageTable::readRoles), 230));
+		columns.add(withRoleDescriptions(objectColumn(COLUMN_READ_ROLES, I18NConstants.COVERAGE_COLUMN_READ_ROLES,
+			BoundedRole.ROLE_TYPE, true, ofType(SecurityCoverageTable::readRoles), 230)));
 		columns.add(textColumn(COLUMN_ROLE_RULES, I18NConstants.COVERAGE_COLUMN_ROLE_RULES,
 			ofType(SecurityCoverageTable::roleRules), 200));
 		columns.add(textColumn(COLUMN_ROLE_PARENTS, I18NConstants.COVERAGE_COLUMN_ROLE_PARENTS,
@@ -999,6 +1007,40 @@ public class SecurityCoverageTable implements UIElement {
 				return label != null ? label : super.searchText(row);
 			}
 		};
+	}
+
+	/**
+	 * The given column of roles, telling what the roles of a cell are for in the tooltip of the
+	 * cell.
+	 */
+	private static <V> Column<Object, V> withRoleDescriptions(Column<Object, V> column) {
+		return new DelegatingColumn<>(column) {
+			@Override
+			public CellContent renderCell(Object row) {
+				return CellContent.withTooltip(super.renderCell(row), roleDescriptions(value(row)));
+			}
+		};
+	}
+
+	/**
+	 * The {@link BoundedRole#getDescription() descriptions} of the given roles, one line per role
+	 * starting with its label.
+	 *
+	 * @return <code>null</code> for a value that holds no roles.
+	 */
+	static String roleDescriptions(Object roles) {
+		if (!(roles instanceof Collection<?> collection) || collection.isEmpty()) {
+			return null;
+		}
+		List<String> lines = new ArrayList<>();
+		for (Object entry : collection) {
+			if (entry instanceof BoundedRole role) {
+				String label = MetaLabelProvider.INSTANCE.getLabel(role);
+				String description = role.getDescription();
+				lines.add(description.isEmpty() ? label : label + ROLE_DESCRIPTION_SEPARATOR + description);
+			}
+		}
+		return lines.isEmpty() ? null : String.join(LINE_SEPARATOR, lines);
 	}
 
 	/**

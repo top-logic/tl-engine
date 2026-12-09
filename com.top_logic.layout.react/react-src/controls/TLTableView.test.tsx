@@ -341,6 +341,40 @@ describe('a focus request of the server', () => {
   });
 });
 
+describe('a request to focus the control a table belongs to', () => {
+  /** The state key of the request to move the focus into a control. */
+  const FOCUS = 'focus';
+
+  /** jsdom lays nothing out; every element counts as shown. */
+  function allShown(): () => void {
+    const spy = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+    return () => spy.mockRestore();
+  }
+
+  it('moves the focus into the first editor of the selected row', async () => {
+    const restore = allShown();
+    mountTable({ selectedRows: [1] });
+    await settle();
+
+    update({ [FOCUS]: 1 });
+
+    expect(document.activeElement?.id).toBe(editorId(1));
+    restore();
+  });
+
+  it('moves the focus into the first editor shown without a selected row', async () => {
+    const restore = allShown();
+    mountTable({});
+    await settle();
+
+    // A number of its own: the answered requests are remembered beyond the mounted table.
+    update({ [FOCUS]: 2 });
+
+    expect(document.activeElement?.id).toBe(editorId(0));
+    restore();
+  });
+});
+
 describe('a table whose rows are edited in a form', () => {
   it('sends no row edit for Enter and Escape in an editor', async () => {
     mountTable({ selectedRows: [1] });

@@ -193,6 +193,9 @@ public interface AccordionState extends com.top_logic.layout.react.state.Control
 	@Override
 	com.top_logic.layout.react.state.AccordionState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.AccordionState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.AccordionState readAccordionState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.AccordionState_Impl result = new com.top_logic.layout.react.state.impl.AccordionState_Impl();

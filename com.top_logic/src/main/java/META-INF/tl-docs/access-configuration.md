@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in the view layer needs (a remove in TL-Script keeps the part, the classic layout UI does not check it), role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
+description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in the view layer needs (a remove in TL-Script keeps the part, the classic layout UI does not check it), role rules of the AccessManager, the role PersonalProfile (what a user may write on the own account tl.accounts:Person and contact Contacts:PersonContact, the write-locked account attributes, locking own attributes of an application), the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
 order: 20
 ---
 
@@ -943,6 +943,66 @@ The engine ships such rules for the account types `tl.accounts:Group` and `tl.ac
 (`tl.accounts.config.xml`) and for the units and currencies, `tl.units:AbstractUnit` with
 `inherit="true"` (`tl.units.config.xml`). The grants are the application's: for its users to read
 the currencies, it grants `Read` on the module `tl.units` to a role they hold on the security root.
+
+### The role `PersonalProfile`: the own account and contact
+
+Every user holds the role `PersonalProfile` on exactly two objects: the own account
+(`tl.accounts:Person`, identity rule `PersonalProfileForPerson`) and, with the module
+`com.top_logic.contact`, the own contact (`Contacts:PersonContact`, rule `PersonalProfileForContact`
+navigating `tl.accounts:Person#contact` backwards). The engine grants the role `Read` and `Write` on
+both types, so a user reads and edits the own profile without any further configuration.
+
+On the account, `Write` covers the settings of the user: `tl.accounts:Person#language`, `#country`,
+`#timezone`, and `#mfaSecret` (setting up and resetting the multi-factor authentication). The
+attributes that decide who the user is and what the user may do are locked: for each of them a
+`<part>` entry grants `Write` to no role, which replaces the class grant for the attribute (see
+[Attribute rights](#attribute-rights-which-types-a-part-applies-to)). Only administrators, who
+bypass the check, write them:
+
+| Attribute of `tl.accounts:Person` | Locked in |
+|---|---|
+| `name`, `authDeviceID`, `locked`, `restrictedUser`, `mfaRequirement`, `representativeGroup`, `unusedNotified`, `admin` | `tl.accounts.config.xml` (`com.top_logic.element`) |
+| `contact` | `personalProfileContactSecurity.config.xml` (`com.top_logic.contact`) |
+
+The reference `contact` is locked because role rules typically navigate through contacts: a user
+who could point the own account to the contact of another user would hold that user's roles.
+
+An application with a role for user management gives that role the write right on a locked
+attribute with a `<part>` entry of its own. The entry is appended to the engine's entry for the
+attribute, so it adds the role and leaves the attribute locked for everybody else:
+
+```xml
+<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+	<instance>
+		<security-config>
+			<part name="tl.accounts:Person#locked">
+				<grant operation="Write" roles="my.app.UserAdmin"/>
+			</part>
+		</security-config>
+	</instance>
+</config>
+```
+
+A `Write` grant for such a role on the class `tl.accounts:Person` alone does not reach a locked
+attribute, since the attribute rights decide it.
+
+Creating an account is decided the same way: the initial values of a new object are checked
+against the attribute rights, so a role that creates accounts needs the write right on the locked
+attributes the create dialog fills, at least `name`. The demo application `tl-demo` grants its role
+`SecurityStructure.superuser` the locked attributes its user management edits
+(`com.top_logic.model.security.SecurityConfigurationService.config.xml`).
+
+The lock list covers the attributes the engine defines. An application that adds attributes to
+`tl.accounts:Person` or `Contacts:PersonContact` which role rules or other permissions depend on
+(e.g. a reference a role rule navigates) locks them the same way, optionally naming the roles that
+may write - otherwise the owner of the account or contact changes them through the class grant of
+`PersonalProfile`:
+
+```xml
+<part name="Contacts:PersonContact#myDepartment">
+	<grant operation="Write"/>
+</part>
+```
 
 ### Historic versions of objects
 

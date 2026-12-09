@@ -147,6 +147,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_SECRET_NOT_NAMED;
 
 	/**
+	 * @en The writable secret storage does not hold the secret.
+	 */
+	public static ResKey ERROR_SECRET_NOT_STORED;
+
+	/**
 	 * @en {0} (implicit)
 	 */
 	public static ResKey1 CONFIG_VARIABLE_IMPLICIT_NAME__NAME;

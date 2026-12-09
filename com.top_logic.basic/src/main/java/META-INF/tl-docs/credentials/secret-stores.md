@@ -76,7 +76,8 @@ The store is writable (see [secrets written by the application](#secrets-written
 
 - `store` writes the secret as UTF-8 to a temporary file in the directory, created readable and writable for the owner only (`rw-------`, where the file system has POSIX permissions), and moves it over the file of the secret atomically, so a reader never sees a partial file.
 - `remove` deletes the file.
-- `canStore(name)` is `true` for a valid file name whose file is writable, or, if the file does not exist yet, whose directory is writable. A read-only file in a writable directory cannot be stored.
+- `canStore(name)` is `true` for a valid file name whose file is writable, or, if the file does not exist yet, whose directory is writable. A read-only file in a writable directory cannot be stored. `storeProblem(name)` names the invalid name or the read-only file.
+- `getWritableStoreProblem()` says why the store is not writable: it names the directory and says whether it does not exist or the application may not write to it.
 - The prefix of the store is part of the file name.
 
 With Kubernetes, the keys of the secret object are the secret names:
@@ -126,19 +127,20 @@ A secret that the application itself receives or defines - an access token a use
 - `store(name, secret)` stores the secret under the name, replacing a secret of that name.
 - `remove(name)` removes it and answers whether the store held it.
 - `canStore(name)` answers whether a secret of this name can be written and is then delivered under the name, e.g. `false` for a read-only file of a `DirectorySecretStore`. The answer reflects the current state; the default is `true`.
+- `storeProblem(name)` is the reason why `canStore(name)` is `false`, as message key for an administrator, or `null`. The default is a general reason.
 
 A written secret is read like every other named secret, through a `NamedSecretSource` or `SecretStoreService#getSecret(name)`; a consumer cannot tell where it lives. The plain secret is never cached, logged or put into an exception message.
 
 The writable store of the installation is `SecretStoreService.writableSecretStore()` (instance method `getWritableStore()`): the configured store if it is writable, the first writable store of a `ChainSecretStore` otherwise, with the prefix of the chain applied to the names. It is `null` if the installation has no writable store; a feature writing secrets reports that as a configuration error. An override of the service for a name takes precedence over a written secret of that name.
 
-The writable store of a `ChainSecretStore` is looked for on each call, so a `DirectorySecretStore` that becomes writable is used from then on. A store in front of it in the chain takes precedence for the names it holds: a secret written under such a name would never be delivered, so `canStore(name)` of the chain's writable store answers `false` for it. A store in front that fails to look the name up (an empty file, a vault denying access) counts as holding it.
+The writable store of a `ChainSecretStore` is looked for on each call, so a `DirectorySecretStore` that becomes writable is used from then on. A store in front of it in the chain takes precedence for the names it holds: a secret written under such a name would never be delivered, so `canStore(name)` of the chain's writable store answers `false` for it, and `storeProblem(name)` names the store in front. A store in front that fails to look the name up (an empty file, a vault denying access) counts as holding it.
 
 A feature writing secrets goes through the service, which applies all of these rules:
 
 - `SecretStoreService#canStore(name)` is `false` if an override is configured for the name, if there is no writable store, or if the writable store cannot store the name. A UI offers to set a secret only for such a name.
-- `SecretStoreService#storeProblem(name)` (static `storeSecretProblem(name)` for the started service) is the reason why `canStore(name)` is `false`, as message key, or `null`; a UI shows it as tooltip of its disabled command, e.g. the `TokenEditor` (see [generated tokens](doc:credentials/secret-sources#generated-tokens)).
+- `SecretStoreService#storeProblem(name)` (static `storeSecretProblem(name)` for the started service) is the one reason why `canStore(name)` is `false`, as message key, or `null`: the override, else why the store has no writable store (`SecretStore#getWritableStoreProblem()`, e.g. the missing directory of a `DirectorySecretStore`, or that there is none), else why the writable store does not take the name (`WritableSecretStore#storeProblem(name)`). A UI shows it as tooltip of its disabled command, e.g. the `TokenEditor` (see [generated tokens](doc:credentials/secret-sources#generated-tokens)).
 - `SecretStoreService#canRemove(name)` additionally requires the writable store to hold the secret. A secret delivered by a store behind the writable store (e.g. a variable of an environment store placed behind a writable directory) can be overwritten but not removed. A UI offers to remove a secret only for such a name.
-- `SecretStoreService#store(name, secret)` and `remove(name)` refuse a name `canStore` rejects with an error naming the reason (override, no writable store, not storable), and otherwise write to the writable store.
+- `SecretStoreService#store(name, secret)` and `remove(name)` refuse a name `canStore` rejects with an error of that reason, and otherwise write to the writable store.
 - The static accessors `SecretStoreService.canStoreSecret(name)`, `canRemoveSecret(name)`, `storeSecret(name, secret)` and `removeSecret(name)` do the same on the started service.
 
 ### DatabaseSecretStore
@@ -222,7 +224,7 @@ The configurations shipped with an application contain no secrets, not even defa
   ~/.top-logic/secrets/tl_pac_secret          <client secret of the Keycloak demo client>
   ```
 
-  A missing folder is no error; its secrets are then missing. A developer may write the folder, so the `DirectorySecretStore` is the writable store of the deployment: a token generated in the Service Editor ends up there.
+  A missing folder is no error; its secrets are then missing, and no secret can be written: the commands that write a secret are disabled and name the missing folder as the reason. A developer may write the folder, so the `DirectorySecretStore` is the writable store of the deployment: a token generated in the Service Editor ends up there.
 - The password of the development database `./tmp/h2` is the secret `h2_passwd`, as file `~/.top-logic/secrets/h2_passwd` or as variable. No value is shipped: without the secret, the database is opened without password, so a fresh checkout starts without any setup and creates a database without password. A database created with a password needs the secret, e.g. the file `h2_passwd` containing that password.
 - Files named `devel-*` are not packaged into the web application, and a production deployment (`deploy/prod`) does not list them.
 - The configuration is the only `SecretStoreService` fragment of the deployment: two fragments both configuring a `ChainSecretStore` would append their stores to one chain.
@@ -271,4 +273,4 @@ An element with `class` attribute selects a secret source for this one property,
 
 ## An own store
 
-A store implements `SecretStore`: `lookup(name)` returns the secret, or `null` if the store does not hold it, and throws an `I18NRuntimeException` if it holds the secret but cannot deliver it; `getSecret(name)` turns `null` into an error. Deriving from `AbstractSecretStore` adds the `prefix`: the subclass implements `lookupKey(key)` and `missing(key)` (the error for a secret it does not hold). A store asking a remote service caches the secrets itself, like `KeyVaultSecretStore` does with `KeyVaultClient`. A store the application writes to implements `WritableSecretStore` and overrides `canStore(name)` if writing can fail for some names or at some times; a store that is writable only under some condition returns a writable view from `SecretStore#getWritableStore()`, or `null`, like `DirectorySecretStore` does. A store composed of other stores overrides `SecretStore#getWritableStore()` to expose a writable one of them, like `ChainSecretStore` does.
+A store implements `SecretStore`: `lookup(name)` returns the secret, or `null` if the store does not hold it, and throws an `I18NRuntimeException` if it holds the secret but cannot deliver it; `getSecret(name)` turns `null` into an error. Deriving from `AbstractSecretStore` adds the `prefix`: the subclass implements `lookupKey(key)` and `missing(key)` (the error for a secret it does not hold). A store asking a remote service caches the secrets itself, like `KeyVaultSecretStore` does with `KeyVaultClient`. A store the application writes to implements `WritableSecretStore` and overrides `canStore(name)` if writing can fail for some names or at some times, and `storeProblem(name)` to tell an administrator why; a store that is writable only under some condition returns a writable view from `SecretStore#getWritableStore()`, or `null` together with the reason in `getWritableStoreProblem()`, like `DirectorySecretStore` does. A store composed of other stores overrides `SecretStore#getWritableStore()` to expose a writable one of them, like `ChainSecretStore` does.

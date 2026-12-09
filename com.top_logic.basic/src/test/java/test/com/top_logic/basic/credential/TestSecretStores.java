@@ -45,6 +45,7 @@ import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.I18NConstants;
 import com.top_logic.basic.credential.NamedSecretSource;
+import com.top_logic.basic.credential.SecretReferences;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.credential.SecretStore;
@@ -531,7 +532,7 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		assertFalse(service().canStore(name));
 		assertFalse(service().canStore(""));
 		I18NRuntimeException ex = storeFailure(name, "TopSecretValue");
-		assertEquals(I18NConstants.ERROR_SECRET_NOT_STORABLE__NAME.fill(name), ex.getErrorKey());
+		assertEquals(I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill(name), ex.getErrorKey());
 		assertNoSecret(ex, "TopSecretValue");
 		assertFalse(Files.exists(_dir.resolve(SECRET)));
 	}
@@ -557,22 +558,49 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 
 			assertNull("Read-only directory has a writable store.", service.getWritableStore());
 			assertFalse(service.canStore(SECRET));
-			assertEquals(I18NConstants.ERROR_NO_WRITABLE_SECRET_STORE__NAME.fill(SECRET),
+			assertEquals(I18NConstants.ERROR_SECRET_DIRECTORY_NOT_WRITABLE__PATH.fill(_dir.toString()),
 				storeFailure(SECRET, "written").getErrorKey());
 
 			makeWritable(_dir);
 			assertNotNull("Writability is decided on each call.", service.getWritableStore());
 			assertTrue(service.canStore(SECRET));
+			assertNull(service.storeProblem(SECRET));
 		} finally {
 			makeWritable(_dir);
 		}
 	}
 
 	public void testDirectoryStoreMissingDirectory() throws Exception {
-		install(directoryStore(_dir.resolve("missing")));
+		Path missing = _dir.resolve("missing");
+		install(directoryStore(missing));
 
 		assertNull(service().getWritableStore());
 		assertFalse(service().canStore(SECRET));
+		assertEquals(I18NConstants.ERROR_SECRET_DIRECTORY_MISSING__PATH.fill(missing.toString()),
+			service().storeProblem(SECRET));
+
+		Files.createDirectory(missing);
+		assertNull("The directory is checked on each call.", service().storeProblem(SECRET));
+	}
+
+	/**
+	 * A {@link ChainSecretStore} without writable store reports the problem of the store that
+	 * would take the written secrets: the directory behind the read-only environment variables.
+	 */
+	public void testChainMissingDirectory() throws Exception {
+		Path missing = _dir.resolve("missing");
+		install("<store class='" + ChainSecretStore.class.getName() + "'><stores>"
+			+ "<" + EnvironmentSecretStore.Config.TAG_NAME + "/>"
+			+ "<" + DirectorySecretStore.Config.TAG_NAME + " directory='" + missing + "'/>"
+			+ "</stores></store>");
+
+		assertNull(service().getWritableStore());
+		assertEquals(I18NConstants.ERROR_SECRET_DIRECTORY_MISSING__PATH.fill(missing.toString()),
+			storeFailure(SECRET, "written").getErrorKey());
+
+		Files.createDirectory(missing);
+		service().store(SECRET, "written");
+		assertEquals("written", named(SECRET).getSecret());
 	}
 
 	public void testDirectoryStoreReadOnlyFile() throws Exception {
@@ -587,7 +615,7 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		assertNotNull(service.getWritableStore());
 		assertFalse("Read-only file can be stored.", service.canStore(SECRET));
 		assertTrue(service.canStore(OTHER));
-		assertEquals(I18NConstants.ERROR_SECRET_NOT_STORABLE__NAME.fill(SECRET),
+		assertEquals(I18NConstants.ERROR_SECRET_FILE_NOT_WRITABLE__PATH.fill(file.toString()),
 			storeFailure(SECRET, "written").getErrorKey());
 		assertEquals(I18NConstants.ERROR_SECRET_FILE_NOT_WRITABLE__PATH.fill(file.toString()),
 			failure(() -> service.getWritableStore().store(SECRET, "written")).getErrorKey());
@@ -616,7 +644,9 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 		SecretStoreService service = service();
 
 		assertFalse("Name of a preceding store can be stored.", service.canStore(SECRET));
-		assertEquals(I18NConstants.ERROR_SECRET_NOT_STORABLE__NAME.fill(SECRET),
+		assertEquals(
+			I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME_STORE.fill(SECRET,
+				SecretReferences.kindLabel(EnvironmentSecretStore.class)),
 			storeFailure(SECRET, "written").getErrorKey());
 		assertFalse(Files.exists(_dir.resolve(SECRET)));
 
@@ -740,7 +770,38 @@ public class TestSecretStores extends AbstractTypedConfigurationTestCase {
 			}
 		};
 		assertTrue(store.canStore(SECRET));
+		assertNull(store.storeProblem(SECRET));
 		assertSame(store, store.getWritableStore());
+	}
+
+	/**
+	 * A {@link WritableSecretStore} that only decides whether it can store a name is reported with
+	 * the general reason.
+	 */
+	public void testWritableStoreDefaultStoreProblem() throws Exception {
+		WritableSecretStore store = new WritableSecretStore() {
+			@Override
+			public String lookup(String name) {
+				return null;
+			}
+
+			@Override
+			public void store(String name, String secret) {
+				// Nothing to store.
+			}
+
+			@Override
+			public boolean remove(String name) {
+				return false;
+			}
+
+			@Override
+			public boolean canStore(String name) {
+				return !SECRET.equals(name);
+			}
+		};
+		assertEquals(I18NConstants.ERROR_SECRET_NOT_STORABLE__NAME.fill(SECRET), store.storeProblem(SECRET));
+		assertNull(store.storeProblem(OTHER));
 	}
 
 	private static String directoryStore(Path directory) {

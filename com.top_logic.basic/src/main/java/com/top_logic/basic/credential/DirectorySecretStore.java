@@ -153,14 +153,27 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 	 *
 	 * @return The writable view, <code>null</code> if the directory does not exist or is not
 	 *         writable.
+	 *
+	 * @see #getWritableStoreProblem()
 	 */
 	@Override
 	public WritableSecretStore getWritableStore() {
-		return isDirectoryWritable() ? _writable : null;
+		return getWritableStoreProblem() == null ? _writable : null;
 	}
 
-	private boolean isDirectoryWritable() {
-		return Files.isDirectory(_directory) && Files.isWritable(_directory);
+	/**
+	 * Names the {@link Config#getDirectory() directory} and says whether it does not exist or the
+	 * application may not write to it.
+	 */
+	@Override
+	public ResKey getWritableStoreProblem() {
+		if (!Files.isDirectory(_directory)) {
+			return I18NConstants.ERROR_SECRET_DIRECTORY_MISSING__PATH.fill(_directory.toString());
+		}
+		if (!Files.isWritable(_directory)) {
+			return I18NConstants.ERROR_SECRET_DIRECTORY_NOT_WRITABLE__PATH.fill(_directory.toString());
+		}
+		return null;
 	}
 
 	private SecretFile file(String key) {
@@ -193,14 +206,19 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 	}
 
 	private boolean canStoreKey(String key) {
+		return storeKeyProblem(key) == null;
+	}
+
+	private ResKey storeKeyProblem(String key) {
 		Path path = path(key);
 		if (path == null) {
-			return false;
+			return I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill(key);
 		}
 		if (Files.exists(path)) {
-			return Files.isWritable(path);
+			return Files.isWritable(path) ? null
+				: I18NConstants.ERROR_SECRET_FILE_NOT_WRITABLE__PATH.fill(path.toString());
 		}
-		return isDirectoryWritable();
+		return getWritableStoreProblem();
 	}
 
 	private void storeKey(String key, String secret) {
@@ -274,6 +292,11 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 		@Override
 		public boolean canStore(String name) {
 			return canStoreKey(key(name));
+		}
+
+		@Override
+		public ResKey storeProblem(String name) {
+			return storeKeyProblem(key(name));
 		}
 
 		@Override

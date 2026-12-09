@@ -6,6 +6,7 @@
 package com.top_logic.basic.credential;
 
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.util.ResKey;
 
 /**
  * {@link SecretStore} to which the application itself writes secrets, e.g. an access token a user
@@ -75,6 +76,21 @@ public interface WritableSecretStore extends SecretStore {
 	 */
 	default boolean canStore(String name) {
 		return true;
+	}
+
+	/**
+	 * Why a secret with the given name cannot be written to this store.
+	 *
+	 * <p>
+	 * The reason is shown to an administrator. It names the secret but never contains it.
+	 * </p>
+	 *
+	 * @param name
+	 *        The name of the secret.
+	 * @return The reason, <code>null</code> if the secret {@link #canStore(String) can be stored}.
+	 */
+	default ResKey storeProblem(String name) {
+		return canStore(name) ? null : I18NConstants.ERROR_SECRET_NOT_STORABLE__NAME.fill(name);
 	}
 
 	@Override

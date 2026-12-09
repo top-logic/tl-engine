@@ -154,12 +154,33 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_NO_WRITABLE_SECRET_STORE__NAME;
 
 	/**
-	 * @en The secret "{0}" cannot be written: the writable store does not accept it, or a store
-	 *     taking precedence holds it.
+	 * @en The secret "{0}" cannot be written: the writable store does not accept it.
 	 * @de Das Geheimnis „{0}“ kann nicht geschrieben werden: Der beschreibbare Speicher nimmt es
-	 *     nicht an, oder ein vorrangiger Speicher enthält es.
+	 *     nicht an.
 	 */
 	public static ResKey1 ERROR_SECRET_NOT_STORABLE__NAME;
+
+	/**
+	 * @en The secret "{0}" cannot be written: the store "{1}" in front of the writable store holds
+	 *     it, a written secret would not be used.
+	 * @de Das Geheimnis „{0}“ kann nicht geschrieben werden: Die vorgeschaltete Ablage „{1}“
+	 *     enthält es, ein geschriebenes Geheimnis würde nicht verwendet.
+	 */
+	public static ResKey2 ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME_STORE;
+
+	/**
+	 * @en The secret directory "{0}" does not exist. Create it, so that the application can store
+	 *     secrets there.
+	 * @de Das Geheimnis-Verzeichnis „{0}“ existiert nicht. Legen Sie es an, damit die Anwendung
+	 *     dort Geheimnisse ablegen kann.
+	 */
+	public static ResKey1 ERROR_SECRET_DIRECTORY_MISSING__PATH;
+
+	/**
+	 * @en The application may not write to the secret directory "{0}".
+	 * @de Die Anwendung darf nicht in das Geheimnis-Verzeichnis „{0}“ schreiben.
+	 */
+	public static ResKey1 ERROR_SECRET_DIRECTORY_NOT_WRITABLE__PATH;
 
 	static {
 		initConstants(I18NConstants.class);

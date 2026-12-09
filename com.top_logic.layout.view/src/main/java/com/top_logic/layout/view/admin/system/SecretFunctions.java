@@ -196,26 +196,63 @@ public class SecretFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * Why the given secret cannot be written from the application.
+	 *
+	 * @param reference
+	 *        The reference to the secret.
+	 * @return The one reason that applies, <code>null</code> if the secret can be written: the
+	 *         reference does not give the secret by its {@link SecretReference#getSecretName()
+	 *         name} (also without a reference), or the reason why the {@link SecretStoreService}
+	 *         cannot store a secret of this name, e.g. an override configured for it or the
+	 *         missing directory of the store.
+	 *
+	 * @see SecretStoreService#storeSecretProblem(String)
+	 */
+	@Label("Why a secret cannot be written")
+	@SideEffectFree
+	public static ResKey storeProblem(SecretReference reference) {
+		String name = reference == null ? null : reference.getSecretName();
+		if (name == null) {
+			return I18NConstants.ERROR_SECRET_NOT_NAMED;
+		}
+		return SecretStoreService.storeSecretProblem(name);
+	}
+
+	/**
+	 * Why the given secret cannot be removed from the application.
+	 *
+	 * @param reference
+	 *        The reference to the secret.
+	 * @return The one reason that applies, <code>null</code> if the secret can be removed: the
+	 *         reason why it {@link #storeProblem(SecretReference) cannot be written}, or that the
+	 *         writable store does not hold it.
+	 *
+	 * @see SecretStoreService#canRemoveSecret(String)
+	 */
+	@Label("Why a secret cannot be removed")
+	@SideEffectFree
+	public static ResKey removeProblem(SecretReference reference) {
+		ResKey problem = storeProblem(reference);
+		if (problem != null) {
+			return problem;
+		}
+		return SecretStoreService.canRemoveSecret(reference.getSecretName()) ? null
+			: I18NConstants.ERROR_SECRET_NOT_STORED;
+	}
+
+	/**
 	 * Whether the given secret can be written from the application, so that the service referring
 	 * to it receives the written value.
 	 *
 	 * @param reference
 	 *        The reference to the secret.
-	 * @return Whether the reference gives the secret by its {@link SecretReference#getSecretName()
-	 *         name} and the {@link SecretStoreService} can store a secret of this name,
-	 *         <code>false</code> without a reference.
-	 *
-	 * @see SecretStoreService#canStoreSecret(String)
+	 * @return Whether there is no {@link #storeProblem(SecretReference) reason} against writing
+	 *         the secret, <code>false</code> without a reference.
 	 */
 	@Label("Whether a secret can be written")
 	@SideEffectFree
 	public static boolean storable(SecretReference reference) {
-		if (reference == null) {
-			return false;
-		}
-		String name = reference.getSecretName();
-		return name != null && SecretStoreService.Module.INSTANCE.isActive()
-			&& SecretStoreService.canStoreSecret(name);
+		return storeProblem(reference) == null;
 	}
 
 	/**
@@ -227,17 +264,12 @@ public class SecretFunctions extends TLScriptFunctions {
 	 * @return Whether {@link #remove(SecretReference)} removes the secret the service referring to
 	 *         it receives, <code>false</code> without a reference.
 	 *
-	 * @see SecretStoreService#canRemoveSecret(String)
+	 * @see #removeProblem(SecretReference)
 	 */
 	@Label("Whether a secret can be removed")
 	@SideEffectFree
 	public static boolean removable(SecretReference reference) {
-		if (reference == null) {
-			return false;
-		}
-		String name = reference.getSecretName();
-		return name != null && SecretStoreService.Module.INSTANCE.isActive()
-			&& SecretStoreService.canRemoveSecret(name);
+		return removeProblem(reference) == null;
 	}
 
 	/**

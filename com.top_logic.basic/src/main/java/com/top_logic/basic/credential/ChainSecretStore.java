@@ -112,6 +112,24 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 		return null;
 	}
 
+	/**
+	 * The problem of the first of the {@link Config#getStores() stores} that reports one, if none
+	 * of them has a writable store: this store would take the written secrets.
+	 */
+	@Override
+	public ResKey getWritableStoreProblem() {
+		ResKey first = null;
+		for (SecretStore store : _stores) {
+			if (store.getWritableStore() != null) {
+				return null;
+			}
+			if (first == null) {
+				first = store.getWritableStoreProblem();
+			}
+		}
+		return first;
+	}
+
 	@Override
 	protected String lookupKey(String key) {
 		for (SecretStore store : _stores) {
@@ -167,13 +185,23 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 		 */
 		@Override
 		public boolean canStore(String name) {
+			return storeProblem(name) == null;
+		}
+
+		/**
+		 * Names the first store in front of the writable store that holds the name, otherwise the
+		 * problem of the writable store.
+		 */
+		@Override
+		public ResKey storeProblem(String name) {
 			String key = key(name);
 			for (SecretStore store : _preceding) {
 				if (holds(store, key)) {
-					return false;
+					return I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME_STORE.fill(name,
+						SecretReferences.kindLabel(store.getClass()));
 				}
 			}
-			return _inner.canStore(key);
+			return _inner.storeProblem(key);
 		}
 
 		private boolean holds(SecretStore store, String key) {

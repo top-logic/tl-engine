@@ -118,7 +118,7 @@ public class TestKBUtils extends AbstractDBKnowledgeBaseClusterTest {
 
 		final Wrapper reanimatedWrapper = WrapperFactory.getWrapper(kb().getTrunk(), Revision.CURRENT,
 			objectID.getObjectName(), objectID.getObjectType().getName());
-		assertNull(reanimatedWrapper.getValue(BObj.F1_NAME));
+		assertNull(reanimatedWrapper.tGetData(BObj.F1_NAME));
 	}
 	
 	public void testFlexUndo() {

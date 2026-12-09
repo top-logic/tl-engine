@@ -27,9 +27,4 @@ public class AttributedDocument extends Document implements AttributedObject {
 		super(ko);
 	}
 
-	@Override
-	public Object getValue(String anAttribute) {
-		return AttributedObject.super.getValue(anAttribute);
-	}
-
 }

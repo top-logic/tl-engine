@@ -14,6 +14,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
@@ -28,22 +29,44 @@ import com.top_logic.util.error.TopLogicException;
 /**
  * TL-Script function to send an invitation mail.
  *
+ * <p>
+ * When the function is evaluated {@link #usesSecurity() with security checks}, the current user
+ * must be allowed to change the invitation. An invitation created in the same transaction may be
+ * sent by its creator.
+ * </p>
+ *
  * @see InvitationModule#sendInvitation(Invitation)
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public class SendInvitation extends GenericMethod {
+public class SendInvitation extends GenericMethodWithSecurity {
 
 	/**
 	 * Creates a new {@link SendInvitation}.
+	 *
+	 * @param usesSecurity
+	 *        See {@link #usesSecurity()}.
 	 */
-	protected SendInvitation(String name, SearchExpression[] arguments) {
-		super(name, arguments);
+	protected SendInvitation(String name, SearchExpression[] arguments, boolean usesSecurity) {
+		super(name, arguments, usesSecurity);
 	}
 
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
-		return new SendInvitation(getName(), arguments);
+		return new SendInvitation(getName(), arguments, usesSecurity());
+	}
+
+	@Override
+	public boolean isSideEffectFree() {
+		return false;
+	}
+
+	/**
+	 * Sending a mail is an effect of the running script, never of its compilation.
+	 */
+	@Override
+	public boolean canEvaluateAtCompileTime(Object[] arguments) {
+		return false;
 	}
 
 	@Override
@@ -60,6 +83,7 @@ public class SendInvitation extends GenericMethod {
 		}
 
 		Invitation invitation = (Invitation) arg;
+		ObjectChangeCheck.check(usesSecurity(), getName(), invitation);
 		return InvitationModule.getInstance().sendInvitation(invitation);
 	}
 
@@ -88,7 +112,7 @@ public class SendInvitation extends GenericMethod {
 		@Override
 		public SendInvitation build(Expr expr, SearchExpression[] args)
 				throws ConfigurationException {
-			return new SendInvitation(getName(), args);
+			return new SendInvitation(getName(), args, true);
 		}
 
 	}

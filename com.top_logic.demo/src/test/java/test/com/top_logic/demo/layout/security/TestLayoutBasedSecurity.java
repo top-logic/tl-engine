@@ -142,7 +142,7 @@ public class TestLayoutBasedSecurity extends BasicTestCase {
 	protected void tearDown() throws Exception {
 		session.invalidate();
 		session = null;
-		KnowledgeBase kb = testRole.getKnowledgeBase();
+		KnowledgeBase kb = testRole.tKnowledgeBase();
 		Transaction tx = kb.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 		testRole.tDelete();
 		TestPerson.deletePersonAndUser(test1Person);

@@ -109,7 +109,7 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 			public void run() throws Exception {
 				TLContextManager.<Void, Exception, RuntimeException> inPersonContext(p2, () -> {
 					Transaction tx = begin();
-					wrapper.get().setValue(KBTestMeta.TEST_B_NAME, "change");
+					wrapper.get().tSetData(KBTestMeta.TEST_B_NAME, "change");
 					tx.commit();
 					changeRev.set(tx.getCommitRevision());
 					return null;
@@ -123,9 +123,9 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 		Wrapper p1InCreate = WrapperHistoryUtils.getWrapper(createRev.get(), p1);
 		Wrapper p2InChange = WrapperHistoryUtils.getWrapper(changeRev.get(), p2);
 
-		assertEquals(p1InCreate, wrapper.get().getCreator());
-		assertNotNull("Ticket #18489: Modifier must not be fetched in create revision.", wrapper.get().getModifier());
-		assertEquals(p2InChange, wrapper.get().getModifier());
+		assertEquals(p1InCreate, wrapper.get().tCreator());
+		assertNotNull("Ticket #18489: Modifier must not be fetched in create revision.", wrapper.get().tLastModifier());
+		assertEquals(p2InChange, wrapper.get().tLastModifier());
 
 		// Delete the test accounts.
 		{
@@ -134,8 +134,8 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 			p2.tDelete();
 			tx.commit();
 		}
-		assertEquals(p1InCreate, wrapper.get().getCreator());
-		assertEquals(p2InChange, wrapper.get().getModifier());
+		assertEquals(p1InCreate, wrapper.get().tCreator());
+		assertEquals(p2InChange, wrapper.get().tLastModifier());
 	}
 
 	public void testLifeCycle() {
@@ -181,10 +181,10 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 		ObjectReference p2Id = WrapperHistoryUtils.getUnversionedIdentity(p2);
 		
 		// Test that creator and modifier are equivalent to p1.
-		assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].getCreator()));
-		assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].getModifier()));
-		assertTrue(w1[0].getCreator().isAlive());
-		assertTrue(w1[0].getModifier().isAlive());
+		assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].tCreator()));
+		assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].tLastModifier()));
+		assertTrue(w1[0].tCreator().isAlive());
+		assertTrue(w1[0].tLastModifier().isAlive());
 		
 		// Modify object on behalf of p1:
 		inThread(new Execution() {
@@ -194,7 +194,7 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 					// On behalf of p2.
 					Transaction tx = begin();
 					{
-						w1[0].setInteger(KBTestMeta.TEST_B_INT, Integer.valueOf(42));
+						w1[0].tSetData(KBTestMeta.TEST_B_INT, Integer.valueOf(42));
 					}
 					tx.commit();
 					return null;
@@ -204,21 +204,21 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 
 		// Test that modifier has changed to p2 after update.
 		assertEquals("Must not see future changes.", p1Id,
-			WrapperHistoryUtils.getUnversionedIdentity(w1[0].getModifier()));
+			WrapperHistoryUtils.getUnversionedIdentity(w1[0].tLastModifier()));
 		updateSessionRevision();
-		assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].getCreator()));
-		assertEquals(p2Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].getModifier()));
-		assertTrue(w1[0].getCreator().isAlive());
-		assertTrue(w1[0].getModifier().isAlive());
+		assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].tCreator()));
+		assertEquals(p2Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].tLastModifier()));
+		assertTrue(w1[0].tCreator().isAlive());
+		assertTrue(w1[0].tLastModifier().isAlive());
 		
 		// Test that creator and modifier in historic version are still both p1.
 		boolean versioningSupport = kb().getHistoryManager().hasHistory();
 		if (versioningSupport) {
 			Wrapper w1R1 = WrapperHistoryUtils.getWrapper(r1[0], w1[0]);
-			assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1R1.getCreator()));
-			assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1R1.getModifier()));
-			assertTrue(w1[0].getCreator().isAlive());
-			assertTrue(w1[0].getModifier().isAlive());
+			assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1R1.tCreator()));
+			assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1R1.tLastModifier()));
+			assertTrue(w1[0].tCreator().isAlive());
+			assertTrue(w1[0].tLastModifier().isAlive());
 		}
 		
 		// Delete the test accounts.
@@ -235,14 +235,14 @@ public class TestAbstractWrapper extends AbstractKnowledgeBaseTest {
 		
 		if (versioningSupport) {
 			// Test that creator and modifier do not change after deleting the accounts.
-			assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].getCreator()));
-			assertEquals(p2Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].getModifier()));
+			assertEquals(p1Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].tCreator()));
+			assertEquals(p2Id, WrapperHistoryUtils.getUnversionedIdentity(w1[0].tLastModifier()));
 			// Test that no non-alive people are reported.
-			assertTrue(w1[0].getCreator().tValid());
-			assertTrue(w1[0].getModifier().tValid());
+			assertTrue(w1[0].tCreator().tValid());
+			assertTrue(w1[0].tLastModifier().tValid());
 		} else {
-			assertEquals(null, w1[0].getCreator());
-			assertEquals(null, w1[0].getModifier());
+			assertEquals(null, w1[0].tCreator());
+			assertEquals(null, w1[0].tLastModifier());
 		}
     }
 

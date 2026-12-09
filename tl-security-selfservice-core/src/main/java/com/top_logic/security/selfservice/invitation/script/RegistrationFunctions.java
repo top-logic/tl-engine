@@ -11,6 +11,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
+import com.top_logic.model.search.expr.config.operations.UsesSecurity;
 import com.top_logic.security.selfservice.invitation.SelfRegistration;
 import com.top_logic.security.selfservice.model.Registration;
 
@@ -18,14 +19,14 @@ import com.top_logic.security.selfservice.model.Registration;
  * TL-Script functions for accounts registered by visitors without an invitation.
  *
  * <p>
- * {@link #approve(Registration)} opens a transaction of its own, so it is called from a command
+ * {@link #approve(Registration, boolean)} opens a transaction of its own, so it is called from a command
  * without transaction. {@link #reject(Registration)} changes data in the transaction of its caller,
  * so it is called from a command with transaction.
  * </p>
  *
  * @implNote Every public static method here is a TL-Script function named by the
  *           {@link ScriptPrefix} of this class followed by the capitalized method name, so
- *           {@link #approve(Registration)} is called <code>registrationApprove</code>.
+ *           {@link #approve(Registration, boolean)} is called <code>registrationApprove</code>.
  *
  * @see SelfRegistration
  */
@@ -34,6 +35,9 @@ public class RegistrationFunctions extends TLScriptFunctions {
 
 	/** Prefix all function names of this class start with. */
 	public static final String PREFIX = "registration";
+
+	/** Name of the TL-Script function {@link #approve(Registration, boolean)}. */
+	public static final String APPROVE = PREFIX + "Approve";
 
 	/**
 	 * Whether visitors can register an account of their own in this application.
@@ -69,15 +73,23 @@ public class RegistrationFunctions extends TLScriptFunctions {
 	 * Fails for a registration that is not pending.
 	 * </p>
 	 *
+	 * <p>
+	 * In a script evaluated with the access rights of the current user, the function requires the
+	 * right to change the registration.
+	 * </p>
+	 *
 	 * @param registration
 	 *        The registration to approve.
+	 * @param usesSecurity
+	 *        Whether the call is evaluated with the access rights of the current user.
 	 * @return The result of the approval mail script, by default whether the mail was sent;
 	 *         <code>null</code> if no approval mail is configured.
 	 *
 	 * @implNote Calls {@link SelfRegistration#approve(Registration)}.
 	 */
 	@Label("Approve registration")
-	public static Object approve(@Mandatory Registration registration) {
+	public static Object approve(@Mandatory Registration registration, @UsesSecurity boolean usesSecurity) {
+		ObjectChangeCheck.check(usesSecurity, APPROVE, registration);
 		return SelfRegistration.getInstance().approve(registration);
 	}
 

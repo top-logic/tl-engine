@@ -108,7 +108,8 @@ thread-safe, so a filter is created per change log request.
   includeTechnical, excludedModules)`, all arguments optional, returns the change sets newest
   first. `includeSubtree` defaults to `true`; `obj = null` returns the change log of the whole
   application. See the TL-Script documentation of `changeLog` in the application's help. With
-  security checks, only administrators may call it, see [Access rights](#access-rights).
+  security checks, it requires the operation `Administration` on the security root, see
+  [Access rights](#access-rights).
 
 The options shared by every configuration inspecting the change log are `ChangeLogOptions`:
 
@@ -125,13 +126,13 @@ commands consider exactly the changes the table shows.
 ## Access rights
 
 A change set holds the old and new values of every changed attribute, regardless of whether the
-user may read the object or the attribute. The change log is therefore not shown unrestricted to
-a user who is no administrator:
+user may read the object or the attribute. The change log is therefore shown unrestricted only to
+a user who holds the operation `Administration` on the security root:
 
 - `changeLog()` in an evaluation with security checks (a script of the user interface, an API
-  endpoint, an agent tool, the console) is reserved to administrators, with or without an object
-  argument; other users get an error. Without security checks (a privileged function, model
-  logic) it is not restricted and does not filter.
+  endpoint, an agent tool, the console) requires the operation `Administration` on the security
+  root, with or without an object argument; other users get an error. Without security checks (a
+  privileged function, model logic) it is not restricted and does not filter.
 - `changeSetRestrict(changeSet, user)` (`ChangeSetRestriction` in Java) copies a change set,
   keeping the creations, deletions and modifications the user may read, and in the values only
   the objects the user may discover. A hidden author is removed. A copy that lost a change, a

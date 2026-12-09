@@ -12,7 +12,13 @@ import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.basic.sql.CommitContext;
+import com.top_logic.knowledge.service.AfterCommitAction;
+import com.top_logic.knowledge.service.CommitHandler;
+import com.top_logic.knowledge.service.Committable;
+import com.top_logic.knowledge.service.CommittableAdapter;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
@@ -171,6 +177,26 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * @see #enterEditModeWhenDisplayed()
 	 */
 	private boolean _resumeEditMode;
+
+	/** The store in progress, {@code null} while the form stores nothing. */
+	private Store _activeStore;
+
+	/**
+	 * The store of the input of the current edit session in a transaction whose commit is still
+	 * ahead, {@code null} when there is none.
+	 *
+	 * <p>
+	 * Within that transaction the base objects hold the stored values, so comparing the buffers
+	 * with them does not tell that the input is unsaved. The form therefore reports
+	 * {@link #isDirty() unsaved changes} by itself for as long as the transaction is open and the
+	 * edit session goes on. The mark takes part in the transaction as {@link Committable}: it is
+	 * dropped when the outermost transaction is committed, and when it is rolled back or its commit
+	 * fails - which takes the values out of the base objects again, so that the buffers tell what
+	 * is unsaved. Storing the edit session again within the transaction continues this store, which
+	 * knows the objects created for the new objects of the session.
+	 * </p>
+	 */
+	private Store _uncommittedStore;
 
 	private ViewExecutabilityRule _editRule = ViewExecutabilityRule.ALWAYS_EXECUTABLE;
 
@@ -882,9 +908,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * Applies overlay changes to the knowledge base without leaving edit mode.
 	 *
 	 * <p>
-	 * {@link #executeStoreState() Stores} the changes, then sets up a fresh edit session (new overlay,
-	 * new validation model).
-	 * Participants re-register via {@link FormModelListener#onFormStateChanged(FormModel)}.
+	 * {@link #executeStoreState() Stores} the changes and continues editing in a fresh edit session.
 	 * </p>
 	 */
 	public void executeApply() {
@@ -897,8 +921,6 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		}
 
 		executeStoreState();
-
-		setupEditSession();
 	}
 
 	/**
@@ -914,14 +936,16 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * part of their values.</li>
 	 * <li>{@link #validateOrThrow() Validates} all participants.</li>
 	 * <li>{@link #checkWriteRights() Checks the write rights} of all changes.</li>
-	 * <li>For a persistent base object, opens a KB transaction and lets every participant
-	 * {@link FormParticipant#persist(Transaction) persist} its KB-specific changes (e.g. a composition
-	 * table creates its new rows and writes the persisted row list into the overlay).</li>
+	 * <li>For a persistent base object, opens a KB transaction, lets every participant
+	 * {@link FormParticipant#announceBuffers(BufferSave) announce} the buffers it stores, and then
+	 * lets every participant {@link FormParticipant#persist(Transaction) persist} its KB-specific
+	 * changes (e.g. a composition table creates its new rows and stores its changed rows).</li>
 	 * <li>Lets every participant {@link FormParticipant#applyState() apply} its state.</li>
-	 * <li>Stores the overlay through {@link BufferSave}: writes the attributes it changed into the
-	 * base object, with each new (transient) object it holds in a reference that is no composition -
-	 * a keyword the user created by typing its name into a select, say - created as persistent
-	 * object and written in its place. Then commits the transaction.</li>
+	 * <li>Stores the overlay through the {@link BufferSave} of this save: writes the attributes it
+	 * changed into the base object, with each new (transient) object it holds - a row a table created
+	 * for it, or a keyword the user created by typing its name into a select - written as its
+	 * persistent object, which is created unless a participant created it already. Then commits the
+	 * transaction.</li>
 	 * </ol>
 	 *
 	 * <p>
@@ -932,9 +956,28 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * </p>
 	 *
 	 * <p>
-	 * For a transient base object (e.g. in a create dialog), no transaction is opened: all changes
-	 * are applied to the transient object and its transient rows, and the new objects it refers to
-	 * stay new objects; they all become persistent together when the object is made persistent.
+	 * Storing leaves the editing state as it is: the overlay and the buffers of the participants
+	 * keep their values, and a new object stays the new (transient) object. The form
+	 * {@link #isDirty() holds them as unsaved changes} until the outermost transaction is committed;
+	 * only then the buffers are cleaned up (see {@link Transaction#afterCommit(AfterCommitAction)})
+	 * and the form continues in a fresh edit session (new overlay, new validation model,
+	 * participants re-register via {@link FormModelListener#onFormStateChanged(FormModel)}): at the
+	 * end of this method without an outer transaction, at the commit of the outer transaction
+	 * otherwise. When that transaction is rolled back or its commit fails, the form therefore still
+	 * holds all input of the user: storing again tries the commit again, and leaving the form asks
+	 * about the unsaved changes. In particular, {@link #leaveEditMode()} refuses within the outer
+	 * transaction and succeeds after its commit. Storing again within the same outer transaction
+	 * writes the new objects of the edit session as the persistent objects created for them by the
+	 * first store.
+	 * </p>
+	 *
+	 * <p>
+	 * For a transient base object (e.g. in a create dialog), the form opens no transaction: its
+	 * changes are applied to the transient object and its transient rows, and the new objects it
+	 * refers to stay new objects; they all become persistent together when the object is made
+	 * persistent. A participant editing a persistent object stores it in a transaction of its own;
+	 * the fresh edit session then starts when the outermost transaction of that store is committed,
+	 * as for a persistent base object.
 	 * </p>
 	 *
 	 * @return The base object with overlay changes applied, or {@code null} if no overlay exists.
@@ -944,6 +987,127 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 *         see {@link #checkWriteRights()}. In that case nothing is stored.
 	 */
 	public TLObject executeStoreState() {
+		return storeState(AfterStore.FRESH_SESSION);
+	}
+
+	/**
+	 * What happens to the edit session once its input is stored and committed.
+	 */
+	private enum AfterStore {
+		/** The form continues in a fresh edit session, see {@link FormControl#executeStoreState()}. */
+		FRESH_SESSION,
+
+		/** The form leaves the edit mode, see {@link FormControl#executeSave()}. */
+		LEAVE_EDIT_MODE;
+	}
+
+	/**
+	 * The store of the input of an edit session, continuing the edit session when the outermost
+	 * transaction it stored in is committed.
+	 */
+	private final class Store extends CommittableAdapter implements AfterCommitAction {
+
+		private final TLObjectOverlay _stored;
+
+		private final BufferSave _save = new BufferSave();
+
+		private AfterStore _afterStore;
+
+		/** Whether a transaction stored input for this store. */
+		private boolean _joined;
+
+		/** Whether the outermost transaction is committed. */
+		private boolean _committed;
+
+		/** Whether the method storing the overlay has completed. */
+		private boolean _returned;
+
+		Store(TLObjectOverlay stored) {
+			_stored = stored;
+		}
+
+		/**
+		 * Starts storing the input once more, within the transaction this store joined before.
+		 */
+		void begin(AfterStore afterStore) {
+			_afterStore = afterStore;
+			_returned = false;
+			_save.storeAgain();
+		}
+
+		/**
+		 * Makes the commit of the outermost transaction of the given one continue the edit
+		 * session.
+		 *
+		 * @param unsaved
+		 *        Whether the transaction stores input, which is unsaved until that commit.
+		 */
+		void join(Transaction tx, boolean unsaved) {
+			if (!_joined) {
+				_joined = true;
+				tx.afterCommit(this);
+			}
+			if (unsaved && _uncommittedStore != this && _overlay == _stored) {
+				// The KnowledgeBase handles the commit, see KBUtils.getCurrentContext(KnowledgeBase).
+				((CommitHandler) tx.getKnowledgeBase()).addCommittable(this);
+				_uncommittedStore = this;
+			}
+		}
+
+		/**
+		 * Called when the outermost transaction is committed.
+		 */
+		@Override
+		public void execute(UpdateEvent changes) {
+			_committed = true;
+			if (_uncommittedStore == this) {
+				_uncommittedStore = null;
+			}
+			if (_returned) {
+				// Committed by a transaction of the caller.
+				onStored(this);
+			}
+		}
+
+		/**
+		 * Called when the outermost transaction ends without commit: the input is unsaved by what
+		 * the buffers hold.
+		 */
+		@Override
+		public boolean rollback(CommitContext context) {
+			if (_uncommittedStore == this) {
+				_uncommittedStore = null;
+				updateDirtyState();
+			}
+			return true;
+		}
+
+		/**
+		 * Called when the method storing the overlay has completed. Continues the edit session
+		 * when nothing was stored in a transaction that is still open, so that a failure reaches
+		 * the caller first.
+		 */
+		void returned() {
+			_returned = true;
+			if (_committed || !_joined) {
+				onStored(this);
+			}
+		}
+
+		TLObjectOverlay stored() {
+			return _stored;
+		}
+
+		BufferSave save() {
+			return _save;
+		}
+
+		AfterStore afterStore() {
+			return _afterStore;
+		}
+	}
+
+	private TLObject storeState(AfterStore afterStore) {
 		commitPendingInput();
 		validateOrThrow();
 
@@ -953,34 +1117,131 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 		checkWriteRights();
 
-		// Storing transfers the values, which is no change the listeners react to.
-		return _valueListenerDispatch.suspended(this::storeOverlay);
+		return storeOverlay(afterStore);
 	}
 
-	private TLObject storeOverlay() {
-		TLObject base = _overlay.getBase();
-		if (base.tTransient()) {
-			applyParticipantStates();
-			// The transient base buffers the changes as well; it is made persistent as a whole.
-			_overlay.apply();
-			return base;
-		}
-
-		Transaction tx = base.tKnowledgeBase().beginTransaction(
-			I18NConstants.UPDATED__MODEL.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
+	private TLObject storeOverlay(AfterStore afterStore) {
+		TLObjectOverlay overlay = _overlay;
+		TLObject base = overlay.getBase();
+		// Within the transaction of an earlier store of this edit session, the store goes on.
+		Store store = _uncommittedStore != null ? _uncommittedStore : new Store(overlay);
+		store.begin(afterStore);
+		BufferSave save = store.save();
+		_activeStore = store;
 		try {
-			for (FormParticipant participant : _participants) {
-				participant.persist(tx);
+			if (base.tTransient()) {
+				// Storing transfers the values, which is no change the listeners react to.
+				_valueListenerDispatch.suspended(() -> {
+					announceBuffers(save);
+					applyParticipantStates();
+					// The transient base buffers the changes as well; it is made persistent as a
+					// whole.
+					overlay.apply();
+					return null;
+				});
+			} else {
+				// Without unsaved changes, the transaction changes nothing and needs no observer.
+				boolean unsaved = overlay.isDirty() || hasParticipantChanges();
+				Transaction tx = base.tKnowledgeBase().beginTransaction(
+					I18NConstants.UPDATED__MODEL.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
+				try {
+					// Storing transfers the values, which is no change the listeners react to.
+					_valueListenerDispatch.suspended(() -> {
+						announceBuffers(save);
+						save.add(List.of(overlay), null, null);
+
+						for (FormParticipant participant : _participants) {
+							participant.persist(tx);
+						}
+						applyParticipantStates();
+						return save.store(overlay);
+					});
+					// The editing state is the one the user entered until the changes are
+					// committed.
+					store.join(tx, unsaved);
+					tx.commit();
+				} finally {
+					tx.rollback();
+				}
 			}
-			applyParticipantStates();
-			BufferSave.save(_overlay);
-			// The base now holds all values, so the overlay has no unsaved changes anymore.
-			_overlay.reset();
-			tx.commit();
 		} finally {
-			tx.rollback();
+			_activeStore = null;
 		}
+		store.returned();
 		return base;
+	}
+
+	/**
+	 * Lets all participants announce what they store, so that a new object is created as part of
+	 * the container holding it, whoever stores first.
+	 */
+	private void announceBuffers(BufferSave save) {
+		for (FormParticipant participant : _participants) {
+			participant.announceBuffers(save);
+		}
+	}
+
+	/**
+	 * Continues the edit session of the given store after its input is stored and - when stored in
+	 * a transaction - the outermost transaction is committed: the base object holds all values, so
+	 * the overlay has no unsaved changes anymore.
+	 */
+	private void onStored(Store store) {
+		TLObjectOverlay overlay = store.stored();
+		overlay.reset();
+		if (!_editMode || _overlay != overlay) {
+			// The edit session that was stored has ended meanwhile.
+			if (_editMode) {
+				updateDirtyState();
+			}
+			return;
+		}
+		switch (store.afterStore()) {
+			case FRESH_SESSION:
+				setupEditSession();
+				break;
+			case LEAVE_EDIT_MODE:
+				exitEditMode();
+				break;
+		}
+	}
+
+	/**
+	 * The {@link BufferSave} of the store in progress, through which the participants store their
+	 * buffers in {@link FormParticipant#persist(Transaction)} and
+	 * {@link FormParticipant#applyState()}, so that a new object reached by several of them and by
+	 * the form is created once.
+	 *
+	 * @return {@code null} while the form stores nothing.
+	 */
+	public BufferSave bufferSave() {
+		return _activeStore == null ? null : _activeStore.save();
+	}
+
+	/**
+	 * Makes the form follow a transaction that a participant opened to store input during
+	 * {@link FormParticipant#applyState()}: the form continues its edit session when the outermost
+	 * transaction of the given one is committed, and holds the input as unsaved changes until then.
+	 *
+	 * <p>
+	 * A participant that stores into a persistent object in a transaction of its own calls this
+	 * before it commits that transaction. A form over a new (transient) object opens no transaction
+	 * itself; without the call it would continue in a fresh edit session at once and lose the input
+	 * of the participant when the outermost transaction is rolled back or its commit fails. For a
+	 * form over a persistent object the call changes nothing, so a participant need not tell the
+	 * two apart.
+	 * </p>
+	 *
+	 * @param tx
+	 *        The transaction the participant stores in, before its commit.
+	 * @throws IllegalStateException
+	 *         If the form stores nothing at the moment.
+	 */
+	public void joinStore(Transaction tx) {
+		if (_activeStore == null) {
+			throw new IllegalStateException("The form stores nothing.");
+		}
+		_activeStore.join(tx, true);
 	}
 
 	/**
@@ -993,7 +1254,14 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
-	 * Saves changes (applies and exits edit mode).
+	 * Saves changes: stores them as {@link #executeStoreState()} does and leaves the edit mode.
+	 *
+	 * <p>
+	 * The form leaves the edit mode when the changes are committed: at the end of this method
+	 * without an outer transaction, at the commit of the outer transaction otherwise. Until then,
+	 * and when that transaction is rolled back or its commit fails, the form stays in edit mode with
+	 * all input as unsaved changes. A form without unsaved changes leaves the edit mode at once.
+	 * </p>
 	 */
 	@Override
 	public void executeSave() {
@@ -1002,11 +1270,11 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		}
 
 		commitPendingInput();
-		if (_overlay.isDirty() || hasParticipantChanges()) {
-			executeStoreState();
+		if (_uncommittedStore != null || _overlay.isDirty() || hasParticipantChanges()) {
+			storeState(AfterStore.LEAVE_EDIT_MODE);
+		} else {
+			exitEditMode();
 		}
-
-		exitEditMode();
 	}
 
 	/**
@@ -1067,11 +1335,12 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 * Leaves edit mode without storing or discarding anything.
 	 *
 	 * <p>
-	 * Ends the edit session of a form whose changes are already stored, e.g. by
+	 * Ends the edit session of a form whose changes are stored and committed, e.g. by
 	 * {@link #executeStoreState()}, and releases the lock. Has no effect when the form is not in
 	 * edit mode. A form that still {@link #isDirty() holds unsaved changes} stays in edit mode and
 	 * keeps them: the input is neither stored (see {@link #executeSave()}) nor dropped (see
-	 * {@link #executeCancel()}).
+	 * {@link #executeCancel()}). Changes stored within a transaction that is not committed yet are
+	 * unsaved changes, see {@link #executeStoreState()}.
 	 * </p>
 	 *
 	 * @throws TopLogicException
@@ -1157,24 +1426,6 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
-	 * Starts a fresh edit session after overlay edits have been applied to the base object, so the
-	 * form reports a clean state relative to the updated base.
-	 *
-	 * <p>
-	 * Called after {@link #executeStoreState()} when the form stays alive (e.g. a new-entry form
-	 * that is re-used for the next entry): without a fresh session, field models would still
-	 * compare against their original default values and report unsaved changes that are in fact
-	 * already stored.
-	 * </p>
-	 */
-	public void refreshEditSession() {
-		if (!_editMode) {
-			return;
-		}
-		setupEditSession();
-	}
-
-	/**
 	 * Sets up a fresh edit session: creates a new overlay and validation model, clears participants
 	 * (they re-register via {@link #fireFormStateChanged()}), and fires state changed.
 	 */
@@ -1187,6 +1438,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		_participants.clear();
 
 		stopObservingOverlay();
+		_uncommittedStore = null;
 		_overlay = TLObjectOverlay.newOverlay(_currentObject);
 		_overlay.addValueChangeListener(_overlayListener);
 
@@ -1253,7 +1505,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		if (_currentObject != null && !_currentObject.tValid()) {
 			return false;
 		}
-		return _overlay.isDirty() || hasParticipantChanges();
+		return _uncommittedStore != null || _overlay.isDirty() || hasParticipantChanges();
 	}
 
 	@Override
@@ -1372,6 +1624,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		stopObservingOverlay();
 		_overlay = null;
 		_editMode = false;
+		// What the session stored in an open transaction is no unsaved input of the form anymore.
+		_uncommittedStore = null;
 
 		releaseLock();
 

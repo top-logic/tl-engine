@@ -33,7 +33,7 @@ public abstract class AbstractFolderTest extends BasicTestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		if (parent != null) {
-			Transaction deleteParentTX = parent.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
+			Transaction deleteParentTX = parent.tKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 			WebFolder.deleteRecursively(parent);
 			deleteParentTX.commit();
 		}

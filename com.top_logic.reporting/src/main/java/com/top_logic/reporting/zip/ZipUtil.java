@@ -77,7 +77,7 @@ public class ZipUtil {
         // Get the document meta attributes und webfolder meta attributes
 		for (TLStructuredTypePart part : anAttributed.tType().getAllParts()) {
 			if (AttributeOperations.isWebFolderAttribute(part)) {
-				WebFolder webFolder = (WebFolder) anAttributed.getValue(part.getName());
+				WebFolder webFolder = (WebFolder) anAttributed.tValueByName(part.getName());
                 if (webFolder != null) {
                     write(aZipOut, someZipEntryNames, aDirectoryName, webFolder);
                 }

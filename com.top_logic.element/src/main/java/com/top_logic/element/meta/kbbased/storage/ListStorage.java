@@ -470,9 +470,9 @@ public class ListStorage<C extends ListStorage.Config<?>> extends LinkStorage<C>
 		String orderAttributeName = getConfig().getOrderAttribute();
 		Map<String, ?> filter;
 		if (monomophicTable()) {
-			filter = Collections.emptyMap();
+			filter = getLinkFilter();
 		} else {
-			filter = Collections.singletonMap(WrapperMetaAttributeUtil.META_ATTRIBUTE_ATTR,
+			filter = LinkStorageUtil.withLinkFilter(getLinkFilter(), WrapperMetaAttributeUtil.META_ATTRIBUTE_ATTR,
 				attribute.getDefinition().tHandle());
 		}
 		boolean liveResult = true;

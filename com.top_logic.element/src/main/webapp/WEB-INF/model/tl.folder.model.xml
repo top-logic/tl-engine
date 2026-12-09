@@ -121,6 +121,16 @@
 						</full-text>
 					</annotations>
 				</property>
+				<reference name="folder"
+					inverse-reference="ownedContent"
+					kind="backwards"
+					navigate="true"
+					type="WebFolder"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</reference>
 			</attributes>
 		</class>
 		<class name="WebFolder">
@@ -177,6 +187,27 @@
 								</expression-evaluation>
 							</derived-storage>
 						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="ownedContent"
+					inverse-reference="folder"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="tl.model:TLObject"
+				>
+					<annotations>
+						<storage-algorithm>
+							<set-storage
+								monomorphic-table="true"
+								table="hasFolderContent"
+							>
+								<filter>
+									<column name="linkType"/>
+								</filter>
+							</set-storage>
+						</storage-algorithm>
+						<visibility value="read-only"/>
 					</annotations>
 				</reference>
 			</attributes>

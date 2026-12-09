@@ -148,7 +148,7 @@ public class FilterComponentUtil {
             Wrapper project = (Wrapper) projectIter.next();
 
             for (int i = 0; i < ofDateAttributeNames.length; i++) {
-                addDate(dateList, (Date) project.getValue(ofDateAttributeNames[i]));
+                addDate(dateList, (Date) project.tValueByName(ofDateAttributeNames[i]));
             }
         }
         Collections.sort(dateList);

@@ -6,23 +6,25 @@
 package test.com.top_logic.model.search.expr.config.operations;
 
 import com.top_logic.basic.config.annotation.Mandatory;
-import com.top_logic.model.search.expr.config.operations.AdminOnly;
-import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 
 /**
- * TL-Script functions that are all {@link AdminOnly} by the annotation of their class.
+ * A Java method {@link RequiresOperation requiring} an operation that does not exist.
  *
- * @see TestAdminOnly
+ * <p>
+ * The class is no {@link TLScriptFunctions}, since its method can not be registered as TL-Script
+ * function.
+ * </p>
+ *
+ * @see TestRequiresOperation
  */
-@ScriptPrefix(AdminOnlyClassFunctions.PREFIX)
-@AdminOnly
-public class AdminOnlyClassFunctions extends TLScriptFunctions {
+public class UnknownOperationFunctions {
 
 	/**
-	 * The {@link ScriptPrefix} of the functions in this class.
+	 * The id of an operation that is no command group.
 	 */
-	public static final String PREFIX = "testAdminOnlyClass";
+	public static final String UNKNOWN_OPERATION = "TestNoSuchOperation";
 
 	/**
 	 * Echoes the given text.
@@ -31,6 +33,7 @@ public class AdminOnlyClassFunctions extends TLScriptFunctions {
 	 *        The text to echo.
 	 * @return The given text.
 	 */
+	@RequiresOperation(UNKNOWN_OPERATION)
 	public static String echo(@Mandatory String text) {
 		return text;
 	}

@@ -299,7 +299,7 @@ public class SecDemoModelSecurityTest extends SecDemoPersonaTest {
 	 */
 	private static Object eval(String script) {
 		QueryExecutor executor = QueryExecutor.compile(parse(script));
-		return executor.executeWith(executor.context(true, null, null), Args.none());
+		return executor.executeWith(executor.context(), Args.none());
 	}
 
 	private static Expr parse(String script) {

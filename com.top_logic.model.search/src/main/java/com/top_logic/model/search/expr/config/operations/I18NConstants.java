@@ -138,6 +138,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 ERROR_INVALID_IMAGE_SIZE__VALUE;
 
+	/**
+	 * @en You are not allowed to call the function "{0}": it requires the operation "{1}".
+	 */
+	public static ResKey2 ERROR_OPERATION_REQUIRED__FUNCTION_OPERATION;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

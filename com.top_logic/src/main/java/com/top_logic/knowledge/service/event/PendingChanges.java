@@ -15,8 +15,8 @@ import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.ReplaySection;
 import com.top_logic.knowledge.service.Revision;
-import com.top_logic.knowledge.service.Transaction;
 
 /**
  * The changes of the transaction being committed, as handed to
@@ -158,18 +158,23 @@ public interface PendingChanges {
 	Object getCommittedValue(KnowledgeItem item, String attributeName);
 
 	/**
-	 * Whether the transaction being committed replays recorded changes, e.g. when reverting
-	 * changes with {@link KBUtils#revert(KnowledgeBase, Revision)}.
+	 * Whether the item with the given key was created while recorded changes were applied again,
+	 * e.g. when reverting its deletion with {@link KBUtils#revert(KnowledgeBase, Revision)}.
 	 *
 	 * <p>
-	 * The items of {@link #getCreated()} of such a commit are not created from scratch: Their
-	 * state, including the state that was produced when they were created originally, is
-	 * restored from the recorded changes within the same commit. A listener that establishes the
-	 * initial state of newly created items must not do so again for these items.
+	 * Such an item of {@link #getCreated()} is not created from scratch: Its state, including the
+	 * state that was produced when it was created originally, is restored from the recorded
+	 * changes within the same commit. A listener that establishes the initial state of newly
+	 * created items must not do so again for it. Other items of {@link #getCreated()} of the same
+	 * commit are created from scratch.
 	 * </p>
 	 *
-	 * @see Transaction#markReplay()
+	 * @param key
+	 *        The key of an item of {@link #getCreated()}.
+	 * @return Whether the item was created within a {@link ReplaySection}.
+	 *
+	 * @see KnowledgeBase#beginReplay()
 	 */
-	boolean isReplay();
+	boolean isReplayed(ObjectKey key);
 
 }

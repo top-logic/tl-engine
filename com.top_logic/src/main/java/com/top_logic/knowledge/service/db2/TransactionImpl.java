@@ -131,11 +131,6 @@ class TransactionImpl extends AbstractTransaction {
 	}
 
 	@Override
-	public void markReplay() {
-		context.markReplay();
-	}
-
-	@Override
 	protected void internalCommit() throws KnowledgeBaseException {
 		this.revision = context.commitTransaction(this);
 	}

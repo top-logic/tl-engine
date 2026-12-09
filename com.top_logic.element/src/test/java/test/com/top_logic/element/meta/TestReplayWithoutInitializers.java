@@ -39,8 +39,8 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Test that a commit {@link PendingChanges#isReplay() replaying recorded changes} does not run the
- * {@link TLObjectInitializer}s of the objects it re-creates.
+ * Test that the {@link TLObjectInitializer}s do not run for objects that are
+ * {@link PendingChanges#isReplayed(ObjectKey) re-created from recorded changes}.
  */
 @SuppressWarnings("javadoc")
 public class TestReplayWithoutInitializers extends TestWithModelExtension {
@@ -191,6 +191,73 @@ public class TestReplayWithoutInitializers extends TestWithModelExtension {
 		assertEquals(List.of(), problems);
 		assertRestored(key);
 		assertInitializerOnNewCreate();
+	}
+
+	public void testRevertDeletionInTransactionWithCreations() {
+		ObjectKey key = createChangeDelete("a");
+		ChangeSet deletion = changeAt(lastRevision(0));
+
+		TLObject before;
+		TLObject after;
+		try (Transaction tx = beginTX()) {
+			before = newObject(MAIN);
+			before.tUpdateByName(CODE, "b");
+			List<?> problems = ChangeSetReverter.revertAll(List.of(deletion));
+			assertEquals(List.of(), problems);
+			after = newObject(MAIN);
+			after.tUpdateByName(CODE, "c");
+			tx.commit();
+		}
+
+		TLObject restored = resolve(key);
+		assertNotNull(restored);
+		assertTrue(restored.tValid());
+		assertEquals(CHANGED, restored.tValueByName(VALUE));
+		assertEquals(1, companions(restored).size());
+
+		assertEquals(2, INIT_CALLS);
+		assertEquals(INITIAL, before.tValueByName(VALUE));
+		assertEquals(1, companions(before).size());
+		assertEquals(INITIAL, after.tValueByName(VALUE));
+		assertEquals(1, companions(after).size());
+		assertEquals(3, allCompanions().size());
+	}
+
+	public void testRollbackOfRevertDeletion() {
+		ObjectKey key = createChangeDelete("a");
+		ChangeSet deletion = changeAt(lastRevision(0));
+
+		try (Transaction tx = beginTX()) {
+			List<?> problems = ChangeSetReverter.revertAll(List.of(deletion));
+			assertEquals(List.of(), problems);
+			tx.rollback(null);
+		}
+
+		TLObject notRestored = resolve(key);
+		assertTrue(notRestored == null || !notRestored.tValid());
+		assertEquals(0, INIT_CALLS);
+		assertEquals(0, allCompanions().size());
+
+		assertInitializerOnNewCreate();
+	}
+
+	public void testOpenReplaySectionEndsWithTransaction() {
+		try (Transaction tx = beginTX()) {
+			// Left open on purpose: the rollback ends it.
+			_kb.beginReplay();
+			tx.rollback(null);
+		}
+
+		assertInitializerOnNewCreate();
+	}
+
+	public void testReplaySectionWithoutTransaction() {
+		try {
+			_kb.beginReplay();
+			fail("A replay section needs a transaction.");
+		} catch (IllegalStateException ex) {
+			// Expected.
+		}
 	}
 
 	/**

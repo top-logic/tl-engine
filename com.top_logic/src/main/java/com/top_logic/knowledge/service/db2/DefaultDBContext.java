@@ -60,6 +60,7 @@ import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
 import com.top_logic.knowledge.service.KnowledgeBaseUIException;
 import com.top_logic.knowledge.service.RefetchTimeout;
+import com.top_logic.knowledge.service.ReplaySection;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
@@ -165,12 +166,28 @@ public class DefaultDBContext extends DBContext {
 	private List<AfterCommitAction> _afterCommitActions = new ArrayList<>();
 
 	/**
-	 * Whether the current transaction replays recorded changes.
+	 * The number of open {@link ReplaySection}s of the current transaction.
 	 *
-	 * @see #markReplay()
-	 * @see PendingChanges#isReplay()
+	 * @see #openReplaySection()
 	 */
-	private boolean _replay;
+	private int _replayDepth;
+
+	/**
+	 * Keys of the items created in the current transaction while a {@link ReplaySection} was open.
+	 *
+	 * @see PendingChanges#isReplayed(ObjectKey)
+	 */
+	private Set<ObjectKey> _replayed = new HashSet<>();
+
+	/**
+	 * Counts the transactions completed in this context.
+	 * 
+	 * <p>
+	 * A {@link ReplaySection} that is closed after its transaction has completed must not end a
+	 * section of a later transaction.
+	 * </p>
+	 */
+	private int _completedTransactions;
 
 	/**
 	 * Changed persistent {@link DBKnowledgeItem}s indexed by their object key.
@@ -330,6 +347,7 @@ public class DefaultDBContext extends DBContext {
 			newObjectsById.put(formerlyInserted.tId(), formerlyInserted);
 			throw new IllegalArgumentException("Different object with same ID exists in context: " + formerlyInserted);
 		}
+		_replayed.remove(item.tId());
 		_localChanges.remove(item);
 	}
     
@@ -341,6 +359,9 @@ public class DefaultDBContext extends DBContext {
         	
         	throw new IllegalArgumentException("Object with same ID already exists in context: " + anItem);
         }
+		if (_replayDepth > 0) {
+			_replayed.add(anItem.tId());
+		}
 		_localChanges.put(anItem, anItem.newEmptyStorage());
         beginAuto();
     }
@@ -411,6 +432,7 @@ public class DefaultDBContext extends DBContext {
 			notityCacheAboutDeletion(anObject);
 			/* Remove marker that this DBContext is the creation context.(see #isCreationContext()) */
 			newObjectsById.remove(identity);
+			_replayed.remove(identity);
 			anObject.invalidateNew();
 			/* remove local change as this is the indicator whether the object is alive in this
 			 * context. */
@@ -946,16 +968,27 @@ public class DefaultDBContext extends DBContext {
 		_afterCommitActions.add(action);
 	}
 
-	/**
-	 * Marks the commit of the current transaction as replay of recorded changes.
-	 *
-	 * @see Transaction#markReplay()
-	 */
-	void markReplay() {
+	@Override
+	ReplaySection openReplaySection() {
 		if (innermostTransaction == null) {
-			throw new IllegalStateException("No transaction active to mark as replay.");
+			throw new IllegalStateException("No transaction active to replay recorded changes in.");
 		}
-		_replay = true;
+		int transaction = _completedTransactions;
+		_replayDepth++;
+		return new ReplaySection() {
+			private boolean _closed;
+
+			@Override
+			public void close() {
+				if (_closed) {
+					return;
+				}
+				_closed = true;
+				if (transaction == _completedTransactions) {
+					_replayDepth--;
+				}
+			}
+		};
 	}
 
 	private void doRollback(Throwable ex) {
@@ -1048,7 +1081,7 @@ public class DefaultDBContext extends DBContext {
 			unmodifyableCopy(newObjectsById),
 			unmodifyableCopy(changedObjectsById),
 			unmodifyableCopy(removedObjectsById),
-			_replay);
+			_replayed.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(_replayed)));
 		List<Modification> modifications = kb.fireKBChangeEvent(this, changes);
 		if (modifications.isEmpty()) {
 			return;
@@ -1413,7 +1446,9 @@ public class DefaultDBContext extends DBContext {
 		this.committables = cleanupCommittables(this.committables);
 		this.committablesDeleted = cleanupCommittablesDeleted(this.committablesDeleted);
 		this._afterCommitActions = new ArrayList<>();
-		this._replay = false;
+		this._replayDepth = 0;
+		this._replayed = new HashSet<>();
+		this._completedTransactions++;
 		this.changedObjectsById = cleanupChangedObjectsById(this.changedObjectsById);
 		this.newObjectsById = cleanupNewObjectsById(this.newObjectsById);
 		this.removedObjectsById = cleanupRemovedObjectsById(this.removedObjectsById);

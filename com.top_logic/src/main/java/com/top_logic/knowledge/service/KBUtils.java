@@ -445,9 +445,9 @@ public class KBUtils {
 	 * startRevision} is {@link Revision#CURRENT}).
 	 * 
 	 * <p>
-	 * The reverting commit is {@link Transaction#markReplay() marked as replay}: Objects whose
-	 * deletion is reverted get their state from the recorded changes, the initializers of newly
-	 * created objects do not run for them.
+	 * The recorded changes are applied in a {@link KnowledgeBase#beginReplay() replay section}:
+	 * Objects whose deletion is reverted get their state from the recorded changes, the
+	 * initializers of newly created objects do not run for them.
 	 * </p>
 	 * 
 	 * @see KnowledgeBase#getDiffReader(Revision, Branch, Revision, Branch, boolean)

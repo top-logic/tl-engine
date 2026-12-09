@@ -129,12 +129,6 @@ public final class ChangeSetReverter {
 	 * {@link TransientChangeSet#getMessage() message} of its {@link ChangeSet#revert() revert}.
 	 *
 	 * <p>
-	 * The transaction is {@link Transaction#markReplay() marked as replay}: An object whose deletion
-	 * is reverted gets its state from the change set, the initializers of newly created objects do
-	 * not run for it.
-	 * </p>
-	 *
-	 * <p>
 	 * The revert does not follow {@link ChangeSet#getRevertedBy()}; a caller toggling a change
 	 * passes {@link #revertTarget(ChangeSet)}.
 	 * </p>
@@ -158,7 +152,6 @@ public final class ChangeSetReverter {
 		checkComplete(change);
 		TransientChangeSet undo = change.revert();
 		try (Transaction tx = kb.beginTransaction(undo.getMessage())) {
-			tx.markReplay();
 			List<ResKey> problems = new ArrayList<>(undo.apply());
 			if (!problems.isEmpty() && !force) {
 				tx.rollback(I18NConstants.UNDO_CANCELED_BY_USER);
@@ -381,11 +374,6 @@ public final class ChangeSetReverter {
 	 * Transactional wrapper around {@link #revertAll(Collection)}: opens a transaction on
 	 * {@code kb}, runs the reverts and commits.
 	 *
-	 * <p>
-	 * The transaction is {@link Transaction#markReplay() marked as replay}, see
-	 * {@link #revert(KnowledgeBase, ChangeSet, boolean)}.
-	 * </p>
-	 *
 	 * @see #revertAll(Collection)
 	 */
 	public static List<ResKey> revertAll(KnowledgeBase kb, Collection<? extends ChangeSet> changeSets,
@@ -395,7 +383,6 @@ public final class ChangeSetReverter {
 		}
 		List<ResKey> problems;
 		try (Transaction tx = kb.beginTransaction(transactionMessage)) {
-			tx.markReplay();
 			problems = revertAll(changeSets);
 			tx.commit();
 		}

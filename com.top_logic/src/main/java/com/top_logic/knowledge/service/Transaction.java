@@ -6,8 +6,6 @@
 package com.top_logic.knowledge.service;
 
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.knowledge.service.event.ModificationListener;
-import com.top_logic.knowledge.service.event.PendingChanges;
 
 /**
  * A transaction in a {@link KnowledgeBase}.
@@ -101,22 +99,6 @@ public interface Transaction extends AutoCloseable, CommitActions {
 	 * Whether this is a pseudo-nested transaction.
 	 */
 	boolean isNested();
-
-	/**
-	 * Marks the commit of this transaction as replay of recorded changes.
-	 *
-	 * <p>
-	 * A transaction that applies recorded changes again (e.g. when reverting changes) is marked
-	 * this way, so that the {@link ModificationListener}s do not treat the items it re-creates as
-	 * newly created items, see {@link PendingChanges#isReplay()}. For a nested transaction, the
-	 * mark applies to the commit of the outermost transaction. The mark is dropped when this
-	 * commit completes or is rolled back.
-	 * </p>
-	 *
-	 * @throws IllegalStateException
-	 *         If this transaction is not active.
-	 */
-	void markReplay();
 
 	/**
 	 * Commits the changes of this {@link Transaction}.

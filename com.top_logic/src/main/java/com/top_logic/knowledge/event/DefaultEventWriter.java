@@ -33,6 +33,7 @@ import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
+import com.top_logic.knowledge.service.ReplaySection;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.event.ModificationListener;
@@ -85,6 +86,11 @@ public class DefaultEventWriter implements EventWriter {
 	private DefaultEventWriter.State state = State.clean;
 
 	private Transaction _tx;
+
+	/**
+	 * The {@link ReplaySection} of {@link #_tx}, if this writer {@link #isReplay() replays}.
+	 */
+	private ReplaySection _replaySection;
 
 	private final boolean _replay;
 
@@ -144,12 +150,12 @@ public class DefaultEventWriter implements EventWriter {
 	 * changes.
 	 * 
 	 * <p>
-	 * If set, the transactions of this writer are {@link Transaction#markReplay() marked as
-	 * replay}: The items created by the written events get their state from the events only, the
+	 * If set, the events are written within a {@link KnowledgeBase#beginReplay() replay section}:
+	 * The items created by the written events get their state from the events only, the
 	 * {@link ModificationListener}s do not initialize them as newly created items.
 	 * </p>
 	 * 
-	 * @see PendingChanges#isReplay()
+	 * @see PendingChanges#isReplayed(ObjectKey)
 	 */
 	public final boolean isReplay() {
 		return _replay;
@@ -356,7 +362,14 @@ public class DefaultEventWriter implements EventWriter {
 	protected void beginCommit() {
 		_tx = _kb.beginTransaction(I18NConstants.SYNTHESIZED_COMMIT_DURING_REPLAY);
 		if (_replay) {
-			_tx.markReplay();
+			_replaySection = _kb.beginReplay();
+		}
+	}
+
+	private void endReplaySection() {
+		if (_replaySection != null) {
+			_replaySection.close();
+			_replaySection = null;
 		}
 	}
 
@@ -511,6 +524,7 @@ public class DefaultEventWriter implements EventWriter {
 			}
 			return;
 		}
+		endReplaySection();
 		_tx.commit();
 		_tx = null;
 	}
@@ -538,6 +552,7 @@ public class DefaultEventWriter implements EventWriter {
 		if (_tx == null) {
 			return;
 		}
+		endReplaySection();
 		_tx.rollback(null);
 		_tx = null;
 

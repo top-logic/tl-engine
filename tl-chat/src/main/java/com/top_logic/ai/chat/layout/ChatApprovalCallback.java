@@ -109,10 +109,10 @@ final class ChatApprovalCallback implements ApprovalCallback {
 			return new ApprovalResult.TimedOut();
 		} catch (CancellationException e) {
 			// The run was stopped; the loop sees its token and ends the turn.
-			return new ApprovalResult.TimedOut();
+			return new ApprovalResult.Interrupted();
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			return new ApprovalResult.TimedOut();
+			return new ApprovalResult.Interrupted();
 		} catch (ExecutionException e) {
 			Logger.error("Approval future failed for tool '" + request.toolName()
 				+ "': " + e.getMessage(), e, ChatApprovalCallback.class);

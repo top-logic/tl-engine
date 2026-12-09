@@ -34,12 +34,15 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.AgentResult;
+import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.approval.ApprovalOutcome;
 import com.top_logic.ai.core.agent.approval.PendingApproval;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.event.AgentEvent;
@@ -49,6 +52,8 @@ import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolResultMessage;
+import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.ProviderException;
@@ -166,6 +171,33 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 	}
 
 	/**
+	 * Stopping the run while a card is open ends the request as interrupted, not as timed out: the
+	 * card and what the model reads say that the run was stopped.
+	 */
+	public void testStoppingTheRunInterruptsTheOpenApproval() throws Exception {
+		_chat.setApprovalMode(ApprovalMode.MANUAL);
+		CancellationToken token = new CancellationToken();
+		List<ApprovalOutcome> outcomes = Collections.synchronizedList(new ArrayList<>());
+		AgentEventListener stopsAtTheCard = event -> {
+			if (event instanceof AgentEvent.ApprovalRequired) {
+				token.cancel();
+			} else if (event instanceof AgentEvent.ApprovalResolved resolved) {
+				outcomes.add(resolved.outcome());
+			}
+		};
+		Conversation conversation = new Conversation();
+
+		runWrites(1, stopsAtTheCard, token, conversation);
+
+		assertEquals(List.of(ApprovalOutcome.INTERRUPTED), outcomes);
+		ToolResultMessage answer = conversation.messages().stream()
+			.filter(ToolResultMessage.class::isInstance).map(ToolResultMessage.class::cast)
+			.findFirst().orElseThrow();
+		assertTrue(answer.state() instanceof ToolState.Failed);
+		assertContains("stopped the run", ((ToolState.Failed) answer.state()).error());
+	}
+
+	/**
 	 * Runs a turn in which the model makes the given number of writes one after the other, with the
 	 * approval callback of a chat run over {@link #_chat}.
 	 *
@@ -175,20 +207,32 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 	 * </p>
 	 */
 	private AgentResult runWrites(int writes, AgentEventListener person) throws Exception {
-		Conversation conversation = new Conversation();
+		return runWrites(writes, person, new CancellationToken(), new Conversation());
+	}
+
+	/**
+	 * {@link #runWrites(int, AgentEventListener)} as a run whose stop button cancels the given
+	 * token, recording into the given conversation.
+	 */
+	private AgentResult runWrites(int writes, AgentEventListener person, CancellationToken token,
+			Conversation conversation) throws Exception {
 		conversation.add(new UserMessage("u1", Instant.now(), List.of(new TextContent("Write."))));
 		ToolCatalog catalog = new ToolCatalog();
 		catalog.register(new WriteTool());
 		catalog.freeze();
 		ApprovalCallback approval =
-			ChatProcessor.buildToolContext(_store, new TaskProgressTracker(), _chat, null, new CancellationToken())
+			ChatProcessor.buildToolContext(_store, new TaskProgressTracker(), _chat, null, token)
 				.approval();
-		ToolContext context = new ToolContext(asksForWrites(), approval);
+		ToolContext context = new ToolContext(asksForWrites(), approval, TransactionScope.NOOP, token);
 		AgentLoop loop = new AgentLoop(new AgentParams(MODEL, "You write.", 10,
 			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS), writesThenAnswers(writes), catalog);
 
 		CompletableFuture<AgentResult> run =
-			CompletableFuture.supplyAsync(() -> loop.run(conversation, context, person));
+			CompletableFuture.supplyAsync(() -> {
+				try (RunCancellationBinding.Binding binding = RunCancellationBinding.bind(token)) {
+					return loop.run(conversation, context, person);
+				}
+			});
 		try {
 			return run.get(RUN_SECONDS, TimeUnit.SECONDS);
 		} catch (TimeoutException ex) {

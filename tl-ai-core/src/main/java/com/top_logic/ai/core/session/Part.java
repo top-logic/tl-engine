@@ -185,14 +185,14 @@ public sealed interface Part {
 		/** Approval request timed out without a response. */
 		TIMED_OUT,
 		/**
-		 * The run that asked ended while the request was open: the process ended (#598), or the run
-		 * ended without the answer.
+		 * The run that asked ended while the request was open: the process ended (#598), the run was
+		 * stopped, or the run ended without the answer.
 		 *
 		 * <p>
-		 * Written by the startup sweep, and shown for an open request of a transcript that is read
-		 * while no run of its conversation is running - never by a person: nobody can answer the
-		 * request any more. Distinct from {@link #TIMED_OUT}, which says the user had the chance and
-		 * let it pass.
+		 * Written by the startup sweep and by a run that is stopped while it waits, and shown for an
+		 * open request of a transcript that is read while no run of its conversation is running -
+		 * never by a person: nobody can answer the request any more. Distinct from
+		 * {@link #TIMED_OUT}, which says the user had the chance and let it pass.
 		 * </p>
 		 */
 		INTERRUPTED

@@ -1305,6 +1305,8 @@ public class ConversationLogListener implements AgentEventListener {
 				return Part.ApprovalDecision.DENIED;
 			case TIMED_OUT:
 				return Part.ApprovalDecision.TIMED_OUT;
+			case INTERRUPTED:
+				return Part.ApprovalDecision.INTERRUPTED;
 			default:
 				throw new IllegalArgumentException("Unknown outcome: " + outcome);
 		}

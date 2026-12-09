@@ -15,6 +15,7 @@ package com.top_logic.ai.core.agent.approval;
  *       are auto-approved for the remainder of this agent loop run</li>
  *   <li>{@link Rejected} — tool fails; optional comment forwarded to the LLM</li>
  *   <li>{@link TimedOut} — no response within the timeout; treated as rejection</li>
+ *   <li>{@link Interrupted} - the asking run was stopped while it waited; treated as rejection</li>
  * </ul>
  *
  * @see ApprovalCallback
@@ -56,5 +57,14 @@ public sealed interface ApprovalResult {
 	 * <p>Treated as a rejection by the agent loop.</p>
 	 */
 	record TimedOut() implements ApprovalResult {
+	}
+
+	/**
+	 * The asking run was stopped while the request waited: nobody can answer it any more.
+	 *
+	 * <p>Treated as a rejection by the agent loop. Distinct from {@link TimedOut}: the user did not
+	 * let the request pass, the run ended it.</p>
+	 */
+	record Interrupted() implements ApprovalResult {
 	}
 }

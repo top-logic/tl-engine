@@ -2039,6 +2039,16 @@ public class AgentLoop {
 						emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), feedback));
 						markDenied(toolCall.id());
 						return errorResult(toolCall, feedback);
+					} else if (approvalResult instanceof ApprovalResult.Interrupted) {
+						String feedback = "The user stopped the run while tool '" + toolCall.name()
+							+ "' waited for approval. It did not run.";
+						InteractionRecorder.resolve(interactionId,
+							AgentExecutionStore.InteractionState.CANCELLED, null);
+						emit(listener, new AgentEvent.ApprovalResolved(runId, turn, now(),
+							toolCall.id(), approvalRequestId, ApprovalOutcome.INTERRUPTED));
+						emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), feedback));
+						markDenied(toolCall.id());
+						return errorResult(toolCall, feedback);
 					}
 					if (!_turnCallRan) {
 						// Approved. Whoever approved may have taken a while and saved something

@@ -31,8 +31,8 @@ import com.top_logic.basic.module.category.AuthenticationCategory;
 import com.top_logic.basic.util.ResKey;
 
 /**
- * Service deciding where the named secrets of the installation live, from which a
- * {@link NamedSecretSource} fetches its secret by name.
+ * Service deciding where the named secrets of the installation live: a secret that a configuration
+ * gives by its name is fetched from there.
  *
  * <p>
  * A secret property of a service names its secret, e.g. <code>&lt;api-key
@@ -63,6 +63,7 @@ import com.top_logic.basic.util.ResKey;
  * </p>
  *
  * @see SecretStore
+ * @see NamedSecretSource
  */
 @Label("Secret storage")
 @ServiceCategory.Of(AuthenticationCategory.class)

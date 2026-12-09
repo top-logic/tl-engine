@@ -37,9 +37,9 @@ import com.top_logic.basic.util.ResKey;
  * </pre>
  *
  * <p>
- * An element without <code>class</code> attribute is a {@link NamedSecretSource} instead, whose
- * secret is fetched from the {@link SecretStoreService secret storage} of the installation, by default
- * from the variable with the same name.
+ * An element without <code>class</code> attribute is a {@link NamedSecretSource secret given by
+ * its name} instead, which is fetched from the {@link SecretStoreService secret storage} of the
+ * installation, by default from the variable with the same name.
  * </p>
  *
  * @see Environment#getSystemPropertyOrEnvironmentVariable(String, String)

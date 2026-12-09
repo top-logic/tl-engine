@@ -48,7 +48,7 @@ import com.top_logic.basic.util.ResKey;
  *
  * @see SecretStoreService#getSecret(String)
  */
-@Label("Secret by name")
+@Label("Secret store")
 public class NamedSecretSource extends AbstractConfiguredInstance<NamedSecretSource.Config>
 		implements SecretSource {
 

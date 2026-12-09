@@ -28,6 +28,7 @@ import com.top_logic.ai.chat.api.messages.StreamAttachReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.layout.WelcomeName;
@@ -262,6 +263,7 @@ public class TestChatLoginInWindow extends BasicTestCase {
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
-				Login.Module.INSTANCE));
+				Login.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

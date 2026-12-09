@@ -9,9 +9,9 @@
 			<en>Xmas</en>
 			<de>Xmas</de>
 		</name>
-		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-			<script expr="`test.htmltemplate#TREE`"/>
-		</model>
+		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking"
+			impl="`test.htmltemplate#TREE`"
+		/>
 		<buttons>
 			<button id="ID_46f8c4a7_8447_4e27_8a8d_8e67527fb17a"
 				class="com.top_logic.model.search.providers.CommandHandlerByExpression"

@@ -301,7 +301,7 @@
 							<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
 								<values>
 									<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ClassNaming$Name"
-										value="com.top_logic.model.search.providers.ConstraintCheckByExpression"
+										value="com.top_logic.model.search.script.ScriptImplementation"
 									/>
 								</values>
 							</value>
@@ -334,12 +334,12 @@
 											value="0"
 										/>
 									</object>
-									<labeled-member label="Konsistenzregel über Ausdruck"/>
-									<labeled-member label="Überprüfung"/>
+									<labeled-member label="TL-Script"/>
+									<labeled-member label="Überprüfen"/>
 								</path>
 							</field>
 							<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name">
-								<value>value -&gt; object -&gt; $value.isEmpty() || $object.get(`TestReferenceConstraints:Container#approved`) || "Not yet approved, may not contain parts."</value>
+								<value>object -&gt; attribute -&gt; $object.get($attribute).isEmpty() || $object.get(`TestReferenceConstraints:Container#approved`) || "Not yet approved, may not contain parts."</value>
 							</value>
 						</action>
 						<action class="com.top_logic.layout.scripting.runtime.action.CommandActionOp"

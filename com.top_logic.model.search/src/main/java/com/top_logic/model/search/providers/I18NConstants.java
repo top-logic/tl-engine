@@ -27,8 +27,6 @@ public class I18NConstants extends I18NConstantsBase {
 
 	public static ResKey2 CANNOT_RESOLVE_OBJECT__KEY__ATTR;
 
-	public static ResKey ERROR_INVALID_VALUE;
-
 	public static ResKey3 ERROR_NO_BOUND_OBJECT_RESULT__EXPR__SRC__VALUE;
 
 	public static ResKey2 ERROR_SCRIPT_RESULT_IS_COLLECTION__ATTR_VALUE;
@@ -62,11 +60,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 CREATE_OBJECT_DEFAULT_LABEL;
 
 	/**
-	 * @en Invalid field mode "{0}", possible values are: {1}
-	 */
-	public static ResKey2 ERROR_MODE__VALUE_OPTIONS;
-
-	/**
 	 * @en The model of a form must be a modeled instance (TLObject), but was: {0}
 	 */
 	public static ResKey1 ERROR_NO_TLOBJECT_FORM_MODEL__FORM;
@@ -98,13 +91,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Dropped {0} in {1}.
 	 */
 	public static ResKey2 DROPPED__OBJECTS_COMPONENT;
-
-	/**
-	 * Placeholder for an object in a constraint message that the user may not discover.
-	 * 
-	 * @en *****
-	 */
-	public static ResKey MASKED_OBJECT;
 
 	/**
 	 * Error when the script reacting to a deletion returns something other than a function.

@@ -5,16 +5,9 @@
  */
 package com.top_logic.model.search.providers;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.FrameworkInternal;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.col.Sink;
-import com.top_logic.basic.col.TupleFactory;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -25,10 +18,10 @@ import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.ConstraintCheck;
+import com.top_logic.model.annotate.util.ToConstraintMessage;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.expr.trace.ScriptTracer;
-import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.util.Pointer;
 import com.top_logic.util.model.ModelService;
 
@@ -42,8 +35,18 @@ import com.top_logic.util.model.ModelService;
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ *
+ * @deprecated Configure the constraint with a TL-Script directly, e.g.
+ *             <code>&lt;constraints&gt;&lt;constraint check="object -&gt; attribute -&gt; ..."/&gt;&lt;/constraints&gt;</code>,
+ *             see {@link com.top_logic.model.search.script.ScriptImplementation}. The script
+ *             receives the arguments of {@link ConstraintCheck#check(TLObject, TLStructuredTypePart)}
+ *             in the order of the Java parameters, the object and the attribute, and reads the
+ *             value to check itself: <code>$object.get($attribute)</code>
+ *             ({@link Config#getCheck()} receives the value and the object). A warning is
+ *             configured with <code>type="warning"</code>. The script runs without access checks,
+ *             its result is converted by {@link ToConstraintMessage}.
  */
-@InApp
+@Deprecated
 public class ConstraintCheckByExpression<C extends ConstraintCheckByExpression.Config<?>>
 		extends AbstractConfiguredInstance<C> implements ConstraintCheck {
 
@@ -125,89 +128,13 @@ public class ConstraintCheckByExpression<C extends ConstraintCheckByExpression.C
 
 	@Override
 	public ResKey check(TLObject object, TLStructuredTypePart attribute) {
-		return maskUndiscoverable(toResKey(_check.execute(object.tValue(attribute), object)));
+		return ToConstraintMessage.INSTANCE.fromScript(_check.execute(object.tValue(attribute), object));
 	}
 
 	@Override
 	public void traceDependencies(TLObject object, TLStructuredTypePart attribute, Sink<Pointer> trace,
 			OverlayLookup overlays) {
 		_checkAnalyzer.execute(trace, overlays, object.tValue(attribute), object);
-	}
-
-	private static ResKey toResKey(Object result) {
-		if (result == null || result instanceof Boolean && ((Boolean) result).booleanValue()) {
-			return null;
-		}
-
-		if (result instanceof ResKey) {
-			return (ResKey) result;
-		} else if (result instanceof String) {
-			return ResKey.text((String) result);
-		} else {
-			return I18NConstants.ERROR_INVALID_VALUE;
-		}
-	}
-
-	/**
-	 * Replaces every argument of the given message that the current user may not discover by
-	 * {@link I18NConstants#MASKED_OBJECT}, also in nested messages.
-	 * 
-	 * @param message
-	 *        The message to mask, may be <code>null</code>.
-	 * @return The given message, if nothing had to be masked, otherwise a copy with masked
-	 *         arguments.
-	 */
-	@FrameworkInternal
-	public static ResKey maskUndiscoverable(ResKey message) {
-		if (message == null) {
-			return null;
-		}
-		Object[] arguments = message.arguments();
-		if (arguments == null || arguments.length == 0) {
-			return message;
-		}
-		Object[] masked = new Object[arguments.length];
-		boolean changed = false;
-		for (int n = 0; n < arguments.length; n++) {
-			Object argument = arguments[n];
-			masked[n] = maskArgument(argument);
-			changed |= masked[n] != argument;
-		}
-		return changed ? message.plain().asResKeyN().fill(masked) : message;
-	}
-
-	private static Object maskArgument(Object argument) {
-		if (argument instanceof TLObject object) {
-			return ModelAccessRights.getInstance().isDiscoverAllowed(object) ? argument
-				: I18NConstants.MASKED_OBJECT;
-		} else if (argument instanceof ResKey nested) {
-			return maskUndiscoverable(nested);
-		} else if (argument instanceof Collection<?> collection) {
-			return maskElements(argument, collection);
-		} else if (argument instanceof TupleFactory.Tuple tuple) {
-			// Rendered element-wise like a collection.
-			return maskElements(argument, Arrays.asList(TupleFactory.toArray(tuple)));
-		} else if (argument instanceof Object[] array) {
-			Object[] result = new Object[array.length];
-			boolean changed = false;
-			for (int n = 0; n < array.length; n++) {
-				result[n] = maskArgument(array[n]);
-				changed |= result[n] != array[n];
-			}
-			return changed ? result : argument;
-		}
-		return argument;
-	}
-
-	private static Object maskElements(Object original, Collection<?> elements) {
-		List<Object> result = new ArrayList<>(elements.size());
-		boolean changed = false;
-		for (Object element : elements) {
-			Object maskedElement = maskArgument(element);
-			changed |= maskedElement != element;
-			result.add(maskedElement);
-		}
-		return changed ? result : original;
 	}
 
 	@Override

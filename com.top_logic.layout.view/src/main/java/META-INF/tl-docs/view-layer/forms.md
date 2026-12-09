@@ -64,11 +64,9 @@ the images stay those of the options.
 <property name="providerType" type="tl.core:String">
 	<annotations>
 		<options>
-			<options-by-expression function="x -> ['gitea', 'git']">
-				<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
-					label="key -> if($key == 'git', #('Git server'@en, 'Git-Server'@de), 'Gitea')"
-				/>
-			</options-by-expression>
+			<options-by-expression function="x -> ['gitea', 'git']"
+				option-labels="key -> if($key == 'git', #('Git server'@en, 'Git-Server'@de), 'Gitea')"
+			/>
 		</options>
 	</annotations>
 </property>
@@ -83,13 +81,16 @@ configured at the control. The images stay those of the options.
 
 ```xml
 <field attribute="channel">
-	<input-control class="com.top_logic.layout.view.form.SelectControlProvider">
-		<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
-			label="key -> switch ($key) { 'email': #('Mail'@en, 'Mail'@de); default: $key; }"
-		/>
-	</input-control>
+	<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+		option-labels="key -> switch ($key) { 'email': #('Mail'@en, 'Mail'@de); default: $key; }"
+	/>
 </field>
 ```
+
+Such a label script is evaluated with the access rights of the user. Labels of objects that read
+attributes the user may not read are configured in element form without access checks
+(`<option-labels without-security="true" get-label="object -> ..."/>`), see
+[script properties](doc:tl-script-properties#access-checks).
 
 An order by label sorts by the labels the field displays: by those of the control where it states
 some, else by those of the options source. This holds for `order="by-label"` at the control as well as
@@ -604,7 +605,7 @@ A `<form>` in edit mode checks the constraints of the model on the server: it cr
 - `mandatory="true"` of the attribute (`MandatoryConstraintCheck`),
 - `<size-constraint lower-bound upper-bound/>` (`SizeConstraintCheck`) and `<value-range min max/>` (`RangeConstraintCheck`),
 - `<value-count max/>` of a multi-valued attribute (`ValueCountConstraintCheck`), see [the maximum number of values](#the-maximum-number-of-values),
-- every `ConstraintCheck` of the attribute's `<constraints>` annotation, e.g. `<unique/>` or a `<constraint-by-expression>`.
+- every `ConstraintCheck` of the attribute's `<constraints>` annotation, e.g. `<unique/>` or a `<constraint>` implemented by a script.
 
 ```xml
 <property name="sizedString"
@@ -623,13 +624,13 @@ A `<form>` in edit mode checks the constraints of the model on the server: it cr
 >
 	<annotations>
 		<constraints>
-			<constraint-by-expression type="warning">
-				<check><![CDATA[value -> obj -> {
-	if ($value != null and $value.length() > 20,
+			<constraint type="warning">
+				<check><![CDATA[obj -> attribute -> {
+	if ($obj.get($attribute) != null and $obj.get($attribute).length() > 20,
 		#("Consider keeping text under 20 characters."@en, "Text sollte unter 20 Zeichen bleiben."@de),
 		null)
 }]]></check>
-			</constraint-by-expression>
+			</constraint>
 		</constraints>
 	</annotations>
 </property>
@@ -737,13 +738,13 @@ Any other normalization is a script, one entry of the list like the built-ins:
 
 ```xml
 <value-normalizer>
-	<normalize-by-expression function="value -> obj -> $value.trim()"/>
+	<normalizer normalize="obj -> attribute -> value -> $value.trim()"/>
 </value-normalizer>
 ```
 
-The function receives the entered value and the form's overlay of the edited object as `obj`, so it reads the values entered for the other attributes, not the stored ones. Only a value the user enters is normalized: the stored value is shown as it is, even if it is not in canonical form.
+The script implements `ValueNormalizer` (see [script properties](doc:tl-script-properties)). It receives the form's overlay of the edited object as `obj`, the attribute and the entered value, so it reads the values entered for the other attributes, not the stored ones. Only a value the user enters is normalized: the stored value is shown as it is, even if it is not in canonical form.
 
-A `<value-input>` declares the normalizers in its own `<annotations>`; a script receives `null` as `obj`, since the input is bound to no object.
+A `<value-input>` declares the normalizers in its own `<annotations>`; a script receives `null` as `obj` and as `attribute`, since the input is bound to no object.
 
 A text or password field with a normalizer sends its value when the input is left, not while the user types: a canonical form sent back mid-typing would replace what is being typed (a number field always does so).
 
@@ -879,11 +880,7 @@ The same applies to every script a form evaluates for an object it edits: a `dyn
 	type="tl.core:String"
 >
 	<annotations>
-		<dynamic-visibility>
-			<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-				function="t -> editMode -> if(demoTicketsIsClosed($t), if($editMode, 'editable', 'read-only'), 'hidden')"
-			/>
-		</dynamic-visibility>
+		<dynamic-visibility mode-selector="t -> attribute -> editMode -> if(demoTicketsIsClosed($t), if($editMode, 'editable', 'read-only'), 'hidden')"/>
 	</annotations>
 </property>
 ```
@@ -1025,7 +1022,7 @@ catalog of books (no form view, a field for each attribute) and articles (the gr
 
 ## Reacting to a field change: `<value-listeners>`
 
-Options, visibility, constraints and derived fields follow the entered values by themselves (see [derived fields](#derived-fields)). An editable field that depends on another one does not: a branch entered for a repository stays when the user picks another repository, although it belongs to the previous one. The model annotation `<value-listeners>` (`TLValueListeners`) on the attribute that changes names what happens then. A `<script>` listener (`ValueListenerByExpression`) receives the edited object, the new value, the old value and the changed attribute, and writes other attributes of the object with `$object.set(...)`:
+Options, visibility, constraints and derived fields follow the entered values by themselves (see [derived fields](#derived-fields)). An editable field that depends on another one does not: a branch entered for a repository stays when the user picks another repository, although it belongs to the previous one. The model annotation `<value-listeners>` (`TLValueListeners`) on the attribute that changes names what happens then. A `<listener>` with a script implements `AttributeValueListener` (see [script properties](doc:tl-script-properties)): it receives the edited object, the changed attribute, the old value and the new value, and writes other attributes of the object with `$object.set(...)`:
 
 ```xml
 <property name="repository"
@@ -1033,12 +1030,12 @@ Options, visibility, constraints and derived fields follow the entered values by
 >
 	<annotations>
 		<value-listeners>
-			<script>
-				<operation><![CDATA[project -> newValue -> oldValue -> attribute -> {
+			<listener>
+				<value-changed><![CDATA[project -> attribute -> oldValue -> newValue -> {
   $project.set(`my.module:Project#branch`, null);
   $project.set(`my.module:Project#module`, null);
-}]]></operation>
-			</script>
+}]]></value-changed>
+			</listener>
 		</value-listeners>
 	</annotations>
 </property>

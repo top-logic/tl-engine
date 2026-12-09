@@ -22,6 +22,7 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.json.JsonUtilities;
 import com.top_logic.basic.io.BinaryContent;
+import com.top_logic.basic.io.Content;
 import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.json.JSON;
@@ -30,6 +31,7 @@ import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.servlet.ContentDisposition;
 import com.top_logic.model.search.expr.ScriptAbort;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.service.openapi.server.script.Response;
@@ -102,6 +104,13 @@ public class ServiceMethodByExpression implements ServiceMethod {
 	 * Writes the given script result to the HTTP response.
 	 *
 	 * <p>
+	 * The {@link Response#getHeaders() headers} are written first, so that status and content type
+	 * take precedence over a header of the same name. A response without content and a status below
+	 * 400 is sent with an empty body, otherwise as error. Binary content with a name is sent with a
+	 * {@link ContentDisposition#HEADER} naming the file, unless the response sets the header itself.
+	 * </p>
+	 *
+	 * <p>
 	 * Exposed for direct unit testing; not intended to be called by application code.
 	 * </p>
 	 */
@@ -109,8 +118,14 @@ public class ServiceMethodByExpression implements ServiceMethod {
 	public final void writeResponse(Response result, HttpServletResponse resp) throws IOException {
 		int status = result.getStatus();
 		Object body = result.getResult();
+		Map<String, List<String>> headers = result.getHeaders();
+		writeHeaders(headers, resp);
 		if (body == null) {
-			resp.sendError(status);
+			if (status < HttpServletResponse.SC_BAD_REQUEST) {
+				resp.setStatus(status);
+			} else {
+				resp.sendError(status);
+			}
 			return;
 		}
 		String contentType = result.getContentType();
@@ -121,11 +136,42 @@ public class ServiceMethodByExpression implements ServiceMethod {
 
 		resp.setStatus(status);
 
+		if (body instanceof BinaryDataSource source && !hasHeader(headers, ContentDisposition.HEADER)) {
+			String name = source.getName();
+			if (!StringServices.isEmpty(name) && !Content.NO_NAME.equals(name)) {
+				resp.setHeader(ContentDisposition.HEADER, ContentDisposition.inline(name));
+			}
+		}
+
 		if (isBinary(body)) {
 			writeBinary(body, contentType, resp);
 		} else {
 			writeText(body, contentType, resp);
 		}
+	}
+
+	private static void writeHeaders(Map<String, List<String>> headers, HttpServletResponse resp) {
+		for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
+			String name = entry.getKey();
+			boolean first = true;
+			for (String value : entry.getValue()) {
+				if (first) {
+					resp.setHeader(name, value);
+					first = false;
+				} else {
+					resp.addHeader(name, value);
+				}
+			}
+		}
+	}
+
+	private static boolean hasHeader(Map<String, List<String>> headers, String name) {
+		for (String header : headers.keySet()) {
+			if (header.equalsIgnoreCase(name)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static void writeText(Object body, String contentType, HttpServletResponse resp) throws IOException {

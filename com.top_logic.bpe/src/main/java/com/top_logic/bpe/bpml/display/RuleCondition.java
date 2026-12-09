@@ -5,14 +5,24 @@
  */
 package com.top_logic.bpe.bpml.display;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.bpe.execution.model.ProcessExecution;
 
 /**
  * Defines conditions that govern sequence flow transitions.
  *
+ * <p>
+ * A condition is not implemented by a script directly: the script deciding a condition is the
+ * {@link ConfigurableCondition.Config#getCondition() condition} of a {@link ConfigurableCondition},
+ * which adds the {@link ConfigurableCondition.Config#getRuleType() rule type} and the
+ * {@link ConfigurableCondition.Config#getMessage() message} shown when the condition is not
+ * satisfied.
+ * </p>
+ *
  * @author <a href="mailto:Jonathan.Hüsing@top-logic.com">Jonathan Hüsing</a>
  */
+@NoScriptImplementation
 public interface RuleCondition {
 
 	/**

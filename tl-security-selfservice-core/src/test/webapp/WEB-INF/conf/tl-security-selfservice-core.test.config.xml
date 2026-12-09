@@ -21,12 +21,17 @@
 			/>
 		</config>
 
-		<!-- Roles reading and changing the invitations and registrations, assigned on the security root by the tests. -->
+		<!--
+			Roles reading and changing the invitations and registrations, assigned on the security root by the tests,
+			and roles reading or deleting an account, assigned on the account itself.
+		-->
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
 					<role name="test.selfservice.Reader"/>
 					<role name="test.selfservice.Writer"/>
+					<role name="test.selfservice.AccountReader"/>
+					<role name="test.selfservice.AccountDeleter"/>
 				</roles>
 			</instance>
 		</config>
@@ -45,6 +50,18 @@
 							roles="test.selfservice.Writer"
 						/>
 					</module>
+					<class name="tl.accounts:Person">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="test.selfservice.AccountReader"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="test.selfservice.AccountDeleter"
+						/>
+					</class>
 				</security-config>
 			</instance>
 		</config>

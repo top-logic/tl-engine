@@ -157,6 +157,18 @@ few fields with `@OpenEntries` (`com.top_logic.layout.form.values.edit.annotatio
 is then open and cannot be closed, and the key of an entry shows its label, so that an entry reads
 as a row of labelled fields. The classic UI ignores the annotation.
 
+## Entries of a collection
+
+- An entry without key and title property is headed by the name of its type. Give the
+  configuration interface of the entry a `@Label`: the header then shows this label, in the
+  language of the user. Without a label the header shows the tag name of the interface, as the
+  configuration file writes it. The configuration of an implementation whose interface declares
+  no `@TagName` is headed by the label of the implementation class, as the type selector shows it.
+- An empty list, array or map of configurations of an implementation is not displayed while no
+  implementation can be chosen for it: no class implements the interface of the entries (or all
+  are hidden), and a script cannot implement it either. The property is displayed when it holds
+  an entry, and when a module adds an implementation.
+
 ## Contributing or overriding a mapping
 
 A module adds or replaces entries in its own `*.config.xml`. Entries are keyed by the annotation

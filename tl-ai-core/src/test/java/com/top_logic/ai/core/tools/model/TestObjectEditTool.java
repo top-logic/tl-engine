@@ -11,6 +11,7 @@ import static com.top_logic.ai.core.tools.I18NConstants.OBJECT_DELETED__OBJECT;
 import static com.top_logic.ai.core.tools.I18NConstants.OBJECT_UPDATED__OBJECT;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -55,6 +56,8 @@ import com.top_logic.model.search.document.DocumentKinds;
 import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.ai.core.agent.AgentLoop;
+import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
@@ -62,7 +65,14 @@ import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.event.AgentEvent;
+import com.top_logic.ai.core.message.Conversation;
+import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.ScriptedModel;
+import com.top_logic.ai.core.provider.ScriptedModel.Reply;
+import com.top_logic.ai.core.provider.ScriptedModel.Script;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
@@ -943,6 +953,45 @@ public class TestObjectEditTool extends BasicTestCase {
 			OBJECT_DELETED__OBJECT.fill(MetaLabelProvider.INSTANCE.getLabel(agent))), summary);
 		assertNull(ToolCatalog.approvalSummary(tool("deleteObject"),
 			new ToolCall("call-2", "deleteObject", "not json"), ToolContext.EMPTY));
+	}
+
+	/**
+	 * The approval a run asks for an update carries the summary that names the object: the path of
+	 * a chat run, an {@link AgentLoop} with the tool from its catalog, not the summary asked
+	 * directly.
+	 */
+	public void testTheApprovalOfAnUpdateInARunNamesTheObject() {
+		Agent agent = agent("before");
+		ToolCatalog catalog = new ToolCatalog();
+		for (Tool candidate : AnnotatedTools.from(_tool)) {
+			catalog.register(candidate);
+		}
+		catalog.freeze();
+		ToolCall call = new ToolCall("call-1", "updateObject",
+			"{\"id\":\"" + idOf(agent) + "\",\"values\":{\"description\":\"after\"}}");
+		AgentLoop loop = new AgentLoop(new AgentParams("test-model", "You edit.", 4,
+			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS),
+			new ScriptedModel(Script.inOrder(Reply.of(call), Reply.text("Done."))), catalog);
+		List<AgentEvent.ApprovalRequired> asked = new ArrayList<>();
+		ToolContext context = new ToolContext(context(ModelSecurity.UNCHECKED).security(),
+			ApprovalCallback.AUTO_APPROVE);
+
+		TLContextManager.inPersonContext(_owner, () -> loop.run(conversation("Change the description."),
+			context, event -> {
+				if (event instanceof AgentEvent.ApprovalRequired required) {
+					asked.add(required);
+				}
+			}));
+
+		assertEquals(1, asked.size());
+		assertEquals(Resources.getInstance().getString(
+			OBJECT_UPDATED__OBJECT.fill(MetaLabelProvider.INSTANCE.getLabel(agent))), asked.get(0).summary());
+	}
+
+	private static Conversation conversation(String text) {
+		Conversation conversation = new Conversation();
+		conversation.add(new UserMessage("u1", Instant.now(), List.of(new TextContent(text))));
+		return conversation;
 	}
 
 	private ResKey commitMessage(String toolName, Map<String, Object> arguments) {

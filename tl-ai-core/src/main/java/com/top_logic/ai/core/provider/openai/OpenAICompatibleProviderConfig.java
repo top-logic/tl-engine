@@ -29,6 +29,14 @@ import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 
 /**
+ * Choose this type for a service of another operator that offers the Chat Completions interface
+ * of <code>OpenAI</code>, e.g. a gateway or a hosted open model.
+ *
+ * <p>
+ * Enter the address of the service. The API key is optional.
+ * </p>
+ *
+ * @implNote
  * {@link LLMProviderConfig} for third-party services that implement the <code>OpenAI</code> Chat Completions
  * protocol.
  *

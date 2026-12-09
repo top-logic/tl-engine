@@ -26,6 +26,15 @@ import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 
 /**
+ * Choose this type for the cloud service of <code>OpenAI</code>, with an API key of
+ * <code>OpenAI</code>.
+ *
+ * <p>
+ * The address of the service is filled in. For another service with the same interface, choose the
+ * type "OpenAI-compatible".
+ * </p>
+ *
+ * @implNote
  * {@link LLMProviderConfig} for the <code>OpenAI</code> cloud API.
  */
 @Label("OpenAI")

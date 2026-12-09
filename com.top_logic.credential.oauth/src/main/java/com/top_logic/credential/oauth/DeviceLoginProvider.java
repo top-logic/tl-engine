@@ -36,6 +36,15 @@ import com.top_logic.basic.util.ResKeyUtil;
 import com.top_logic.basic.util.ResourcesModule;
 
 /**
+ * Sends a personal access token of a user, who confirms the sign-in once in a browser (OAuth 2.0
+ * device authorization grant).
+ *
+ * <p>
+ * Choose this option on a development machine only: the application then calls the server in the
+ * name of the developer. Do not use it for a production system.
+ * </p>
+ *
+ * @implNote
  * {@link CredentialProvider} authenticating requests with a personal access token of a user, who
  * confirms the login once in a browser (OAuth 2.0 device authorization grant, RFC 8628).
  *
@@ -58,7 +67,7 @@ import com.top_logic.basic.util.ResourcesModule;
  * login; then the next request is authenticated. A denied or expired login is followed by a new one
  * on the next request.</li>
  * </ol>
-
+ *
  *
  * <p>
  * Each token response with a refresh token updates the store, since the authorization server may
@@ -101,8 +110,10 @@ import com.top_logic.basic.util.ResourcesModule;
  * {@link com.top_logic.basic.credential.HeaderCredentials}.
  * </p>
  *
- * @implNote The requests are created with {@link DeviceAuthorizationRequest},
+ *           <p>
+ *           The requests are created with {@link DeviceAuthorizationRequest},
  *           {@link DeviceCodeGrant} and {@link RefreshTokenGrant} of the Nimbus OAuth 2.0 SDK.
+ *           </p>
  */
 public class DeviceLoginProvider extends AbstractConfiguredInstance<DeviceLoginProvider.Config>
 		implements CredentialProvider, SecretSource {

@@ -27,12 +27,15 @@ public interface ClientTLSConfig extends ConfigurationItem {
 	String TLS = "tls";
 
 	/**
-	 * The client TLS of the connections to the service, e.g. a client certificate and the CA
-	 * certificate the server is checked against.
+	 * The certificates for the encrypted connection to the server: a client certificate, with
+	 * which the application identifies itself, and the CA certificate, against which the
+	 * certificate of the server is checked.
 	 *
 	 * <p>
-	 * If not given, the connections use the default TLS settings of the JVM: no client
-	 * certificate, servers checked against the default trust store.
+	 * Set this only if the server requests a client certificate, or if the certificate of the
+	 * server comes from a certificate authority of your own. If empty, the application sends no
+	 * client certificate and checks the server against the certificate authorities that Java
+	 * trusts by default.
 	 * </p>
 	 */
 	@Name(TLS)

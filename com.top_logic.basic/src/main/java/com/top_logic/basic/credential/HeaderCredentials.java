@@ -18,6 +18,14 @@ import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.util.ResKey;
 
 /**
+ * Sends a secret, e.g. an API key or a token, in a header of each request.
+ *
+ * <p>
+ * Choose this option if the server expects a fixed key in a certain header, e.g.
+ * <code>Authorization: Bearer ...</code> or <code>x-api-key</code>.
+ * </p>
+ *
+ * @implNote
  * {@link CredentialProvider} sending a static secret (API key, token) in a request header.
  *
  * <p>

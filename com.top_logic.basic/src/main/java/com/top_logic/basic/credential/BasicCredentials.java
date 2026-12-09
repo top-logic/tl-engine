@@ -20,6 +20,14 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 
 /**
+ * Sends a user name and a password with each request (HTTP Basic authentication).
+ *
+ * <p>
+ * Choose this option if the server expects a user name and a password. The password is not entered
+ * here: enter it as a secret and give the name of the secret.
+ * </p>
+ *
+ * @implNote
  * {@link CredentialProvider} sending a user name and password with HTTP basic authentication (RFC
  * 7617).
  *

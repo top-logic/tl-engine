@@ -21,8 +21,8 @@ public enum AuthScheme {
 	 * Standard OAuth2 bearer token, sent as the {@code Authorization} header with the
 	 * {@code Bearer} scheme.
 	 *
-	 * <p>Used by <code>OpenAI</code>, Mistral, <code>xAI</code>, and Azure-compatible gateways such as Nexus that accept
-	 * bearer tokens in the standard header.</p>
+	 * <p>Used by <code>OpenAI</code>, Mistral, <code>xAI</code>, and Azure-compatible gateways that accept bearer
+	 * tokens in the standard header.</p>
 	 */
 	BEARER(CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER),
 

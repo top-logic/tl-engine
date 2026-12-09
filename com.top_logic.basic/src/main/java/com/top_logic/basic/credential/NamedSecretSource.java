@@ -15,6 +15,14 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.util.ResKey;
 
 /**
+ * Reads the secret from the secret storage of the application.
+ *
+ * <p>
+ * Enter the secret under System &gt; Secrets and enter its name here. This setting holds the name
+ * only, never the secret itself.
+ * </p>
+ *
+ * @implNote
  * {@link SecretSource} fetching a secret by its name from the secret storage of the installation.
  *
  * <p>
@@ -61,7 +69,8 @@ public class NamedSecretSource extends AbstractConfiguredInstance<NamedSecretSou
 		String NAME = "name";
 
 		/**
-		 * Name of the secret in the secret storage of the installation.
+		 * The name under which the secret is entered under System &gt; Secrets, e.g.
+		 * <code>tl_openai_api_key</code>.
 		 */
 		@Name(NAME)
 		@Mandatory

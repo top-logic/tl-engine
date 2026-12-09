@@ -23,6 +23,14 @@ import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 
 /**
+ * Choose this type for a model server on your own machine or in your own network that offers the
+ * Chat Completions interface of <code>OpenAI</code>, e.g. Ollama, LM Studio or <code>vLLM</code>.
+ *
+ * <p>
+ * Enter the address of the server. No API key is needed.
+ * </p>
+ *
+ * @implNote
  * {@link LLMProviderConfig} for local <code>OpenAI</code>-compatible servers (Ollama, LM Studio, <code>vLLM</code>).
  *
  * <p>

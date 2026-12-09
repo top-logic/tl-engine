@@ -26,6 +26,13 @@ import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 
 /**
+ * Choose this type for the cloud service of Mistral AI, with an API key of Mistral AI.
+ *
+ * <p>
+ * The address of the service is filled in.
+ * </p>
+ *
+ * @implNote
  * {@link LLMProviderConfig} for the Mistral AI API.
  */
 @Label("Mistral")

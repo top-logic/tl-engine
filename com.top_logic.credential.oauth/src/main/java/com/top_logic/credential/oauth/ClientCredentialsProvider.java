@@ -18,6 +18,16 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 
 /**
+ * Signs the application in at an OAuth 2.0 authorization server and sends the access token it gets
+ * with each request (client credentials grant).
+ *
+ * <p>
+ * Choose this option if the server accepts only tokens of an authorization server, e.g. an API
+ * gateway of your company. The operator of the authorization server gives you the data to enter
+ * here.
+ * </p>
+ *
+ * @implNote
  * {@link CredentialProvider} authenticating requests with an access token obtained by the OAuth 2.0
  * client credentials grant (RFC 6749 §4.4).
  *

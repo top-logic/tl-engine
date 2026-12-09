@@ -141,7 +141,14 @@ public interface LLMProviderConfig {
 		Map<String, String> getCustomHeaders();
 
 		/**
-		 * The base URL of the provider API endpoint.
+		 * The address of the server of the provider, e.g. <code>http://localhost:11434</code> for a
+		 * model server on the same machine.
+		 *
+		 * <p>
+		 * Enter the address without the path of a function such as
+		 * <code>/v1/chat/completions</code>: the application adds this path. For a type with a
+		 * fixed address, the address is filled in.
+		 * </p>
 		 *
 		 * @see #BASE_URL
 		 */
@@ -149,13 +156,13 @@ public interface LLMProviderConfig {
 		String getBaseUrl();
 
 		/**
-		 * How the requests to the provider are authenticated.
+		 * Another way to sign in at the provider than the API key, e.g. an access token of an
+		 * OAuth 2.0 authorization server, or no credentials at all, if a gateway adds them.
 		 *
 		 * <p>
-		 * E.g. an access token from an OAuth2 authorization server, the managed identity of the
-		 * cloud environment, or no credentials at all, when a gateway in between adds them. If not
-		 * set, the requests are authenticated with the API key of the provider, if one is
-		 * configured. Configuring both is an error.
+		 * Leave this setting empty in the normal case: the requests are then sent with the API
+		 * key, if one is entered. Enter either the API key or credentials, not both: a provider
+		 * with both is not accepted.
 		 * </p>
 		 */
 		@Name(CREDENTIALS)

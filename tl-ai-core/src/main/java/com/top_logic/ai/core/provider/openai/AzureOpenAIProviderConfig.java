@@ -36,13 +36,22 @@ import com.top_logic.ai.core.provider.chatcompletions.TokenLimitParam;
 import com.top_logic.layout.form.values.edit.annotation.Advanced;
 
 /**
+ * Choose this type for models deployed in Azure <code>OpenAI</code>, or for a gateway that offers
+ * the interface of Azure <code>OpenAI</code>.
+ *
+ * <p>
+ * Enter the address of your Azure resource or of the gateway. The ID of a model is the name of its
+ * deployment. The models cannot be loaded from the server: enter them by hand.
+ * </p>
+ *
+ * @implNote
  * {@link LLMProviderConfig} preset for Azure <code>OpenAI</code> Chat Completions deployment endpoints.
  *
  * <p>
  * Configures a {@link ChatCompletionsProvider} with the Azure-specific deployment path
  * {@code /openai/deployments/{model}/chat/completions}, an {@code api-version} query parameter, and
- * a selectable authentication scheme ({@link AuthScheme#BEARER} for gateways such as Nexus GPT /
- * Carina chat; {@link AuthScheme#API_KEY} for real Azure <code>OpenAI</code> subscription-key auth). No
+ * a selectable authentication scheme ({@link AuthScheme#BEARER} for gateways;
+ * {@link AuthScheme#API_KEY} for real Azure <code>OpenAI</code> subscription-key auth). No
  * model-listing endpoint is available on Azure, so models must be added to the
  * {@link com.top_logic.ai.core.provider.LLMProviderConfig.Config#getModels() models} list
  * manually.
@@ -113,8 +122,8 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 		/**
 		 * The {@code api-version} query parameter sent on every request.
 		 *
-		 * <p>Defaults to {@code 2024-10-21}, which is the version required by Nexus GPT and
-		 * Carina chat gateways as well as production Azure <code>OpenAI</code> deployments.</p>
+		 * <p>Defaults to {@code 2024-10-21}. Change it only if the operator of the Azure resource
+		 * or of the gateway names another version.</p>
 		 */
 		@Name(API_VERSION)
 		@Advanced
@@ -128,7 +137,7 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 		 * The HTTP authentication scheme used to send the {@link #getApiKey() API key}.
 		 *
 		 * <p>{@link AuthScheme#BEARER} (the default) places the key in the {@code Authorization}
-		 * header, which is what Nexus and Carina gateways expect. {@link AuthScheme#API_KEY}
+		 * header, which is what most gateways expect. {@link AuthScheme#API_KEY}
 		 * places it in the {@code api-key} header, which is required by real Azure
 		 * <code>OpenAI</code> resource endpoints.</p>
 		 *

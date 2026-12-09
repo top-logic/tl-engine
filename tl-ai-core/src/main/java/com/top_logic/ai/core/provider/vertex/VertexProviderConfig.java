@@ -40,6 +40,14 @@ import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.layout.form.values.edit.annotation.Advanced;
 
 /**
+ * Choose this type for models on Google Vertex AI, called directly or through a gateway.
+ *
+ * <p>
+ * Enter the Google Cloud project and the location of the models. Enter a base URL only for a
+ * gateway.
+ * </p>
+ *
+ * @implNote
  * {@link LLMProviderConfig} for models on Google Vertex AI, reached directly or through a gateway.
  *
  * <p>

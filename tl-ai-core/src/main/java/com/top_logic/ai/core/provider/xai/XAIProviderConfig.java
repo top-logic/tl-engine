@@ -33,6 +33,14 @@ import com.top_logic.ai.core.provider.openai.OpenAIResponsesProvider;
 import com.top_logic.layout.form.values.edit.annotation.Advanced;
 
 /**
+ * Choose this type for the cloud service of <code>xAI</code> (Grok models), with an API key of
+ * <code>xAI</code>.
+ *
+ * <p>
+ * The address of the service is filled in.
+ * </p>
+ *
+ * @implNote
  * {@link LLMProviderConfig} for the <code>xAI</code> (Grok) API.
  *
  * <p>

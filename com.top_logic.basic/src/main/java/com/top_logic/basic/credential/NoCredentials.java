@@ -11,6 +11,14 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 
 /**
+ * Sends the requests without credentials.
+ *
+ * <p>
+ * Choose this option if the server needs no sign-in, or if a gateway between the application and
+ * the server adds the credentials.
+ * </p>
+ *
+ * @implNote
  * {@link CredentialProvider} sending requests without credentials.
  *
  * <p>

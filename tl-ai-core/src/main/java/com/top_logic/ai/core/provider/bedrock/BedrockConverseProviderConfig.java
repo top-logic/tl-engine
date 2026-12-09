@@ -30,6 +30,15 @@ import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 
 /**
+ * Choose this type for models on AWS Bedrock (Converse interface), called directly or through a
+ * gateway.
+ *
+ * <p>
+ * Enter the address of the Bedrock endpoint of your region, or the address of the gateway. The
+ * models cannot be loaded from the server: enter them by hand.
+ * </p>
+ *
+ * @implNote
  * {@link LLMProviderConfig} preset for the AWS Bedrock Converse streaming API.
  *
  * <p>

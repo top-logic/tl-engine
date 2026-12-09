@@ -28,6 +28,14 @@ import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 import com.top_logic.layout.form.values.edit.annotation.Advanced;
 
 /**
+ * Choose this type for the cloud service of Anthropic (Claude models), with an API key of
+ * Anthropic.
+ *
+ * <p>
+ * The address of the service is filled in.
+ * </p>
+ *
+ * @implNote
  * {@link LLMProviderConfig} for the Anthropic Messages API.
  *
  * <p>

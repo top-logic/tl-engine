@@ -1,5 +1,5 @@
 ---
-description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice, the group of rarely needed properties (@Advanced), a group of properties with a heading of its own (meta-annotation @PropertyGroup), a collection of short entries (@OpenEntries), an implementation that is no choice (@Hidden), a single configuration displayed without creating it (@ItemDefault), and replacing the group of an item or collection property by a control of your own (ConfigStructure, createStructureControl).
+description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice, the group of rarely needed properties (@Advanced), a group of properties with a heading of its own (meta-annotation @PropertyGroup), a collection of short entries (@OpenEntries), a list of entries edited as a selection of values (@EntriesAsSelection), an implementation that is no choice (@Hidden), a single configuration displayed without creating it (@ItemDefault), and replacing the group of an item or collection property by a control of your own (ConfigStructure, createStructureControl).
 order: 50
 ---
 
@@ -208,6 +208,44 @@ few fields with `@OpenEntries` (`com.top_logic.layout.form.values.edit.annotatio
 is then open and cannot be closed, and the key of an entry shows its label, so that an entry reads
 as a row of labelled fields. The classic UI ignores the annotation.
 
+## A list edited as a selection
+
+Some lists only say which values are chosen. Each entry holds values in properties that are
+chosen among options, for example `<grant group="read"/>` and `<grant tools="search, fetch"/>`.
+As entries, such a list is a column of cards with one field each. Annotate the list property with
+`@EntriesAsSelection` (`com.top_logic.layout.form.values.edit.annotation`):
+
+```java
+@Name(GRANTS)
+@EntryTag("grant")
+@EntriesAsSelection
+List<Grant> getGrants();
+```
+
+The React form then displays no entries. It displays one field for each property of the entry
+type, in which several values are chosen. The stored format of the list does not change.
+
+- A field displays the values that all entries hold in its property, in the order of the entries,
+  each value once. The options and their labels are those of the entry property (`@Options`,
+  `@OptionLabels`). The option function is called for an entry without values.
+- A change of a selection replaces the entries of the list by a normal form: one entry for each
+  chosen value of a property that holds one value, one entry with all chosen values of a property
+  that holds several values, and no entry for a field without chosen value. The entries follow the
+  display order of the properties. Each entry holds a value in exactly one property. A list that
+  the user does not change keeps its entries as they were written.
+- An entry type with one property is displayed as one field with the label and the help text of
+  the list property. The fields of an entry type with several properties are displayed in a group
+  under the label of the list property, each field with the label and the help text of its
+  property.
+- The annotation applies to a list without `@Key`, whose entries are configurations of exactly the
+  entry type (no `PolymorphicConfiguration`, no entry of a sub-interface), and in which each
+  displayed property of the entry type is chosen among options that are the stored values (no
+  option mapping). In every other case the form displays the entries as without the annotation,
+  also if an entry holds a value in a property that is not displayed: no value is lost.
+- A control that a provider creates for another annotation of the property (see
+  [below](#displaying-an-item-or-a-collection-in-your-own-way)) takes precedence.
+- The classic UI ignores the annotation.
+
 ## Entries of a collection
 
 - An entry without key and title property is headed by the name of its type. Give the
@@ -317,6 +355,8 @@ instead of building them again:
 
 - `createHeader(context)`: the label of the property with its help.
 - `createField(context, input, wholeLine)`: an input as the field of the property.
+- `createItemField(context, itemProperty, input, wholeLine)`: an input as a field with the label
+  and the help of a property of the items the property holds.
 - `createEditor(context, item, hiddenProperties)`: the form of an item of the property.
 - `createCollectionGroup(context, collection, property)`: the group of a collection with its
   "add" button, e.g. over a `ConfigCollectionValue` or over a `ConfigCollection` that treats its

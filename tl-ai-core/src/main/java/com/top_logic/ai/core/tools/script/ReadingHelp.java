@@ -17,7 +17,8 @@ import com.top_logic.ai.core.agent.ToolContext;
  * One per run, see {@link ToolContext#readingHelp()}. The first failed query of the run gets the
  * whole sheet; a later one gets the message and a line saying that the sheet came with the first:
  * the sheet is still in the run's conversation, and repeating it with every failed attempt costs
- * its length again in every following request.
+ * its length again in every following request. A compaction of the conversation may summarize the
+ * sheet away, and the next failed query gets it again ({@link #historyCompacted()}).
  * </p>
  */
 public final class ReadingHelp {
@@ -58,6 +59,14 @@ public final class ReadingHelp {
 		return message + "\n\nThe functions of the query language that are verified to work"
 			+ " (`m:T` stands for the qualified names outlineModel or searchModel reported):\n"
 			+ QueryLanguage.READING;
+	}
+
+	/**
+	 * Notes that the run's conversation was compacted: the result that carried the sheet may be
+	 * summarized away, so the next failed query gets the whole sheet again.
+	 */
+	public void historyCompacted() {
+		_given.set(false);
 	}
 
 }

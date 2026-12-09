@@ -85,6 +85,7 @@ import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.ai.core.tools.refusal.messages.ApplicationRefusal;
 import com.top_logic.ai.core.tools.refusal.messages.Reason;
+import com.top_logic.ai.core.tools.script.QueryLanguage;
 import com.top_logic.util.error.TopLogicException;
 
 import de.haumacher.msgbuf.io.StringR;
@@ -1705,6 +1706,32 @@ public class TestAgentLoop extends TestCase {
 			AgentEventAssertions.firstOfType(captured, AgentEvent.RunCompleted.class);
 		assertNotNull("RunCompleted event must be emitted", runCompleted);
 		assertEquals(StopReason.CONTEXT_OVERFLOW, runCompleted.reason());
+	}
+
+	/**
+	 * A compaction may summarize the result that carried the reading help of the query language
+	 * away, so the next failed query of the run gets the whole sheet again.
+	 */
+	public void testCompactionGivesTheReadingHelpAgain() {
+		ConversationMemory memory = new ConversationMemory(
+			new Conversation(), new ByteBasedTokenEstimator(), new TruncatingStrategy(), 100_000, 1_000);
+		memory.add(new UserMessage("u1", T0, List.of(new TextContent("Hello"))));
+		AtomicInteger calls = new AtomicInteger();
+		LLMProvider overflowsOnce = new ScriptedModel((request, turn) -> {
+			if (calls.getAndIncrement() == 0) {
+				throw new ProviderException(ProviderException.Kind.CONTEXT_WINDOW_EXCEEDED, 400,
+					"Request too large for context window");
+			}
+			return Reply.of(List.of(new TextContent("Done."))).withUsage(USAGE);
+		});
+		ToolContext run = new ToolContext(productionSecurity(), ApprovalCallback.AUTO_APPROVE);
+		run.readingHelp().withHelp("first failure");
+
+		new AgentLoop(config(), overflowsOnce, emptyRegistry(), memory).run(run, e -> {
+			/** empty listener */
+		});
+
+		assertTrue(run.readingHelp().withHelp("next failure").contains(QueryLanguage.READING));
 	}
 
 	/**

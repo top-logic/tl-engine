@@ -22,6 +22,7 @@ import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
 import com.top_logic.bpe.bpml.BPMLDefinitions;
 import com.top_logic.bpe.bpml.display.ConfigurableCondition;
 import com.top_logic.bpe.bpml.display.RuleType;
@@ -34,6 +35,7 @@ import com.top_logic.bpe.bpml.model.Process;
 import com.top_logic.bpe.bpml.model.SequenceFlow;
 import com.top_logic.bpe.bpml.model.StartEvent;
 import com.top_logic.bpe.execution.engine.ExecutionEngine;
+import com.top_logic.bpe.execution.engine.I18NConstants;
 import com.top_logic.bpe.execution.engine.ProcessExecutions;
 import com.top_logic.bpe.execution.model.ExecutionState;
 import com.top_logic.bpe.execution.model.ProcessExecution;
@@ -194,6 +196,26 @@ public class TestProcessExecutions extends BasicTestCase {
 
 		assertRefused(() -> finish(_other, review, edge(_workflow, REWORK_FLOW)));
 		assertTrue(review.getActive());
+	}
+
+	public void testFinishRefusal() throws ConfigurationException {
+		Token review = startReview();
+		QueryExecutor refusal = compile("t -> bpeFinishRefusal($t)");
+
+		assertNull(ProcessExecutions.finishRefusal(_actor, review));
+		assertNull(as(_actor, () -> refusal.execute(review)));
+
+		assertRefusal(I18NConstants.ERROR_NOT_ACTOR__TASK, ProcessExecutions.finishRefusal(_other, review));
+		assertRefusal(I18NConstants.ERROR_NOT_ACTOR__TASK, (ResKey) as(_other, () -> refusal.execute(review)));
+
+		finish(_actor, review, edge(_workflow, REWORK_FLOW));
+		assertRefusal(I18NConstants.ERROR_TASK_NOT_ACTIVE__TASK, ProcessExecutions.finishRefusal(_actor, review));
+		assertRefusal(I18NConstants.ERROR_TASK_NOT_ACTIVE__TASK, (ResKey) as(_actor, () -> refusal.execute(review)));
+	}
+
+	private static void assertRefusal(ResKey1 expected, ResKey refusal) {
+		assertNotNull(refusal);
+		assertEquals(expected.fill(null).plain(), refusal.plain());
 	}
 
 	public void testFinishDecisionRequired() {

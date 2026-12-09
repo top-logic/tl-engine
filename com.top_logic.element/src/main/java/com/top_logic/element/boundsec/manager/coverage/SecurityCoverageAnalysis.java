@@ -472,12 +472,16 @@ public class SecurityCoverageAnalysis {
 			// delegated together with any operation or implied by them (discover="implied"), so
 			// that it needs no grant of its own; the declared operations not delegated are
 			// reported one by one. A type deciding Read itself is reported when it grants Read to
-			// nobody, as a type deciding for itself.
+			// nobody, as a type deciding for itself. A singleton of the type with rights of its own
+			// counts with its rights.
 			if (accessParent == null) {
-				if (discoverRoles.isEmpty()) {
+				if (discoverRoles.isEmpty()
+					&& _accessRights.getSingletonRoles(type, SimpleBoundCommandGroup.DISCOVER).isEmpty()) {
 					findings.add(CoverageFinding.noReadGrant(type));
 				}
-			} else if (readRoles.isEmpty() && !readsThroughParent(type, accessParent)) {
+			} else if (readRoles.isEmpty()
+				&& _accessRights.getSingletonRoles(type, SimpleBoundCommandGroup.READ).isEmpty()
+				&& !readsThroughParent(type, accessParent)) {
 				findings.add(CoverageFinding.noReadGrant(type));
 			}
 			addIgnoredGrantFindings(type, findings);
@@ -609,7 +613,8 @@ public class SecurityCoverageAnalysis {
 	 *
 	 * <p>
 	 * A built-in operation is not reported: a type may well be read-only. An operation the access
-	 * parent of the type decides is not reported either, since the type does not grant it.
+	 * parent of the type decides is not reported either, since the type does not grant it. An
+	 * operation a singleton of the type with rights of its own grants is held on that singleton.
 	 * </p>
 	 *
 	 * @param accessParent
@@ -623,7 +628,8 @@ public class SecurityCoverageAnalysis {
 				|| !AccessParentFunction.decidesItself(accessParent, operation)) {
 				continue;
 			}
-			if (_accessRights.getAllowedRoles(type, operation).isEmpty()) {
+			if (_accessRights.getAllowedRoles(type, operation).isEmpty()
+				&& _accessRights.getSingletonRoles(type, operation).isEmpty()) {
 				findings.add(CoverageFinding.ungrantedOperation(type, operation));
 			}
 		}

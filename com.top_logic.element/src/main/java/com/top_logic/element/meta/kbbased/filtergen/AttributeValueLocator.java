@@ -20,11 +20,12 @@ import com.top_logic.element.config.annotation.LocatorNameFormat;
 @Format(LocatorNameFormat.class)
 public interface AttributeValueLocator {
 
-	/** 
-	 * Get the basic data source config
-	 * @param anObject	the attributed
+	/**
+	 * Finds the value that belongs to the given object.
 	 * 
-	 * @return the data source config
+	 * @param anObject
+	 *        The object to start the search at.
+	 * @return The value found, <code>null</code> if there is none.
 	 */
 	public Object locateAttributeValue(Object anObject);
 

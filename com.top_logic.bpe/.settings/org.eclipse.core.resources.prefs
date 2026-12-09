@@ -10,3 +10,13 @@ encoding//src/main/webapp/WEB-INF/conf/resources/model.tl.bpe.execution.messages
 encoding//src/main/webapp/WEB-INF/conf/resources/model.tl.bpe.execution.messages_en.properties=UTF-8
 encoding//src/main/webapp/WEB-INF/conf/resources/tl-bpe.messages_de.properties=UTF-8
 encoding//src/main/webapp/WEB-INF/conf/resources/tl-bpe.messages_en.properties=UTF-8
+encoding//src/main/webapp/doc/de/DeveloperGuide/TLScript/BusinessProcessEngine/createProcessInstance/page.properties=UTF-8
+encoding//src/main/webapp/doc/de/DeveloperGuide/TLScript/BusinessProcessEngine/executeTransition/page.properties=UTF-8
+encoding//src/main/webapp/doc/de/DeveloperGuide/TLScript/BusinessProcessEngine/forceTransition/page.properties=UTF-8
+encoding//src/main/webapp/doc/de/DeveloperGuide/TLScript/BusinessProcessEngine/page.properties=UTF-8
+encoding//src/main/webapp/doc/de/DeveloperGuide/TLScript/BusinessProcessEngine/reachableNodes/page.properties=UTF-8
+encoding//src/main/webapp/doc/en/DeveloperGuide/TLScript/BusinessProcessEngine/createProcessInstance/page.properties=UTF-8
+encoding//src/main/webapp/doc/en/DeveloperGuide/TLScript/BusinessProcessEngine/executeTransition/page.properties=UTF-8
+encoding//src/main/webapp/doc/en/DeveloperGuide/TLScript/BusinessProcessEngine/forceTransition/page.properties=UTF-8
+encoding//src/main/webapp/doc/en/DeveloperGuide/TLScript/BusinessProcessEngine/page.properties=UTF-8
+encoding//src/main/webapp/doc/en/DeveloperGuide/TLScript/BusinessProcessEngine/reachableNodes/page.properties=UTF-8

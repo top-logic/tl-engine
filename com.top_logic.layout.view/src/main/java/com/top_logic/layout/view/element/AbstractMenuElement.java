@@ -25,12 +25,14 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.MenuPage;
+import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
@@ -96,6 +98,38 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		@Format(ChannelRefFormat.class)
 		ChannelRef getInput();
 
+		/** Configuration name for {@link #getIdentityName()}. */
+		String IDENTITY_NAME = "identity-name";
+
+		/**
+		 * Optional reference to a channel carrying the account the menu is opened for, whose label
+		 * is shown as the name in the head of the menu, together with an avatar.
+		 *
+		 * <p>
+		 * The channel is read each time the menu opens. Without it, the menu has no head.
+		 * </p>
+		 */
+		@Name(IDENTITY_NAME)
+		@Nullable
+		@Format(ChannelRefFormat.class)
+		ChannelRef getIdentityName();
+
+		/** Configuration name for {@link #getIdentityLogin()}. */
+		String IDENTITY_LOGIN = "identity-login";
+
+		/**
+		 * Optional reference to a channel carrying the login name shown under the name in the head
+		 * of the menu, see {@link #getIdentityName()}.
+		 *
+		 * <p>
+		 * The line is left out where the login name equals the name.
+		 * </p>
+		 */
+		@Name(IDENTITY_LOGIN)
+		@Nullable
+		@Format(ChannelRefFormat.class)
+		ChannelRef getIdentityLogin();
+
 		/** Configuration name for {@link #getGroups()}. */
 		String GROUPS = "groups";
 
@@ -104,11 +138,11 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		 * by its label where it has one.
 		 *
 		 * <p>
-		 * The entries declared in {@link #getCommands()} are the first group; these follow it, and
-		 * the {@link #getCommandSources() sources} follow them. A group to be placed among the
-		 * sources, e.g. after them, is written there as a {@link CommandGroupSource}. A group none
-		 * of whose entries are currently available is left out together with its separator and
-		 * heading, so a menu never opens on a dividing line with nothing beneath it.
+		 * The {@link #getCommandSources() sources} come first, these groups follow them, and the
+		 * entries declared in {@link #getCommands()} close the menu. A group to be placed among the
+		 * sources is written there as a {@link CommandGroupSource}. A group none of whose entries are
+		 * currently available is left out together with its separator and heading, so a menu never
+		 * opens on a dividing line with nothing beneath it.
 		 * </p>
 		 *
 		 * <p>
@@ -193,10 +227,11 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		 * runtime.
 		 *
 		 * <p>
-		 * Their entries follow the ones declared in {@link #getCommands()}, each source's in the
-		 * order it supplies them. A {@link PageCommandSource page} shows the entries of its sources
-		 * behind one row of the menu instead. A {@link CommandGroupSource command group} offers
-		 * commands written in the view at its place among the sources.
+		 * Their entries come first in the menu, before the {@link #getGroups() groups} and the ones
+		 * declared in {@link #getCommands()}, each source's in the order it supplies them. A
+		 * {@link PageCommandSource page} shows the entries of its sources behind one row of the menu
+		 * instead. A {@link CommandGroupSource command group} offers commands written in the view at
+		 * its place among the sources.
 		 * </p>
 		 */
 		@Name(COMMAND_SOURCES)
@@ -282,20 +317,14 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		Supplier<Object> targetSupplier = () -> targetChannel.get();
 
 		// One contribution per group of entries, because the opener draws a separator between
-		// contributions and heads each labelled one: the commands written in the view are one
-		// group, each configured group is another, and so is each source; the sources of a page
-		// are contributions of one page. A group that currently
+		// contributions and heads each labelled one: each source is one (the sources of a page
+		// are contributions of one page), each configured group is another, and the commands
+		// written in the view close the menu. A group that currently
 		// offers nothing is skipped along with its separator and heading. Headings are resolved
 		// here, per rendering, in the language of the session being served.
 		List<ContextMenuContribution> contributions =
 			new ArrayList<>(1 + _groups.size() + _commandSources.size());
-		contributions.add(new ContextMenuContribution(setter, menuCommands(commandModels)));
-
 		List<ViewCommandModel> groupModels = new ArrayList<>();
-		for (CommandGroupSource group : _groups) {
-			contributions.add(new ContextMenuContribution(setter, commands(context, group, groupModels),
-				heading(group.getLabel())));
-		}
 
 		for (ViewCommandSource source : _commandSources) {
 			if (source instanceof PageCommandSource pageSource) {
@@ -311,8 +340,15 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 			}
 		}
 
+		for (CommandGroupSource group : _groups) {
+			contributions.add(new ContextMenuContribution(setter, commands(context, group, groupModels),
+				heading(group.getLabel())));
+		}
+
+		contributions.add(new ContextMenuContribution(setter, menuCommands(commandModels)));
+
 		MenuRegionControl region = new MenuRegionControl(context, content, contributions, targetSupplier,
-			opener, getTrigger(), hideWhileEmpty());
+			opener, getTrigger(), identityHeader(context), hideWhileEmpty());
 		region.setCssClass(_config.getCssClass());
 
 		// Lazy attach on render, cleanup on dispose. The grouped entries are commands of this
@@ -328,6 +364,31 @@ public abstract class AbstractMenuElement extends CommandCarrierElement {
 		}
 
 		return region;
+	}
+
+	/**
+	 * The head of the menu, read when it opens, or {@code null} for a menu without one.
+	 *
+	 * <p>
+	 * The supplier answers {@code null} while the name channel carries nothing.
+	 * </p>
+	 */
+	private Supplier<MenuEntry> identityHeader(ViewContext context) {
+		ChannelRef nameRef = _config.getIdentityName();
+		if (nameRef == null) {
+			return null;
+		}
+		ViewChannel name = context.resolveChannel(nameRef);
+		ChannelRef loginRef = _config.getIdentityLogin();
+		ViewChannel login = loginRef == null ? null : context.resolveChannel(loginRef);
+		return () -> {
+			String label = label(name.get());
+			return label == null ? null : MenuEntry.identity(label, login == null ? null : label(login.get()));
+		};
+	}
+
+	private static String label(Object value) {
+		return value == null ? null : MetaLabelProvider.INSTANCE.getLabel(value);
 	}
 
 	/**

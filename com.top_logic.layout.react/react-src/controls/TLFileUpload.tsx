@@ -87,8 +87,7 @@ const TLFileUpload: React.FC<TLCellProps> = ({ controlId }) => {
         image={ICON_UPLOAD}
         display="icon-only"
         appearance="ghost"
-        disabled={uploading}
-        aria-busy={uploading ? true : undefined}
+        busy={uploading}
         onClick={handleButtonClick}
         {...labelProps}
       />

@@ -246,7 +246,7 @@ public class ConfigurationOverlayWriter extends ConfigurationWriter {
 			}
 			case ADD: {
 				writePosition(property, change);
-				writeContent(tag, property.getElementDescriptor(tag), entry);
+				writeEntryContent(property, tag, entry);
 				break;
 			}
 			case UPDATE: {
@@ -254,7 +254,7 @@ public class ConfigurationOverlayWriter extends ConfigurationWriter {
 				ConfigurationOverlay overlay = change.getOverlay();
 				if (overlay == null) {
 					writeOverride();
-					writeContent(tag, property.getElementDescriptor(tag), entry);
+					writeEntryContent(property, tag, entry);
 				} else {
 					writeKey(property, change.getKey());
 					writeImplementationClass(property, entry);

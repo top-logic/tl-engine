@@ -114,4 +114,20 @@ describe('the close button', () => {
     expect(root.querySelector('.tl-job-status__close')).toBeNull();
     expect(root.querySelector('.tl-job-status__cancel')).not.toBeNull();
   });
+
+  it('names the current step only in the list; the live line reads it without showing it', () => {
+    const root = mountJobStatus({
+      status: 'running',
+      message: '12 of 40 rows',
+      phases: [{ label: 'Read', status: 'done' }, { label: 'Check', status: 'active' }],
+    });
+
+    const live = root.querySelector('.tl-job-status__live')!;
+    const hidden = live.querySelector('.tl-visually-hidden')!;
+    expect(hidden.textContent).toContain('Check');
+    // Visible in the live line is the message alone.
+    const visible = Array.from(live.childNodes).filter(n => n !== hidden).map(n => n.textContent).join('');
+    expect(visible).toBe('12 of 40 rows');
+    expect(root.querySelector('.tl-steps__item[aria-current="step"] .tl-steps__name')!.textContent).toBe('Check');
+  });
 });

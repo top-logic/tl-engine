@@ -17,6 +17,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.view.element.WithBadge;
@@ -42,6 +43,7 @@ import com.top_logic.util.error.TopLogicException;
  * {@code .view.xml} files and rendered according to their {@link Config#getPlacement() placement}.
  * </p>
  */
+@NoScriptImplementation
 public interface ViewCommand {
 
 	/**

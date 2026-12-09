@@ -5,267 +5,153 @@
  */
 package com.top_logic.ai.core.tools.authoring;
 
-import java.io.File;
-import java.io.IOError;
-import java.io.StringWriter;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
-import com.top_logic.basic.Logger;
-import com.top_logic.basic.StringServices;
-import com.top_logic.basic.XMLProperties;
-import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationDescriptor;
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.ConfigurationReader;
-import com.top_logic.basic.config.ConfigurationWriter;
-import com.top_logic.basic.config.NamedConfigMandatory;
-import com.top_logic.basic.config.SimpleInstantiationContext;
-import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.io.FileUtilities;
-import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.basic.module.ManagedClass.ServiceConfiguration;
-import com.top_logic.basic.module.ModuleUtil;
-import com.top_logic.basic.module.RestartException;
-import com.top_logic.basic.module.TypedRuntimeModule.ModuleConfiguration;
-import com.top_logic.basic.xml.XMLPrettyPrinter;
-import com.top_logic.layout.admin.component.TLServiceUtils;
-import com.top_logic.ai.core.tools.interaction.ToolRegistryReloadFlag;
-import com.top_logic.ai.core.agent.DelegationRef;
-import com.top_logic.ai.core.agent.SkillRef;
-import com.top_logic.ai.core.agent.ToolRef;
 import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.AgentService.AgentConfig;
 import com.top_logic.ai.core.agent.AgentService.SkillConfig;
+import com.top_logic.ai.core.agent.DelegationRef;
+import com.top_logic.ai.core.agent.SkillRef;
+import com.top_logic.ai.core.agent.ToolRef;
+import com.top_logic.ai.core.tools.interaction.ToolRegistryReloadFlag;
+import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.layout.admin.component.TLServiceUtils;
 
 /**
- * Persists an additive overlay for {@link AgentService}, then reloads
- * {@link ApplicationConfig} and restarts the service so changes take effect immediately.
+ * Stores which tools, skills and delegations a configured agent or skill has, in the configuration
+ * of {@link AgentService}, and restarts the service so that the change takes effect at once.
  *
  * <p>
- * The overlay contains only the delta (added/removed entries). The config system's keyed-list
- * merge applies it on top of the base configuration — existing framework definitions flow
- * through unchanged. A seed overlay file must exist at boot so the path is registered in the
- * webapp resource resolver (see {@code tl-ai-demo} autoconf).
+ * The change is stored the way the service editor of the engine stores a service configuration, see
+ * {@link TLServiceUtils#storeServiceConfiguration(com.top_logic.basic.module.BasicRuntimeModule, com.top_logic.basic.module.ManagedClass.ServiceConfiguration)}:
+ * the stored file holds only what differs from the configuration of the other configuration files.
+ * So the definitions of a later release still arrive, and the service editor and this class write
+ * one file.
  * </p>
  */
 public class FrameworkWiringPersistence {
 
 	/**
-	 * Creates a fresh empty overlay config for accumulating delta entries.
-	 */
-	public static AgentService.Config<?> newOverlay() {
-		return TypedConfiguration.newConfigItem(AgentService.Config.class);
-	}
-
-	/**
-	 * Loads the currently persisted overlay (the delta from {@link #overlayFile()}), or a fresh
-	 * empty overlay if none has been written yet.
+	 * An editable copy of the configuration of {@link AgentService} in effect.
 	 *
 	 * <p>
-	 * Wiring operations read this, apply their mutation, and write it back, so deltas from earlier
-	 * operations accumulate rather than being overwritten.
+	 * A wiring operation reads it, applies its change and {@link #persist(AgentService.Config)
+	 * stores} it.
 	 * </p>
 	 */
-	public static AgentService.Config<?> loadOverlay() {
-		return load(overlayFile());
+	public static AgentService.Config<?> load() {
+		return (AgentService.Config<?>) TLServiceUtils.getServiceConfiguration(AgentService.Module.INSTANCE);
 	}
 
 	/**
-	 * Loads the persisted overlay from the given file, or a fresh empty overlay if the file does
-	 * not exist.
+	 * Ensures an {@link AgentConfig} entry exists in the configuration for the given agent name.
 	 */
-	public static AgentService.Config<?> load(File file) {
-		if (!file.exists()) {
-			return newOverlay();
-		}
-		try {
-			ConfigurationDescriptor descriptor =
-				TypedConfiguration.getConfigurationDescriptor(ApplicationConfig.Config.class);
-			Map<String, ConfigurationDescriptor> descriptors =
-				Collections.singletonMap("application", descriptor);
-
-			ConfigurationReader reader = new ConfigurationReader(
-				SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, descriptors);
-			reader.setSource(BinaryDataFactory.createBinaryData(file));
-			ApplicationConfig.Config app = (ApplicationConfig.Config) reader.read();
-
-			ModuleConfiguration module = app.getServices().get(AgentService.class);
-			if (module == null || module.getInstance() == null) {
-				return newOverlay();
-			}
-			return (AgentService.Config<?>) module.getInstance();
-		} catch (ConfigurationException ex) {
-			throw new RuntimeException(
-				"Failed to read framework wiring overlay '" + file + "': " + ex.getMessage(), ex);
-		}
-	}
-
-	/**
-	 * Ensures an {@link AgentConfig} entry exists in the overlay for the given agent name.
-	 */
-	public static AgentConfig ensureAgent(AgentService.Config<?> overlay, String agentName) {
-		AgentConfig agent = overlay.getAgents().get(agentName);
+	public static AgentConfig ensureAgent(AgentService.Config<?> config, String agentName) {
+		AgentConfig agent = config.getAgents().get(agentName);
 		if (agent == null) {
 			agent = TypedConfiguration.newConfigItem(AgentConfig.class);
 			agent.setName(agentName);
-			overlay.getAgents().put(agentName, agent);
+			config.getAgents().put(agentName, agent);
 		}
 		return agent;
 	}
 
 	/**
-	 * Ensures a {@link SkillConfig} entry exists in the overlay for the given skill name.
+	 * Ensures a {@link SkillConfig} entry exists in the configuration for the given skill name.
 	 */
-	public static SkillConfig ensureSkill(AgentService.Config<?> overlay, String skillName) {
-		SkillConfig skill = overlay.getSkills().get(skillName);
+	public static SkillConfig ensureSkill(AgentService.Config<?> config, String skillName) {
+		SkillConfig skill = config.getSkills().get(skillName);
 		if (skill == null) {
 			skill = TypedConfiguration.newConfigItem(SkillConfig.class);
 			skill.setName(skillName);
-			overlay.getSkills().put(skillName, skill);
+			config.getSkills().put(skillName, skill);
 		}
 		return skill;
 	}
 
 	/**
-	 * Adds a tool reference to a framework agent's tool list in the overlay.
+	 * Adds a tool reference to a framework agent's tool list.
 	 */
-	public static void addToolToAgent(AgentService.Config<?> overlay,
+	public static void addToolToAgent(AgentService.Config<?> config,
 			String agentName, String toolName) {
-		AgentConfig agent = ensureAgent(overlay, agentName);
+		AgentConfig agent = ensureAgent(config, agentName);
 		addNameRef(agent.getTools(), toolName, ToolRef.class);
-		removeByName(agent.getRemovedTools(), toolName);
 	}
 
 	/**
-	 * Removes a tool reference from a framework agent's tool list in the overlay.
+	 * Removes a tool reference from a framework agent's tool list.
 	 */
-	public static void removeToolFromAgent(AgentService.Config<?> overlay,
+	public static void removeToolFromAgent(AgentService.Config<?> config,
 			String agentName, String toolName) {
-		AgentConfig agent = ensureAgent(overlay, agentName);
+		AgentConfig agent = ensureAgent(config, agentName);
 		removeByName(agent.getTools(), toolName);
-		addNameRef(agent.getRemovedTools(), toolName, ToolRef.class);
 	}
 
 	/**
-	 * Adds a skill reference to a framework agent's skill list in the overlay.
+	 * Adds a skill reference to a framework agent's skill list.
 	 */
-	public static void addSkillToAgent(AgentService.Config<?> overlay,
+	public static void addSkillToAgent(AgentService.Config<?> config,
 			String agentName, String skillName) {
-		AgentConfig agent = ensureAgent(overlay, agentName);
+		AgentConfig agent = ensureAgent(config, agentName);
 		addNameRef(agent.getSkills(), skillName, SkillRef.class);
-		removeByName(agent.getRemovedSkills(), skillName);
 	}
 
 	/**
-	 * Removes a skill reference from a framework agent's skill list in the overlay.
+	 * Removes a skill reference from a framework agent's skill list.
 	 */
-	public static void removeSkillFromAgent(AgentService.Config<?> overlay,
+	public static void removeSkillFromAgent(AgentService.Config<?> config,
 			String agentName, String skillName) {
-		AgentConfig agent = ensureAgent(overlay, agentName);
+		AgentConfig agent = ensureAgent(config, agentName);
 		removeByName(agent.getSkills(), skillName);
-		addNameRef(agent.getRemovedSkills(), skillName, SkillRef.class);
 	}
 
 	/**
-	 * Adds a delegation reference to a framework agent's delegation list in the overlay.
+	 * Adds a delegation reference to a framework agent's delegation list.
 	 */
-	public static void addDelegationToAgent(AgentService.Config<?> overlay,
+	public static void addDelegationToAgent(AgentService.Config<?> config,
 			String agentName, String delegationName) {
-		AgentConfig agent = ensureAgent(overlay, agentName);
+		AgentConfig agent = ensureAgent(config, agentName);
 		addNameRef(agent.getDelegations(), delegationName, DelegationRef.class);
-		removeByName(agent.getRemovedDelegations(), delegationName);
 	}
 
 	/**
-	 * Removes a delegation reference from a framework agent's delegation list in the overlay.
+	 * Removes a delegation reference from a framework agent's delegation list.
 	 */
-	public static void removeDelegationFromAgent(AgentService.Config<?> overlay,
+	public static void removeDelegationFromAgent(AgentService.Config<?> config,
 			String agentName, String delegationName) {
-		AgentConfig agent = ensureAgent(overlay, agentName);
+		AgentConfig agent = ensureAgent(config, agentName);
 		removeByName(agent.getDelegations(), delegationName);
-		addNameRef(agent.getRemovedDelegations(), delegationName, DelegationRef.class);
 	}
 
 	/**
-	 * Adds a tool reference to a framework skill's tool list in the overlay.
+	 * Adds a tool reference to a framework skill's tool list.
 	 */
-	public static void addToolToSkill(AgentService.Config<?> overlay,
+	public static void addToolToSkill(AgentService.Config<?> config,
 			String skillName, String toolName) {
-		SkillConfig skill = ensureSkill(overlay, skillName);
+		SkillConfig skill = ensureSkill(config, skillName);
 		addNameRef(skill.getTools(), toolName, ToolRef.class);
-		removeByName(skill.getRemovedTools(), toolName);
 	}
 
 	/**
-	 * Removes a tool reference from a framework skill's tool list in the overlay.
+	 * Removes a tool reference from a framework skill's tool list.
 	 */
-	public static void removeToolFromSkill(AgentService.Config<?> overlay,
+	public static void removeToolFromSkill(AgentService.Config<?> config,
 			String skillName, String toolName) {
-		SkillConfig skill = ensureSkill(overlay, skillName);
+		SkillConfig skill = ensureSkill(config, skillName);
 		removeByName(skill.getTools(), toolName);
-		addNameRef(skill.getRemovedTools(), toolName, ToolRef.class);
 	}
 
 	/**
-	 * Writes the overlay to the autoconf file and restarts the service.
+	 * Stores the given configuration of {@link AgentService} and restarts the service.
 	 *
-	 * @param overlay
-	 *        Additive overlay containing only the delta entries to merge into the base config.
+	 * @param config
+	 *        The configuration {@link #load() loaded} here, with the change of the wiring operation.
 	 */
-	public static void persist(AgentService.Config<?> overlay) {
-		try {
-			persistTo(overlayFile(), overlay);
-			TLServiceUtils.reloadConfigurations();
-			restartService();
-			ToolRegistryReloadFlag.request();
-		} catch (Exception ex) {
-			throw new RuntimeException(
-				"Failed to persist framework wiring configuration: " + ex.getMessage(), ex);
-		} catch (IOError err) {
-			throw new RuntimeException(
-				"Failed to reload configuration after framework wiring: " + err.getMessage(), err);
-		}
-	}
-
-	/**
-	 * Serializes the overlay as a pretty-printed XML file without reloading or restarting.
-	 *
-	 * <p>
-	 * Prefer {@link #persist(AgentService.Config)} for normal use; call this method
-	 * directly only when reload must be suppressed (e.g. in tests).
-	 * </p>
-	 */
-	public static void persistTo(File file, AgentService.Config<?> overlay)
-			throws Exception {
-		FileUtilities.enforceDirectory(file.getParentFile());
-
-		ApplicationConfig.Config app = TypedConfiguration.newConfigItem(ApplicationConfig.Config.class);
-		ModuleConfiguration module = TypedConfiguration.newConfigItem(ModuleConfiguration.class);
-		module.setServiceClass(AgentService.class);
-		module.setInstance((ServiceConfiguration<?>) overlay);
-		app.getServices().put(AgentService.class, module);
-
-		String xml;
-		try (StringWriter out = new StringWriter()) {
-			try (ConfigurationWriter writer = new ConfigurationWriter(out)) {
-				TypedConfiguration.serialize("application", app, writer);
-			}
-			xml = out.toString();
-		}
-
-		xml = XMLPrettyPrinter.prettyPrint(xml);
-		FileUtilities.writeStringToFile(xml, file, StringServices.UTF8);
-	}
-
-	private static void restartService() {
-		try {
-			ModuleUtil.INSTANCE.restart(AgentService.Module.INSTANCE, null);
-		} catch (RestartException ex) {
-			Logger.error("Failed to restart AgentService: " + ex.getMessage(), ex,
-				FrameworkWiringPersistence.class);
-		}
+	public static void persist(AgentService.Config<?> config) {
+		TLServiceUtils.storeServiceConfiguration(AgentService.Module.INSTANCE, config);
+		TLServiceUtils.restartService(AgentService.Module.INSTANCE);
+		ToolRegistryReloadFlag.request();
 	}
 
 	private static <T extends NamedConfigMandatory> void addNameRef(
@@ -282,10 +168,5 @@ public class FrameworkWiringPersistence {
 
 	private static void removeByName(List<? extends NamedConfigMandatory> list, String name) {
 		list.removeIf(ref -> name.equals(ref.getName()));
-	}
-
-	private static File overlayFile() {
-		return new File(XMLProperties.Setting.resolveAutoconfFolder(),
-			AgentService.class.getName() + ".config.xml");
 	}
 }

@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.demo;
 
+import java.io.File;
+import java.nio.file.Files;
 import java.util.List;
 
 import junit.framework.Test;
@@ -14,6 +16,8 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.module.BasicRuntimeModule;
@@ -23,6 +27,7 @@ import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.AgentService.AgentConfig;
 import com.top_logic.ai.core.agent.AgentService.SkillConfig;
 import com.top_logic.ai.core.tools.authoring.FrameworkWiringPersistence;
+import com.top_logic.util.autoconf.InAppServiceConfigStore;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -72,10 +77,6 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 
 	private static List<String> skillToolNames(SkillConfig skill) {
 		return skill.getTools().stream().map(NamedConfigMandatory::getName).toList();
-	}
-
-	private static List<String> removedToolNames(AgentConfig agent) {
-		return agent.getRemovedTools().stream().map(NamedConfigMandatory::getName).toList();
 	}
 
 	/** */
@@ -161,84 +162,54 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 		assertEquals(1, agent.getSkills().size());
 	}
 
-	/** */
-	public void testOverlaySerializationRoundTrip() throws Exception {
-		AgentService.Config<?> overlay =
-			TypedConfiguration.newConfigItem(AgentService.Config.class);
-		FrameworkWiringPersistence.addToolToAgent(overlay, "TL_TestAgent", "custom.echo");
-		FrameworkWiringPersistence.addSkillToAgent(overlay, "TL_TestAgent", "mySkill");
+	/**
+	 * Wiring changes stored one after the other are all in effect, also the removal of a shipped
+	 * tool and its return, and the stored file holds only what differs from the shipped
+	 * configuration.
+	 */
+	public void testStoredChangesAccumulate() throws Exception {
+		File file = File.createTempFile("agent-service", ".config.xml");
+		assertTrue(file.delete());
+		try {
+			AgentService.Config<?> first = effective(file);
+			AgentConfig shipped = first.getAgents().values().stream()
+				.filter(agent -> !agent.getTools().isEmpty()).findFirst().orElseThrow();
+			String agentName = shipped.getName();
+			String tool = shipped.getTools().get(0).getName();
+			String prompt = shipped.getSystemPrompt();
+			FrameworkWiringPersistence.addSkillToAgent(first, agentName, "mySkill");
+			InAppServiceConfigStore.store(file, AgentService.class, first);
 
-		java.io.File tmp = java.io.File.createTempFile("fw-wiring-overlay", ".config.xml");
-		tmp.deleteOnExit();
-		FrameworkWiringPersistence.persistTo(tmp, overlay);
+			AgentService.Config<?> second = effective(file);
+			FrameworkWiringPersistence.removeToolFromAgent(second, agentName, tool);
+			InAppServiceConfigStore.store(file, AgentService.class, second);
 
-		String content = java.nio.file.Files.readString(tmp.toPath());
-		assertTrue("should contain agent name", content.contains("TL_TestAgent"));
-		assertTrue("should contain tool ref", content.contains("custom.echo"));
-		assertTrue("should contain skill ref", content.contains("mySkill"));
-		assertTrue("should be multi-line (pretty-printed)", content.split("\n").length > 3);
+			AgentConfig stored = effective(file).getAgents().get(agentName);
+			assertTrue("The skill added first is still there.", skillNames(stored).contains("mySkill"));
+			assertFalse("The tool removed second is gone.", toolNames(stored).contains(tool));
+			assertEquals("Nothing else of the agent changed.", prompt, stored.getSystemPrompt());
+			assertFalse("The stored file holds only the difference.",
+				Files.readString(file.toPath()).contains(AgentConfig.SYSTEM_PROMPT));
+
+			AgentService.Config<?> third = effective(file);
+			FrameworkWiringPersistence.addToolToAgent(third, agentName, tool);
+			InAppServiceConfigStore.store(file, AgentService.class, third);
+
+			assertTrue("The tool added again is back.",
+				toolNames(effective(file).getAgents().get(agentName)).contains(tool));
+		} finally {
+			file.delete();
+		}
 	}
 
 	/**
-	 * Regression: adding a skill and then removing a tool across separate persist/load cycles must
-	 * preserve the earlier skill addition. Previously the second operation rebuilt an empty overlay
-	 * and overwrote the file, discarding the skill.
+	 * The configuration of {@link AgentService} in effect when the given file is the stored file of
+	 * the service.
 	 */
-	public void testPersistLoadAccumulatesDeltas() throws Exception {
-		java.io.File tmp = java.io.File.createTempFile("fw-wiring-accumulate", ".config.xml");
-		tmp.deleteOnExit();
-
-		AgentService.Config<?> first = FrameworkWiringPersistence.newOverlay();
-		FrameworkWiringPersistence.addSkillToAgent(first, "TL_TestAgent", "mySkill");
-		FrameworkWiringPersistence.persistTo(tmp, first);
-
-		AgentService.Config<?> second = FrameworkWiringPersistence.load(tmp);
-		FrameworkWiringPersistence.removeToolFromAgent(second, "TL_TestAgent", "custom.echo");
-		FrameworkWiringPersistence.persistTo(tmp, second);
-
-		AgentService.Config<?> reloaded = FrameworkWiringPersistence.load(tmp);
-		AgentConfig agent = reloaded.getAgents().get("TL_TestAgent");
-		assertNotNull("agent entry survived", agent);
-		assertTrue("earlier skill add survived later remove", skillNames(agent).contains("mySkill"));
-		assertTrue("removal recorded", removedToolNames(agent).contains("custom.echo"));
-	}
-
-	/** A removal is recorded as an additive marker; re-adding the same name clears the marker. */
-	public void testRemoveThenAddClearsMarker() {
-		AgentService.Config<?> overlay = FrameworkWiringPersistence.newOverlay();
-
-		FrameworkWiringPersistence.removeToolFromAgent(overlay, "TL_TestAgent", "custom.echo");
-		AgentConfig agent = overlay.getAgents().get("TL_TestAgent");
-		assertTrue("removal marker recorded", removedToolNames(agent).contains("custom.echo"));
-
-		FrameworkWiringPersistence.addToolToAgent(overlay, "TL_TestAgent", "custom.echo");
-		assertFalse("re-add clears removal marker", removedToolNames(agent).contains("custom.echo"));
-		assertTrue("re-add restores the tool", toolNames(agent).contains("custom.echo"));
-	}
-
-	/** {@link FrameworkWiringPersistence#load} of a missing file yields an empty overlay. */
-	public void testLoadMissingFile() throws Exception {
-		java.io.File missing = java.io.File.createTempFile("fw-wiring-missing", ".config.xml");
-		assertTrue("delete to simulate absence", missing.delete());
-
-		AgentService.Config<?> overlay = FrameworkWiringPersistence.load(missing);
-		assertTrue("empty overlay for missing file", overlay.getAgents().isEmpty());
-	}
-
-	/** {@link AgentService#effectiveNames} subtracts removed names, keeping order. */
-	public void testEffectiveNamesSubtractsRemoved() {
-		AgentConfig present = TypedConfiguration.newConfigItem(AgentConfig.class);
-		for (String name : new String[] {"a", "b", "c"}) {
-			ToolRef ref = TypedConfiguration.newConfigItem(ToolRef.class);
-			ref.setName(name);
-			present.getTools().add(ref);
-		}
-		ToolRef removed = TypedConfiguration.newConfigItem(ToolRef.class);
-		removed.setName("b");
-		present.getRemovedTools().add(removed);
-
-		assertEquals(List.of("a", "c"),
-			AgentService.effectiveNames(present.getTools(), present.getRemovedTools()));
+	private static AgentService.Config<?> effective(File stored) throws ConfigurationException {
+		ApplicationConfig.Config config =
+			InAppServiceConfigStore.readOnto(InAppServiceConfigStore.readBase(stored), stored);
+		return (AgentService.Config<?>) config.getServices().get(AgentService.class).getInstance();
 	}
 
 	/** */

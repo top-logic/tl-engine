@@ -36,9 +36,8 @@ import com.top_logic.ai.core.tools.util.DataClassSerializer;
  * agents and skills.
  *
  * <p>
- * Wiring operations write an additive config overlay and restart
- * {@link AgentService} so changes take effect immediately. Query methods read the
- * running service state.
+ * Wiring operations store the change in the configuration of {@link AgentService} and restart
+ * the service so changes take effect immediately. Query methods read the running service state.
  * </p>
  */
 public class FrameworkWiringTool {
@@ -168,7 +167,7 @@ public class FrameworkWiringTool {
 			@P("Framework agent name") String agentName,
 			@P("Qualified tool name to add") String toolName) {
 		return wire("addToolToAgent", agentName,
-			overlay -> FrameworkWiringPersistence.addToolToAgent(overlay, agentName, toolName),
+			config -> FrameworkWiringPersistence.addToolToAgent(config, agentName, toolName),
 			"Tool '" + toolName + "' added to agent '" + agentName + "'.");
 	}
 
@@ -188,7 +187,7 @@ public class FrameworkWiringTool {
 			@P("Framework agent name") String agentName,
 			@P("Qualified tool name to remove") String toolName) {
 		return wire("removeToolFromAgent", agentName,
-			overlay -> FrameworkWiringPersistence.removeToolFromAgent(overlay, agentName, toolName),
+			config -> FrameworkWiringPersistence.removeToolFromAgent(config, agentName, toolName),
 			"Tool '" + toolName + "' removed from agent '" + agentName + "'.");
 	}
 
@@ -208,7 +207,7 @@ public class FrameworkWiringTool {
 			@P("Framework agent name") String agentName,
 			@P("Skill name to add") String skillName) {
 		return wire("addSkillToAgent", agentName,
-			overlay -> FrameworkWiringPersistence.addSkillToAgent(overlay, agentName, skillName),
+			config -> FrameworkWiringPersistence.addSkillToAgent(config, agentName, skillName),
 			"Skill '" + skillName + "' added to agent '" + agentName + "'.");
 	}
 
@@ -228,7 +227,7 @@ public class FrameworkWiringTool {
 			@P("Framework agent name") String agentName,
 			@P("Skill name to remove") String skillName) {
 		return wire("removeSkillFromAgent", agentName,
-			overlay -> FrameworkWiringPersistence.removeSkillFromAgent(overlay, agentName, skillName),
+			config -> FrameworkWiringPersistence.removeSkillFromAgent(config, agentName, skillName),
 			"Skill '" + skillName + "' removed from agent '" + agentName + "'.");
 	}
 
@@ -248,7 +247,7 @@ public class FrameworkWiringTool {
 			@P("Framework agent name") String agentName,
 			@P("Delegation target agent name to add") String delegationName) {
 		return wire("addDelegationToAgent", agentName,
-			overlay -> FrameworkWiringPersistence.addDelegationToAgent(overlay, agentName, delegationName),
+			config -> FrameworkWiringPersistence.addDelegationToAgent(config, agentName, delegationName),
 			"Delegation '" + delegationName + "' added to agent '" + agentName + "'.");
 	}
 
@@ -268,7 +267,7 @@ public class FrameworkWiringTool {
 			@P("Framework agent name") String agentName,
 			@P("Delegation target agent name to remove") String delegationName) {
 		return wire("removeDelegationFromAgent", agentName,
-			overlay -> FrameworkWiringPersistence.removeDelegationFromAgent(overlay, agentName, delegationName),
+			config -> FrameworkWiringPersistence.removeDelegationFromAgent(config, agentName, delegationName),
 			"Delegation '" + delegationName + "' removed from agent '" + agentName + "'.");
 	}
 
@@ -290,7 +289,7 @@ public class FrameworkWiringTool {
 			@P("Framework skill name") String skillName,
 			@P("Qualified tool name to add") String toolName) {
 		return wireSkill("addToolToSkill", skillName,
-			overlay -> FrameworkWiringPersistence.addToolToSkill(overlay, skillName, toolName),
+			config -> FrameworkWiringPersistence.addToolToSkill(config, skillName, toolName),
 			"Tool '" + toolName + "' added to skill '" + skillName + "'.");
 	}
 
@@ -310,7 +309,7 @@ public class FrameworkWiringTool {
 			@P("Framework skill name") String skillName,
 			@P("Qualified tool name to remove") String toolName) {
 		return wireSkill("removeToolFromSkill", skillName,
-			overlay -> FrameworkWiringPersistence.removeToolFromSkill(overlay, skillName, toolName),
+			config -> FrameworkWiringPersistence.removeToolFromSkill(config, skillName, toolName),
 			"Tool '" + toolName + "' removed from skill '" + skillName + "'.");
 	}
 
@@ -346,9 +345,9 @@ public class FrameworkWiringTool {
 	}
 
 	private static void livePersist(Consumer<AgentService.Config<?>> mutation) {
-		AgentService.Config<?> overlay = FrameworkWiringPersistence.loadOverlay();
-		mutation.accept(overlay);
-		FrameworkWiringPersistence.persist(overlay);
+		AgentService.Config<?> config = FrameworkWiringPersistence.load();
+		mutation.accept(config);
+		FrameworkWiringPersistence.persist(config);
 	}
 
 	private static AgentService service() {

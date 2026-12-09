@@ -1,6 +1,6 @@
 import { React, useTLState, useFillHost, FillProvider, rootClassName, useFieldLabelProps } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
-import { useItems } from './items';
+import { GAPS, useItems } from './items';
 
 /**
  * A flexbox container that arranges children with consistent spacing.
@@ -38,7 +38,7 @@ const TLStack: React.FC<TLCellProps> = ({ controlId }) => {
   const role = labelProps['aria-labelledby'] === undefined ? undefined : 'group';
 
   const direction = (state.direction as string) ?? 'column';
-  const gap = (state.gap as string) ?? 'default';
+  const gap = GAPS.has(state.gap as string) ? (state.gap as string) : 'default';
   const align = (state.align as string) ?? 'stretch';
   const justify = (state.justify as string) ?? 'start';
   const wrap = state.wrap === true;

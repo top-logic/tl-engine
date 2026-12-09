@@ -20,8 +20,8 @@
 			supportsElement="candidate -> $candidate.instanceOf(`tl.element:StructuredElement`)"
 			supportsModel="true"
 		/>
-		<optionLabelProvider class="com.top_logic.model.search.providers.LabelProviderByExpression">
-			<label>x -&gt; toString($x, " (", $x.get(`DemoTypes:DemoTypes.All#parent`), ")")</label>
+		<optionLabelProvider without-security="true">
+			<get-label>x -&gt; toString($x, " (", $x.get(`DemoTypes:DemoTypes.All#parent`), ")")</get-label>
 		</optionLabelProvider>
 		<buttons>
 			<button id="ID_d7c2768d_c265_4a73_ab8b_45ca8fc9ca5e"

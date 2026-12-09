@@ -5,11 +5,8 @@
  */
 package com.top_logic.model.search.providers;
 
-import java.util.Arrays;
-import java.util.stream.Collectors;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
@@ -21,20 +18,29 @@ import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ModeSelector;
+import com.top_logic.model.annotate.ToFormVisibility;
 import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.expr.trace.ScriptTracer;
 import com.top_logic.model.util.Pointer;
-import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
  * {@link ModeSelector} that can be parameterized by TL-Script expressions.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ *
+ * @deprecated Configure the mode selector with a TL-Script directly, e.g.
+ *             <code>&lt;dynamic-visibility mode-selector="object -&gt; attribute -&gt; editMode -&gt; ..."/&gt;</code>,
+ *             see {@link com.top_logic.model.search.script.ScriptImplementation}. The script
+ *             receives the arguments of
+ *             {@link ModeSelector#getMode(TLObject, TLStructuredTypePart, boolean)} in the order of
+ *             the Java parameters: the object, the attribute and whether the form is in edit mode
+ *             ({@link Config#getFunction()} receives the object and the edit mode). Its result is
+ *             converted by {@link ToFormVisibility}.
  */
-@InApp
+@Deprecated
 public class ModeSelectorByExpression<C extends ModeSelectorByExpression.Config<?>>
 		extends AbstractConfiguredInstance<C> implements ModeSelector {
 
@@ -99,35 +105,13 @@ public class ModeSelectorByExpression<C extends ModeSelectorByExpression.Config<
 
 	@Override
 	public FormVisibility getMode(TLObject object, TLStructuredTypePart attribute, boolean editMode) {
-		return toFieldMode(_selector.execute(object, Boolean.valueOf(editMode)));
+		return ToFormVisibility.INSTANCE.fromScript(_selector.execute(object, Boolean.valueOf(editMode)));
 	}
 
 	@Override
 	public void traceDependencies(TLObject object, TLStructuredTypePart attribute, boolean editMode,
 			Sink<Pointer> trace, OverlayLookup overlays) {
 		_selectorAnalyzer.execute(trace, overlays, object, Boolean.valueOf(editMode));
-	}
-
-	private static FormVisibility toFieldMode(Object result) {
-		if (result == null) {
-			return FormVisibility.DEFAULT;
-		}
-
-		if (result instanceof Boolean) {
-			return ((Boolean) result).booleanValue() ? FormVisibility.EDITABLE : FormVisibility.HIDDEN;
-		}
-
-		if (result instanceof String) {
-			try {
-				return FormVisibility.fromExternalName(((String) result).toLowerCase());
-			} catch (IllegalArgumentException ex) {
-				// Problem reported below.
-			}
-		}
-
-		throw new TopLogicException(I18NConstants.ERROR_MODE__VALUE_OPTIONS.fill(result,
-			Arrays.stream(FormVisibility.values()).map(FormVisibility::getExternalName)
-				.collect(Collectors.joining(", "))));
 	}
 
 }

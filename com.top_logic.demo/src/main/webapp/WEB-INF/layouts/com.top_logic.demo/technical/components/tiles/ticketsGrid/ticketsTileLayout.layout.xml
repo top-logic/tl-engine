@@ -16,8 +16,7 @@
 		<preview class="com.top_logic.model.search.tiles.ModelBasedTilePreview"
 			model="selection(com.top_logic.demo/technical/components/tiles/releasesTileLayout.layout.xml#Table)"
 		>
-			<description class="com.top_logic.model.search.tiles.DynamicTilePreviewText">
-				<text><![CDATA[release -> {
+			<description><![CDATA[release -> {
     tickets = $release.referers(`test.tiles:Ticket#planedIn`);
     active = $tickets.filter(ticket -> ($ticket.get(`test.tiles:Ticket#state`) == `test.tiles:TicketState#ACTIVE`)).size();
     newTickets = $tickets.filter(ticket -> ($ticket.get(`test.tiles:Ticket#state`) == `test.tiles:TicketState#NEW`)).size();
@@ -26,8 +25,7 @@
        "{0} Tickets, davon {1} in Arbeit, {2} zugewiesen, {3} neu"@de, 
        "{0} tickets, {1} active, {2} assigned, {3} new"@en
     ).fill($tickets.size(), $active, $assigned, $newTickets)
-}]]></text>
-			</description>
+}]]></description>
 			<content-preview class="com.top_logic.model.search.tiles.TableContentProvider"
 				attributes="name,description"
 				rows="x -> $x.referers(`test.tiles:Ticket#planedIn`).filter(t -> ($t.get(`test.tiles:Ticket#state`) == `test.tiles:TicketState#ACTIVE`))"

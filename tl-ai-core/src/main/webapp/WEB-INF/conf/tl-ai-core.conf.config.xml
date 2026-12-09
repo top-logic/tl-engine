@@ -294,9 +294,6 @@
 					<annotation-control annotation="com.top_logic.ai.core.provider.ConfiguredModel">
 						<impl class="com.top_logic.ai.core.provider.ConfiguredModelControlProvider"/>
 					</annotation-control>
-					<annotation-control annotation="com.top_logic.ai.core.provider.ModelCatalogDisplay">
-						<impl class="com.top_logic.ai.core.provider.ModelCatalogDisplayProvider"/>
-					</annotation-control>
 				</annotation-controls>
 			</instance>
 		</config>

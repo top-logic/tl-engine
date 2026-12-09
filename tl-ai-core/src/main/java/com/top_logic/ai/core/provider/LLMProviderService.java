@@ -167,19 +167,18 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		Map<String, LLMProviderConfig.Config> getProviders();
 
 		/**
-		 * What the application knows about the models: their limits, their capabilities and their
+		 * Where the data of the models comes from: their limits, their capabilities and their
 		 * prices.
 		 *
 		 * <p>
-		 * The table lists each model of the providers with its data and the source of the data. The
-		 * data comes from the public model catalog models.dev: a copy of it, the bundled catalog, is
-		 * delivered with the application. A run uses the limits and the capabilities of its model,
-		 * and a money budget uses the prices.
+		 * The data comes from the public model catalog models.dev: a copy of it, the bundled
+		 * catalog, is delivered with the application. A run uses the limits and the capabilities of
+		 * its model, and a money budget uses the prices.
 		 * </p>
 		 *
 		 * <p>
-		 * For a model the catalog does not know, e.g. a model of a local server, enter the data
-		 * under "Own model data".
+		 * The data in use for each model is shown under Administration &gt; AI models. Enter the
+		 * data of a model the catalog does not know there, e.g. of a model of a local server.
 		 * </p>
 		 *
 		 * @implNote A configuration without this section uses the catalog with its default
@@ -189,7 +188,6 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		 */
 		@Name(MODEL_CATALOG)
 		@ItemDefault
-		@ModelCatalogDisplay
 		ModelCatalogConfig getModelCatalog();
 
 		/**
@@ -304,10 +302,16 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		 * use the data of the catalog again.
 		 * </p>
 		 *
+		 * <p>
+		 * The easier place to enter the data is Administration &gt; AI models: there you select a
+		 * model and change its data, starting from the values in use.
+		 * </p>
+		 *
 		 * @see #MODEL_OVERRIDES
 		 */
 		@Name(MODEL_OVERRIDES)
 		@Label("Own model data")
+		@Advanced
 		@EntryTag("model")
 		@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
 		Map<String, ModelCatalogEntry.OverrideConfig> getModelOverrides();

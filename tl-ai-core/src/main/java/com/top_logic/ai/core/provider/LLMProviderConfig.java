@@ -87,6 +87,11 @@ public interface LLMProviderConfig {
 		 * With "Load models", you ask the server of the provider for its models and choose from
 		 * them. Not every server delivers such a list: enter the IDs by hand then.
 		 * </p>
+		 *
+		 * <p>
+		 * What the application knows about each model, its limits, capabilities and prices, is
+		 * shown under Administration &gt; AI models.
+		 * </p>
 		 */
 		@Name(MODELS)
 		@Format(CommaSeparatedStrings.class)

@@ -107,6 +107,14 @@ test('tl-drawer: geschlossen aus dem Rand geschoben, im RTL gespiegelt, Spiegelu
   assert.ok(open > css.indexOf('.tl-drawer--end:dir(rtl) {'));
 });
 
+// Aus dem Rand geschoben zählt die Schublade zum rollbaren Bereich ihres Ankers; ohne Box zählt sie nicht.
+test('tl-drawer im Behälter: geschlossen ohne Box, gleitet trotzdem hinaus und herein', () => {
+  assert.match(decl('drawer', '.tl-drawer--container:not([data-tl-state~="open"])'), /display:\s*none/);
+  const container = decl('drawer', '.tl-drawer--container');
+  assert.match(container, /transition-property:\s*transform,\s*display/);
+  assert.match(container, /transition-behavior:\s*allow-discrete/);
+});
+
 test('tl-snackbar: schwebt unten mittig auf der Toast-Ebene, Schatten drag, steigt und blendet mit Tokens', () => {
   const s = decl('snackbar', '.tl-snackbar');
   assert.match(s, /position:\s*fixed/);

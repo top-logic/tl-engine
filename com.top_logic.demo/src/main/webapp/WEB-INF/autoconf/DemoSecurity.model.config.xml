@@ -19,11 +19,36 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="DemoSecurity.Role1"/>
-					<role name="DemoSecurity.Role2"/>
-					<role name="DemoSecurity.SecurityAdministrator"/>
-					<role name="DemoSecurity.SecurityAdministratorB"/>
-					<role name="DemoSecurity.User"/>
+					<role name="DemoSecurity.Role1">
+						<description>
+							<en>Reads and edits the demo object naming the contact of the account as its single person contact.</en>
+							<de>Liest und bearbeitet das Demo-Objekt, das den Kontakt des Kontos als einzelnen Personenkontakt nennt.</de>
+						</description>
+					</role>
+					<role name="DemoSecurity.Role2">
+						<description>
+							<en>Reads and edits the demo object naming the contact of the account in its list of person contacts.</en>
+							<de>Liest und bearbeitet das Demo-Objekt, das den Kontakt des Kontos in seiner Liste der Personenkontakte nennt.</de>
+						</description>
+					</role>
+					<role name="DemoSecurity.SecurityAdministrator">
+						<description>
+							<en>Administrator of the objects of the security demo. The members of the group "securityAdministrators" hold this role on the root of the security demo, from which the objects of the type A inherit it.</en>
+							<de>Administrator der Objekte der Sicherheits-Demo. Die Mitglieder der Gruppe "securityAdministrators" haben diese Rolle auf der Wurzel der Sicherheits-Demo, von der die Objekte des Typs A sie erben.</de>
+						</description>
+					</role>
+					<role name="DemoSecurity.SecurityAdministratorB">
+						<description>
+							<en>Administrator of the objects of the type B of the security demo. The administrators of the security demo hold this role on the objects of the type B.</en>
+							<de>Administrator der Objekte des Typs B der Sicherheits-Demo. Die Administratoren der Sicherheits-Demo haben diese Rolle auf den Objekten des Typs B.</de>
+						</description>
+					</role>
+					<role name="DemoSecurity.User">
+						<description>
+							<en>User of the security demo. The members of the group "user" hold this role on the root of the security demo.</en>
+							<de>Benutzer der Sicherheits-Demo. Die Mitglieder der Gruppe "user" haben diese Rolle auf der Wurzel der Sicherheits-Demo.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

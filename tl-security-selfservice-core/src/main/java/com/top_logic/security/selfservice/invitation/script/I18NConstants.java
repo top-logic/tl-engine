@@ -18,6 +18,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_NOT_AN_INVITATION__VAL_EXPR;
 
+	/**
+	 * @en You are not allowed to call the function "{0}" for "{1}": it requires the right to change
+	 *     this object.
+	 */
+	public static ResKey2 ERROR_CHANGE_RIGHT_REQUIRED__FUNCTION_OBJECT;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

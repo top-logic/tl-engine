@@ -11,15 +11,20 @@
 	
 	The detail shows the grants as a matrix: a row per role a user can hold on objects of the
 	type, followed by a row per role and attribute, grouped by what the grants are on; a column per
-	operation applying to the type, whose tooltip lists the views, commands and privileged scripts
-	checking the operation on the type. An attribute row offers Read and Write only. The table is
+	operation applying to the type, whose tooltip describes the operation and lists the views,
+	commands and privileged scripts checking the operation on the type. An attribute row offers Read
+	and Write only. A module singleton of the type with rights of its own (the security root) gets a
+	group of rows showing the grants in effect on it, read-only, with a column per operation declared
+	for it; the tooltip of such a column is the description of the operation. The tooltip of a role
+	is the description of the role. The table is
 	edited in place: a click on a check box stores the grant or its revocation in the application
 	configuration at once. A cell held through an implying operation is shown checked and cannot be
 	changed; its tooltip names the implying operation. A cell whose stored state is not yet in effect
 	is marked, the change taking effect with "Apply configuration".
 	
 	A role that is granted an operation on the type but cannot be held there gets a row as well,
-	marked as ineffective (row class and tooltip of the role), so that its grant can be revoked. A
+	marked as ineffective (row class and a hint in the tooltip of the role), so that its grant can be
+	revoked. A
 	cell the role holds through an implying operation shows a read-only check box.
 	
 	The columns of a table are computed when it is built, so the switch rebuilds the table for every
@@ -144,15 +149,15 @@
 							<columns>
 								<computed-column name="part"
 									sortable="false"
-									type="tl.model:TLModelPart"
+									type="tl.model:TLObject"
 									width="220"
 								>
 									<label>
 										<en>Grant on</en>
 										<de>Recht an</de>
 										<tooltip>
-											<en>The type itself, for the operations on its objects, or one of its attributes, for reading and writing its values.</en>
-											<de>Der Typ selbst, für die Operationen an seinen Objekten, oder eines seiner Attribute, für das Lesen und Schreiben seiner Werte.</de>
+											<en>The type itself, for the operations on its objects, one of its attributes, for reading and writing its values, or a singleton of the type with rights of its own, e.g. the security root. The rights of such a singleton are shown as they are in effect; the grants on the type do not apply to it.</en>
+											<de>Der Typ selbst, für die Operationen an seinen Objekten, eines seiner Attribute, für das Lesen und Schreiben seiner Werte, oder ein Singleton des Typs mit eigenen Rechten, z.B. die Sicherheitswurzel. Die Rechte eines solchen Singletons werden so angezeigt, wie sie wirksam sind; die Rechte am Typ gelten für es nicht.</de>
 										</tooltip>
 									</label>
 									<inputs>

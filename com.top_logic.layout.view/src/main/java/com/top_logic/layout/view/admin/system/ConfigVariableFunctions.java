@@ -14,7 +14,8 @@ import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.AliasSource;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.model.search.expr.config.operations.AdminOnly;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ConfigFunctions;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
@@ -56,11 +57,12 @@ import com.top_logic.util.monitor.SystemEnvironmentBuilder;
  * @implNote Every public static method here is a TL-Script function named by the
  *           {@link ScriptPrefix} of this class followed by the capitalized method name, so
  *           {@link #definitions()} is called <code>configVariableDefinitions</code>. The functions
- *           read the configuration of the installation, which only an administrator may inspect
- *           from a script entered interactively.
+ *           read the configuration of the installation, which requires the operation
+ *           {@link FunctionOperations#ADMINISTRATION} in a script evaluated with the access rights
+ *           of the current user.
  */
 @ScriptPrefix(ConfigVariableFunctions.PREFIX)
-@AdminOnly
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class ConfigVariableFunctions extends TLScriptFunctions {
 
 	/** Prefix all function names of this class start with. */

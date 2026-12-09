@@ -30,4 +30,11 @@
         <url-pattern>/servlet/ticket-link</url-pattern>
     </servlet-mapping>
 
+    <session-config>
+       <!-- A name of its own: the demo applications run side by side on one host, whose cookies the browser shares. -->
+       <cookie-config>
+           <name>TL_DEMO_REACT_SESSION</name>
+       </cookie-config>
+    </session-config>
+
 </web-app>

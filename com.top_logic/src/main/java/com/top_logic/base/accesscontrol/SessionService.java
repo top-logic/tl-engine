@@ -165,6 +165,9 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	 */
 	public static final String ERROR = "SessionValidationError";
 
+	/** Name of the session cookie of an application that configures none, the one of the servlet specification. */
+	static final String DEFAULT_SESSION_COOKIE_NAME = "JSESSIONID";
+
 	/**
 	 * The registered sessions indexed by their session IDs.
 	 */
@@ -917,14 +920,33 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 		if (!getSecureSessionCookie()) {
 			return;
 		}
+		response.setHeader("SET-COOKIE", secureSessionCookie(request, session.getId()));
+	}
+
+	/**
+	 * The value of the header <code>Set-Cookie</code> that sends the cookie of the session with the
+	 * given ID with the <code>HttpOnly</code> option, and the <code>Secure</code> option if HTTPS is
+	 * used.
+	 *
+	 * <p>
+	 * The cookie has the name the application configures for its session cookie
+	 * (<code>session-config/cookie-config/name</code> in <code>web.xml</code>), else
+	 * {@value #DEFAULT_SESSION_COOKIE_NAME}. Several applications on one host share the cookies of
+	 * the browser for that host; with names of their own, the login of one does not replace the
+	 * session cookie of another.
+	 * </p>
+	 */
+	static String secureSessionCookie(HttpServletRequest request, String sessionId) {
 		boolean secure = "https".equalsIgnoreCase(request.getScheme());
+		String name = request.getServletContext().getSessionCookieConfig().getName();
 
 		// Ticket #8127: Workaround for pre Servlet 3.0 applications: Ensure that the session
 		// cookie cannot be stolen with injected JavaScript. Note: The HttpOnly flag seems only
 		// to be honored, if combined with the path attribute.
 		StringBuilder cookieBuffer = new StringBuilder();
-		cookieBuffer.append("JSESSIONID=");
-		cookieBuffer.append(session.getId());
+		cookieBuffer.append(name == null ? DEFAULT_SESSION_COOKIE_NAME : name);
+		cookieBuffer.append('=');
+		cookieBuffer.append(sessionId);
 		cookieBuffer.append("; Path=");
 		// An application at the root of the server has the empty context path. An empty Path
 		// attribute is the folder of the requested page for the browser, which would not send
@@ -935,7 +957,7 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 		if (secure) {
 			cookieBuffer.append("; Secure");
 		}
-		response.setHeader("SET-COOKIE", cookieBuffer.toString());
+		return cookieBuffer.toString();
 	}
 
 	/**

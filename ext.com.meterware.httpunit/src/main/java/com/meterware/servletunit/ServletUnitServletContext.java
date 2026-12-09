@@ -407,6 +407,7 @@ public class ServletUnitServletContext implements ServletContext {
     private final static Vector EMPTY_VECTOR = new Vector();
 
     private Hashtable      _attributes = new Hashtable();
+    private final SessionCookieConfig _sessionCookieConfig = new ServletUnitSessionCookieConfig();
     private WebApplication _application;
 
 
@@ -523,7 +524,7 @@ public class ServletUnitServletContext implements ServletContext {
 
 	@Override
 	public SessionCookieConfig getSessionCookieConfig() {
-		throw new UnsupportedOperationException();
+		return _sessionCookieConfig;
 	}
 
 

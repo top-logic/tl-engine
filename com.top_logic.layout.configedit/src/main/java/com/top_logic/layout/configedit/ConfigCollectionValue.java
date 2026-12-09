@@ -10,7 +10,6 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 import com.top_logic.basic.config.ConfigurationAccess;
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -46,8 +45,6 @@ public final class ConfigCollectionValue implements ConfigCollection {
 
 	private final PropertyDescriptor _property;
 
-	private final Consumer<ConfigurationItem> _newElementSetup;
-
 	/**
 	 * Creates a {@link ConfigCollectionValue}.
 	 *
@@ -57,27 +54,8 @@ public final class ConfigCollectionValue implements ConfigCollection {
 	 *        The edited LIST, ARRAY or MAP property.
 	 */
 	public ConfigCollectionValue(ConfigurationItem parentConfig, PropertyDescriptor property) {
-		this(parentConfig, property, element -> {
-			// A new element is used as it is created.
-		});
-	}
-
-	/**
-	 * Creates a {@link ConfigCollectionValue} that prepares each {@link #newElement() new element}.
-	 *
-	 * @param parentConfig
-	 *        The configuration owning the edited property.
-	 * @param property
-	 *        The edited LIST, ARRAY or MAP property.
-	 * @param newElementSetup
-	 *        Receives each element created for the collection before the user fills it in, e.g. to
-	 *        derive values of the element from the key the user gives it.
-	 */
-	public ConfigCollectionValue(ConfigurationItem parentConfig, PropertyDescriptor property,
-			Consumer<ConfigurationItem> newElementSetup) {
 		_parentConfig = parentConfig;
 		_property = property;
-		_newElementSetup = newElementSetup;
 	}
 
 	/** The edited property. */
@@ -407,9 +385,7 @@ public final class ConfigCollectionValue implements ConfigCollection {
 
 	@Override
 	public ConfigurationItem newElement() {
-		ConfigurationItem element = TypedConfiguration.newConfigItem(elementType());
-		_newElementSetup.accept(element);
-		return element;
+		return TypedConfiguration.newConfigItem(elementType());
 	}
 
 	/** Resolves the configuration interface to instantiate for new elements. */

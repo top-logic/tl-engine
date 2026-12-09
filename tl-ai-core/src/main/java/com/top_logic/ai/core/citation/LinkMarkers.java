@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.top_logic.basic.config.annotation.Hidden;
+
 /**
  * The framework's citation syntax: a Markdown link to the source.
  *
@@ -33,7 +35,12 @@ import java.util.regex.Pattern;
  * the link text is the part of the sentence the source backs. An image ({@code ![...](...)}), a
  * relative link and a link of any other scheme is not a marker and is left alone.
  * </p>
+ *
+ * @implNote Not offered as an entry of the citation marker syntaxes of the
+ *           {@link com.top_logic.ai.core.agent.AgentService} ({@link Hidden}): the service always
+ *           adds the {@link #INSTANCE} itself, an entry would configure nothing.
  */
+@Hidden
 public final class LinkMarkers implements CitationMarkerSyntax {
 
 	/** The scheme of a link to an object of the application. */

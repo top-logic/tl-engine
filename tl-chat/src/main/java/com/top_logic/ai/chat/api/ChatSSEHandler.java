@@ -224,6 +224,11 @@ public class ChatSSEHandler implements ChatEventHandler {
 		// Pure data.
 	}
 
+	/** The start of a run with the message of the user it answers, queued to keep its place. */
+	private record RunStart(AgentEvent.RunStarted started, String userText) {
+		// Pure data.
+	}
+
 	/** Tracks already-emitted user interaction request IDs to avoid duplicates. */
 	private final Set<String> _emittedInteractionIds = new HashSet<>();
 
@@ -427,6 +432,22 @@ public class ChatSSEHandler implements ChatEventHandler {
 		_eventQueue.add(event);
 	}
 
+	@Override
+	public void onRunStarted(AgentEvent.RunStarted started, String userText) {
+		if (_closed.get()) {
+			ChatEventHandler current = ChatEventHandlerRegistry.find(_tracker);
+			if (current != null && current != this) {
+				current.onRunStarted(started, userText);
+			} else {
+				Logger.warn("SSE handler closed, no replacement found - dropping run start.",
+					ChatSSEHandler.class);
+			}
+			return;
+		}
+		_runContextWindow = backendContextWindow(_tracker);
+		_eventQueue.add(new RunStart(started, userText));
+	}
+
 	/**
 	 * The given event with the message of a provider error - also one a subagent reported - in the
 	 * language of the current thread, see {@link ChatProcessor#providerErrorMessage(AgentEvent.ProviderError)}.
@@ -592,6 +613,8 @@ public class ChatSSEHandler implements ChatEventHandler {
 			while ((queued = _eventQueue.poll()) != null) {
 				if (queued instanceof Frame frame) {
 					sendEvent(frame.type(), frame.data());
+				} else if (queued instanceof RunStart start) {
+					sendRunStarted(start.started(), start.userText());
 				} else {
 					emitAgentEvent((AgentEvent) queued);
 				}
@@ -621,11 +644,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 			return;
 		}
 		if (event instanceof AgentEvent.RunStarted e) {
-			sendEvent("run_started", DtoMapper.toJson(RunStartedEvent.create()
-				.setRunId(e.runId())
-				.setModel(e.model())
-				.setUsedTokens(usedTokens())
-				.setContextWindow(contextWindow())));
+			sendRunStarted(e, "");
 		} else if (event instanceof AgentEvent.RunCompleted e) {
 			sendEvent("run_completed", DtoMapper.toJson(withCost(RunCompletedEvent.create()
 				.setRunId(e.runId())
@@ -994,6 +1013,15 @@ public class ChatSSEHandler implements ChatEventHandler {
 	 */
 	void deliver(String patch) {
 		_queue.enqueue(PatchEvent.create().setControlId(_listener).setPatch(patch));
+	}
+
+	private void sendRunStarted(AgentEvent.RunStarted started, String userText) {
+		sendEvent("run_started", DtoMapper.toJson(RunStartedEvent.create()
+			.setRunId(started.runId())
+			.setModel(started.model())
+			.setUsedTokens(usedTokens())
+			.setContextWindow(contextWindow())
+			.setUserText(userText)));
 	}
 
 	private int usedTokens() {

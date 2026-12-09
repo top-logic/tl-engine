@@ -56,7 +56,7 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * A window of an account that may read a chat but not write it watches the chat's run live: it is
- * streamed the answer and told that the run ended, and its {@code run_state} says the chat is
+ * told the message the run answers, streamed the answer and told that the run ended, and its {@code run_state} says the chat is
  * working - but it is not shown what the run asks its account.
  *
  * <p>
@@ -110,7 +110,7 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 	}
 
 	/**
-	 * Anna sends: Ben's window is streamed the answer and told that the run ended, and while the run
+	 * Anna sends: Ben's window is told her message, streamed the answer and told that the run ended, and while the run
 	 * works its {@code run_state} says so, with nothing for Ben to answer.
 	 */
 	public void testTheReaderSeesTheAnswerLive() throws Exception {
@@ -153,6 +153,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 			ChatEventHandlerRegistry.unregister(bens);
 		}
 
+		assertTrue("The reader is told what the run answers: " + bens.seen(),
+			bens.seen().contains(Recorder.RUN_STARTED + "Erkläre es."));
 		assertTrue("The reader is streamed the answer: " + bens.seen(), bens.seen().contains(Recorder.TEXT_DELTA));
 		assertTrue("The reader is told that the run ended: " + bens.seen(),
 			bens.seen().contains(Recorder.MESSAGE_COMPLETE));
@@ -224,6 +226,8 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 
 		static final String MESSAGE_COMPLETE = "message_complete";
 
+		static final String RUN_STARTED = "run_started: ";
+
 		private final TaskProgressTracker _window;
 
 		private final Person _account;
@@ -264,6 +268,11 @@ public class TestReaderWatchesTheRun extends SecurityCheckedTestCase {
 		@Override
 		public void onTextDelta(AgentEvent.TextDelta delta, long end) {
 			_seen.add(TEXT_DELTA);
+		}
+
+		@Override
+		public void onRunStarted(AgentEvent.RunStarted started, String userText) {
+			_seen.add(RUN_STARTED + userText);
 		}
 
 		@Override

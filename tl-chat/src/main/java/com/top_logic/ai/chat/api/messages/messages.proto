@@ -558,6 +558,17 @@ message RunStartedEvent {
 
 	/** Model context window in tokens. */
 	int contextWindow;
+
+	/**
+	 * What the user said in the message the run answers; empty for a run no message of the user
+	 * started (a lead woken by its subagents).
+	 *
+	 * <p>
+	 * The window a message was sent from shows it already. Another window showing the conversation
+	 * learns of it only here, and shows it before the answer.
+	 * </p>
+	 */
+	string userText;
 }
 
 /** SSE event for run completed. */

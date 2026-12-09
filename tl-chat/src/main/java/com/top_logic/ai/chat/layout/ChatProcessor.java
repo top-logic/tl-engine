@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.Future;
+import java.util.stream.Collectors;
 
 import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.api.ChatEventHandlerRegistry;
@@ -1158,11 +1159,29 @@ public class ChatProcessor {
 			for (ChatEventHandler handler : targets) {
 				if (event instanceof AgentEvent.TextDelta delta) {
 					handler.onTextDelta(delta, log.streamedChars());
+				} else if (event instanceof AgentEvent.RunStarted started) {
+					handler.onRunStarted(started, userText(log.log()));
 				} else {
 					handler.onEvent(event);
 				}
 			}
 		};
+	}
+
+	/**
+	 * What the user said in the message the current turn of the given log answers, as a transcript
+	 * read back shows it; empty for a turn no message of the user started.
+	 */
+	private static String userText(ConversationLog log) {
+		Turn turn = log.currentTurn();
+		if (turn == null) {
+			return "";
+		}
+		return turn.userParts().stream()
+			.filter(Part.TextPart.class::isInstance)
+			.map(part -> ((Part.TextPart) part).text())
+			.filter(text -> !text.isEmpty())
+			.collect(Collectors.joining("\n"));
 	}
 
 	/**

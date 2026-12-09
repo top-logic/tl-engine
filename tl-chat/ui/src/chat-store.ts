@@ -836,6 +836,13 @@ export class ChatStore {
   private watching = false
 
   /**
+   * Whether this window sent a message whose run has not started yet. Such a window shows the
+   * message already; a run it did not send for - one another window of the conversation sent, or
+   * one the server started - brings its message along in `run_started`.
+   */
+  private sentAwaitingRun = false
+
+  /**
    * The chat being opened while its transcript is on its way, with the deltas that arrive before
    * it: they cannot be placed until the snapshot says where it ends.
    */
@@ -1386,10 +1393,15 @@ export class ChatStore {
       on('heartbeat', () => undefined)
 
       on('run_started', (e) => {
-        const data = frameData<{ runId?: string; usedTokens?: number; contextWindow?: number; model?: string }>(
-          e.data,
-          {},
-        )
+        const data = frameData<{
+          runId?: string
+          usedTokens?: number
+          contextWindow?: number
+          model?: string
+          userText?: string
+        }>(e.data, {})
+        const sentHere = this.sentAwaitingRun
+        this.sentAwaitingRun = false
         this.patch({ busy: true })
         this.clearWaitingNotice()
         this.clearNoticeOnRunStart()
@@ -1397,6 +1409,9 @@ export class ChatStore {
         this.streamMark = null
         this.watching = false
         this.runId = data.runId ?? randomId()
+        // Without the message, the answer of a run another window sent for would read as more of
+        // the turn before.
+        if (!sentHere && data.userText) this.dispatch({ type: 'ADD_USER', id: randomId(), text: data.userText })
         this.dispatch({ type: 'START_RUN', runId: this.runId })
         this.setRun((s) => ({
           ...s,
@@ -2182,12 +2197,14 @@ export class ChatStore {
     // Kept for the reloaded page, should the page be reloaded under the user's hands because the
     // server no longer knows it: the command then never answers here.
     keepUnsent(this.chatId, text)
+    this.sentAwaitingRun = true
     let answer: TurnAnswer
     try {
       answer = edit
         ? await editSendTurn(this.command, edit.turnIndex, request)
         : await sendMessage(this.command, request)
     } catch (err) {
+      this.sentAwaitingRun = false
       if (!isPageLeaving()) takeUnsent(this.chatId)
       if (edit) {
         this.dispatch({ type: 'REPLACE', messages: before })
@@ -2264,6 +2281,7 @@ export class ChatStore {
         this.runId = null
         this.streamMark = null
         this.watching = false
+        this.sentAwaitingRun = false
         this.patch({ busy: false, ...this.emptyConversation() })
         this.noticeSticky = false
         // The model does not change when the chat does, so its window survives the reset; only what
@@ -2387,6 +2405,7 @@ export class ChatStore {
         if (!active || this.state.regenerating) return
         this.showNotice('')
         this.patch({ regenerating: true })
+        this.sentAwaitingRun = true
         try {
           const result = await regenerateTurn(this.command, active, this.turnSettings)
           // The turn is gone server side; drop it here too and let the run rebuild it.
@@ -2396,6 +2415,7 @@ export class ChatStore {
           this.patch({ busy: true })
           this.setRun((snapshot) => ({ ...snapshot, busy: true, measuredTokens: 0 }))
         } catch (err) {
+          this.sentAwaitingRun = false
           if (err instanceof BusyError) {
             this.showNotice(labels.busyHint, '', { tone: 'info' })
           } else if (err instanceof ForbiddenError) {

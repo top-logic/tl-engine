@@ -1190,6 +1190,53 @@ describe('the stream', () => {
     release()
   })
 
+  /*
+   * The same chat is open in two windows and the other one sends: this window learns of the message
+   * only from the run's start, and shows the answer as a turn of its own rather than as more of the
+   * turn before.
+   */
+  it('opens the turn of a run another window sent for with its message', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    const stream = streams[0]
+
+    stream.emit('run_started', { runId: 'r1', userText: 'Frage aus dem anderen Fenster' })
+    stream.emit('turn_started', {})
+    stream.emit('text_delta', { text: 'Antwort' })
+    stream.emit('message_complete', { contentText: 'Antwort' })
+
+    const messages = store.getState().messages
+    expect(messages.map((m) => m.type)).toEqual(['user', 'run_meta', 'assistant_text'])
+    expect(messages[0]).toMatchObject({ text: 'Frage aus dem anderen Fenster' })
+
+    await settle()
+    release()
+  })
+
+  it('shows the message of a run this window sent once', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    const stream = streams[0]
+
+    expect(await store.actions.send('Hallo')).toBe(true)
+    stream.emit('run_started', { runId: 'r1', userText: 'Hallo' })
+    stream.emit('turn_started', {})
+    stream.emit('message_complete', { contentText: 'Guten Tag' })
+
+    expect(store.getState().messages.filter((m) => m.type === 'user')).toHaveLength(1)
+
+    // The next run is another window's again.
+    stream.emit('run_started', { runId: 'r2', userText: 'Noch eine Frage' })
+    expect(store.getState().messages.filter((m) => m.type === 'user')).toHaveLength(2)
+
+    await settle()
+    release()
+  })
+
   /**
    * `lastAssistantId` outliving the run.
    *

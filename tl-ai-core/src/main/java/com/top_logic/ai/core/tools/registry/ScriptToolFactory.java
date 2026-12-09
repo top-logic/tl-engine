@@ -49,6 +49,7 @@ import com.top_logic.ai.core.tools.parameters.DeclaredParameters;
  * {@code $name}.
  * </p>
  */
+@Label("TL-Script tools")
 public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<ScriptToolFactory.Config> {
 
 	/**

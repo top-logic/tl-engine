@@ -12,6 +12,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 
@@ -41,6 +42,7 @@ import com.top_logic.basic.config.annotation.Nullable;
  *
  * @see AnnotatedTools
  */
+@Label("Tools of a Java class")
 public class ReflectiveToolFactory implements ToolFactory {
 
 	/**

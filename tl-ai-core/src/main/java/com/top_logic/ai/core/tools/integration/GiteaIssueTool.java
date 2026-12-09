@@ -54,8 +54,8 @@ import com.top_logic.ai.core.tools.util.DataClassSerializer;
  * {@code tl_gitea_url}, {@code tl_gitea_repo_owner}, {@code tl_gitea_repo_name}. The requests are
  * authenticated by the configured {@link Config#getCredentials() credentials}; without them, with
  * the access token in the secret {@link #TOKEN_SECRET}, sent with the scheme
- * {@link #TOKEN_SCHEME}. Credentials from another source are configured with the
- * {@link com.top_logic.ai.tool.api.registry.ReflectiveToolFactory}:
+ * {@link #TOKEN_SCHEME}. Credentials from another source are configured at a tool factory of the
+ * type {@link com.top_logic.ai.tool.api.registry.ReflectiveToolFactory}:
  * </p>
  *
  * <pre>

@@ -15,6 +15,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.xhtmlrenderer.css.sheet.StylesheetInfo;
+import org.xhtmlrenderer.layout.SharedContext;
 import org.xhtmlrenderer.pdf.ITextFontResolver;
 import org.xhtmlrenderer.pdf.ITextOutputDevice;
 import org.xhtmlrenderer.pdf.ITextRenderer;
@@ -564,6 +565,9 @@ public class PdfFile extends GenericMethod {
 				renderer = new ITextRenderer(resolutionFactor, ANTI_ALIASING_PASSES);
 			}
 			addUnicodeFont(renderer.getFontResolver());
+			SharedContext sharedContext = renderer.getSharedContext();
+			sharedContext.setLineBreakingStrategy(
+				new QuoteAwareLineBreakingStrategy(sharedContext.getLineBreakingStrategy()));
 
 			ChainingReplacedElementFactory replacedElementFactory = new ChainingReplacedElementFactory();
 			replacedElementFactory.addFactory(new SVGReplacedElementFactory(offline));

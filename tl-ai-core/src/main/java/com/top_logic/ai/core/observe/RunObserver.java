@@ -12,7 +12,7 @@ import com.top_logic.ai.core.agent.event.AgentEvent;
  * MCP, A2A, a delegation or a subagent - from its start to its end.
  *
  * <p>
- * Configured in {@code <run-observers>} on {@code AgentRuntimeService}. An observer receives the
+ * Configured in {@code <run-observers>} on {@code AgentService}. An observer receives the
  * run's events from {@link AgentEvent.RunStarted} to {@link AgentEvent.RunCompleted} (outcome and
  * usage): every turn with the assistant's message, every tool call with its arguments, result and
  * duration, every approval and question. The streamed text and thinking deltas are left out; the

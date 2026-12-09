@@ -52,8 +52,8 @@ public class TestSubjectTypeRun extends BasicTestCase {
 	private static final AgentModelAssignment ASSIGNMENT = new AgentModelAssignment(new ModelRef(null, "test-model"),
 		null, null, null, null, null, null, null, null, null, null, null, null, null);
 
-	private static final String KNOWLEDGE = ServiceConfigFixture.file(AgentApplicationService.class.getName(), """
-		<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
+	private static final String KNOWLEDGE = ServiceConfigFixture.file(AgentService.class.getName(), """
+		<instance class="com.top_logic.ai.core.agent.AgentService">
 			<prompt-contributors>
 				<contributor class="com.top_logic.ai.core.agent.TestSubjectTypeRun$SubjectContributor"/>
 			</prompt-contributors>
@@ -75,7 +75,7 @@ public class TestSubjectTypeRun extends BasicTestCase {
 
 	private static AgentSession subject;
 
-	private AgentApplicationService _service;
+	private AgentService _service;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -86,8 +86,8 @@ public class TestSubjectTypeRun extends BasicTestCase {
 			subject = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, owner, "Website relaunch");
 			HistoryUtils.updateSessionRevision();
 		}
-		_service = new AgentApplicationService(new DefaultInstantiationContext(TestSubjectTypeRun.class),
-			ServiceConfigFixture.read(AgentApplicationService.class, KNOWLEDGE));
+		_service = new AgentService(new DefaultInstantiationContext(TestSubjectTypeRun.class),
+			ServiceConfigFixture.read(AgentService.class, KNOWLEDGE));
 		_service.startUp();
 	}
 

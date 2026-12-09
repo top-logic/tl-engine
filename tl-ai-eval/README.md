@@ -116,7 +116,7 @@ the same checks as a chat page's `present`, without the page.
 
 **A new arm** is one block in the scenario file plus one agent definition and one model assignment
 in `src/test/webapp/WEB-INF/conf/tl-ai-eval.test.config.xml` and
-`.../autoconf/com.top_logic.ai.core.agent.AgentRuntimeService.config.xml`, whose
+`.../autoconf/com.top_logic.ai.core.agent.AgentService.config.xml`, whose
 `<agent-overrides>` assign each arm its model and which also names the default model. The
 `LLMProviderService` file next to it,
 `.../autoconf/com.top_logic.ai.core.provider.LLMProviderService.config.xml`, keeps the providers

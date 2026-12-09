@@ -20,7 +20,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.SkillDefinition;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.tools.I18NConstants;
 import com.top_logic.ai.core.tools.authoring.messages.AgentDetail;
 import com.top_logic.ai.core.tools.authoring.messages.AgentListResult;
@@ -37,7 +37,7 @@ import com.top_logic.ai.core.tools.util.DataClassSerializer;
  *
  * <p>
  * Wiring operations write an additive config overlay and restart
- * {@link TopLogicAgentDefinitions} so changes take effect immediately. Query methods read the
+ * {@link AgentService} so changes take effect immediately. Query methods read the
  * running service state.
  * </p>
  */
@@ -50,7 +50,7 @@ public class FrameworkWiringTool {
 		// no additional properties
 	}
 
-	private final Consumer<Consumer<TopLogicAgentDefinitions.Config<?>>> _wireThenPersist;
+	private final Consumer<Consumer<AgentService.Config<?>>> _wireThenPersist;
 
 	/**
 	 * Creates a {@link FrameworkWiringTool} wired to the live application configuration.
@@ -71,7 +71,7 @@ public class FrameworkWiringTool {
 	/**
 	 * Creates a {@link FrameworkWiringTool} with an injected persistence strategy (for tests).
 	 */
-	public FrameworkWiringTool(Consumer<Consumer<TopLogicAgentDefinitions.Config<?>>> wireThenPersist) {
+	public FrameworkWiringTool(Consumer<Consumer<AgentService.Config<?>>> wireThenPersist) {
 		_wireThenPersist = wireThenPersist;
 	}
 
@@ -317,7 +317,7 @@ public class FrameworkWiringTool {
 	// ---- Internals -----------------------------------------------------------
 
 	private String wire(String operation, String agentName,
-			Consumer<TopLogicAgentDefinitions.Config<?>> mutation, String successMsg) {
+			Consumer<AgentService.Config<?>> mutation, String successMsg) {
 		if (service().getConfigAgent(agentName) == null) {
 			return error("No framework agent named '" + agentName + "'. Call listFrameworkAgents "
 				+ "to see available agents.", operation);
@@ -326,7 +326,7 @@ public class FrameworkWiringTool {
 	}
 
 	private String wireSkill(String operation, String skillName,
-			Consumer<TopLogicAgentDefinitions.Config<?>> mutation, String successMsg) {
+			Consumer<AgentService.Config<?>> mutation, String successMsg) {
 		if (service().getConfigSkill(skillName) == null) {
 			return error("No framework skill named '" + skillName + "'. Call listFrameworkSkills "
 				+ "to see available skills.", operation);
@@ -335,7 +335,7 @@ public class FrameworkWiringTool {
 	}
 
 	private String doWire(String operation,
-			Consumer<TopLogicAgentDefinitions.Config<?>> mutation, String successMsg) {
+			Consumer<AgentService.Config<?>> mutation, String successMsg) {
 		try {
 			_wireThenPersist.accept(mutation);
 			return ok(successMsg, operation);
@@ -345,14 +345,14 @@ public class FrameworkWiringTool {
 		}
 	}
 
-	private static void livePersist(Consumer<TopLogicAgentDefinitions.Config<?>> mutation) {
-		TopLogicAgentDefinitions.Config<?> overlay = FrameworkWiringPersistence.loadOverlay();
+	private static void livePersist(Consumer<AgentService.Config<?>> mutation) {
+		AgentService.Config<?> overlay = FrameworkWiringPersistence.loadOverlay();
 		mutation.accept(overlay);
 		FrameworkWiringPersistence.persist(overlay);
 	}
 
-	private static TopLogicAgentDefinitions service() {
-		return TopLogicAgentDefinitions.getInstance();
+	private static AgentService service() {
+		return AgentService.getInstance();
 	}
 
 	private static String ok(String message, String operation) {

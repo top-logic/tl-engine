@@ -371,7 +371,7 @@ answer are configured beside the implementation, as is the message a writing cal
 
 `truncation-hint` - and `truncationHint` on a Java `ToolResult` - bounds an answer the tool
 **succeeded** with. A failure is bounded too, but only by the installation's ceiling
-(`max-tool-result-chars` on the agent's entry in `AgentRuntimeService`'s `<agent-overrides>`, or the
+(`max-tool-result-chars` on the agent's entry in `AgentService`'s `<agent-overrides>`, or the
 default): the agent loop cuts a `ToolState.Failed` text to the same budget, keeping head and tail
 and naming the dropped middle, and emits the same `ToolCallResultTruncated` event an operator sees
 for a success. The failed flag the

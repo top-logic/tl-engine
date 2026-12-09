@@ -122,12 +122,12 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 	/**
 	 * Returns the name of the entry-point agent as configured in
-	 * {@link AgentRuntimeService.Config#getChatEntryPoint()}.
+	 * {@link AgentService.Config#getChatEntryPoint()}.
 	 *
-	 * @return the agent name, or {@code null} while {@link AgentRuntimeService} is not running
+	 * @return the agent name, or {@code null} while {@link AgentService} is not running
 	 */
 	public String getEntryPointAgentName() {
-		return AgentRuntimeService.chatEntryPoint();
+		return AgentService.chatEntryPoint();
 	}
 
 	/**
@@ -204,10 +204,10 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	public RunResult runAgent(String name, Conversation conversation,
 			ConversationMemory conversationMemory, ToolContext context,
 			AgentEventListener listener, ToolRegistry sessionRegistry, RunOverrides overrides) {
-		// A run needs the agent services as it needs the providers. While one restarts, what it holds
+		// A run needs the agent service as it needs the providers. While it restarts, what it holds
 		// would silently fall back to a default - no capacity limit and the shipped approval, no
 		// budget, no standing instructions - so a run is refused rather than started without them.
-		refuseWhileServicesRestart();
+		refuseWhileServiceRestarts();
 		// What this installation carries and what this account may spend, decided before anything of
 		// the run is built. The same choke point as authorizeRun below, and for the same reason: the
 		// chat, AgentRunner, the scheduler and TL-Script all arrive here, so a ceiling put here is a
@@ -223,14 +223,10 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		}
 	}
 
-	private static void refuseWhileServicesRestart() {
-		String down = !AgentRuntimeService.isRunning() ? AgentRuntimeService.class.getSimpleName()
-			: !AgentApplicationService.isRunning() ? AgentApplicationService.class.getSimpleName()
-			: !AgentPolicyService.isRunning() ? AgentPolicyService.class.getSimpleName()
-			: null;
-		if (down != null) {
-			throw new IllegalStateException(down + " is not running. A run is not started while it is down or"
-				+ " restarting.");
+	private static void refuseWhileServiceRestarts() {
+		if (!AgentService.isRunning()) {
+			throw new IllegalStateException(AgentService.class.getSimpleName()
+				+ " is not running. A run is not started while it is down or restarting.");
 		}
 	}
 
@@ -252,7 +248,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		}
 
 		AgentModelAssignment assignment =
-			AgentRuntimeService.getInstance().resolveModelAssignment(agentDef.name());
+			AgentService.getInstance().resolveModelAssignment(agentDef.name());
 
 		// Before anything of the request is applied: what a client asked for is not yet what this run
 		// is. The agent's own assignment and its own servers are not a choice and are not checked.
@@ -424,7 +420,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 *         refusal of its own and a different sentence from "you may not run this one".
 	 */
 	public static String defaultAgentFor(RunAuthorization authorization, ModelSecurity reader) {
-		String configured = AgentRuntimeService.chatEntryPoint();
+		String configured = AgentService.chatEntryPoint();
 		if (canRun(authorization, reader, configured)) {
 			return configured;
 		}
@@ -507,7 +503,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	/** The model the given agent is assigned, or <code>null</code> while that cannot be resolved. */
 	static String assignedModelOf(String agentName) {
 		try {
-			return AgentRuntimeService.getInstance().resolveModelAssignment(agentName).model().model();
+			return AgentService.getInstance().resolveModelAssignment(agentName).model().model();
 		} catch (RuntimeException ex) {
 			Logger.debug("No model assignment to check '" + agentName + "' against.", AgentFactory.class);
 			return null;
@@ -723,7 +719,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		refuse(security.runAuthorization().agentRefusal(name, agentDef.infrastructure()));
 
 		AgentModelAssignment assignment =
-			AgentRuntimeService.getInstance().resolveModelAssignment(agentDef.name());
+			AgentService.getInstance().resolveModelAssignment(agentDef.name());
 		// And what that agent itself uses, for the same reason: a child of an agent whose own model a
 		// role denies must not start either, and the catalog filter in front of this is a filter.
 		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model().model(), agentDef.mcpServers()));
@@ -765,7 +761,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		refuse(security.runAuthorization().agentRefusal(name, agentDef.infrastructure()));
 
 		AgentModelAssignment assignment =
-			AgentRuntimeService.getInstance().resolveModelAssignment(agentDef.name());
+			AgentService.getInstance().resolveModelAssignment(agentDef.name());
 		refuse(agentsOwnRefusal(security.runAuthorization(), assignment.model().model(), agentDef.mcpServers()));
 		AgentCapabilities capabilities = AgentCapabilities.forRun(security);
 		AgentParams config = buildConfig(agentDef, assignment, capabilities, security.principal());
@@ -832,7 +828,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		systemPrompt = injectSkills(agent, systemPrompt, capabilities);
 		systemPrompt = injectDelegateDescriptions(agent, systemPrompt, capabilities);
 		systemPrompt = appendContributions(agent, assignment, run, systemPrompt,
-			AgentApplicationService.promptContributors());
+			AgentService.promptContributors());
 
 		// The environment block is composed last, so that a placeholder written into a skill or a
 		// delegate description is filled too, and so that the block is the last thing the model reads
@@ -864,7 +860,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 		// maxTurns: assignment override > default
 		Integer assignedMaxTurns = assignment.maxTurns();
-		int maxTurns = assignedMaxTurns != null ? assignedMaxTurns : AgentRuntimeService.maxTurns();
+		int maxTurns = assignedMaxTurns != null ? assignedMaxTurns : AgentService.maxTurns();
 
 		// maxRetries: assignment override > default
 		Integer assignedMaxRetries = assignment.maxRetries();
@@ -942,7 +938,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		}
 		// What these functions read is no read of a tool either: see runFacts.
 		try (ReadingListBinding.Binding none = ReadingListBinding.bind(null)) {
-			return AgentApplicationService.subjectTypes().knowledgeFor(agent.name(), subject);
+			return AgentService.subjectTypes().knowledgeFor(agent.name(), subject);
 		}
 	}
 

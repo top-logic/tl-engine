@@ -34,10 +34,7 @@ import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.knowledge.wrap.person.PersonManager;
-import com.top_logic.ai.core.agent.AgentApplicationService;
-import com.top_logic.ai.core.agent.AgentPolicyService;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
@@ -203,8 +200,8 @@ public class TestResearchEval extends BasicTestCase {
 				xmlns:config="http://www.top-logic.com/ns/config/6.0"
 			>
 				<services>
-					<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
-						<instance class="com.top_logic.ai.core.agent.AgentRuntimeService" default-model="%s">
+					<config service-class="com.top_logic.ai.core.agent.AgentService">
+						<instance class="com.top_logic.ai.core.agent.AgentService" default-model="%s">
 							%s
 							<agent-overrides>%s</agent-overrides>
 						</instance>
@@ -217,16 +214,16 @@ public class TestResearchEval extends BasicTestCase {
 		XMLProperties.Module.INSTANCE.config().getTypedConfigs().add(layer);
 		_layers.add(layer);
 		restartRuntime();
-		assertEquals(arm.getModel(), AgentRuntimeService.getInstance().getDefaultModel());
+		assertEquals(arm.getModel(), AgentService.getInstance().getDefaultModel());
 		for (EvalConfig.AgentModel agentModel : arm.getAgentModels()) {
 			assertEquals(LLMProviderService.getInstance().resolve(agentModel.getModel()),
-				AgentRuntimeService.getInstance().resolveModelAssignment(agentModel.getAgent()).model());
+				AgentService.getInstance().resolveModelAssignment(agentModel.getAgent()).model());
 		}
 	}
 
 	private static void restartRuntime() throws Exception {
 		assertTrue("The configuration reloads.", ApplicationConfig.getInstance().reload());
-		ModuleUtil.INSTANCE.restart(AgentRuntimeService.Module.INSTANCE, null);
+		ModuleUtil.INSTANCE.restart(AgentService.Module.INSTANCE, null);
 	}
 
 	private static Path outputFile() {
@@ -252,12 +249,9 @@ public class TestResearchEval extends BasicTestCase {
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
-				TopLogicAgentDefinitions.Module.INSTANCE,
+				AgentService.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				WebToolsService.Module.INSTANCE,
-				LLMProviderService.Module.INSTANCE,
-				AgentRuntimeService.Module.INSTANCE,
-				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE));
+				LLMProviderService.Module.INSTANCE));
 	}
 }

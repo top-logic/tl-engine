@@ -24,20 +24,20 @@ public class TestAgentPromptPlaceholders extends TestCase {
 
 	/** Every prompt this product ships is accepted. */
 	public void testTheHarnessesOwnPlaceholdersAreAccepted() {
-		TopLogicAgentDefinitions.checkPlaceholders("TL_SingleAgent",
+		AgentService.checkPlaceholders("TL_SingleAgent",
 			"You help {{user}} in {{language}}, today {{date}}.\n{{environment}}");
 	}
 
 	/** A prompt naming no placeholder at all is the normal case and is accepted. */
 	public void testAPromptWithoutPlaceholdersIsAccepted() {
-		TopLogicAgentDefinitions.checkPlaceholders("TL_SingleAgent", "You are a helpful assistant.");
-		TopLogicAgentDefinitions.checkPlaceholders("TL_SingleAgent", null);
+		AgentService.checkPlaceholders("TL_SingleAgent", "You are a helpful assistant.");
+		AgentService.checkPlaceholders("TL_SingleAgent", null);
 	}
 
 	/** A name the harness does not know fails the definition, naming the agent and the typo. */
 	public void testAnUnknownPlaceholderFailsTheDefinition() {
 		try {
-			TopLogicAgentDefinitions.checkPlaceholders("MyAgent", "Work for {{usr}} on {{projekt}}.");
+			AgentService.checkPlaceholders("MyAgent", "Work for {{usr}} on {{projekt}}.");
 			fail("An unknown placeholder must fail the agent definition.");
 		} catch (ConfigurationError expected) {
 			String message = expected.getMessage();

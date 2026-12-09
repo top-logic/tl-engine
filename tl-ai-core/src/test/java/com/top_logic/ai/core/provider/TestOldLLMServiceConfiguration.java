@@ -78,7 +78,7 @@ public class TestOldLLMServiceConfiguration extends TestCase {
 						</model-catalog>
 					</instance>""");
 
-	/** Every section is named with its new place, and the message names the four services. */
+	/** Every section is named with its new place, and the message names the two services. */
 	public void testAnOldFileIsReadAndRefused() throws Exception {
 		String refusal = LLMService.refusal(ServiceConfigFixture.read(LLMService.class, OLD));
 
@@ -87,28 +87,28 @@ public class TestOldLLMServiceConfiguration extends TestCase {
 			"<providers> to LLMProviderService <providers>",
 			"<model-catalog> to LLMProviderService <model-catalog>",
 			"<failover> to LLMProviderService <failover>",
-			"<agent-execution default-model> to AgentRuntimeService default-model",
-			"<agent-execution chat-entry-point> to AgentRuntimeService chat-entry-point",
-			"<agent-execution><agent-overrides> to AgentRuntimeService <agent-overrides>",
-			"<security-context> to AgentRuntimeService <security-context>",
-			"<run-limits chat-workers> to AgentRuntimeService <capacity chat-workers>",
-			"<run-limits chat-queue> to AgentRuntimeService <capacity chat-queue>",
-			"<run-limits concurrent-runs-per-account> to AgentRuntimeService <capacity concurrent-runs-per-account>",
-			"<run-limits token-budget> to AgentPolicyService <budget token-budget>",
-			"<run-limits budget-window-hours> to AgentPolicyService <budget budget-window-hours>",
-			"<run-limits><role-budgets> to AgentPolicyService <budget><role-budgets>",
-			"<environment><template> to AgentApplicationService <environment><template>",
-			"<environment><application> to AgentApplicationService <environment><application>",
-			"<environment user-preferences> to AgentPolicyService user-preferences",
-			"<environment max-preferences-length> to AgentPolicyService max-preferences-length",
-			"<object-ids> to AgentApplicationService <object-ids>",
-			"<prompt-contributors> to AgentApplicationService <prompt-contributors>",
-			"<user-memory> to AgentPolicyService <user-memory>",
+			"<agent-execution default-model> to AgentService default-model",
+			"<agent-execution chat-entry-point> to AgentService chat-entry-point",
+			"<agent-execution><agent-overrides> to AgentService <agent-overrides>",
+			"<security-context> to AgentService <security-context>",
+			"<run-limits chat-workers> to AgentService <capacity chat-workers>",
+			"<run-limits chat-queue> to AgentService <capacity chat-queue>",
+			"<run-limits concurrent-runs-per-account> to AgentService <capacity concurrent-runs-per-account>",
+			"<run-limits token-budget> to AgentService <budget token-budget>",
+			"<run-limits budget-window-hours> to AgentService <budget budget-window-hours>",
+			"<run-limits><role-budgets> to AgentService <budget><role-budgets>",
+			"<environment><template> to AgentService <environment><template>",
+			"<environment><application> to AgentService <environment><application>",
+			"<environment user-preferences> to AgentService user-preferences",
+			"<environment max-preferences-length> to AgentService max-preferences-length",
+			"<object-ids> to AgentService <object-ids>",
+			"<prompt-contributors> to AgentService <prompt-contributors>",
+			"<user-memory> to AgentService <user-memory>",
 		}) {
 			assertTrue("Expected '" + move + "' in: " + refusal, refusal.contains(move));
 		}
 		assertTrue(refusal, refusal.contains(LLMService.MIGRATION_PAGE));
-		assertTrue(refusal, refusal.contains("com.top_logic.ai.core.agent.AgentPolicyService"));
+		assertTrue(refusal, refusal.contains("com.top_logic.ai.core.agent.AgentService"));
 	}
 
 	/** Only what the file sets is named: a file with providers alone is told about providers alone. */
@@ -121,7 +121,7 @@ public class TestOldLLMServiceConfiguration extends TestCase {
 						<environment/>
 					</instance>""")));
 
-		assertTrue(refusal, refusal.contains("<agent-execution default-model> to AgentRuntimeService default-model"));
+		assertTrue(refusal, refusal.contains("<agent-execution default-model> to AgentService default-model"));
 		assertFalse("An empty element is not a setting: " + refusal, refusal.contains("<run-limits"));
 		assertFalse(refusal, refusal.contains("<environment"));
 	}

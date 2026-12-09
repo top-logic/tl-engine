@@ -9,8 +9,8 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
 
 /**
- * The run limits section as it was before the agent services were split: the capacity of
- * {@code AgentRuntimeService} and the budget of {@code AgentPolicyService} in one element.
+ * The run limits section of the former {@code LLMService}: the capacity and the budget of
+ * {@code AgentService} in one element.
  *
  * <p>
  * Only read where an old configuration has to be recognised, and as the one item a test hands to

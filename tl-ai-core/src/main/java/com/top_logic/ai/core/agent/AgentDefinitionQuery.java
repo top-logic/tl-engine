@@ -28,7 +28,7 @@ import com.top_logic.ai.core.security.ModelSecurity;
  * Unified resolution layer for agent and skill definitions.
  *
  * <p>
- * Queries both service configuration (via {@link TopLogicAgentDefinitions}) and the knowledge base,
+ * Queries both service configuration (via {@link AgentService}) and the knowledge base,
  * merging results with the "KB wins by name" rule. All public methods return source-agnostic
  * {@link AgentDefinition} and {@link SkillDefinition} records.
  * </p>
@@ -426,10 +426,10 @@ public class AgentDefinitionQuery {
 	}
 
 	private boolean isConfigServiceActive() {
-		return TopLogicAgentDefinitions.Module.INSTANCE.isActive();
+		return AgentService.Module.INSTANCE.isActive();
 	}
 
-	private TopLogicAgentDefinitions getConfigService() {
-		return TopLogicAgentDefinitions.getInstance();
+	private AgentService getConfigService() {
+		return AgentService.getInstance();
 	}
 }

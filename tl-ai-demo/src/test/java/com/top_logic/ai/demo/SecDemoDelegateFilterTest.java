@@ -19,7 +19,7 @@ import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.tools.interaction.ListAgentsTool;
@@ -305,7 +305,7 @@ public class SecDemoDelegateFilterTest extends SecDemoPersonaTest {
 	 * Creates the test suite.
 	 */
 	public static Test suite() {
-		return suite(SecDemoDelegateFilterTest.class, TopLogicAgentDefinitions.Module.INSTANCE);
+		return suite(SecDemoDelegateFilterTest.class, AgentService.Module.INSTANCE);
 	}
 
 }

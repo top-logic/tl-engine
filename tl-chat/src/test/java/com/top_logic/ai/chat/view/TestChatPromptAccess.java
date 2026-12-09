@@ -20,9 +20,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
-import com.top_logic.ai.core.agent.AgentApplicationService;
-import com.top_logic.ai.core.agent.AgentPolicyService;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
@@ -219,9 +217,7 @@ public class TestChatPromptAccess extends BasicTestCase {
 				AgentExecutionStore.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				LLMProviderService.Module.INSTANCE,
-				AgentRuntimeService.Module.INSTANCE,
-				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE,
+				AgentService.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,

@@ -35,7 +35,7 @@
 			TestInteractionTimeouts proves the configuration is really what the agent loop and the
 			askUser tool read.
 		-->
-		<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
+		<config service-class="com.top_logic.ai.core.agent.AgentService">
 			<instance
 				approval-timeout-minutes="7"
 				question-timeout-minutes="11"

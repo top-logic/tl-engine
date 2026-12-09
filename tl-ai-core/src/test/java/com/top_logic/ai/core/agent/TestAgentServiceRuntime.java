@@ -26,15 +26,15 @@ import com.top_logic.ai.core.security.DefaultSecurityContextFactory;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * Tests that {@link AgentRuntimeService} holds which agent runs how - read from the XML an application
+ * Tests that {@link AgentService} holds which agent runs how - read from the XML an application
  * writes - and checks every model it names against the running {@link LLMProviderService} (Gitea
  * #691).
  */
-public class TestAgentRuntimeService extends TestCase {
+public class TestAgentServiceRuntime extends TestCase {
 
 	/** Instantiating a configured class resolves it through the {@code TypeIndex}. */
 	public static Test suite() {
-		return ModuleTestSetup.setupModule(new TestSuite(TestAgentRuntimeService.class));
+		return ModuleTestSetup.setupModule(new TestSuite(TestAgentServiceRuntime.class));
 	}
 
 	private static final String PROVIDERS = ServiceConfigFixture.file(LLMProviderService.class.getName(), """
@@ -51,8 +51,8 @@ public class TestAgentRuntimeService extends TestCase {
 						</providers>
 					</instance>""");
 
-	private static final String RUNTIME = ServiceConfigFixture.file(AgentRuntimeService.class.getName(), """
-					<instance class="com.top_logic.ai.core.agent.AgentRuntimeService"
+	private static final String RUNTIME = ServiceConfigFixture.file(AgentService.class.getName(), """
+					<instance class="com.top_logic.ai.core.agent.AgentService"
 						default-model="app-model"
 						chat-entry-point="App_Agent"
 						max-turns="12"
@@ -120,7 +120,7 @@ public class TestAgentRuntimeService extends TestCase {
 
 	private LLMProviderService _providers;
 
-	private AgentRuntimeService _runtime;
+	private AgentService _runtime;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -163,10 +163,10 @@ public class TestAgentRuntimeService extends TestCase {
 
 	/** Nothing configured: the shipped defaults, and an agent without a model runs on the first provider's. */
 	public void testDefaults() throws Exception {
-		start(ServiceConfigFixture.file(AgentRuntimeService.class.getName(),
-			"<instance class=\"com.top_logic.ai.core.agent.AgentRuntimeService\"/>"));
+		start(ServiceConfigFixture.file(AgentService.class.getName(),
+			"<instance class=\"com.top_logic.ai.core.agent.AgentService\"/>"));
 
-		assertEquals(AgentRuntimeService.DEFAULT_CHAT_ENTRY_POINT, _runtime.getChatEntryPoint());
+		assertEquals(AgentService.DEFAULT_CHAT_ENTRY_POINT, _runtime.getChatEntryPoint());
 		assertEquals(AgentParams.DEFAULT_MAX_TURNS, _runtime.getMaxTurns());
 		assertNull(_runtime.getDefaultModel());
 		assertNull(_runtime.getCapacity());
@@ -180,8 +180,8 @@ public class TestAgentRuntimeService extends TestCase {
 	 * gives - is no default model: the service starts, and a run uses the first available provider.
 	 */
 	public void testAnEmptyDefaultModelIsUnset() throws Exception {
-		start(ServiceConfigFixture.file(AgentRuntimeService.class.getName(),
-			"<instance class=\"com.top_logic.ai.core.agent.AgentRuntimeService\" default-model=\"\"/>"));
+		start(ServiceConfigFixture.file(AgentService.class.getName(),
+			"<instance class=\"com.top_logic.ai.core.agent.AgentService\" default-model=\"\"/>"));
 
 		assertNull(_runtime.getDefaultModel());
 		ModelRef target = _runtime.defaultTarget();
@@ -196,8 +196,8 @@ public class TestAgentRuntimeService extends TestCase {
 	 * the next run without a restart.
 	 */
 	public void testTheDefaultModelFollowsTheProvidedKeys() throws Exception {
-		startOn(ENV_PROVIDERS, ServiceConfigFixture.file(AgentRuntimeService.class.getName(),
-			"<instance class=\"com.top_logic.ai.core.agent.AgentRuntimeService\"/>"));
+		startOn(ENV_PROVIDERS, ServiceConfigFixture.file(AgentService.class.getName(),
+			"<instance class=\"com.top_logic.ai.core.agent.AgentService\"/>"));
 
 		System.setProperty(SECOND_KEY, "sk-second");
 		AgentModelAssignment second = _runtime.resolveModelAssignment("App_Agent");
@@ -211,8 +211,8 @@ public class TestAgentRuntimeService extends TestCase {
 
 	/** No provider has its key: the run is refused with a message naming the secrets looked for. */
 	public void testWithoutAnyKeyTheRunNamesTheSecrets() throws Exception {
-		startOn(ENV_PROVIDERS, ServiceConfigFixture.file(AgentRuntimeService.class.getName(),
-			"<instance class=\"com.top_logic.ai.core.agent.AgentRuntimeService\"/>"));
+		startOn(ENV_PROVIDERS, ServiceConfigFixture.file(AgentService.class.getName(),
+			"<instance class=\"com.top_logic.ai.core.agent.AgentService\"/>"));
 
 		try {
 			_runtime.resolveModelAssignment("App_Agent");
@@ -235,7 +235,7 @@ public class TestAgentRuntimeService extends TestCase {
 			assertTrue(ex.getMessage(), ex.getMessage().contains("Agent 'App_Agent'"));
 			assertTrue(ex.getMessage(), ex.getMessage().contains("gone-model"));
 		}
-		assertFalse(AgentRuntimeService.isRunning());
+		assertFalse(AgentService.isRunning());
 	}
 
 	/**
@@ -267,20 +267,20 @@ public class TestAgentRuntimeService extends TestCase {
 			assertTrue(message, message.contains("anthropic/" + OPUS));
 			assertTrue(message, message.contains("vertex/" + OPUS));
 		}
-		assertFalse(AgentRuntimeService.isRunning());
+		assertFalse(AgentService.isRunning());
 	}
 
 	private static String defaultModel(String model) {
-		return ServiceConfigFixture.file(AgentRuntimeService.class.getName(),
-			"<instance class=\"com.top_logic.ai.core.agent.AgentRuntimeService\" default-model=\"" + model
+		return ServiceConfigFixture.file(AgentService.class.getName(),
+			"<instance class=\"com.top_logic.ai.core.agent.AgentService\" default-model=\"" + model
 				+ "\"/>");
 	}
 
 	/** While the service is down, the accessors answer what a minimal setup always got. */
 	public void testAccessorsWithoutTheService() {
-		assertNull(AgentRuntimeService.chatEntryPoint());
-		assertNull(AgentRuntimeService.agentOverride("App_Agent"));
-		assertEquals(AgentParams.DEFAULT_MAX_TURNS, AgentRuntimeService.maxTurns());
+		assertNull(AgentService.chatEntryPoint());
+		assertNull(AgentService.agentOverride("App_Agent"));
+		assertEquals(AgentParams.DEFAULT_MAX_TURNS, AgentService.maxTurns());
 	}
 
 	private void start(String runtime) throws ConfigurationException {
@@ -291,10 +291,10 @@ public class TestAgentRuntimeService extends TestCase {
 		_providers = LLMProviderServiceFixture.start(context(),
 			ServiceConfigFixture.read(LLMProviderService.class, providers));
 		_runtime = AgentRuntimeFixture.start(context(),
-			ServiceConfigFixture.read(AgentRuntimeService.class, runtime));
+			ServiceConfigFixture.read(AgentService.class, runtime));
 	}
 
 	private static DefaultInstantiationContext context() {
-		return new DefaultInstantiationContext(TestAgentRuntimeService.class);
+		return new DefaultInstantiationContext(TestAgentServiceRuntime.class);
 	}
 }

@@ -6,7 +6,7 @@
 package com.top_logic.ai.core.memory;
 
 import com.top_logic.basic.Logger;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
@@ -30,7 +30,7 @@ public final class CompactionStrategies {
 	}
 
 	/**
-	 * A {@link SummarizingStrategy} on the runtime's default model ({@link AgentRuntimeService}), or a
+	 * A {@link SummarizingStrategy} on the default model of {@link AgentService}, or a
 	 * {@link TruncatingStrategy} when there is none to summarize with.
 	 *
 	 * <p>
@@ -40,13 +40,13 @@ public final class CompactionStrategies {
 	 */
 	public static CompactionStrategy forDefaultModel() {
 		LLMProviderService registry = LLMProviderService.getInstance();
-		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
-		if (registry == null || runtime == null) {
+		AgentService agentService = AgentService.getInstance();
+		if (registry == null || agentService == null) {
 			return new TruncatingStrategy();
 		}
 		ModelRef target;
 		try {
-			target = runtime.defaultTarget();
+			target = agentService.defaultTarget();
 		} catch (TopLogicException ex) {
 			Logger.warn("No default model available, falling back to truncation.", CompactionStrategies.class);
 			return new TruncatingStrategy();

@@ -54,7 +54,7 @@ import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.AgentResult;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
@@ -407,7 +407,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @param model
 	 *        The model to use, written {@code provider/model} or only {@code model} (see
 	 *        {@link ModelRef}), or {@code null} to use the
-	 *        {@link AgentRuntimeService#defaultTarget() default model}. A model two providers
+	 *        {@link AgentService#defaultTarget() default model}. A model two providers
 	 *        expose must name the provider. The call acts as the account
 	 *        that executed the script, and the section &lt;model-access&gt; of the tool access
 	 *        policy decides which models this account may use: the default model takes the place
@@ -448,10 +448,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	public static String chat(List<Object> messages, String model, Object responseFormat,
 			Collection<String> tools) {
 		LLMProviderService registry = LLMProviderService.getInstance();
-		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
+		AgentService agentService = AgentService.getInstance();
 		// Also for a call that names a model: the policy decides against the default model. Without a
 		// default model no provider is available, and the call fails here, naming the missing secrets.
-		ModelRef defaultTarget = runtime != null ? runtime.defaultTarget() : null;
+		ModelRef defaultTarget = agentService != null ? agentService.defaultTarget() : null;
 		String defaultModel = defaultTarget != null ? defaultTarget.model() : null;
 		ModelRef requested = model != null ? ModelRef.parse(model) : defaultTarget;
 		// Resolved before anything else: the policy decides on the model name, and only a resolved
@@ -517,7 +517,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 					// A call without tools is one exchange. A call with tools needs the turns to use them:
 					// the answer comes after the tool results, so a one-turn budget would stop the loop
 					// with the tool calls made and nothing said.
-					toolRegistry.tools().isEmpty() ? 1 : AgentRuntimeService.maxTurns(),
+					toolRegistry.tools().isEmpty() ? 1 : AgentService.maxTurns(),
 					AgentParams.DEFAULT_MAX_OUTPUT_TOKENS,
 					Map.of(),
 					toResponseFormat(responseFormat));
@@ -563,7 +563,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @param modelName
 	 *        The model the call runs on.
 	 * @param defaultModel
-	 *        The default model of the installation; <code>null</code> only while the agent runtime is
+	 *        The default model of the installation; <code>null</code> only while the agent service is
 	 *        not running, and then every model needs a grant.
 	 * @throws TopLogicException
 	 *         With the reason of the policy, if the account may not use the model.

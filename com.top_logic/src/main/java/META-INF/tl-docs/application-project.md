@@ -269,7 +269,7 @@ adding the UI files: the shell `WEB-INF/views/app.view.xml` for React, the folde
 them from).
 
 An application using the AI agents must configure the LLM providers its agents use (API keys,
-models); nothing is preconfigured. The services `LLMProviderService` and `AgentRuntimeService`
+models); nothing is preconfigured. The services `LLMProviderService` and `AgentService`
 are described in the article `ai/providers` of `tl-ai-core`.
 
 `tl-starter-ai` does not contain the browser tools: `tl-ai-browser` brings Playwright with its

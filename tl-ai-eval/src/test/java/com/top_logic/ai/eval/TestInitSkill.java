@@ -50,14 +50,11 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.annotate.util.TLAnnotations;
-import com.top_logic.ai.core.agent.AgentApplicationService;
-import com.top_logic.ai.core.agent.AgentPolicyService;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
@@ -120,7 +117,7 @@ public class TestInitSkill extends BasicTestCase {
 	private static final String DERIVED = "initfixture:Item#total";
 
 	/** The application's own configuration of the agent application service, which the test application has. */
-	private static final String SERVICE_FILE = "com.top_logic.ai.core.agent.AgentApplicationService.config.xml";
+	private static final String SERVICE_FILE = "com.top_logic.ai.core.agent.AgentService.config.xml";
 
 	/** What the save writes when the application has no configuration file of the service. */
 	private static final String NEW_FILE = "ai-application-context.config.xml";
@@ -279,8 +276,8 @@ public class TestInitSkill extends BasicTestCase {
 		assertFalse(read(created).contains("config:override=\""));
 		activate(created);
 
-		assertEquals(ModelRef.parse("eval-scripted"), AgentRuntimeService.getInstance().getDefaultModel());
-		assertEquals("eval-no-tools", AgentRuntimeService.getInstance().resolveModel("Eval_NoTools"));
+		assertEquals(ModelRef.parse("eval-scripted"), AgentService.getInstance().getDefaultModel());
+		assertEquals("eval-no-tools", AgentService.getInstance().resolveModel("Eval_NoTools"));
 		assertTrue(nextPrompt().contains(DOCUMENT));
 	}
 
@@ -367,7 +364,7 @@ public class TestInitSkill extends BasicTestCase {
 
 	private static void restartApplicationService() throws Exception {
 		assertTrue("The configuration reloads.", ApplicationConfig.getInstance().reload());
-		ModuleUtil.INSTANCE.restart(AgentApplicationService.Module.INSTANCE, null);
+		ModuleUtil.INSTANCE.restart(AgentService.Module.INSTANCE, null);
 	}
 
 	/**
@@ -521,11 +518,8 @@ public class TestInitSkill extends BasicTestCase {
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
-				TopLogicAgentDefinitions.Module.INSTANCE,
+				AgentService.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
-				LLMProviderService.Module.INSTANCE,
-				AgentRuntimeService.Module.INSTANCE,
-				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE));
+				LLMProviderService.Module.INSTANCE));
 	}
 }

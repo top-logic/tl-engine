@@ -20,7 +20,7 @@ import com.top_logic.model.util.Pointer;
  *
  * <p>
  * This is the knowledge-base half of the check; the configuration half runs while the shipped
- * definitions are read (see {@code TopLogicAgentDefinitions.checkPlaceholders}). Both exist because
+ * definitions are read (see {@code AgentService.checkPlaceholders}). Both exist because
  * a placeholder nobody fills reaches the model verbatim: it reads as an instruction the harness
  * failed to honour, and the typo behind it is invisible in the answer.
  * </p>

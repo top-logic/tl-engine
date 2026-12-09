@@ -32,7 +32,7 @@
 			than two reading tool calls runs two of them at a time; the log says at the first such
 			batch "Parallel tool calls are bounded to 2 at a time".
 		-->
-		<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
+		<config service-class="com.top_logic.ai.core.agent.AgentService">
 			<instance>
 				<capacity
 					chat-workers="1"

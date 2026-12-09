@@ -153,7 +153,7 @@
 			its list. An application that ships its own agents names <skill name="tl-web-browser"/>
 			in their <skills> the same way.
 		-->
-		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+		<config service-class="com.top_logic.ai.core.agent.AgentService">
 			<instance>
 				<skills>
 					<skill name="tl-web-browser"

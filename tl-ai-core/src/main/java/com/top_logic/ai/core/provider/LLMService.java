@@ -29,9 +29,7 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.ai.core.agent.AgentApplicationService;
-import com.top_logic.ai.core.agent.AgentPolicyService;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.SystemPromptContributor;
 import com.top_logic.ai.core.agent.environment.UserMemoryConfig;
 import com.top_logic.ai.core.limits.BudgetConfig;
@@ -42,14 +40,13 @@ import com.top_logic.ai.core.security.SecurityContextFactory;
 import com.top_logic.ai.core.tools.model.ObjectIdConfig;
 
 /**
- * The service tl-ai had before its configuration was split by audience (Gitea #691); it does not run
- * any more.
+ * The service tl-ai had before its configuration was split (Gitea #691); it does not run any more.
  *
  * <p>
- * What it held is now configured on four services: {@link LLMProviderService} (the providers, the
- * model catalog, failover), {@link AgentRuntimeService} (which agent runs on which model and how many
- * runs at once), {@link AgentApplicationService} (what an agent is told about the application) and
- * {@link AgentPolicyService} (what a run may cost and what an agent may keep about a person).
+ * What it held is now configured on two services: {@link LLMProviderService} (the providers, the
+ * model catalog, failover) and {@link AgentService} (which agent runs on which model, how many runs
+ * at once, what an agent is told about the application, what a run may cost and what an agent may
+ * keep about a person).
  * </p>
  *
  * <p>
@@ -83,7 +80,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		String AGENT_OVERRIDES = "agent-overrides";
 
 		/**
-		 * Now {@link AgentRuntimeService.Config#getChatEntryPoint()}.
+		 * Now {@link AgentService.Config#getChatEntryPoint()}.
 		 *
 		 * @see #CHAT_ENTRY_POINT
 		 */
@@ -92,7 +89,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		String getChatEntryPoint();
 
 		/**
-		 * Now {@link AgentRuntimeService.Config#getDefaultModel()}.
+		 * Now {@link AgentService.Config#getDefaultModel()}.
 		 *
 		 * @see #DEFAULT_MODEL
 		 */
@@ -101,14 +98,14 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		String getDefaultModel();
 
 		/**
-		 * Now {@link AgentRuntimeService.Config#getAgentOverrides()}.
+		 * Now {@link AgentService.Config#getAgentOverrides()}.
 		 *
 		 * @see #AGENT_OVERRIDES
 		 */
 		@Name(AGENT_OVERRIDES)
 		@EntryTag("agent")
 		@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
-		Map<String, AgentRuntimeService.AgentOverride> getAgentOverrides();
+		Map<String, AgentService.AgentOverride> getAgentOverrides();
 	}
 
 	/**
@@ -129,7 +126,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		String MAX_PREFERENCES_LENGTH = "max-preferences-length";
 
 		/**
-		 * Now the template of {@link AgentApplicationService.Config#getEnvironment()}.
+		 * Now the template of {@link AgentService.Config#getEnvironment()}.
 		 *
 		 * @see #TEMPLATE
 		 */
@@ -138,7 +135,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		ResKey getTemplate();
 
 		/**
-		 * Now the application name of {@link AgentApplicationService.Config#getEnvironment()}.
+		 * Now the application name of {@link AgentService.Config#getEnvironment()}.
 		 *
 		 * @see #APPLICATION
 		 */
@@ -147,7 +144,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		ResKey getApplication();
 
 		/**
-		 * Now {@link AgentPolicyService.Config#getUserPreferences()}.
+		 * Now {@link AgentService.Config#getUserPreferences()}.
 		 *
 		 * @see #USER_PREFERENCES
 		 */
@@ -156,7 +153,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		boolean getUserPreferences();
 
 		/**
-		 * Now {@link AgentPolicyService.Config#getMaxPreferencesLength()}.
+		 * Now {@link AgentService.Config#getMaxPreferencesLength()}.
 		 *
 		 * @see #MAX_PREFERENCES_LENGTH
 		 */
@@ -211,7 +208,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		Map<String, LLMProviderConfig.Config> getProviders();
 
 		/**
-		 * Now on {@link AgentRuntimeService}.
+		 * Now on {@link AgentService}.
 		 *
 		 * @see #AGENT_EXECUTION
 		 */
@@ -219,7 +216,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		AgentExecutionConfig getAgentExecution();
 
 		/**
-		 * Now on {@link AgentApplicationService} and {@link AgentPolicyService}.
+		 * Now on {@link AgentService}.
 		 *
 		 * @see #ENVIRONMENT
 		 */
@@ -227,7 +224,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		EnvironmentSection getEnvironment();
 
 		/**
-		 * Now {@link AgentPolicyService.Config#getUserMemory()}.
+		 * Now {@link AgentService.Config#getUserMemory()}.
 		 *
 		 * @see #USER_MEMORY
 		 */
@@ -235,7 +232,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		UserMemoryConfig getUserMemory();
 
 		/**
-		 * Now on {@link AgentRuntimeService} (capacity) and {@link AgentPolicyService} (budget).
+		 * Now on {@link AgentService} (capacity and budget).
 		 *
 		 * @see #RUN_LIMITS
 		 */
@@ -243,7 +240,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		RunLimitsConfig getRunLimits();
 
 		/**
-		 * Now {@link AgentApplicationService.Config#getObjectIds()}.
+		 * Now {@link AgentService.Config#getObjectIds()}.
 		 *
 		 * @see #OBJECT_IDS
 		 */
@@ -251,7 +248,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		ObjectIdConfig getObjectIds();
 
 		/**
-		 * Now {@link AgentRuntimeService.Config#getSecurityContext()}.
+		 * Now {@link AgentService.Config#getSecurityContext()}.
 		 *
 		 * @see #SECURITY_CONTEXT
 		 */
@@ -260,7 +257,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		PolymorphicConfiguration<? extends SecurityContextFactory> getSecurityContext();
 
 		/**
-		 * Now {@link AgentApplicationService.Config#getPromptContributors()}.
+		 * Now {@link AgentService.Config#getPromptContributors()}.
 		 *
 		 * @see #PROMPT_CONTRIBUTORS
 		 */
@@ -349,9 +346,7 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 		}
 		List<String> moves = new ArrayList<>();
 		String providers = LLMProviderService.class.getSimpleName();
-		String runtime = AgentRuntimeService.class.getSimpleName();
-		String application = AgentApplicationService.class.getSimpleName();
-		String policy = AgentPolicyService.class.getSimpleName();
+		String agents = AgentService.class.getSimpleName();
 
 		move(moves, old, Config.PROVIDERS, "<providers>", providers + " <providers>");
 		move(moves, old, Config.MODEL_CATALOG, "<model-catalog>", providers + " <model-catalog>");
@@ -359,46 +354,45 @@ public class LLMService extends ConfiguredManagedClass<LLMService.Config<?>> {
 
 		AgentExecutionConfig execution = old.getAgentExecution();
 		move(moves, execution, AgentExecutionConfig.DEFAULT_MODEL, "<agent-execution default-model>",
-			runtime + " default-model");
+			agents + " default-model");
 		move(moves, execution, AgentExecutionConfig.CHAT_ENTRY_POINT, "<agent-execution chat-entry-point>",
-			runtime + " chat-entry-point");
+			agents + " chat-entry-point");
 		move(moves, execution, AgentExecutionConfig.AGENT_OVERRIDES, "<agent-execution><agent-overrides>",
-			runtime + " <agent-overrides>");
-		move(moves, old, Config.SECURITY_CONTEXT, "<security-context>", runtime + " <security-context>");
+			agents + " <agent-overrides>");
+		move(moves, old, Config.SECURITY_CONTEXT, "<security-context>", agents + " <security-context>");
 
 		RunLimitsConfig limits = old.getRunLimits();
 		for (String property : List.of(CapacityConfig.CHAT_WORKERS, CapacityConfig.CHAT_QUEUE,
 			CapacityConfig.CONCURRENT_RUNS_PER_ACCOUNT)) {
-			move(moves, limits, property, "<run-limits " + property + ">", runtime + " <capacity " + property + ">");
+			move(moves, limits, property, "<run-limits " + property + ">", agents + " <capacity " + property + ">");
 		}
 		for (String property : List.of(BudgetConfig.TOKEN_BUDGET, BudgetConfig.BUDGET_WINDOW_HOURS)) {
-			move(moves, limits, property, "<run-limits " + property + ">", policy + " <budget " + property + ">");
+			move(moves, limits, property, "<run-limits " + property + ">", agents + " <budget " + property + ">");
 		}
 		move(moves, limits, BudgetConfig.ROLE_BUDGETS, "<run-limits><role-budgets>",
-			policy + " <budget><role-budgets>");
+			agents + " <budget><role-budgets>");
 
 		EnvironmentSection environment = old.getEnvironment();
 		move(moves, environment, EnvironmentSection.TEMPLATE, "<environment><template>",
-			application + " <environment><template>");
+			agents + " <environment><template>");
 		move(moves, environment, EnvironmentSection.APPLICATION, "<environment><application>",
-			application + " <environment><application>");
+			agents + " <environment><application>");
 		move(moves, environment, EnvironmentSection.USER_PREFERENCES, "<environment user-preferences>",
-			policy + " user-preferences");
+			agents + " user-preferences");
 		move(moves, environment, EnvironmentSection.MAX_PREFERENCES_LENGTH, "<environment max-preferences-length>",
-			policy + " max-preferences-length");
-		move(moves, old, Config.OBJECT_IDS, "<object-ids>", application + " <object-ids>");
-		move(moves, old, Config.PROMPT_CONTRIBUTORS, "<prompt-contributors>", application + " <prompt-contributors>");
-		move(moves, old, Config.USER_MEMORY, "<user-memory>", policy + " <user-memory>");
+			agents + " max-preferences-length");
+		move(moves, old, Config.OBJECT_IDS, "<object-ids>", agents + " <object-ids>");
+		move(moves, old, Config.PROMPT_CONTRIBUTORS, "<prompt-contributors>", agents + " <prompt-contributors>");
+		move(moves, old, Config.USER_MEMORY, "<user-memory>", agents + " <user-memory>");
 
 		if (moves.isEmpty()) {
 			return null;
 		}
 		return "The application still configures " + LLMService.class.getName() + where(old)
-			+ ", which tl-ai no longer reads: its configuration was split in four services (Gitea #691). Move "
+			+ ", which tl-ai no longer reads: its configuration is on two services now. Move "
 			+ String.join("; ", moves) + ". Then delete the configuration of " + LLMService.class.getSimpleName()
-			+ ". The new services are " + LLMProviderService.class.getName() + ", "
-			+ AgentRuntimeService.class.getName() + ", " + AgentApplicationService.class.getName() + " and "
-			+ AgentPolicyService.class.getName() + "; see " + MIGRATION_PAGE + ".";
+			+ ". The new services are " + LLMProviderService.class.getName() + " and "
+			+ AgentService.class.getName() + "; see " + MIGRATION_PAGE + ".";
 	}
 
 	private static void move(List<String> moves, ConfigurationItem owner, String property, String oldPath,

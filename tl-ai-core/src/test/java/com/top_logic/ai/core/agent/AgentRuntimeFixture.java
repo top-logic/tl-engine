@@ -8,7 +8,7 @@ package com.top_logic.ai.core.agent;
 import com.top_logic.basic.config.InstantiationContext;
 
 /**
- * Starts and stops an {@link AgentRuntimeService} outside the module system, for a test that builds
+ * Starts and stops an {@link AgentService} outside the module system, for a test that builds
  * its configuration by hand - the way the provider tests start {@code LLMProviderService}.
  */
 public final class AgentRuntimeFixture {
@@ -21,16 +21,16 @@ public final class AgentRuntimeFixture {
 	 * Starts a service on the given configuration; the {@code LLMProviderService} it reads is the one started
 	 * last, if any.
 	 */
-	public static AgentRuntimeService start(InstantiationContext context, AgentRuntimeService.Config<?> config) {
-		AgentRuntimeService service = new AgentRuntimeService(context, config);
+	public static AgentService start(InstantiationContext context, AgentService.Config<?> config) {
+		AgentService service = new AgentService(context, config);
 		service.startUp();
 		return service;
 	}
 
 	/**
-	 * Stops a service {@link #start(InstantiationContext, AgentRuntimeService.Config) started} here.
+	 * Stops a service {@link #start(InstantiationContext, AgentService.Config) started} here.
 	 */
-	public static void stop(AgentRuntimeService service) {
+	public static void stop(AgentService service) {
 		service.shutDown();
 	}
 }

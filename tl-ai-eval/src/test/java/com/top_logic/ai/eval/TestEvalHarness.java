@@ -17,10 +17,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.knowledge.wrap.person.PersonManager;
-import com.top_logic.ai.core.agent.AgentApplicationService;
-import com.top_logic.ai.core.agent.AgentPolicyService;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.provider.LLMProviderService;
@@ -75,7 +72,7 @@ public class TestEvalHarness extends BasicTestCase {
 		assertFalse("The no-tools model must say it cannot call tools.",
 			LLMProviderService.getInstance().getModel("eval-no-tools").capabilities().toolCall());
 		assertNotNull("The scripted arm's agent must exist.",
-			TopLogicAgentDefinitions.getInstance().getConfig().getAgents().get("Eval_Scripted"));
+			AgentService.getInstance().getConfig().getAgents().get("Eval_Scripted"));
 	}
 
 	/**
@@ -319,13 +316,11 @@ public class TestEvalHarness extends BasicTestCase {
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
-				TopLogicAgentDefinitions.Module.INSTANCE,
+				AgentService.Module.INSTANCE,
 				// Every run asks it whether the account may use the tool; there is no unchecked mode
 				// to fall back to, so the eval has to boot the same gate a chat request passes.
 				AiToolAccessService.Module.INSTANCE,
 				LLMProviderService.Module.INSTANCE,
-				AgentRuntimeService.Module.INSTANCE,
-				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE));
+				AgentService.Module.INSTANCE));
 	}
 }

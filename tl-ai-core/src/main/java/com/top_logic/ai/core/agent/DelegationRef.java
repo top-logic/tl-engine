@@ -15,7 +15,7 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
 /**
  * {@link NameRef} subtype providing available agent names as delegation options.
  *
- * @see TopLogicAgentDefinitions.AgentConfig#getDelegations()
+ * @see AgentService.AgentConfig#getDelegations()
  */
 public interface DelegationRef extends NameRef {
 
@@ -29,7 +29,7 @@ public interface DelegationRef extends NameRef {
 	class AllAgentNameOptions extends Function0<List<String>> {
 		@Override
 		public List<String> apply() {
-			if (!TopLogicAgentDefinitions.Module.INSTANCE.isActive()) {
+			if (!AgentService.Module.INSTANCE.isActive()) {
 				return List.of();
 			}
 			List<String> names = new ArrayList<>();

@@ -31,13 +31,13 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContent;
 import com.top_logic.basic.io.character.CharacterContents;
-import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.SystemPromptContributor;
 import com.top_logic.ai.core.agent.TextPromptContributor;
 
 /**
  * Tests for {@link ApplicationContextSource}: the application context is written into the
- * application's source configuration as an entry of {@code AgentApplicationService}'s prompt
+ * application's source configuration as an entry of {@code AgentService}'s prompt
  * contributors, the engine reads it from there, and nothing else of the file changes (Gitea #667,
  * #691).
  */
@@ -56,7 +56,7 @@ public class TestApplicationContextSource extends TestCase {
 		+ "- An order is late when `$due < now()` & it is not shipped.\n"
 		+ "  - Nested: keep the indentation ]]> as written.";
 
-	/** An application's own AgentApplicationService file, as the service editor or a developer leaves it. */
+	/** An application's own AgentService file, as the service editor or a developer leaves it. */
 	private static final String APPLICATION = """
 		<?xml version="1.0" encoding="utf-8" ?>
 
@@ -65,10 +65,10 @@ public class TestApplicationContextSource extends TestCase {
 		>
 			<services>
 				<!-- The application names its own codes. -->
-				<config service-class="com.top_logic.ai.core.agent.AgentApplicationService"
+				<config service-class="com.top_logic.ai.core.agent.AgentService"
 					config:override="true"
 				>
-					<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
+					<instance class="com.top_logic.ai.core.agent.AgentService">
 						<object-ids>
 							<hints>
 								<hint pattern="APP-[0-9]+" explanation="is an application code."/>
@@ -100,8 +100,8 @@ public class TestApplicationContextSource extends TestCase {
 			xmlns:config="http://www.top-logic.com/ns/config/6.0"
 		>
 			<services>
-				<config service-class="com.top_logic.ai.core.agent.AgentApplicationService">
-					<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
+				<config service-class="com.top_logic.ai.core.agent.AgentService">
+					<instance class="com.top_logic.ai.core.agent.AgentService">
 						<object-ids>
 							<hints>
 								<hint pattern="SHIPPED-[0-9]+" explanation="is a shipped code."/>
@@ -144,7 +144,7 @@ public class TestApplicationContextSource extends TestCase {
 	 * the text back exactly - in every language.
 	 */
 	public void testTheEntryIsAddedToTheApplicationsFile() throws Exception {
-		Path file = write("com.top_logic.ai.core.agent.AgentApplicationService.config.xml", APPLICATION);
+		Path file = write("com.top_logic.ai.core.agent.AgentService.config.xml", APPLICATION);
 
 		ApplicationContextSource.Saved saved = source().save(CONTEXT, LANGUAGES);
 
@@ -153,7 +153,7 @@ public class TestApplicationContextSource extends TestCase {
 		String written = read(file);
 		assertOneInsertion(APPLICATION, written);
 
-		AgentApplicationService.Config<?> service = serviceConfig(written);
+		AgentService.Config<?> service = serviceConfig(written);
 		assertEquals("The rest of the configuration is the application's.", "APP-[0-9]+",
 			service.getObjectIds().getHints().get(0).getPattern());
 		assertEquals("tl.accounts:Person", service.getSubjectTypes().get(0).getType().qualifiedName());
@@ -167,7 +167,7 @@ public class TestApplicationContextSource extends TestCase {
 	 * A second save replaces the text of the one entry, and keeps the agents a developer named for it.
 	 */
 	public void testASecondSaveReplacesTheEntry() throws Exception {
-		Path file = write("com.top_logic.ai.core.agent.AgentApplicationService.config.xml", APPLICATION);
+		Path file = write("com.top_logic.ai.core.agent.AgentService.config.xml", APPLICATION);
 		source().save("First version.", LANGUAGES);
 		String afterFirst = read(file);
 		Files.writeString(file, afterFirst.replace("name=\"application-context\"",
@@ -179,7 +179,7 @@ public class TestApplicationContextSource extends TestCase {
 		String written = read(file);
 		assertEquals(1, occurrences(written, "name=\"application-context\""));
 		assertFalse(written.contains("First version."));
-		AgentApplicationService.Config<?> service = serviceConfig(written);
+		AgentService.Config<?> service = serviceConfig(written);
 		assertEquals(1, service.getPromptContributors().size());
 		TextPromptContributor context = applicationContext(service);
 		assertEquals(CONTEXT, context.text(Locale.ENGLISH));
@@ -203,9 +203,9 @@ public class TestApplicationContextSource extends TestCase {
 		assertFalse("The file adds to the service's configuration rather than replacing it.",
 			written.contains("config:override=\""));
 		assertTrue("Read before a snapshot the service editor would write, which then carries the entry.",
-			ApplicationContextSource.NEW_FILE.compareTo("com.top_logic.ai.core.agent.AgentApplicationService.config.xml") < 0);
+			ApplicationContextSource.NEW_FILE.compareTo("com.top_logic.ai.core.agent.AgentService.config.xml") < 0);
 
-		AgentApplicationService.Config<?> service = serviceConfig(SHIPPED, written);
+		AgentService.Config<?> service = serviceConfig(SHIPPED, written);
 		assertEquals("SHIPPED-[0-9]+", service.getObjectIds().getHints().get(0).getPattern());
 		List<SystemPromptContributor> contributors = instances(service);
 		assertEquals(2, contributors.size());
@@ -223,7 +223,7 @@ public class TestApplicationContextSource extends TestCase {
 	 */
 	public void testTheEntryGoesIntoTheFileReadLast() throws Exception {
 		Path earlier = write("app.llm.config.xml", SHIPPED.replace("SHIPPED-", "EARLIER-"));
-		Path last = write("com.top_logic.ai.core.agent.AgentApplicationService.config.xml", APPLICATION);
+		Path last = write("com.top_logic.ai.core.agent.AgentService.config.xml", APPLICATION);
 
 		source().save(CONTEXT, LANGUAGES);
 
@@ -236,7 +236,7 @@ public class TestApplicationContextSource extends TestCase {
 	 * touched.
 	 */
 	public void testAFileOfTheProvidersIsLeftAlone() throws Exception {
-		String providers = APPLICATION.replace("com.top_logic.ai.core.agent.AgentApplicationService",
+		String providers = APPLICATION.replace("com.top_logic.ai.core.agent.AgentService",
 			"com.top_logic.ai.core.provider.LLMProviderService").replace(APPLICATION.substring(
 				APPLICATION.indexOf("<object-ids>"), APPLICATION.indexOf("</environment>") + "</environment>".length()),
 				"<model-catalog/>");
@@ -281,7 +281,7 @@ public class TestApplicationContextSource extends TestCase {
 	/**
 	 * The service's configuration as the engine reads it from the given layers, the first one lowest.
 	 */
-	private static AgentApplicationService.Config<?> serviceConfig(String... layers) throws ConfigurationException {
+	private static AgentService.Config<?> serviceConfig(String... layers) throws ConfigurationException {
 		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(ApplicationConfig.Config.class);
 		ConfigurationReader reader = new ConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
 			Collections.singletonMap("application", descriptor));
@@ -291,10 +291,10 @@ public class TestApplicationContextSource extends TestCase {
 		}
 		reader.setSources(sources);
 		ApplicationConfig.Config config = (ApplicationConfig.Config) reader.read();
-		return (AgentApplicationService.Config<?>) config.getServices().get(AgentApplicationService.class).getInstance();
+		return (AgentService.Config<?>) config.getServices().get(AgentService.class).getInstance();
 	}
 
-	private static List<SystemPromptContributor> instances(AgentApplicationService.Config<?> service) {
+	private static List<SystemPromptContributor> instances(AgentService.Config<?> service) {
 		List<SystemPromptContributor> result = new ArrayList<>();
 		for (PolymorphicConfiguration<? extends SystemPromptContributor> contributor : service.getPromptContributors()) {
 			result.add(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(contributor));
@@ -302,7 +302,7 @@ public class TestApplicationContextSource extends TestCase {
 		return result;
 	}
 
-	private static TextPromptContributor applicationContext(AgentApplicationService.Config<?> service) {
+	private static TextPromptContributor applicationContext(AgentService.Config<?> service) {
 		TextPromptContributor result = null;
 		for (SystemPromptContributor contributor : instances(service)) {
 			if (contributor instanceof TextPromptContributor text

@@ -163,11 +163,11 @@ public class TestRunFacts extends BasicTestCase {
 	 */
 	public void testARunAboutAnObjectGetsTheFactsOfItsType() throws ConfigurationException {
 		TLObject subject = PersonManager.getManager().getRoot();
-		AgentApplicationService service = new AgentApplicationService(
+		AgentService service = new AgentService(
 			new DefaultInstantiationContext(TestRunFacts.class),
-			ServiceConfigFixture.read(AgentApplicationService.class,
-				ServiceConfigFixture.file(AgentApplicationService.class.getName(), """
-					<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
+			ServiceConfigFixture.read(AgentService.class,
+				ServiceConfigFixture.file(AgentService.class.getName(), """
+					<instance class="com.top_logic.ai.core.agent.AgentService">
 						<subject-types>
 							<subject-type type="tl.accounts:Person">
 								<fact name="Login">

@@ -24,11 +24,11 @@ import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
 
 import com.top_logic.basic.Logger;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 
 /**
  * A thread pool whose size and queue an administrator configures in the {@code <capacity>} of
- * {@link AgentRuntimeService}.
+ * {@link AgentService}.
  *
  * <p>
  * The pool reads its ceiling and its queue length from two suppliers - typically accessors of
@@ -357,7 +357,7 @@ public final class BoundedWorkerPool {
 
 	private ThreadPoolExecutor unboundedPool() {
 		Logger.info(_subject + " are not limited in number."
-			+ " Set " + _setting + " in <capacity> of AgentRuntimeService to bound them.", _logCategory);
+			+ " Set " + _setting + " in <capacity> of AgentService to bound them.", _logCategory);
 		return new Executor(0, Integer.MAX_VALUE, new SynchronousQueue<>());
 	}
 

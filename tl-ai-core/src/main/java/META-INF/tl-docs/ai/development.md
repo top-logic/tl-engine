@@ -56,7 +56,7 @@ How tests are placed and run is described in [testing](doc:ai/testing).
 - **Configuration property constants** carry an `@see` pointing to their getter (see the `toplogic-service` skill).
 - **Service start-up errors** are `RuntimeException`s; `ConfigurationError` only for errors a user acts on.
 - **All LLM providers stream** - there are no blocking request/response calls.
-- **Services** are TopLogic `ConfiguredManagedClass` singletons with a `Module`: `LLMProviderService`, `AgentRuntimeService`, `ToolRegistryService`, `McpServerRegistry`, `AiToolAccessService`, ...
+- **Services** are TopLogic `ConfiguredManagedClass` singletons with a `Module`: `LLMProviderService`, `AgentService`, `ToolRegistryService`, `McpServerRegistry`, `AiToolAccessService`, ...
 - **Run state that code beneath a tool needs** travels in thread-local bindings bound around the call - `RunInfoBinding`, `TaskStoreBinding`, `UserInteractionStoreBinding`, `ConversationLogListenerBinding`, `LoadedSkillsBinding`, `UserMemoryBinding` - on the thread the tool actually runs on.
 - **Reflection-based tools** rely on the compiler option `parameters=true`, which the engine's parent POM sets.
 - A new entry point of an agent run builds its `SecurityContext` through `RunSecurity.contextFor(RunPrincipal)`, never `TopLogicSecurityContext` directly, or the installation's `<security-context>` factory is skipped - see [approval from the call](doc:ai/security/administration#approval-decided-from-the-call).

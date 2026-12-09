@@ -20,7 +20,7 @@ import com.top_logic.ai.chat.api.messages.TokenUsageDto;
 import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
 import com.top_logic.ai.chat.layout.ChatMessage;
 import com.top_logic.ai.chat.layout.ChatState;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
@@ -65,7 +65,7 @@ public final class DtoMapper {
 			.setType(req.getType())
 			.setMultiSelect(req.isMultiSelect())
 			.setRemainingMs(remainingMs(req.getCreatedAt(),
-				AgentRuntimeService.questionTimeout()));
+				AgentService.questionTimeout()));
 		for (InteractionOptionDto option : parseInteractionOptions(req.getOptions())) {
 			event.addOption(option);
 		}

@@ -21,7 +21,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
-import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.session.Citation;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
@@ -224,11 +224,11 @@ public class TestCitationValidator extends TestCase {
 
 	/**
 	 * An application cites its own way: it declares a syntax in the
-	 * {@link AgentApplicationService}, and its markers hold exactly as links do - a code its tools registered becomes a footnote, an invented
+	 * {@link AgentService}, and its markers hold exactly as links do - a code its tools registered becomes a footnote, an invented
 	 * one disappears.
 	 */
 	public void testAnApplicationsOwnMarkerSyntax() throws Exception {
-		AgentApplicationService.Config<?> config = TypedConfiguration.newConfigItem(AgentApplicationService.Config.class);
+		AgentService.Config<?> config = TypedConfiguration.newConfigItem(AgentService.Config.class);
 		config.getCitationMarkerSyntaxes()
 			.add(TypedConfiguration.createConfigItemForImplementationClass(RecordCodeMarkers.class));
 		List<CitationMarkerSyntax> syntaxes = new ArrayList<>();

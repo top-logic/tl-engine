@@ -21,8 +21,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.AgentFactory;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
 import com.top_logic.ai.core.provider.EffortLevels;
@@ -221,13 +220,13 @@ public final class ChatCapabilities {
 	 * </p>
 	 */
 	private static String assignedEffort(LLMProviderService llm, String modelId) {
-		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
-		if (runtime == null) {
+		AgentService agentService = AgentService.getInstance();
+		if (agentService == null) {
 			return null;
 		}
 		try {
 			// The effort is a tuning parameter of the assignment, which a chosen model keeps.
-			AgentModelAssignment assignment = runtime.resolveModelAssignment(configuredEntryPoint());
+			AgentModelAssignment assignment = agentService.resolveModelAssignment(configuredEntryPoint());
 			return assignment.effectiveEffort();
 		} catch (RuntimeException ex) {
 			Logger.debug("No assignment to read a default effort from for '" + modelId + "'.",
@@ -236,20 +235,20 @@ public final class ChatCapabilities {
 		}
 	}
 
-	/** The configured chat entry point, or the empty string while the runtime service is not running. */
+	/** The configured chat entry point, or the empty string while the agent service is not running. */
 	private static String configuredEntryPoint() {
-		String configured = AgentRuntimeService.chatEntryPoint();
+		String configured = AgentService.chatEntryPoint();
 		return configured == null ? "" : configured;
 	}
 
 	/** The model the named agent is assigned, or <code>null</code> while nothing can say. */
 	private static String assignedModelOf(LLMProviderService llm, String agentName) {
-		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
-		if (llm == null || runtime == null) {
+		AgentService agentService = AgentService.getInstance();
+		if (llm == null || agentService == null) {
 			return null;
 		}
 		try {
-			return runtime.resolveModel(agentName);
+			return agentService.resolveModel(agentName);
 		} catch (RuntimeException ex) {
 			Logger.debug("No model assignment for '" + agentName + "'.", ChatCapabilities.class);
 			return null;
@@ -282,8 +281,8 @@ public final class ChatCapabilities {
 		} catch (RuntimeException ex) {
 			Logger.warn("Listing knowledge-base agents failed; using configured agents only.",
 				ex, ChatCapabilities.class);
-			if (TopLogicAgentDefinitions.Module.INSTANCE.isActive()) {
-				return new ArrayList<>(TopLogicAgentDefinitions.getInstance().getAllConfigAgents().values());
+			if (AgentService.Module.INSTANCE.isActive()) {
+				return new ArrayList<>(AgentService.getInstance().getAllConfigAgents().values());
 			}
 			return List.of();
 		}
@@ -333,10 +332,10 @@ public final class ChatCapabilities {
 		if (agent.mcpServers() != null) {
 			dto.getMcpServers().addAll(agent.mcpServers());
 		}
-		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
-		if (llm != null && runtime != null) {
+		AgentService agentService = AgentService.getInstance();
+		if (llm != null && agentService != null) {
 			try {
-				dto.setModel(runtime.resolveModel(agent.name()));
+				dto.setModel(agentService.resolveModel(agent.name()));
 			} catch (RuntimeException ignored) {
 				dto.setModel("");
 			}

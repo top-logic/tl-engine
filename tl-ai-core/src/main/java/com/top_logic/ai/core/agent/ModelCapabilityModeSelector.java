@@ -99,11 +99,11 @@ public class ModelCapabilityModeSelector implements ModeSelector {
 		String agentName = (String) object.tValueByName("name");
 		AgentModelAssignment assignment;
 		try {
-			AgentRuntimeService runtime = AgentRuntimeService.getInstance();
-			if (runtime == null) {
+			AgentService agentService = AgentService.getInstance();
+			if (agentService == null) {
 				return FormVisibility.HIDDEN;
 			}
-			assignment = runtime.resolveModelAssignment(agentName != null ? agentName : "");
+			assignment = agentService.resolveModelAssignment(agentName != null ? agentName : "");
 		} catch (IllegalStateException | TopLogicException e) {
 			// No model configured for this agent and no provider to take a default from - hide
 			// provider-specific fields.
@@ -133,7 +133,7 @@ public class ModelCapabilityModeSelector implements ModeSelector {
 	@Override
 	public void traceDependencies(TLObject object, TLStructuredTypePart attribute, boolean editMode,
 			Sink<Pointer> trace, OverlayLookup overlays) {
-		// Model is resolved from AgentRuntimeService, not from the agent object.
+		// Model is resolved from AgentService, not from the agent object.
 		// No form field dependency to trace.
 	}
 

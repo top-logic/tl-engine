@@ -188,7 +188,7 @@ has and lacks, is in the developer article `ai/script-and-scheduled-runs`.
 
 ## What a run knows about an event
 
-`WEB-INF/autoconf/com.top_logic.ai.core.agent.AgentApplicationService.config.xml` states in
+`WEB-INF/autoconf/com.top_logic.ai.core.agent.AgentService.config.xml` states in
 `<subject-types>` what each run about an event (`demo.events:Event`) is told about it: the fact
 `Freie Plätze` (the event's `remainingCapacity`) and the rule "Nenne bei einer Veranstaltung immer
 Datum und Raum." A run about an event reads `- Freie Plätze: 12` right after its line `- Subject:`,

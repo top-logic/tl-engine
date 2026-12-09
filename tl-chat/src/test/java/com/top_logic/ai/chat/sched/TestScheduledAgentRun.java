@@ -22,10 +22,7 @@ import com.top_logic.ai.chat.layout.ScriptedModel;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome.Status;
 import com.top_logic.ai.chat.run.HeadlessChatRequest;
-import com.top_logic.ai.core.agent.AgentApplicationService;
-import com.top_logic.ai.core.agent.AgentPolicyService;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.message.ContentPart;
@@ -513,11 +510,8 @@ public class TestScheduledAgentRun extends BasicTestCase {
 				ModelService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE,
 				ToolRegistryService.Module.INSTANCE,
-				TopLogicAgentDefinitions.Module.INSTANCE,
+				AgentService.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
-				LLMProviderService.Module.INSTANCE,
-				AgentRuntimeService.Module.INSTANCE,
-				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE));
+				LLMProviderService.Module.INSTANCE));
 	}
 }

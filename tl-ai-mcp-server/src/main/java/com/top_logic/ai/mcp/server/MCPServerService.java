@@ -68,7 +68,7 @@ import com.top_logic.service.openapi.server.authentication.conf.EndpointCredenti
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentication;
 import com.top_logic.service.openapi.server.authentication.conf.ServerAuthentications;
 import com.top_logic.ai.core.access.AccessTokenAuthentication;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.access.EndpointAuthentication;
 import com.top_logic.ai.core.access.EndpointSecret;
 import com.top_logic.ai.core.security.AiToolAccessService;
@@ -129,7 +129,7 @@ import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
 	ServletContextService.Module.class,
 	ToolRegistryService.Module.class,
 	AiToolAccessService.Module.class,
-	TopLogicAgentDefinitions.Module.class,
+	AgentService.Module.class,
 	PersistencyLayer.Module.class,
 	SecretStoreService.Module.class,
 })

@@ -1,5 +1,5 @@
 ---
-description: Read before changing what an agent run may cost or what its requests look like - the run limits (<capacity> on AgentRuntimeService with chat-workers, chat-queue, concurrent-runs-per-account, subagent-workers; <budget> on AgentPolicyService with token-budget, money-budget, budget-window-hours; RunLimits, BudgetAllowance), cost accounting (RunCosts, CostCalculator, CostConversion), and the three rules that keep the providers' prompt caches hitting (stable environment block, <turn-context>, stableToolCount).
+description: Read before changing what an agent run may cost or what its requests look like - the run limits (<capacity> on AgentService with chat-workers, chat-queue, concurrent-runs-per-account, subagent-workers; <budget> on AgentService with token-budget, money-budget, budget-window-hours; RunLimits, BudgetAllowance), cost accounting (RunCosts, CostCalculator, CostConversion), and the three rules that keep the providers' prompt caches hitting (stable environment block, <turn-context>, stableToolCount).
 order: 63
 ---
 
@@ -7,17 +7,17 @@ order: 63
 
 ## Run limits
 
-The ceilings an administrator may put on what this installation carries and what one account may spend (package `limits/`) are configured in `<capacity>` on `AgentRuntimeService` (*Agent runtime* in the service editor) and in `<budget>` on `AgentPolicyService` (*Agent policy*). **All of them are off by default**: the modules run in applications with a thousand users on hardware they know nothing about, and any figure they picked would refuse work the installation allowed before.
+The ceilings an administrator may put on what this installation carries and what one account may spend (package `limits/`) are configured in `<capacity>` and `<budget>` on `AgentService` (*Agents* in the service editor). **All of them are off by default**: the modules run in applications with a thousand users on hardware they know nothing about, and any figure they picked would refuse work the installation allowed before.
 
 ```xml
-<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
-	<instance class="com.top_logic.ai.core.agent.AgentRuntimeService">
+<config service-class="com.top_logic.ai.core.agent.AgentService">
+	<instance class="com.top_logic.ai.core.agent.AgentService">
 		<capacity chat-workers="0" chat-queue="0" concurrent-runs-per-account="0" subagent-workers="0" tool-workers="0"/>
 	</instance>
 </config>
 
-<config service-class="com.top_logic.ai.core.agent.AgentPolicyService">
-	<instance class="com.top_logic.ai.core.agent.AgentPolicyService">
+<config service-class="com.top_logic.ai.core.agent.AgentService">
+	<instance class="com.top_logic.ai.core.agent.AgentService">
 		<budget token-budget="0" money-budget="0" budget-window-hours="24">
 			<role-budgets>
 				<role-budget name="tl.admin" tokens="0" money="0"/>
@@ -37,22 +37,22 @@ The ceilings an administrator may put on what this installation carries and what
 | `token-budget` | `0` = unlimited | tokens one account may spend in the window |
 | `money-budget` | `0` = unlimited | money one account may spend in the window, in the system currency; checked only while a rate of USD is valid, see [money](#money) |
 | `budget-window-hours` | `24` | how far back both budgets count - a rolling window |
-| `<role-budget name tokens money>` | none | a budget for the holders of one role, `0` unlimited; an unset attribute says nothing about that budget, and an entry that sets neither stops the start of `AgentPolicyService` |
+| `<role-budget name tokens money>` | none | a budget for the holders of one role, `0` unlimited; an unset attribute says nothing about that budget, and an entry that sets neither stops the start of `AgentService` |
 
-The settings are read through `RunLimitSettings` from the running services, so a changed ceiling takes effect when `AgentRuntimeService` is restarted and a changed budget when `AgentPolicyService` is; with the service not up, every accessor answers the shipped default. The pools (`BoundedWorkerPool`) read their size and queue on every use and build a new pool when they changed; the tasks the previous pool accepted end there.
+The settings are read through `RunLimitSettings` from the running service, so a changed ceiling or budget takes effect when `AgentService` is restarted; with the service not up, every accessor answers the shipped default. The pools (`BoundedWorkerPool`) read their size and queue on every use and build a new pool when they changed; the tasks the previous pool accepted end there.
 
 ### Turn them on
 
 Nothing is limited until a figure is set. An application that sets none gets the runs of before: no run is refused for a limit, and no budget is read. An application turns a limit on in its own configuration of the service, for example in `WEB-INF/conf/<app>.conf.config.xml`:
 
 ```xml
-<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
-	<instance class="com.top_logic.ai.core.agent.AgentRuntimeService">
+<config service-class="com.top_logic.ai.core.agent.AgentService">
+	<instance class="com.top_logic.ai.core.agent.AgentService">
 		<capacity concurrent-runs-per-account="3"/>
 	</instance>
 </config>
-<config service-class="com.top_logic.ai.core.agent.AgentPolicyService">
-	<instance class="com.top_logic.ai.core.agent.AgentPolicyService">
+<config service-class="com.top_logic.ai.core.agent.AgentService">
+	<instance class="com.top_logic.ai.core.agent.AgentService">
 		<budget token-budget="500000"/>
 	</instance>
 </config>
@@ -64,7 +64,7 @@ Then the cap and the budget apply to each run of an account: each agent run (the
 
 With a budget that one call spends, the second call is refused. For example in `tl-ai-demo`, with a language model:
 
-1. Add `<budget token-budget="10"/>` to `AgentPolicyService` in the configuration of the application and start it.
+1. Add `<budget token-budget="10"/>` to `AgentService` in the configuration of the application and start it.
 2. As `root`, execute `aiChat("Answer only with the word hello.")` in *Administration > Development > Script console*. The model answers: an admitted call always gets its first turn, and this turn spends more than 10 tokens.
 3. Execute the same call again. The script fails with `Permission to run denied: account 'root' spent 341 tokens in the last 24h, which is its budget of 10.` (the figure of the spent tokens depends on the model). The model is not called. `aiAgentChat` with any agent is refused with the same text.
 4. The log `top-logic.tl-ai.log` has one INFO line of `RunLimits` for each refusal.
@@ -124,7 +124,7 @@ Some models have further price lists for long prompts, each with its own thresho
 
 A run records `cost` on its `AgentExecution` **in US dollars**, unconverted. A cost is converted only where it is shown or compared with `money-budget`: into the engine's system currency (`CurrencySystem`), at the rate of the engine's currency USD for the day the run started (`CostConversion`) - a dated exchange rate valid on that day (`Currency.getConversionFactor(Date)`, entered by a data import or a script, `Currency.saveExchangeRatio`), otherwise the conversion factor of USD (*Administration > Basic administration > Currencies*), unless it is the 1 every currency is created with. An amount is converted as amount × factor(own) / factor(target): with the system currency EUR, a factor of 0.92 makes one dollar 0.92 euro. A system currency in US dollars needs no rate.
 
-**Without a rate nobody is blocked**: costs are shown in USD and the money budget is not checked; the token budget still is. A WARN says so at the start of `AgentPolicyService` and, at most once an hour, when a check is skipped; the monitor's token tile shows the same sentence (`aiCostWarning()`). `AgentExecutionStore.spentSince` converts each run's cost at the rate of its day; a run without a rate for its day leaves the money budget unchecked. The run that starts counts its own costs at today's rate (`MoneyBudget.usdRate` on its `BudgetAllowance`).
+**Without a rate nobody is blocked**: costs are shown in USD and the money budget is not checked; the token budget still is. A WARN says so at the start of `AgentService` and, at most once an hour, when a check is skipped; the monitor's token tile shows the same sentence (`aiCostWarning()`). `AgentExecutionStore.spentSince` converts each run's cost at the rate of its day; a run without a rate for its day leaves the money budget unchecked. The run that starts counts its own costs at today's rate (`MoneyBudget.usdRate` on its `BudgetAllowance`).
 
 ### What an administrator and a user see
 

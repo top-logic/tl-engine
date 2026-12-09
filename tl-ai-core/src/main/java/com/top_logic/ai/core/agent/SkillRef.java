@@ -15,7 +15,7 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
 /**
  * {@link NameRef} subtype providing available skill names as options.
  *
- * @see TopLogicAgentDefinitions.AgentConfig#getSkills()
+ * @see AgentService.AgentConfig#getSkills()
  */
 public interface SkillRef extends NameRef {
 
@@ -29,7 +29,7 @@ public interface SkillRef extends NameRef {
 	class AllSkillNameOptions extends Function0<List<String>> {
 		@Override
 		public List<String> apply() {
-			if (!TopLogicAgentDefinitions.Module.INSTANCE.isActive()) {
+			if (!AgentService.Module.INSTANCE.isActive()) {
 				return List.of();
 			}
 			List<String> names = new ArrayList<>();

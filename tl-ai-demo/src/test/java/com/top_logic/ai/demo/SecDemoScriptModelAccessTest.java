@@ -16,7 +16,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
@@ -170,6 +170,6 @@ public class SecDemoScriptModelAccessTest extends SecDemoPersonaTest {
 	 * Creates the test suite, with the agent runtime that resolves the default model.
 	 */
 	public static Test suite() {
-		return suite(SecDemoScriptModelAccessTest.class, AgentRuntimeService.Module.INSTANCE);
+		return suite(SecDemoScriptModelAccessTest.class, AgentService.Module.INSTANCE);
 	}
 }

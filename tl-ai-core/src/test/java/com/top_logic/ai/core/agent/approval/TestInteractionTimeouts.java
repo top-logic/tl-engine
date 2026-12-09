@@ -23,7 +23,7 @@ import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
@@ -76,13 +76,13 @@ public class TestInteractionTimeouts extends TestCase {
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(ServiceTestSetup.createSetup(
 			ServiceTestSetup.withThreadContext(new TestSuite(TestInteractionTimeouts.class)),
-			AgentRuntimeService.Module.INSTANCE));
+			AgentService.Module.INSTANCE));
 	}
 
 	/** Both defaults are half an hour - the deadline of a person, not of a machine. */
 	public void testDefaultsAreHalfAnHour() {
-		AgentRuntimeService.Config<?> defaults =
-			TypedConfiguration.newConfigItem(AgentRuntimeService.Config.class);
+		AgentService.Config<?> defaults =
+			TypedConfiguration.newConfigItem(AgentService.Config.class);
 
 		assertEquals(30, defaults.getApprovalTimeoutMinutes());
 		assertEquals(30, defaults.getQuestionTimeoutMinutes());
@@ -91,9 +91,9 @@ public class TestInteractionTimeouts extends TestCase {
 	/** The running service reports what the application configured, not the default. */
 	public void testConfiguredValuesAreRead() {
 		assertEquals(Duration.ofMinutes(CONFIGURED_APPROVAL_MINUTES),
-			AgentRuntimeService.approvalTimeout());
+			AgentService.approvalTimeout());
 		assertEquals(Duration.ofMinutes(CONFIGURED_QUESTION_MINUTES),
-			AgentRuntimeService.questionTimeout());
+			AgentService.questionTimeout());
 	}
 
 	/**

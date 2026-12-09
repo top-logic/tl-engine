@@ -542,6 +542,6 @@ public class TestStoredAgentAccess extends BasicTestCase {
 				InitialGroupManager.Module.INSTANCE,
 				AccessManager.Module.INSTANCE,
 				SecurityConfigurationService.Module.INSTANCE,
-				TopLogicAgentDefinitions.Module.INSTANCE));
+				AgentService.Module.INSTANCE));
 	}
 }

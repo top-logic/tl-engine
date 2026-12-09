@@ -46,7 +46,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKeyUtil;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.ai.core.agent.AgentFactory;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.AgentTuning;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelCatalog;
@@ -83,7 +83,7 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
- * Which agent runs on which of these models is configured on {@link AgentRuntimeService}. This
+ * Which agent runs on which of these models is configured on {@link AgentService}. This
  * service was called {@code LLMService} before; a configuration that still names that service stops
  * the application from starting, with a message that says where each of its sections now belongs -
  * see {@link LLMService}.
@@ -104,7 +104,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * <p>
 	 * This does not require a {@link com.top_logic.basic.config.annotation.Container @Container}
 	 * chain to resolve the provider map. This makes it suitable for contexts where the container
-	 * reference is not yet set, such as during creation of a new {@link AgentRuntimeService.AgentOverride} entry in a
+	 * reference is not yet set, such as during creation of a new {@link AgentService.AgentOverride} entry in a
 	 * keyed map.
 	 * </p>
 	 *
@@ -633,7 +633,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 *
 	 * <p>
 	 * The model references of the agents - the default model and the agent overrides - are checked
-	 * by {@link AgentRuntimeService} at its own start, through {@link #routingRefusal}.
+	 * by {@link AgentService} at its own start, through {@link #routingRefusal}.
 	 * </p>
 	 *
 	 * @param failover

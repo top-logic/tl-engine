@@ -75,7 +75,7 @@ public interface CapacityConfig extends ConfigPart {
 	 * </p>
 	 *
 	 * <p>
-	 * A changed value takes effect with the next send after {@code AgentRuntimeService} is
+	 * A changed value takes effect with the next send after {@code AgentService} is
 	 * restarted; the runs already accepted end on the pool they were accepted by.
 	 * </p>
 	 *
@@ -179,7 +179,7 @@ public interface CapacityConfig extends ConfigPart {
 	 * </p>
 	 *
 	 * <p>
-	 * A changed value takes effect with the next batch after {@code AgentRuntimeService} is
+	 * A changed value takes effect with the next batch after {@code AgentService} is
 	 * restarted.
 	 * </p>
 	 *

@@ -18,7 +18,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.credential.NamedSecretSource;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ModelsDevFetcher;
@@ -102,8 +102,8 @@ public class TestShippedProviders extends TestCase {
 		if (isSet(DEFAULT_MODEL_VARIABLE)) {
 			return;
 		}
-		AgentRuntimeService.Config<?> runtime = (AgentRuntimeService.Config<?>) ApplicationConfig.getInstance()
-			.getServiceConfiguration(AgentRuntimeService.class);
+		AgentService.Config<?> runtime = (AgentService.Config<?>) ApplicationConfig.getInstance()
+			.getServiceConfiguration(AgentService.class);
 		ModelRef model = runtime.getDefaultModel();
 		assertNull("Default model: '" + model + "'", model);
 	}

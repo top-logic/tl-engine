@@ -5,13 +5,21 @@
 	com.top_logic.ai.core.provider.LLMProviderService.config.xml next to this file. The test agents
 	that run an agent loop are assigned the scripted model of the same file, TestGatedAgent the model
 	of the provider without its key.
+
+	And an installation's override of one shipped agent, for TestChatRunAccess: the display name of
+	TL_ModelExplorer, in both languages. It sets this one scalar, so the summary the endpoint reports
+	beside it is still the shipped one, and the identifier a request names is untouched.
+
+	In autoconf rather than in WEB-INF/conf, because that is the layer an application overrides a
+	framework default in, and because it is where the service editor writes what an administrator
+	saved.
 -->
 <application config:interface="com.top_logic.basic.config.ApplicationConfig$Config"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
 >
 	<services>
-		<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
-			<instance class="com.top_logic.ai.core.agent.AgentRuntimeService"
+		<config service-class="com.top_logic.ai.core.agent.AgentService">
+			<instance class="com.top_logic.ai.core.agent.AgentService"
 				default-model="test-assigned-model"
 			>
 				<agent-overrides>
@@ -19,6 +27,14 @@
 					<agent name="TestTurnLimitedAgent" model="scripted/test-scripted-model" max-turns="1"/>
 					<agent name="TestGatedAgent" model="gated/test-gated-model"/>
 				</agent-overrides>
+				<agents>
+					<agent name="TL_ModelExplorer">
+						<display-name>
+							<en>Model Scout</en>
+							<de>Modell-Späher</de>
+						</display-name>
+					</agent>
+				</agents>
 			</instance>
 		</config>
 	</services>

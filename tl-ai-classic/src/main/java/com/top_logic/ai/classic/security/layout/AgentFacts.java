@@ -11,7 +11,7 @@ import java.util.List;
 import com.top_logic.basic.Logger;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.security.ModelSecurity;
 
 /**
@@ -64,7 +64,7 @@ public interface AgentFacts {
 
 	/**
 	 * The facts of the running application, read from the agent definitions and the model assignment
-	 * of the agent runtime.
+	 * of the agent agentService.
 	 */
 	final class Live implements AgentFacts {
 
@@ -78,12 +78,12 @@ public interface AgentFacts {
 
 		@Override
 		public String assignedModel(String agentName) {
-			AgentRuntimeService runtime = AgentRuntimeService.getInstance();
-			if (runtime == null) {
+			AgentService agentService = AgentService.getInstance();
+			if (agentService == null) {
 				return null;
 			}
 			try {
-				return runtime.resolveModel(agentName);
+				return agentService.resolveModel(agentName);
 			} catch (RuntimeException ex) {
 				Logger.debug("No model assignment for '" + agentName + "'.", AgentFacts.class);
 				return null;

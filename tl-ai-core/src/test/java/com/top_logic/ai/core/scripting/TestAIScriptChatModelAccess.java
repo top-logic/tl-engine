@@ -22,7 +22,7 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
@@ -88,7 +88,7 @@ public class TestAIScriptChatModelAccess extends BasicTestCase {
 		assertTrue("Without the policy service nothing is checked.", AiToolAccessService.Module.INSTANCE.isActive());
 		assertEquals(List.of(DEFAULT_MODEL, OTHER_MODEL),
 			LLMProviderService.getInstance().getConfiguredModelNames());
-		assertEquals(DEFAULT_MODEL, AgentRuntimeService.getInstance().defaultTarget().model());
+		assertEquals(DEFAULT_MODEL, AgentService.getInstance().defaultTarget().model());
 		assertFalse("The account must not be an administrator, who is never restricted.", clerk.isAdmin());
 	}
 
@@ -185,6 +185,6 @@ public class TestAIScriptChatModelAccess extends BasicTestCase {
 			ServiceTestSetup.createSetup(new TestSuite(TestAIScriptChatModelAccess.class),
 				ModelService.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
-				AgentRuntimeService.Module.INSTANCE));
+				AgentService.Module.INSTANCE));
 	}
 }

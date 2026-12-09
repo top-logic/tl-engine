@@ -40,7 +40,7 @@
 			The skill "Build views". An application gives it to its agent with
 			<skill name="tl-build-views"/> in the agent's <skills>; loading it delivers the tools.
 		-->
-		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+		<config service-class="com.top_logic.ai.core.agent.AgentService">
 			<instance>
 				<skills>
 					<skill name="tl-build-views"

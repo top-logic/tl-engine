@@ -131,7 +131,7 @@ addresses one at a time (the chat control's window and `chat-id` → tracker). T
 | Who may answer | The account named as the run's responder, and nobody else. Another account finds nothing and is told exactly what a caller naming a request that does not exist is told (`status` `ignored`), so the answer says nothing about which ids exist. |
 | Order of effects | The decision is recorded (`ConversationLogListener.resolveApproval`, "approve for this session" onto the **run's own** tracker) *before* the future is completed. Completing it unparks the agent mid-turn, and it may call the next tool before this request has returned. |
 | Telling the other windows | `interaction_resolved`, pushed to the account's other live chat UIs (`ChatEventHandlerRegistry.findOthers`). The run's own window is left out: it hears `approval_resolved` from the run itself. A chat UI says which account it is (`ChatEventHandler.getAccount()`) and takes the frame (`sendInteractionResolved`); both have no-op defaults, so a UI that never lists another window's requests is unaffected. |
-| Timeouts | Unchanged, and still the backstop: `approval-timeout-minutes` and `question-timeout-minutes` of `AgentRuntimeService` bound both waits (30 min by default), and `AgentExecutionStore` cancels every still-pending row at startup, because no run survives a restart. |
+| Timeouts | Unchanged, and still the backstop: `approval-timeout-minutes` and `question-timeout-minutes` of `AgentService` bound both waits (30 min by default), and `AgentExecutionStore` cancels every still-pending row at startup, because no run survives a restart. |
 
 `PendingInteractionRegistry` is a process-wide register of the chat runs in flight, keyed by task id
 and named by the account each run belongs to. `ChatProcessor` puts a run in when it creates the
@@ -214,7 +214,7 @@ no wait was dropped ("no run of this account is waiting for it") while the run w
 
 - **`ChatProcessor`** – Static utility: orchestrator execution, state sync, and the two pre-checks a send passes before anything is written down (pool room, per-account run cap)
 - **`ConversationBackend`** (`…chat.backend`) – What answers a conversation instead of the framework's agent (an external process); chosen per run from the conversation's subject by the `ConversationBackendResolver`s of `ChatService` (`backendFor(TLObject subject)`; none configured here, a session without subject is always the framework's agent's). What a conversation about a subject of a type offers is answered per type (`featuresFor(TLStructuredType)`), so an empty chat knows it before the first message: `ChatConversationControl` writes it as state `subjectFeatures` for the type of the object in its `subject` channel, and `chat-store` gives it to every new conversation. `ChatProcessor.executeOrchestrator` is the run frame both share, `runInternal` the framework agent's part, `BackendRun` the backend's (recording through `RunRecording`, events only on the worker thread). Its `BackendFeatures` reach the browser as `features` of a chat's transcript (`ChatTranscripts.sessionDetail`) and of the answer to `send`, where `ui/src/features.ts` gates the controls; the framework's own agent states `ChatService.internalFeatures()`, whose attachment policy is the configured `internal-attachments`. `ChatControl` refuses an unsupported regenerate or edit and files the backend's `AttachmentPolicy` does not allow, and skips the agent policy for such a chat. See the developer article `ai/chat-ui`
-- **`ChatRunExecutor`** – The pool the chat's agent runs execute on. Unbounded unless `<capacity>` on `AgentRuntimeService` (tl-ai-core) names a `chat-workers` ceiling, next to the per-account cap; with a ceiling a send that finds every worker busy waits, and it is refused only where `chat-queue` bounds the waiting room. See the developer article `ai/limits-and-caching` (run limits)
+- **`ChatRunExecutor`** – The pool the chat's agent runs execute on. Unbounded unless `<capacity>` on `AgentService` (tl-ai-core) names a `chat-workers` ceiling, next to the per-account cap; with a ceiling a send that finds every worker busy waits, and it is refused only where `chat-queue` bounds the waiting room. See the developer article `ai/limits-and-caching` (run limits)
 - **`TaskProgressTracker`** – One window's chat: its processing states, and accessors that read and write the `ChatState` of the chat the window shows
 - **`ChatEventHandler`** – The contract a chat UI implements to observe a run: the `AgentEvent` stream plus the
   final-message and provider-error notifications `ChatProcessor` produces itself
@@ -607,21 +607,20 @@ because the menu is easier to scan that way; nothing breaks when it is not.
 
 **Where an installation changes them (#403).** For the agents this product ships, both texts are
 configuration, and the place to change them is *Administration → Development → Service Editor →
-TopLogic-Agents and Skills*: each agent's entry now begins with **Display name** and **Summary**,
+Agents*, section of the agents: each agent's entry begins with **Display name** and **Summary**,
 above the model-facing description, with a field per language and the shipped text already in it.
 The technical `name` above them is not editable there, and that is the point of having a display
 name at all: other configuration, the skills, the security policy and every persisted session name
 the agent by its identifier, so renaming that is a migration while renaming the display name is a
 setting. Two things about the mechanism are worth knowing before using it. A saved change reaches
 users only when the service is restarted - *Administration → System → Services → Restart*, or the
-next application start; saving alone changes nothing a running agent does. And the editor saves the
-configuration of **every** agent as it currently reads, into
-`WEB-INF/autoconf/com.top_logic.ai.core.agent.TopLogicAgentDefinitions.config.xml`, so from then
-on the installation carries its own copy of the shipped prompts and tool lists too; *Reset
-configuration* in the same editor deletes that file and gives the shipped texts back at the next
-restart. An installation that wants to change two texts and keep receiving the rest of every release
-writes that overlay file by hand instead, naming only the two properties it replaces - which is what
-the configuration overlay merge is for, and what `TestShippedAgentOverride` pins.
+next application start; saving alone changes nothing a running agent does. And the editor stores only the
+properties that differ from the shipped configuration, in
+`WEB-INF/autoconf/com.top_logic.ai.core.agent.AgentService.config.xml`, so the rest of every
+release still arrives; *Reset configuration* in the same editor deletes that file, with every
+setting of the agents saved there, and gives the shipped texts back at the next restart. An
+installation can write the same overlay by hand, naming only the two properties it replaces, which
+is what `TestShippedAgentOverride` pins.
 
 The `capabilities` state of `<chat-conversation>` is filtered by the acting account (#392): the agents
 and the MCP servers it lists are exactly what a run of that account accepts. The **models** are the
@@ -1672,4 +1671,4 @@ or address.
 
 - Active chat state lives in session memory; completed sessions persisted to KnowledgeBase
 - A chat handler lives until the `detachStream` command, until no chat control of its conversation is displayed in the window any more, until its window's page is unloaded, or until a newer attach of the same conversation replaces it
-- Background AI tasks run in `ChatRunExecutor`, which carries as many as arrive unless `<capacity chat-workers>` on `AgentRuntimeService` bounds it and queues behind a ceiling it has; a send with no room - only reachable with a bounded `chat-queue` or a per-account cap - is answered `status` `rejected` with a `reason`, which the React client throws as a `RefusedError` and the composer shows in the notice strip
+- Background AI tasks run in `ChatRunExecutor`, which carries as many as arrive unless `<capacity chat-workers>` on `AgentService` bounds it and queues behind a ceiling it has; a send with no room - only reachable with a bounded `chat-queue` or a per-account cap - is answered `status` `rejected` with a `reason`, which the React client throws as a `RefusedError` and the composer shows in the notice strip

@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 
 import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.basic.Logger;
-import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.citation.CitationMarkerSyntax.Marker;
 import com.top_logic.ai.core.session.Citation;
 import com.top_logic.ai.core.session.ConversationLog;
@@ -83,7 +83,7 @@ public final class CitationValidator {
 	 * @return cleaned text and the citations that survived
 	 */
 	public static Result validate(String answer, ReadingList sources, List<String> seen) {
-		return validate(answer, sources, seen, AgentApplicationService.citationMarkerSyntaxes());
+		return validate(answer, sources, seen, AgentService.citationMarkerSyntaxes());
 	}
 
 	/**
@@ -92,7 +92,7 @@ public final class CitationValidator {
 	 *
 	 * @param syntaxes
 	 *        The ways the answer may point at sources, in the order they are asked; see
-	 *        {@link AgentApplicationService#citationMarkerSyntaxes()}.
+	 *        {@link AgentService#citationMarkerSyntaxes()}.
 	 */
 	public static Result validate(String answer, ReadingList sources, List<String> seen,
 			List<CitationMarkerSyntax> syntaxes) {
@@ -145,7 +145,7 @@ public final class CitationValidator {
 
 		// First pass: number the footnotes in the order the reader meets them. Only then is it known
 		// whether this answer cites at all, which decides what a bracketed number of its own is.
-		Footnotes footnotes = new Footnotes(list, seen, AgentApplicationService.citationMarkerSyntaxes());
+		Footnotes footnotes = new Footnotes(list, seen, AgentService.citationMarkerSyntaxes());
 		for (Part.TextPart textPart : texts) {
 			footnotes.rewrite(textOf(textPart));
 		}

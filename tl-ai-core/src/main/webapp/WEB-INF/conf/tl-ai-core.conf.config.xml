@@ -24,19 +24,14 @@
 			<instance>
 				<modules>
 					<!--
-						The four services an agent run reads its configuration from, cut by who sets it
-						(Gitea #691): LLM providers (operations), agent runtime (operations, development),
-						agent application knowledge (development, in the application's source), agent
-						policy (administration).
+						The two services an agent run reads its configuration from: the LLM providers
+						(how a model is reached) and the agents (which agents and skills exist, how they
+						run, what they know about the application, what a run may cost).
 					-->
 					<module key="com.top_logic.ai.core.provider.LLMProviderService$Module" value="true"/>
-					<module key="com.top_logic.ai.core.agent.AgentRuntimeService$Module" value="true"/>
-					<module key="com.top_logic.ai.core.agent.AgentApplicationService$Module" value="true"/>
-					<module key="com.top_logic.ai.core.agent.AgentPolicyService$Module" value="true"/>
+					<module key="com.top_logic.ai.core.agent.AgentService$Module" value="true"/>
 					<!-- MCP Server Registry for external MCP connections -->
 					<module key="com.top_logic.ai.core.mcp.McpServerRegistry$Module" value="true"/>
-					<!-- Agent Definition Service for config-defined agents and skills -->
-					<module key="com.top_logic.ai.core.agent.TopLogicAgentDefinitions$Module" value="true"/>
 					<!-- Agent Execution Store: persistence for agent sessions, executions, interactions and tasks -->
 					<module key="com.top_logic.ai.core.execution.AgentExecutionStore$Module" value="true"/>
 					<!-- Web Tools Service: config for webSearch / webFetch -->
@@ -281,12 +276,12 @@
 		</config>
 
 		<!--
-			The four agent services. Shipped here, in WEB-INF/conf, rather than in autoconf: an
+			The LLM providers and the agents. Shipped here, in WEB-INF/conf, rather than in autoconf: an
 			application overrides a section in its own autoconf file - without config:override, since
 			every map here is keyed and merges by key - and a library file of the name the Service Editor
 			writes would be hidden by the application's.
 
-			They replace LLMService (Gitea #691). A configuration that still names LLMService stops the
+			They replace LLMService. A configuration that still names LLMService stops the
 			application from starting, with a message saying where each of its sections now belongs;
 			see the developer article ai/providers (migrating from LLMService).
 		-->
@@ -302,7 +297,7 @@
 					tl-ai-core.conf.xml, which also give the models used when it is not set). A provider
 					whose key is not set is inactive: it is never called, failover passes over it, and a
 					run that needs it says which secret is missing. Without a default-model of
-					AgentRuntimeService, a run uses the first model of the first available provider in
+					AgentService, a run uses the first model of the first available provider in
 					the order given here.
 
 					An application changes a provider in its own configuration of this service: the
@@ -348,8 +343,8 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
-			<instance class="com.top_logic.ai.core.agent.AgentRuntimeService"
+		<config service-class="com.top_logic.ai.core.agent.AgentService">
+			<instance class="com.top_logic.ai.core.agent.AgentService"
 				default-model="%AI_DEFAULT_MODEL%"
 			>
 				<!--
@@ -401,11 +396,7 @@
 				<agent-overrides>
 					<agent name="TL_ResearchWorker" max-tokens="16384"/>
 				</agent-overrides>
-			</instance>
-		</config>
 
-		<config service-class="com.top_logic.ai.core.agent.AgentApplicationService">
-			<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
 				<!--
 					What every agent run is told about the situation it runs in. The harness composes
 					this block once per run and puts it into the system prompt - at the {{environment}}
@@ -454,11 +445,7 @@
 					The application context that Albert's tl-init skill writes is one of them, saved by
 					that skill into the application's own source.
 				-->
-			</instance>
-		</config>
 
-		<config service-class="com.top_logic.ai.core.agent.AgentPolicyService">
-			<instance class="com.top_logic.ai.core.agent.AgentPolicyService">
 				<!--
 					What a run may cost and what an agent may keep about a person: the token budget of an
 					account, <user-memory>, and the preference text an account gives every agent
@@ -475,11 +462,7 @@
 					See the developer article ai/limits-and-caching (run limits).
 				-->
 				<budget/>
-			</instance>
-		</config>
 
-		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
-			<instance class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
 				<skills>
 					<skill name="tl-agentic-authoring"
 						description="Load when creating or editing agents, skills, or TL-Script tools - NOT for executing a script and NOT for editing the data model. Covers skills versus agents, tool assignment, authoring TL-Script-backed tools, prompt writing, and post-creation wiring. To change data with a script or create instances, load tl-change-data; to change modules, types or attributes, load tl-top-logic-modeling. If one of those is not available to you, relay the reason loadSkill gives and stop - it names the capability, and there is no other route to it."
@@ -512,7 +495,7 @@ Skill boundaries:
 There are two separate layers of agents, skills, and tools — understand which one you are working in.
 
 **Framework layer (TopLogic-provided):**
-- Defined in XML configuration (the `TopLogicAgentDefinitions` service).
+- Defined in XML configuration (the `AgentService` service).
 - Agent names use the `TL_` prefix (e.g. `TL_SingleAgent`), skill names the `tl-` prefix (e.g. `tl-agentic-authoring`, `tl-model-exploration`).
 - Managed via **Administration > Development > Service Editor > TopLogic Agents and Skills**.
 - Framework definitions can be extended for an application (e.g. adding an app-specific skill to `TL_SingleAgent`), but editing their core content is not recommended — those changes belong upstream.
@@ -1678,7 +1661,7 @@ When a subagent finishes, its result is delivered to you automatically at the st
 						context - what the application is for, who works with it, its terms and its rules -
 						and saves it, with the user's approval, into the application's source configuration:
 						the TextPromptContributor named "application-context" among the prompt contributors
-						of AgentApplicationService. Writing it is a development task, like setting up the agents, so the
+						of AgentService. Writing it is a development task, like setting up the agents, so the
 						save is only offered where the application runs from its source. The only tool it
 						brings that changes anything is that save; it reads the model with
 						tl-model-exploration. Albert's own write tools stay offered during the run, and the
@@ -2063,7 +2046,7 @@ If you loaded a skill but forgot to use its tools — use them now instead of lo
 								called has to be in front of the model before it decides to call one,
 								and a skill is loaded after that decision. An installation that keeps
 								no memories offers neither of them however this list reads - see
-								<user-memory> on AgentPolicyService.
+								<user-memory> on AgentService.
 							-->
 							<tool name="user-memory.remember"/>
 							<tool name="user-memory.recall"/>
@@ -3093,7 +3076,7 @@ Note what the last example does NOT do: it does not say the pattern is wrong, an
 					</factory>
 					<!--
 						remember / recall (Issue #439). Switched off wholesale by
-						<user-memory enabled="false"/> on AgentPolicyService, which then also keeps both
+						<user-memory enabled="false"/> on AgentService, which then also keeps both
 						out of every agent's catalog.
 					-->
 					<factory name="user-memory">
@@ -3104,7 +3087,7 @@ Note what the last example does NOT do: it does not say the pattern is wrong, an
 					<!--
 						readApplicationContext / saveApplicationContext (Issue #667): the tools of tl-init.
 						They read and write the TextPromptContributor named "application-context" of
-						AgentApplicationService; the save writes it into the application's source configuration and is
+						AgentService; the save writes it into the application's source configuration and is
 						only offered in the development environment.
 					-->
 					<factory name="application-context">

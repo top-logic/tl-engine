@@ -19,9 +19,9 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.ai.core.agent.ToolRef;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions.AgentConfig;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions.SkillConfig;
+import com.top_logic.ai.core.agent.AgentService;
+import com.top_logic.ai.core.agent.AgentService.AgentConfig;
+import com.top_logic.ai.core.agent.AgentService.SkillConfig;
 import com.top_logic.ai.core.tools.authoring.FrameworkWiringPersistence;
 import com.top_logic.util.model.ModelService;
 
@@ -30,9 +30,9 @@ import com.top_logic.util.model.ModelService;
  */
 public class TestFrameworkWiringTool extends BasicTestCase {
 
-	private static TopLogicAgentDefinitions.Config<?> configWithAgent(String agentName, String... tools) {
-		TopLogicAgentDefinitions.Config<?> config =
-			TypedConfiguration.newConfigItem(TopLogicAgentDefinitions.Config.class);
+	private static AgentService.Config<?> configWithAgent(String agentName, String... tools) {
+		AgentService.Config<?> config =
+			TypedConfiguration.newConfigItem(AgentService.Config.class);
 		AgentConfig agent = TypedConfiguration.newConfigItem(AgentConfig.class);
 		agent.setName(agentName);
 		for (String tool : tools) {
@@ -44,9 +44,9 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 		return config;
 	}
 
-	private static TopLogicAgentDefinitions.Config<?> configWithSkill(String skillName, String... tools) {
-		TopLogicAgentDefinitions.Config<?> config =
-			TypedConfiguration.newConfigItem(TopLogicAgentDefinitions.Config.class);
+	private static AgentService.Config<?> configWithSkill(String skillName, String... tools) {
+		AgentService.Config<?> config =
+			TypedConfiguration.newConfigItem(AgentService.Config.class);
 		SkillConfig skill = TypedConfiguration.newConfigItem(SkillConfig.class);
 		skill.setName(skillName);
 		for (String tool : tools) {
@@ -80,8 +80,8 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 
 	/** */
 	public void testAddToolToAgent() {
-		TopLogicAgentDefinitions.Config<?> overlay =
-			TypedConfiguration.newConfigItem(TopLogicAgentDefinitions.Config.class);
+		AgentService.Config<?> overlay =
+			TypedConfiguration.newConfigItem(AgentService.Config.class);
 
 		FrameworkWiringPersistence.addToolToAgent(overlay, "TL_TestAgent", "custom.echo");
 
@@ -92,7 +92,7 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 
 	/** */
 	public void testAddToolIdempotent() {
-		TopLogicAgentDefinitions.Config<?> overlay = configWithAgent("TL_TestAgent", "custom.echo");
+		AgentService.Config<?> overlay = configWithAgent("TL_TestAgent", "custom.echo");
 
 		FrameworkWiringPersistence.addToolToAgent(overlay, "TL_TestAgent", "custom.echo");
 
@@ -102,7 +102,7 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 
 	/** */
 	public void testRemoveToolFromAgent() {
-		TopLogicAgentDefinitions.Config<?> overlay = configWithAgent("TL_TestAgent", "custom.echo");
+		AgentService.Config<?> overlay = configWithAgent("TL_TestAgent", "custom.echo");
 
 		FrameworkWiringPersistence.removeToolFromAgent(overlay, "TL_TestAgent", "custom.echo");
 
@@ -111,7 +111,7 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 
 	/** */
 	public void testRemoveNonExistentToolIdempotent() {
-		TopLogicAgentDefinitions.Config<?> overlay = configWithAgent("TL_TestAgent");
+		AgentService.Config<?> overlay = configWithAgent("TL_TestAgent");
 
 		// Should not throw
 		FrameworkWiringPersistence.removeToolFromAgent(overlay, "TL_TestAgent", "nonexistent");
@@ -119,8 +119,8 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 
 	/** */
 	public void testAddSkillToAgent() {
-		TopLogicAgentDefinitions.Config<?> overlay =
-			TypedConfiguration.newConfigItem(TopLogicAgentDefinitions.Config.class);
+		AgentService.Config<?> overlay =
+			TypedConfiguration.newConfigItem(AgentService.Config.class);
 
 		FrameworkWiringPersistence.addSkillToAgent(overlay, "TL_TestAgent", "myAppSkill");
 
@@ -129,8 +129,8 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 
 	/** */
 	public void testAddDelegationToAgent() {
-		TopLogicAgentDefinitions.Config<?> overlay =
-			TypedConfiguration.newConfigItem(TopLogicAgentDefinitions.Config.class);
+		AgentService.Config<?> overlay =
+			TypedConfiguration.newConfigItem(AgentService.Config.class);
 
 		FrameworkWiringPersistence.addDelegationToAgent(overlay, "TL_TestAgent", "TL_ModelEditor");
 
@@ -139,8 +139,8 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 
 	/** */
 	public void testAddToolToSkill() {
-		TopLogicAgentDefinitions.Config<?> overlay =
-			TypedConfiguration.newConfigItem(TopLogicAgentDefinitions.Config.class);
+		AgentService.Config<?> overlay =
+			TypedConfiguration.newConfigItem(AgentService.Config.class);
 
 		FrameworkWiringPersistence.addToolToSkill(overlay, "TL_TestSkill", "custom.myTool");
 
@@ -149,8 +149,8 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 
 	/** */
 	public void testOverlayAccumulation() {
-		TopLogicAgentDefinitions.Config<?> overlay =
-			TypedConfiguration.newConfigItem(TopLogicAgentDefinitions.Config.class);
+		AgentService.Config<?> overlay =
+			TypedConfiguration.newConfigItem(AgentService.Config.class);
 
 		FrameworkWiringPersistence.addToolToAgent(overlay, "TL_TestAgent", "custom.toolA");
 		FrameworkWiringPersistence.addToolToAgent(overlay, "TL_TestAgent", "custom.toolB");
@@ -163,8 +163,8 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 
 	/** */
 	public void testOverlaySerializationRoundTrip() throws Exception {
-		TopLogicAgentDefinitions.Config<?> overlay =
-			TypedConfiguration.newConfigItem(TopLogicAgentDefinitions.Config.class);
+		AgentService.Config<?> overlay =
+			TypedConfiguration.newConfigItem(AgentService.Config.class);
 		FrameworkWiringPersistence.addToolToAgent(overlay, "TL_TestAgent", "custom.echo");
 		FrameworkWiringPersistence.addSkillToAgent(overlay, "TL_TestAgent", "mySkill");
 
@@ -188,15 +188,15 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 		java.io.File tmp = java.io.File.createTempFile("fw-wiring-accumulate", ".config.xml");
 		tmp.deleteOnExit();
 
-		TopLogicAgentDefinitions.Config<?> first = FrameworkWiringPersistence.newOverlay();
+		AgentService.Config<?> first = FrameworkWiringPersistence.newOverlay();
 		FrameworkWiringPersistence.addSkillToAgent(first, "TL_TestAgent", "mySkill");
 		FrameworkWiringPersistence.persistTo(tmp, first);
 
-		TopLogicAgentDefinitions.Config<?> second = FrameworkWiringPersistence.load(tmp);
+		AgentService.Config<?> second = FrameworkWiringPersistence.load(tmp);
 		FrameworkWiringPersistence.removeToolFromAgent(second, "TL_TestAgent", "custom.echo");
 		FrameworkWiringPersistence.persistTo(tmp, second);
 
-		TopLogicAgentDefinitions.Config<?> reloaded = FrameworkWiringPersistence.load(tmp);
+		AgentService.Config<?> reloaded = FrameworkWiringPersistence.load(tmp);
 		AgentConfig agent = reloaded.getAgents().get("TL_TestAgent");
 		assertNotNull("agent entry survived", agent);
 		assertTrue("earlier skill add survived later remove", skillNames(agent).contains("mySkill"));
@@ -205,7 +205,7 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 
 	/** A removal is recorded as an additive marker; re-adding the same name clears the marker. */
 	public void testRemoveThenAddClearsMarker() {
-		TopLogicAgentDefinitions.Config<?> overlay = FrameworkWiringPersistence.newOverlay();
+		AgentService.Config<?> overlay = FrameworkWiringPersistence.newOverlay();
 
 		FrameworkWiringPersistence.removeToolFromAgent(overlay, "TL_TestAgent", "custom.echo");
 		AgentConfig agent = overlay.getAgents().get("TL_TestAgent");
@@ -221,11 +221,11 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 		java.io.File missing = java.io.File.createTempFile("fw-wiring-missing", ".config.xml");
 		assertTrue("delete to simulate absence", missing.delete());
 
-		TopLogicAgentDefinitions.Config<?> overlay = FrameworkWiringPersistence.load(missing);
+		AgentService.Config<?> overlay = FrameworkWiringPersistence.load(missing);
 		assertTrue("empty overlay for missing file", overlay.getAgents().isEmpty());
 	}
 
-	/** {@link TopLogicAgentDefinitions#effectiveNames} subtracts removed names, keeping order. */
+	/** {@link AgentService#effectiveNames} subtracts removed names, keeping order. */
 	public void testEffectiveNamesSubtractsRemoved() {
 		AgentConfig present = TypedConfiguration.newConfigItem(AgentConfig.class);
 		for (String name : new String[] {"a", "b", "c"}) {
@@ -238,7 +238,7 @@ public class TestFrameworkWiringTool extends BasicTestCase {
 		present.getRemovedTools().add(removed);
 
 		assertEquals(List.of("a", "c"),
-			TopLogicAgentDefinitions.effectiveNames(present.getTools(), present.getRemovedTools()));
+			AgentService.effectiveNames(present.getTools(), present.getRemovedTools()));
 	}
 
 	/** */

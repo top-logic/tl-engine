@@ -18,7 +18,7 @@ import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.ai.core.agent.AgentCapabilities;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.SkillDefinition;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.skills.Skill;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.tools.DynamicToolCatalog;
@@ -254,7 +254,7 @@ public class SecDemoCapabilityNoticeTest extends SecDemoPersonaTest {
 	 * Creates the test suite.
 	 */
 	public static Test suite() {
-		return suite(SecDemoCapabilityNoticeTest.class, TopLogicAgentDefinitions.Module.INSTANCE);
+		return suite(SecDemoCapabilityNoticeTest.class, AgentService.Module.INSTANCE);
 	}
 
 }

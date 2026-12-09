@@ -49,8 +49,8 @@ How the AI modules' own tests are organized and run is in [testing the AI module
   </instance>
 </config>
 
-<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
-  <instance class="com.top_logic.ai.core.agent.AgentRuntimeService"
+<config service-class="com.top_logic.ai.core.agent.AgentService">
+  <instance class="com.top_logic.ai.core.agent.AgentService"
     default-model="scripted-model"
   >
     <agent-overrides>
@@ -103,7 +103,7 @@ public void testTheAssistantLooksTheCustomerUp() {
 }
 ```
 
-`runAssistant` starts the agent the way the application starts it - through its own entry point, or `AgentRunner.run` as `TestSubagentOutsideChat` in `tl-ai-eval` does. A test that starts agent runs needs the modules `AgentRuntimeService`, `AgentApplicationService` and `AgentPolicyService` (see [the agent loop](doc:ai/agent-loop#the-loop)).
+`runAssistant` starts the agent the way the application starts it - through its own entry point, or `AgentRunner.run` as `TestSubagentOutsideChat` in `tl-ai-eval` does. A test that starts agent runs needs the module `AgentService` (see [the agent loop](doc:ai/agent-loop#the-loop)).
 
 ## Testing the loop on its own
 

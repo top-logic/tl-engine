@@ -7,14 +7,11 @@ package com.top_logic.ai.demo;
 
 import junit.framework.Test;
 
-import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentFactory.RunOverrides;
-import com.top_logic.ai.core.agent.AgentPolicyService;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
@@ -125,11 +122,8 @@ public class SecDemoInfrastructureAgentTest extends SecDemoPersonaTest {
 	 * Creates the test suite.
 	 */
 	public static Test suite() {
-		return suite(SecDemoInfrastructureAgentTest.class, TopLogicAgentDefinitions.Module.INSTANCE,
-			LLMProviderService.Module.INSTANCE,
-			AgentRuntimeService.Module.INSTANCE,
-			AgentApplicationService.Module.INSTANCE,
-			AgentPolicyService.Module.INSTANCE);
+		return suite(SecDemoInfrastructureAgentTest.class, AgentService.Module.INSTANCE,
+			LLMProviderService.Module.INSTANCE);
 	}
 
 }

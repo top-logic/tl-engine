@@ -16,7 +16,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.RestartException;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 
 /**
  * Puts one {@link ScriptedProvider} in the place of the configured providers of the running
@@ -66,14 +66,14 @@ public final class ScriptedProviderOverride {
 	public static ScriptedProviderOverride install(String defaultModel, List<String> models)
 			throws ConfigurationException, RestartException {
 		LLMProviderService.Config<?> providers = providerConfig();
-		AgentRuntimeService.Config<?> runtime = runtimeConfig();
+		AgentService.Config<?> runtime = runtimeConfig();
 		ScriptedProviderOverride result = new ScriptedProviderOverride(
 			new LinkedHashMap<>(providers.getProviders()), providers.getModelCatalog(),
 			runtime.getDefaultModel());
 
 		set(providers, LLMProviderService.Config.PROVIDERS, Map.of(PROVIDER, scriptedProvider(models)));
 		set(providers, LLMProviderService.Config.MODEL_CATALOG, null);
-		set(runtime, AgentRuntimeService.Config.DEFAULT_MODEL, ModelRef.parse(defaultModel));
+		set(runtime, AgentService.Config.DEFAULT_MODEL, ModelRef.parse(defaultModel));
 		try {
 			ModuleUtil.INSTANCE.restart(LLMProviderService.Module.INSTANCE);
 		} catch (RestartException | RuntimeException ex) {
@@ -95,7 +95,7 @@ public final class ScriptedProviderOverride {
 	public void restore() throws ConfigurationException, RestartException {
 		set(providerConfig(), LLMProviderService.Config.PROVIDERS, _providers);
 		set(providerConfig(), LLMProviderService.Config.MODEL_CATALOG, _catalog);
-		set(runtimeConfig(), AgentRuntimeService.Config.DEFAULT_MODEL, _defaultModel);
+		set(runtimeConfig(), AgentService.Config.DEFAULT_MODEL, _defaultModel);
 		ModuleUtil.INSTANCE.restart(LLMProviderService.Module.INSTANCE);
 	}
 
@@ -112,9 +112,9 @@ public final class ScriptedProviderOverride {
 			.getServiceConfiguration(LLMProviderService.class);
 	}
 
-	private static AgentRuntimeService.Config<?> runtimeConfig() throws ConfigurationException {
-		return (AgentRuntimeService.Config<?>) ApplicationConfig.getInstance()
-			.getServiceConfiguration(AgentRuntimeService.class);
+	private static AgentService.Config<?> runtimeConfig() throws ConfigurationException {
+		return (AgentService.Config<?>) ApplicationConfig.getInstance()
+			.getServiceConfiguration(AgentService.class);
 	}
 
 	private static void set(ConfigurationItem item, String property, Object value) {

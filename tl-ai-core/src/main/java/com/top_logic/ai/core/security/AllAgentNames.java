@@ -15,7 +15,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentGrant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentRoleAccess;
 
@@ -63,8 +63,8 @@ public class AllAgentNames extends Function0<List<String>> {
 		} catch (RuntimeException ex) {
 			Logger.warn("Listing the agents of this application failed; offering the configured ones"
 				+ " only.", ex, AllAgentNames.class);
-			if (TopLogicAgentDefinitions.Module.INSTANCE.isActive()) {
-				names.addAll(TopLogicAgentDefinitions.getInstance().getAllConfigAgents().keySet());
+			if (AgentService.Module.INSTANCE.isActive()) {
+				names.addAll(AgentService.getInstance().getAllConfigAgents().keySet());
 			}
 		}
 		return names;

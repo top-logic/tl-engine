@@ -16,7 +16,7 @@ import com.top_logic.ai.core.mcp.McpServerRegistry;
 /**
  * {@link NameRef} subtype providing available MCP server names as options.
  *
- * @see TopLogicAgentDefinitions.AgentConfig#getMcpServers()
+ * @see AgentService.AgentConfig#getMcpServers()
  */
 public interface McpServerRef extends NameRef {
 

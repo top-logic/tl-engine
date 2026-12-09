@@ -18,8 +18,8 @@ import com.top_logic.knowledge.wrap.person.Person;
  * of the two wins - a preference is a wish, not a statement about the situation.
  * </p>
  *
- * @see com.top_logic.ai.core.agent.AgentPolicyService.Config#getUserPreferences()
- * @see com.top_logic.ai.core.agent.AgentPolicyService.Config#getMaxPreferencesLength()
+ * @see com.top_logic.ai.core.agent.AgentService.Config#getUserPreferences()
+ * @see com.top_logic.ai.core.agent.AgentService.Config#getMaxPreferencesLength()
  */
 public class UserPreferences {
 

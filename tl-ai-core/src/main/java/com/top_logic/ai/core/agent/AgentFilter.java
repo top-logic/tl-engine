@@ -103,7 +103,7 @@ public interface AgentFilter extends ConfigurationItem {
 		@Override
 		protected void checkValue(PropertyModel<List<String>> property) {
 			List<String> agents = property.getValue();
-			if (agents == null || agents.isEmpty() || !TopLogicAgentDefinitions.Module.INSTANCE.isActive()) {
+			if (agents == null || agents.isEmpty() || !AgentService.Module.INSTANCE.isActive()) {
 				return;
 			}
 			List<String> unknown = unknownAgents(agents, AllAgentNames.existingAgentNames());

@@ -34,7 +34,7 @@ A tool has three names: the bare `Tool.name()` the model calls, the configured `
 - **Reading and changing with TL-Script are two tools.** `query` / `present` (READ, group `data.read`) and `script-exec.changeData` (DATA_WRITE, group `script`; making the change costs `data.write` on top). `changeData` refuses a script that only reads before any approval prompt; its dry run runs the change in an interaction of its own, in a transaction that is always rolled back, and answers what it would change (`ChangeReport`) - only when every effect is a write to the knowledge base. What is a read is decided on the whole expression (`SideEffects`), not by the engine's `HasSideEffects`, which looks at the outermost call only. A call of a configured TL-Script function (`ConfiguredTLScriptFunctions`) is a read when the function only reads, also through the configured functions it calls - the engine reads this from the function bodies - so an application's own reading functions can be used in `query` and `present`. A refusal names the first function with an effect, for a configured function its name. A set of objects chosen by a condition is changed this way.
 - **`InstanceBrowserTool`** - `getInstance` / `listInstances` read objects by id and list the instances of a type through `ReadFilter`. For a type with an `<agent-representation>` they show the description the application wrote for its agents instead of the attributes; [agent representation](doc:ai/agent-representation) describes the annotation and every tool that uses it.
 - **`QueryLanguage`** is the verified cheat sheet of TL-Script: a query that fails (it does not compile, or fails while it runs) is answered with its reading part, and a skill gets the whole sheet in place of `<<QUERY_LANGUAGE_CHEAT_SHEET>>`.
-- **`TidResolver`** turns a model-supplied `TypeName:id` into a `TLObject`, and is the only place that does - every call is a read check. An identifier that does not resolve is classified by `TidDiagnostics` rather than answered with one generic sentence: a uuid, a printed object, an unknown or abstract type, an id of the wrong shape, or a code this application speaks (a pattern and a sentence in `<object-ids>` on `AgentApplicationService`, which is tried first). This runs on the error path only. All of these messages are model-facing English literals, not resources, see [development rules](doc:ai/development#text-for-the-model-and-text-for-people).
+- **`TidResolver`** turns a model-supplied `TypeName:id` into a `TLObject`, and is the only place that does - every call is a read check. An identifier that does not resolve is classified by `TidDiagnostics` rather than answered with one generic sentence: a uuid, a printed object, an unknown or abstract type, an id of the wrong shape, or a code this application speaks (a pattern and a sentence in `<object-ids>` on `AgentService`, which is tried first). This runs on the error path only. All of these messages are model-facing English literals, not resources, see [development rules](doc:ai/development#text-for-the-model-and-text-for-people).
 
 ## Skills and tool overlays
 
@@ -62,11 +62,11 @@ Which skills and tools an agent is offered depends on the acting user's rights: 
 
 `tl-init` is the counterpart of `/init` in Claude Code: Albert writes the **application context**, one Markdown document saying what the application is for, who works with it and on what, what the users' terms mean, what the calculated values mean and which rules hold - what the model does not tell an agent. The skill is defined in `tl-ai-core.conf.config.xml`.
 
-**Where it lives.** The context is development material, so it lives in the application's source and is deployed with it: a `TextPromptContributor` with `name="application-context"` (`TextPromptContributor.Config.APPLICATION_CONTEXT`) among the prompt contributors of `AgentApplicationService` ([prompt contributors](doc:ai/environment#prompt-contributors)):
+**Where it lives.** The context is development material, so it lives in the application's source and is deployed with it: a `TextPromptContributor` with `name="application-context"` (`TextPromptContributor.Config.APPLICATION_CONTEXT`) among the prompt contributors of `AgentService` ([prompt contributors](doc:ai/environment#prompt-contributors)):
 
 ```xml
-<config service-class="com.top_logic.ai.core.agent.AgentApplicationService">
-	<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
+<config service-class="com.top_logic.ai.core.agent.AgentService">
+	<instance class="com.top_logic.ai.core.agent.AgentService">
 		<prompt-contributors>
 			<contributor class="com.top_logic.ai.core.agent.TextPromptContributor"
 				name="application-context"
@@ -83,13 +83,13 @@ Which skills and tools an agent is offered depends on the acting user's rights: 
 
 - `text` holds at most 8000 characters (about 2000 tokens) with the placeholders of an agent prompt. The save writes **the same text into every language the application supports**, so a context written in German still reaches a user whose language falls back to English; an agent reads it and answers in its user's language. A developer who wants translations edits the file.
 - `agents` is written empty, so every agent gets the context, the infrastructure agents included. Agents a developer names are kept: a later save replaces only the text.
-- A changed text takes effect when `AgentApplicationService` is restarted (*Agent application knowledge* in the service editor); that restart touches no other service.
+- A changed text takes effect when `AgentService` is restarted (*Agents* in the service editor); `MCPServerService` restarts with it when it runs.
 
-**How the save writes the file.** `saveApplicationContext` writes into the `WEB-INF/autoconf` folder of the top-level project (`Workspace.topLevelWebapp()`), never into `tl_autoconf_dir` or the snapshot the service editor saves. `ApplicationContextSource` picks the file:
+**How the save writes the file.** `saveApplicationContext` writes into the `WEB-INF/autoconf` folder of the top-level project (`Workspace.topLevelWebapp()`), never into `tl_autoconf_dir` or the file the service editor saves. `ApplicationContextSource` picks the file:
 
-1. every file that already holds the entry - normally one; a second one exists when the service editor saved `AgentApplicationService` after the entry was written, and both are updated;
-2. otherwise the file that configures `AgentApplicationService` and is read last (files are read in name order, and one with `config:override="true"` drops what earlier ones said), where the entry is added to `<prompt-contributors>`;
-3. otherwise a new file `ai-application-context.config.xml` that adds the entry **without** `config:override` - the contributors are an unkeyed list, to which a later layer appends. Its name differs from the service editor's `com.top_logic.ai.core.agent.AgentApplicationService.config.xml` and sorts before it, so a later service-editor snapshot (which then contains the entry) replaces the entry instead of adding it twice.
+1. every file that already holds the entry - normally one;
+2. otherwise the file that configures `AgentService` and is read last (files are read in name order, and one with `config:override="true"` drops what earlier ones said), where the entry is added to `<prompt-contributors>`;
+3. otherwise a new file `ai-application-context.config.xml` that adds the entry **without** `config:override` - the contributors are an unkeyed list, to which a later layer appends. Its name differs from the service editor's `com.top_logic.ai.core.agent.AgentService.config.xml` and sorts before it; the file of that name belongs to the service editor, which rewrites it with every save.
 
 The file is edited in place: only the entry is written, every other character stays (`XmlSpans`). The answer names the file and tells the developer to restart the service and commit the file.
 

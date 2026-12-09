@@ -24,7 +24,7 @@ That is all the configuration it needs. The module's `tl-ai-browser.conf.config.
 |---|---|
 | the service `BrowserToolsService` (the sessions) and the `EncryptionService` of the platform (encrypts the saved logins) | `ModuleSystem` |
 | the tool factory `web-browser` with the tools `browserNavigate`, `browserSnapshot`, `browserClick`, `browserType`, `browserBack`, `browserScreenshot`, `browserSaveCookies`, `browserUseCookies` | `ToolRegistryService` |
-| the skill `tl-web-browser`, which carries the browser tools and `view-document.viewDocument`, and gives it to the shipped chat agent `TL_SingleAgent` beside `tl-web-access` | `TopLogicAgentDefinitions` |
+| the skill `tl-web-browser`, which carries the browser tools and `view-document.viewDocument`, and gives it to the shipped chat agent `TL_SingleAgent` beside `tl-web-access` | `AgentService` |
 | the model `tl.ai.cookiepool` and its table `CookiePool` | `ModelService`, `ApplicationTypes` |
 | the migration module `tl-ai-browser` (`WEB-INF/kbase/migration/tl-ai-browser/`) | `MigrationService` |
 

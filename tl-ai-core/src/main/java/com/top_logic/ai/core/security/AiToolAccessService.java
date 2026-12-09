@@ -44,7 +44,7 @@ import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
@@ -107,7 +107,7 @@ import com.top_logic.tool.boundsec.wrap.BoundedRole;
 	// all three are active by default and none depends on this service, so there is no cycle.
 	// The agent records of the initial data import are the exception: the import runs after all
 	// services, so AgentNameCheck judges those names after it (#663).
-	TopLogicAgentDefinitions.Module.class,
+	AgentService.Module.class,
 	LLMProviderService.Module.class,
 	McpServerRegistry.Module.class,
 })
@@ -377,10 +377,10 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 		} catch (RuntimeException ex) {
 			Logger.warn("The agents of this application cannot be listed, so the agent names in the"
 				+ " agent tool access configuration are not checked.", ex, AiToolAccessService.class);
-			if (!TopLogicAgentDefinitions.Module.INSTANCE.isActive()) {
+			if (!AgentService.Module.INSTANCE.isActive()) {
 				return null;
 			}
-			names.addAll(TopLogicAgentDefinitions.getInstance().getAllConfigAgents().keySet());
+			names.addAll(AgentService.getInstance().getAllConfigAgents().keySet());
 		}
 		return names;
 	}

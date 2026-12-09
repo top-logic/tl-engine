@@ -160,6 +160,6 @@ public class TestTextPromptContributorAgents extends BasicTestCase {
 		return KBSetup.getSingleKBTest(
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestTextPromptContributorAgents.class),
-				ModelService.Module.INSTANCE, TopLogicAgentDefinitions.Module.INSTANCE));
+				ModelService.Module.INSTANCE, AgentService.Module.INSTANCE));
 	}
 }

@@ -25,7 +25,7 @@ import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.PermissionDecision;
 import com.top_logic.ai.core.agent.SecurityContext;
@@ -193,7 +193,7 @@ public class TestSecurityContextFactory extends TestCase {
 	 * An installation that configures nothing gets the behaviour it had before the seam existed.
 	 */
 	public void testDefaultIsConfigured() {
-		AgentRuntimeService.Config<?> config = TypedConfiguration.newConfigItem(AgentRuntimeService.Config.class);
+		AgentService.Config<?> config = TypedConfiguration.newConfigItem(AgentService.Config.class);
 
 		assertNotNull("The property has a default item.", config.getSecurityContext());
 		assertEquals(DefaultSecurityContextFactory.class,

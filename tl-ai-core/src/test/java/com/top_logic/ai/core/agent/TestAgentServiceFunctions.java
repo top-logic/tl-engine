@@ -10,7 +10,7 @@ import junit.framework.Test;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions.FactConfig;
+import com.top_logic.ai.core.agent.AgentService.FactConfig;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.NamedConfigMandatory;
@@ -21,7 +21,7 @@ import com.top_logic.model.search.script.AbstractConfiguredFunctionTest;
  * them back, and Java implementations.
  */
 @SuppressWarnings("javadoc")
-public class TestTopLogicAgentDefinitionsFunctions extends AbstractConfiguredFunctionTest {
+public class TestAgentServiceFunctions extends AbstractConfiguredFunctionTest {
 
 	private static final String TAG = "fact";
 
@@ -119,7 +119,7 @@ public class TestTopLogicAgentDefinitionsFunctions extends AbstractConfiguredFun
 	 */
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(
-			ServiceTestSetup.createSetup(TestTopLogicAgentDefinitionsFunctions.class, getModules()));
+			ServiceTestSetup.createSetup(TestAgentServiceFunctions.class, getModules()));
 	}
 
 }

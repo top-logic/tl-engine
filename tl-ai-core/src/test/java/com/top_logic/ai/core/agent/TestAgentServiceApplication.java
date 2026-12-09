@@ -18,18 +18,18 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 
 /**
- * Tests that {@link AgentApplicationService} holds what an agent knows about the application - read
+ * Tests that {@link AgentService} holds what an agent knows about the application - read
  * from the XML an application writes (Gitea #691).
  */
-public class TestAgentApplicationService extends TestCase {
+public class TestAgentServiceApplication extends TestCase {
 
 	/** Instantiating a configured class resolves it through the {@code TypeIndex}. */
 	public static Test suite() {
-		return ModuleTestSetup.setupModule(new TestSuite(TestAgentApplicationService.class));
+		return ModuleTestSetup.setupModule(new TestSuite(TestAgentServiceApplication.class));
 	}
 
-	private static final String APPLICATION = ServiceConfigFixture.file(AgentApplicationService.class.getName(), """
-					<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
+	private static final String APPLICATION = ServiceConfigFixture.file(AgentService.class.getName(), """
+					<instance class="com.top_logic.ai.core.agent.AgentService">
 						<prompt-contributors>
 							<contributor class="com.top_logic.ai.core.agent.TextPromptContributor"
 								name="application-context"
@@ -51,7 +51,7 @@ public class TestAgentApplicationService extends TestCase {
 						</object-ids>
 					</instance>""");
 
-	private AgentApplicationService _service;
+	private AgentService _service;
 
 	@Override
 	protected void tearDown() throws Exception {
@@ -69,7 +69,7 @@ public class TestAgentApplicationService extends TestCase {
 		List<SystemPromptContributor> contributors = _service.getPromptContributors();
 		assertEquals(1, contributors.size());
 		assertEquals("House rule.", ((TextPromptContributor) contributors.get(0)).text(Locale.ENGLISH));
-		assertSame(contributors, AgentApplicationService.promptContributors());
+		assertSame(contributors, AgentService.promptContributors());
 		assertNotNull(_service.getApplicationName());
 		assertNull(_service.getEnvironmentTemplate());
 		assertEquals("ORD-[0-9]+", _service.getObjectIds().getHints().get(0).getPattern());
@@ -77,8 +77,8 @@ public class TestAgentApplicationService extends TestCase {
 
 	/** Nothing configured: nothing added to any prompt. */
 	public void testDefaults() throws Exception {
-		start(ServiceConfigFixture.file(AgentApplicationService.class.getName(),
-			"<instance class=\"com.top_logic.ai.core.agent.AgentApplicationService\"/>"));
+		start(ServiceConfigFixture.file(AgentService.class.getName(),
+			"<instance class=\"com.top_logic.ai.core.agent.AgentService\"/>"));
 
 		assertEquals(List.of(), _service.getPromptContributors());
 		assertNull(_service.getApplicationName());
@@ -86,14 +86,14 @@ public class TestAgentApplicationService extends TestCase {
 
 	/** While the service is down, no contributor is asked. */
 	public void testWithoutTheService() {
-		assertFalse(AgentApplicationService.isRunning());
-		assertEquals(List.of(), AgentApplicationService.promptContributors());
+		assertFalse(AgentService.isRunning());
+		assertEquals(List.of(), AgentService.promptContributors());
 	}
 
 	private void start(String file) throws ConfigurationException {
-		AgentApplicationService service = new AgentApplicationService(
-			new DefaultInstantiationContext(TestAgentApplicationService.class),
-			ServiceConfigFixture.read(AgentApplicationService.class, file));
+		AgentService service = new AgentService(
+			new DefaultInstantiationContext(TestAgentServiceApplication.class),
+			ServiceConfigFixture.read(AgentService.class, file));
 		service.startUp();
 		_service = service;
 	}

@@ -20,7 +20,7 @@ import com.top_logic.model.util.Pointer;
 
 /**
  * {@link ConstraintCheck} that rejects names starting with a prefix reserved for the definitions
- * shipped with TopLogic (see {@link TopLogicAgentDefinitions}).
+ * shipped with TopLogic (see {@link AgentService}).
  *
  * <p>
  * Shipped agents are named with the prefix {@value #AGENT_PREFIX}, shipped skills with the prefix

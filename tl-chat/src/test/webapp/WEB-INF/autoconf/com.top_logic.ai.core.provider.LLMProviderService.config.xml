@@ -11,9 +11,9 @@
 	assumed.
 
 	"test-scripted-model" is answered by ScriptedModel, whose replies a test writes. Only the test
-	agents that com.top_logic.ai.core.agent.AgentRuntimeService.config.xml assigns it run on it.
+	agents that com.top_logic.ai.core.agent.AgentService.config.xml assigns it run on it.
 
-	The default model the agents run on is in com.top_logic.ai.core.agent.AgentRuntimeService.config.xml
+	The default model the agents run on is in com.top_logic.ai.core.agent.AgentService.config.xml
 	next to this file.
 
 	"test-gated-model" is served by a provider whose key is the secret test_chat_gated_api_key, which

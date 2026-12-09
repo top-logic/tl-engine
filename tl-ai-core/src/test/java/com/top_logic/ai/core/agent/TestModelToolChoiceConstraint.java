@@ -20,7 +20,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.constraint.check.ConstraintChecker;
 import com.top_logic.basic.config.constraint.check.ConstraintFailure;
 import com.top_logic.basic.io.character.CharacterContents;
-import com.top_logic.ai.core.agent.AgentRuntimeService.AgentOverride;
+import com.top_logic.ai.core.agent.AgentService.AgentOverride;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.LLMProviderServiceFixture;

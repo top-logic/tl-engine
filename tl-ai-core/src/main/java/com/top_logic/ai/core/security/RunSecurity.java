@@ -5,7 +5,7 @@
  */
 package com.top_logic.ai.core.security;
 
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.FrameworkInternal;
@@ -189,7 +189,7 @@ public final class RunSecurity {
 	}
 
 	/**
-	 * The configured factory, or the shipped default when {@link AgentRuntimeService} is not running.
+	 * The configured factory, or the shipped default when {@link AgentService} is not running.
 	 *
 	 * <p>
 	 * The fallback is for the minimal setups that boot no services and still call a tool - not a
@@ -199,10 +199,10 @@ public final class RunSecurity {
 	 * </p>
 	 */
 	public static SecurityContextFactory factory() {
-		if (!AgentRuntimeService.Module.INSTANCE.isActive()) {
+		if (!AgentService.Module.INSTANCE.isActive()) {
 			return DefaultSecurityContextFactory.INSTANCE;
 		}
-		return AgentRuntimeService.getInstance().getSecurityContextFactory();
+		return AgentService.getInstance().getSecurityContextFactory();
 	}
 
 }

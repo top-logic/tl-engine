@@ -16,18 +16,18 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.ai.core.agent.environment.EnvironmentSettings;
 
 /**
- * Tests that {@link AgentPolicyService} holds what a run may cost and what an agent may keep about a
+ * Tests that {@link AgentService} holds what a run may cost and what an agent may keep about a
  * person - read from the XML an application writes (Gitea #691).
  */
-public class TestAgentPolicyService extends TestCase {
+public class TestAgentServicePolicy extends TestCase {
 
 	/** Reading a configuration needs the module system. */
 	public static Test suite() {
-		return ModuleTestSetup.setupModule(new TestSuite(TestAgentPolicyService.class));
+		return ModuleTestSetup.setupModule(new TestSuite(TestAgentServicePolicy.class));
 	}
 
-	private static final String POLICY = ServiceConfigFixture.file(AgentPolicyService.class.getName(), """
-					<instance class="com.top_logic.ai.core.agent.AgentPolicyService"
+	private static final String POLICY = ServiceConfigFixture.file(AgentService.class.getName(), """
+					<instance class="com.top_logic.ai.core.agent.AgentService"
 						user-preferences="false"
 						max-preferences-length="300"
 					>
@@ -42,7 +42,7 @@ public class TestAgentPolicyService extends TestCase {
 						<user-memory enabled="false" max-loaded="5"/>
 					</instance>""");
 
-	private AgentPolicyService _service;
+	private AgentService _service;
 
 	@Override
 	protected void tearDown() throws Exception {
@@ -73,8 +73,8 @@ public class TestAgentPolicyService extends TestCase {
 
 	/** Nothing configured: no budget, and the shipped preference switches. */
 	public void testDefaults() throws Exception {
-		start(ServiceConfigFixture.file(AgentPolicyService.class.getName(),
-			"<instance class=\"com.top_logic.ai.core.agent.AgentPolicyService\"/>"));
+		start(ServiceConfigFixture.file(AgentService.class.getName(),
+			"<instance class=\"com.top_logic.ai.core.agent.AgentService\"/>"));
 
 		assertNull(_service.getBudget());
 		assertTrue(_service.getUserPreferences());
@@ -87,8 +87,8 @@ public class TestAgentPolicyService extends TestCase {
 	 */
 	public void testAnEmptyRoleBudgetStopsTheStart() throws Exception {
 		try {
-			start(ServiceConfigFixture.file(AgentPolicyService.class.getName(), """
-				<instance class="com.top_logic.ai.core.agent.AgentPolicyService">
+			start(ServiceConfigFixture.file(AgentService.class.getName(), """
+				<instance class="com.top_logic.ai.core.agent.AgentService">
 					<budget token-budget="1000">
 						<role-budgets>
 							<role-budget name="tl.admin"/>
@@ -100,13 +100,13 @@ public class TestAgentPolicyService extends TestCase {
 			assertTrue(expected.getMessage(), expected.getMessage().contains("\"tl.admin\""));
 			assertTrue(expected.getMessage(), expected.getMessage().contains("tokens=\"0\""));
 		}
-		assertNull("A service that refused to start is not the running one.", AgentPolicyService.getInstance());
+		assertNull("A service that refused to start is not the running one.", AgentService.getInstance());
 	}
 
 	private void start(String file) throws ConfigurationException {
-		AgentPolicyService service = new AgentPolicyService(
-			new DefaultInstantiationContext(TestAgentPolicyService.class),
-			ServiceConfigFixture.read(AgentPolicyService.class, file));
+		AgentService service = new AgentService(
+			new DefaultInstantiationContext(TestAgentServicePolicy.class),
+			ServiceConfigFixture.read(AgentService.class, file));
 		service.startUp();
 		_service = service;
 	}

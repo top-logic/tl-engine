@@ -16,14 +16,14 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.TextPromptContributor;
 import com.top_logic.ai.core.tools.context.XmlSpans.Element;
 
 /**
  * The application context in the application's source configuration: the
  * {@link TextPromptContributor} named {@value TextPromptContributor.Config#APPLICATION_CONTEXT}
- * among the prompt contributors of {@link AgentApplicationService}, in a file of the application's
+ * among the prompt contributors of {@link AgentService}, in a file of the application's
  * {@code WEB-INF/autoconf} folder.
  *
  * <p>
@@ -32,9 +32,9 @@ import com.top_logic.ai.core.tools.context.XmlSpans.Element;
  * <ol>
  * <li>Every file of the folder that already holds the entry: its text is replaced there. Normally
  * that is one file; a second one appears when the service editor saved
- * {@code AgentApplicationService} after the entry was written, because its snapshot carries the
+ * {@code AgentService} after the entry was written, because its snapshot carries the
  * entry too.</li>
- * <li>Otherwise the file that configures {@code AgentApplicationService} and is read last - files of
+ * <li>Otherwise the file that configures {@code AgentService} and is read last - files of
  * the folder are read in the order of their names. The entry is added to it: when that file replaces
  * the service's configuration ({@code config:override="true"}), an entry in any earlier file would be
  * dropped.</li>
@@ -59,12 +59,12 @@ final class ApplicationContextSource {
 	/** The folder below the web application that holds the configuration files read automatically. */
 	static final String AUTOCONF = "WEB-INF/autoconf";
 
-	/** The file written when the application configures {@link AgentApplicationService} in no file of its own. */
+	/** The file written when the application configures {@link AgentService} in no file of its own. */
 	static final String NEW_FILE = "ai-application-context.config.xml";
 
 	private static final String FILE_SUFFIX = ".config.xml";
 
-	private static final String SERVICE = AgentApplicationService.class.getName();
+	private static final String SERVICE = AgentService.class.getName();
 
 	private static final String CONTRIBUTOR = TextPromptContributor.class.getName();
 
@@ -128,7 +128,7 @@ final class ApplicationContextSource {
 	 * @param files
 	 *        The files written.
 	 * @param created
-	 *        Whether the one file was created, because the application configured {@link AgentApplicationService}
+	 *        Whether the one file was created, because the application configured {@link AgentService}
 	 *        in no file of the folder.
 	 * @param added
 	 *        Whether the entry was added rather than its text replaced.
@@ -176,7 +176,7 @@ final class ApplicationContextSource {
 	}
 
 	/**
-	 * The files of the folder that configure {@link AgentApplicationService}, in the order the engine reads them.
+	 * The files of the folder that configure {@link AgentService}, in the order the engine reads them.
 	 *
 	 * @throws IOException
 	 *         When a file that names the service cannot be read as XML: writing next to a file nobody
@@ -234,7 +234,7 @@ final class ApplicationContextSource {
 	 * The given configuration file with the text as its application context.
 	 *
 	 * @param xml
-	 *        A configuration file that configures {@link AgentApplicationService}.
+	 *        A configuration file that configures {@link AgentService}.
 	 * @param text
 	 *        The application context.
 	 * @param languages
@@ -266,7 +266,7 @@ final class ApplicationContextSource {
 		if (instance == null) {
 			return layout.append(xml, entry, indent -> layout.instance(indent, text, languages));
 		}
-		Element contributors = instance.child(AgentApplicationService.Config.PROMPT_CONTRIBUTORS);
+		Element contributors = instance.child(AgentService.Config.PROMPT_CONTRIBUTORS);
 		if (contributors == null) {
 			return layout.append(xml, instance, indent -> layout.promptContributors(indent, text, languages));
 		}
@@ -274,7 +274,7 @@ final class ApplicationContextSource {
 	}
 
 	/**
-	 * A configuration file that adds the text as the application context to {@link AgentApplicationService}, and
+	 * A configuration file that adds the text as the application context to {@link AgentService}, and
 	 * nothing else.
 	 */
 	static String newFile(String text, List<String> languages) {
@@ -287,7 +287,7 @@ final class ApplicationContextSource {
 			+ "\twhen the agent application service is restarted.\n"
 			+ "\n"
 			+ "\tNo config:override: this file adds one entry to the prompt contributors of\n"
-			+ "\tAgentApplicationService and leaves the rest of the service's configuration as tl-ai and this\n"
+			+ "\tAgentService and leaves the rest of the service's configuration as tl-ai and this\n"
 			+ "\tapplication set it.\n"
 			+ "-->\n"
 			+ "<application config:interface=\"com.top_logic.basic.config.ApplicationConfig$Config\"\n"
@@ -322,7 +322,7 @@ final class ApplicationContextSource {
 			return List.of();
 		}
 		Element instance = entry.child("instance");
-		Element list = instance == null ? null : instance.child(AgentApplicationService.Config.PROMPT_CONTRIBUTORS);
+		Element list = instance == null ? null : instance.child(AgentService.Config.PROMPT_CONTRIBUTORS);
 		if (list == null) {
 			return List.of();
 		}
@@ -397,9 +397,9 @@ final class ApplicationContextSource {
 
 		String promptContributors(String indent, String text, List<String> languages) {
 			String inner = indent + unit;
-			return "<" + AgentApplicationService.Config.PROMPT_CONTRIBUTORS + ">" + newline
+			return "<" + AgentService.Config.PROMPT_CONTRIBUTORS + ">" + newline
 				+ inner + contributor(inner, null, text, languages) + newline
-				+ indent + "</" + AgentApplicationService.Config.PROMPT_CONTRIBUTORS + ">";
+				+ indent + "</" + AgentService.Config.PROMPT_CONTRIBUTORS + ">";
 		}
 
 		/**

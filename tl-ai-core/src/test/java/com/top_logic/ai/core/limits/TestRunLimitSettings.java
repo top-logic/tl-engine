@@ -29,7 +29,7 @@ import com.top_logic.ai.core.limits.BudgetConfig.RoleBudget;
  */
 public class TestRunLimitSettings extends TestCase {
 
-	/** Reading the configuration asks {@code AgentRuntimeService} whether it runs, which needs the modules. */
+	/** Reading the configuration asks {@code AgentService} whether it runs, which needs the modules. */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(new TestSuite(TestRunLimitSettings.class));
 	}

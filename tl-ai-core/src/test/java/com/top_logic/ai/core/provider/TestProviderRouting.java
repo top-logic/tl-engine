@@ -26,8 +26,8 @@ import com.top_logic.basic.func.GenericFunction;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.ai.core.agent.AgentRuntimeFixture;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
-import com.top_logic.ai.core.agent.AgentRuntimeService.AgentOverride;
+import com.top_logic.ai.core.agent.AgentService;
+import com.top_logic.ai.core.agent.AgentService.AgentOverride;
 import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.util.error.TopLogicException;
@@ -37,9 +37,9 @@ import com.top_logic.util.error.TopLogicException;
  * the provider (issue #105).
  *
  * <p>
- * Every case here starts the real {@link LLMProviderService} and {@link AgentRuntimeService} on a
+ * Every case here starts the real {@link LLMProviderService} and {@link AgentService} on a
  * hand-built configuration and asks the two questions the {@code AgentFactory} asks -
- * {@link AgentRuntimeService#resolveModelAssignment(String)} followed by
+ * {@link AgentService#resolveModelAssignment(String)} followed by
  * {@link LLMProviderService#buildProvider(ModelRef)} - because the defect this fixes was
  * invisible in the resolution result and showed only in which provider instance came back. The two providers
  * therefore differ in their endpoint, which is the one thing an
@@ -64,7 +64,7 @@ public class TestProviderRouting extends TestCase {
 
 	private LLMProviderService _service;
 
-	private AgentRuntimeService _runtime;
+	private AgentService _runtime;
 
 	/**
 	 * Instantiating a provider configuration resolves its implementation class through the
@@ -356,8 +356,8 @@ public class TestProviderRouting extends TestCase {
 	private void start(String defaultModel, List<AgentOverride> overrides,
 			LLMProviderConfig.Config... providers) {
 		start(serviceConfig(providers));
-		AgentRuntimeService.Config<?> runtime = TypedConfiguration.newConfigItem(AgentRuntimeService.Config.class);
-		set(runtime, AgentRuntimeService.Config.DEFAULT_MODEL, ModelRef.parse(defaultModel));
+		AgentService.Config<?> runtime = TypedConfiguration.newConfigItem(AgentService.Config.class);
+		set(runtime, AgentService.Config.DEFAULT_MODEL, ModelRef.parse(defaultModel));
 		for (AgentOverride override : overrides) {
 			runtime.getAgentOverrides().put(override.getName(), override);
 		}

@@ -93,10 +93,10 @@ public class UniqueNameConstraint implements ConstraintCheck {
 	 * current context may not take.
 	 */
 	private static boolean takesConfiguredName(TLObject object, String name) {
-		if (mayTakeConfiguredName() || !TopLogicAgentDefinitions.Module.INSTANCE.isActive()) {
+		if (mayTakeConfiguredName() || !AgentService.Module.INSTANCE.isActive()) {
 			return false;
 		}
-		TopLogicAgentDefinitions configured = TopLogicAgentDefinitions.getInstance();
+		AgentService configured = AgentService.getInstance();
 		Set<String> names = object instanceof Skill
 			? configured.getAllConfigSkills().keySet()
 			: configured.getAllConfigAgents().keySet();

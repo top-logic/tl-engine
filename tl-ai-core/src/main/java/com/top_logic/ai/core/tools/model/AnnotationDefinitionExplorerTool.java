@@ -52,7 +52,7 @@ import com.top_logic.ai.core.tools.model.messages.PropertyDefinition;
  *
  * <p>
  * Register this tool via {@link com.top_logic.ai.tool.api.AnnotatedTools} and assign it to an
- * agent through the {@link com.top_logic.ai.core.agent.TopLogicAgentDefinitions} configuration.
+ * agent through the {@link com.top_logic.ai.core.agent.AgentService} configuration.
  * </p>
  */
 public class AnnotationDefinitionExplorerTool {

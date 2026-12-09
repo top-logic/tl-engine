@@ -7,7 +7,7 @@
 	tl.accounts:Person added by this module, so every agent the user talks to reads the same text, in
 	the chat and in a scheduled run alike; the field's tooltip says so.
 	
-	The length cap is configuration (AgentPolicyService, max-preferences-length), enforced by a
+	The length cap is configuration (AgentService, max-preferences-length), enforced by a
 	constraint on the attribute: a text above it is refused here with a message naming the limit.
 	
 	The account is read here rather than passed in: a <view-ref> gives its content a channel

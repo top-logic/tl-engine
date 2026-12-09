@@ -115,7 +115,7 @@ public class TestSystemPromptContributor extends TestCase {
 	 * Nothing is configured by default.
 	 */
 	public void testDefaultIsEmpty() {
-		AgentApplicationService.Config<?> config = TypedConfiguration.newConfigItem(AgentApplicationService.Config.class);
+		AgentService.Config<?> config = TypedConfiguration.newConfigItem(AgentService.Config.class);
 
 		assertTrue("No contributor is shipped.", config.getPromptContributors().isEmpty());
 	}

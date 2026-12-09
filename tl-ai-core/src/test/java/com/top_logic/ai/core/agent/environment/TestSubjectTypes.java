@@ -17,7 +17,7 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.ServiceConfigFixture;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -282,9 +282,9 @@ public class TestSubjectTypes extends BasicTestCase {
 	}
 
 	private static List<SubjectTypeConfig> configs(String... entries) throws ConfigurationException {
-		AgentApplicationService.Config<?> service = ServiceConfigFixture.read(AgentApplicationService.class,
-			ServiceConfigFixture.file(AgentApplicationService.class.getName(),
-				"<instance class=\"" + AgentApplicationService.class.getName() + "\"><subject-types>"
+		AgentService.Config<?> service = ServiceConfigFixture.read(AgentService.class,
+			ServiceConfigFixture.file(AgentService.class.getName(),
+				"<instance class=\"" + AgentService.class.getName() + "\"><subject-types>"
 					+ String.join("", entries) + "</subject-types></instance>"));
 		return service.getSubjectTypes();
 	}

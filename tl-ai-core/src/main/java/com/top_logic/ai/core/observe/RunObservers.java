@@ -14,7 +14,7 @@ import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.security.RunPrincipal;
 
 /**
- * The {@link RunObserver}s of this application, installed by {@code AgentRuntimeService} from its
+ * The {@link RunObserver}s of this application, installed by {@code AgentService} from its
  * {@code <run-observers>}, and asked by {@code AgentLoop} for every run it starts - the one point
  * every run passes, a subagent's and a script's included.
  */

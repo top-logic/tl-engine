@@ -19,7 +19,7 @@ import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.SkillDefinition;
 import com.top_logic.ai.core.agent.ToolContext;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.message.ToolCall;
@@ -342,7 +342,7 @@ public class SecDemoSkillAbsenceTest extends SecDemoPersonaTest {
 	 * Creates the test suite.
 	 */
 	public static Test suite() {
-		return suite(SecDemoSkillAbsenceTest.class, TopLogicAgentDefinitions.Module.INSTANCE);
+		return suite(SecDemoSkillAbsenceTest.class, AgentService.Module.INSTANCE);
 	}
 
 }

@@ -26,7 +26,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.SystemPromptContributor;
 import com.top_logic.ai.core.agent.TextPromptContributor;
 import com.top_logic.ai.core.agent.ToolContext;
@@ -37,7 +37,7 @@ import com.top_logic.util.TLContext;
 /**
  * Reads and saves the application context: the {@link TextPromptContributor} named
  * {@value TextPromptContributor.Config#APPLICATION_CONTEXT} among the prompt contributors of
- * {@link AgentApplicationService}, which puts the text into the system prompt of the agents.
+ * {@link AgentService}, which puts the text into the system prompt of the agents.
  *
  * <p>
  * The tools of {@code tl-init}. The application context is development material: a developer builds
@@ -242,7 +242,7 @@ public class ApplicationContextTool {
 	 * The application context of the running configuration, or <code>null</code> when it has none.
 	 */
 	static TextPromptContributor running() {
-		for (SystemPromptContributor contributor : AgentApplicationService.promptContributors()) {
+		for (SystemPromptContributor contributor : AgentService.promptContributors()) {
 			if (contributor instanceof TextPromptContributor text
 				&& TextPromptContributor.Config.APPLICATION_CONTEXT.equals(text.getConfig().getName())) {
 				return text;

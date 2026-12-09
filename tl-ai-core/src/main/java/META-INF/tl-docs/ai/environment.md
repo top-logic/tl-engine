@@ -46,7 +46,7 @@ A system prompt may use these (`PromptPlaceholders`); the run fills them when it
 | `{{memories}}` | what the agent kept about the account, heading included - or nothing |
 | `{{environment}}` | the whole block |
 
-- **An unknown name is a configuration error, refused where it is written**: for a shipped agent while `TopLogicAgentDefinitions` reads it (the service does not start, naming the agent and the name), for an agent stored in the knowledge base by `PlaceholderConstraint` on `tl.ai.core:Agent#systemPrompt`. A placeholder nobody fills would reach the model verbatim.
+- **An unknown name is a configuration error, refused where it is written**: for a shipped agent while `AgentService` reads it (the service does not start, naming the agent and the name), for an agent stored in the knowledge base by `PlaceholderConstraint` on `tl.ai.core:Agent#systemPrompt`. A placeholder nobody fills would reach the model verbatim.
 - **A prompt that does not name `{{environment}}` gets the block appended at its end**, so every shipped agent carries it without an edit.
 - The sections `{{context}}`, `{{turn_context}}`, `{{preferences}}` and `{{memories}}` render whole, heading included, or not at all. A template line that is nothing but an empty placeholder is dropped.
 
@@ -56,11 +56,11 @@ The block sits at the front of every request, the part the providers' prompt cac
 
 ### The template
 
-The wording is the resource `tl.ai.environment.template` (`WEB-INF/conf/resources/tl-ai-core.app-messages_*.properties`), translated like every shipped text. It is not part of the service configuration, so a service-editor save of `AgentApplicationService` (which writes the whole configuration) does not freeze an English template in front of translated headings. An installation that wants other wording sets `<template>` in the `<environment>` section of `AgentApplicationService`, which wins:
+The wording is the resource `tl.ai.environment.template` (`WEB-INF/conf/resources/tl-ai-core.app-messages_*.properties`), translated like every shipped text. It is not part of the service configuration, so a service-editor save of `AgentService` does not freeze an English template in front of translated headings. An installation that wants other wording sets `<template>` in the `<environment>` section of `AgentService`, which wins:
 
 ```xml
-<config service-class="com.top_logic.ai.core.agent.AgentApplicationService">
-	<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
+<config service-class="com.top_logic.ai.core.agent.AgentService">
+	<instance class="com.top_logic.ai.core.agent.AgentService">
 		<environment application="...">
 			<template>
 				<en><![CDATA[...]]></en>
@@ -73,16 +73,16 @@ The wording is the resource `tl.ai.environment.template` (`WEB-INF/conf/resource
 
 | Property | |
 |--|--|
-| `template` (`AgentApplicationService`) | the block's text in the language of the acting account; every placeholder but `{{environment}}`. Unset uses the shipped resource, and where that is unreachable `EnvironmentTemplate.DEFAULT`, the same English text; `TestEnvironmentTemplate` keeps the two together and checks that every shipped language uses the same placeholders |
-| `application` (`AgentApplicationService`) | what to call the application in front of the model; empty uses the application's own name |
-| `user-preferences` (`AgentPolicyService`) | whether the accounts' preference texts are sent at all; off sends none and keeps the texts |
-| `max-preferences-length` (`AgentPolicyService`) | the length cap of one account's text in characters, default 1000; 0 or less means no cap |
+| `template` (`AgentService`) | the block's text in the language of the acting account; every placeholder but `{{environment}}`. Unset uses the shipped resource, and where that is unreachable `EnvironmentTemplate.DEFAULT`, the same English text; `TestEnvironmentTemplate` keeps the two together and checks that every shipped language uses the same placeholders |
+| `application` (`AgentService`) | what to call the application in front of the model; empty uses the application's own name |
+| `user-preferences` (`AgentService`) | whether the accounts' preference texts are sent at all; off sends none and keeps the texts |
+| `max-preferences-length` (`AgentService`) | the length cap of one account's text in characters, default 1000; 0 or less means no cap |
 
 ## Application facts
 
 A host states facts in three places: for the [type of the subject](#facts-and-instructions-by-subject-type), on the agent and on the page. A run gets all of them: the facts about its subject first, then the agent's own, then the page's.
 
-**On the agent definition**, for facts that need no page - TL-Script without arguments (or the name of a Java class implementing `TopLogicAgentDefinitions.FactConfig.Value`), evaluated in the acting user's context when the run starts, so a headless and a scheduled run get them too:
+**On the agent definition**, for facts that need no page - TL-Script without arguments (or the name of a Java class implementing `AgentService.FactConfig.Value`), evaluated in the acting user's context when the run starts, so a headless and a scheduled run get them too:
 
 ```xml
 <agent name="MyAgent">
@@ -205,11 +205,11 @@ A delegate and a subagent get the security context of their parent, and with it 
 
 ## Facts and instructions by subject type
 
-An application states once what its agents must know about an object of a model type. Each run about such an object gets it, from every entry point that states a subject: the chat, `aiAgentChat`, a scheduled task and A2A. It holds for an agent created in the running application too, which has no facts of its own. The entries are `<subject-types>` of `AgentApplicationService`:
+An application states once what its agents must know about an object of a model type. Each run about such an object gets it, from every entry point that states a subject: the chat, `aiAgentChat`, a scheduled task and A2A. It holds for an agent created in the running application too, which has no facts of its own. The entries are `<subject-types>` of `AgentService`:
 
 ```xml
-<config service-class="com.top_logic.ai.core.agent.AgentApplicationService">
-	<instance class="com.top_logic.ai.core.agent.AgentApplicationService">
+<config service-class="com.top_logic.ai.core.agent.AgentService">
+	<instance class="com.top_logic.ai.core.agent.AgentService">
 		<subject-types>
 			<subject-type type="demo.events:Event">
 				<fact name="Free places">
@@ -250,7 +250,7 @@ and its system prompt has the rule "For an event, always name the date and the r
 
 ## Prompt contributors
 
-A fact is a name and a value. Text the model is to **follow** - house rules per client, per project, per account - is a `SystemPromptContributor` in `<prompt-contributors>` of `AgentApplicationService`:
+A fact is a name and a value. Text the model is to **follow** - house rules per client, per project, per account - is a `SystemPromptContributor` in `<prompt-contributors>` of `AgentService`:
 
 ```java
 public class ClientHouseRules implements SystemPromptContributor {
@@ -292,9 +292,9 @@ An order is 'open' until it is invoiced.</en>
 - **`name`** lets a tool find an entry again; `name="application-context"` marks the application context that the [`tl-init` skill](doc:ai/tools-and-skills#tl-init-the-application-context) writes. Leave it empty otherwise.
 - **Placeholders** of an agent prompt are allowed; an unknown one is refused by a constraint at startup and when the service editor saves. A `text` given as a resource key is not inspected.
 
-**Changing it in the running application:** *Administration → Service Editor → Agent application knowledge*, change the text and save (the editor checks the constraints, writes `com.top_logic.ai.core.agent.AgentApplicationService.config.xml` to the autoconf folder and reloads the configuration), then restart that service. No other service restarts with it; a run that starts during the restart is refused. Every run started afterwards gets the new text, including the next message of an open conversation - a run composes its prompt once, so an open conversation changes at most once, at a message boundary.
+**Changing it in the running application:** *Administration → Service Editor → Agents*, change the text and save (the editor checks the constraints, writes `com.top_logic.ai.core.agent.AgentService.config.xml` to the autoconf folder and reloads the configuration), then restart that service. `MCPServerService` restarts with it when it runs; a run that starts during the restart is refused. Every run started afterwards gets the new text, including the next message of an open conversation - a run composes its prompt once, so an open conversation changes at most once, at a message boundary.
 
-The save writes the whole configuration of `AgentApplicationService` with `config:override="true"`, so from then on changes of the other files that configure it (contributors, environment section, object-id hints - for example in a new release of the application) have no effect until the written file is deleted. That is the service editor's behaviour for every service. Whoever may save and restart services in the service editor writes text that reaches every named agent's prompt for every account; grant that right only to accounts that may also write agent prompts.
+The save stores only the properties that differ from the configuration of the other files. So a later change of those files (contributors, environment section, object-id hints, for example in a new release of the application) still takes effect, unless the save changed the same property. Whoever may save and restart services in the service editor writes text that reaches every named agent's prompt for every account; grant that right only to accounts that may also write agent prompts.
 
 ## The per-turn block
 
@@ -338,7 +338,7 @@ A memory is what the agent writes down about the user, with the user's agreement
 />
 ```
 
-A section of `AgentPolicyService` (*Agent policy* in the service editor). `enabled="false"` keeps both tools out of every catalog, makes a call that reaches them refuse, and renders no section; the memories are kept. The words are matched against what the user typed, in the user's language.
+A section of `AgentService` (*Agents* in the service editor). `enabled="false"` keeps both tools out of every catalog, makes a call that reaches them refuse, and renders no section; the memories are kept. The words are matched against what the user typed, in the user's language.
 
 `tl-ai-demo` shows the memories in the rail of its chat page: a `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`, with a Forget command calling `aiMemoryDelete`, which refuses a memory the acting account may not write (`Write` on the memory, which the shipped policy gives its owner). A memory written during a conversation appears in that list at once.
 

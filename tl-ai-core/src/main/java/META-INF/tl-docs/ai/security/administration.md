@@ -1,5 +1,5 @@
 ---
-description: Read when the precise semantics of the agent security configuration matter - the reference of AiToolAccessService / ToolAccessPolicy (<tool-groups> with label, description and preselected, <tool-access>, <baseline>, <background-allowlist>, boot errors and warnings, the three names of a tool), the defaults for a new tool, approval decided from the call (SecurityContextFactory, RunPrincipal, SecurityContextProxy, <security-context> on AgentRuntimeService), the subject of a run and its one read check (RunPrincipal#subject, RunSecurity.contextFor), the shipped read policy for Screenshot and CookiePool (tl-ai-core.binarySecurity.config.xml, AiBinaryOwner), and the shipped access policy for chat sessions and memories under model-based security (tl-ai-core.chatSecurity.config.xml, AiChatOwner), which also decides who reads and stops a run through its handle (aiAgentRunStatus, aiAgentRunCancel), the Read and Write rights the chat asks for, how an application lets further accounts read a conversation about its object (a grant on AgentSession plus a role rule over AgentSession#subject), and the shipped access definition for stored agents and skills (tl-ai-core.agentSecurity.config.xml, recipes for team and personal agents).
+description: Read when the precise semantics of the agent security configuration matter - the reference of AiToolAccessService / ToolAccessPolicy (<tool-groups> with label, description and preselected, <tool-access>, <baseline>, <background-allowlist>, boot errors and warnings, the three names of a tool), the defaults for a new tool, approval decided from the call (SecurityContextFactory, RunPrincipal, SecurityContextProxy, <security-context> on AgentService), the subject of a run and its one read check (RunPrincipal#subject, RunSecurity.contextFor), the shipped read policy for Screenshot and CookiePool (tl-ai-core.binarySecurity.config.xml, AiBinaryOwner), and the shipped access policy for chat sessions and memories under model-based security (tl-ai-core.chatSecurity.config.xml, AiChatOwner), which also decides who reads and stops a run through its handle (aiAgentRunStatus, aiAgentRunCancel), the Read and Write rights the chat asks for, how an application lets further accounts read a conversation about its object (a grant on AgentSession plus a role rule over AgentSession#subject), and the shipped access definition for stored agents and skills (tl-ai-core.agentSecurity.config.xml, recipes for team and personal agents).
 order: 70
 ---
 
@@ -140,11 +140,11 @@ Approval stays a property of the tool's `ToolMode` for every role: a tool that c
 
 `SecurityContext.checkApproval(Tool, ToolCall)` receives the call with its arguments and can therefore answer two calls of the same tool differently. The default answers by `ToolMode` alone, which is right for most applications and wrong for one whose authority follows the *state of the object*: overwriting an empty section a machine wrote, overwriting what a colleague wrote, and releasing a document to a customer are all `DATA_WRITE`, and only the second and third deserve a prompt. `ApprovalMode` cannot express that - it decides *who* answers a prompt, not *whether* one is raised.
 
-The seam is the factory that builds the context of a run, configured on `AgentRuntimeService`:
+The seam is the factory that builds the context of a run, configured on `AgentService`:
 
 ```xml
-<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
-    <instance class="com.top_logic.ai.core.agent.AgentRuntimeService">
+<config service-class="com.top_logic.ai.core.agent.AgentService">
+    <instance class="com.top_logic.ai.core.agent.AgentService">
         <security-context class="com.acme.agent.SectionApproval"/>
     </instance>
 </config>

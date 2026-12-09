@@ -15,17 +15,14 @@ import junit.framework.Test;
 
 import com.top_logic.ai.chat.api.ChatCapabilities;
 import com.top_logic.ai.chat.api.messages.AgentOptionDto;
-import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.AgentCapabilities;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentFactory.RunOverrides;
-import com.top_logic.ai.core.agent.AgentPolicyService;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.message.Conversation;
@@ -483,11 +480,8 @@ public class SecDemoStoredAgentAccessTest extends SecDemoPersonaTest {
 	 * Creates the test suite.
 	 */
 	public static Test suite() {
-		return suite(SecDemoStoredAgentAccessTest.class, TopLogicAgentDefinitions.Module.INSTANCE,
-			LLMProviderService.Module.INSTANCE,
-			AgentRuntimeService.Module.INSTANCE,
-			AgentApplicationService.Module.INSTANCE,
-			AgentPolicyService.Module.INSTANCE);
+		return suite(SecDemoStoredAgentAccessTest.class, AgentService.Module.INSTANCE,
+			LLMProviderService.Module.INSTANCE);
 	}
 
 }

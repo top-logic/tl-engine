@@ -6,14 +6,13 @@
 package com.top_logic.ai.core.agent.environment;
 
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.ai.core.agent.AgentApplicationService;
-import com.top_logic.ai.core.agent.AgentPolicyService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.util.Resources;
 
 /**
  * Reads what every run is told about its environment: the wording and the application name from
- * {@link AgentApplicationService}, the switches about the accounts' preference texts from
- * {@link AgentPolicyService}.
+ * {@link AgentService}, the switches about the accounts' preference texts from
+ * {@link AgentService}.
  *
  * <p>
  * Every accessor answers without the service: a unit test, a migration or a boot step that runs
@@ -28,20 +27,12 @@ public class EnvironmentSettings {
 		// Static utility.
 	}
 
-	/** The application service, or {@code null} when it is not running. */
-	private static AgentApplicationService application() {
-		if (!AgentApplicationService.Module.INSTANCE.isActive()) {
+	/** The agent service, or {@code null} when it is not running. */
+	private static AgentService service() {
+		if (!AgentService.Module.INSTANCE.isActive()) {
 			return null;
 		}
-		return AgentApplicationService.getInstance();
-	}
-
-	/** The policy service holding the preference switches, or {@code null} when it is not running. */
-	private static AgentPolicyService policy() {
-		if (!AgentPolicyService.Module.INSTANCE.isActive()) {
-			return null;
-		}
-		return AgentPolicyService.getInstance();
+		return AgentService.getInstance();
 	}
 
 	/**
@@ -69,8 +60,8 @@ public class EnvironmentSettings {
 	 *        Resolves a {@link ResKey} in that account's language.
 	 */
 	public static String template(Resources resources) {
-		AgentApplicationService application = application();
-		ResKey configured = application == null ? null : application.getEnvironmentTemplate();
+		AgentService service = service();
+		ResKey configured = service == null ? null : service.getEnvironmentTemplate();
 		String text = configured == null ? null : resources.getString(configured, null);
 		if (text == null || text.isBlank()) {
 			text = resources.getString(ResKey.legacy(TEMPLATE_RESOURCE), null);
@@ -108,26 +99,26 @@ public class EnvironmentSettings {
 
 	/** The configured application name key, or {@code null} to use the application's own name. */
 	public static ResKey applicationName() {
-		AgentApplicationService application = application();
-		return application == null ? null : application.getApplicationName();
+		AgentService service = service();
+		return service == null ? null : service.getApplicationName();
 	}
 
 	/** Whether the accounts' preference texts are sent at all. */
 	public static boolean userPreferencesEnabled() {
-		AgentPolicyService policy = policy();
-		return policy == null || policy.getUserPreferences();
+		AgentService service = service();
+		return service == null || service.getUserPreferences();
 	}
 
 	/** How long an account's preference text may be, in characters. */
 	public static int maxPreferencesLength() {
-		AgentPolicyService policy = policy();
-		return policy == null ? DEFAULT_MAX_PREFERENCES_LENGTH : policy.getMaxPreferencesLength();
+		AgentService service = service();
+		return service == null ? DEFAULT_MAX_PREFERENCES_LENGTH : service.getMaxPreferencesLength();
 	}
 
 	/**
 	 * The cap that applies when the service is not running.
 	 *
-	 * @see AgentPolicyService.Config#getMaxPreferencesLength()
+	 * @see AgentService.Config#getMaxPreferencesLength()
 	 */
 	public static final int DEFAULT_MAX_PREFERENCES_LENGTH = 1000;
 }

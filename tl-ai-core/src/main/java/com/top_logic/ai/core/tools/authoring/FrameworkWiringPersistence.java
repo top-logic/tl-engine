@@ -35,12 +35,12 @@ import com.top_logic.ai.core.tools.interaction.ToolRegistryReloadFlag;
 import com.top_logic.ai.core.agent.DelegationRef;
 import com.top_logic.ai.core.agent.SkillRef;
 import com.top_logic.ai.core.agent.ToolRef;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions.AgentConfig;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions.SkillConfig;
+import com.top_logic.ai.core.agent.AgentService;
+import com.top_logic.ai.core.agent.AgentService.AgentConfig;
+import com.top_logic.ai.core.agent.AgentService.SkillConfig;
 
 /**
- * Persists an additive overlay for {@link TopLogicAgentDefinitions}, then reloads
+ * Persists an additive overlay for {@link AgentService}, then reloads
  * {@link ApplicationConfig} and restarts the service so changes take effect immediately.
  *
  * <p>
@@ -55,8 +55,8 @@ public class FrameworkWiringPersistence {
 	/**
 	 * Creates a fresh empty overlay config for accumulating delta entries.
 	 */
-	public static TopLogicAgentDefinitions.Config<?> newOverlay() {
-		return TypedConfiguration.newConfigItem(TopLogicAgentDefinitions.Config.class);
+	public static AgentService.Config<?> newOverlay() {
+		return TypedConfiguration.newConfigItem(AgentService.Config.class);
 	}
 
 	/**
@@ -68,7 +68,7 @@ public class FrameworkWiringPersistence {
 	 * operations accumulate rather than being overwritten.
 	 * </p>
 	 */
-	public static TopLogicAgentDefinitions.Config<?> loadOverlay() {
+	public static AgentService.Config<?> loadOverlay() {
 		return load(overlayFile());
 	}
 
@@ -76,7 +76,7 @@ public class FrameworkWiringPersistence {
 	 * Loads the persisted overlay from the given file, or a fresh empty overlay if the file does
 	 * not exist.
 	 */
-	public static TopLogicAgentDefinitions.Config<?> load(File file) {
+	public static AgentService.Config<?> load(File file) {
 		if (!file.exists()) {
 			return newOverlay();
 		}
@@ -91,11 +91,11 @@ public class FrameworkWiringPersistence {
 			reader.setSource(BinaryDataFactory.createBinaryData(file));
 			ApplicationConfig.Config app = (ApplicationConfig.Config) reader.read();
 
-			ModuleConfiguration module = app.getServices().get(TopLogicAgentDefinitions.class);
+			ModuleConfiguration module = app.getServices().get(AgentService.class);
 			if (module == null || module.getInstance() == null) {
 				return newOverlay();
 			}
-			return (TopLogicAgentDefinitions.Config<?>) module.getInstance();
+			return (AgentService.Config<?>) module.getInstance();
 		} catch (ConfigurationException ex) {
 			throw new RuntimeException(
 				"Failed to read framework wiring overlay '" + file + "': " + ex.getMessage(), ex);
@@ -105,7 +105,7 @@ public class FrameworkWiringPersistence {
 	/**
 	 * Ensures an {@link AgentConfig} entry exists in the overlay for the given agent name.
 	 */
-	public static AgentConfig ensureAgent(TopLogicAgentDefinitions.Config<?> overlay, String agentName) {
+	public static AgentConfig ensureAgent(AgentService.Config<?> overlay, String agentName) {
 		AgentConfig agent = overlay.getAgents().get(agentName);
 		if (agent == null) {
 			agent = TypedConfiguration.newConfigItem(AgentConfig.class);
@@ -118,7 +118,7 @@ public class FrameworkWiringPersistence {
 	/**
 	 * Ensures a {@link SkillConfig} entry exists in the overlay for the given skill name.
 	 */
-	public static SkillConfig ensureSkill(TopLogicAgentDefinitions.Config<?> overlay, String skillName) {
+	public static SkillConfig ensureSkill(AgentService.Config<?> overlay, String skillName) {
 		SkillConfig skill = overlay.getSkills().get(skillName);
 		if (skill == null) {
 			skill = TypedConfiguration.newConfigItem(SkillConfig.class);
@@ -131,7 +131,7 @@ public class FrameworkWiringPersistence {
 	/**
 	 * Adds a tool reference to a framework agent's tool list in the overlay.
 	 */
-	public static void addToolToAgent(TopLogicAgentDefinitions.Config<?> overlay,
+	public static void addToolToAgent(AgentService.Config<?> overlay,
 			String agentName, String toolName) {
 		AgentConfig agent = ensureAgent(overlay, agentName);
 		addNameRef(agent.getTools(), toolName, ToolRef.class);
@@ -141,7 +141,7 @@ public class FrameworkWiringPersistence {
 	/**
 	 * Removes a tool reference from a framework agent's tool list in the overlay.
 	 */
-	public static void removeToolFromAgent(TopLogicAgentDefinitions.Config<?> overlay,
+	public static void removeToolFromAgent(AgentService.Config<?> overlay,
 			String agentName, String toolName) {
 		AgentConfig agent = ensureAgent(overlay, agentName);
 		removeByName(agent.getTools(), toolName);
@@ -151,7 +151,7 @@ public class FrameworkWiringPersistence {
 	/**
 	 * Adds a skill reference to a framework agent's skill list in the overlay.
 	 */
-	public static void addSkillToAgent(TopLogicAgentDefinitions.Config<?> overlay,
+	public static void addSkillToAgent(AgentService.Config<?> overlay,
 			String agentName, String skillName) {
 		AgentConfig agent = ensureAgent(overlay, agentName);
 		addNameRef(agent.getSkills(), skillName, SkillRef.class);
@@ -161,7 +161,7 @@ public class FrameworkWiringPersistence {
 	/**
 	 * Removes a skill reference from a framework agent's skill list in the overlay.
 	 */
-	public static void removeSkillFromAgent(TopLogicAgentDefinitions.Config<?> overlay,
+	public static void removeSkillFromAgent(AgentService.Config<?> overlay,
 			String agentName, String skillName) {
 		AgentConfig agent = ensureAgent(overlay, agentName);
 		removeByName(agent.getSkills(), skillName);
@@ -171,7 +171,7 @@ public class FrameworkWiringPersistence {
 	/**
 	 * Adds a delegation reference to a framework agent's delegation list in the overlay.
 	 */
-	public static void addDelegationToAgent(TopLogicAgentDefinitions.Config<?> overlay,
+	public static void addDelegationToAgent(AgentService.Config<?> overlay,
 			String agentName, String delegationName) {
 		AgentConfig agent = ensureAgent(overlay, agentName);
 		addNameRef(agent.getDelegations(), delegationName, DelegationRef.class);
@@ -181,7 +181,7 @@ public class FrameworkWiringPersistence {
 	/**
 	 * Removes a delegation reference from a framework agent's delegation list in the overlay.
 	 */
-	public static void removeDelegationFromAgent(TopLogicAgentDefinitions.Config<?> overlay,
+	public static void removeDelegationFromAgent(AgentService.Config<?> overlay,
 			String agentName, String delegationName) {
 		AgentConfig agent = ensureAgent(overlay, agentName);
 		removeByName(agent.getDelegations(), delegationName);
@@ -191,7 +191,7 @@ public class FrameworkWiringPersistence {
 	/**
 	 * Adds a tool reference to a framework skill's tool list in the overlay.
 	 */
-	public static void addToolToSkill(TopLogicAgentDefinitions.Config<?> overlay,
+	public static void addToolToSkill(AgentService.Config<?> overlay,
 			String skillName, String toolName) {
 		SkillConfig skill = ensureSkill(overlay, skillName);
 		addNameRef(skill.getTools(), toolName, ToolRef.class);
@@ -201,7 +201,7 @@ public class FrameworkWiringPersistence {
 	/**
 	 * Removes a tool reference from a framework skill's tool list in the overlay.
 	 */
-	public static void removeToolFromSkill(TopLogicAgentDefinitions.Config<?> overlay,
+	public static void removeToolFromSkill(AgentService.Config<?> overlay,
 			String skillName, String toolName) {
 		SkillConfig skill = ensureSkill(overlay, skillName);
 		removeByName(skill.getTools(), toolName);
@@ -214,7 +214,7 @@ public class FrameworkWiringPersistence {
 	 * @param overlay
 	 *        Additive overlay containing only the delta entries to merge into the base config.
 	 */
-	public static void persist(TopLogicAgentDefinitions.Config<?> overlay) {
+	public static void persist(AgentService.Config<?> overlay) {
 		try {
 			persistTo(overlayFile(), overlay);
 			TLServiceUtils.reloadConfigurations();
@@ -233,19 +233,19 @@ public class FrameworkWiringPersistence {
 	 * Serializes the overlay as a pretty-printed XML file without reloading or restarting.
 	 *
 	 * <p>
-	 * Prefer {@link #persist(TopLogicAgentDefinitions.Config)} for normal use; call this method
+	 * Prefer {@link #persist(AgentService.Config)} for normal use; call this method
 	 * directly only when reload must be suppressed (e.g. in tests).
 	 * </p>
 	 */
-	public static void persistTo(File file, TopLogicAgentDefinitions.Config<?> overlay)
+	public static void persistTo(File file, AgentService.Config<?> overlay)
 			throws Exception {
 		FileUtilities.enforceDirectory(file.getParentFile());
 
 		ApplicationConfig.Config app = TypedConfiguration.newConfigItem(ApplicationConfig.Config.class);
 		ModuleConfiguration module = TypedConfiguration.newConfigItem(ModuleConfiguration.class);
-		module.setServiceClass(TopLogicAgentDefinitions.class);
+		module.setServiceClass(AgentService.class);
 		module.setInstance((ServiceConfiguration<?>) overlay);
-		app.getServices().put(TopLogicAgentDefinitions.class, module);
+		app.getServices().put(AgentService.class, module);
 
 		String xml;
 		try (StringWriter out = new StringWriter()) {
@@ -261,9 +261,9 @@ public class FrameworkWiringPersistence {
 
 	private static void restartService() {
 		try {
-			ModuleUtil.INSTANCE.restart(TopLogicAgentDefinitions.Module.INSTANCE, null);
+			ModuleUtil.INSTANCE.restart(AgentService.Module.INSTANCE, null);
 		} catch (RestartException ex) {
-			Logger.error("Failed to restart TopLogicAgentDefinitions: " + ex.getMessage(), ex,
+			Logger.error("Failed to restart AgentService: " + ex.getMessage(), ex,
 				FrameworkWiringPersistence.class);
 		}
 	}
@@ -286,6 +286,6 @@ public class FrameworkWiringPersistence {
 
 	private static File overlayFile() {
 		return new File(XMLProperties.Setting.resolveAutoconfFolder(),
-			TopLogicAgentDefinitions.class.getName() + ".config.xml");
+			AgentService.class.getName() + ".config.xml");
 	}
 }

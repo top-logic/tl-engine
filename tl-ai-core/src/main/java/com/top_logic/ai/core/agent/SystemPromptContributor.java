@@ -32,7 +32,7 @@ import com.top_logic.ai.core.security.RunPrincipal;
  * </p>
  *
  * <p>
- * Configured in {@code <prompt-contributors>} of {@link AgentApplicationService}; an installation
+ * Configured in {@code <prompt-contributors>} of {@link AgentService}; an installation
  * that configures none is unchanged. Every contributor is asked once per run, in configuration order,
  * and its text is appended after the generated skill and delegate sections and before the
  * {@code <environment>} block is composed - so a {@code {{...}}} placeholder written into the

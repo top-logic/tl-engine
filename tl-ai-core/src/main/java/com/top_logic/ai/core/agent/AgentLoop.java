@@ -1972,7 +1972,7 @@ public class AgentLoop {
 						tool.name(), toolCall.id(),
 						parsedArgs, callMode,
 						needsApproval.displayReason(),
-						AgentRuntimeService.approvalTimeout());
+						AgentService.approvalTimeout());
 					String interactionId;
 					ApprovalResult approvalResult;
 					// The wait is open before the request is announced: whoever hears of it may answer

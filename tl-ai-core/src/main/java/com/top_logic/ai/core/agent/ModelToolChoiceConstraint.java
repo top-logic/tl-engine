@@ -22,7 +22,7 @@ import com.top_logic.ai.core.provider.ToolChoice;
  *
  * <p>
  * The argument is the {@link ModelRef model reference} of the agent. Without one, the agent runs
- * the default model of the {@link AgentRuntimeService}.
+ * the default model of the {@link AgentService}.
  * </p>
  */
 public class ModelToolChoiceConstraint extends GenericValueDependency<String, ModelRef> {
@@ -44,11 +44,11 @@ public class ModelToolChoiceConstraint extends GenericValueDependency<String, Mo
 		}
 		ModelRef model = modelProperty.getValue();
 		if (model == null) {
-			AgentRuntimeService runtime = AgentRuntimeService.getInstance();
-			if (runtime == null) {
+			AgentService agentService = AgentService.getInstance();
+			if (agentService == null) {
 				return;
 			}
-			model = runtime.getDefaultModel();
+			model = agentService.getDefaultModel();
 		}
 		if (model == null) {
 			return;

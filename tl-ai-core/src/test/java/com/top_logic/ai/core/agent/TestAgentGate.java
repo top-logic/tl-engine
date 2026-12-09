@@ -60,7 +60,7 @@ public class TestAgentGate extends TestCase {
 	/** The configured agents have to be readable, and the policy items need the type index. */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(ServiceTestSetup.createSetup(
-			new TestSuite(TestAgentGate.class), TopLogicAgentDefinitions.Module.INSTANCE));
+			new TestSuite(TestAgentGate.class), AgentService.Module.INSTANCE));
 	}
 
 	/** Building the loop of an agent the account may not run is refused, not answered. */

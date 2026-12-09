@@ -24,9 +24,9 @@ import com.top_logic.util.Resources;
  * <p>
  * The shipped agents live in {@code tl-ai-core.conf.config.xml}; an installation overrides them
  * through the ordinary configuration overlay, which is what the service editor of
- * <em>TopLogic-Agents and Skills</em> writes into the application's autoconf folder. The test
+ * <em>Agents</em> writes into the application's autoconf folder. The test
  * application carries such an overlay
- * ({@code src/test/webapp/WEB-INF/autoconf/com.top_logic.ai.core.agent.TopLogicAgentDefinitions.config.xml}),
+ * ({@code src/test/webapp/WEB-INF/autoconf/com.top_logic.ai.core.agent.AgentService.config.xml}),
  * and it sets exactly one scalar: the display name of {@link #AGENT}.
  * </p>
  *
@@ -38,7 +38,7 @@ import com.top_logic.util.Resources;
  * it.
  * </p>
  *
- * @see TopLogicAgentDefinitions.AgentConfig#getDisplayName()
+ * @see AgentService.AgentConfig#getDisplayName()
  */
 public class TestShippedAgentOverride extends BasicTestCase {
 
@@ -99,14 +99,14 @@ public class TestShippedAgentOverride extends BasicTestCase {
 
 	/** An agent the overlay does not mention keeps the name it was shipped with. */
 	public void testAnAgentWithNoOverrideIsUnchanged() {
-		AgentDefinition albert = TopLogicAgentDefinitions.getInstance().getConfigAgent("TL_SingleAgent");
+		AgentDefinition albert = AgentService.getInstance().getConfigAgent("TL_SingleAgent");
 
 		assertNotNull("The test application ships TL_SingleAgent.", albert);
 		assertEquals("Albert", english(albert.displayName()));
 	}
 
 	private static AgentDefinition agent() {
-		AgentDefinition agent = TopLogicAgentDefinitions.getInstance().getConfigAgent(AGENT);
+		AgentDefinition agent = AgentService.getInstance().getConfigAgent(AGENT);
 		assertNotNull("The test application ships " + AGENT + ".", agent);
 		return agent;
 	}
@@ -122,6 +122,6 @@ public class TestShippedAgentOverride extends BasicTestCase {
 	/** Suite of this test. */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(ServiceTestSetup.createSetup(
-			new TestSuite(TestShippedAgentOverride.class), TopLogicAgentDefinitions.Module.INSTANCE));
+			new TestSuite(TestShippedAgentOverride.class), AgentService.Module.INSTANCE));
 	}
 }

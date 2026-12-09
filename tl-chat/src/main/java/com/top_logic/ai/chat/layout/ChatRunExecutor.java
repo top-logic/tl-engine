@@ -40,7 +40,7 @@ import com.top_logic.ai.core.limits.RunLimitSettings;
  * {@code ConfiguredManagedClass} would add a service every application has to register in order to
  * get a thread pool it cannot do without. What it does need is a <em>configured</em> size, and that
  * lives where the installation's other ceilings live - the {@code <capacity>} section of
- * {@code AgentRuntimeService} - so an administrator sets all of them in one place. What this replaces is the
+ * {@code AgentService} - so an administrator sets all of them in one place. What this replaces is the
  * {@code static} field in {@code ChatProcessor}, a layout class, which is where the pool did not
  * belong.
  * </p>

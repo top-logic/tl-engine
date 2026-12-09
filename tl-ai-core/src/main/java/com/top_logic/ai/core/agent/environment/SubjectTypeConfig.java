@@ -27,7 +27,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.model.ModelService;
 import com.top_logic.ai.core.agent.AgentFilter;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
+import com.top_logic.ai.core.agent.AgentService;
 
 /**
  * What every run about an object of one model type is told about that object.
@@ -135,7 +135,7 @@ public interface SubjectTypeConfig extends AgentFilter {
 	/**
 	 * One fact about the subject of a run.
 	 */
-	interface Fact extends TopLogicAgentDefinitions.FactProperties {
+	interface Fact extends AgentService.FactProperties {
 
 		// No @TagName: the tag of the agent's fact would then name two types, and the list of the facts
 		// of an agent would offer this one too. The list of the entry names its element.

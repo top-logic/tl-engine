@@ -14,12 +14,9 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
-import com.top_logic.ai.core.agent.AgentPolicyService;
-import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.ModelSecurity;
 
@@ -53,7 +50,7 @@ public class TestEvalArmsAreComparable extends BasicTestCase {
 				+ "', but its agent is assigned another model. The CSV would then name a model that"
 				+ " never answered.",
 				LLMProviderService.getInstance().resolve(arm.getModel()),
-				AgentRuntimeService.getInstance().resolveModelAssignment(arm.getAgent()).model());
+				AgentService.getInstance().resolveModelAssignment(arm.getAgent()).model());
 		}
 	}
 
@@ -99,10 +96,7 @@ public class TestEvalArmsAreComparable extends BasicTestCase {
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(ServiceTestSetup.createSetup(
 			new TestSuite(TestEvalArmsAreComparable.class),
-			TopLogicAgentDefinitions.Module.INSTANCE,
-			LLMProviderService.Module.INSTANCE,
-			AgentRuntimeService.Module.INSTANCE,
-			AgentApplicationService.Module.INSTANCE,
-			AgentPolicyService.Module.INSTANCE));
+			AgentService.Module.INSTANCE,
+			LLMProviderService.Module.INSTANCE));
 	}
 }

@@ -39,10 +39,8 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
-import com.top_logic.ai.core.agent.AgentApplicationService;
-import com.top_logic.ai.core.agent.AgentPolicyService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.util.TLContextManager;
@@ -203,7 +201,7 @@ public class TestChatRunAccess extends BasicTestCase {
 	 * <p>
 	 * The test application overrides the display name of {@link #FRAMEWORK_AGENT} and says nothing
 	 * about its summary - the shape of an administrator renaming one agent in the service editor of
-	 * <em>TopLogic-Agents and Skills</em>. Both halves are asserted here, because they are what makes
+	 * <em>Agents</em>. Both halves are asserted here, because they are what makes
 	 * the setting worth having: the renamed text reaches the client, and the text beside it is still
 	 * the shipped one rather than empty.
 	 * </p>
@@ -625,9 +623,7 @@ public class TestChatRunAccess extends BasicTestCase {
 				AgentExecutionStore.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				LLMProviderService.Module.INSTANCE,
-				AgentRuntimeService.Module.INSTANCE,
-				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE,
+				AgentService.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,

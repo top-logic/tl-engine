@@ -33,11 +33,9 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.layout.provider.LabelProviderService;
-import com.top_logic.ai.core.agent.AgentApplicationService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.AgentFactory;
-import com.top_logic.ai.core.agent.AgentPolicyService;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
@@ -73,7 +71,7 @@ import com.top_logic.util.model.ModelService;
  * <p>{@link #setUp()} creates a fresh {@link Agent} named {@value #AGENT_NAME} in
  * the test KB with a minimal system prompt — no tools, no skills, no MCP servers — so
  * the test exercises only the agent loop + provider streaming. The model is resolved
- * via {@code AgentRuntimeService} (default model). {@link #tearDown()} removes the
+ * via {@code AgentService} (default model). {@link #tearDown()} removes the
  * agent again. Real LLM calls are made — running this test consumes API credits. Without the key
  * of any provider, the test is reported as skipped.</p>
  *
@@ -250,9 +248,7 @@ public class TestConcurrentAgents extends BasicTestCase {
 			ModelService.Module.INSTANCE,
 			LabelProviderService.Module.INSTANCE,
 			LLMProviderService.Module.INSTANCE,
-			AgentRuntimeService.Module.INSTANCE,
-			AgentApplicationService.Module.INSTANCE,
-			AgentPolicyService.Module.INSTANCE,
+			AgentService.Module.INSTANCE,
 			ToolRegistryService.Module.INSTANCE,
 		};
 		return KBSetup.getSingleKBTest(

@@ -16,7 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.InterruptedTranscript;
 import com.top_logic.ai.chat.api.DtoMapper;
@@ -972,7 +972,7 @@ public class ChatSessionManager {
 	 * Creates a default {@link ConversationMemory} with summarization strategy.
 	 *
 	 * <p>
-	 * Uses the default model of {@link AgentRuntimeService} for summarization.
+	 * Uses the default model of {@link AgentService} for summarization.
 	 * Falls back to truncation if no default model is configured or if the registry is not
 	 * available. The initial context window is a placeholder; the effective per-agent window
 	 * is applied by the agent runner before each run.
@@ -986,13 +986,13 @@ public class ChatSessionManager {
 
 	private static int resolveContextWindow() {
 		LLMProviderService registry = LLMProviderService.getInstance();
-		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
-		if (registry == null || runtime == null) {
+		AgentService agentService = AgentService.getInstance();
+		if (registry == null || agentService == null) {
 			return DEFAULT_CONTEXT_WINDOW_TOKENS;
 		}
 		ModelRef target;
 		try {
-			target = runtime.defaultTarget();
+			target = agentService.defaultTarget();
 		} catch (TopLogicException ex) {
 			return DEFAULT_CONTEXT_WINDOW_TOKENS;
 		}

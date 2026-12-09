@@ -16,8 +16,8 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
 /**
  * {@link NameRef} subtype providing available tool names as options.
  *
- * @see TopLogicAgentDefinitions.AgentConfig#getTools()
- * @see TopLogicAgentDefinitions.SkillConfig#getTools()
+ * @see AgentService.AgentConfig#getTools()
+ * @see AgentService.SkillConfig#getTools()
  */
 public interface ToolRef extends NameRef {
 

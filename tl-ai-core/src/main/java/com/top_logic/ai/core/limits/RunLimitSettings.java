@@ -9,13 +9,12 @@ import java.util.Collection;
 import java.util.function.Function;
 
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.ai.core.agent.AgentPolicyService;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.limits.BudgetConfig.RoleBudget;
 
 /**
- * Reads the run limits: the {@code <capacity>} of {@link AgentRuntimeService} and the
- * {@code <budget>} of {@link AgentPolicyService}.
+ * Reads the run limits: the {@code <capacity>} of {@link AgentService} and the
+ * {@code <budget>} of {@link AgentService}.
  *
  * <p>
  * Every accessor answers without the service, the way
@@ -72,10 +71,10 @@ public class RunLimitSettings {
 		if (overridden != null) {
 			return overridden;
 		}
-		if (!AgentRuntimeService.Module.INSTANCE.isActive()) {
+		if (!AgentService.Module.INSTANCE.isActive()) {
 			return Defaults.INSTANCE;
 		}
-		CapacityConfig configured = AgentRuntimeService.getInstance().getCapacity();
+		CapacityConfig configured = AgentService.getInstance().getCapacity();
 		return configured == null ? Defaults.INSTANCE : configured;
 	}
 
@@ -85,16 +84,16 @@ public class RunLimitSettings {
 		if (overridden != null) {
 			return overridden;
 		}
-		if (!AgentPolicyService.Module.INSTANCE.isActive()) {
+		if (!AgentService.Module.INSTANCE.isActive()) {
 			return Defaults.INSTANCE;
 		}
-		BudgetConfig configured = AgentPolicyService.getInstance().getBudget();
+		BudgetConfig configured = AgentService.getInstance().getBudget();
 		return configured == null ? Defaults.INSTANCE : configured;
 	}
 
 	/**
 	 * Whether the capacity in effect is one somebody set: the configuration of a running
-	 * {@link AgentRuntimeService}, or a test's {@link #override(RunLimitsConfig) override}.
+	 * {@link AgentService}, or a test's {@link #override(RunLimitsConfig) override}.
 	 *
 	 * <p>
 	 * Otherwise every capacity question is answered by the shipped defaults, which are reached only
@@ -102,7 +101,7 @@ public class RunLimitSettings {
 	 * </p>
 	 */
 	public static boolean capacityConfigured() {
-		return _override != null || AgentRuntimeService.Module.INSTANCE.isActive();
+		return _override != null || AgentService.Module.INSTANCE.isActive();
 	}
 
 	/**
@@ -110,8 +109,8 @@ public class RunLimitSettings {
 	 *
 	 * <p>
 	 * <b>A test seam.</b> What an installation allows is a property of the configuration of
-	 * {@link AgentRuntimeService} and {@link AgentPolicyService}, and a unit test that wants to
-	 * exercise a limit would otherwise have to boot them. Nothing in production calls this - the
+	 * {@link AgentService}, and a unit test that wants to exercise a limit would otherwise have to
+	 * boot it. Nothing in production calls this - the
 	 * administrator's switches are the {@code <capacity>} and {@code <budget>} sections, and there is
 	 * no second way to set them.
 	 * </p>

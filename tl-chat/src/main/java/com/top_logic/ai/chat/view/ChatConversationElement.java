@@ -63,7 +63,7 @@ import com.top_logic.layout.view.security.WithAccessControl;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
-import com.top_logic.ai.core.agent.AgentRuntimeService.AllAgentNameOptions;
+import com.top_logic.ai.core.agent.AgentService.AllAgentNameOptions;
 import com.top_logic.ai.core.tools.parameters.DeclaredParameters;
 
 /**

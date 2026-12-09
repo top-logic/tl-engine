@@ -24,7 +24,7 @@ import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelCost;
  */
 public class TestRunCosts extends TestCase {
 
-	/** Reading the configuration asks the agent services whether they run, which needs the modules. */
+	/** Reading the configuration asks the agent service whether it runs, which needs the modules. */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(new TestSuite(TestRunCosts.class));
 	}

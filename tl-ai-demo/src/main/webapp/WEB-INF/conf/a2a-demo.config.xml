@@ -47,7 +47,7 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+		<config service-class="com.top_logic.ai.core.agent.AgentService">
 			<instance>
 				<agents>
 					<agent name="TL_SingleAgent">

@@ -21,7 +21,7 @@ import com.top_logic.model.annotate.LabelPosition;
  *
  * <p>
  * The harness composes one environment block per run and puts it into the system prompt. This
- * section of {@code AgentApplicationService} is where an installation changes its wording and names the
+ * section of {@code AgentService} is where an installation changes its wording and names the
  * application the model is told it is working in.
  * </p>
  *

@@ -81,7 +81,7 @@ The product's own call path still works: what makes the improve-prompt run legal
 
 ## `aiChat`: a call without an agent
 
-`aiChat(messages, model, ...)` runs one exchange with a model and has no agent. So the default model of the installation takes the place of the model of the agent: the `default-model` of `AgentRuntimeService`, or the first model of the first available provider when none is configured. The five rules apply with that model in rule 3:
+`aiChat(messages, model, ...)` runs one exchange with a model and has no agent. So the default model of the installation takes the place of the model of the agent: the `default-model` of `AgentService`, or the first model of the first available provider when none is configured. The five rules apply with that model in rule 3:
 
 - a call that names no model, or names the default model, runs, unless a role denies the default model (rule 1);
 - a call that names another model needs a `<grant>` of a held role (rule 2), or `default="all"` for an account whose roles the section does not name;

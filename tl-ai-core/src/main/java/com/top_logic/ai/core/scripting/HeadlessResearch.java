@@ -16,7 +16,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
@@ -73,7 +73,7 @@ import com.top_logic.util.error.TopLogicException;
 public final class HeadlessResearch {
 
 	/** The agent that carries the research skill. */
-	static final String LEAD = AgentRuntimeService.DEFAULT_CHAT_ENTRY_POINT;
+	static final String LEAD = AgentService.DEFAULT_CHAT_ENTRY_POINT;
 
 	/** The skill that tells the lead how to research. */
 	static final String SKILL = "tl-deep-research";

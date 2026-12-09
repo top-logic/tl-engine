@@ -68,7 +68,7 @@ import { bundle, providerErrorText, toLanguage, type Language } from './i18n'
 import { effortLevelsOf, modelsFor } from './models'
 import { parseTasksJson, type AgentTask } from './progress-model'
 import { argsSummary } from './plain-text'
-import { chatReducer, type ChatAction } from './reducer'
+import { chatReducer, deadlineOf, isOpenPrompt, promptId, type ChatAction, type Prompt } from './reducer'
 import { composeOutboundText } from './send-prefix'
 import { keepUnsent, takeUnsent } from './unsent'
 import { citedSources, latestAnswerSources, type CitedSource } from './sources'
@@ -176,6 +176,18 @@ function parseTraceMode(value: unknown): TraceMode {
  * Who asks, when a background subagent does: the id the server sent, with the agent's name taken
  * from the server or, failing that, from the subagent list the chat already holds.
  */
+/** Whether the time to answer the card has run out. */
+function isPastDeadline(prompt: Prompt, now: number): boolean {
+  const deadline = deadlineOf(prompt)
+  return deadline > 0 && deadline <= now
+}
+
+/** Whether the background subagent that raised the card is still at work. */
+function subagentWorks(prompt: Prompt, subagents: SubagentActivity[]): boolean {
+  const asker = prompt.askedBy
+  return !!asker && subagents.some((item) => item.subagentId === asker.subagentId && !isEnded(item.status))
+}
+
 export function asker(
   subagentId: string | undefined,
   agent: string | undefined,
@@ -1305,6 +1317,7 @@ export class ChatStore {
 
     const finish = (error?: string, detail?: string) => {
       this.clearRetryNotice()
+      this.endPromptsOfEndedRun()
       if (this.assistantId) {
         this.dispatch({ type: 'FINALIZE_TEXT', id: this.assistantId })
         this.assistantId = null
@@ -1955,8 +1968,12 @@ export class ChatStore {
    * {@link CMD_REFRESH_RUN_STATE}, and answers the open of a chat with it ({@link openSession}). A
    * state of another chat than the one on screen - the window has moved on, or is still opening
    * one - is not this chat's.
+   *
+   * @param inFlight Whether the transcript on screen was read while a run was in flight: the state
+   *   the open of a chat answers with is read before the transcript, and does not list what the run
+   *   asked in between.
    */
-  private applyRunState(run: RunState): void {
+  private applyRunState(run: RunState, inFlight = false): void {
     const sessionId = this.state.sessionId
     if (!run.sessionId || run.sessionId !== sessionId || this.opening) return
     // First, so that a request a subagent asks names the subagent the list knows.
@@ -2008,6 +2025,45 @@ export class ChatStore {
         askedBy: asker(item.askedBySubagentId, item.askedByAgent, this.state.subagents),
       })
     }
+    this.endUnlistedPrompts(run, run.processing || inFlight)
+  }
+
+  /**
+   * Closes the cards the run state does not list as waiting: nobody waits for their answers.
+   *
+   * A run that works may have asked a moment ago: its card can be on screen before its request is
+   * recorded, and so listed. While it works - or the subagent that raised the card works - a card it
+   * does not list is therefore closed only once its deadline has passed.
+   */
+  private endUnlistedPrompts(run: RunState, working: boolean): void {
+    const now = Date.now()
+    const listed = new Map(run.interactions.map((item) => [item.requestId, item.remainingMs]))
+    const ended: Record<string, 'TIMED_OUT' | 'INTERRUPTED'> = {}
+    for (const prompt of this.state.messages.filter(isOpenPrompt)) {
+      const id = promptId(prompt)
+      const left = listed.get(id)
+      if (left !== undefined && left > 0) continue
+      if (left !== undefined || isPastDeadline(prompt, now)) {
+        ended[id] = 'TIMED_OUT'
+      } else if (!working && !subagentWorks(prompt, run.subagents)) {
+        ended[id] = 'INTERRUPTED'
+      }
+    }
+    if (Object.keys(ended).length > 0) this.dispatch({ type: 'END_PROMPTS', ended })
+  }
+
+  /**
+   * Closes the cards of the run that has just ended: nobody waits for their answers any more. A card
+   * a background subagent raised stays, because the subagent may still be at work.
+   */
+  private endPromptsOfEndedRun(): void {
+    const now = Date.now()
+    const ended: Record<string, 'TIMED_OUT' | 'INTERRUPTED'> = {}
+    for (const prompt of this.state.messages.filter(isOpenPrompt)) {
+      if (prompt.askedBy) continue
+      ended[promptId(prompt)] = isPastDeadline(prompt, now) ? 'TIMED_OUT' : 'INTERRUPTED'
+    }
+    if (Object.keys(ended).length > 0) this.dispatch({ type: 'END_PROMPTS', ended })
   }
 
   /**
@@ -2238,7 +2294,7 @@ export class ChatStore {
         }))
         // The run of the chat now open, as the server answered the open: applied now that the
         // transcript it belongs to is on screen.
-        if (runState && choice === this.choice) this.applyRunState(runState)
+        if (runState && choice === this.choice) this.applyRunState(runState, Boolean(detail.inFlight))
       },
 
       /**

@@ -174,6 +174,8 @@ const EN = {
   askedBySubagent: (id: string, agent: string) =>
     agent ? `Asked by subagent ${id} (${agent}), not by the main agent` : `Asked by subagent ${id}, not by the main agent`,
   timeIsUp: 'Time is up',
+  /** Under a card whose answer was not taken by the server; the card stays open for another try. */
+  answerNotDelivered: 'Your answer did not reach the server. Try again.',
   leftToAnswer: ' left to answer',
   collapse: (kind: string) => `Collapse ${kind}`,
   expand: (kind: string) => `Expand ${kind}`,
@@ -196,7 +198,7 @@ const EN = {
   approvalOutcomeSession: 'approved for this chat',
   approvalOutcomeRejected: 'denied',
   approvalOutcomeTimedOut: 'timed out',
-  approvalOutcomeInterrupted: 'lapsed at restart',
+  approvalOutcomeInterrupted: 'lapsed, no run waits for it',
   showLess: 'Show less',
   showMore: (chars: number) => `Show ${chars} more characters`,
 
@@ -478,6 +480,7 @@ const DE: Bundle = {
       ? `Gefragt von Subagent ${id} (${agent}), nicht vom Hauptagenten`
       : `Gefragt von Subagent ${id}, nicht vom Hauptagenten`,
   timeIsUp: 'Zeit abgelaufen',
+  answerNotDelivered: 'Deine Antwort hat den Server nicht erreicht. Versuche es erneut.',
   leftToAnswer: ' verbleiben zum Antworten',
   collapse: (kind: string) => `${kind} einklappen`,
   expand: (kind: string) => `${kind} ausklappen`,
@@ -499,7 +502,7 @@ const DE: Bundle = {
   approvalOutcomeSession: 'für diesen Chat freigegeben',
   approvalOutcomeRejected: 'abgelehnt',
   approvalOutcomeTimedOut: 'Zeit abgelaufen',
-  approvalOutcomeInterrupted: 'beim Neustart verfallen',
+  approvalOutcomeInterrupted: 'verfallen, kein Lauf wartet darauf',
   showLess: 'Weniger anzeigen',
   showMore: (chars: number) => `${chars} weitere Zeichen anzeigen`,
 

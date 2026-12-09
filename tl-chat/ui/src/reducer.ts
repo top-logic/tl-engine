@@ -63,11 +63,37 @@ export type ChatAction =
       askedBy?: Asker
     }
   | { type: 'RESOLVE_INTERACTION'; requestId: string }
+  /** Closes approvals and questions nobody can answer any more, by request id. */
+  | { type: 'END_PROMPTS'; ended: Record<string, 'TIMED_OUT' | 'INTERRUPTED'> }
   | { type: 'START_RUN'; runId: string }
   | { type: 'END_RUN'; runId: string }
   | { type: 'RESUME_RUN'; runId: string }
   | { type: 'REPLACE'; messages: ChatMessage[] }
   | { type: 'RESET' }
+
+/**
+ * When the answer to a card is due, by the local clock; zero for a card that carries no deadline.
+ *
+ * The deadline is the server's: the event says how much was left when it was written, and the local
+ * clock only measures the time since.
+ */
+export function deadlineOf(item: { remainingMs?: number; receivedAt?: number }): number {
+  return item.remainingMs && item.receivedAt ? item.receivedAt + item.remainingMs : 0
+}
+
+/** A card the user answers: an approval or a question. */
+export type Prompt = ApprovalRequest | InteractionRequest
+
+/** Whether the message is a card that still waits for its answer. */
+export function isOpenPrompt(message: ChatMessage): message is Prompt {
+  if (message.type === 'approval_request') return message.outcome === 'pending'
+  return message.type === 'interaction_request' && !message.answered && !message.ended
+}
+
+/** The id a card is answered by. */
+export function promptId(prompt: Prompt): string {
+  return prompt.type === 'approval_request' ? prompt.approvalRequestId : prompt.requestId
+}
 
 export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMessage[] {
   switch (action.type) {
@@ -285,6 +311,13 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
       return messages.map((m) =>
         m.type === 'interaction_request' && m.requestId === action.requestId ? { ...m, answered: true } : m,
       )
+    case 'END_PROMPTS':
+      return messages.map((m) => {
+        const ended = isOpenPrompt(m) ? action.ended[promptId(m)] : undefined
+        if (ended && m.type === 'approval_request') return { ...m, outcome: ended }
+        if (ended && m.type === 'interaction_request') return { ...m, ended }
+        return m
+      })
     case 'START_RUN': {
       if (messages.some((m) => m.type === 'run_meta' && m.runId === action.runId)) {
         return messages

@@ -8,7 +8,10 @@ export type ApprovalOutcome =
   | 'APPROVED_FOR_SESSION'
   | 'REJECTED'
   | 'TIMED_OUT'
-  /** The server restarted while the approval was open; nobody can answer it any more (#598). */
+  /**
+   * No run waits for the answer any more: the server restarted (#598), or the run ended without
+   * it. Nobody can answer it.
+   */
   | 'INTERRUPTED'
 
 export interface UserMessage {
@@ -205,6 +208,8 @@ export interface InteractionRequest {
   question: string
   header?: string
   answered: boolean
+  /** Why a question nobody answered can no longer be answered; unset while it can. */
+  ended?: 'TIMED_OUT' | 'INTERRUPTED'
   timestamp: number
   interactionType?: 'text' | 'choice'
   options?: InteractionOption[]

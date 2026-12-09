@@ -7,6 +7,7 @@ package com.top_logic.ai.chat.api;
 
 import java.io.IOException;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -44,6 +45,7 @@ import com.top_logic.ai.core.scripting.Converters;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.InterruptedTranscript;
 import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
 import com.top_logic.ai.core.session.persist.messages.PersistedPart;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
@@ -105,6 +107,13 @@ public final class ChatTranscripts {
 	 * </p>
 	 *
 	 * <p>
+	 * While no run of the chat is running, an approval the transcript shows as waiting waits for
+	 * nobody - a run that ended without its answer, a copy that was not brought up to date. It is
+	 * answered as {@link com.top_logic.ai.core.session.Part.ApprovalDecision#INTERRUPTED}, so that no
+	 * window offers a card whose answer reaches no run.
+	 * </p>
+	 *
+	 * <p>
 	 * The ratings, the effort and the approval mode come from the chat's metadata bag as the window
 	 * holds it, and are therefore given only for the chat the window has open: the chat is opened
 	 * first (a command of the chat controls), and read afterwards.
@@ -154,6 +163,9 @@ public final class ChatTranscripts {
 		if (messagesJson != null && !messagesJson.isEmpty()) {
 			PersistedConversationV2 conv = PersistedConversationV2.readPersistedConversationV2(
 				new JsonReader(new StringR(messagesJson)));
+			if (running == null && !(open && tracker.hasActiveProcessingStateFor(sessionId))) {
+				InterruptedTranscript.endOpenApprovals(conv.getTurns(), Instant.now());
+			}
 			appendStreamedText(conv, running, response);
 			for (PersistedTurn turn : conv.getTurns()) {
 				computeContentHtml(turn);

@@ -216,6 +216,38 @@ public class TestChatInFlightWindow extends BasicTestCase {
 			"Ich pruefe das gerade", _listener.bufferedText());
 	}
 
+	/** While the run waits for the approval, the restored transcript says so. */
+	public void testTheApprovalOfTheRunningTurnStillWaits() throws Exception {
+		String turns = turnsOf(_restored);
+
+		assertTrue("The approval the run is parked on must be restored: " + turns, turns.contains(_approvalId));
+		assertFalse("The run still waits for the answer: " + turns, turns.contains("INTERRUPTED"));
+	}
+
+	/**
+	 * An approval of a run that has ended waits for nobody: the transcript says it lapsed, so that no
+	 * window offers a card whose answer reaches no run.
+	 */
+	public void testAnApprovalOfARunThatEndedLapses() throws Exception {
+		TaskProgressTracker windowB = new TaskProgressTracker();
+		assertTrue(windowB.getSessionManager().switchSession(chatId(), nina));
+		String approvalId = UUID.randomUUID().toString();
+		// The window's copy of the conversation shows the approval as it was announced.
+		Turn copy = windowB.getSessionManager().getOrCreateConversationLog().startTurn();
+		copy.setUserParts(List.of(new Part.TextPart(
+			UUID.randomUUID().toString(), Instant.now(), "Bitte loesche den Beleg")));
+		copy.addAssistantPart(Part.ApprovalPart.pending(approvalId, Instant.now(), "call-2",
+			"deleteObject", "{\"id\":\"Invoice:2\"}", "Modifies shared application data.",
+			ToolMode.DATA_WRITE));
+		runEnded();
+
+		String turns = turnsOf(windowB);
+
+		assertTrue("The approval must still be shown: " + turns, turns.contains(approvalId));
+		assertTrue("Nobody waits for its answer any more: " + turns,
+			turns.contains("\"decision\":\"INTERRUPTED\""));
+	}
+
 	/** A run that has ended leaves the persisted transcript to answer, as it always did. */
 	public void testAFinishedRunIsNotRestoredFromMemory() throws Exception {
 		runEnded();
@@ -495,6 +527,14 @@ public class TestChatInFlightWindow extends BasicTestCase {
 		ChatSessionDetailResponse detail = ChatTranscripts.sessionDetail(_restored, nina, chatId());
 		assertNotNull("Nina's chat must be found.", detail);
 		return DtoMapper.toJson(detail);
+	}
+
+	/** The turns the given window reads when Nina opens the chat there, as JSON. */
+	private String turnsOf(TaskProgressTracker window) throws Exception {
+		assertTrue(window.getSessionManager().switchSession(chatId(), nina));
+		ChatSessionDetailResponse detail = ChatTranscripts.sessionDetail(window, nina, chatId());
+		assertNotNull("Nina's chat must be found.", detail);
+		return detail.getTurnsJson();
 	}
 
 	/**

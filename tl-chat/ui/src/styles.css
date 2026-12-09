@@ -2308,6 +2308,23 @@
   color: var(--text-on-color-disabled, var(--text-disabled));
 }
 
+/* A card whose time has run out takes no answer: the agent has stopped waiting for it. */
+.prompt-card-footer .text-button:disabled,
+.prompt-card-footer .prompt-decide:disabled {
+  background: none;
+  border-color: var(--border-subtle);
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+/* The answer did not reach the server; the card stays open for another try. */
+.prompt-card-error {
+  margin: 0;
+  color: var(--chat-danger);
+  font-size: var(--chat-small);
+  overflow-wrap: anywhere;
+}
+
 /* --- Menus -------------------------------------------------------------- */
 
 .plus-menu,

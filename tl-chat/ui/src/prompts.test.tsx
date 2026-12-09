@@ -191,12 +191,69 @@ describe('the approval card', () => {
   })
 })
 
+/**
+ * A card whose answer cannot reach a waiting agent says so instead of taking it: its time has run
+ * out, or the answer did not reach the server.
+ */
+describe('answering a card', () => {
+  /** Mounts the stack with one approval; returns what it dispatched, and takes it down after `steps`. */
+  async function mounted(
+    item: ApprovalRequest,
+    onRespond: (answer: InteractionAnswer) => Promise<void>,
+    steps: (container: HTMLElement) => Promise<void>,
+  ): Promise<unknown[]> {
+    const dispatched: unknown[] = []
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals: [item],
+        questions: [],
+        onRespond,
+        labels: bundle('de'),
+        dispatch: (action: unknown) => dispatched.push(action),
+      }),
+    )
+    try {
+      await eventually(() => expect(container.querySelector('.prompt-decide')).not.toBeNull())
+      await steps(container)
+      return dispatched
+    } finally {
+      root.unmount()
+      container.remove()
+    }
+  }
+
+  it('takes no answer once its time has run out', async () => {
+    const expired = approval({ remainingMs: 1_000, receivedAt: Date.now() - 5_000 })
+    await mounted(expired, async () => undefined, async (container) => {
+      const buttons = [...container.querySelectorAll<HTMLButtonElement>('.prompt-card-footer button')]
+      expect(buttons).toHaveLength(3)
+      expect(buttons.every((button) => button.disabled)).toBe(true)
+      expect(container.querySelector('.prompt-countdown.is-over')).not.toBeNull()
+    })
+  })
+
+  it('says that an answer did not reach the server, and stays open', async () => {
+    const refused = async () => {
+      throw new Error('respond failed')
+    }
+    const dispatched = await mounted(approval(), refused, async (container) => {
+      container.querySelector<HTMLButtonElement>('.prompt-decide')!.click()
+      await eventually(() => expect(container.querySelector('.prompt-card-error')).not.toBeNull())
+      expect(container.querySelector('.prompt-decide')!.hasAttribute('disabled')).toBe(false)
+    })
+    expect(dispatched).toEqual([])
+  })
+})
+
 describe('a recorded approval', () => {
   /**
-   * An approval the server restart left open (#598) says so, in the reader's language, and does
-   * not fall back to "waiting" - nobody can answer it any more.
+   * An approval no run waits for any more - the server restarted (#598), or the run ended without
+   * the answer - says so, in the reader's language, and does not fall back to "waiting".
    */
-  it('names an approval the restart left open', () => {
+  it('names an approval no run waits for any more', () => {
     for (const language of ['de', 'en'] as const) {
       const labels = bundle(language)
       expect(approvalOutcomeText('INTERRUPTED', labels)).toBe(labels.approvalOutcomeInterrupted)

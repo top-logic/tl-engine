@@ -1,7 +1,7 @@
 import { React, isCompositionKey } from 'tl-react-bridge'
 import type { InteractionAnswer } from './api'
 import type { bundle } from './i18n'
-import type { ChatAction } from './reducer'
+import { deadlineOf, type ChatAction } from './reducer'
 import { ToolId } from './tool-id'
 import type { ApprovalOutcome, ApprovalRequest, Asker, InteractionRequest } from './types'
 
@@ -46,22 +46,14 @@ function formatCountdown(ms: number): string {
 }
 
 /**
- * How long the user still has to answer.
+ * How long the user still has to answer, in milliseconds, kept current every second; `null` for a
+ * card that carries no deadline.
  *
- * The deadline is the server's: the event says how much was left when it was written, and the local
- * clock only measures the time since. Nothing is shown for a request that carries no deadline, and
- * a request whose time has run out says so rather than counting into negative numbers.
+ * The deadline is the server's (see {@link deadlineOf}), so a card whose time has run out is one the
+ * agent stopped waiting for, whether or not the server has said so yet.
  */
-function Countdown({
-  remainingMs,
-  receivedAt,
-  labels,
-}: {
-  remainingMs?: number
-  receivedAt?: number
-  labels: Labels
-}) {
-  const deadline = remainingMs && receivedAt ? receivedAt + remainingMs : 0
+function useTimeLeft(item: ApprovalRequest | InteractionRequest): number | null {
+  const deadline = deadlineOf(item)
   const [left, setLeft] = useState(() => (deadline ? deadline - Date.now() : 0))
 
   useEffect(() => {
@@ -72,7 +64,15 @@ function Countdown({
     return () => window.clearInterval(timer)
   }, [deadline])
 
-  if (!deadline) return null
+  return deadline ? left : null
+}
+
+/**
+ * The time left to answer. Nothing is shown for a request that carries no deadline, and a request
+ * whose time has run out says so rather than counting into negative numbers.
+ */
+function Countdown({ left, labels }: { left: number | null; labels: Labels }) {
+  if (left === null) return null
   if (left <= 0) {
     return <span className="prompt-countdown is-over">{labels.timeIsUp}</span>
   }
@@ -84,6 +84,36 @@ function Countdown({
       <span className="sr-only">{labels.leftToAnswer}</span>
     </span>
   )
+}
+
+/**
+ * Sends a card's answer and tells whether it failed.
+ *
+ * An answer that did not reach the server leaves the card open with a line saying so, instead of a
+ * rejected promise nobody handles: the agent still waits, and the user can answer again.
+ */
+function useAnswer(onRespond: (answer: InteractionAnswer) => Promise<void>) {
+  const [failed, setFailed] = useState(false)
+  const answer = async (given: InteractionAnswer, done: () => void) => {
+    setFailed(false)
+    try {
+      await onRespond(given)
+    } catch {
+      setFailed(true)
+      return
+    }
+    done()
+  }
+  return { failed, answer }
+}
+
+/** The line in a card whose answer did not reach the server. */
+function NotDelivered({ failed, labels }: { failed: boolean; labels: Labels }) {
+  return failed ? (
+    <p className="prompt-card-error" role="alert">
+      {labels.answerNotDelivered}
+    </p>
+  ) : null
 }
 
 function OverlayCard({
@@ -311,23 +341,31 @@ function ApprovalCard({
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
-  const send = async (response: 'APPROVED' | 'APPROVED_FOR_SESSION' | 'REJECTED') => {
-    await onRespond({ requestId: item.approvalRequestId, response, toolName: item.toolName })
-    dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: item.approvalRequestId, outcome: response })
-  }
+  const left = useTimeLeft(item)
+  const expired = left !== null && left <= 0
+  const { failed, answer } = useAnswer(onRespond)
+  const send = (response: 'APPROVED' | 'APPROVED_FOR_SESSION' | 'REJECTED') =>
+    void answer({ requestId: item.approvalRequestId, response, toolName: item.toolName }, () =>
+      dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: item.approvalRequestId, outcome: response }),
+    )
   return (
     <OverlayCard
       kind={labels.approval}
       title={item.toolName ? <ToolId id={item.toolName} /> : null}
       titleTooltip={item.toolName}
       labels={labels}
-      countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
+      countdown={<Countdown left={left} labels={labels} />}
       footer={
         <>
-          <button type="button" className="text-button is-danger" onClick={() => void send('REJECTED')}>
+          <button type="button" className="text-button is-danger" disabled={expired} onClick={() => send('REJECTED')}>
             {labels.deny}
           </button>
-          <button type="button" className="text-button" onClick={() => void send('APPROVED_FOR_SESSION')}>
+          <button
+            type="button"
+            className="text-button"
+            disabled={expired}
+            onClick={() => send('APPROVED_FOR_SESSION')}
+          >
             {labels.allowThisChat}
           </button>
           {/*
@@ -335,12 +373,13 @@ function ApprovalCard({
            * write is a decision, not the obvious way on, and an accented button is answered by
            * reflex (#511). The reader is meant to have read the payload above it.
            */}
-          <button type="button" className="prompt-decide" onClick={() => void send('APPROVED')}>
+          <button type="button" className="prompt-decide" disabled={expired} onClick={() => send('APPROVED')}>
             {labels.allowOnce}
           </button>
         </>
       }
     >
+      <NotDelivered failed={failed} labels={labels} />
       <AskedBy asker={item.askedBy} labels={labels} />
       <p className="prompt-card-body">{approvalReason(item, labels)}</p>
       <ToolArguments args={item.argsJson} labels={labels} />
@@ -377,10 +416,13 @@ function QuestionCard({
   // used to leave the user nothing but "skip", and the agent with nothing to go on.
   const [own, setOwn] = useState(false)
   const choice = item.interactionType === 'choice' && item.options ? item.options : null
-  const submit = async (answer: string, ownWords?: string) => {
-    await onRespond({ requestId: item.requestId, response: answer, ...(ownWords ? { ownWords } : {}) })
-    dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId })
-  }
+  const left = useTimeLeft(item)
+  const expired = left !== null && left <= 0
+  const { failed, answer } = useAnswer(onRespond)
+  const submit = (response: string, ownWords?: string) =>
+    void answer({ requestId: item.requestId, response, ...(ownWords ? { ownWords } : {}) }, () =>
+      dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId }),
+    )
   const toggle = (label: string) => {
     setPicked((prev) => {
       if (item.multiSelect) {
@@ -400,19 +442,19 @@ function QuestionCard({
     }
   }
   const ownWords = own ? text.trim() : ''
-  const canContinue = choice ? picked.length > 0 || Boolean(ownWords) : Boolean(text.trim())
+  const canContinue = !expired && (choice ? picked.length > 0 || Boolean(ownWords) : Boolean(text.trim()))
   // The typed text travels beside the labels, never joined into them, so the server can tell the
   // agent which part the user wrote.
-  const send = () => void (choice ? submit(picked.join(', '), ownWords) : submit(text.trim()))
+  const send = () => (choice ? submit(picked.join(', '), ownWords) : submit(text.trim()))
   return (
     <OverlayCard
       kind={labels.question}
       title={item.header || item.question}
       labels={labels}
-      countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
+      countdown={<Countdown left={left} labels={labels} />}
       footer={
         <>
-          <button type="button" className="text-button" onClick={() => void submit('skipped')}>
+          <button type="button" className="text-button" disabled={expired} onClick={() => submit('skipped')}>
             {labels.skip}
           </button>
           <button type="button" className="prompt-continue" disabled={!canContinue} onClick={send}>
@@ -421,6 +463,7 @@ function QuestionCard({
         </>
       }
     >
+      <NotDelivered failed={failed} labels={labels} />
       <AskedBy asker={item.askedBy} labels={labels} />
       {item.header && item.question !== item.header ? <p className="prompt-card-body">{item.question}</p> : null}
       {choice ? (
@@ -478,9 +521,9 @@ function QuestionCard({
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             // The Enter that ends a composition is the input method's: the answer is not finished.
-            if (event.key === 'Enter' && !isCompositionKey(event.nativeEvent) && text.trim()) {
+            if (event.key === 'Enter' && !isCompositionKey(event.nativeEvent) && text.trim() && !expired) {
               event.preventDefault()
-              void submit(text.trim())
+              submit(text.trim())
             }
           }}
           placeholder={labels.yourAnswer}

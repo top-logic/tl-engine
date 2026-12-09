@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chatReducer, type ChatAction } from './reducer'
+import { chatReducer, isOpenPrompt, type ChatAction } from './reducer'
 import type { AssistantText, ChatMessage } from './types'
 
 function run(actions: ChatAction[]): ChatMessage[] {
@@ -145,5 +145,36 @@ describe('a thought of a model request', () => {
       { type: 'APPEND_THINKING', delta: 'Noch etwas' },
     ])
     expect(messages.map((m) => m.type)).toEqual(['assistant_text', 'thinking'])
+  })
+})
+
+/**
+ * A card nobody can answer any more is closed: its run has ended, or its time has run out. A card
+ * that was answered keeps its answer.
+ */
+describe('closing cards nobody waits for', () => {
+  const CARDS: ChatAction[] = [
+    { type: 'ADD_APPROVAL', approvalRequestId: 'r1', toolCallId: 't1', toolName: 'edit', argsJson: '{}', displayReason: '' },
+    { type: 'ADD_APPROVAL', approvalRequestId: 'r2', toolCallId: 't2', toolName: 'edit', argsJson: '{}', displayReason: '' },
+    { type: 'RESOLVE_APPROVAL', approvalRequestId: 'r2', outcome: 'APPROVED' },
+    { type: 'ADD_INTERACTION', requestId: 'q1', question: 'Welche?' },
+  ]
+
+  /** How each card stands: an approval by its outcome, a question by why it ended. */
+  function states(messages: ChatMessage[]): (string | undefined)[] {
+    return messages.map((m) => (m.type === 'approval_request' ? m.outcome : m.type === 'interaction_request' ? m.ended : m.type))
+  }
+
+  it('closes the open ones it names, as it names them', () => {
+    const messages = run([...CARDS, { type: 'END_PROMPTS', ended: { r1: 'INTERRUPTED', r2: 'INTERRUPTED', q1: 'TIMED_OUT' } }])
+
+    expect(states(messages)).toEqual(['INTERRUPTED', 'APPROVED', 'TIMED_OUT'])
+    expect(messages.filter(isOpenPrompt)).toEqual([])
+  })
+
+  it('leaves a card it does not name open', () => {
+    const messages = run([...CARDS, { type: 'END_PROMPTS', ended: { r1: 'INTERRUPTED' } }])
+
+    expect(messages.filter(isOpenPrompt).map((m) => m.id)).toEqual(['q1'])
   })
 })

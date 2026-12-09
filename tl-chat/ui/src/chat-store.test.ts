@@ -2886,6 +2886,102 @@ describe('a window opened while the run is in flight', () => {
 
     release()
   })
+
+  /**
+   * A card of a run that is gone takes no answer: the open of the chat closes it, whatever the
+   * transcript still says about it.
+   */
+  it('closes the card of a run that is gone', async () => {
+    turnsJson = IN_FLIGHT
+    runState = { processing: false, tasksJson: '' }
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await store.actions.selectSession('s1')
+
+    const approval = store.getState().messages.find((m) => m.type === 'approval_request')
+    expect(approval).toMatchObject({ approvalRequestId: 'r1', outcome: 'INTERRUPTED' })
+
+    release()
+  })
+
+  /**
+   * The state the open answers with is read before the transcript. A run that started in between
+   * and asked has its card in the transcript but not in that state, and the card must stay open.
+   */
+  it('keeps a card the run asked after the state was read', async () => {
+    turnsJson = IN_FLIGHT
+    runState = { processing: false, tasksJson: '' }
+    inFlight = { streamedChars: 0 }
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await store.actions.selectSession('s1')
+
+    const approval = store.getState().messages.find((m) => m.type === 'approval_request')
+    expect(approval).toMatchObject({ approvalRequestId: 'r1', outcome: 'pending' })
+
+    release()
+  })
+
+  /** A card the run state no longer lists is closed when the state arrives on the stream. */
+  it('closes a card the run state on the stream no longer lists', async () => {
+    turnsJson = IN_FLIGHT
+    waiting = [{ requestId: 'r1', type: 'approval', header: 'editText', sessionId: 's1', remainingMs: 40_000 }]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+    expect(store.getState().messages.find((m) => m.type === 'approval_request')).toMatchObject({ outcome: 'pending' })
+
+    // The stream was lost while the run ended; the state the attach brings lists nothing.
+    runState = { processing: false, tasksJson: '' }
+    waiting = []
+    await store.actions.refreshSubagents()
+
+    expect(store.getState().messages.find((m) => m.type === 'approval_request')).toMatchObject({
+      outcome: 'INTERRUPTED',
+    })
+
+    release()
+  })
+})
+
+/**
+ * A run that ends leaves no card open that waits for it (the cards of its subagents, which may still
+ * work, stay).
+ */
+describe('the end of a run', () => {
+  it('closes the cards of the run and keeps those of a subagent', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    const stream = streams[0]
+    stream.emit('subagent_started', { subagentId: 'sa-2', targetAgentName: 'researcher' })
+    stream.emit('approval_required', { approvalRequestId: 'ap-lead', toolName: 'editText', argsJson: '{}' })
+    stream.emit('user_interaction', { requestId: 'q-lead', question: 'Welche?', type: 'text' })
+    stream.emit('delegation_event', {
+      subagentId: 'sa-2',
+      eventType: 'approval_required',
+      eventData: JSON.stringify({ approvalRequestId: 'ap-sub', toolName: 'createObject', argsJson: '{}' }),
+    })
+
+    stream.emit('run_completed', { reason: 'ERROR' })
+
+    const messages = store.getState().messages
+    expect(messages.find((m) => m.id === 'ap-lead')).toMatchObject({ outcome: 'INTERRUPTED' })
+    expect(messages.find((m) => m.id === 'q-lead')).toMatchObject({ ended: 'INTERRUPTED' })
+    expect(messages.find((m) => m.id === 'ap-sub')).toMatchObject({ outcome: 'pending' })
+
+    await settle()
+    release()
+  })
 })
 
 /**

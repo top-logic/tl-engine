@@ -15,6 +15,7 @@ import java.util.UUID;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
+import com.top_logic.ai.core.session.persist.messages.ApprovalPartDto;
 import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
 import com.top_logic.ai.core.session.persist.messages.PersistedPart;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
@@ -121,6 +122,37 @@ public final class InterruptedTranscript {
 			conversation.writeTo(json);
 		}
 		return buffer.toString();
+	}
+
+	/**
+	 * Ends every approval of the given turns that still waits for a decision, as
+	 * {@link com.top_logic.ai.core.session.Part.ApprovalDecision#INTERRUPTED}.
+	 *
+	 * <p>
+	 * For a transcript that is read while no run of its conversation is running: its approvals wait
+	 * for nobody, and a card that offered one would take an answer no run receives. Nothing else of
+	 * the turns changes - unlike {@link #close(String)}, which closes a run the process ended.
+	 * </p>
+	 *
+	 * @param turns
+	 *        The turns, as read from a transcript; changed in place.
+	 * @param now
+	 *        When the approvals are ended.
+	 * @return How many approvals were ended.
+	 */
+	public static int endOpenApprovals(List<PersistedTurn> turns, Instant now) {
+		int ended = 0;
+		for (PersistedTurn turn : turns) {
+			for (PersistedPart part : turn.getAssistantParts()) {
+				ApprovalPartDto approval = part.getApprovalData();
+				if (approval != null && approval.getDecision().isEmpty()) {
+					approval.setDecision(Part.ApprovalDecision.INTERRUPTED.name());
+					approval.setResolvedAt(now.toEpochMilli());
+					ended++;
+				}
+			}
+		}
+		return ended;
 	}
 
 	private static void closeTurn(PersistedTurn turn, boolean last) {

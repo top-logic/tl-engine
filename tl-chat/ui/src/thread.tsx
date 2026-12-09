@@ -792,7 +792,9 @@ function TraceEvent({
       return (
         <TraceEntry
           title={labels.question}
-          meta={item.answered ? labels.answered : labels.waiting}
+          meta={
+            item.answered ? labels.answered : item.ended ? approvalOutcomeText(item.ended, labels) : labels.waiting
+          }
           preview={interactionPreview(item)}
         >
           <TraceBlock label={labels.question} text={item.question} labels={labels} />

@@ -20,6 +20,7 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.ai.core.agent.AgentTuning;
+import com.top_logic.ai.core.provider.ConfiguredModel;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ModelRefFormat;
 
@@ -161,6 +162,7 @@ public interface FailoverConfig extends ConfigPart {
 		 */
 		@Override
 		@Label("Model")
+		@ConfiguredModel
 		String getName();
 
 		/**
@@ -204,6 +206,7 @@ public interface FailoverConfig extends ConfigPart {
 		@Label("Model")
 		@com.top_logic.basic.config.annotation.Mandatory
 		@Format(ModelRefFormat.class)
+		@ConfiguredModel
 		ModelRef getModel();
 	}
 }

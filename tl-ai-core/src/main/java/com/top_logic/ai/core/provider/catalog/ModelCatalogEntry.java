@@ -15,6 +15,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.ai.core.provider.ConfiguredModel;
 import com.top_logic.ai.core.provider.LLMProviderService;
 
 /**
@@ -150,6 +151,19 @@ public class ModelCatalogEntry {
 
 		/** @see #getTemperature() */
 		String TEMPERATURE = "temperature";
+
+		/**
+		 * The model the data is for: its ID as it is entered in the field "Models" of the provider.
+		 *
+		 * <p>
+		 * Enter the ID without the name of the provider in front. The data applies to the model of
+		 * this ID at every provider that offers it.
+		 * </p>
+		 */
+		@Override
+		@Label("Model")
+		@ConfiguredModel
+		String getName();
 
 		/**
 		 * Maximum input context window size in tokens.

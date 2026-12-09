@@ -825,14 +825,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		if (providers == null) {
 			return List.of();
 		}
-		Set<String> result = new LinkedHashSet<>();
-		for (LLMProviderConfig.Config config : providers.values()) {
-			List<String> models = config.getModels();
-			if (models != null) {
-				result.addAll(models);
-			}
-		}
-		return List.copyOf(result);
+		return ConfiguredModels.of(providers).modelNames();
 	}
 
 	/**
@@ -851,19 +844,19 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 *         abbreviation before the qualified references.
 	 */
 	public List<ModelRef> getModelReferences() {
-		List<ModelRef> abbreviations = new ArrayList<>();
-		List<ModelRef> qualified = new ArrayList<>();
+		return configuredModels().references();
+	}
+
+	/**
+	 * The models each configured provider of this service exposes, providers and models in
+	 * configuration order.
+	 */
+	public ConfiguredModels configuredModels() {
+		Map<String, List<String>> result = new LinkedHashMap<>();
 		for (String provider : getConfiguredProviderNames()) {
-			for (String model : getModelsOf(provider)) {
-				qualified.add(new ModelRef(provider, model));
-				if (getProvidersOf(model).size() == 1) {
-					abbreviations.add(new ModelRef(null, model));
-				}
-			}
+			result.put(provider, getModelsOf(provider));
 		}
-		List<ModelRef> result = new ArrayList<>(abbreviations);
-		result.addAll(qualified);
-		return List.copyOf(result);
+		return new ConfiguredModels(result);
 	}
 
 	/**

@@ -22,6 +22,7 @@ import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.observe.RunObserver;
 import com.top_logic.ai.core.observe.RunObservers;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
+import com.top_logic.ai.core.provider.ConfiguredModel;
 import com.top_logic.ai.core.provider.LLMProviderService.ServiceModelOptions;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
@@ -239,6 +240,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		@Name(MODEL)
 		@Format(ModelRefFormat.class)
 		@Options(fun = ServiceModelOptions.class)
+		@ConfiguredModel
 		@Constraint(value = ModelRefConstraint.class)
 		@Constraint(value = ModelToolCallConstraint.class, args = @Ref(NAME_ATTRIBUTE))
 		ModelRef getModel();
@@ -830,6 +832,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		@Nullable
 		@Format(ModelRefFormat.class)
 		@Options(fun = ServiceModelOptions.class)
+		@ConfiguredModel
 		@Constraint(value = ModelRefConstraint.class)
 		ModelRef getDefaultModel();
 

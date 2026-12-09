@@ -18,7 +18,7 @@
 		<dependency name="Ticket_29492_enlarge_layout_key"
 			module="tl"
 		/>
-		<dependency name="Ticket_30335_delete_encryption_format"
+		<dependency name="Ticket_30740_internationalize_role_description"
 			module="tl-element"
 		/>
 		<dependency name="Ticket_30419_changelog_storage_algorithms"

@@ -538,6 +538,11 @@
 						</rule>
 					</rules>
 				</security-parents>
+
+				<!-- Rules set by TestRoleRuleContributions. -->
+				<role-rule-contributors>
+					<contributor class="test.com.top_logic.element.boundsec.manager.TestingRoleRuleContributor"/>
+				</role-rule-contributors>
 			</instance>
 		</config>
 

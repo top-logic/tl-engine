@@ -273,6 +273,7 @@ public class TestSafeHTML extends BasicTestCase {
 	public void testReadOnlyCheckbox() throws I18NException {
 		_safeHTML.check("<ul><li><input type=\"checkbox\" disabled=\"\"> open</li>"
 			+ "<li><input type=\"checkbox\" disabled=\"\" checked=\"\"> done</li></ul>");
+		_safeHTML.check("<input type=\"CheckBox\" disabled=\"\">");
 	}
 
 	/**
@@ -283,6 +284,8 @@ public class TestSafeHTML extends BasicTestCase {
 		assertInvalidTag("<input type=\"text\" disabled=\"\">", "input");
 		assertInvalidTag("<input disabled=\"\">", "input");
 		assertInvalidTag("<input type=\"checkbox\">", "input");
+		// The Kelvin sign folds to "k" in Java, but a browser reads the type as unknown: a text field.
+		assertInvalidTag("<input type=\"chec\u212Abox\" disabled=\"\">", "input");
 		assertInvalidTag("<input type=\"checkbox\" disabled=\"\" name=\"x\">", "input");
 		assertInvalidTag("<input type=\"checkbox\" disabled=\"\" form=\"f\">", "input");
 		assertInvalidTag("<input type=\"checkbox\" disabled=\"\" onclick=\"alert(1)\">", "input");

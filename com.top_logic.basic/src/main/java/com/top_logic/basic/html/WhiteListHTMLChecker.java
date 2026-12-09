@@ -180,7 +180,7 @@ class WhiteListHTMLChecker implements HTMLChecker {
 	 *        The local name of the element.
 	 */
 	private static boolean isReadOnlyCheckbox(String tag, Element element) {
-		if (!INPUT_TAG.equals(tag) || !CHECKBOX_TYPE.equalsIgnoreCase(element.attr(SafeHTML.TYPE_ATTR))
+		if (!INPUT_TAG.equals(tag) || !isCheckboxType(element.attr(SafeHTML.TYPE_ATTR))
 			|| !element.hasAttr(DISABLED_ATTR)) {
 			return false;
 		}
@@ -190,6 +190,19 @@ class WhiteListHTMLChecker implements HTMLChecker {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Whether the given value of the attribute {@value SafeHTML#TYPE_ATTR} makes an input a checkbox.
+	 *
+	 * <p>
+	 * A browser compares the type ASCII case-insensitively. {@link String#equalsIgnoreCase(String)}
+	 * alone also folds other characters, e.g. the Kelvin sign U+212A to <code>k</code>, and would
+	 * pass a type the browser reads as an unknown one, which makes the input a text field.
+	 * </p>
+	 */
+	private static boolean isCheckboxType(String type) {
+		return type.chars().allMatch(c -> c < 0x80) && CHECKBOX_TYPE.equalsIgnoreCase(type);
 	}
 
 	/**

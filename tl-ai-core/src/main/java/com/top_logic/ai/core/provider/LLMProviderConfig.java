@@ -16,6 +16,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.MapBinding;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
@@ -87,15 +88,25 @@ public interface LLMProviderConfig {
 		List<String> getModels();
 
 		/**
-		 * The provider ID used to look up model metadata from the remote catalog (models.dev).
+		 * The name of this provider in the public model catalog models.dev, e.g.
+		 * <code>anthropic</code>.
 		 *
 		 * <p>
-		 * Each provider supplies a sensible default matching its models.dev entry. Leave empty
-		 * for providers that have no remote catalog (e.g. local servers) — their models must be
-		 * defined in the model catalog manually.
+		 * The application looks up the context size, the abilities and the prices of the models of
+		 * this provider under this name. For the types <code>OpenAI</code>, Anthropic, Mistral,
+		 * <code>xAI</code>, Google Vertex AI and AWS Bedrock, the name is filled in. For a gateway
+		 * that passes on the models of one vendor, enter the name of this vendor, e.g.
+		 * <code>openai</code>.
+		 * </p>
+		 *
+		 * <p>
+		 * Leave the field empty if the catalog does not list the models, e.g. for a local model
+		 * server. The application then knows no context size, abilities and prices of these models:
+		 * enter them under Model catalog &gt; Model overrides.
 		 * </p>
 		 */
 		@Name(CATALOG_PROVIDER_ID)
+		@Label("Provider name in the model catalog")
 		@Advanced
 		@Nullable
 		String getCatalogProviderId();

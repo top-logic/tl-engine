@@ -156,6 +156,15 @@ public interface ConfigCollection {
 		return null;
 	}
 
+	/**
+	 * The help text of the {@link #entryTitle(ConfigurationItem) fixed title} of the entries, as
+	 * HTML, displayed with that title. {@code null}, if the entries have no fixed title or the title
+	 * has no help text.
+	 */
+	default String entryTitleHelp() {
+		return null;
+	}
+
 	/** Appends the given element. */
 	void add(ConfigurationItem entry);
 

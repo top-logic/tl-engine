@@ -69,7 +69,21 @@ import com.top_logic.util.Resources;
  */
 public class ConfigListEditorControl extends ReactFormLayoutControl {
 
-	private record Label(String text, boolean placeholder) {
+	/**
+	 * The title of an entry.
+	 *
+	 * @param text
+	 *        The displayed title.
+	 * @param placeholder
+	 *        Whether the text stands in for a title the entry does not have.
+	 * @param help
+	 *        The help text displayed with the title, as HTML, or {@code null}.
+	 */
+	private record Label(String text, boolean placeholder, String help) {
+
+		Label(String text, boolean placeholder) {
+			this(text, placeholder, null);
+		}
 	}
 
 	private final ReactContext _context;
@@ -323,8 +337,11 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 				if (_value instanceof ConfigItemValue) {
 					// An item that is not set is shown as the header its entry would have, with the
 					// button creating it - the same as a collection carries its button in its header.
-					addChild(new ReactFormGroupControl(_context, _value.label(), false, false,
-						GroupBorder.SUBTLE, true, List.of(createHeaderAddButton()), List.of()));
+					ReactFormGroupControl unset = new ReactFormGroupControl(_context, null, false, false,
+						GroupBorder.SUBTLE, true, List.of(createHeaderAddButton()), List.of());
+					unset.setHeader(
+						createHeaderControl(new Label(_value.label(), false, _value.entryTitleHelp())));
+					addChild(unset);
 				} else {
 					ReactButtonControl addButton =
 						new ReactButtonControl(_context, "+ " + _value.label(),
@@ -707,6 +724,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 		if (label.placeholder()) {
 			header.setTone(TextTone.PLACEHOLDER);
 		}
+		header.setTooltip(label.help(), label.text(), true);
 		return header;
 	}
 
@@ -932,7 +950,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	private Label resolveElementLabel(ConfigurationItem item) {
 		String fixedTitle = _value.entryTitle(item);
 		if (fixedTitle != null) {
-			return new Label(fixedTitle, false);
+			return new Label(fixedTitle, false, _value.entryTitleHelp());
 		}
 		String typeName = typeName(item);
 		if (isTypeKeyed(item)) {

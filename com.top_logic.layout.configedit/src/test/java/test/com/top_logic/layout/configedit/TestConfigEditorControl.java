@@ -116,6 +116,16 @@ public class TestConfigEditorControl extends TestCase {
 		void setTitle(String value);
 	}
 
+	/** Configuration with an ITEM property that the test resources explain. */
+	public interface ExplainedItemConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getInner()}. */
+		String INNER = "inner";
+
+		@Name(INNER)
+		InnerConfig getInner();
+	}
+
 	/**
 	 * Test annotation mapped to {@link PlainControlProvider} in the
 	 * {@link com.top_logic.layout.configedit.ConfigControlService.Config#getAnnotationControls()
@@ -2253,6 +2263,38 @@ public class TestConfigEditorControl extends TestCase {
 
 		click(addButton);
 		assertNotNull(config.getInner());
+	}
+
+	/**
+	 * The heading of an ITEM property explains the property by its help text, as the heading of a
+	 * collection does: on the header offering to create the item, and on the entry of the item.
+	 */
+	public void testTheHeadingOfAnItemExplainsItsProperty() {
+		ExplainedItemConfig config = TypedConfiguration.newConfigItem(ExplainedItemConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(ExplainedItemConfig.INNER);
+		String help = Resources.getInstance().getString(property.labelKey(null).tooltip(), null);
+		assertNotNull("The test bundle must explain the property.", help);
+
+		TestableConfigListEditorControl editor = new TestableConfigListEditorControl(createTestContext(),
+			new ConfigItemValue(config, property), PolymorphicOptions.Choices.NONE, null, true);
+		assertEquals("The header of the item that is not set.", help, headingHelp(editor.getChildrenList().get(0)));
+
+		clickAddButton(editor);
+		assertEquals("The header of the entry.", help, headingHelp(elementGroups(editor).get(0)));
+
+		TestConfig unexplained = TypedConfiguration.newConfigItem(TestConfig.class);
+		TestableConfigListEditorControl plainEditor = new TestableConfigListEditorControl(createTestContext(),
+			new ConfigItemValue(unexplained, unexplained.descriptor().getProperty(TestConfig.INNER)),
+			PolymorphicOptions.Choices.NONE, null, true);
+		assertNull("A property without help text has none to show.",
+			headingHelp(plainEditor.getChildrenList().get(0)));
+	}
+
+	/** The help text the heading of the given group shows, {@code null} if it shows none. */
+	private static String headingHelp(ReactControl group) {
+		ReactTextControl heading = (ReactTextControl) ((ReactFormGroupControl) group).getHeader();
+		TooltipContent tooltip = heading.getTooltipContent("tooltip");
+		return tooltip == null ? null : tooltip.getHtml();
 	}
 
 	/**

@@ -14,6 +14,7 @@ import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.annotation.TitleProperty;
+import com.top_logic.util.Resources;
 
 /**
  * {@link ConfigCollection} over an {@link PropertyKind#ITEM ITEM} property, holding the item as
@@ -145,6 +146,15 @@ public final class ConfigItemValue implements ConfigCollection {
 	@Override
 	public String entryTitle(ConfigurationItem entry) {
 		return label();
+	}
+
+	/**
+	 * @return The help text of the property, as the heading of a collection displays it for its
+	 *         property.
+	 */
+	@Override
+	public String entryTitleHelp() {
+		return Resources.getInstance().getString(_property.labelKey(null).tooltip(), null);
 	}
 
 	@Override

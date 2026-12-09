@@ -5,6 +5,7 @@
  */
 package com.top_logic.model.initializer;
 
+import com.top_logic.knowledge.service.event.PendingChanges;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.annotate.TLObjectInitializers;
 
@@ -25,6 +26,13 @@ public interface TLObjectInitializer {
 	 * before the lifecycle and change handlers and the commit checks. It runs without security
 	 * checks: it may read and modify any object, independent of the rights of the user committing
 	 * the transaction.
+	 * </p>
+	 *
+	 * <p>
+	 * The initializer is not called for an object that is re-created by a commit replaying recorded
+	 * changes (e.g. when reverting its deletion, see {@link PendingChanges#isReplay()}): its state,
+	 * including the objects created and the values set when it was created originally, is restored
+	 * from the recorded changes.
 	 * </p>
 	 *
 	 * @param object

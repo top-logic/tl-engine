@@ -30,6 +30,11 @@ public final class NoTransaction extends AbstractTransaction {
 	}
 
 	@Override
+	public void markReplay() {
+		// Nothing is committed, there are no listeners to inform about a replay.
+	}
+
+	@Override
 	public void afterCommit(AfterCommitAction action) {
 		_afterCommitActions.add(action);
 	}

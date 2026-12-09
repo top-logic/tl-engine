@@ -13,6 +13,10 @@ import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.service.KBUtils;
+import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.Revision;
+import com.top_logic.knowledge.service.Transaction;
 
 /**
  * The changes of the transaction being committed, as handed to
@@ -152,5 +156,20 @@ public interface PendingChanges {
 	 *         {@link #getRemoved()}.
 	 */
 	Object getCommittedValue(KnowledgeItem item, String attributeName);
+
+	/**
+	 * Whether the transaction being committed replays recorded changes, e.g. when reverting
+	 * changes with {@link KBUtils#revert(KnowledgeBase, Revision)}.
+	 *
+	 * <p>
+	 * The items of {@link #getCreated()} of such a commit are not created from scratch: Their
+	 * state, including the state that was produced when they were created originally, is
+	 * restored from the recorded changes within the same commit. A listener that establishes the
+	 * initial state of newly created items must not do so again for these items.
+	 * </p>
+	 *
+	 * @see Transaction#markReplay()
+	 */
+	boolean isReplay();
 
 }

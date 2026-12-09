@@ -165,6 +165,14 @@ public class DefaultDBContext extends DBContext {
 	private List<AfterCommitAction> _afterCommitActions = new ArrayList<>();
 
 	/**
+	 * Whether the current transaction replays recorded changes.
+	 *
+	 * @see #markReplay()
+	 * @see PendingChanges#isReplay()
+	 */
+	private boolean _replay;
+
+	/**
 	 * Changed persistent {@link DBKnowledgeItem}s indexed by their object key.
 	 */
 	private HashMap<ObjectKey, DBKnowledgeItem> changedObjectsById;
@@ -938,6 +946,18 @@ public class DefaultDBContext extends DBContext {
 		_afterCommitActions.add(action);
 	}
 
+	/**
+	 * Marks the commit of the current transaction as replay of recorded changes.
+	 *
+	 * @see Transaction#markReplay()
+	 */
+	void markReplay() {
+		if (innermostTransaction == null) {
+			throw new IllegalStateException("No transaction active to mark as replay.");
+		}
+		_replay = true;
+	}
+
 	private void doRollback(Throwable ex) {
 		try {
 			rollbackComplete(false);
@@ -1027,7 +1047,8 @@ public class DefaultDBContext extends DBContext {
 		PendingChanges changes = new DBPendingChanges(
 			unmodifyableCopy(newObjectsById),
 			unmodifyableCopy(changedObjectsById),
-			unmodifyableCopy(removedObjectsById));
+			unmodifyableCopy(removedObjectsById),
+			_replay);
 		List<Modification> modifications = kb.fireKBChangeEvent(this, changes);
 		if (modifications.isEmpty()) {
 			return;
@@ -1392,6 +1413,7 @@ public class DefaultDBContext extends DBContext {
 		this.committables = cleanupCommittables(this.committables);
 		this.committablesDeleted = cleanupCommittablesDeleted(this.committablesDeleted);
 		this._afterCommitActions = new ArrayList<>();
+		this._replay = false;
 		this.changedObjectsById = cleanupChangedObjectsById(this.changedObjectsById);
 		this.newObjectsById = cleanupNewObjectsById(this.newObjectsById);
 		this.removedObjectsById = cleanupRemovedObjectsById(this.removedObjectsById);

@@ -315,9 +315,21 @@ public class ModelService extends ConfiguredManagedClass<ModelService.Config<?>>
 		super.shutDown();
 	}
 
+	/**
+	 * Runs the {@link TLObjectInitializer}s of the created objects, informs the
+	 * {@link TLLifecycleHandler}s about the created objects and calls the {@link TLChangeHandler}s.
+	 * 
+	 * <p>
+	 * In a commit that {@link PendingChanges#isReplay() replays recorded changes}, the
+	 * {@link TLObjectInitializer}s are not run: The state of the re-created objects is restored
+	 * from the recorded changes. The handlers are informed as in any other commit.
+	 * </p>
+	 */
 	@Override
 	public Modification createModification(KnowledgeBase kb, CommitActions commitActions, PendingChanges changes) {
-		return applyInitializers(changes.getCreated())
+		Modification initialization =
+			changes.isReplay() ? Modification.NONE : applyInitializers(changes.getCreated());
+		return initialization
 			.andThen(notifyCreated(commitActions, changes.getCreated()))
 			.andThen(createChangeHandling(kb, commitActions, changes));
 	}

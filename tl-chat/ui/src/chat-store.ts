@@ -1973,11 +1973,16 @@ export class ChatStore {
    * state of another chat than the one on screen - the window has moved on, or is still opening
    * one - is not this chat's.
    *
-   * @param inFlight Whether the transcript on screen was read while a run was in flight: the state
-   *   the open of a chat answers with is read before the transcript, and does not list what the run
-   *   asked in between.
+   * A state on the stream is built after every frame before it (`ChatSSEHandler.sendRunState`), so
+   * it is newer than every card on screen: a card it lists as waiting is open again, also one the
+   * window had closed. The state the open of a chat answers with is read before the transcript, and
+   * is older than the cards that transcript shows.
+   *
+   * @param opened Given for the state the open of a chat answered with: whether the transcript on
+   *   screen was read while a run was in flight, so that the state does not list what the run asked
+   *   in between.
    */
-  private applyRunState(run: RunState, inFlight = false): void {
+  private applyRunState(run: RunState, opened?: { inFlight: boolean }): void {
     const sessionId = this.state.sessionId
     if (!run.sessionId || run.sessionId !== sessionId || this.opening) return
     // First, so that a request a subagent asks names the subagent the list knows.
@@ -2011,6 +2016,7 @@ export class ChatStore {
           summary: item.summary || undefined,
           remainingMs: item.remainingMs,
           askedBy: asker(item.askedBySubagentId, item.askedByAgent, this.state.subagents),
+          keepEnded: Boolean(opened),
         })
         continue
       }
@@ -2028,9 +2034,10 @@ export class ChatStore {
         multiSelect: item.multiSelect,
         remainingMs: item.remainingMs,
         askedBy: asker(item.askedBySubagentId, item.askedByAgent, this.state.subagents),
+        keepEnded: Boolean(opened),
       })
     }
-    this.endUnlistedPrompts(run, run.processing || inFlight)
+    this.endUnlistedPrompts(run, run.processing || Boolean(opened?.inFlight))
   }
 
   /**
@@ -2299,7 +2306,9 @@ export class ChatStore {
         }))
         // The run of the chat now open, as the server answered the open: applied now that the
         // transcript it belongs to is on screen.
-        if (runState && choice === this.choice) this.applyRunState(runState, Boolean(detail.inFlight))
+        if (runState && choice === this.choice) {
+          this.applyRunState(runState, { inFlight: Boolean(detail.inFlight) })
+        }
       },
 
       /**

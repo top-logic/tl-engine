@@ -50,6 +50,8 @@ export type ChatAction =
       summary?: string
       remainingMs?: number
       askedBy?: Asker
+      /** See {@link reopened}. */
+      keepEnded?: boolean
     }
   | { type: 'RESOLVE_APPROVAL'; approvalRequestId: string; outcome: ApprovalOutcome }
   | {
@@ -62,6 +64,8 @@ export type ChatAction =
       multiSelect?: boolean
       remainingMs?: number
       askedBy?: Asker
+      /** See {@link reopened}. */
+      keepEnded?: boolean
     }
   | { type: 'RESOLVE_INTERACTION'; requestId: string }
   /** Closes approvals and questions nobody can answer any more, by request id. */
@@ -89,6 +93,17 @@ export type Prompt = ApprovalRequest | InteractionRequest
 export function isOpenPrompt(message: ChatMessage): message is Prompt {
   if (message.type === 'approval_request') return message.outcome === 'pending'
   return message.type === 'interaction_request' && !message.answered && !message.ended
+}
+
+/**
+ * The outcome of an approval card that a run announces as waiting: a card closed on screen because
+ * nobody seemed to wait for it any more (its run ended, its deadline passed by the local clock, a run
+ * state did not list it) is open again, since the run says it waits. A card the user answered stays
+ * answered. With `keepEnded` the news is older than what is on screen - the run state the open of a
+ * chat answers with is read before its transcript - and a closed card stays closed.
+ */
+function reopened(outcome: ApprovalOutcome, keepEnded: boolean | undefined): ApprovalOutcome {
+  return !keepEnded && (outcome === 'TIMED_OUT' || outcome === 'INTERRUPTED') ? 'pending' : outcome
 }
 
 /** The id a card is answered by. */
@@ -245,6 +260,7 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
           remainingMs: action.remainingMs,
           receivedAt: Date.now(),
           askedBy: shown.askedBy ?? action.askedBy,
+          outcome: reopened(shown.outcome, action.keepEnded),
         }
         return messages.map((m) => (m === shown ? completed : m))
       }
@@ -290,6 +306,8 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
           remainingMs: action.remainingMs,
           receivedAt: Date.now(),
           askedBy: asked.askedBy ?? action.askedBy,
+          // Open again for the reason reopened() gives; an answered question stays answered.
+          ended: action.keepEnded ? asked.ended : undefined,
         }
         return messages.map((m) => (m === asked ? completed : m))
       }

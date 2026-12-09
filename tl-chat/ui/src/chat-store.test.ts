@@ -2977,6 +2977,73 @@ describe('a window opened while the run is in flight', () => {
 
     release()
   })
+
+  /**
+   * The window closed a card - its run seemed to end - but the run state on the stream, built after
+   * every frame before it, lists it as waiting: the card is open again, and a question too.
+   */
+  it('opens a closed card again when the run state on the stream lists it as waiting', async () => {
+    turnsJson = IN_FLIGHT
+    waiting = [{ requestId: 'r1', type: 'approval', header: 'editText', sessionId: 's1', remainingMs: 40_000 }]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+    streams[0].emit('user_interaction', { requestId: 'q1', question: 'Welche?', type: 'text', remainingMs: 40_000 })
+    streams[0].emit('run_completed', { reason: 'ERROR' })
+    expect(store.getState().messages.find((m) => m.id === 'r1')).toMatchObject({ outcome: 'INTERRUPTED' })
+
+    waiting = [
+      { requestId: 'r1', type: 'approval', header: 'editText', sessionId: 's1', remainingMs: 30_000 },
+      { requestId: 'q1', type: 'question', header: '', prompt: 'Welche?', sessionId: 's1', remainingMs: 30_000, options: [] },
+    ]
+    await store.actions.refreshSubagents()
+
+    const messages = store.getState().messages
+    expect(messages.find((m) => m.id === 'r1')).toMatchObject({ outcome: 'pending' })
+    expect(messages.find((m) => m.id === 'q1')).toMatchObject({ ended: undefined })
+
+    release()
+  })
+
+  /** A card the user answered stays answered, whatever an older run state still lists. */
+  it('keeps an answered card answered when the run state still lists it', async () => {
+    turnsJson = IN_FLIGHT
+    waiting = [{ requestId: 'r1', type: 'approval', header: 'editText', sessionId: 's1', remainingMs: 40_000 }]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await store.actions.selectSession('s1')
+
+    streams[0].emit('approval_resolved', { approvalRequestId: 'r1', outcome: 'REJECTED' })
+    await store.actions.refreshSubagents()
+
+    expect(store.getState().messages.find((m) => m.id === 'r1')).toMatchObject({ outcome: 'REJECTED' })
+
+    release()
+  })
+
+  /**
+   * The state the open of a chat answers with is read before the transcript: a card the transcript
+   * shows as closed stays closed, even where that older state still listed it as waiting.
+   */
+  it('does not open a card again from the state the open answered with', async () => {
+    turnsJson = IN_FLIGHT.replace('"decision":""', '"decision":"INTERRUPTED"')
+    runState = { processing: false, tasksJson: '' }
+    waiting = [{ requestId: 'r1', type: 'approval', header: 'editText', sessionId: 's1', remainingMs: 40_000 }]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await store.actions.selectSession('s1')
+
+    expect(store.getState().messages.find((m) => m.id === 'r1')).toMatchObject({ outcome: 'INTERRUPTED' })
+
+    release()
+  })
 })
 
 /**

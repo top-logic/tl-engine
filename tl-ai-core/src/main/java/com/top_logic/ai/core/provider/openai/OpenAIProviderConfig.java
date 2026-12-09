@@ -31,7 +31,7 @@ import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
  *
  * <p>
  * The address of the service is filled in. For another service with the same interface, choose the
- * type "OpenAI-compatible".
+ * type "OpenAI-compatible server".
  * </p>
  *
  * @implNote

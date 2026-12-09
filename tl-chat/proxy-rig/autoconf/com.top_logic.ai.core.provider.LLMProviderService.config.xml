@@ -10,7 +10,7 @@
 		>
 			<instance class="com.top_logic.ai.core.provider.LLMProviderService">
 				<providers>
-					<provider class="com.top_logic.ai.core.provider.local.LocalProviderConfig"
+					<provider class="com.top_logic.ai.core.provider.openai.OpenAICompatibleProviderConfig"
 						base-url="http://127.0.0.1:8233"
 						models="scripted"
 						name="scripted"

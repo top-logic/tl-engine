@@ -28,7 +28,7 @@ The value travels as `AgentParams#responseFormat` into `ProviderRequest#response
 |---|---|---|
 | Anthropic Messages | refused - no untyped JSON mode | `output_config.format` = `{type: "json_schema", schema}` |
 | OpenAI Responses | `text.format` = `{type: "json_object"}` | `text.format` = `{type, name, strict, schema}` |
-| chat completions (OpenAI-compatible, Mistral, xAI, local) | `response_format` = `{type: "json_object"}` | `response_format` = `{type: "json_schema", json_schema: {name, strict, schema}}` |
+| chat completions (OpenAI-compatible, Mistral, xAI) | `response_format` = `{type: "json_object"}` | `response_format` = `{type: "json_schema", json_schema: {name, strict, schema}}` |
 | Bedrock Converse | refused | refused - the API has no response format |
 
 A refusal is a `ProviderException` of kind `INVALID_REQUEST`, raised while the request is built, so nothing is sent. `TestResponseFormatInRequests` pins every row.

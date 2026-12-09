@@ -24,7 +24,6 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.ai.core.provider.bedrock.BedrockConverseProviderConfig;
-import com.top_logic.ai.core.provider.local.LocalProviderConfig;
 import com.top_logic.ai.core.provider.mistral.MistralProviderConfig;
 import com.top_logic.ai.core.provider.openai.AzureOpenAIProviderConfig;
 import com.top_logic.ai.core.provider.openai.OpenAICompatibleProviderConfig;
@@ -57,7 +56,6 @@ public class TestProviderModelsControl extends TestCase {
 		AnthropicProviderConfig.Config.class,
 		AzureOpenAIProviderConfig.Config.class,
 		BedrockConverseProviderConfig.Config.class,
-		LocalProviderConfig.Config.class,
 		MistralProviderConfig.Config.class,
 		OpenAICompatibleProviderConfig.Config.class,
 		OpenAIProviderConfig.Config.class,
@@ -149,7 +147,7 @@ public class TestProviderModelsControl extends TestCase {
 	}
 
 	private static LLMProviderConfig.Config provider(String baseUrl) throws ConfigurationException {
-		String type = LocalProviderConfig.class.getName();
+		String type = OpenAICompatibleProviderConfig.class.getName();
 		String xml = "<provider xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + type + "$Config' class='" + type + "' name='test' base-url='" + baseUrl + "'/>";
 		return (LLMProviderConfig.Config) TypedConfiguration.parse(CharacterContents.newContent(xml));

@@ -16,7 +16,6 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.ai.core.provider.bedrock.BedrockConverseProviderConfig;
-import com.top_logic.ai.core.provider.local.LocalProviderConfig;
 import com.top_logic.ai.core.provider.mistral.MistralProviderConfig;
 import com.top_logic.ai.core.provider.openai.AzureOpenAIProviderConfig;
 import com.top_logic.ai.core.provider.openai.OpenAICompatibleProviderConfig;
@@ -43,7 +42,6 @@ public class TestProviderDisplayOrder extends TestCase {
 		AnthropicProviderConfig.Config.class,
 		AzureOpenAIProviderConfig.Config.class,
 		BedrockConverseProviderConfig.Config.class,
-		LocalProviderConfig.Config.class,
 		MistralProviderConfig.Config.class,
 		OpenAICompatibleProviderConfig.Config.class,
 		OpenAIProviderConfig.Config.class,

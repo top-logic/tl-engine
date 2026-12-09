@@ -29,24 +29,27 @@ import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 
 /**
- * Choose this type for a service of another operator that offers the Chat Completions interface
- * of <code>OpenAI</code>, e.g. a gateway or a hosted open model.
+ * Choose this type for any other server that offers the Chat Completions interface of
+ * <code>OpenAI</code>: a model server on your own machine or in your own network, e.g. Ollama, LM
+ * Studio or <code>vLLM</code>, or a gateway or a service of another operator.
  *
  * <p>
- * Enter the address of the service. The API key is optional.
+ * Enter the address of the server. The API key is optional: leave it empty if the server needs
+ * none.
  * </p>
  *
  * @implNote
- * {@link LLMProviderConfig} for third-party services that implement the <code>OpenAI</code> Chat Completions
- * protocol.
+ * {@link LLMProviderConfig} for servers that implement the <code>OpenAI</code> Chat Completions
+ * protocol: local model servers, gateways and third-party services.
  *
  * <p>
  * Unlike {@link OpenAIProviderConfig}, the base URL is mandatory (there is no sensible default).
- * The API key is optional since some services use different authentication mechanisms.
- * Produces a {@link ChatCompletionsProvider} targeting {@code /v1/chat/completions}.
+ * The API key is optional since a local server needs none and some services use different
+ * authentication mechanisms. Produces a {@link ChatCompletionsProvider} targeting
+ * {@code /v1/chat/completions}.
  * </p>
  */
-@Label("OpenAI-compatible")
+@Label("OpenAI-compatible server")
 @InApp
 public class OpenAICompatibleProviderConfig implements LLMProviderConfig {
 
@@ -73,7 +76,8 @@ public class OpenAICompatibleProviderConfig implements LLMProviderConfig {
 		 * The API key for authentication.
 		 *
 		 * <p>
-		 * Optional — some services use different authentication mechanisms.
+		 * Optional: a local model server needs none, and some services use different
+		 * authentication mechanisms.
 		 * </p>
 		 */
 		@Name(API_KEY)

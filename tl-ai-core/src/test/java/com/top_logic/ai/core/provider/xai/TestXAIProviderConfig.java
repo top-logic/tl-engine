@@ -17,7 +17,6 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
-import com.top_logic.ai.core.provider.local.LocalProviderConfig;
 import com.top_logic.ai.core.provider.openai.OpenAICompatibleProviderConfig;
 import com.top_logic.ai.core.provider.openai.OpenAIResponsesProvider;
 
@@ -69,18 +68,6 @@ public class TestXAIProviderConfig extends TestCase {
 
 		XAIProviderConfig providerConfig =
 			new XAIProviderConfig(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
-		LLMProvider provider = providerConfig.createProvider();
-
-		assertInstanceOf(ChatCompletionsProvider.class, provider);
-	}
-
-	/** */
-	public void testLocalProviderConfigCreatesChatCompletionsProvider() {
-		LocalProviderConfig.Config config = TypedConfiguration.newConfigItem(LocalProviderConfig.Config.class);
-		config.setBaseUrl("http://localhost:11434");
-
-		LocalProviderConfig providerConfig =
-			new LocalProviderConfig(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 		LLMProvider provider = providerConfig.createProvider();
 
 		assertInstanceOf(ChatCompletionsProvider.class, provider);

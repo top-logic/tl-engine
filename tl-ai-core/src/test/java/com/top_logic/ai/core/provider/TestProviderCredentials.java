@@ -40,8 +40,8 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.provider.anthropic.AnthropicMessagesProvider;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
-import com.top_logic.ai.core.provider.local.LocalProviderConfig;
 import com.top_logic.ai.core.provider.openai.AzureOpenAIProviderConfig;
+import com.top_logic.ai.core.provider.openai.OpenAICompatibleProviderConfig;
 import com.top_logic.ai.core.provider.openai.OpenAIProviderConfig;
 
 /**
@@ -178,14 +178,14 @@ public class TestProviderCredentials extends TestCase {
 		assertNull(headers.get(X_API_KEY));
 	}
 
-	/** A provider without API key accepts credentials too. */
-	public void testCredentialsOfLocalProvider() throws Exception {
-		Map<String, String> headers = streamOnce(provider(LocalProviderConfig.class, "",
+	/** An <code>OpenAI</code>-compatible server without API key accepts credentials in a header of its own. */
+	public void testCredentialsOfCompatibleProvider() throws Exception {
+		Map<String, String> headers = streamOnce(provider(OpenAICompatibleProviderConfig.class, "",
 			"<credentials class='" + HeaderCredentials.class.getName() + "' header='X-Token'>"
-				+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "local-token")
+				+ FixedSecretSource.element(HeaderCredentials.Config.SECRET, "server-token")
 				+ "</credentials>"));
 
-		assertEquals("local-token", headers.get("x-token"));
+		assertEquals("server-token", headers.get("x-token"));
 	}
 
 	/** Credentials and an API key at the same time are refused. */

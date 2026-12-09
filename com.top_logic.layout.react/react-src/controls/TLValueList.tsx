@@ -219,6 +219,8 @@ const TLValueList: React.FC<TLCellProps> = ({ controlId }) => {
         disabled={disabled}
         busy={uploading}
         onClick={() => {
+          // The part drops the press of a busy button; a replaced part may not, so the field checks itself.
+          if (uploading) return;
           if (uploads) {
             fileInputRef.current?.click();
           } else {

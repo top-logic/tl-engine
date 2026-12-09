@@ -125,6 +125,13 @@ message ConversationFeaturesDto {
 	/** Which files a message may carry. */
 	AttachmentPolicyDto attachments;
 
+	/**
+	 * Whether the model of the run limits the files further: the framework's own agent refuses a file
+	 * its model does not read, see {@link ModelOptionDto#attachmentRefusal}. Not set where a backend
+	 * answers: its {@link #attachments} alone decide.
+	 */
+	boolean modelLimitsAttachments;
+
 	/** Whether the run asks the user for approvals in the chat, which the auto-approve switch answers. */
 	boolean approvals;
 }
@@ -1280,6 +1287,18 @@ message ModelOptionDto {
 
 	/** The level in force when the caller names none; empty when the model has no levels. */
 	string defaultEffort;
+
+	/**
+	 * Why a message to this model carries no file, in the language of the caller.
+	 *
+	 * <p>
+	 * Set for a model that is known to take neither images nor PDF documents. Empty for a model that
+	 * takes one of them, and for a model nothing is known about. A client shows the sentence in
+	 * place of the upload, where {@link ConversationFeaturesDto#modelLimitsAttachments} says that
+	 * the model decides; the send refuses the files in any case.
+	 * </p>
+	 */
+	string attachmentRefusal;
 }
 
 /** One selectable MCP server. */

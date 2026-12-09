@@ -53,7 +53,7 @@ Eigene Daten gelten für das Modell dieses Namens bei jedem Anbieter, der es ber
 
 - *Standard*: Sie machen keine Angabe, es gilt der Wert des Katalogs. Kennt der Katalog das Modell nicht, ist nichts bekannt. Dateien werden dann an das Modell übergeben, und der Anbieter des Modells antwortet, ob es sie annimmt.
 - *Ja*: Das Modell nimmt Bilder und PDF an, auch wenn der Katalog etwas anderes sagt.
-- *Nein*: Das Modell nimmt keine Anhänge an, auch wenn der Katalog etwas anderes sagt. Ein Werkzeug zeigt dem Modell dann kein Bild und kein PDF.
+- *Nein*: Das Modell nimmt keine Anhänge an, auch wenn der Katalog etwas anderes sagt. Ein Werkzeug zeigt dem Modell dann kein Bild und kein PDF. Der Chat nimmt für dieses Modell keine Datei an: Der Eintrag *Datei hochladen* ist gesperrt, und eine Nachricht mit Dateien wird mit dem Hinweis abgelehnt, dass das Modell keine Anhänge annimmt.
 
 Das Feld steht auf *Standard*, außer das Modell hat schon eine eigene Angabe.
 

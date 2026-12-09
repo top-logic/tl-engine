@@ -36,6 +36,9 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 	/** @see #getDefaultEffort() */
 	public static final String DEFAULT_EFFORT__PROP = "defaultEffort";
 
+	/** @see #getAttachmentRefusal() */
+	public static final String ATTACHMENT_REFUSAL__PROP = "attachmentRefusal";
+
 	private String _id = "";
 
 	private boolean _grantedToRole = false;
@@ -49,6 +52,8 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 	private final java.util.List<String> _effortLevels = new java.util.ArrayList<>();
 
 	private String _defaultEffort = "";
+
+	private String _attachmentRefusal = "";
 
 	/**
 	 * Creates a {@link ModelOptionDto} instance.
@@ -230,6 +235,33 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 		_defaultEffort = value;
 	}
 
+	/**
+	 * Why a message to this model carries no file, in the language of the caller.
+	 *
+	 * <p>
+	 * Set for a model that is known to take neither images nor PDF documents. Empty for a model that
+	 * takes one of them, and for a model nothing is known about. A client shows the sentence in
+	 * place of the upload, where {@link ConversationFeaturesDto#isModelLimitsAttachments()} says that
+	 * the model decides; the send refuses the files in any case.
+	 * </p>
+	 */
+	public final String getAttachmentRefusal() {
+		return _attachmentRefusal;
+	}
+
+	/**
+	 * @see #getAttachmentRefusal()
+	 */
+	public com.top_logic.ai.chat.api.messages.ModelOptionDto setAttachmentRefusal(String value) {
+		internalSetAttachmentRefusal(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getAttachmentRefusal()} without chain call utility. */
+	protected final void internalSetAttachmentRefusal(String value) {
+		_attachmentRefusal = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return MODEL_OPTION_DTO__TYPE;
@@ -244,7 +276,8 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			CONTEXT_WINDOW__PROP, 
 			MAX_OUTPUT__PROP, 
 			EFFORT_LEVELS__PROP, 
-			DEFAULT_EFFORT__PROP);
+			DEFAULT_EFFORT__PROP, 
+			ATTACHMENT_REFUSAL__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -276,6 +309,7 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			case MAX_OUTPUT__PROP: return getMaxOutput();
 			case EFFORT_LEVELS__PROP: return getEffortLevels();
 			case DEFAULT_EFFORT__PROP: return getDefaultEffort();
+			case ATTACHMENT_REFUSAL__PROP: return getAttachmentRefusal();
 			default: return null;
 		}
 	}
@@ -290,6 +324,7 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			case MAX_OUTPUT__PROP: internalSetMaxOutput((int) value); break;
 			case EFFORT_LEVELS__PROP: internalSetEffortLevels(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
 			case DEFAULT_EFFORT__PROP: internalSetDefaultEffort((String) value); break;
+			case ATTACHMENT_REFUSAL__PROP: internalSetAttachmentRefusal((String) value); break;
 		}
 	}
 
@@ -326,6 +361,8 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 		out.endArray();
 		out.name(DEFAULT_EFFORT__PROP);
 		out.value(getDefaultEffort());
+		out.name(ATTACHMENT_REFUSAL__PROP);
+		out.value(getAttachmentRefusal());
 	}
 
 	@Override
@@ -347,6 +384,7 @@ public class ModelOptionDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			}
 			break;
 			case DEFAULT_EFFORT__PROP: setDefaultEffort(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case ATTACHMENT_REFUSAL__PROP: setAttachmentRefusal(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

@@ -347,6 +347,7 @@ export const Composer = React.memo(
   referenceCandidates,
   attachmentsEnabled = true,
   attachmentAccept = '',
+  attachRefusal = '',
   agentPicker = true,
   modelPicker: modelPickerEnabled = true,
   thinking = true,
@@ -438,6 +439,12 @@ export const Composer = React.memo(
    * empty for every type.
    */
   attachmentAccept?: string
+  /**
+   * Why no file can be attached now, e.g. the selected model takes none; empty when one can. The
+   * upload entry is disabled with this sentence as its tooltip, and a dropped or pasted file is
+   * answered with it.
+   */
+  attachRefusal?: string
   agentPicker?: boolean
   modelPicker?: boolean
   thinking?: boolean
@@ -539,7 +546,7 @@ export const Composer = React.memo(
 
   const addFiles = async (incoming: File[]) => {
     if (!attachmentsEnabled) return
-    const rejected = await onAttach(incoming)
+    const rejected = attachRefusal || (await onAttach(incoming))
     // One timer for the refusal on screen: a refusal that follows another one stays its own six
     // seconds.
     window.clearTimeout(attachErrorTimer.current)
@@ -869,6 +876,8 @@ export const Composer = React.memo(
                 label={labels.uploadFile}
                 description={labels.uploadFileHint}
                 leading={menuIcon(Icon.paperclip)}
+                disabled={!!attachRefusal}
+                tooltip={attachRefusal || undefined}
                 onSelect={() => choose(() => file.current?.click())}
               />,
             ]

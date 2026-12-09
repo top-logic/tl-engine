@@ -42,6 +42,9 @@ public class ConversationFeaturesDto extends de.haumacher.msgbuf.data.AbstractDa
 	/** @see #getAttachments() */
 	public static final String ATTACHMENTS__PROP = "attachments";
 
+	/** @see #isModelLimitsAttachments() */
+	public static final String MODEL_LIMITS_ATTACHMENTS__PROP = "modelLimitsAttachments";
+
 	/** @see #isApprovals() */
 	public static final String APPROVALS__PROP = "approvals";
 
@@ -58,6 +61,8 @@ public class ConversationFeaturesDto extends de.haumacher.msgbuf.data.AbstractDa
 	private boolean _mcpPicker = false;
 
 	private com.top_logic.ai.chat.api.messages.AttachmentPolicyDto _attachments = null;
+
+	private boolean _modelLimitsAttachments = false;
 
 	private boolean _approvals = false;
 
@@ -218,6 +223,28 @@ public class ConversationFeaturesDto extends de.haumacher.msgbuf.data.AbstractDa
 	}
 
 	/**
+	 * Whether the model of the run limits the files further: the framework's own agent refuses a file
+	 * its model does not read, see {@link ModelOptionDto#getAttachmentRefusal()}. Not set where a backend
+	 * answers: its {@link #getAttachments()} alone decide.
+	 */
+	public final boolean isModelLimitsAttachments() {
+		return _modelLimitsAttachments;
+	}
+
+	/**
+	 * @see #isModelLimitsAttachments()
+	 */
+	public com.top_logic.ai.chat.api.messages.ConversationFeaturesDto setModelLimitsAttachments(boolean value) {
+		internalSetModelLimitsAttachments(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isModelLimitsAttachments()} without chain call utility. */
+	protected final void internalSetModelLimitsAttachments(boolean value) {
+		_modelLimitsAttachments = value;
+	}
+
+	/**
 	 * Whether the run asks the user for approvals in the chat, which the auto-approve switch answers.
 	 */
 	public final boolean isApprovals() {
@@ -252,6 +279,7 @@ public class ConversationFeaturesDto extends de.haumacher.msgbuf.data.AbstractDa
 			EFFORT_PICKER__PROP, 
 			MCP_PICKER__PROP, 
 			ATTACHMENTS__PROP, 
+			MODEL_LIMITS_ATTACHMENTS__PROP, 
 			APPROVALS__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
@@ -284,6 +312,7 @@ public class ConversationFeaturesDto extends de.haumacher.msgbuf.data.AbstractDa
 			case EFFORT_PICKER__PROP: return isEffortPicker();
 			case MCP_PICKER__PROP: return isMcpPicker();
 			case ATTACHMENTS__PROP: return getAttachments();
+			case MODEL_LIMITS_ATTACHMENTS__PROP: return isModelLimitsAttachments();
 			case APPROVALS__PROP: return isApprovals();
 			default: return null;
 		}
@@ -299,6 +328,7 @@ public class ConversationFeaturesDto extends de.haumacher.msgbuf.data.AbstractDa
 			case EFFORT_PICKER__PROP: internalSetEffortPicker((boolean) value); break;
 			case MCP_PICKER__PROP: internalSetMcpPicker((boolean) value); break;
 			case ATTACHMENTS__PROP: internalSetAttachments((com.top_logic.ai.chat.api.messages.AttachmentPolicyDto) value); break;
+			case MODEL_LIMITS_ATTACHMENTS__PROP: internalSetModelLimitsAttachments((boolean) value); break;
 			case APPROVALS__PROP: internalSetApprovals((boolean) value); break;
 		}
 	}
@@ -334,6 +364,8 @@ public class ConversationFeaturesDto extends de.haumacher.msgbuf.data.AbstractDa
 			out.name(ATTACHMENTS__PROP);
 			getAttachments().writeTo(out);
 		}
+		out.name(MODEL_LIMITS_ATTACHMENTS__PROP);
+		out.value(isModelLimitsAttachments());
 		out.name(APPROVALS__PROP);
 		out.value(isApprovals());
 	}
@@ -348,6 +380,7 @@ public class ConversationFeaturesDto extends de.haumacher.msgbuf.data.AbstractDa
 			case EFFORT_PICKER__PROP: setEffortPicker(in.nextBoolean()); break;
 			case MCP_PICKER__PROP: setMcpPicker(in.nextBoolean()); break;
 			case ATTACHMENTS__PROP: setAttachments(com.top_logic.ai.chat.api.messages.AttachmentPolicyDto.readAttachmentPolicyDto(in)); break;
+			case MODEL_LIMITS_ATTACHMENTS__PROP: setModelLimitsAttachments(in.nextBoolean()); break;
 			case APPROVALS__PROP: setApprovals(in.nextBoolean()); break;
 			default: super.readField(in, field);
 		}

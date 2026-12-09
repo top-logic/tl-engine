@@ -53,6 +53,9 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 		new BackendFeatures(false, false, false, false, false, false, new AttachmentPolicy("text/csv", 2, 1024, 2048),
 			false);
 
+	/** No backend answers: the conversation offers what the framework's own agent offers. */
+	private static final BackendFeatures OWN_AGENT = null;
+
 	private static Person anna;
 
 	private ChatCommandDriver _driver;
@@ -105,7 +108,7 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 			assertFeatures(ATTACHMENTS_ONLY, conversation);
 
 			_subject.set(anna);
-			assertFeatures(ChatService.internalFeatures(), conversation);
+			assertFeatures(OWN_AGENT, conversation);
 
 			_subject.set(_claimed);
 			assertFeatures(ATTACHMENTS_ONLY, conversation);
@@ -118,13 +121,13 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 	public void testEmptyChannel() throws Exception {
 		Conversation conversation = _driver.conversation(anna, WITH_SUBJECT, "");
 		try {
-			assertFeatures(ChatService.internalFeatures(), conversation);
+			assertFeatures(OWN_AGENT, conversation);
 
 			_subject.set(_claimed);
 			assertFeatures(ATTACHMENTS_ONLY, conversation);
 
 			_subject.set(null);
-			assertFeatures(ChatService.internalFeatures(), conversation);
+			assertFeatures(OWN_AGENT, conversation);
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -135,12 +138,16 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 		_subject.set(_claimed);
 		Conversation conversation = _driver.conversation(anna);
 		try {
-			assertFeatures(ChatService.internalFeatures(), conversation);
+			assertFeatures(OWN_AGENT, conversation);
 		} finally {
 			conversation.cleanupTree();
 		}
 	}
 
+	/**
+	 * @param expected
+	 *        What the backend answering the conversation offers, {@link #OWN_AGENT} for none.
+	 */
 	private static void assertFeatures(BackendFeatures expected, Conversation conversation) {
 		ConversationFeaturesDto actual =
 			(ConversationFeaturesDto) conversation.state(ChatConversationControl.STATE_SUBJECT_FEATURES);

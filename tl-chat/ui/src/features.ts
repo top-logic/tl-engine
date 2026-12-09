@@ -1,4 +1,5 @@
 import type { ComposerControls, ThreadConfig } from './chat-conversation'
+import type { ModelOption } from './types'
 
 /**
  * Which files a message may carry - the server's `AttachmentPolicyDto`, the `AttachmentPolicy` of the
@@ -45,6 +46,11 @@ export interface ConversationFeatures {
    * the check to the server alone.
    */
   attachments: AttachmentPolicy | null
+  /**
+   * The model of the run limits the files further, see {@link attachmentRefusalOf}. Not so where a
+   * backend answers: its `attachments` alone decide.
+   */
+  modelLimitsAttachments: boolean
   /** The run asks for approvals in the chat, which the auto-approve switch answers. */
   approvals: boolean
 }
@@ -70,6 +76,7 @@ export const ALL_FEATURES: ConversationFeatures = Object.freeze({
   effortPicker: true,
   mcpPicker: true,
   attachments: null,
+  modelLimitsAttachments: true,
   approvals: true,
 })
 
@@ -88,6 +95,7 @@ export function readFeatures(raw: unknown): ConversationFeatures {
     effortPicker: value.effortPicker !== false,
     mcpPicker: value.mcpPicker !== false,
     attachments: readAttachmentPolicy(value.attachments),
+    modelLimitsAttachments: value.modelLimitsAttachments !== false,
     approvals: value.approvals !== false,
   }
 }
@@ -119,6 +127,19 @@ export function sameFeatures(a: ConversationFeatures, b: ConversationFeatures): 
 /** Whether two policies say the same. */
 export function samePolicy(a: AttachmentPolicy | null, b: AttachmentPolicy | null): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/**
+ * Why the next message carries no file: the sentence of the model it runs on, when that model takes
+ * neither images nor PDF documents (`ModelOptionDto.attachmentRefusal`). Empty when it takes a file
+ * or nothing is known about it, and where a backend answers the conversation.
+ *
+ * The server refuses the files of such a message when it is sent; this keeps the user from attaching
+ * them first.
+ */
+export function attachmentRefusalOf(features: ConversationFeatures, models: ModelOption[], model: string): string {
+  if (!features.modelLimitsAttachments) return ''
+  return models.find((item) => item.id === model)?.attachmentRefusal ?? ''
 }
 
 /** What the transcript offers: what the element configured, as far as the conversation supports it. */

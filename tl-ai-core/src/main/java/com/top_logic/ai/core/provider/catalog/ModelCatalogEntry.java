@@ -273,9 +273,10 @@ public class ModelCatalogEntry {
 		 *
 		 * <p>
 		 * "True" and "False" decide it for images and for PDF, whatever the catalog says about the
-		 * model. With "False", a tool does not show the model an image or a PDF. "Default" makes no
-		 * statement: the catalog decides. For a model the catalog does not know, nothing is known
-		 * then: files are passed to the model, and its provider answers whether it takes them.
+		 * model. With "False", a tool does not show the model an image or a PDF, and the chat sends it
+		 * no message with files. "Default" makes no statement: the catalog decides. For a model the
+		 * catalog does not know, nothing is known then: files are passed to the model, and its
+		 * provider answers whether it takes them.
 		 * </p>
 		 *
 		 * @see #ATTACHMENT

@@ -16,6 +16,7 @@ import com.top_logic.ai.chat.api.messages.ChatCapabilitiesResponse;
 import com.top_logic.ai.chat.api.messages.McpServerOptionDto;
 import com.top_logic.ai.chat.api.messages.ModelOptionDto;
 import com.top_logic.basic.Logger;
+import com.top_logic.ai.chat.view.ModelAttachments;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.AgentDefinition;
@@ -133,6 +134,8 @@ public final class ChatCapabilities {
 						? assigned
 						: levels.get(levels.size() / 2));
 				}
+				ResKey noFiles = ModelAttachments.refusal(modelId);
+				dto.setAttachmentRefusal(noFiles == null ? "" : Resources.getInstance().getString(noFiles));
 				response.addModel(dto);
 			}
 		}

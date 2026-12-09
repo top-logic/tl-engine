@@ -17,7 +17,7 @@ import {
 import { ThemeIcon } from './theme-icon'
 import { Thread } from './thread'
 import { preloadWorkingIndicator, workingIndicatorForm } from './working-indicator'
-import { gateComposerControls, gateThreadConfig } from './features'
+import { attachmentRefusalOf, gateComposerControls, gateThreadConfig } from './features'
 
 const { useCallback, useEffect, useMemo, useRef } = React
 
@@ -688,6 +688,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
             onSend={onSend}
             attachments={chat.draftAttachments}
             attachmentAccept={chat.features.attachments?.accept}
+            attachRefusal={attachmentRefusalOf(chat.features, chat.caps.models, chat.model)}
             onAttach={actions.attach}
             onRemoveAttachment={actions.removeAttachment}
             onStop={actions.stop}

@@ -573,6 +573,10 @@ public class ChatConversationControl extends ChatControl {
 		putState(STATE_SUBJECT_FEATURES, ChatTranscripts.featuresDto(subjectFeatures(subject)));
 	}
 
+	/**
+	 * What the backend offers that answers a conversation about the given subject, <code>null</code>
+	 * for the framework's own agent.
+	 */
 	private BackendFeatures subjectFeatures(TLObject subject) {
 		TLStructuredType subjectType;
 		if (subject != null) {
@@ -581,16 +585,16 @@ public class ChatConversationControl extends ChatControl {
 			// The first message creates a subject of this type.
 			subjectType = _subjectFactory.type();
 		} else {
-			return ChatService.internalFeatures();
+			return null;
 		}
 		try {
-			return ChatService.featuresFor(subjectType);
+			return ChatService.backendFeaturesFor(subjectType);
 		} catch (RuntimeException ex) {
 			// The send asks the resolvers again and fails there, where the user is told; showing the
 			// chat must not break on it.
 			Logger.warn("Could not ask what a conversation about a " + TLModelUtil.qualifiedName(subjectType)
 				+ " offers.", ex, ChatConversationControl.class);
-			return ChatService.internalFeatures();
+			return null;
 		}
 	}
 

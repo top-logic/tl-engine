@@ -503,12 +503,35 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 
 	/** The model the given agent is assigned, or <code>null</code> while that cannot be resolved. */
 	static String assignedModelOf(String agentName) {
+		return runModel(agentName, RunOverrides.NONE);
+	}
+
+	/**
+	 * The model a run of the given agent talks to, by the name the tools of the run know it under.
+	 *
+	 * <p>
+	 * For a caller that has to know the model before the run starts: the chat refuses a file the
+	 * model of the run does not read before it sends the message. A model the run changes to
+	 * while it works (a fallback model) is not the answer.
+	 * </p>
+	 *
+	 * @param agentName
+	 *        The agent that runs.
+	 * @param overrides
+	 *        What the request asks for beyond the agent.
+	 * @return The model the request {@link RunOverrides#model() chose}, resolved like the run
+	 *         resolves it, otherwise the model the agent is assigned; <code>null</code> while that
+	 *         cannot be resolved.
+	 */
+	public static String runModel(String agentName, RunOverrides overrides) {
+		ModelRef assigned;
 		try {
-			return AgentService.getInstance().resolveModelAssignment(agentName).model().model();
+			assigned = AgentService.getInstance().resolveModelAssignment(agentName).model();
 		} catch (RuntimeException ex) {
-			Logger.debug("No model assignment to check '" + agentName + "' against.", AgentFactory.class);
+			Logger.debug("No model assignment of '" + agentName + "'.", AgentFactory.class);
 			return null;
 		}
+		return (overrides.hasModel() ? chosenModel(assigned, overrides.model()) : assigned).model();
 	}
 
 	/**

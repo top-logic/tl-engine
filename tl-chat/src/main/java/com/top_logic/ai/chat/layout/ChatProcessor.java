@@ -24,6 +24,7 @@ import com.top_logic.ai.chat.api.messages.CitationDto;
 import com.top_logic.ai.chat.api.messages.MessageCompleteEvent;
 import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.api.messages.RunWaitingEvent;
+import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendRun;
 import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
@@ -86,6 +87,7 @@ import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.interaction.ToolRegistryReloadFlag;
+import com.top_logic.ai.core.tools.perception.Modality;
 import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
@@ -1030,21 +1032,39 @@ public class ChatProcessor {
 	static ContentPart toContentPart(AttachmentDto att) {
 		String mimeType = ImageContent.normalizeMediaType(att.getMimeType());
 		String base64 = att.getBase64Data();
-		if (mimeType.startsWith("image/")) {
-			if (!ImageContent.isAccepted(mimeType)) {
-				// The default AttachmentPolicy of the framework's own agent (MODEL_READABLE) refuses
-				// this type already; an application that allows it, or a caller that bypassed the
-				// policy, gets the answer every other unsendable attachment gets - a marker the model
-				// can explain to the user - rather than a payload only the provider can reject.
-				return new TextContent("[Unsupported attachment: " + att.getFileName() + " - "
-					+ mimeType + " images are not accepted. Accepted image types are "
-					+ ImageContent.acceptedMediaTypes() + ".]");
-			}
+		Modality modality = modalityOf(att);
+		if (modality == Modality.IMAGE) {
 			return new ImageContent("data:" + mimeType + ";base64," + base64, mimeType);
-		} else if ("application/pdf".equals(mimeType)) {
+		}
+		if (modality == Modality.PDF) {
 			return new PdfContent(base64, mimeType);
 		}
+		if (mimeType.startsWith("image/")) {
+			// The default AttachmentPolicy of the framework's own agent (MODEL_READABLE) refuses
+			// this type already; an application that allows it, or a caller that bypassed the
+			// policy, gets the answer every other unsendable attachment gets - a marker the model
+			// can explain to the user - rather than a payload only the provider can reject.
+			return new TextContent("[Unsupported attachment: " + att.getFileName() + " - "
+				+ mimeType + " images are not accepted. Accepted image types are "
+				+ ImageContent.acceptedMediaTypes() + ".]");
+		}
 		return new TextContent("[Unsupported attachment: " + att.getFileName() + "]");
+	}
+
+	/**
+	 * The modality through which the model of a run reads the given file.
+	 *
+	 * @return {@link Modality#IMAGE} for an image of one of the
+	 *         {@link ImageContent#ACCEPTED_MEDIA_TYPES}, {@link Modality#PDF} for a PDF document,
+	 *         <code>null</code> for every other file: the model is only told in text that it is
+	 *         there.
+	 */
+	public static Modality modalityOf(AttachmentDto att) {
+		String mimeType = ImageContent.normalizeMediaType(att.getMimeType());
+		if (ImageContent.isAccepted(mimeType)) {
+			return Modality.IMAGE;
+		}
+		return AttachmentPolicy.PDF_MEDIA_TYPE.equals(mimeType) ? Modality.PDF : null;
 	}
 
 	/**

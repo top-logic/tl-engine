@@ -8,13 +8,16 @@ package com.top_logic.ai.chat.api;
 import java.util.List;
 
 import com.top_logic.ai.chat.layout.ChatProcessor;
+import com.top_logic.ai.chat.view.ChatAttachments;
 import com.top_logic.ai.chat.view.ChatControl;
+import com.top_logic.ai.chat.view.ModelAttachments;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.AgentFactory;
+import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
@@ -83,6 +86,58 @@ public record SendRefusal(String status, String reason) {
 					.fill(named.trim())));
 		}
 		return null;
+	}
+
+	/**
+	 * Why the model of the run does not take the files of the message, or <code>null</code> when it
+	 * takes them or nothing is known about it.
+	 *
+	 * <p>
+	 * Asked for a run of the framework's own agent, when the message is sent: the model is the one
+	 * the request chose, otherwise the one of the agent that answers. A model the run changes to
+	 * while it works (a fallback model) is not asked.
+	 * </p>
+	 *
+	 * @see ModelAttachments#refusal(String, List)
+	 */
+	public static SendRefusal forFiles(Person person, ChatProcessor.ChatRunOptions options,
+			List<ChatAttachments.Entry> files) {
+		if (files.isEmpty()) {
+			return null;
+		}
+		String model;
+		try {
+			model = runModel(person, options);
+		} catch (RuntimeException ex) {
+			// Nothing is known about a model that cannot be named, so its files are not refused.
+			Logger.warn("Could not resolve the model that reads the files of this message.", ex,
+				SendRefusal.class);
+			return null;
+		}
+		ResKey refusal = ModelAttachments.refusal(model, files);
+		return refusal == null ? null : forbidden(Resources.getInstance().getString(refusal));
+	}
+
+	/**
+	 * The model a run with the given settings talks to, <code>null</code> while that cannot be
+	 * resolved.
+	 *
+	 * <p>
+	 * The agent is resolved as {@link ChatProcessor} resolves it for the run: the one the request
+	 * names, otherwise the one the account may run, otherwise the configured entry point.
+	 * </p>
+	 */
+	private static String runModel(Person person, ChatProcessor.ChatRunOptions options) {
+		String agent = blankToNull(options.agent());
+		if (agent == null && person != null && AiToolAccessService.Module.INSTANCE.isActive()) {
+			agent = AgentFactory.defaultAgentFor(AiToolAccessService.effectiveRunAccessFor(person),
+				ModelSecurity.forAccount(person));
+		}
+		if (agent == null) {
+			agent = AgentService.chatEntryPoint();
+		}
+		return agent == null ? null
+			: AgentFactory.runModel(agent, new AgentFactory.RunOverrides(options.model(), null));
 	}
 
 	/**

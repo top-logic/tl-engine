@@ -79,7 +79,9 @@ cutoff.
   answers whether it takes them.
 - *True*: the model takes images and PDF, also if the catalog says otherwise.
 - *False*: the model takes no attachments, also if the catalog says otherwise. A tool then does not
-  show the model an image or a PDF.
+  show the model an image or a PDF. The chat takes no file for this model: the entry *Upload file*
+  is disabled, and a message with files is refused with the note that the model takes no
+  attachments.
 
 The field is set to *Default* unless the model has an own statement already.
 

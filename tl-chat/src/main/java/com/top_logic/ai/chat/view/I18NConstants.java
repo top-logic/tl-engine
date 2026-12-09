@@ -73,6 +73,30 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ERROR_ATTACHMENT_TYPE__FILE_TYPES;
 
 	/**
+	 * A message with files is not sent because its model takes neither images nor PDF documents.
+	 *
+	 * @en The model {0} takes no attachments.
+	 * @de Das Modell {0} nimmt keine Anhänge an.
+	 */
+	public static ResKey1 ERROR_MODEL_TAKES_NO_ATTACHMENTS__MODEL;
+
+	/**
+	 * A message with an image is not sent because its model takes no images.
+	 *
+	 * @en The model {0} takes no images.
+	 * @de Das Modell {0} nimmt keine Bilder an.
+	 */
+	public static ResKey1 ERROR_MODEL_TAKES_NO_IMAGES__MODEL;
+
+	/**
+	 * A message with a PDF document is not sent because its model takes no PDF documents.
+	 *
+	 * @en The model {0} takes no PDF documents.
+	 * @de Das Modell {0} nimmt keine PDF-Dokumente an.
+	 */
+	public static ResKey1 ERROR_MODEL_TAKES_NO_PDF__MODEL;
+
+	/**
 	 * A file was not attached to a message because it is larger than a message may carry.
 	 *
 	 * @en {0}: larger than {1}.

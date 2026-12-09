@@ -875,7 +875,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		// The files were checked against the same policy when they were attached; the answerer of the
 		// conversation may have changed since.
 		ResKey notCarried = ChatAttachments.refusal(attached, ChatService.attachmentPolicy(features));
-		return notCarried == null ? null : SendRefusal.forbidden(Resources.getInstance().getString(notCarried));
+		if (notCarried != null) {
+			return SendRefusal.forbidden(Resources.getInstance().getString(notCarried));
+		}
+		// An upload does not name the model, so the model of the run is asked here alone. A backend
+		// runs no model of this application: its policy is all that decides.
+		return features == null ? SendRefusal.forFiles(person, options, attached) : null;
 	}
 
 	/**

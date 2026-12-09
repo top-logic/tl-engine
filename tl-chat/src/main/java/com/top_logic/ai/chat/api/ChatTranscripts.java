@@ -458,11 +458,19 @@ public final class ChatTranscripts {
 	 * own agent for <code>null</code>.
 	 */
 	public static ConversationFeaturesDto featuresDto(ConversationBackend backend) {
-		return featuresDto(backend == null ? ChatService.internalFeatures() : backend.features());
+		return featuresDto(backend == null ? null : backend.features());
 	}
 
-	/** What the chat offers in a conversation with the given features. */
-	public static ConversationFeaturesDto featuresDto(BackendFeatures features) {
+	/**
+	 * What the chat offers in a conversation with the given features.
+	 *
+	 * @param backendFeatures
+	 *        What the backend answering the conversation offers, <code>null</code> for the
+	 *        framework's own agent, which offers {@link ChatService#internalFeatures()} and whose
+	 *        model limits the files further ({@link SendRefusal#forFiles}).
+	 */
+	public static ConversationFeaturesDto featuresDto(BackendFeatures backendFeatures) {
+		BackendFeatures features = backendFeatures == null ? ChatService.internalFeatures() : backendFeatures;
 		return ConversationFeaturesDto.create()
 			.setRegenerate(features.regenerate())
 			.setEditMessages(features.editMessages())
@@ -471,6 +479,7 @@ public final class ChatTranscripts {
 			.setEffortPicker(features.effortPicker())
 			.setMcpPicker(features.mcpPicker())
 			.setAttachments(attachmentPolicyDto(features.attachments()))
+			.setModelLimitsAttachments(backendFeatures == null)
 			.setApprovals(features.approvals());
 	}
 

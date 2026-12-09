@@ -3413,6 +3413,7 @@ describe('the features of a new conversation', () => {
     effortPicker: false,
     mcpPicker: false,
     attachments: { accept: 'text/csv', types: ['text/csv'], maxFiles: 2, maxFileSize: 1024, maxMessageSize: 2048 },
+    modelLimitsAttachments: false,
     approvals: false,
   }
 

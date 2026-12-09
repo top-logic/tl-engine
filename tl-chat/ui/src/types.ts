@@ -291,6 +291,11 @@ export interface ModelOption {
   effortLevels?: string[]
   /** The level in force when none is chosen. */
   defaultEffort?: string
+  /**
+   * Why a message to this model carries no file, in the user's language; empty for a model that
+   * takes images or PDF documents, or about which nothing is known.
+   */
+  attachmentRefusal?: string
 }
 
 /** What the user thought of an answer; `null` means they said nothing. */

@@ -6,6 +6,7 @@ import { readComposerControls, readThreadConfig } from './chat-conversation'
 import { Composer } from './composer'
 import {
   ALL_FEATURES,
+  attachmentRefusalOf,
   gateComposerControls,
   gateThreadConfig,
   readAttachmentPolicy,
@@ -34,6 +35,7 @@ const NONE: ConversationFeatures = {
   effortPicker: false,
   mcpPicker: false,
   attachments: { accept: '', types: [], maxFiles: 0, maxFileSize: 0, maxMessageSize: 0 },
+  modelLimitsAttachments: false,
   approvals: false,
 }
 
@@ -69,6 +71,25 @@ describe('readFeatures', () => {
     expect(sameFeatures(NONE, ALL_FEATURES)).toBe(false)
     expect(sameFeatures(readFeatures({ attachments: CSV_AND_ZIP }), readFeatures({ attachments: { ...CSV_AND_ZIP } }))).toBe(true)
     expect(sameFeatures(readFeatures({ attachments: CSV_AND_ZIP }), ALL_FEATURES)).toBe(false)
+  })
+})
+
+describe('the files the selected model takes', () => {
+  const REFUSAL = 'The model text-only takes no attachments.'
+  const models = [{ id: 'text-only', attachmentRefusal: REFUSAL }, { id: 'reads-images', attachmentRefusal: '' }, { id: 'unstated' }]
+
+  it('are none where the model of the own agent says so', () => {
+    expect(attachmentRefusalOf(ALL_FEATURES, models, 'text-only')).toBe(REFUSAL)
+  })
+
+  it('follow the model picker', () => {
+    expect(attachmentRefusalOf(ALL_FEATURES, models, 'reads-images')).toBe('')
+    expect(attachmentRefusalOf(ALL_FEATURES, models, 'unstated')).toBe('')
+    expect(attachmentRefusalOf(ALL_FEATURES, models, 'not-offered')).toBe('')
+  })
+
+  it('are the policy of the backend alone where a backend answers', () => {
+    expect(attachmentRefusalOf({ ...ALL_FEATURES, modelLimitsAttachments: false }, models, 'text-only')).toBe('')
   })
 })
 

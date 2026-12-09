@@ -413,6 +413,21 @@ describe('the sentence about a file that was not attached', () => {
     await eventually(() => expect(noticeText()).toBe('The model refused the key.'))
   })
 
+  it('answers a file with the reason no file can be attached, without an upload', async () => {
+    const uploaded: File[][] = []
+    await mount({
+      attachRefusal: 'The model text-only takes no attachments.',
+      onAttach: async (files: File[]) => {
+        uploaded.push(files)
+        return ''
+      },
+    })
+
+    pick('shot.png')
+    await eventually(() => expect(noticeText()).toBe('The model text-only takes no attachments.'))
+    expect(uploaded).toEqual([])
+  })
+
   it('stays its own time when it follows an earlier one', async () => {
     await mount({
       onAttach: async (files: File[]) => `${files[0].name}: refused`,

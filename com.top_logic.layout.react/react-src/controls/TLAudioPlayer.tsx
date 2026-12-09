@@ -157,8 +157,8 @@ const TLAudioPlayer: React.FC<TLCellProps> = ({ controlId }) => {
         image={playing ? ICON_PAUSE : ICON_PLAY}
         display="icon-only"
         appearance="secondary"
-        disabled={status === 'disabled' || status === 'loading'}
-        aria-busy={status === 'loading' ? true : undefined}
+        disabled={status === 'disabled'}
+        busy={status === 'loading'}
         onClick={handleClick}
       />
     </span>

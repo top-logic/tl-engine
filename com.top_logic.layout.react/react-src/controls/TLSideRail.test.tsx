@@ -323,6 +323,15 @@ describe('the rail in a narrow area', () => {
     expect(style.width).toBe('280px');
   });
 
+  it('opens the drawer of a rail without strip at the edge, over the whole area', async () => {
+    await mountRail({ strip: false, drawerBelow: 80 }, 500);
+    // The rail spans the area, as where the panes of a split panel stand below each other.
+    rail().getBoundingClientRect = () => ({ left: 0, right: 500 }) as DOMRect;
+    act(() => observers.filter((observer) => observer.targets.includes(rail())).forEach((observer) => observer.fire()));
+    expect(drawer()!.style.insetInlineStart).toBe('0px');
+    expect(drawer()!.style.width).toBe('500px');
+  });
+
   it('keeps the width of the drawer when the rail measures again', async () => {
     const style = await drawerBesideStrip('right', 1000, 959, 1000);
     measureStrip(1000, 950, 1000);

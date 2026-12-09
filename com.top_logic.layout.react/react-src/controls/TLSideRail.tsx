@@ -57,11 +57,13 @@ function anchorOf(element: HTMLElement): HTMLElement | null {
  * stands at, in px: the drawer opens beside the strip, not over it.
  *
  * The strip is measured, not the rail: where the panes of a split panel stand below each other (a
- * phone), the rail is as wide as the area while its strip takes one column of it.
+ * phone), the rail is as wide as the area while its strip takes one column of it. A rail without a
+ * strip opens its drawer at the edge of the area.
  */
 function drawerInset(rail: HTMLElement, anchor: HTMLElement, end: boolean): number {
+  const strip = rail.querySelector<HTMLElement>(':scope > .tl-side-rail__strip');
+  if (!strip) return 0;
   const box = anchor.getBoundingClientRect();
-  const strip = rail.querySelector<HTMLElement>(':scope > .tl-side-rail__strip') ?? rail;
   const railBox = strip.getBoundingClientRect();
   const inner = box.left + anchor.clientLeft;
   const rtl = getComputedStyle(anchor).direction === 'rtl';

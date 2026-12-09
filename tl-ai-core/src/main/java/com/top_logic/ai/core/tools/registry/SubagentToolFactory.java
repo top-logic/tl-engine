@@ -9,8 +9,10 @@ import java.util.List;
 
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolFactory;
+import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.SecurityContext;
@@ -38,7 +40,12 @@ import com.top_logic.ai.core.tools.interaction.WaitForSubagentTool;
  * {@link AgentFactory} is resolved lazily per call so the factory can be created before the agent
  * services have started.
  * </p>
+ *
+ * @implNote Not offered as the type of a new factory of the {@link ToolRegistryService}
+ *           ({@link Hidden}): the shipped configuration registers this factory, it has no setting, and
+ *           a second entry would add nothing.
  */
+@Hidden
 public class SubagentToolFactory implements ToolFactory {
 
 	/**

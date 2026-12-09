@@ -7,18 +7,22 @@ package com.top_logic.ai.core.security;
 
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.TopLogicSecurityContext;
+import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.annotation.Label;
 
 /**
- * The {@link SecurityContextFactory} this product ships: every run is authorized against the roles
- * and the model access rights of the account it acts as.
+ * A run reads without asking and asks the user to confirm every change, within the roles and the
+ * access rights of the user.
  *
- * <p>
- * What the entry points built by hand before the seam existed, so an installation that configures no
- * factory behaves exactly as before. Approval follows the tool's
- * {@link com.top_logic.ai.tool.api.ToolMode} alone - a read is allowed, everything that changes
- * something is asked about.
- * </p>
+ * @implNote The {@link SecurityContextFactory} this product ships: every run is authorized against
+ *           the roles and the model access rights of the account it acts as. What the entry points
+ *           built by hand before the seam existed, so an installation that configures no factory
+ *           behaves exactly as before. Approval follows the tool's
+ *           {@link com.top_logic.ai.tool.api.ToolMode} alone - a read is allowed, everything that
+ *           changes something is asked about.
  */
+@InApp
+@Label("Reads run, changes are confirmed")
 public class DefaultSecurityContextFactory implements SecurityContextFactory {
 
 	/** The shared instance; this factory has no state. */

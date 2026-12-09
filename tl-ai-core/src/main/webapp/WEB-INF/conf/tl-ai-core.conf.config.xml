@@ -398,7 +398,6 @@
 
 					See the developer article ai/limits-and-caching (run limits).
 				-->
-				<capacity/>
 				<!--
 					One answer of the worker is at most 16384 tokens: a tool call or a sub-question's
 					report needs a few thousand. Without the limit, a model that loops in a tool call's
@@ -474,7 +473,6 @@
 					recording; reading it costs one pass over the account's execution rows for every message.
 					See the developer article ai/limits-and-caching (run limits).
 				-->
-				<budget/>
 
 				<skills>
 					<skill name="tl-agentic-authoring"

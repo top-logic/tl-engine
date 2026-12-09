@@ -7,11 +7,9 @@ package com.top_logic.search.query;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import org.apache.lucene.search.IndexSearcher;
@@ -49,16 +47,17 @@ import com.top_logic.util.TLContext;
  * <ol>
  * <li><b>No reader, no search.</b> A call in a system context, or without a user, is refused: the
  * engine allows every read there.</li>
- * <li><b>Scope inside the query.</b> The scopes the reader may read ({@link ReadableScopes}) are a
- * filter of both the word and the meaning side, so the best hits come from what the reader may
- * read.</li>
+ * <li><b>Filters inside the query.</b> The requested types and attribute values filter both the
+ * word and the meaning side inside the index.</li>
  * <li><b>Each hit checked.</b> In rank order, each object is resolved under the reader's rights,
  * and the reader must be allowed to read the attribute the chunk's text comes from and every
- * attribute the search filters by. A hit that fails is dropped with its text. The checks stop when the page is full.</li>
- * <li><b>Deeper, not wider.</b> When the page is not full and the index had more candidates, the
- * search asks again with twice the depth, up to {@code max-candidates} chunks per side and as many
- * objects checked. The answer says whether more is available, never how many hits were
- * dropped.</li>
+ * attribute the search filters by. A hit that fails is dropped with its text. The checks stop when
+ * the page is full.</li>
+ * <li><b>Deeper until the page is full.</b> When the page is not full and the index has more for
+ * the query, the search goes on with the next round behind the objects already checked, each round
+ * reading up to {@code max-candidates} chunks per side, until the page is full or the index has
+ * nothing more for the query. A page is never short while readable hits remain. The answer says
+ * whether more is available, never how many hits were dropped.</li>
  * </ol>
  */
 public final class IndexSearch {
@@ -90,8 +89,6 @@ public final class IndexSearch {
 
 	private final Embedder _embedder;
 
-	private final ReadableScopes _scopes;
-
 	private final KnowledgeBase _kb;
 
 	private final int _maxCandidates;
@@ -107,12 +104,11 @@ public final class IndexSearch {
 	/**
 	 * Creates an {@link IndexSearch}.
 	 */
-	public IndexSearch(IndexSync sync, IndexedClasses types, Embedder embedder, ReadableScopes scopes, KnowledgeBase kb,
-			int maxCandidates, float minSimilarity) {
+	public IndexSearch(IndexSync sync, IndexedClasses types, Embedder embedder, KnowledgeBase kb, int maxCandidates,
+			float minSimilarity) {
 		_sync = sync;
 		_types = types;
 		_embedder = embedder;
-		_scopes = scopes;
 		_kb = kb;
 		_maxCandidates = maxCandidates;
 		_minSimilarity = minSimilarity;
@@ -158,7 +154,7 @@ public final class IndexSearch {
 			return empty(request.mode(), "The query has no word to search for.");
 		}
 		awaitIfAsked(request);
-		IndexFilter filter = filter(request, security);
+		IndexFilter filter = filter(request);
 		if (filter == null) {
 			return empty(request.mode(), "Nothing to search: none of the requested types is indexed.");
 		}
@@ -232,7 +228,7 @@ public final class IndexSearch {
 	 * @param object
 	 *        The object to start from; the reader must be allowed to read it.
 	 * @param request
-	 *        Types, scopes, filters, mode and limit; its words are ignored.
+	 *        Types, filters, mode and limit; its words are ignored.
 	 * @param security
 	 *        The reader's rights.
 	 * @throws SearchRefusedException
@@ -247,7 +243,7 @@ public final class IndexSearch {
 		}
 		awaitIfAsked(request);
 		String id = ObjectIds.idOf(object);
-		IndexFilter filter = filter(request, security);
+		IndexFilter filter = filter(request);
 		if (filter == null) {
 			return empty(request.mode(), "Nothing to search: none of the requested types is indexed.");
 		}
@@ -344,76 +340,68 @@ public final class IndexSearch {
 	/**
 	 * The filter of the request inside the index, or <code>null</code> when it can find nothing.
 	 */
-	private IndexFilter filter(SearchRequest request, SearchSecurity security) {
+	private IndexFilter filter(SearchRequest request) {
 		Set<String> types = new LinkedHashSet<>(request.types());
-		Set<String> configured = new LinkedHashSet<>(_types.names());
 		if (types.isEmpty()) {
-			types.addAll(configured);
+			types.addAll(_types.names());
 		}
 		if (types.isEmpty()) {
 			return null;
 		}
-		Map<String, Set<String>> keywords = request.filters();
-		IndexFilter filter = new IndexFilter(types, null, keywords, Set.of());
-		Set<String> readable = _scopes.of(security);
-		if (readable == null) {
-			if (request.scopes().isEmpty()) {
-				return filter;
-			}
-			// Without the script, a requested scope is only narrowed to; it grants nothing.
-			return filter.withScopes(request.scopes());
-		}
-		Set<String> unscoped = new HashSet<>(configured);
-		if (!request.scopes().isEmpty()) {
-			readable.retainAll(request.scopes());
-			unscoped.clear();
-		}
-		return filter.withScopes(readable, unscoped);
+		return new IndexFilter(types, request.filters(), Set.of());
 	}
 
 	/**
-	 * The page: searches, checks hit by hit in rank order, and searches deeper while the page is not
-	 * full and the index has more.
+	 * The page: searches, checks hit by hit in rank order, and searches on behind the checked
+	 * objects while the page is not full and the index has more for the query.
+	 *
+	 * <p>
+	 * Each round excludes the objects of the rounds before, so it finds the objects ranked next on
+	 * each side. A round's ranks continue the ranks of the rounds before: the objects found before
+	 * on a side are exactly the best ones of this side.
+	 * </p>
 	 */
 	private Hits page(IndexGeneration index, Query words, float[] vector, IndexFilter filter, int limit,
 			SearchSecurity security, SearchMode mode, String notice) throws IOException {
-		Map<String, Hit> checked = new HashMap<>();
+		List<Hit> page = new ArrayList<>(limit);
+		Set<String> checked = new HashSet<>();
+		int wordsBefore = 0;
+		int meaningsBefore = 0;
 		int chunksRead = 0;
 		int depth = Math.min(_maxCandidates, Math.max(MIN_DEPTH, limit * 3));
 		while (true) {
-			int fixedDepth = depth;
+			IndexFilter round = filter.excluding(checked);
+			int roundDepth = depth;
 			HybridSearch.Result result = index.search(searcher -> HybridSearch.search(searcher,
-				new HybridSearch.Request(words, vector, filter, fixedDepth, OVERFETCH, _fusion, _minSimilarity)));
+				new HybridSearch.Request(words, vector, round, roundDepth, OVERFETCH, _fusion, _minSimilarity)));
 			chunksRead += result.chunksRead();
-			List<Hit> page = new ArrayList<>(limit);
+			int wordsFound = 0;
+			int meaningsFound = 0;
 			boolean unchecked = false;
 			for (HybridSearch.ObjectHit candidate : result.hits()) {
 				if (page.size() >= limit) {
 					unchecked = true;
 					break;
 				}
-				Hit hit;
-				if (checked.containsKey(candidate.object())) {
-					hit = checked.get(candidate.object());
-				} else if (checked.size() >= _maxCandidates) {
-					unchecked = true;
-					break;
-				} else {
-					hit = check(candidate, filter.keywords().keySet(), security);
-					checked.put(candidate.object(), hit);
-				}
+				checked.add(candidate.object());
+				int wordRank = candidate.wordRank() == 0 ? 0 : wordsBefore + candidate.wordRank();
+				int meaningRank = candidate.meaningRank() == 0 ? 0 : meaningsBefore + candidate.meaningRank();
+				wordsFound = Math.max(wordsFound, candidate.wordRank());
+				meaningsFound = Math.max(meaningsFound, candidate.meaningRank());
+				Hit hit = check(candidate, wordRank, meaningRank, filter.keywords().keySet(), security);
 				if (hit != null) {
 					page.add(hit);
 				}
 			}
-			boolean more = unchecked || !result.exhausted();
-			if (page.size() >= limit || result.exhausted() || depth >= _maxCandidates
-				|| checked.size() >= _maxCandidates) {
+			if (page.size() >= limit || result.exhausted() || result.hits().isEmpty()) {
 				_lastChunksRead = chunksRead;
 				IndexStatus status = _sync.status();
+				boolean more = page.size() >= limit && (unchecked || !result.exhausted());
 				return new Hits(List.copyOf(page), more, mode, status.indexedRevision(), status.pendingRevisions(),
 					notice);
 			}
+			wordsBefore += wordsFound;
+			meaningsBefore += meaningsFound;
 			depth = Math.min(_maxCandidates, depth * 2);
 		}
 	}
@@ -421,12 +409,16 @@ public final class IndexSearch {
 	/**
 	 * The hit for a candidate, or <code>null</code> when the reader may not see it.
 	 *
-	 *
+	 * @param wordRank
+	 *        The candidate's rank on the word side over all rounds; 0 when words did not find it.
+	 * @param meaningRank
+	 *        The candidate's rank on the meaning side over all rounds; 0 when meaning did not find it.
 	 * @param filters
 	 *        The attributes the search filters by: the reader must be allowed to read them, or the
 	 *        filter would tell the value of an attribute the reader may not read.
 	 */
-	private Hit check(HybridSearch.ObjectHit candidate, Set<String> filters, SearchSecurity security) {
+	private Hit check(HybridSearch.ObjectHit candidate, int wordRank, int meaningRank, Set<String> filters,
+			SearchSecurity security) {
 		TLObject object = _resolver.resolve(candidate.object(), security);
 		if (object == null) {
 			return null;
@@ -444,7 +436,7 @@ public final class IndexSearch {
 		}
 		return new Hit(object, candidate.object(), MetaLabelProvider.INSTANCE.getLabel(object),
 			TLModelUtil.qualifiedName(object.tType()), chunk.attribute(), chunk.text(), chunk.locator(),
-			candidate.wordRank(), candidate.meaningRank(), candidate.cosine(), candidate.score(),
+			wordRank, meaningRank, candidate.cosine(), _fusion.score(wordRank, meaningRank),
 			stale(object, chunk));
 	}
 

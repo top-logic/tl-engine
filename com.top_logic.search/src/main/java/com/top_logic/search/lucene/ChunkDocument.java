@@ -29,8 +29,6 @@ import org.apache.lucene.index.VectorSimilarityFunction;
  *        Where the text lies in the attribute.
  * @param types
  *        The qualified names of the object's type and of its super types.
- * @param scopes
- *        The identifiers of the objects that scope the object; empty without a scope rule.
  * @param keywords
  *        The values of the object's filter attributes by attribute name.
  * @param revision
@@ -45,7 +43,7 @@ import org.apache.lucene.index.VectorSimilarityFunction;
  *        The normalized embedding, or <code>null</code> when the chunk has none (word mode).
  */
 public record ChunkDocument(String object, String attribute, Locator locator, Collection<String> types,
-		Collection<String> scopes, Map<String, ? extends Collection<String>> keywords, long revision, String text,
+		Map<String, ? extends Collection<String>> keywords, long revision, String text,
 		String textHash, String model, float[] vector) {
 
 	/**
@@ -64,9 +62,6 @@ public record ChunkDocument(String object, String attribute, Locator locator, Co
 		doc.add(new StringField(IndexSchema.CHUNK, chunkId(), Store.YES));
 		for (String type : types) {
 			doc.add(new StringField(IndexSchema.TYPE, type, Store.NO));
-		}
-		for (String scope : scopes) {
-			doc.add(new StringField(IndexSchema.SCOPE, scope, Store.NO));
 		}
 		for (Map.Entry<String, ? extends Collection<String>> keyword : keywords.entrySet()) {
 			String field = IndexSchema.keywordField(keyword.getKey());

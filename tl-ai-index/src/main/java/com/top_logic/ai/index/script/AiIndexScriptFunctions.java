@@ -51,9 +51,9 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 	 * @param query
 	 *        What to look for.
 	 * @param options
-	 *        Optional: {@code types} (qualified type names), {@code scopes} (scope objects),
-	 *        {@code filters} (filter attribute name to value or list of values), {@code mode} ({@code "hybrid"},
-	 *        {@code "words"} or {@code "meaning"}), {@code limit} (at most 50).
+	 *        Optional: {@code types} (qualified type names), {@code filters} (filter attribute name to
+	 *        value or list of values), {@code mode} ({@code "hybrid"}, {@code "words"} or
+	 *        {@code "meaning"}), {@code limit} (at most 50).
 	 * @return The objects found, best first.
 	 */
 	public static List<TLObject> search(@Mandatory String query, Map<String, Object> options) {
@@ -120,10 +120,6 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 	static SearchRequest request(String query, Map<String, Object> options) {
 		Map<String, Object> given = options == null ? Map.of() : options;
 		Set<String> types = strings(given.get("types"));
-		Set<String> scopes = new LinkedHashSet<>();
-		for (Object scope : values(given.get("scopes"))) {
-			scopes.add(scope instanceof TLObject object ? ObjectIds.idOf(object) : String.valueOf(scope));
-		}
 		Map<String, Set<String>> filters = new LinkedHashMap<>();
 		if (given.get("filters") instanceof Map<?, ?> map) {
 			for (Map.Entry<?, ?> entry : map.entrySet()) {
@@ -136,7 +132,7 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 			mode == null ? SearchMode.HYBRID : SearchMode.valueOf(String.valueOf(mode).toUpperCase(Locale.ROOT));
 		Object limit = given.get("limit");
 		int pageSize = limit instanceof Number number ? number.intValue() : SearchRequest.DEFAULT_LIMIT;
-		return new SearchRequest(query, types, scopes, filters, searchMode, pageSize, 0, 0);
+		return new SearchRequest(query, types, filters, searchMode, pageSize, 0, 0);
 	}
 
 	private static Set<String> strings(Object value) {

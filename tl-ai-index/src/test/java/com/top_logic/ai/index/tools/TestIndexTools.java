@@ -226,8 +226,8 @@ public class TestIndexTools extends BasicTestCase {
 		try {
 			Thread thread = new Thread(() -> ThreadContext.inSystemContext(TestIndexTools.class, () -> {
 				try (ReadingListBinding.Binding binding = ReadingListBinding.bind(context.readingList())) {
-					search.set(tools.search("phi flange", null, null, null, null, null, context));
-					similar.set(tools.similar(ObjectIds.idOf(made[1]), null, null, null, null, context));
+					search.set(tools.search("phi flange", null, null, null, null, context));
+					similar.set(tools.similar(ObjectIds.idOf(made[1]), null, null, null, context));
 				}
 			}));
 			thread.start();

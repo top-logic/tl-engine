@@ -99,7 +99,7 @@ public class SearchIndexService extends ConfiguredManagedClass<SearchIndexServic
 	protected void startUp() {
 		super.startUp();
 		Path root = Path.of(AliasManager.getInstance().replace(getConfig().getLocation()));
-		SearchIndex index = new SearchIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, getConfig(), _embedder,
+		SearchIndex index = new SearchIndex(getConfig(), _embedder,
 			root, PersistencyLayer.getKnowledgeBase());
 		try {
 			index.start();

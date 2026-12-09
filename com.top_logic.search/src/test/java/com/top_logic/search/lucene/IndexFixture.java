@@ -72,17 +72,16 @@ public final class IndexFixture {
 	 * A chunk with the given filter values.
 	 */
 	public static ChunkDocument chunk(String object, int number, Collection<String> types,
-			Collection<String> scopes, String text, float[] vector) {
-		return new ChunkDocument(object, "text", new Locator(number, 0, text.length(), 0), types, scopes,
-			Map.of(), 1, text, vector == null ? null : "hash-" + text.hashCode(), vector == null ? null : "synthetic",
-			vector);
+			Map<String, ? extends Collection<String>> keywords, String text, float[] vector) {
+		return new ChunkDocument(object, "text", new Locator(number, 0, text.length(), 0), types, keywords, 1, text,
+			vector == null ? null : "hash-" + text.hashCode(), vector == null ? null : "synthetic", vector);
 	}
 
 	/**
 	 * A chunk without filter values.
 	 */
 	public static ChunkDocument chunk(String object, String text, float[] vector) {
-		return chunk(object, 0, List.of(), List.of(), text, vector);
+		return chunk(object, 0, List.of(), Map.of(), text, vector);
 	}
 
 }

@@ -8,9 +8,7 @@ package com.top_logic.search;
 import java.io.IOException;
 import java.nio.file.Path;
 
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -20,7 +18,6 @@ import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.lucene.Generations;
 import com.top_logic.search.query.Hits;
 import com.top_logic.search.query.IndexSearch;
-import com.top_logic.search.query.ReadableScopes;
 import com.top_logic.search.query.SearchRequest;
 import com.top_logic.search.query.SearchSecurity;
 import com.top_logic.search.sync.IndexStatus;
@@ -57,8 +54,6 @@ public final class SearchIndex {
 	/**
 	 * Creates an index; {@link #start()} opens it.
 	 *
-	 * @param context
-	 *        The context instantiating the functions of the configuration.
 	 * @param config
 	 *        What it holds.
 	 * @param embedder
@@ -70,7 +65,7 @@ public final class SearchIndex {
 	 * @param kb
 	 *        The knowledge base it follows.
 	 */
-	public SearchIndex(InstantiationContext context, SearchIndexConfig config, Embedder embedder, Path root,
+	public SearchIndex(SearchIndexConfig config, Embedder embedder, Path root,
 			KnowledgeBase kb) {
 		_config = config;
 		_embedder = embedder;
@@ -80,9 +75,7 @@ public final class SearchIndex {
 			config.getChunking().getMaxTextChars(), embedder, config.getEmbedder() != null && embedder == null,
 			fingerprint(config, _types, embedder), config.getBatchSize(), config.getRevisionSlice(),
 			config.getBuildStepMillis()));
-		ReadableScopes readableScopes =
-			new ReadableScopes(TypedConfigUtil.createInstance(context, config.getReadableScopes()));
-		_search = new IndexSearch(_sync, _types, embedder, readableScopes, kb,
+		_search = new IndexSearch(_sync, _types, embedder, kb,
 			config.getMaxCandidates(), config.getMinSimilarity());
 	}
 

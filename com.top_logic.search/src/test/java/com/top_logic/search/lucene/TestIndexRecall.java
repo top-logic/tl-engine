@@ -27,7 +27,7 @@ import org.apache.lucene.store.FSDirectory;
  * The meaning side finds what an exact search over the chunks that pass the filter finds.
  *
  * <p>
- * 5,000 synthetic vectors of 64 dimensions in 100 tight clusters, 1,000 scopes and two types, fixed
+ * 5,000 synthetic vectors of 64 dimensions in 100 tight clusters, 1,000 values of a filter attribute and two types, fixed
  * seeds. The ground truth of each query is the exact dot product over the documents the filter lets
  * pass. The vectors are quantized to 7 bits and the graph is approximate, so recall depends on the
  * over-fetch and the exact re-score of {@link HybridSearch}.
@@ -41,7 +41,10 @@ public class TestIndexRecall extends TestCase {
 
 	private static final int CLUSTERS = 100;
 
-	private static final int SCOPES = 1_000;
+	private static final int GROUPS = 1_000;
+
+	/** The filter attribute the chunks are grouped by. */
+	private static final String GROUP = "group";
 
 	private static final int QUERIES = 50;
 
@@ -51,7 +54,7 @@ public class TestIndexRecall extends TestCase {
 
 	private float[][] _vectors;
 
-	private int[] _scopeOf;
+	private int[] _groupOf;
 
 	private float[][] _queries;
 
@@ -67,13 +70,13 @@ public class TestIndexRecall extends TestCase {
 			centers[c] = Vectors.normalized(IndexFixture.gauss(random, DIMENSIONS, 1));
 		}
 		_vectors = new float[DOCS][];
-		_scopeOf = new int[DOCS];
+		_groupOf = new int[DOCS];
 		_index = IndexGeneration.open(_dir);
 		for (int i = 0; i < DOCS; i++) {
 			_vectors[i] = IndexFixture.plus(centers[random.nextInt(CLUSTERS)], IndexFixture.gauss(random, DIMENSIONS, 0.11));
-			_scopeOf[i] = random.nextInt(SCOPES);
+			_groupOf[i] = random.nextInt(GROUPS);
 			_index.replace(object(i), List.of(IndexFixture.chunk(object(i), 0, List.of(type(i)),
-				List.of(scope(_scopeOf[i])), "chunk " + i, _vectors[i])));
+				Map.of(GROUP, List.of(group(_groupOf[i]))), "chunk " + i, _vectors[i])));
 		}
 		_index.commit(Map.of(IndexGeneration.WATERMARK, "4711", IndexGeneration.EMBEDDING_MODEL, "synthetic-64"));
 		Random queries = new Random(7);
@@ -100,21 +103,21 @@ public class TestIndexRecall extends TestCase {
 
 	/** A type filter that passes about half of the chunks. */
 	public void testTypeFilter() throws IOException {
-		assertRecall(new IndexFilter(Set.of("Statement"), null, Map.of(), Set.of()), i -> i % 2 == 0);
+		assertRecall(new IndexFilter(Set.of("Statement"), Map.of(), Set.of()), i -> i % 2 == 0);
 	}
 
-	/** 50 of 1,000 scopes: about 5 % of the chunks. */
-	public void testFivePercentScopes() throws IOException {
-		Set<String> scopes = new HashSet<>();
-		for (int s = 0; s < 50; s++) {
-			scopes.add(scope(s));
+	/** 50 of 1,000 values of a filter attribute: about 5 % of the chunks. */
+	public void testFivePercentFilter() throws IOException {
+		Set<String> groups = new HashSet<>();
+		for (int g = 0; g < 50; g++) {
+			groups.add(group(g));
 		}
-		assertRecall(IndexFilter.NONE.withScopes(scopes), i -> _scopeOf[i] < 50);
+		assertRecall(new IndexFilter(Set.of(), Map.of(GROUP, groups), Set.of()), i -> _groupOf[i] < 50);
 	}
 
-	/** One scope of 1,000: about 0.1 % of the chunks, fewer than a page. */
-	public void testOneScope() throws IOException {
-		assertRecall(IndexFilter.NONE.withScopes(Set.of(scope(3))), i -> _scopeOf[i] == 3);
+	/** One value of 1,000: about 0.1 % of the chunks, fewer than a page. */
+	public void testOneValueFilter() throws IOException {
+		assertRecall(new IndexFilter(Set.of(), Map.of(GROUP, Set.of(group(3))), Set.of()), i -> _groupOf[i] == 3);
 	}
 
 	/**
@@ -191,7 +194,7 @@ public class TestIndexRecall extends TestCase {
 		return i % 2 == 0 ? "Statement" : "Section";
 	}
 
-	private static String scope(int s) {
+	private static String group(int s) {
 		return "Project:" + s;
 	}
 

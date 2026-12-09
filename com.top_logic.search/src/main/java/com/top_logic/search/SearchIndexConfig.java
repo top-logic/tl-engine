@@ -5,8 +5,6 @@
  */
 package com.top_logic.search;
 
-import java.util.Collection;
-
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
@@ -36,9 +34,6 @@ public interface SearchIndexConfig extends ConfigurationItem {
 
 	/** Configuration name of {@link #getChunking()}. */
 	String CHUNKING = "chunking";
-
-	/** Configuration name of {@link #getReadableScopes()}. */
-	String READABLE_SCOPES = "readable-scopes";
 
 	/** Configuration name of {@link #getMinSimilarity()}. */
 	String MIN_SIMILARITY = "min-similarity";
@@ -89,47 +84,6 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	ChunkingConfig getChunking();
 
 	/**
-	 * Computation of every scope object a reader may search in, e.g. the TL-Script
-	 * {@code all(`my:Project`)}, see {@link ScopeCandidates}.
-	 *
-	 * <p>
-	 * Runs in the reader's own interaction for each search, and the result is filtered again by the
-	 * reader's read rights. The search then filters by these scopes inside the index, so a reader of
-	 * one project of a thousand gets a full page from that project. Without it, chunks of scoped
-	 * types are filtered by type only and checked one by one, which can leave a narrow reader with a
-	 * short page.
-	 * </p>
-	 *
-	 * @see #READABLE_SCOPES
-	 */
-	@Name(READABLE_SCOPES)
-	@Nullable
-	PolymorphicConfiguration<? extends ScopeCandidates> getReadableScopes();
-
-	/**
-	 * The computation of the scope objects a reader may search in.
-	 *
-	 * @see SearchIndexConfig#getReadableScopes()
-	 */
-	interface ScopeCandidates {
-
-		/**
-		 * Computes the candidates of the scope objects the reader of the current interaction may
-		 * search in.
-		 *
-		 * <p>
-		 * Runs in the reader's own interaction without access checks; the result is filtered by the
-		 * reader's read rights afterwards.
-		 * </p>
-		 *
-		 * @return The scope objects; nested collections are flattened, values that are no objects
-		 *         are ignored.
-		 */
-		Collection<?> candidates();
-
-	}
-
-	/**
 	 * The lowest cosine between the query and a chunk that finds the chunk by meaning.
 	 *
 	 * <p>
@@ -145,8 +99,14 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	float getMinSimilarity();
 
 	/**
-	 * How many chunks each side of a search reads at most, when it searches deeper because the
-	 * reader may not read the best hits.
+	 * How many chunks each side of a search reads at most in one round.
+	 *
+	 * <p>
+	 * When the reader may not read enough of the best hits to fill a page, the search goes on with
+	 * the next round behind the objects already checked, until the page is full or the index has
+	 * nothing more for the query. This value bounds the work of one round, not how deep a search
+	 * goes.
+	 * </p>
 	 *
 	 * @see #MAX_CANDIDATES
 	 */

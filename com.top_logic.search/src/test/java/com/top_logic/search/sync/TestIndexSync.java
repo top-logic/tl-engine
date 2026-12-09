@@ -22,7 +22,6 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
-import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.provider.MetaLabelProvider;
@@ -298,7 +297,7 @@ public class TestIndexSync extends BasicTestCase {
 		await(first);
 		stop(first);
 
-		SearchIndex second = new SearchIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config(OTHER_CHUNKING), HashingEmbedder.create(32), _dir,
+		SearchIndex second = new SearchIndex(config(OTHER_CHUNKING), HashingEmbedder.create(32), _dir,
 			PersistencyLayer.getKnowledgeBase());
 		AtomicInteger commits = new AtomicInteger();
 		second.sync().setBeforeCommit(() -> {
@@ -343,7 +342,7 @@ public class TestIndexSync extends BasicTestCase {
 		});
 		Path dir = IndexFixture.tempDir("tl-search-bounded");
 		try {
-			SearchIndex index = new SearchIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config(CONFIG), HashingEmbedder.create(32), dir,
+			SearchIndex index = new SearchIndex(config(CONFIG), HashingEmbedder.create(32), dir,
 				PersistencyLayer.getKnowledgeBase());
 			index.start();
 			try {
@@ -358,7 +357,7 @@ public class TestIndexSync extends BasicTestCase {
 	}
 
 	private SearchIndex start(String xml, HashingEmbedder embedder) throws IOException {
-		SearchIndex index = new SearchIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config(xml), embedder, _dir, PersistencyLayer.getKnowledgeBase());
+		SearchIndex index = new SearchIndex(config(xml), embedder, _dir, PersistencyLayer.getKnowledgeBase());
 		index.start();
 		_open.add(index);
 		return index;

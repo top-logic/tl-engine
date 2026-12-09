@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
@@ -21,6 +22,9 @@ import org.apache.lucene.search.Query;
  * and an object is replaced and deleted with all its chunks.
  */
 public class TestHybridQuery extends TestCase {
+
+	/** The filter attribute the objects are grouped by. */
+	private static final String GROUP = "group";
 
 	private static final int DIMENSIONS = 32;
 
@@ -39,7 +43,7 @@ public class TestHybridQuery extends TestCase {
 		_index = IndexGeneration.open(_dir);
 		_random = new Random(11);
 		_query = Vectors.normalized(IndexFixture.gauss(_random, DIMENSIONS, 1));
-		// 200 objects of filler in scope A, far from the query and without its words.
+		// 200 objects of filler in group A, far from the query and without its words.
 		for (int i = 0; i < 200; i++) {
 			put("Noise:" + i, "A", "The coffee machine on floor " + i + " is broken again.", away());
 		}
@@ -99,7 +103,7 @@ public class TestHybridQuery extends TestCase {
 	}
 
 	/**
-	 * The filter applies inside both sides: an object of another scope is found by neither, however
+	 * The filter applies inside both sides: an object of another group is found by neither, however
 	 * well it matches.
 	 */
 	public void testFilterAppliesToBothSides() throws IOException {
@@ -111,13 +115,12 @@ public class TestHybridQuery extends TestCase {
 		assertNotNull(find(unfiltered, "Other:1"));
 		assertNotNull(find(unfiltered, "Other:2"));
 
-		List<HybridSearch.ObjectHit> filtered = search("Grundplatte", IndexFilter.NONE.withScopes(Set.of("A")));
+		List<HybridSearch.ObjectHit> filtered = search("Grundplatte", group(Set.of("A")));
 		assertNull(find(filtered, "Other:1"));
 		assertNull(find(filtered, "Other:2"));
 		assertEquals("Mine:1", filtered.get(0).object());
 
-		assertTrue("No readable scope finds nothing.",
-			search("Grundplatte", IndexFilter.NONE.withScopes(Set.of())).isEmpty());
+		assertTrue("A filter without a value finds nothing.", search("Grundplatte", group(Set.of())).isEmpty());
 	}
 
 	/**
@@ -150,15 +153,16 @@ public class TestHybridQuery extends TestCase {
 	 */
 	public void testReplaceAndDeleteWholeObjects() throws IOException {
 		_index.replace("Doc:1", List.of(
-			IndexFixture.chunk("Doc:1", 0, List.of(), List.of("A"), "first page about pumps", away()),
-			IndexFixture.chunk("Doc:1", 1, List.of(), List.of("A"), "second page about valves", away())));
+			IndexFixture.chunk("Doc:1", 0, List.of(), Map.of(GROUP, List.of("A")), "first page about pumps", away()),
+			IndexFixture.chunk("Doc:1", 1, List.of(), Map.of(GROUP, List.of("A")), "second page about valves", away())));
 		_index.refresh();
 		assertEquals(2, _index.chunksOf("Doc:1").size());
 		HybridSearch.ObjectHit valves = search("valves", IndexFilter.NONE, null).get(0);
 		assertEquals(1, valves.chunk().locator().chunk());
 		assertEquals("Doc:1#text#1", valves.chunk().chunkId());
 
-		_index.replace("Doc:1", List.of(IndexFixture.chunk("Doc:1", 0, List.of(), List.of("A"), "only compressors", away())));
+		_index.replace("Doc:1",
+			List.of(IndexFixture.chunk("Doc:1", 0, List.of(), Map.of(GROUP, List.of("A")), "only compressors", away())));
 		_index.refresh();
 		assertEquals(1, _index.chunksOf("Doc:1").size());
 		assertTrue(search("valves", IndexFilter.NONE, null).isEmpty());
@@ -186,8 +190,13 @@ public class TestHybridQuery extends TestCase {
 		assertNull(find(hits, "Seed:1"));
 	}
 
-	private void put(String object, String scope, String text, float[] vector) throws IOException {
-		_index.replace(object, List.of(IndexFixture.chunk(object, 0, List.of(), List.of(scope), text, vector)));
+	private static IndexFilter group(Set<String> groups) {
+		return new IndexFilter(Set.of(), Map.of(GROUP, groups), Set.of());
+	}
+
+	private void put(String object, String group, String text, float[] vector) throws IOException {
+		_index.replace(object, List.of(IndexFixture.chunk(object, 0, List.of(), Map.of(GROUP, List.of(group)), text,
+			vector)));
 		_index.refresh();
 	}
 

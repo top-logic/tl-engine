@@ -15,9 +15,6 @@ import java.util.Set;
  *        The words of the search, in the reader's language; ignored by a similarity search.
  * @param types
  *        Qualified type names one of which a hit must have; empty for every indexed type.
- * @param scopes
- *        Identifiers of scope objects to search in, narrowing the scopes the reader may read; empty
- *        for all of those.
  * @param filters
  *        Values per filter attribute name, one of which a hit must carry in this attribute, see
  *        {@link com.top_logic.search.content.KeywordValues}.
@@ -31,7 +28,7 @@ import java.util.Set;
  * @param waitMillis
  *        How long to wait for {@code minRevision}.
  */
-public record SearchRequest(String query, Set<String> types, Set<String> scopes, Map<String, Set<String>> filters,
+public record SearchRequest(String query, Set<String> types, Map<String, Set<String>> filters,
 		SearchMode mode, int limit, long minRevision, long waitMillis) {
 
 	/** The page size when none is given. */
@@ -45,7 +42,6 @@ public record SearchRequest(String query, Set<String> types, Set<String> scopes,
 	 */
 	public SearchRequest {
 		types = types == null ? Set.of() : Set.copyOf(types);
-		scopes = scopes == null ? Set.of() : Set.copyOf(scopes);
 		filters = filters == null ? Map.of() : Map.copyOf(filters);
 		mode = mode == null ? SearchMode.HYBRID : mode;
 		limit = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
@@ -55,49 +51,42 @@ public record SearchRequest(String query, Set<String> types, Set<String> scopes,
 	 * A hybrid search for the given words over every indexed type.
 	 */
 	public static SearchRequest of(String query) {
-		return new SearchRequest(query, Set.of(), Set.of(), Map.of(), SearchMode.HYBRID, DEFAULT_LIMIT, 0, 0);
+		return new SearchRequest(query, Set.of(), Map.of(), SearchMode.HYBRID, DEFAULT_LIMIT, 0, 0);
 	}
 
 	/**
 	 * This request, for the given types.
 	 */
 	public SearchRequest withTypes(Set<String> newTypes) {
-		return new SearchRequest(query, newTypes, scopes, filters, mode, limit, minRevision, waitMillis);
-	}
-
-	/**
-	 * This request, in the given scopes.
-	 */
-	public SearchRequest withScopes(Set<String> newScopes) {
-		return new SearchRequest(query, types, newScopes, filters, mode, limit, minRevision, waitMillis);
+		return new SearchRequest(query, newTypes, filters, mode, limit, minRevision, waitMillis);
 	}
 
 	/**
 	 * This request, with the given attribute filters.
 	 */
 	public SearchRequest withFilters(Map<String, Set<String>> newFilters) {
-		return new SearchRequest(query, types, scopes, newFilters, mode, limit, minRevision, waitMillis);
+		return new SearchRequest(query, types, newFilters, mode, limit, minRevision, waitMillis);
 	}
 
 	/**
 	 * This request, in the given mode.
 	 */
 	public SearchRequest withMode(SearchMode newMode) {
-		return new SearchRequest(query, types, scopes, filters, newMode, limit, minRevision, waitMillis);
+		return new SearchRequest(query, types, filters, newMode, limit, minRevision, waitMillis);
 	}
 
 	/**
 	 * This request, with the given page size.
 	 */
 	public SearchRequest withLimit(int newLimit) {
-		return new SearchRequest(query, types, scopes, filters, mode, newLimit, minRevision, waitMillis);
+		return new SearchRequest(query, types, filters, mode, newLimit, minRevision, waitMillis);
 	}
 
 	/**
 	 * This request, waiting up to {@code millis} for the index to reach the given revision.
 	 */
 	public SearchRequest awaiting(long revision, long millis) {
-		return new SearchRequest(query, types, scopes, filters, mode, limit, revision, millis);
+		return new SearchRequest(query, types, filters, mode, limit, revision, millis);
 	}
 
 }

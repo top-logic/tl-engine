@@ -89,8 +89,6 @@ public class IndexTools {
 			@P("What to look for, in your own words or the user's; any language") String query,
 			@P(value = "Qualified type names to search, e.g. [\"my:Statement\"]; omit for every indexed type",
 				required = false) List<String> types,
-			@P(value = "Ids of scope objects to search in, e.g. a project's id; omit for every scope you may read",
-				required = false) List<String> scopes,
 			@P(value = FILTERS_DESCRIPTION, required = false) List<String> filters,
 			@P(value = "\"hybrid\" (default) for words and meaning, \"words\" for exact terms and codes, \"meaning\""
 				+ " for paraphrases", required = false) String mode,
@@ -103,7 +101,7 @@ public class IndexTools {
 		if (searchMode == null) {
 			return "error: Unknown mode '" + mode + "'. Use hybrid, words or meaning.";
 		}
-		SearchRequest request = request(query, types, scopes, filters, searchMode, limit);
+		SearchRequest request = request(query, types, filters, searchMode, limit);
 		if (request == null) {
 			return "error: A filter must be written as name=value, e.g. kind=RISK.";
 		}
@@ -128,8 +126,6 @@ public class IndexTools {
 			@P("The id of the object to start from, e.g. \"GenericObject:4711\"") String id,
 			@P(value = "Qualified type names to search, e.g. [\"my:Statement\"]; omit for every indexed type",
 				required = false) List<String> types,
-			@P(value = "Ids of scope objects to search in; omit for every scope you may read", required = false)
-			List<String> scopes,
 			@P(value = FILTERS_DESCRIPTION, required = false) List<String> filters,
 			@P(value = "How many objects to answer, default 10, at most 50", required = false) Integer limit,
 			ToolExecutionContext context) {
@@ -141,7 +137,7 @@ public class IndexTools {
 		} catch (IllegalArgumentException ex) {
 			return "error: " + ex.getMessage();
 		}
-		SearchRequest request = request(null, types, scopes, filters, SearchMode.HYBRID, limit);
+		SearchRequest request = request(null, types, filters, SearchMode.HYBRID, limit);
 		if (request == null) {
 			return "error: A filter must be written as name=value, e.g. kind=RISK.";
 		}
@@ -175,7 +171,7 @@ public class IndexTools {
 		}
 	}
 
-	private static SearchRequest request(String query, List<String> types, List<String> scopes, List<String> filters,
+	private static SearchRequest request(String query, List<String> types, List<String> filters,
 			SearchMode mode, Integer limit) {
 		Map<String, Set<String>> keywords = new HashMap<>();
 		if (filters != null) {
@@ -188,13 +184,7 @@ public class IndexTools {
 					.add(filter.substring(equals + 1).strip());
 			}
 		}
-		Set<String> scopeIds = new LinkedHashSet<>();
-		if (scopes != null) {
-			for (String scope : scopes) {
-				scopeIds.add(scope.strip());
-			}
-		}
-		return new SearchRequest(query, types == null ? Set.of() : Set.copyOf(types), scopeIds, keywords, mode,
+		return new SearchRequest(query, types == null ? Set.of() : Set.copyOf(types), keywords, mode,
 			limit == null ? SearchRequest.DEFAULT_LIMIT : limit, 0, 0);
 	}
 

@@ -16,9 +16,7 @@ is indexed (see below); the configuration of the service is technical:
 
 ```xml
 <config service-class="com.top_logic.search.SearchIndexService">
-	<instance class="com.top_logic.search.SearchIndexService"
-		readable-scopes="all(`my:Project`)"
-	>
+	<instance class="com.top_logic.search.SearchIndexService">
 		<embedder class="com.top_logic.search.embed.OpenAiCompatibleEmbedder"
 			base-url="https://embed.example.eu"
 			model="Snowflake/snowflake-arctic-embed-m-v2.0"
@@ -70,9 +68,8 @@ or `false`. This holds whether or not the attribute is relevant for the full tex
 | `location` | Directory of the index, default `%VAR_PATH%/tl-ai-index`. Holds the text of every indexed object: protect it like the database files. |
 | `embedder` | How texts become vectors. None: the index searches words only. |
 | `chunking` | `max-chars` (default 1200), `overlap-sentences` (1), `page-marker` (a regex for a line that starts a page, the page number as group 1), `max-text-chars` (2,000,000 per text). |
-| `readable-scopes` | Script without arguments, or a class implementing `SearchIndexConfig.ScopeCandidates`: every scope object a reader may search in. Run as the reader, filtered by the reader's rights. Without it, scoped types are filtered by type only. |
 | `min-similarity` | The lowest cosine to the query that finds a chunk by meaning (default 0: off). Without it, a query that nothing means still gets the nearest, unrelated chunks. Model-dependent: measure related and unrelated texts of the application and set it between. |
-| `max-candidates` | How deep a search goes when the reader may not read the best hits (2000). |
+| `max-candidates` | How many chunks each side reads in one round of a search (2000). It bounds the work of a round, not the depth of a search. |
 | `batch-size`, `revision-slice`, `build-step-millis` | Worker tuning: objects per batch (64), revisions per commit (1000), length of a build step (10 s). |
 
 ### Embedders
@@ -185,14 +182,15 @@ priority.
 
 ### Search
 
-`index.search(query, types?, scopes?, filters?, mode?, limit?)` and `index.similar(id, ...)`:
+`index.search(query, types?, filters?, mode?, limit?)` and `index.similar(id, ...)`:
 
 1. Refused in a system context, where the engine allows every read.
-2. The reader's scopes (`readable-scopes`, filtered by the reader's rights) filter both the word and the
-   vector search inside Lucene, with the type and attribute filters.
+2. The type and attribute filters apply inside Lucene, to both the word and the vector search.
 3. Per hit, best first: the object must be readable, and so must the attribute the matched chunk's
    text comes from and every attribute the search filters by. A failing hit is dropped with its text.
-4. A page that is not full searches deeper, up to `max-candidates`.
+4. A page that is not full searches on with the next round behind the objects already checked, until the
+   page is full or the index has nothing more for the query; a page is never short while readable hits
+   remain.
 5. Each hit is registered on the run's reading list with the text shown, so the answer can cite and
    quote it.
 
@@ -207,7 +205,7 @@ exact dot product of the raw vectors.
 
 ### TL-Script and Java
 
-- `aiIndexSearch(query, {"types": [...], "scopes": [...], "filters": {...}, "mode": "hybrid", "limit": 10})`
+- `aiIndexSearch(query, {"types": [...], "filters": {...}, "mode": "hybrid", "limit": 10})`
   and `aiIndexSimilar(object, {...})` return objects, best first, under the session user's rights.
   `aiIndexStatus()` tells where the index stands.
 - `SearchIndexService.getInstance().index().search(SearchRequest, SearchSecurity)` and `.similar(...)`

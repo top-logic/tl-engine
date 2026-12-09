@@ -9,6 +9,7 @@
 				interface-package="com.top_logic.addons.loginmessages.model.intf"
 			/>
 			<factory value="com.top_logic.addons.loginmessages.model.LoginMessagesWrapperFactory"/>
+			<fulltext-relevant value="false"/>
 		</annotations>
 		<class name="LoginMessage">
 			<generalizations>

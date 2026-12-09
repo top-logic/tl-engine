@@ -30,7 +30,7 @@ import com.top_logic.knowledge.service.ReaderConfigBuilder;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.annotate.util.TLAnnotations;
-import com.top_logic.search.config.IndexedTypes;
+import com.top_logic.search.content.IndexedClasses;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -61,7 +61,7 @@ public final class ChangeCollector {
 	/**
 	 * Creates a {@link ChangeCollector} for the tables of the given types.
 	 */
-	public ChangeCollector(KnowledgeBase kb, IndexedTypes types) {
+	public ChangeCollector(KnowledgeBase kb, IndexedClasses types) {
 		_kb = kb;
 		_ownTables = new HashSet<>();
 		_linkTables = new HashMap<>();

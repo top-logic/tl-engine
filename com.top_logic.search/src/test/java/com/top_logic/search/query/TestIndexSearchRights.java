@@ -10,7 +10,6 @@ import static com.top_logic.search.config.IndexTestModel.*;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -23,24 +22,20 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.search.ObjectIds;
 import com.top_logic.search.SearchIndex;
 import com.top_logic.search.lucene.IndexFixture;
 import com.top_logic.util.model.ModelService;
 
 /**
- * What a search shows is what the reader may read: only readable scopes, no chunk of an attribute
- * the reader may not read, no search in a system context, and readable scopes computed as the
- * reader.
+ * What a search shows is what the reader may read: only readable objects, no chunk of an attribute
+ * the reader may not read, and no search in a system context.
  */
 public class TestIndexSearchRights extends BasicTestCase {
 
 	private static final String CONFIG = """
-		<index readable-scopes="all(`test.searchindex:Project`).filter(p -> $p.get(`test.searchindex:Project#name`) == currentUser().get(`tl.accounts:Person#name`) || $p.get(`test.searchindex:Project#name`) == 'shared')">
-			<types>
-		""" + STATEMENT_CONFIG + """
-			</types>
-		</index>
+		<index/>
 		""";
 
 	private static Person alice;
@@ -100,48 +95,12 @@ public class TestIndexSearchRights extends BasicTestCase {
 		super.tearDown();
 	}
 
-	/**
-	 * Each account finds only the scopes its readable-scopes script answers when run as that
-	 * account - here the project of its name and the shared one - even with rights to read
-	 * everything.
-	 */
-	public void testReadableScopesAreComputedAsTheReader() {
-		SearchFixture.Rights everything = new SearchFixture.Rights().read(all);
-		Set<String> forAlice = Set.copyOf(SearchFixture.ids(SearchFixture.asUser(alice,
-			() -> _index.search(SearchRequest.of("rho pump"), everything))));
-		Set<String> forBob = Set.copyOf(SearchFixture.ids(SearchFixture.asUser(bob,
-			() -> _index.search(SearchRequest.of("rho pump"), everything))));
-
-		assertEquals(Set.of(id(alicePump), id(aliceTwin), id(sharedPump)), forAlice);
-		assertEquals(Set.of(id(bobPump), id(sharedPump)), forBob);
-	}
-
 	/** A query without a word finds nothing, by meaning neither. */
 	public void testBlankQueryFindsNothing() {
 		Hits hits = SearchFixture.asUser(alice,
 			() -> _index.search(SearchRequest.of("  ").withMode(SearchMode.MEANING), new SearchFixture.Rights().read(all)));
 		assertEquals(List.of(), hits.hits());
 		assertEquals("The query has no word to search for.", hits.notice());
-	}
-
-	/**
-	 * A filter by a keyword shows an object only to a reader of the attribute the keyword is computed
-	 * from: otherwise the filter tells the value of an attribute the reader may not read.
-	 */
-	public void testKeywordFilterNeedsItsAttribute() {
-		TLObject requirement = committed(() -> create(STATEMENT, Map.of("text", "The tau pump needs oil.", "kind",
-			kind("REQUIREMENT"), "project", aliceProject)));
-		SearchFixture.await(_index);
-		SearchRequest requirements =
-			SearchRequest.of("tau pump").withFilters(Map.of("kind", Set.of("REQUIREMENT")));
-		SearchFixture.Rights withKind = new SearchFixture.Rights().read(all).read(List.of(requirement));
-		SearchFixture.Rights withoutKind =
-			new SearchFixture.Rights().read(all).read(List.of(requirement)).hide("kind");
-
-		assertEquals(List.of(id(requirement)),
-			SearchFixture.ids(SearchFixture.asUser(alice, () -> _index.search(requirements, withKind))));
-		assertEquals(List.of(),
-			SearchFixture.ids(SearchFixture.asUser(alice, () -> _index.search(requirements, withoutKind))));
 	}
 
 	/** An object the reader may not read is no hit, whatever of its text matches. */
@@ -152,15 +111,6 @@ public class TestIndexSearchRights extends BasicTestCase {
 			() -> _index.search(SearchRequest.of("rho pump pressure relief valve"), withoutPump)));
 		assertFalse(hits.contains(id(alicePump)));
 		assertTrue(hits.contains(id(aliceTwin)));
-	}
-
-	/** The rights of the reader decide too: a scope the script answers but the reader may not read is out. */
-	public void testOnlyReadableScopes() {
-		SearchFixture.Rights noShared =
-			new SearchFixture.Rights().read(List.of(aliceProject, alicePump, aliceTwin, sharedPump));
-		List<String> hits = SearchFixture.ids(SearchFixture.asUser(alice,
-			() -> _index.search(SearchRequest.of("rho pump"), noShared)));
-		assertEquals(Set.of(id(alicePump), id(aliceTwin)), Set.copyOf(hits));
 	}
 
 	/**
@@ -184,14 +134,24 @@ public class TestIndexSearchRights extends BasicTestCase {
 		assertTrue(SearchFixture.ids(byText).contains(id(alicePump)));
 	}
 
-	/** A text derived by a script is shown only to a reader of the attributes it declares it reads. */
-	public void testScriptTextNeedsItsAttributes() {
+	/**
+	 * The text of an attribute is shown only to a reader of this attribute: without the right to
+	 * read the title no hit comes from it, with the right the title finds its object.
+	 */
+	public void testTextNeedsItsAttribute() {
 		SearchFixture.Rights noTitle = new SearchFixture.Rights().read(all).hide("title");
-		Hits hits = SearchFixture.asUser(alice,
+		Hits hidden = SearchFixture.asUser(alice,
 			() -> _index.search(SearchRequest.of("Rho pump").withMode(SearchMode.WORDS), noTitle));
-		for (Hit hit : hits.hits()) {
-			assertFalse(hit.part().equals("context"));
+		for (Hit hit : hidden.hits()) {
+			assertFalse(hit.part().equals("title"));
 		}
+		Hits shown = SearchFixture.asUser(alice, () -> _index.search(
+			SearchRequest.of("Rho pump").withMode(SearchMode.WORDS), new SearchFixture.Rights().read(all)));
+		boolean byTitle = false;
+		for (Hit hit : shown.hits()) {
+			byTitle |= hit.id().equals(id(alicePump)) && hit.part().equals("title");
+		}
+		assertTrue("The title finds its object.", byTitle);
 	}
 
 	/**
@@ -248,8 +208,9 @@ public class TestIndexSearchRights extends BasicTestCase {
 
 	/** The knowledge base with the test model and accounts. */
 	public static Test suite() {
-		return PersonManagerSetup.createPersonManagerSetup(
-			ServiceTestSetup.createSetup(new TestSuite(TestIndexSearchRights.class), ModelService.Module.INSTANCE));
+		return PersonManagerSetup.createPersonManagerSetup(ServiceTestSetup.createSetup(
+			new TestSuite(TestIndexSearchRights.class), ModelService.Module.INSTANCE,
+			SecurityConfigurationService.Module.INSTANCE));
 	}
 
 }

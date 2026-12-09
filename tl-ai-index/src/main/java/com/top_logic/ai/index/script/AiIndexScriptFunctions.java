@@ -22,7 +22,7 @@ import com.top_logic.ai.index.tools.IndexReadingList;
 import com.top_logic.search.ObjectIds;
 import com.top_logic.search.query.SearchSecurity;
 import com.top_logic.search.SearchIndexService;
-import com.top_logic.search.config.IndexedType;
+import com.top_logic.search.content.KeywordValues;
 import com.top_logic.search.query.Hit;
 import com.top_logic.search.query.Hits;
 import com.top_logic.search.query.SearchMode;
@@ -128,7 +128,7 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 		if (given.get("filters") instanceof Map<?, ?> map) {
 			for (Map.Entry<?, ?> entry : map.entrySet()) {
 				// As the index stores keywords: an enumeration value by its name.
-				filters.put(String.valueOf(entry.getKey()), new LinkedHashSet<>(IndexedType.keywordValues(entry.getValue())));
+				filters.put(String.valueOf(entry.getKey()), new LinkedHashSet<>(KeywordValues.of(entry.getValue())));
 			}
 		}
 		Object mode = given.get("mode");

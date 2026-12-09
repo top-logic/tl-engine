@@ -31,6 +31,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.ai.core.agent.AgentLoop;
 import com.top_logic.ai.core.agent.AgentParams;
 import com.top_logic.ai.core.agent.ExecutionMode;
@@ -73,11 +74,8 @@ public class TestIndexTools extends BasicTestCase {
 	private static final String DESCRIBED_MATERIAL = "test.aiindex:DescribedMaterial";
 
 	private static final String CONFIG = """
-		<index readable-scopes="all(`test.searchindex:Project`)">
+		<index>
 			<chunking page-marker="^\\[p\\.(\\d+)\\]$"/>
-			<types>
-		""" + STATEMENT_CONFIG + MATERIAL_CONFIG + """
-			</types>
 		</index>
 		""";
 
@@ -295,8 +293,9 @@ public class TestIndexTools extends BasicTestCase {
 
 	/** The knowledge base with the test model and accounts. */
 	public static Test suite() {
-		return PersonManagerSetup.createPersonManagerSetup(
-			ServiceTestSetup.createSetup(new TestSuite(TestIndexTools.class), ModelService.Module.INSTANCE));
+		return PersonManagerSetup.createPersonManagerSetup(ServiceTestSetup.createSetup(
+			new TestSuite(TestIndexTools.class), ModelService.Module.INSTANCE,
+			SecurityConfigurationService.Module.INSTANCE));
 	}
 
 }

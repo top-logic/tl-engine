@@ -23,8 +23,8 @@ import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.search.ObjectIds;
-import com.top_logic.search.config.IndexedType;
-import com.top_logic.search.config.IndexedTypes;
+import com.top_logic.search.content.IndexedClass;
+import com.top_logic.search.content.IndexedClasses;
 import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.embed.EmbeddingException;
 import com.top_logic.search.lucene.ChunkDocument;
@@ -43,7 +43,7 @@ import com.top_logic.search.text.Chunker;
  * - in the generation written to, and in an older generation of the same model - are read back; a
  * chunk whose embedded text has the same hash keeps its vector. So a change of one field of an
  * object with a long text embeds that field only, and a new generation after a change of the
- * analysis or the keywords embeds nothing.
+ * analysis embeds nothing.
  * </p>
  *
  * <p>
@@ -55,7 +55,7 @@ public final class ObjectIndexer {
 
 	private final KnowledgeBase _kb;
 
-	private final IndexedTypes _types;
+	private final IndexedClasses _types;
 
 	private final Chunker _chunker;
 
@@ -69,7 +69,7 @@ public final class ObjectIndexer {
 	 * @param embedder
 	 *        The embedder of the generation, or <code>null</code> for an index of words only.
 	 */
-	public ObjectIndexer(KnowledgeBase kb, IndexedTypes types, Chunker chunker, int maxTextChars, Embedder embedder) {
+	public ObjectIndexer(KnowledgeBase kb, IndexedClasses types, Chunker chunker, int maxTextChars, Embedder embedder) {
 		_kb = kb;
 		_types = types;
 		_chunker = chunker;
@@ -92,7 +92,7 @@ public final class ObjectIndexer {
 	 */
 	public int index(IndexGeneration target, IndexGeneration reuse, Collection<ObjectKey> keys, long revision)
 			throws IOException, EmbeddingException {
-		Map<String, IndexedType.Content> contents = new LinkedHashMap<>();
+		Map<String, IndexedClass.Content> contents = new LinkedHashMap<>();
 		List<String> removed = new ArrayList<>();
 		for (ObjectKey key : keys) {
 			KnowledgeItem item = _kb.resolveObjectKey(key);
@@ -102,12 +102,12 @@ public final class ObjectIndexer {
 				continue;
 			}
 			TLObject object = item.getWrapper();
-			IndexedType type = _types.forObject(object);
+			IndexedClass type = _types.forObject(object);
 			if (type == null) {
 				removed.add(id);
 				continue;
 			}
-			IndexedType.Content content;
+			IndexedClass.Content content;
 			try {
 				content = type.content(object, _chunker, _maxTextChars);
 			} catch (RuntimeException ex) {
@@ -133,11 +133,11 @@ public final class ObjectIndexer {
 			}
 		}
 
-		Map<IndexedType.PendingChunk, String> hashes = new HashMap<>();
+		Map<IndexedClass.PendingChunk, String> hashes = new HashMap<>();
 		Map<String, String> missing = new LinkedHashMap<>();
 		if (_embedder != null) {
-			for (IndexedType.Content content : contents.values()) {
-				for (IndexedType.PendingChunk chunk : content.chunks()) {
+			for (IndexedClass.Content content : contents.values()) {
+				for (IndexedClass.PendingChunk chunk : content.chunks()) {
 					String hash = hash(chunk.embeddingText());
 					hashes.put(chunk, hash);
 					if (!known.containsKey(hash)) {
@@ -155,15 +155,15 @@ public final class ObjectIndexer {
 		}
 
 		String model = _embedder == null ? null : _embedder.modelId();
-		for (Map.Entry<String, IndexedType.Content> entry : contents.entrySet()) {
+		for (Map.Entry<String, IndexedClass.Content> entry : contents.entrySet()) {
 			String id = entry.getKey();
-			IndexedType.Content content = entry.getValue();
+			IndexedClass.Content content = entry.getValue();
 			List<ChunkDocument> chunks = new ArrayList<>(content.chunks().size());
-			for (IndexedType.PendingChunk chunk : content.chunks()) {
+			for (IndexedClass.PendingChunk chunk : content.chunks()) {
 				String hash = hashes.get(chunk);
 				float[] vector = hash == null ? null : known.get(hash);
 				chunks.add(new ChunkDocument(id, chunk.part(), chunk.chunk().locator(), content.types(),
-					content.scopes(), content.keywords(), revision, chunk.chunk().text(), vector == null ? null : hash,
+					List.of(), Map.of(), revision, chunk.chunk().text(), vector == null ? null : hash,
 					vector == null ? null : model, vector));
 			}
 			target.replace(id, chunks);

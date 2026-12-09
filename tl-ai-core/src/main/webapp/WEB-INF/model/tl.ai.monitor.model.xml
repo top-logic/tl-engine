@@ -22,6 +22,9 @@
 -->
 <model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
 	<module name="tl.ai.monitor">
+		<annotations>
+			<fulltext-relevant value="false"/>
+		</annotations>
 		<types>
 			<!--
 				A period is fromDay .. toDay, both days counted in full. preset says where those

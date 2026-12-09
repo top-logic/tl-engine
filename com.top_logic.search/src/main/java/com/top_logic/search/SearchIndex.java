@@ -13,22 +13,29 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLObject;
-import com.top_logic.search.query.SearchSecurity;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.search.config.ChunkingConfig;
-import com.top_logic.search.config.IndexedTypeConfig;
-import com.top_logic.search.config.IndexedTypes;
+import com.top_logic.search.content.IndexedClasses;
 import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.lucene.Generations;
 import com.top_logic.search.query.Hits;
 import com.top_logic.search.query.IndexSearch;
 import com.top_logic.search.query.ReadableScopes;
 import com.top_logic.search.query.SearchRequest;
+import com.top_logic.search.query.SearchSecurity;
 import com.top_logic.search.sync.IndexStatus;
 import com.top_logic.search.sync.IndexSync;
+import com.top_logic.util.model.ModelService;
 
 /**
  * One hybrid index of the application's objects: what it holds, how it is kept in step, and how it
  * is searched.
+ *
+ * <p>
+ * The index holds the objects of the classes the application model marks as searchable, see
+ * {@link IndexedClasses}; the classes the access configuration declares internal are left out,
+ * see {@link SecurityConfigurationService#isInternal(com.top_logic.model.TLClass)}.
+ * </p>
  *
  * <p>
  * {@link SearchIndexService} holds the application's index; a test creates its own over a directory of
@@ -41,7 +48,7 @@ public final class SearchIndex {
 
 	private final Embedder _embedder;
 
-	private final IndexedTypes _types;
+	private final IndexedClasses _types;
 
 	private final IndexSync _sync;
 
@@ -67,10 +74,11 @@ public final class SearchIndex {
 			KnowledgeBase kb) {
 		_config = config;
 		_embedder = embedder;
-		_types = new IndexedTypes(context, config.getTypes());
+		SecurityConfigurationService security = SecurityConfigurationService.Module.INSTANCE.getImplementationInstance();
+		_types = IndexedClasses.of(ModelService.getApplicationModel(), security::isInternal);
 		_sync = new IndexSync(new IndexSync.Settings(kb, root, _types, ChunkingConfig.chunker(config.getChunking()),
 			config.getChunking().getMaxTextChars(), embedder, config.getEmbedder() != null && embedder == null,
-			fingerprint(config, embedder), config.getBatchSize(), config.getRevisionSlice(),
+			fingerprint(config, _types, embedder), config.getBatchSize(), config.getRevisionSlice(),
 			config.getBuildStepMillis()));
 		ReadableScopes readableScopes =
 			new ReadableScopes(TypedConfigUtil.createInstance(context, config.getReadableScopes()));
@@ -79,15 +87,11 @@ public final class SearchIndex {
 	}
 
 	/**
-	 * The fingerprint of everything the content of the index depends on: the types, the chunking and
-	 * the embedder.
+	 * The fingerprint of everything the content of the index depends on: the indexed classes of the
+	 * model, the chunking and the embedder.
 	 */
-	public static String fingerprint(SearchIndexConfig config, Embedder embedder) {
-		StringBuilder types = new StringBuilder();
-		for (IndexedTypeConfig type : config.getTypes()) {
-			types.append(TypedConfiguration.toString("type", type)).append('\n');
-		}
-		return Generations.fingerprint(types.toString(), TypedConfiguration.toString("chunking", config.getChunking()),
+	public static String fingerprint(SearchIndexConfig config, IndexedClasses types, Embedder embedder) {
+		return Generations.fingerprint(types.describe(), TypedConfiguration.toString("chunking", config.getChunking()),
 			embedder == null ? "words" : embedder.fingerprint());
 	}
 
@@ -120,9 +124,9 @@ public final class SearchIndex {
 	}
 
 	/**
-	 * The indexed types.
+	 * The indexed classes.
 	 */
-	public IndexedTypes types() {
+	public IndexedClasses types() {
 		return _types;
 	}
 

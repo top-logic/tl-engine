@@ -35,6 +35,7 @@ import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.factory.TLFactory;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.util.model.ModelService;
@@ -47,12 +48,16 @@ import com.top_logic.util.model.ModelService;
  * case: a string, a number without annotation, a date, a value of the datatype <code>Code</code>
  * with a type annotation, an attribute of this type overriding the type annotation, a
  * multi-valued attribute, an attribute excluded from the full text, a password and a reference.
+ * The further classes of the model, and of a module excluded from the full text, test which
+ * classes have a full text.
  * </p>
  */
 @SuppressWarnings("javadoc")
 public class TestFullTexts extends TLModelTest {
 
 	private static final String MODULE = "testFullTexts";
+
+	private static final String OFF_MODULE = "testFullTextsOff";
 
 	private Revision _preSetUpRevision;
 
@@ -164,6 +169,56 @@ public class TestFullTexts extends TLModelTest {
 	}
 
 	/**
+	 * The type of an object is no part of its full text.
+	 */
+	public void testNoTypeInFullText() {
+		assertEquals("", FullTexts.getFullText(newItem()));
+		for (TLStructuredTypePart part : FullTexts.getFullTextParts(type(MODULE + ":Item"))) {
+			assertFalse(part.getName().equals("tType"));
+		}
+	}
+
+	/**
+	 * The full-text parts of a type are its relevant attributes.
+	 */
+	public void testFullTextParts() {
+		List<String> names = new ArrayList<>();
+		for (TLStructuredTypePart part : FullTexts.getFullTextParts(type(MODULE + ":Item"))) {
+			names.add(part.getName());
+		}
+		assertEquals(Set.of("name", "count", "date", "code", "rawCode", "tags", "password", "other"), Set.copyOf(names));
+	}
+
+	/**
+	 * A class without annotation in a module without annotation has a full text.
+	 */
+	public void testClassWithoutAnnotation() {
+		assertTrue(FullTexts.hasFullText(type(MODULE + ":Item")));
+	}
+
+	/**
+	 * A class annotated as not relevant has no full text, nor have its specializations, unless they
+	 * are annotated as relevant themselves.
+	 */
+	public void testClassAnnotation() {
+		assertFalse(FullTexts.hasFullText(type(MODULE + ":Hidden")));
+		assertFalse(FullTexts.hasFullText(type(MODULE + ":HiddenChild")));
+		assertTrue(FullTexts.hasFullText(type(MODULE + ":ShownChild")));
+	}
+
+	/**
+	 * The annotation of a module is the default for its classes: a class without annotation of its
+	 * own and of its generalizations follows it, an annotation of the class or of a generalization
+	 * overrides it.
+	 */
+	public void testModuleAnnotation() {
+		assertFalse(FullTexts.hasFullText(type(OFF_MODULE + ":Off")));
+		assertFalse(FullTexts.hasFullText(type(OFF_MODULE + ":OffItem")));
+		assertTrue(FullTexts.hasFullText(type(OFF_MODULE + ":On")));
+		assertTrue(FullTexts.hasFullText(type(OFF_MODULE + ":ShownGrandChild")));
+	}
+
+	/**
 	 * The full text of an object consists of the texts of all its relevant attributes.
 	 */
 	public void testObject() {
@@ -174,33 +229,16 @@ public class TestFullTexts extends TLModelTest {
 		item.tUpdateByName("tags", List.of("t1", "t2"));
 		item.tUpdateByName("secret", "s");
 
-		assertEquals(Set.of("n", "C", "r", "T1", "T2"), Set.of(withoutCommonText(FullTexts.getFullText(item)).split(" ")));
+		assertEquals(Set.of("n", "C", "r", "T1", "T2"), Set.of(FullTexts.getFullText(item).split(" ")));
 	}
 
 	/**
-	 * The full text of an <code>Item</code> with the given value, without the text that every
-	 * <code>Item</code> has (the label of its type from the attribute inherited from
-	 * <code>tl.model:TLObject</code>).
+	 * The full text of an <code>Item</code> with the given value.
 	 */
 	private String fullText(String attribute, Object value) {
 		TLObject item = newItem();
 		item.tUpdateByName(attribute, value);
-		return withoutCommonText(FullTexts.getFullText(item));
-	}
-
-	private String withoutCommonText(String text) {
-		String common = FullTexts.getFullText(newItem());
-		if (text.equals(common)) {
-			return "";
-		}
-		if (text.endsWith(" " + common)) {
-			return text.substring(0, text.length() - common.length() - 1);
-		}
-		if (text.startsWith(common + " ")) {
-			return text.substring(common.length() + 1);
-		}
-		fail("Full text '" + text + "' does not contain the text of an empty item '" + common + "'.");
-		return null;
+		return FullTexts.getFullText(item);
 	}
 
 	private TLObject newItem() {

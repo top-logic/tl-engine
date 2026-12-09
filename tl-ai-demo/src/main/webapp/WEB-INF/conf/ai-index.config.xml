@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Hybrid search over the demo's events and sessions (tl-search with the agent tools of tl-ai-index).
+	Hybrid search over the demo's objects (tl-search with the agent tools of tl-ai-index); the model
+	defines which objects are indexed, among them the demo's events and sessions.
 
 	Albert gets index.search and index.similar and finds an event by what it is about, also in
 	another language: "Gibt es eine Veranstaltung zur Kühlkette für Impfstoffe?" finds the English
@@ -12,9 +13,6 @@
 	%VAR_PATH%/models/snowflake-arctic-embed-m-v2.0, or the directory in the environment variable
 	tl_ai_index_model_dir) - see tl-ai-index/README.md for the commands and checksums. Without the
 	files the demo starts all the same and the index searches words only.
-
-	The demo's root account reads everything, so there is no scope rule here; tl-ai-index/README.md
-	shows one.
 -->
 <application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
@@ -28,19 +26,6 @@
 					query-prefix="query: "
 					threads="2"
 				/>
-				<types>
-					<type name="demo.events:Event">
-						<text attribute="name"/>
-						<text attribute="description"/>
-						<keywords>
-							<keyword name="status" script="e -> $e.get(`demo.events:Event#status`)" reads="status"/>
-						</keywords>
-					</type>
-					<type name="demo.events:Session">
-						<text attribute="name"/>
-						<text attribute="description"/>
-					</type>
-				</types>
 			</instance>
 		</config>
 

@@ -2,6 +2,9 @@
 
 <model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
 	<module name="tl.accounts">
+		<annotations>
+			<fulltext-relevant value="false"/>
+		</annotations>
 		<datatype name="MfaRequirement"
 			db_type="string"
 			kind="Custom"
@@ -516,6 +519,7 @@
 				<object-initializers>
 					<initializer class="com.top_logic.knowledge.wrap.person.PersonGroupsInitializer"/>
 				</object-initializers>
+				<fulltext-relevant value="true"/>
 			</annotations>
 			<attributes>
 				<property name="name"

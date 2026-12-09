@@ -13,6 +13,17 @@
 				</declarations>
 			</instance>
 		</config>
+
+		<!-- A class of the test model that the index must leave out. -->
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="test.searchindex:Internal"
+						internal="true"
+					/>
+				</security-config>
+			</instance>
+		</config>
 	</services>
 	<configs>
 		<config config:interface="test.com.top_logic.basic.util.AbstractBasicTestAll$GlobalConfig"

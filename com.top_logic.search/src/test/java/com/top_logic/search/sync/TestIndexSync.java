@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import junit.framework.Test;
@@ -26,7 +25,9 @@ import test.com.top_logic.knowledge.KBSetup;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.search.ObjectIds;
 import com.top_logic.search.SearchIndex;
 import com.top_logic.search.SearchIndexConfig;
@@ -51,10 +52,20 @@ public class TestIndexSync extends BasicTestCase {
 	private static final long WAIT = 60_000;
 
 	private static final String CONFIG = """
+		<index batch-size="16"/>
+		""";
+
+	/** {@link #CONFIG} with another chunk size, which keeps the short texts of the tests as they are. */
+	private static final String OTHER_CHUNKING = """
 		<index batch-size="16">
-			<types>
-		""" + STATEMENT_CONFIG + MATERIAL_CONFIG + """
-			</types>
+			<chunking max-chars="1100"/>
+		</index>
+		""";
+
+	/** {@link #CONFIG} with an embedder. */
+	private static final String WITH_EMBEDDER = """
+		<index batch-size="16">
+			<embedder class="com.top_logic.search.embed.HashingEmbedder" dimensions="32"/>
 		</index>
 		""";
 
@@ -82,14 +93,14 @@ public class TestIndexSync extends BasicTestCase {
 		SearchIndex index = start(CONFIG, HashingEmbedder.create(32));
 		TLObject statement = committed(() -> create(STATEMENT, Map.of("text", "Alpha pumps are loud.")));
 		await(index);
-		assertEquals(List.of("Alpha pumps are loud."), texts(index, statement));
+		assertEquals(List.of("Alpha pumps are loud."), texts(index, statement, "text"));
 
 		committed(() -> {
 			update(statement, Map.of("text", "Beta valves leak."));
 			return null;
 		});
 		await(index);
-		assertEquals(List.of("Beta valves leak."), texts(index, statement));
+		assertEquals(List.of("Beta valves leak."), texts(index, statement, "text"));
 
 		String id = ObjectIds.idOf(statement);
 		delete(List.of(statement));
@@ -97,7 +108,10 @@ public class TestIndexSync extends BasicTestCase {
 		assertTrue(chunks(index, id).isEmpty());
 	}
 
-	/** A change only of a link table - a multiple reference - re-indexes its owner's scopes. */
+	/**
+	 * A change only of a link table - a multiple reference - re-indexes its owner: the text of the
+	 * reference is the label of the referenced object.
+	 */
 	public void testLinkChangeReindexesTheOwner() throws IOException {
 		SearchIndex index = start(CONFIG, HashingEmbedder.create(32));
 		TLObject[] made = committed(() -> {
@@ -107,15 +121,14 @@ public class TestIndexSync extends BasicTestCase {
 			return new TLObject[] { first, second, statement };
 		});
 		await(index);
-		assertEquals(Set.of(ObjectIds.idOf(made[2])), found(index, "compressor", made[0]));
+		assertEquals(List.of(label(made[0])), texts(index, made[2], "related"));
 
 		committed(() -> {
 			update(made[2], Map.of("related", List.of(made[1])));
 			return null;
 		});
 		await(index);
-		assertEquals(Set.of(), found(index, "compressor", made[0]));
-		assertEquals(Set.of(ObjectIds.idOf(made[2])), found(index, "compressor", made[1]));
+		assertEquals(List.of(label(made[1])), texts(index, made[2], "related"));
 	}
 
 	/**
@@ -141,8 +154,8 @@ public class TestIndexSync extends BasicTestCase {
 		HashingEmbedder embedder = HashingEmbedder.create(32);
 		SearchIndex second = start(CONFIG, embedder);
 		await(second);
-		assertEquals(List.of("Zeta added while stopped."), texts(second, added));
-		assertEquals(List.of("Delta second version."), texts(second, kept));
+		assertEquals(List.of("Zeta added while stopped."), texts(second, added, "text"));
+		assertEquals(List.of("Delta second version."), texts(second, kept, "text"));
 		assertTrue(chunks(second, goneId).isEmpty());
 		assertEquals("The same generation catches up.", generation, generations());
 		assertEquals("Only the two changed texts are embedded.", 2, embedder.texts());
@@ -172,7 +185,7 @@ public class TestIndexSync extends BasicTestCase {
 
 		SearchIndex second = start(CONFIG, HashingEmbedder.create(32));
 		await(second);
-		assertEquals(List.of("Eta written but never committed."), texts(second, lost));
+		assertEquals(List.of("Eta written but never committed."), texts(second, lost, "text"));
 	}
 
 	/**
@@ -195,12 +208,12 @@ public class TestIndexSync extends BasicTestCase {
 		SearchIndex second = start(CONFIG, HashingEmbedder.create(32));
 		awaitSwitch(second);
 		assertTrue("A new generation serves.", generations() > generation);
-		assertEquals(List.of("Iota before the gap."), texts(second, statement));
+		assertEquals(List.of("Iota before the gap."), texts(second, statement, "text"));
 	}
 
 	/**
-	 * A new keyword changes the fingerprint: a new generation is built and switched to, it reuses
-	 * every vector of the old one, and it knows the keyword.
+	 * Another chunking changes the fingerprint: a new generation is built and switched to, and it
+	 * reuses every vector of the old one for the chunks that stay the same.
 	 */
 	public void testChangedConfigurationBuildsWithoutEmbedding() throws IOException {
 		SearchIndex first = start(CONFIG, HashingEmbedder.create(32));
@@ -209,18 +222,15 @@ public class TestIndexSync extends BasicTestCase {
 		int generation = generations();
 		stop(first);
 
-		String withSecondKeyword = CONFIG.replace("<keyword name=\"kind\"",
-			"<keyword name=\"title\" script=\"s -> $s.get(`test.searchindex:Statement#title`)\" reads=\"title\"/>\n<keyword name=\"kind\"");
 		HashingEmbedder embedder = HashingEmbedder.create(32);
-		SearchIndex second = start(withSecondKeyword, embedder);
+		SearchIndex second = start(OTHER_CHUNKING, embedder);
 		awaitSwitch(second);
 
 		assertTrue("A new generation serves.", generations() > generation);
 		assertFalse("The old generation is deleted.", new Generations(_dir).numbers().contains(generation));
 		assertEquals("No chunk is embedded again.", 0, embedder.texts());
-		assertEquals(List.of("Kappa risk text."), texts(second, risk));
-		IndexFilter risks = new IndexFilter(Set.of(), null, Map.of("kind", Set.of("RISK")), Set.of());
-		assertTrue(search(second, "Kappa", risks).contains(ObjectIds.idOf(risk)));
+		assertEquals(List.of("Kappa risk text."), texts(second, risk, "text"));
+		assertTrue(search(second, "Kappa", IndexFilter.NONE).contains(ObjectIds.idOf(risk)));
 	}
 
 	/**
@@ -236,7 +246,7 @@ public class TestIndexSync extends BasicTestCase {
 		TLObject later = committed(() -> create(STATEMENT, Map.of("text", "Nu after the model change.")));
 		SearchIndex second = start(CONFIG, HashingEmbedder.create("other", 16));
 		awaitSwitch(second);
-		assertEquals(List.of("Nu after the model change."), texts(second, later));
+		assertEquals(List.of("Nu after the model change."), texts(second, later, "text"));
 		assertTrue(second.status().meaning());
 	}
 
@@ -252,14 +262,12 @@ public class TestIndexSync extends BasicTestCase {
 		int generation = generations();
 		stop(first);
 
-		String withEmbedder = CONFIG.replace("<types>",
-			"<embedder class=\"" + HashingEmbedder.class.getName() + "\" dimensions=\"32\"/>\n<types>");
-		SearchIndex withoutModel = start(withEmbedder, null);
+		SearchIndex withoutModel = start(WITH_EMBEDDER, null);
 		TLObject changed = committed(() -> create(STATEMENT, Map.of("text", "Omicron while the model is missing.")));
 		await(withoutModel);
 		assertFalse("Nothing is built.", withoutModel.sync().building());
 		assertEquals("The index of the model serves.", generation, generations());
-		assertEquals(List.of("Omicron while the model is missing."), texts(withoutModel, changed));
+		assertEquals(List.of("Omicron while the model is missing."), texts(withoutModel, changed, "text"));
 		stop(withoutModel);
 
 		HashingEmbedder embedder = HashingEmbedder.create(32);
@@ -269,19 +277,15 @@ public class TestIndexSync extends BasicTestCase {
 	}
 
 	/**
-	 * An object whose content cannot be computed does not stop the index: it is left out, the others
-	 * are indexed.
+	 * An object whose content cannot be computed - here a derived attribute fails - does not stop
+	 * the index: it is left out, the others are indexed.
 	 */
 	public void testFailingObjectDoesNotStopTheIndex() throws IOException {
-		String poisoned = CONFIG.replace("script=\"s -> $s.get(`test.searchindex:Statement#kind`)\"",
-			"script=\"s -> if($s.get(`test.searchindex:Statement#text`).stringContains('Poison'), throw('Poisoned'),"
-				+ " $s.get(`test.searchindex:Statement#kind`))\"");
-		assertFalse(CONFIG.equals(poisoned));
-		SearchIndex index = start(poisoned, HashingEmbedder.create(32));
+		SearchIndex index = start(CONFIG, HashingEmbedder.create(32));
 		committed(() -> create(STATEMENT, Map.of("text", "Poison pill.")));
 		TLObject good = committed(() -> create(STATEMENT, Map.of("text", "Pi is indexed.")));
 		await(index);
-		assertEquals(List.of("Pi is indexed."), texts(index, good));
+		assertEquals(List.of("Pi is indexed."), texts(index, good, "text"));
 	}
 
 	/**
@@ -294,9 +298,7 @@ public class TestIndexSync extends BasicTestCase {
 		await(first);
 		stop(first);
 
-		String withKeyword = CONFIG.replace("<keyword name=\"kind\"",
-			"<keyword name=\"title\" script=\"s -> $s.get(`test.searchindex:Statement#title`)\" reads=\"title\"/>\n<keyword name=\"kind\"");
-		SearchIndex second = new SearchIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config(withKeyword), HashingEmbedder.create(32), _dir,
+		SearchIndex second = new SearchIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config(OTHER_CHUNKING), HashingEmbedder.create(32), _dir,
 			PersistencyLayer.getKnowledgeBase());
 		AtomicInteger commits = new AtomicInteger();
 		second.sync().setBeforeCommit(() -> {
@@ -384,6 +386,10 @@ public class TestIndexSync extends BasicTestCase {
 		await(index);
 	}
 
+	private static String label(TLObject object) {
+		return MetaLabelProvider.INSTANCE.getLabel(object);
+	}
+
 	private static long lastRevision() {
 		return PersistencyLayer.getKnowledgeBase().getHistoryManager().getLastRevision();
 	}
@@ -397,16 +403,17 @@ public class TestIndexSync extends BasicTestCase {
 		return index.sync().withServing(serving -> serving.index().chunksOf(id));
 	}
 
-	private static List<String> texts(SearchIndex index, TLObject object) throws IOException {
+	/**
+	 * The texts of the chunks of the given attribute of the given object.
+	 */
+	private static List<String> texts(SearchIndex index, TLObject object, String attribute) throws IOException {
 		List<String> result = new ArrayList<>();
 		for (StoredChunk chunk : chunks(index, ObjectIds.idOf(object))) {
-			result.add(chunk.text());
+			if (chunk.attribute().equals(attribute)) {
+				result.add(chunk.text());
+			}
 		}
 		return result;
-	}
-
-	private static Set<String> found(SearchIndex index, String words, TLObject scope) throws IOException {
-		return Set.copyOf(search(index, words, IndexFilter.NONE.withScopes(Set.of(ObjectIds.idOf(scope)))));
 	}
 
 	private static List<String> search(SearchIndex index, String words, IndexFilter filter) throws IOException {
@@ -417,10 +424,10 @@ public class TestIndexSync extends BasicTestCase {
 		}));
 	}
 
-	/** The knowledge base with the test model. */
+	/** The knowledge base with the test model and its access configuration. */
 	public static Test suite() {
-		return KBSetup.getSingleKBTest(
-			ServiceTestSetup.createSetup(new TestSuite(TestIndexSync.class), ModelService.Module.INSTANCE));
+		return KBSetup.getSingleKBTest(ServiceTestSetup.createSetup(new TestSuite(TestIndexSync.class),
+			ModelService.Module.INSTANCE, SecurityConfigurationService.Module.INSTANCE));
 	}
 
 }

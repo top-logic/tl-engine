@@ -27,12 +27,13 @@ import com.top_logic.search.embed.Embedder;
 import com.top_logic.util.model.ModelService;
 
 /**
- * The application's hybrid index: words and meaning of the configured types, kept in step with the
- * knowledge base, searched under the reader's rights.
+ * The application's hybrid index: words and meaning of the application's objects, kept in step
+ * with the knowledge base, searched under the reader's rights.
  *
  * <p>
- * Configure the indexed types and an embedder; without types the index holds nothing, without an
- * embedder it searches words only.
+ * Which objects the index holds is defined by the model, see
+ * {@link com.top_logic.search.content.IndexedClasses}. Without an embedder the index searches
+ * words only.
  * </p>
  */
 @ServiceDependencies({

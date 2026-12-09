@@ -180,6 +180,7 @@
 				<table name="BPExecution"/>
 				<implementation-binding class-name="com.top_logic.bpe.execution.model.impl.TokenImpl"/>
 				<instance-presentation icon="theme:ICON_DROPBOX"/>
+				<fulltext-relevant value="false"/>
 				<dynamic-icon>
 					<icon-by-expression icon="t -> $t.get(`tl.bpe.execution:Token#icon`)"/>
 				</dynamic-icon>

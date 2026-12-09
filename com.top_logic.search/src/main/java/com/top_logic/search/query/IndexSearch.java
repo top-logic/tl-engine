@@ -25,8 +25,8 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.search.ObjectIds;
-import com.top_logic.search.config.IndexedType;
-import com.top_logic.search.config.IndexedTypes;
+import com.top_logic.search.content.IndexedClass;
+import com.top_logic.search.content.IndexedClasses;
 import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.embed.EmbeddingException;
 import com.top_logic.search.lucene.HybridSearch;
@@ -86,7 +86,7 @@ public final class IndexSearch {
 
 	private final IndexSync _sync;
 
-	private final IndexedTypes _types;
+	private final IndexedClasses _types;
 
 	private final Embedder _embedder;
 
@@ -107,7 +107,7 @@ public final class IndexSearch {
 	/**
 	 * Creates an {@link IndexSearch}.
 	 */
-	public IndexSearch(IndexSync sync, IndexedTypes types, Embedder embedder, ReadableScopes scopes, KnowledgeBase kb,
+	public IndexSearch(IndexSync sync, IndexedClasses types, Embedder embedder, ReadableScopes scopes, KnowledgeBase kb,
 			int maxCandidates, float minSimilarity) {
 		_sync = sync;
 		_types = types;
@@ -301,7 +301,7 @@ public final class IndexSearch {
 
 	private List<StoredChunk> readableChunks(IndexSearcher searcher, TLObject object, String id, SearchSecurity security)
 			throws IOException {
-		IndexedType type = _types.forObject(object);
+		IndexedClass type = _types.forObject(object);
 		List<StoredChunk> result = new ArrayList<>();
 		if (type == null) {
 			return result;
@@ -363,12 +363,7 @@ public final class IndexSearch {
 			// Without the script, a requested scope is only narrowed to; it grants nothing.
 			return filter.withScopes(request.scopes());
 		}
-		Set<String> unscoped = new HashSet<>();
-		for (IndexedType type : _types.all()) {
-			if (!type.scoped()) {
-				unscoped.add(TLModelUtil.qualifiedName(type.type()));
-			}
-		}
+		Set<String> unscoped = new HashSet<>(configured);
 		if (!request.scopes().isEmpty()) {
 			readable.retainAll(request.scopes());
 			unscoped.clear();
@@ -404,7 +399,7 @@ public final class IndexSearch {
 					unchecked = true;
 					break;
 				} else {
-					hit = check(candidate, filter.keywords().keySet(), security);
+					hit = check(candidate, security);
 					checked.put(candidate.object(), hit);
 				}
 				if (hit != null) {
@@ -426,24 +421,16 @@ public final class IndexSearch {
 	/**
 	 * The hit for a candidate, or <code>null</code> when the reader may not see it.
 	 *
-	 * @param keywords
-	 *        The keywords the search filters by: the reader must be allowed to read what they are
-	 *        computed from.
 	 */
-	private Hit check(HybridSearch.ObjectHit candidate, Set<String> keywords, SearchSecurity security) {
+	private Hit check(HybridSearch.ObjectHit candidate, SearchSecurity security) {
 		TLObject object = _resolver.resolve(candidate.object(), security);
 		if (object == null) {
 			return null;
 		}
-		IndexedType type = _types.forObject(object);
+		IndexedClass type = _types.forObject(object);
 		StoredChunk chunk = candidate.chunk();
 		if (type == null || !mayRead(object, type, chunk.attribute(), security)) {
 			return null;
-		}
-		for (String keyword : keywords) {
-			if (!mayReadAll(object, type.keywordAttributes(keyword, object), security)) {
-				return null;
-			}
 		}
 		return new Hit(object, candidate.object(), MetaLabelProvider.INSTANCE.getLabel(object),
 			TLModelUtil.qualifiedName(object.tType()), chunk.attribute(), chunk.text(), chunk.locator(),
@@ -451,25 +438,9 @@ public final class IndexSearch {
 			stale(object, chunk));
 	}
 
-	private static boolean mayRead(TLObject object, IndexedType type, String part, SearchSecurity security) {
-		IndexedType.Part text = type.part(part);
-		if (text == null) {
-			return false;
-		}
-		return mayReadAll(object, text.readAttributes(object), security);
-	}
-
-	private static boolean mayReadAll(TLObject object, List<TLStructuredTypePart> attributes,
-			SearchSecurity security) {
-		if (attributes == null || attributes.isEmpty()) {
-			return false;
-		}
-		for (TLStructuredTypePart attribute : attributes) {
-			if (!security.canRead(object, attribute)) {
-				return false;
-			}
-		}
-		return true;
+	private static boolean mayRead(TLObject object, IndexedClass type, String part, SearchSecurity security) {
+		TLStructuredTypePart attribute = type.part(part);
+		return attribute != null && security.canRead(object, attribute);
 	}
 
 	private boolean stale(TLObject object, StoredChunk chunk) {

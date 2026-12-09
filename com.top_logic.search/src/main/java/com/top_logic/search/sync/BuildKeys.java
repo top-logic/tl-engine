@@ -20,7 +20,7 @@ import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.search.ObjectIds;
-import com.top_logic.search.config.IndexedTypes;
+import com.top_logic.search.content.IndexedClasses;
 
 /**
  * The list of objects a full build of a generation works through, kept in a file of the generation.
@@ -60,7 +60,7 @@ final class BuildKeys {
 	 *
 	 * @return How many were written.
 	 */
-	static long write(Path file, IndexedTypes types) throws IOException {
+	static long write(Path file, IndexedClasses types) throws IOException {
 		long count = 0;
 		try (BufferedWriter out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
 			for (TLClass type : types.concreteClasses()) {

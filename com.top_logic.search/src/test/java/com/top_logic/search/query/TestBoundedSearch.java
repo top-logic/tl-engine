@@ -25,39 +25,25 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.search.ObjectIds;
 import com.top_logic.search.SearchIndex;
 import com.top_logic.search.lucene.IndexFixture;
 import com.top_logic.util.model.ModelService;
 
 /**
- * A search is bounded by its page, not by the data: the work it does is the same for 200 and for
- * 2,000 objects the reader may not read.
+ * A search is bounded by its cap of candidates, not by the data: it checks no more objects for 200
+ * and for 2,000 objects the reader may not read.
  *
  * <p>
- * Scope A holds N objects that contain the query word, scope B holds 15. The reader may read only
- * scope B. The proof is an invariant over two sizes of A: the number of objects the search resolves
- * and the number of chunks it reads do not change when A grows tenfold.
+ * Project A holds N objects that contain the query word, project B holds 15. The reader may read
+ * only the objects of project B.
  * </p>
  */
 public class TestBoundedSearch extends BasicTestCase {
 
-	private static final String SCOPED = """
-		<index readable-scopes="all(`test.searchindex:Project`)">
-			<types>
-		""" + STATEMENT_CONFIG + """
-			</types>
-		</index>
-		""";
-
 	private static final String UNSCOPED = """
-		<index max-candidates="60">
-			<types>
-				<type name="test.searchindex:Statement">
-					<text attribute="text"/>
-				</type>
-			</types>
-		</index>
+		<index max-candidates="60"/>
 		""";
 
 	private static Person reader;
@@ -76,27 +62,8 @@ public class TestBoundedSearch extends BasicTestCase {
 	}
 
 	/**
-	 * With the scope inside the query: a full page from B, at most a page of objects resolved, and
-	 * the same work for both sizes of A.
-	 */
-	public void testScopedSearchIsBounded() throws IOException {
-		Data small = data(200);
-		Work smallWork = search(SCOPED, small);
-		Data large = data(2_000);
-		Work largeWork = search(SCOPED, large);
-
-		assertEquals(10, smallWork.hits().size());
-		assertTrue("Every hit is from scope B.", large.b().containsAll(largeWork.hits()));
-		assertTrue(small.b().containsAll(smallWork.hits()));
-		assertEquals(10, smallWork.resolved());
-		assertEquals("Objects resolved do not grow with the data.", smallWork.resolved(), largeWork.resolved());
-		assertEquals("Chunks read do not grow with the data.", smallWork.chunksRead(), largeWork.chunksRead());
-		assertTrue("B has more than a page.", smallWork.more());
-	}
-
-	/**
-	 * Without a scope rule the search checks hit by hit: it stays at or below its cap of candidates
-	 * for both sizes, shows only what the reader may read, and says that there may be more.
+	 * The search checks hit by hit: it stays at or below its cap of candidates for both sizes, shows
+	 * only what the reader may read, and says that there may be more.
 	 */
 	public void testUnscopedSearchStaysBelowItsCap() throws IOException {
 		Data small = data(200);
@@ -112,7 +79,7 @@ public class TestBoundedSearch extends BasicTestCase {
 		assertTrue(large.b().containsAll(largeWork.hits()));
 	}
 
-	/** The objects of one size: the word, scope A's objects and scope B's object ids. */
+	/** The objects of one size: the word, the readable objects and the ids of project B's statements. */
 	private record Data(String word, List<TLObject> readable, List<String> b) {
 		// A plain carrier.
 	}
@@ -161,8 +128,9 @@ public class TestBoundedSearch extends BasicTestCase {
 
 	/** The knowledge base with the test model and accounts. */
 	public static Test suite() {
-		return PersonManagerSetup.createPersonManagerSetup(
-			ServiceTestSetup.createSetup(new TestSuite(TestBoundedSearch.class), ModelService.Module.INSTANCE));
+		return PersonManagerSetup.createPersonManagerSetup(ServiceTestSetup.createSetup(
+			new TestSuite(TestBoundedSearch.class), ModelService.Module.INSTANCE,
+			SecurityConfigurationService.Module.INSTANCE));
 	}
 
 }

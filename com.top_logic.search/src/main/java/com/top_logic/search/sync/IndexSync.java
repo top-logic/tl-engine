@@ -22,7 +22,7 @@ import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
-import com.top_logic.search.config.IndexedTypes;
+import com.top_logic.search.content.IndexedClasses;
 import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.embed.EmbeddingException;
 import com.top_logic.search.lucene.Generations;
@@ -46,13 +46,13 @@ import com.top_logic.search.text.Chunker;
  * <h2>Generations</h2>
  *
  * <p>
- * The configuration (types, chunking, embedding model) has a fingerprint. When the newest built
+ * The indexed classes of the model, the chunking and the embedding model have a fingerprint. When the newest built
  * generation was built with another one, a new generation is built beside it: first every indexed
  * object, from a key file and in batches ({@link BuildKeys}), then the history since the build
  * started. The old generation serves searches - with words only when its vectors come from another
  * model - until the new one has caught up, then the new one serves and the old one is deleted. A
- * build reuses the old generation's vectors of unchanged texts, so a change of the analysis or of a
- * keyword embeds nothing.
+ * build reuses the old generation's vectors of unchanged texts, so a change of the analysis or of
+ * the indexed classes embeds only the texts that are new.
  * </p>
  *
  * <h2>Threads</h2>
@@ -105,7 +105,7 @@ public final class IndexSync {
 	 * @param root
 	 *        The directory of the generations.
 	 * @param types
-	 *        The indexed types.
+	 *        The indexed classes.
 	 * @param chunker
 	 *        How texts are cut.
 	 * @param maxTextChars
@@ -125,7 +125,7 @@ public final class IndexSync {
 	 * @param buildMillis
 	 *        How long one step of a build works before the worker commits and looks at the history.
 	 */
-	public record Settings(KnowledgeBase kb, Path root, IndexedTypes types, Chunker chunker, int maxTextChars,
+	public record Settings(KnowledgeBase kb, Path root, IndexedClasses types, Chunker chunker, int maxTextChars,
 			Embedder embedder, boolean embedderUnavailable, String fingerprint, int batchSize, int revisionSlice,
 			long buildMillis) {
 		// A plain carrier.

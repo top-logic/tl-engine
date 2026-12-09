@@ -2,6 +2,9 @@
 
 <model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
 	<module name="tl.units">
+		<annotations>
+			<fulltext-relevant value="false"/>
+		</annotations>
 		<interface name="AbstractUnit">
 			<generalizations>
 				<generalization type="tl.model:TLObject"/>

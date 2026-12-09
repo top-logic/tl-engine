@@ -11,7 +11,8 @@ does not touch the engine's word index (`DefaultIndexingService`) and does not d
 
 ## Switching it on
 
-Depend on `tl-search` (the index) and `tl-ai-index` (the tools of the agents) and configure the types:
+Depend on `tl-search` (the index) and `tl-ai-index` (the tools of the agents). The model decides what
+is indexed (see below); the configuration of the service is technical:
 
 ```xml
 <config service-class="com.top_logic.search.SearchIndexService">
@@ -27,18 +28,6 @@ Depend on `tl-search` (the index) and `tl-ai-index` (the tools of the agents) an
 			<api-key name="tl_embed_api_key"/>
 		</embedder>
 		<chunking max-chars="1200" overlap-sentences="1" page-marker="^\[p\.(\d+)\]$"/>
-		<types>
-			<type name="my:Statement" scope="s -> $s.get(`my:Statement#project`)">
-				<text attribute="text"/>
-				<keywords>
-					<keyword name="kind" script="s -> $s.get(`my:Statement#kind`)" reads="kind"/>
-				</keywords>
-			</type>
-			<type name="my:Document" scope="d -> $d.get(`my:Document#project`)">
-				<text attribute="title"/>
-				<text attribute="extractedText"/>
-			</type>
-		</types>
 	</instance>
 </config>
 ```
@@ -51,12 +40,25 @@ prefix, the decoded bytes go into the `Authorization` header and the request fai
 
 Then give an agent the tools `index.search` and `index.similar`.
 
+### What is indexed
+
+The index holds the objects of every concrete class of the model, with one text for each attribute
+that is relevant for the full-text search (`FullTexts.getFullTextParts`); the text of a value comes
+from the attribute's `<full-text>` extractor (a file contributes its content, a reference the label of
+the referenced object). The object's label goes in front of each chunk when it is embedded.
+
+- `<fulltext-relevant value="false"/>` at an attribute leaves the attribute out.
+- `<fulltext-relevant value="false"/>` at a class leaves its objects out; its specializations inherit
+  this and may set `true` again. At a module it is the default for the module's classes. The engine
+  sets it at its technical modules, e.g. `tl.model`.
+- A class the access configuration declares `internal` is never indexed.
+- A computed text is a derived attribute of the class.
+
 | Setting | Meaning |
 |---|---|
 | `location` | Directory of the index, default `%VAR_PATH%/tl-ai-index`. Holds the text of every indexed object: protect it like the database files. |
 | `embedder` | How texts become vectors. None: the index searches words only. |
 | `chunking` | `max-chars` (default 1200), `overlap-sentences` (1), `page-marker` (a regex for a line that starts a page, the page number as group 1), `max-text-chars` (2,000,000 per text). |
-| `types/type` | `name` (qualified class; applies to sub classes without their own entry), `<text attribute=".."/>` or `<text name=".." script=".." reads="a,b"/>` (script: object -> text, or a class implementing `IndexedTypeConfig.TextPart.Text`), `scope` (script: object -> scope objects, or a class implementing `IndexedTypeConfig.Scope`), `<keywords>` (`<keyword name=".." script=".." reads="a,b"/>`, script: object -> values, or a class implementing `IndexedTypeConfig.Keyword.Values`: a search filtered by it shows an object only to a reader of these attributes), `label-prefix` (default true: the object's label goes in front of each chunk when it is embedded). |
 | `readable-scopes` | Script without arguments, or a class implementing `SearchIndexConfig.ScopeCandidates`: every scope object a reader may search in. Run as the reader, filtered by the reader's rights. Without it, scoped types are filtered by type only. |
 | `min-similarity` | The lowest cosine to the query that finds a chunk by meaning (default 0: off). Without it, a query that nothing means still gets the nearest, unrelated chunks. Model-dependent: measure related and unrelated texts of the application and set it between. |
 | `max-candidates` | How deep a search goes when the reader may not read the best hits (2000). |
@@ -147,17 +149,17 @@ commits the new watermark in the same Lucene commit as their chunks. A crash, a 
 downtime are the same loop as normal work. The worker runs in a system interaction with low thread
 priority.
 
-- **Generations.** Types, chunking and embedder have a fingerprint. A configuration with another
+- **Generations.** The indexed classes of the model, chunking and embedder have a fingerprint. A configuration with another
   fingerprint builds a new generation beside the serving one (`<location>/gen-<n>`), from a key file of
   all objects, in batches, resumable after a stop; it then catches up with the history and replaces the
-  old one. Vectors of texts that did not change are reused, so a change of a keyword or of the analysis
-  embeds nothing. While the new generation is built, the old one follows the commits with words only:
+  old one. Vectors of texts that did not change are reused, so a change of the analysis embeds
+  nothing. While the new generation is built, the old one follows the commits with words only:
   its changed chunks get no vectors of the new model.
 - **Embedder not available.** When the configured embedder cannot be created (model files missing,
   native library does not load), the index that exists serves and follows the commits with words only.
   No new generation is built and nothing is deleted. At the next start with the embedder, a new
   generation is built that embeds only the chunks written without a vector meanwhile.
-- **Failing object.** When the text, scope or keywords of one object cannot be computed (a script
+- **Failing object.** When the text of one object cannot be computed (a derived attribute
   fails), the object keeps its chunks, a warning names it, and the worker goes on with the others.
   An embedder that fails stops the worker for the whole batch; it tries again with a growing pause
   (up to 10 minutes) that commits do not shorten.
@@ -167,8 +169,8 @@ priority.
   (`SearchRequest.awaiting`).
 - **Cluster.** Each node keeps its own index and reads the shared history itself; nothing is locked or
   shared. Each node embeds each chunk once.
-- **Not followed:** text of another object (only the object's own attributes and the declared script
-  parts are indexed), unversioned types after the engine's `HistoryCleanup` removed their old rows.
+- **Not followed:** text of another object (only the object's own attributes are indexed, a reference
+  by the label the referenced object had when this object was indexed), unversioned types after the engine's `HistoryCleanup` removed their old rows.
 
 ### Search
 

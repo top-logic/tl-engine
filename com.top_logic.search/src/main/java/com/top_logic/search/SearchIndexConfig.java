@@ -6,11 +6,9 @@
 package com.top_logic.search;
 
 import java.util.Collection;
-import java.util.List;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
@@ -18,11 +16,15 @@ import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.search.config.ChunkingConfig;
-import com.top_logic.search.config.IndexedTypeConfig;
 import com.top_logic.search.embed.Embedder;
 
 /**
- * What an index holds and how it is kept.
+ * Where an index lies, how its texts are cut and embedded, and how deep it is searched.
+ *
+ * <p>
+ * Which objects the index holds is defined by the application model alone, see
+ * {@link com.top_logic.search.content.IndexedClasses}.
+ * </p>
  */
 public interface SearchIndexConfig extends ConfigurationItem {
 
@@ -34,9 +36,6 @@ public interface SearchIndexConfig extends ConfigurationItem {
 
 	/** Configuration name of {@link #getChunking()}. */
 	String CHUNKING = "chunking";
-
-	/** Configuration name of {@link #getTypes()}. */
-	String TYPES = "types";
 
 	/** Configuration name of {@link #getReadableScopes()}. */
 	String READABLE_SCOPES = "readable-scopes";
@@ -88,15 +87,6 @@ public interface SearchIndexConfig extends ConfigurationItem {
 	@Name(CHUNKING)
 	@ItemDefault
 	ChunkingConfig getChunking();
-
-	/**
-	 * The indexed types.
-	 *
-	 * @see #TYPES
-	 */
-	@Name(TYPES)
-	@EntryTag("type")
-	List<IndexedTypeConfig> getTypes();
 
 	/**
 	 * Computation of every scope object a reader may search in, e.g. the TL-Script

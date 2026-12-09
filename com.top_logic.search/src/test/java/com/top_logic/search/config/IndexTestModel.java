@@ -24,7 +24,7 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * Objects of the test model {@code test.searchindex} and configurations read from XML, for the tests of
- * this module.
+ * this module and of the modules built on it.
  */
 public final class IndexTestModel {
 
@@ -37,33 +37,26 @@ public final class IndexTestModel {
 	/** The material type. */
 	public static final String MATERIAL = "test.searchindex:Material";
 
-	/** A type nobody indexes. */
+	/** A class whose objects have no full text. */
 	public static final String UNINDEXED = "test.searchindex:Unindexed";
 
-	/**
-	 * The configuration of the statement type: its text and a title script, scoped by its project
-	 * and the projects it is related to, with its kind as keyword.
-	 */
-	public static final String STATEMENT_CONFIG = """
-		<type name="test.searchindex:Statement"
-			scope="s -> $s.get(`test.searchindex:Statement#project`).singleElement().union($s.get(`test.searchindex:Statement#related`))"
-		>
-			<text attribute="text"/>
-			<text attribute="secret"/>
-			<text name="context" script="s -> $s.get(`test.searchindex:Statement#title`)" reads="title"/>
-			<keywords>
-				<keyword name="kind" script="s -> $s.get(`test.searchindex:Statement#kind`)" reads="kind"/>
-			</keywords>
-		</type>
-		""";
+	/** A specialization of {@link #UNINDEXED} that inherits its annotation. */
+	public static final String UNINDEXED_CHILD = "test.searchindex:UnindexedChild";
 
-	/** The configuration of the material type: name and extracted text, scoped by its project. */
-	public static final String MATERIAL_CONFIG = """
-		<type name="test.searchindex:Material" scope="m -> $m.get(`test.searchindex:Material#project`)">
-			<text attribute="name"/>
-			<text attribute="extractedText"/>
-		</type>
-		""";
+	/** A specialization of {@link #UNINDEXED} whose objects have a full text again. */
+	public static final String INDEXED_CHILD = "test.searchindex:IndexedChild";
+
+	/** A class the access configuration of the tests declares internal. */
+	public static final String INTERNAL = "test.searchindex:Internal";
+
+	/** A class with a password attribute. */
+	public static final String CREDENTIAL = "test.searchindex:Credential";
+
+	/** A class without annotation in a module whose objects have no full text. */
+	public static final String OFF = "test.searchindex.off:Off";
+
+	/** A class with a full text in a module whose objects have no full text. */
+	public static final String ON = "test.searchindex.off:On";
 
 	private IndexTestModel() {
 		// Static utility.
@@ -84,13 +77,6 @@ public final class IndexTestModel {
 		} catch (Exception ex) {
 			throw new IllegalArgumentException("Cannot read: " + xml, ex);
 		}
-	}
-
-	/**
-	 * An indexed type read from XML.
-	 */
-	public static IndexedTypeConfig type(String xml) {
-		return read(IndexedTypeConfig.class, "type", xml);
 	}
 
 	/**

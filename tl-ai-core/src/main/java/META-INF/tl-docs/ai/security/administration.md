@@ -269,7 +269,7 @@ The TL-Script functions that take a run handle (`aiAgentRunStatus`, `aiAgentRunR
 </config>
 ```
 
-The grant adds to the owner's grants of the shipped policy, so the owner keeps reading and writing every session, and a session about another object, or about nothing, stays its owner's. Granting `Write` to such a role as well lets its holders write into the conversation; a run they start belongs to them. Whether a conversation that may be written is offered for writing at all - e.g. not for a closed workspace - is no question of rights: the `writable` function of `<chat-conversation>` decides it, together with `Write`.
+The grant adds to the owner's grants of the shipped policy, so the owner keeps reading and writing every session, and a session about another object, or about nothing, stays its owner's. Granting `Write` to such a role as well lets its holders write into the conversation; a run they start belongs to them. Whether a conversation that may be written is offered for writing at all - e.g. not for a closed workspace - is no question of rights: the `writable` function of `<chat-conversation>` decides it, together with `Write`. The same function decides whether an account may begin a new conversation about an object, before its session exists ([the chat UI](doc:ai/chat-ui#who-may-write-a-conversation)).
 
 ## The shipped access definition for stored agents and skills
 

@@ -148,15 +148,17 @@ export function readPromptCards(raw: unknown): PromptCard[] {
 export const STATE_READ_ONLY = 'readOnly'
 
 /**
- * Whether the conversation is shown read-only: the server says the account may not change the chat
- * shown ({@link STATE_READ_ONLY}), and a chat is shown at all.
+ * Whether the conversation is shown read-only: the server says the account may not change the
+ * conversation it has selected ({@link STATE_READ_ONLY} for the chat in `selected`, empty for a new
+ * conversation the account may not begin), and that conversation is the one shown.
  *
- * A new conversation is never read-only - it has no chat yet that could be refused. Asking for the
- * open chat as well keeps a store that has just left a read-only chat for a new one from hiding the
- * composer until the server has heard of the switch.
+ * Asking for the conversation shown as well keeps a store that has just left a read-only chat for
+ * another one, or for a new conversation, from hiding the composer until the server has heard of
+ * the switch.
  */
 export function readOnlyConversation(state: Record<string, unknown>, sessionId: string | null | undefined): boolean {
-  return state[STATE_READ_ONLY] === true && Boolean(sessionId)
+  const selected = typeof state.selected === 'string' ? state.selected : ''
+  return state[STATE_READ_ONLY] === true && selected === (sessionId ?? '')
 }
 
 /**
@@ -582,10 +584,11 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     [actions],
   )
 
-  // A chat the account may read but not change: the transcript stays, with copying, and everything
-  // that would change the chat goes - the composer with its attachments, the approval and question
-  // cards and the stop button, editing, regenerating, rating, and writing to or stopping a subagent.
-  // The server refuses all of these anyway; not offering them is what tells the reader why.
+  // A chat the account may read but not change, or a new conversation it may not begin: the
+  // transcript stays, with copying, and everything that would change the chat goes - the composer
+  // with its attachments, the prompt cards that fill it, the approval and question cards and the stop
+  // button, editing, regenerating, rating, and writing to or stopping a subagent. The server refuses
+  // all of these anyway; not offering them is what tells the reader why.
   const readOnly = readOnlyConversation(state, chat.sessionId)
 
   if (!chat.authenticated) {
@@ -637,7 +640,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
           headerEnd={state[HEADER_COMMANDS] ? <TLChild control={state[HEADER_COMMANDS]} /> : null}
           onOpenSource={OPEN_NO_SOURCE}
         />
-        {promptCards.length > 0 && promptCardsVisible(chat.sessionId, chat.messages.length) ? (
+        {!readOnly && promptCards.length > 0 && promptCardsVisible(chat.sessionId, chat.messages.length) ? (
           <PromptCards cards={promptCards} label={labels.promptCards} onPick={onPickPrompt} />
         ) : null}
         {readOnly ? (

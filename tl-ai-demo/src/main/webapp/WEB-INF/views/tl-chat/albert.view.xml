@@ -47,15 +47,15 @@
 				A chat about a paid invoice is an archive (Ticket #30546): it is shown without an input
 				line and without the actions that change it, also to the account it belongs to. That is
 				no question of rights - the owner keeps Write on the chat -, so it is decided here and
-				not in the security configuration. A chat about anything else, or about nothing, stays
-				writable; a new chat is always writable.
+				not in the security configuration. The function gets the chat and what it is about. A
+				chat about anything else, or about nothing, stays writable; a new chat, which has no
+				session yet, may always be begun.
 			-->
-			<writable><![CDATA[s -> {
-				subject = $s.get(`tl.ai.execution:AgentSession#subject`);
-				!(!isEmpty($subject)
+			<writable><![CDATA[session -> subject ->
+				isEmpty($session)
+				|| !(!isEmpty($subject)
 					&& $subject.instanceOf(`demo.events:Invoice`)
-					&& $subject.get(`demo.events:Invoice#status`) == `demo.events:InvoiceStatus#PAID`);
-			}]]></writable>
+					&& $subject.get(`demo.events:Invoice#status`) == `demo.events:InvoiceStatus#PAID`)]]></writable>
 			<!--
 				What this page states about the situation the user is asking in (Issue #437). The
 				server evaluates these when the page's channels change and they travel with every

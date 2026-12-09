@@ -18,8 +18,8 @@ import com.top_logic.basic.util.ResKey;
  * Reads the secret from the secret storage of the application.
  *
  * <p>
- * Enter the secret under System &gt; Secrets and enter its name here. This setting holds the name
- * only, never the secret itself.
+ * Enter the name of the secret here and set its value under System &gt; Secrets after this
+ * configuration is saved. This setting holds the name only, never the secret itself.
  * </p>
  *
  * @implNote
@@ -69,8 +69,14 @@ public class NamedSecretSource extends AbstractConfiguredInstance<NamedSecretSou
 		String NAME = "name";
 
 		/**
-		 * The name under which the secret is entered under System &gt; Secrets, e.g.
-		 * <code>tl_openai_api_key</code>.
+		 * The name of the secret, e.g. <code>tl_openai_api_key</code>. The value of the secret is
+		 * not entered here.
+		 *
+		 * <p>
+		 * After this configuration is saved, the secret is listed in the administration under
+		 * System &gt; Secrets, where its value is set. A secret can also come from an environment
+		 * variable of the same name.
+		 * </p>
 		 */
 		@Name(NAME)
 		@Mandatory

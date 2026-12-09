@@ -21,8 +21,8 @@ import java.util.Objects;
  *
  * <p>
  * A sign-in with a token has the token as {@link #accessToken()} only. A sign-in with OAuth adds
- * the refresh token, if the service issued one, and the moment the access token is due for
- * renewal.
+ * the refresh token, if the service issued one, the moment the access token is due for renewal,
+ * and the client the tokens were issued to.
  * </p>
  *
  * <p>
@@ -34,7 +34,7 @@ final class McpSignInTokens {
 	/**
 	 * Version of the {@link #encode() encoding}, the first byte of the plain text.
 	 */
-	private static final int FORMAT = 1;
+	private static final int FORMAT = 2;
 
 	private final String _accessToken;
 
@@ -42,27 +42,32 @@ final class McpSignInTokens {
 
 	private final Instant _renewAt;
 
-	private McpSignInTokens(String accessToken, String refreshToken, Instant renewAt) {
+	private final OAuthClientIdentity _client;
+
+	private McpSignInTokens(String accessToken, String refreshToken, Instant renewAt, OAuthClientIdentity client) {
 		if (accessToken == null || accessToken.isEmpty()) {
 			throw new IllegalArgumentException("A sign-in needs a token.");
 		}
 		_accessToken = accessToken;
 		_refreshToken = refreshToken;
 		_renewAt = renewAt;
+		_client = client;
 	}
 
 	/**
 	 * The tokens of a sign-in with a token the person entered.
 	 */
 	static McpSignInTokens token(String token) {
-		return new McpSignInTokens(token, null, null);
+		return new McpSignInTokens(token, null, null, null);
 	}
 
 	/**
-	 * The tokens of a sign-in with OAuth, see {@link #refreshToken()} and {@link #renewAt()}.
+	 * The tokens of a sign-in with OAuth, see {@link #refreshToken()}, {@link #renewAt()} and
+	 * {@link #client()}.
 	 */
-	static McpSignInTokens oauth(String accessToken, String refreshToken, Instant renewAt) {
-		return new McpSignInTokens(accessToken, refreshToken, renewAt);
+	static McpSignInTokens oauth(String accessToken, String refreshToken, Instant renewAt,
+			OAuthClientIdentity client) {
+		return new McpSignInTokens(accessToken, refreshToken, renewAt, client);
 	}
 
 	/**
@@ -88,6 +93,13 @@ final class McpSignInTokens {
 	}
 
 	/**
+	 * The client to which the tokens were issued, <code>null</code> for a token the person entered.
+	 */
+	OAuthClientIdentity client() {
+		return _client;
+	}
+
+	/**
 	 * The plain text to encrypt.
 	 */
 	byte[] encode() {
@@ -103,6 +115,13 @@ final class McpSignInTokens {
 			if (_renewAt != null) {
 				out.writeLong(_renewAt.getEpochSecond());
 				out.writeInt(_renewAt.getNano());
+			}
+			out.writeBoolean(_client != null);
+			if (_client != null) {
+				writeString(out, _client.issuer());
+				writeString(out, _client.clientId());
+				writeOptional(out, _client.clientSecret());
+				writeOptional(out, _client.authMethod());
 			}
 		} catch (IOException ex) {
 			throw new AssertionError("Writing to memory does not fail.", ex);
@@ -125,10 +144,13 @@ final class McpSignInTokens {
 			String accessToken = readString(in);
 			String refreshToken = in.readBoolean() ? readString(in) : null;
 			Instant renewAt = in.readBoolean() ? Instant.ofEpochSecond(in.readLong(), in.readInt()) : null;
+			OAuthClientIdentity client = in.readBoolean()
+				? new OAuthClientIdentity(readString(in), readString(in), readOptional(in), readOptional(in))
+				: null;
 			if (in.available() > 0) {
 				throw new IOException("Unexpected data after the tokens.");
 			}
-			return new McpSignInTokens(accessToken, refreshToken, renewAt);
+			return new McpSignInTokens(accessToken, refreshToken, renewAt, client);
 		} catch (IllegalArgumentException | DateTimeException | ArithmeticException ex) {
 			throw new IOException("Invalid encoding of the tokens.");
 		}
@@ -138,6 +160,17 @@ final class McpSignInTokens {
 		byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
 		out.writeInt(bytes.length);
 		out.write(bytes);
+	}
+
+	private static void writeOptional(DataOutputStream out, String value) throws IOException {
+		out.writeBoolean(value != null);
+		if (value != null) {
+			writeString(out, value);
+		}
+	}
+
+	private static String readOptional(DataInputStream in) throws IOException {
+		return in.readBoolean() ? readString(in) : null;
 	}
 
 	private static String readString(DataInputStream in) throws IOException {
@@ -155,12 +188,13 @@ final class McpSignInTokens {
 		return obj instanceof McpSignInTokens other
 			&& _accessToken.equals(other._accessToken)
 			&& Objects.equals(_refreshToken, other._refreshToken)
-			&& Objects.equals(_renewAt, other._renewAt);
+			&& Objects.equals(_renewAt, other._renewAt)
+			&& Objects.equals(_client, other._client);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(_accessToken, _refreshToken, _renewAt);
+		return Objects.hash(_accessToken, _refreshToken, _renewAt, _client);
 	}
 
 	@Override

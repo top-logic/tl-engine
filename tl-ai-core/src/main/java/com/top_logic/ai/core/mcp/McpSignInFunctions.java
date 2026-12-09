@@ -129,8 +129,7 @@ public class McpSignInFunctions extends TLScriptFunctions {
 	@SideEffectFree
 	public static ResKey hint(String server) {
 		McpServerRegistry registry = registry();
-		SignIn<?> signIn = registry == null || server == null ? null : registry.getSignIn(server);
-		return signIn == null ? null : signIn.getConfig().getHint();
+		return registry == null || server == null ? null : registry.getHint(server);
 	}
 
 	private static McpServerRegistry registry() {

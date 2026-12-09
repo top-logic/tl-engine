@@ -1,5 +1,5 @@
 ---
-description: Read before connecting agents to an external MCP server at which each person signs in with their own account (an MCP server in the context of the person): the <sign-in> of HttpMcpTransport with TokenSignIn or OAuthSignIn (label, hint, description, issuer, client-id, scope, client-authentication), the callback address /mcp-sign-in/callback to register at the service (McpSignInServlet, %HOST% / tl_host behind a reverse proxy, the SameSite of the session cookie), max-user-connections and user-connection-idle-seconds of McpServerRegistry, tool rights per server (<group servers="...">), the placeholder tool mcp__<server>, the sign-in card of the chat and the dialog "Sign in to service" under Connected applications, runs without a chat and run-as, how McpSignInService stores the tokens (tl.ai.mcp:McpSignIn, McpSignInSecret, key-secret), the administration section MCP sign-ins, and the limits (no revocation at the service, no step-up after 403, pending OAuth logins on one cluster node).
+description: Read before connecting agents to an external MCP server at which each person signs in with their own account (an MCP server in the context of the person): the <sign-in> of HttpMcpTransport (AutomaticSignIn by default, TokenSignIn, OAuthSignIn; label, hint, description, issuer, client-id, scope, client-authentication), how the application finds the authorization server (RFC 9728) and its client (client metadata document /mcp-sign-in/client, dynamic client registration RFC 7591, configured client-id), the callback address /mcp-sign-in/callback to register at the service (McpSignInServlet, %HOST% / tl_host behind a reverse proxy, the SameSite of the session cookie), max-user-connections and user-connection-idle-seconds of McpServerRegistry, tool rights per server (<group servers="...">), the placeholder tool mcp__<server>, the sign-in card of the chat and the dialog "Sign in to service" under Connected applications, runs without a chat and run-as, how McpSignInService stores the tokens (tl.ai.mcp:McpSignIn, McpSignInSecret, key-secret), the administration section MCP sign-ins, and the limits (no revocation at the service, no step-up after 403, pending OAuth logins on one cluster node).
 order: 66
 ---
 
@@ -20,31 +20,15 @@ that account.
 An HTTP server runs in the context of the person when its transport has a `<sign-in>`. A transport
 with `<sign-in>` and `<credentials>` together is an error at start. A stdio server has no sign-in.
 
-### Sign-in with a token
-
-With `TokenSignIn` the person enters a token that the service issued to them, e.g. a personal access
-token. The example is a Gitea server, in a configuration file of the application:
+For a server that follows the authorization of MCP, the address is all there is to configure:
 
 ```xml
 <config service-class="com.top_logic.ai.core.mcp.McpServerRegistry">
 	<instance class="com.top_logic.ai.core.mcp.McpServerRegistry">
 		<servers>
 			<server name="gitea">
-				<transport class="com.top_logic.ai.core.mcp.HttpMcpTransport"
-					url="https://git.example.com/mcp"
-				>
-					<sign-in class="com.top_logic.ai.core.mcp.TokenSignIn"
-						description="Issues, pull requests and repositories on git.example.com"
-					>
-						<label>
-							<en>Gitea</en>
-							<de>Gitea</de>
-						</label>
-						<hint>
-							<en>In Gitea: Settings › Applications › Generate New Token</en>
-							<de>In Gitea: Einstellungen › Anwendungen › Neues Token erzeugen</de>
-						</hint>
-					</sign-in>
+				<transport url="https://git.example.com/mcp">
+					<sign-in/>
 				</transport>
 			</server>
 		</servers>
@@ -56,26 +40,77 @@ The `<instance>` names the class of the registry. tl-ai-core declares the servic
 `WEB-INF/autoconf`, which the application reads after the files of `WEB-INF/conf`. Without the class,
 the file of the application has no class to configure, and the application does not start.
 
+The transport is `HttpMcpTransport` and the sign-in `AutomaticSignIn` when the configuration names no
+class. In the service editor (*Administration › System › Services*) a new server therefore asks for
+its name and its address; *sign-in* adds the sign-in of each person. The editor does not show the
+expert options `headers`, `tls`, `tool-timeout-seconds`, `max-user-connections` and
+`user-connection-idle-seconds`; a configuration file still sets them.
+
 | Property | Meaning |
 |--|--|
 | `label` | The name of the service for the person: on the card in the chat and under *Connected applications*. Without it, the person sees the name of the server. |
-| `hint` | Where the person gets the token or the account to sign in with. The card in the chat and the dialog *Sign in to service* show it. Optional. |
-| `description` | What the server offers, in one sentence for the language model. With it, the model knows the server also when the server lists its tools only after a sign-in. Mandatory. |
+| `description` | What the server offers, in one sentence for the language model. With it, the model knows the server also when the server lists its tools only after a sign-in. Without it, the model knows only the name of the server. |
+| `hint` | Only for a sign-in with a token: where the person gets the token. The card in the chat and the dialog *Sign in to service* show it. |
+
+### How the sign-in is detected
+
+`AutomaticSignIn` asks the server once, when a person first needs the sign-in: it sends an
+`initialize` without credentials and reads the metadata of the server as protected resource (RFC
+9728), at the address of `resource_metadata` in the `WWW-Authenticate` challenge, else at
+`/.well-known/oauth-protected-resource` below the host. When the metadata name an authorization
+server, the sign-in is with OAuth, else with a token. A configured `issuer` means OAuth without
+asking. A server that cannot be reached is asked again at the next attempt; until then the person
+cannot sign in.
+
+`TokenSignIn` and `OAuthSignIn` fix the way instead. Use `TokenSignIn` for a server that names an
+authorization server, but where the persons sign in with a personal access token.
+
+### Sign-in with a token
+
+The person enters a token that the service issued to them, e.g. a personal access token:
+
+```xml
+<sign-in class="com.top_logic.ai.core.mcp.TokenSignIn">
+	<hint>
+		<en>In Gitea: Settings › Applications › Generate New Token</en>
+		<de>In Gitea: Einstellungen › Anwendungen › Neues Token erzeugen</de>
+	</hint>
+</sign-in>
+```
 
 ### Sign-in with OAuth
 
-With `OAuthSignIn` the person signs in at the page of the service in a window of their own and
-agrees there. The application uses the authorization code grant with PKCE (S256), a random `state`,
-the address of the MCP server as `resource` (RFC 8707) and checks the `iss` of the answer (RFC 9207).
-`OAuthSignIn` takes the properties of `label`, `hint` and `description` above and those of
-`OAuthClientConfig`:
+The person signs in at the page of the service in a window of their own and agrees there. The
+application uses the authorization code grant with PKCE (S256), a random `state`, the address of the
+MCP server as `resource` (RFC 8707) and checks the `iss` of the answer (RFC 9207).
+
+| Property | Meaning |
+|--|--|
+| `issuer` | The authorization server. Without it, the one the server names in its metadata. The endpoints come from the metadata of the authorization server (RFC 8414, else OpenID Connect Discovery), which must name the same issuer. |
+| `scope` | What the sign-in asks for, split at spaces. Without it, the `scope` of the challenge of the server, else the `scopes_supported` of its metadata. The token requests (the exchange of the code and the renewal) send no scope: the grant keeps the scope the person agreed to. |
+| `client-id` | The client under which the application is registered at the authorization server. Needed only where the application cannot register itself, see below. |
+| `client-authentication` | How the configured client authenticates, e.g. with a client secret, a named secret ([secret stores](doc:credentials/secret-stores)). Without it, the client is a public client, which PKCE alone protects. |
+
+The application finds its client at the authorization server in this order:
+
+1. The configured `client-id`.
+2. Its client metadata document, when the metadata of the authorization server say
+   `client_id_metadata_document_supported` and the address of the application is https. The client
+   ID is the address of the document, `<address><context path>/mcp-sign-in/client`; the
+   authorization server reads it without a session. It names the callback as the only redirect URI
+   and a public client.
+3. A dynamic registration (RFC 7591), when the metadata name a `registration_endpoint`. The
+   application registers once per authorization server and redirect URI and keeps the client until
+   it stops; each sign-in keeps the client it was issued to, with a secret the registration
+   returned, so a renewal after a restart uses the same client. An authorization server that no
+   longer knows the client (`invalid_client`) ends the sign-in like a refused refresh token.
+
+Without any of these the sign-in fails with a message that asks for a `client-id`:
 
 ```xml
 <sign-in class="com.top_logic.ai.core.mcp.OAuthSignIn"
 	client-id="..."
-	description="Issues, pull requests and repositories on git.example.com"
 	issuer="https://git.example.com/"
-	scope="read:issue read:repository"
 >
 	<client-authentication class="com.top_logic.credential.oauth.ClientSecretAuthentication">
 		<secret name="tl_gitea_oauth_client_secret"/>
@@ -83,17 +118,10 @@ the address of the MCP server as `resource` (RFC 8707) and checks the `iss` of t
 </sign-in>
 ```
 
-- `issuer` is mandatory. The endpoints come from its metadata (RFC 8414, else OpenID Connect
-  Discovery). The metadata must name the same issuer.
-- Without `<client-authentication>` the application is a public client, which PKCE alone protects.
-  A client secret is a named secret ([secret stores](doc:credentials/secret-stores)).
-- `scope` goes into the authorization request, split at spaces. The token requests (the exchange of
-  the code and the renewal) send no scope: the grant keeps the scope the person agreed to.
-
 ### The address to register at the service
 
-The administrator registers the application at the service as an OAuth application with the
-redirect URI
+For a configured `client-id`, the administrator registers the application at the service as an
+OAuth application with the redirect URI
 
 ```
 <address><context path>/mcp-sign-in/callback
@@ -234,9 +262,10 @@ service*. A person who wants such runs signs in there once beforehand.
 - The token (with OAuth: access token, refresh token and the time to renew them) is in the table
   `McpSignInSecret`,
   outside the model, encrypted with AES-GCM. The encryption binds the value to the person, the server,
-  the address of the server (`url` of the transport, without its query) and, with OAuth, the `issuer`:
-  a copied value does not decrypt for another person or server.
-- A changed `url` or `issuer` makes the stored sign-ins of the server unusable. Such a sign-in counts
+  the address of the server (`url` of the transport, without its query): a copied value does not
+  decrypt for another person or server. With OAuth, the value also holds the client the tokens were
+  issued to.
+- A changed `url` makes the stored sign-ins of the server unusable. Such a sign-in counts
   as rejected: the next call of the person deletes it and asks for a new sign-in. A sign-in under
   *Connected applications* replaces it too. So a token never goes to another address than the one the
   person signed in for.

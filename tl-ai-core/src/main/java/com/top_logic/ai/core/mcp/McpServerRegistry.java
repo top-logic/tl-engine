@@ -31,8 +31,10 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.Positive;
@@ -43,7 +45,6 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.credential.oauth.AuthorizationCodeLogin;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.util.error.TopLogicException;
 
@@ -109,6 +110,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		 * </p>
 		 */
 		@Name(MAX_USER_CONNECTIONS)
+		@Hidden
 		@IntDefault(100)
 		@Constraint(Positive.class)
 		int getMaxUserConnections();
@@ -118,6 +120,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		 * context of the person closes when nobody used it.
 		 */
 		@Name(USER_CONNECTION_IDLE_SECONDS)
+		@Hidden
 		@IntDefault(300)
 		@Constraint(Positive.class)
 		int getUserConnectionIdleSeconds();
@@ -141,12 +144,14 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		 * @see HttpMcpTransport
 		 */
 		@Name(TRANSPORT)
+		@ImplementationClassDefault(HttpMcpTransport.class)
 		PolymorphicConfiguration<? extends McpTransportConfig> getTransport();
 
 		/**
 		 * Timeout in seconds for individual tool calls.
 		 */
 		@Name(TOOL_TIMEOUT_SECONDS)
+		@Hidden
 		@IntDefault(60)
 		int getToolTimeoutSeconds();
 	}
@@ -283,8 +288,48 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * @return <code>false</code> also for a server that does not run in the context of the person.
 	 */
 	public boolean takesToken(String serverName) {
-		SignIn<?> signIn = getSignIn(serverName);
-		return signIn != null && signIn.getMethod() == McpSignInMethod.TOKEN;
+		return getSignInMethod(serverName) == McpSignInMethod.TOKEN;
+	}
+
+	/**
+	 * How a person signs in at the named server.
+	 *
+	 * <p>
+	 * For a sign-in that the server decides, the server is asked first, see {@link AutomaticSignIn}.
+	 * </p>
+	 *
+	 * @return <code>null</code> for a server that does not run in the context of the person, and
+	 *         for one that must be asked and cannot be reached.
+	 */
+	public McpSignInMethod getSignInMethod(String serverName) {
+		SignIn<?> signIn = effectiveSignIn(serverName);
+		return signIn == null ? null : signIn.getMethod();
+	}
+
+	/**
+	 * Where a person gets the token for the named server, <code>null</code> if its sign-in takes
+	 * no token or has no hint.
+	 */
+	public ResKey getHint(String serverName) {
+		SignIn<?> signIn = effectiveSignIn(serverName);
+		return signIn == null ? null : signIn.hint();
+	}
+
+	/**
+	 * The sign-in the named server takes, <code>null</code> for a server that does not run in the
+	 * context of the person, and for one that must be asked and cannot be reached.
+	 */
+	private SignIn<?> effectiveSignIn(String serverName) {
+		McpUserContextServer server = _userContextServers.get(serverName);
+		if (server == null) {
+			return null;
+		}
+		try {
+			return server.effectiveSignIn();
+		} catch (I18NRuntimeException ex) {
+			// Logged where the server was asked.
+			return null;
+		}
 	}
 
 	/**
@@ -486,7 +531,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * @return <code>false</code> also for a server that does not run in the context of the person.
 	 */
 	public boolean takesOAuth(String serverName) {
-		return getSignIn(serverName) instanceof OAuthSignIn;
+		return getSignInMethod(serverName) == McpSignInMethod.OAUTH;
 	}
 
 	/**
@@ -521,15 +566,21 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 */
 	public URI startOAuthSignIn(Person person, String serverName, Consumer<String> answer) {
 		McpUserContextServer server = _userContextServers.get(serverName);
-		if (server == null || !(server.signIn() instanceof OAuthSignIn signIn)) {
+		if (server == null) {
 			throw new IllegalArgumentException("MCP server '" + serverName + "' takes no sign-in with OAuth.");
 		}
-		URI redirect = URI.create(DiscoveryContext.current().url(McpSignInServlet.CALLBACK_PATH));
-		AuthorizationCodeLogin login = signIn.startLogin(server, redirect);
+		SignIn<?> effective = server.effectiveSignIn();
+		if (!(effective instanceof OAuthSignIn signIn) || signIn.getMethod() != McpSignInMethod.OAUTH) {
+			throw new IllegalArgumentException("MCP server '" + serverName + "' takes no sign-in with OAuth.");
+		}
+		DiscoveryContext discovery = DiscoveryContext.current();
+		URI redirect = URI.create(discovery.url(McpSignInServlet.CALLBACK_PATH));
+		URI clientDocument = URI.create(discovery.url(McpSignInServlet.CLIENT_PATH));
+		OAuthSignIn.Login login = signIn.startLogin(server, redirect, clientDocument);
 		_oauthLogins.add(new McpOAuthLogins.Pending(person, serverName, login, answer, System.nanoTime()));
 		Logger.info("Started the OAuth sign-in of '" + person.getName() + "' at MCP server '" + serverName + "'.",
 			McpServerRegistry.class);
-		return login.getAuthorizationUri();
+		return login.login().getAuthorizationUri();
 	}
 
 	/**
@@ -573,7 +624,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		McpUserContextServer userContextServer = _userContextServers.get(server);
 		McpSignInTokens tokens;
 		try {
-			OAuthSignIn signIn = (OAuthSignIn) userContextServer.signIn();
+			OAuthSignIn signIn = (OAuthSignIn) userContextServer.effectiveSignIn();
 			tokens = signIn.completeLogin(pending.login(), code, issuer);
 		} catch (I18NRuntimeException ex) {
 			// The message names the server and its answer, never the code or a token.

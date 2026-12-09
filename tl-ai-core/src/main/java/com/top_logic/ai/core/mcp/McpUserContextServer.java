@@ -100,9 +100,31 @@ final class McpUserContextServer {
 		return _name;
 	}
 
-	/** How a person signs in at the server. */
+	/** How a person signs in at the server, as configured. */
 	SignIn<?> signIn() {
 		return _transport.signIn();
+	}
+
+	/**
+	 * The sign-in the server takes: the configured one, or the one the server expects when the
+	 * configuration leaves that to the server.
+	 *
+	 * @throws com.top_logic.basic.exception.I18NRuntimeException
+	 *         If the server must be asked and cannot be reached.
+	 * @see SignIn#effective(McpUserContextServer)
+	 */
+	SignIn<?> effectiveSignIn() {
+		return signIn().effective(this);
+	}
+
+	/**
+	 * Asks the server which sign-in it expects.
+	 *
+	 * @throws java.io.IOException
+	 *         If the server cannot be reached.
+	 */
+	McpAuthorizationDiscovery.Result discoverAuthorization() throws java.io.IOException {
+		return _transport.discoverAuthorization();
 	}
 
 	/**
@@ -123,11 +145,11 @@ final class McpUserContextServer {
 	}
 
 	/**
-	 * What the stored sign-ins at this server are bound to: its name, its {@link #resource()
-	 * address} and the {@link SignIn#issuer() issuer} of its sign-in.
+	 * What the stored sign-ins at this server are bound to: its name and its {@link #resource()
+	 * address}.
 	 */
 	McpSignInTarget signInTarget() {
-		return new McpSignInTarget(_name, resource().toString(), signIn().issuer());
+		return new McpSignInTarget(_name, resource().toString());
 	}
 
 	/**
@@ -135,7 +157,8 @@ final class McpUserContextServer {
 	 * carries the sign-in of the person and of nobody else.
 	 */
 	McpClientConnection newConnection(Person person) {
-		return new McpClientConnection(_name, _transport, _toolTimeoutSeconds, signIn().credentials(person, this));
+		return new McpClientConnection(_name, _transport, _toolTimeoutSeconds,
+			effectiveSignIn().credentials(person, this));
 	}
 
 	/**

@@ -106,7 +106,9 @@ public final class McpSignInTool implements Tool {
 	@Override
 	public String description() {
 		SignIn<?> signIn = _registry.getSignIn(_serverName);
-		String offers = signIn == null ? _serverName : signIn.getConfig().getDescription().strip();
+		String description = signIn == null ? null : signIn.getConfig().getDescription();
+		String offers = description == null || description.isBlank() ? "The service " + _serverName
+			: description.strip();
 		return offers + (offers.endsWith(".") ? "" : ".") + " Its tools need the sign-in of the user. Call this tool to ask the user to sign in; "
 			+ "afterwards the tools of this service are available in this run.";
 	}

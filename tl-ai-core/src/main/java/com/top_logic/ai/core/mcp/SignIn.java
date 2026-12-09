@@ -9,7 +9,6 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
-import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.credential.CredentialProvider;
@@ -25,6 +24,7 @@ import com.top_logic.knowledge.wrap.person.Person;
  * </p>
  *
  * @see HttpMcpTransport.Config#getSignIn()
+ * @see AutomaticSignIn
  * @see TokenSignIn
  * @see OAuthSignIn
  */
@@ -37,9 +37,6 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 
 		/** Configuration property name for {@link #getLabel()}. */
 		String LABEL = "label";
-
-		/** Configuration property name for {@link #getHint()}. */
-		String HINT = "hint";
 
 		/** Configuration property name for {@link #getDescription()}. */
 		String DESCRIPTION = "description";
@@ -57,23 +54,15 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 		ResKey getLabel();
 
 		/**
-		 * Where a person gets the token or account to sign in with, e.g. the page of the service on
-		 * which the person creates a token.
-		 */
-		@Name(HINT)
-		@Nullable
-		ResKey getHint();
-
-		/**
 		 * What the server offers, in one sentence for the language model.
 		 *
 		 * <p>
 		 * With it, an agent knows the server even when the server lists its tools only after a
-		 * person signed in.
+		 * person signed in. Without it, the agent knows only the name of the server.
 		 * </p>
 		 */
 		@Name(DESCRIPTION)
-		@Mandatory
+		@Nullable
 		String getDescription();
 
 	}
@@ -91,13 +80,26 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	public abstract McpSignInMethod getMethod();
 
 	/**
-	 * The issuer of the tokens of the sign-ins made this way, <code>null</code> if the person
-	 * brings the token.
+	 * The sign-in that the given server takes.
 	 *
-	 * @see McpSignInTarget#issuer()
+	 * <p>
+	 * This sign-in itself, unless it finds out from the server which sign-in it expects, see
+	 * {@link AutomaticSignIn}.
+	 * </p>
+	 *
+	 * @throws com.top_logic.basic.exception.I18NRuntimeException
+	 *         If the server cannot be asked.
 	 */
-	String issuer() {
-		return null;
+	SignIn<?> effective(McpUserContextServer server) {
+		return this;
+	}
+
+	/**
+	 * Where a person gets the token to sign in with, <code>null</code> if this sign-in takes no
+	 * token or has no hint.
+	 */
+	ResKey hint() {
+		return getConfig() instanceof TokenHintConfig config ? config.getHint() : null;
 	}
 
 	/**
@@ -113,6 +115,13 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	 *         usable sign-in at the server.
 	 */
 	CredentialProvider credentials(Person person, McpUserContextServer server) {
+		return tokenCredentials(person, server);
+	}
+
+	/**
+	 * Credentials that send the stored token of the person as bearer token.
+	 */
+	static CredentialProvider tokenCredentials(Person person, McpUserContextServer server) {
 		McpSignInTarget target = server.signInTarget();
 		return request -> request.setHeader(CredentialProvider.AUTHORIZATION,
 			CredentialProvider.BEARER + " " + storedTokens(person, target).accessToken());

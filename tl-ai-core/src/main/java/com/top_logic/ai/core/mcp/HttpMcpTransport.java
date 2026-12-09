@@ -5,10 +5,12 @@
  */
 package com.top_logic.ai.core.mcp;
 
+import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -20,9 +22,13 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Key;
+import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
@@ -92,6 +98,7 @@ public class HttpMcpTransport implements McpTransportConfig {
 		 * </p>
 		 */
 		@Name(URL)
+		@Mandatory
 		String getUrl();
 
 		/**
@@ -103,6 +110,7 @@ public class HttpMcpTransport implements McpTransportConfig {
 		 * </p>
 		 */
 		@Name(HEADERS)
+		@Hidden
 		@Key(NamedValueConfig.NAME_ATTRIBUTE)
 		@EntryTag("entry")
 		Map<String, NamedValueConfig> getHeaders();
@@ -128,10 +136,26 @@ public class HttpMcpTransport implements McpTransportConfig {
 		 * application connects to such a server only when a person needs it. A sign-in cannot be
 		 * combined with credentials.
 		 * </p>
+		 *
+		 * <p>
+		 * By default the application asks the server which sign-in it expects, see
+		 * {@link AutomaticSignIn}.
+		 * </p>
 		 */
 		@Name(SIGN_IN)
 		@Nullable
+		@ImplementationClassDefault(AutomaticSignIn.class)
 		PolymorphicConfiguration<? extends SignIn<?>> getSignIn();
+
+		/**
+		 * Set only in the configuration file: the default TLS settings of the JVM fit nearly every
+		 * server.
+		 */
+		@Override
+		@Name(TLS)
+		@Label("Client TLS")
+		@Hidden
+		PolymorphicConfiguration<? extends ClientTLS> getTls();
 
 	}
 
@@ -299,6 +323,26 @@ public class HttpMcpTransport implements McpTransportConfig {
 	 */
 	String url() {
 		return _url;
+	}
+
+	/**
+	 * Asks the server which sign-in it expects, with a request without credentials.
+	 *
+	 * @throws IOException
+	 *         If the server cannot be reached.
+	 */
+	McpAuthorizationDiscovery.Result discoverAuthorization() throws IOException {
+		HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(McpAuthorizationDiscovery.TIMEOUT);
+		configureClient(builder);
+		Map<String, String> headers = new LinkedHashMap<>();
+		if (_headers != null) {
+			for (NamedValueConfig entry : _headers.values()) {
+				headers.put(entry.getName(), entry.getValue());
+			}
+		}
+		try (HttpClient client = builder.build()) {
+			return McpAuthorizationDiscovery.discover(client, URI.create(_url), headers);
+		}
 	}
 
 	/**

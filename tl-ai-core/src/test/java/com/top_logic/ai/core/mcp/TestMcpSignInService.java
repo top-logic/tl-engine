@@ -50,9 +50,12 @@ public class TestMcpSignInService extends BasicTestCase {
 
 	private static final String WIKI = "wiki";
 
-	private static final McpSignInTarget GITEA_TARGET = new McpSignInTarget(GITEA, "https://git.example.com/mcp", null);
+	private static final McpSignInTarget GITEA_TARGET = new McpSignInTarget(GITEA, "https://git.example.com/mcp");
 
-	private static final McpSignInTarget WIKI_TARGET = new McpSignInTarget(WIKI, "https://wiki.example.com/mcp", null);
+	private static final McpSignInTarget WIKI_TARGET = new McpSignInTarget(WIKI, "https://wiki.example.com/mcp");
+
+	private static final OAuthClientIdentity CLIENT =
+		new OAuthClientIdentity("https://git.example.com/", "tl-app", null, null);
 
 	private final List<Person> _persons = new ArrayList<>();
 
@@ -96,7 +99,7 @@ public class TestMcpSignInService extends BasicTestCase {
 	}
 
 	public void testOAuthRoundTrip() {
-		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), newToken(), Instant.ofEpochMilli(1_800_000_000_000L));
+		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), newToken(), Instant.ofEpochMilli(1_800_000_000_000L), CLIENT);
 		_service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, tokens);
 
 		McpSignInTokens read = _service.tokens(_anna, GITEA_TARGET);
@@ -106,7 +109,7 @@ public class TestMcpSignInService extends BasicTestCase {
 	}
 
 	public void testOAuthWithoutRefreshAndRenewal() {
-		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), null, null);
+		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), null, null, CLIENT);
 		_service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, tokens);
 
 		McpSignInTokens read = _service.tokens(_anna, GITEA_TARGET);
@@ -121,7 +124,7 @@ public class TestMcpSignInService extends BasicTestCase {
 	 */
 	public void testConnection() {
 		McpSignInConnection signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH,
-			McpSignInTokens.oauth(newToken(), null, null));
+			McpSignInTokens.oauth(newToken(), null, null, CLIENT));
 
 		assertEquals(GITEA, signIn.getConnectionName());
 		assertEquals(_anna, signIn.getConnectionOwner());
@@ -136,7 +139,7 @@ public class TestMcpSignInService extends BasicTestCase {
 	 */
 	public void testSignInAgainReplaces() {
 		McpSignInConnection first = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.TOKEN, McpSignInTokens.token(newToken()));
-		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), newToken(), null);
+		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), newToken(), null, CLIENT);
 		McpSignInConnection second = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, tokens);
 
 		assertEquals(first, second);
@@ -151,11 +154,11 @@ public class TestMcpSignInService extends BasicTestCase {
 	 * does not bring back a sign-in the person removed meanwhile.
 	 */
 	public void testReplaceTokens() {
-		McpSignInTokens first = McpSignInTokens.oauth(newToken(), newToken(), null);
+		McpSignInTokens first = McpSignInTokens.oauth(newToken(), newToken(), null, CLIENT);
 		McpSignInConnection signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, first);
 		Date createdAt = signIn.getCreatedAt();
 
-		McpSignInTokens refreshed = McpSignInTokens.oauth(newToken(), newToken(), Instant.now());
+		McpSignInTokens refreshed = McpSignInTokens.oauth(newToken(), newToken(), Instant.now(), CLIENT);
 		assertEquals(refreshed, _service.replaceTokens(_anna, GITEA_TARGET, first, refreshed));
 		assertEquals(refreshed, _service.tokens(_anna, GITEA_TARGET));
 		assertEquals(createdAt, signIn.getCreatedAt());
@@ -172,12 +175,12 @@ public class TestMcpSignInService extends BasicTestCase {
 	 * renewal, neither replaces nor removes the newer tokens: it gets them back.
 	 */
 	public void testNewerTokensStay() {
-		McpSignInTokens old = McpSignInTokens.oauth(newToken(), newToken(), null);
+		McpSignInTokens old = McpSignInTokens.oauth(newToken(), newToken(), null, CLIENT);
 		_service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, old);
-		McpSignInTokens newer = McpSignInTokens.oauth(newToken(), newToken(), null);
+		McpSignInTokens newer = McpSignInTokens.oauth(newToken(), newToken(), null, CLIENT);
 		_service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, newer);
 
-		assertEquals(newer, _service.replaceTokens(_anna, GITEA_TARGET, old, McpSignInTokens.oauth(newToken(), newToken(), null)));
+		assertEquals(newer, _service.replaceTokens(_anna, GITEA_TARGET, old, McpSignInTokens.oauth(newToken(), newToken(), null, CLIENT)));
 		assertEquals(newer, _service.tokens(_anna, GITEA_TARGET));
 		assertEquals(newer, _service.remove(_anna, GITEA_TARGET, old));
 		assertEquals(newer, _service.tokens(_anna, GITEA_TARGET));
@@ -242,18 +245,28 @@ public class TestMcpSignInService extends BasicTestCase {
 	}
 
 	/**
-	 * Tokens decrypt only for the address and the issuer they were stored for: when an
-	 * administrator changes the address of a server, its tokens never go to the new address.
+	 * Tokens decrypt only for the address they were stored for: when an administrator changes the
+	 * address of a server, its tokens never go to the new address.
 	 */
-	public void testTokensDecryptOnlyForTheirAddressAndIssuer() {
-		McpSignInTarget target = new McpSignInTarget(GITEA, GITEA_TARGET.resource(), "https://git.example.com/");
-		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), newToken(), null);
-		_service.signIn(_anna, target, McpSignInMethod.OAUTH, tokens);
+	public void testTokensDecryptOnlyForTheirAddress() {
+		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), newToken(), null, CLIENT);
+		_service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, tokens);
 
-		assertNotAuthentic(_anna, new McpSignInTarget(GITEA, "https://other.example.com/mcp", target.issuer()));
-		assertNotAuthentic(_anna, new McpSignInTarget(GITEA, target.resource(), "https://other.example.com/"));
-		assertNotAuthentic(_anna, new McpSignInTarget(GITEA, target.resource(), null));
-		assertEquals(tokens, _service.tokens(_anna, target));
+		assertNotAuthentic(_anna, new McpSignInTarget(GITEA, "https://other.example.com/mcp"));
+		assertEquals(tokens, _service.tokens(_anna, GITEA_TARGET));
+	}
+
+	/**
+	 * The client the tokens were issued to is stored with them, also the secret of a client the
+	 * application registered at runtime.
+	 */
+	public void testClientIsStoredWithTheTokens() {
+		OAuthClientIdentity registered =
+			new OAuthClientIdentity("https://git.example.com/", "registered-1", newToken(), "client_secret_post");
+		McpSignInTokens tokens = McpSignInTokens.oauth(newToken(), newToken(), null, registered);
+		_service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH, tokens);
+
+		assertEquals(registered, _service.tokens(_anna, GITEA_TARGET).client());
 	}
 
 	/**
@@ -316,7 +329,7 @@ public class TestMcpSignInService extends BasicTestCase {
 		String accessToken = newToken();
 		String refreshToken = newToken();
 		McpSignInConnection signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH,
-			McpSignInTokens.oauth(accessToken, refreshToken, null));
+			McpSignInTokens.oauth(accessToken, refreshToken, null, CLIENT));
 		String cipherText = cipherText(signIn);
 
 		for (TLStructuredTypePart part : signIn.tType().getAllParts()) {
@@ -345,9 +358,9 @@ public class TestMcpSignInService extends BasicTestCase {
 		McpSignInTokens tokens;
 		try {
 			signIn = _service.signIn(_anna, GITEA_TARGET, McpSignInMethod.OAUTH,
-				McpSignInTokens.oauth(accessToken, refreshToken, Instant.now()));
+				McpSignInTokens.oauth(accessToken, refreshToken, Instant.now(), CLIENT));
 			tokens = _service.tokens(_anna, GITEA_TARGET);
-			_service.replaceTokens(_anna, GITEA_TARGET, tokens, McpSignInTokens.oauth(accessToken, refreshToken, null));
+			_service.replaceTokens(_anna, GITEA_TARGET, tokens, McpSignInTokens.oauth(accessToken, refreshToken, null, CLIENT));
 			McpSignInConnection other =
 				_service.signIn(_ben, GITEA_TARGET, McpSignInMethod.TOKEN, McpSignInTokens.token(otherToken));
 			writeCipherText(other, cipherText(signIn));

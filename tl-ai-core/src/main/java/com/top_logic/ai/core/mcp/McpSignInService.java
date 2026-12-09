@@ -60,7 +60,7 @@ import com.top_logic.util.model.ModelService;
  * The encryption binds the cipher text to the person and the {@link McpSignInTarget target} of the
  * sign-in: a cipher text copied to the sign-in of another person or server, or into this table from
  * another store with the same key, does not decrypt. Nor does it decrypt once the address of the
- * server or the issuer of its sign-in changed.
+ * server changed.
  * </p>
  *
  * <p>
@@ -466,9 +466,6 @@ public class McpSignInService extends ConfiguredManagedClass<McpSignInService.Co
 			out.writeUTF(person.tIdLocal().toExternalForm());
 			out.writeUTF(target.server());
 			out.writeUTF(target.resource());
-			// Tells a missing issuer from an empty one.
-			out.writeBoolean(target.issuer() != null);
-			out.writeUTF(target.issuer() == null ? "" : target.issuer());
 		} catch (IOException ex) {
 			throw new AssertionError("Writing to memory does not fail.", ex);
 		}

@@ -7,10 +7,14 @@ package com.top_logic.ai.core.mcp;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
+import java.util.List;
+
+import net.minidev.json.JSONObject;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,6 +23,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.top_logic.ai.core.SignedInContentServlet;
 import com.top_logic.ai.core.mcp.McpServerRegistry.OAuthCompletion;
 import com.top_logic.ai.core.mcp.McpServerRegistry.OAuthOutcome;
+import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagUtil;
@@ -50,6 +55,19 @@ public class McpSignInServlet extends SignedInContentServlet {
 	 * the application.
 	 */
 	public static final String CALLBACK_PATH = "/mcp-sign-in/callback";
+
+	/**
+	 * The path of the client metadata document of the application, below its context path.
+	 *
+	 * <p>
+	 * Its address is the client ID of the application at an authorization server that accepts
+	 * client metadata documents, see {@link OAuthSignIn}. The authorization server reads it without
+	 * a session.
+	 * </p>
+	 */
+	public static final String CLIENT_PATH = "/mcp-sign-in/client";
+
+	private static final String CLIENT = "/client";
 
 	/** The path of {@link #CALLBACK_PATH} below the mapping of this servlet. */
 	private static final String CALLBACK = "/callback";
@@ -90,12 +108,20 @@ public class McpSignInServlet extends SignedInContentServlet {
 	@Override
 	protected void handleNoSession(HttpServletRequest request, HttpServletResponse response)
 			throws IOException, ServletException {
+		if (CLIENT.equals(request.getPathInfo())) {
+			clientDocument(request, response);
+			return;
+		}
 		Logger.info("Refused the return from an OAuth sign-in: no session.", McpSignInServlet.class);
 		page(response, HttpServletResponse.SC_UNAUTHORIZED, I18NConstants.OAUTH_SIGN_IN_NO_LOGIN, false);
 	}
 
 	@Override
 	protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
+		if (CLIENT.equals(request.getPathInfo())) {
+			clientDocument(request, response);
+			return;
+		}
 		if (!CALLBACK.equals(request.getPathInfo())) {
 			response.sendError(HttpServletResponse.SC_NOT_FOUND);
 			return;
@@ -115,6 +141,26 @@ public class McpSignInServlet extends SignedInContentServlet {
 			request.getParameter(CODE_PARAM), request.getParameter(ISSUER_PARAM), request.getParameter(ERROR_PARAM));
 		boolean signedIn = completion.outcome() == OAuthOutcome.SIGNED_IN;
 		page(response, status(completion.outcome()), completion.message(), signedIn);
+	}
+
+	/**
+	 * Writes the client metadata document of the application: a public client with the callback of
+	 * this servlet as its only redirect URI.
+	 */
+	private static void clientDocument(HttpServletRequest request, HttpServletResponse response) throws IOException {
+		DiscoveryContext discovery = DiscoveryContext.fromRequest(request);
+		String redirectUri = discovery.url(CALLBACK_PATH);
+		JSONObject document = new JSONObject();
+		document.put("client_id", discovery.url(CLIENT_PATH));
+		document.put("client_name", URI.create(redirectUri).getHost());
+		document.put("redirect_uris", List.of(redirectUri));
+		document.put("grant_types", List.of("authorization_code", "refresh_token"));
+		document.put("response_types", List.of("code"));
+		document.put("token_endpoint_auth_method", "none");
+		response.setStatus(HttpServletResponse.SC_OK);
+		response.setContentType("application/json; charset=utf-8");
+		response.setHeader("X-Content-Type-Options", "nosniff");
+		response.getWriter().write(document.toJSONString());
 	}
 
 	/**

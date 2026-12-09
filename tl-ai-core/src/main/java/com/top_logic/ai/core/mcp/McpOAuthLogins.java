@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
-import com.top_logic.credential.oauth.AuthorizationCodeLogin;
 import com.top_logic.knowledge.wrap.person.Person;
 
 /**
@@ -61,7 +60,7 @@ final class McpOAuthLogins {
 	 * @param startedAt
 	 *        When the sign-in started, in the time of {@link System#nanoTime()}.
 	 */
-	record Pending(Person person, String server, AuthorizationCodeLogin login, Consumer<String> answer,
+	record Pending(Person person, String server, OAuthSignIn.Login login, Consumer<String> answer,
 			long startedAt) {
 
 		@Override
@@ -88,7 +87,7 @@ final class McpOAuthLogins {
 		for (int index = 0; index <= ofPerson.size() - MAX_PER_PERSON; index++) {
 			_byState.remove(ofPerson.get(index));
 		}
-		_byState.put(pending.login().getState(), pending);
+		_byState.put(pending.login().login().getState(), pending);
 	}
 
 	/**

@@ -675,9 +675,6 @@ function SignInCard({
         }
       >
         <AskedBy asker={item.askedBy} labels={labels} />
-        {signIn.method === SIGN_IN_METHOD_OAUTH && signIn.hint ? (
-          <p className="prompt-card-body">{signIn.hint}</p>
-        ) : null}
         {opened ? (
           <p className="prompt-card-body" role="status">
             {labels.signInOpened(signIn.label)}

@@ -44,6 +44,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.meterware.httpunit.GetMethodWebRequest;
 import com.meterware.servletunit.ServletRunner;
+import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 import com.sun.net.httpserver.HttpExchange;
 
 import com.top_logic.ai.core.agent.approval.SignInRequest;
@@ -63,6 +64,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.SecretStoreService;
+import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.thread.ThreadContext;
@@ -119,6 +121,12 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	/** The <code>Authorization</code> header of each <code>tools/call</code> the MCP server answered. */
 	private final List<String> _calls = new ArrayList<>();
 
+	/**
+	 * Whether the MCP server names its authorization server in its metadata as protected resource
+	 * (RFC 9728).
+	 */
+	private volatile boolean _announceResource;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -126,6 +134,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		_server = new FakeMcpServer();
 		_authorization = new FakeAuthorizationServer(_server);
 		_server.handle(MCP_PATH, this::handleMcp);
+		_server.handle(McpAuthorizationDiscovery.WELL_KNOWN + MCP_PATH, this::handleResourceMetadata);
 		_anna = newPerson("anna");
 		_bob = newPerson("bob");
 		if (_runner == null) {
@@ -204,6 +213,112 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		for (String secret : List.of(state(page), code, verifier, issued.access(), issued.refresh())) {
 			assertNoSecret("message", message, secret);
 			assertNoSecretLogged(log, secret);
+		}
+	}
+
+	/**
+	 * Without any configuration but the address, the application asks the server which sign-in it
+	 * expects. The server names its authorization server and its scopes (RFC 9728), and the
+	 * application registers itself there as client (RFC 7591), once for all persons. The tokens
+	 * keep the client they were issued to.
+	 */
+	public void testSignInFindsTheAuthorizationServerAndRegistersTheApplication() throws Exception {
+		_announceResource = true;
+		_authorization.enableRegistration();
+		McpServerRegistry registry = startRegistry("<sign-in/>");
+
+		assertEquals(McpSignInMethod.OAUTH, registry.getSignInMethod(SERVER));
+		assertFalse(registry.takesToken(SERVER));
+		URI page = registry.startOAuthSignIn(_anna, SERVER, null);
+		Map<String, String> login = parseForm(page.getRawQuery());
+		assertEquals(FakeAuthorizationServer.registeredClientId(1), login.get("client_id"));
+		assertEquals("read write", login.get("scope"));
+		assertEquals(OAuthOutcome.SIGNED_IN,
+			registry.completeOAuthSignIn(_anna, state(page), _authorization.authorize(page), null, null).outcome());
+
+		assertEquals(new OAuthClientIdentity(_authorization.issuer(), FakeAuthorizationServer.registeredClientId(1),
+			null, null), storedTokens(_anna).client());
+		assertEquals(ANSWERED, call(_anna));
+
+		signIn(registry, _bob);
+		assertEquals("The application registers once.", 1, _authorization.registrations().size());
+	}
+
+	/**
+	 * At an authorization server that accepts client metadata documents, the address of the
+	 * document of the application is its client ID, and the application registers nowhere. The
+	 * document names the callback as only redirect URI and is served without a session.
+	 */
+	public void testApplicationNamesItselfWithItsClientDocument() throws Exception {
+		_announceResource = true;
+		_authorization.acceptClientDocuments();
+		_authorization.enableRegistration();
+		String configured = "https://public.example.com";
+		String previous = System.getProperty(HOST_VARIABLE);
+		System.setProperty(HOST_VARIABLE, configured);
+		AliasManager.getInstance().reload();
+		URI page;
+		String context;
+		McpServerRegistry registry;
+		try {
+			registry = startRegistry("<sign-in/>");
+			page = registry.startOAuthSignIn(_anna, SERVER, null);
+			context = StringServices.nonNull(AliasManager.getInstance().getAlias(AliasManager.APP_CONTEXT));
+		} finally {
+			if (previous == null) {
+				System.clearProperty(HOST_VARIABLE);
+			} else {
+				System.setProperty(HOST_VARIABLE, previous);
+			}
+			AliasManager.getInstance().reload();
+		}
+
+		assertEquals(configured + context + McpSignInServlet.CLIENT_PATH, parseForm(page.getRawQuery()).get("client_id"));
+		assertEquals(List.of(), _authorization.registrations());
+
+		Page document = callback(registry, "http://localhost/mcp-sign-in/client", null);
+		assertEquals(HttpServletResponse.SC_OK, document._status);
+		Map<String, Object> json = JSONObjectUtils.parse(document._body.toString());
+		assertTrue(((String) json.get("client_id")).endsWith(McpSignInServlet.CLIENT_PATH));
+		assertEquals(1, ((List<?>) json.get("redirect_uris")).size());
+		assertTrue(((String) ((List<?>) json.get("redirect_uris")).get(0)).endsWith(McpSignInServlet.CALLBACK_PATH));
+		assertEquals("none", json.get("token_endpoint_auth_method"));
+	}
+
+	/**
+	 * A server that names no authorization server takes a token, with the hint of the
+	 * configuration. A sign-in configured for OAuth there asks for the issuer.
+	 */
+	public void testServerWithoutAuthorizationServerTakesAToken() throws Exception {
+		McpServerRegistry registry = startRegistry("<sign-in><hint><en>Create a token.</en></hint></sign-in>");
+
+		assertTrue(registry.takesToken(SERVER));
+		assertFalse(registry.takesOAuth(SERVER));
+		assertNotNull(registry.getHint(SERVER));
+		registry.shutDown();
+		_registry = null;
+
+		registry = startRegistry("<sign-in class='" + OAuthSignIn.class.getName() + "'/>");
+		try {
+			registry.startOAuthSignIn(_anna, SERVER, null);
+			fail("Without an authorization server there is no OAuth sign-in.");
+		} catch (I18NRuntimeException ex) {
+			assertEquals(I18NConstants.ERROR_NO_AUTHORIZATION_SERVER__SERVER, ex.getErrorKey().plain());
+		}
+	}
+
+	/**
+	 * An authorization server at which the application cannot register itself makes the sign-in
+	 * ask for a configured client ID.
+	 */
+	public void testWithoutAClientTheSignInAsksForAClientId() throws Exception {
+		_announceResource = true;
+		McpServerRegistry registry = startRegistry("<sign-in/>");
+		try {
+			registry.startOAuthSignIn(_anna, SERVER, null);
+			fail("Without a client there is no sign-in.");
+		} catch (I18NRuntimeException ex) {
+			assertEquals(I18NConstants.ERROR_NO_OAUTH_CLIENT__SERVER_ISSUER, ex.getErrorKey().plain());
 		}
 	}
 
@@ -667,13 +782,20 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	}
 
 	private McpServerRegistry startRegistry() throws ConfigurationException {
+		return startRegistry("<sign-in class='" + OAuthSignIn.class.getName() + "' description='The test server.'"
+			+ " client-id='" + CLIENT_ID + "' issuer='" + _authorization.issuer() + "' scope='read write'/>");
+	}
+
+	/**
+	 * Starts a registry with the server of the test, signed in at as the given XML of the sign-in
+	 * says. The transport is the default one.
+	 */
+	private McpServerRegistry startRegistry(String signIn) throws ConfigurationException {
 		String xml = "<registry xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + McpServerRegistry.Config.class.getName() + "'"
 			+ " class='" + McpServerRegistry.class.getName() + "'>"
 			+ "<servers><server name='" + SERVER + "'>"
-			+ "<transport class='" + HttpMcpTransport.class.getName() + "' url='" + mcpUrl() + "'>"
-			+ "<sign-in class='" + OAuthSignIn.class.getName() + "' description='The test server.'"
-			+ " client-id='" + CLIENT_ID + "' issuer='" + _authorization.issuer() + "' scope='read write'/>"
+			+ "<transport url='" + mcpUrl() + "'>" + signIn
 			+ "</transport></server></servers></registry>";
 		McpServerRegistry.Config<?> config =
 			(McpServerRegistry.Config<?>) TypedConfiguration.parse(CharacterContents.newContent(xml));
@@ -699,16 +821,32 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		return McpSignInService.getInstance().tokens(person, target());
 	}
 
+	private String resourceMetadataUrl() {
+		return _server.baseUrl() + McpAuthorizationDiscovery.WELL_KNOWN + MCP_PATH;
+	}
+
+	/** The metadata of the MCP server as protected resource, while it announces them. */
+	private void handleResourceMetadata(HttpExchange exchange) throws IOException {
+		if (!_announceResource) {
+			FakeMcpServer.reply(exchange, HttpURLConnection.HTTP_NOT_FOUND, null);
+			return;
+		}
+		FakeMcpServer.reply(exchange, HttpURLConnection.HTTP_OK, "{\"resource\":\"" + mcpUrl() + "\","
+			+ "\"authorization_servers\":[\"" + _authorization.issuer() + "\"],"
+			+ "\"scopes_supported\":[\"read\",\"write\"]}");
+	}
+
 	/** What the sign-ins at the server of the test are bound to. */
 	private McpSignInTarget target() {
-		return new McpSignInTarget(SERVER, mcpUrl(), _authorization.issuer());
+		return new McpSignInTarget(SERVER, mcpUrl());
 	}
 
 	/** The MCP server: answers a request only with an access token the authorization server issued. */
 	private void handleMcp(HttpExchange exchange) throws IOException {
 		McpRequest request = FakeMcpServer.read(exchange);
 		if (!_authorization.accepts(request.authorization())) {
-			exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer error=\"invalid_token\"");
+			exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer error=\"invalid_token\""
+				+ (_announceResource ? ", resource_metadata=\"" + resourceMetadataUrl() + "\"" : ""));
 			FakeMcpServer.reply(exchange, HttpURLConnection.HTTP_UNAUTHORIZED, null);
 			return;
 		}

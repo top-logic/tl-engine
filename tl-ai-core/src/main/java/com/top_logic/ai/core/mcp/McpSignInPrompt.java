@@ -77,7 +77,6 @@ final class McpSignInPrompt {
 	 *         If the run was stopped while it waited.
 	 */
 	String signIn(McpServerRegistry registry, Person person, String server, ToolExecutionContext context) {
-		SignIn<?> signIn = registry.getSignIn(server);
 		ResKey label = registry.getLabel(server);
 		if (person == null) {
 			return "Error: this run acts for no person, so it cannot use " + quoted(label)
@@ -90,9 +89,14 @@ final class McpSignInPrompt {
 				+ "the user to sign in under \"" + text(I18NConstants.SIGN_IN_PATH) + "\" and then to ask again.";
 		}
 
+		McpSignInMethod signInMethod = registry.getSignInMethod(server);
+		if (signInMethod == null) {
+			return "Error: " + quoted(label) + " cannot be reached, so the user cannot sign in now. Answer without "
+				+ "this service.";
+		}
 		ResKey agent = agentLabel(context);
-		String method = signIn.getMethod() == McpSignInMethod.OAUTH ? SignInRequest.METHOD_OAUTH : SignInRequest.METHOD_TOKEN;
-		SignInRequest card = new SignInRequest(server, label, signIn.getConfig().getHint(), method, agent);
+		String method = signInMethod == McpSignInMethod.OAUTH ? SignInRequest.METHOD_OAUTH : SignInRequest.METHOD_TOKEN;
+		SignInRequest card = new SignInRequest(server, label, registry.getHint(server), method, agent);
 		String header = text(I18NConstants.SIGN_IN_HEADER);
 		String question = text(I18NConstants.SIGN_IN_QUESTION__AGENT_SERVICE.fill(agent, label));
 		UserInteractionRequest request = store.createSignInRequest(card, question, header);

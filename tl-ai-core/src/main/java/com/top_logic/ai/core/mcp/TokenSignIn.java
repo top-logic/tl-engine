@@ -19,9 +19,7 @@ import com.top_logic.basic.config.annotation.Label;
  *
  * <pre>
  * &lt;transport class="com.top_logic.ai.core.mcp.HttpMcpTransport" url="https://git.example.com/mcp"&gt;
- *   &lt;sign-in class="com.top_logic.ai.core.mcp.TokenSignIn"
- *     description="Issues, pull requests and repositories on git.example.com"
- *   &gt;
+ *   &lt;sign-in class="com.top_logic.ai.core.mcp.TokenSignIn"&gt;
  *     &lt;hint&gt;
  *       &lt;en&gt;Create a token in your settings of the service.&lt;/en&gt;
  *     &lt;/hint&gt;
@@ -36,7 +34,7 @@ public class TokenSignIn extends SignIn<TokenSignIn.Config<?>> {
 	/**
 	 * Configuration options for {@link TokenSignIn}.
 	 */
-	public interface Config<I extends TokenSignIn> extends SignIn.Config<I> {
+	public interface Config<I extends TokenSignIn> extends SignIn.Config<I>, TokenHintConfig {
 		// No further options.
 	}
 

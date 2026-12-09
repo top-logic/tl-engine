@@ -51,9 +51,31 @@ public class OAuthClient {
 	 *        The client configuration.
 	 */
 	public OAuthClient(InstantiationContext context, OAuthClientConfig config) {
+		this(context, config, context.getInstance(config.getClientAuthentication()));
+	}
+
+	/**
+	 * Creates a {@link OAuthClient} that authenticates in the given way instead of the configured
+	 * one.
+	 *
+	 * <p>
+	 * For a client whose identity is known only at runtime, e.g. one that registered itself at the
+	 * authorization server (RFC 7591) and got a secret there.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context for instantiating sub configurations.
+	 * @param config
+	 *        The client configuration. Its {@link OAuthClientConfig#getClientAuthentication()} is
+	 *        not used.
+	 * @param authentication
+	 *        How the client authenticates at the token endpoint, <code>null</code> for a public
+	 *        client.
+	 */
+	public OAuthClient(InstantiationContext context, OAuthClientConfig config, ClientAuthentication authentication) {
 		_config = config;
 		_server = new OAuthServer(context, config);
-		_authentication = context.getInstance(config.getClientAuthentication());
+		_authentication = authentication;
 		_clientId = new ClientID(config.getClientId());
 	}
 

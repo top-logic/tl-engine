@@ -274,6 +274,31 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_RENEWAL_TIMEOUT__SERVER;
 
 	/**
+	 * @en The MCP server "{0}" cannot be reached, so it is not known which sign-in it expects.
+	 * @de Der MCP-Server "{0}" ist nicht erreichbar, daher ist nicht bekannt, welche Anmeldung er
+	 *     erwartet.
+	 */
+	public static ResKey1 ERROR_SIGN_IN_SERVER_UNREACHABLE__SERVER;
+
+	/**
+	 * @en The MCP server "{0}" names no authorization server for a sign-in with OAuth. Enter the
+	 *     issuer of its authorization server in the sign-in of the server.
+	 * @de Der MCP-Server "{0}" nennt keinen Autorisierungsserver für eine Anmeldung mit OAuth.
+	 *     Tragen Sie den Aussteller seines Autorisierungsservers in der Anmeldung des Servers ein.
+	 */
+	public static ResKey1 ERROR_NO_AUTHORIZATION_SERVER__SERVER;
+
+	/**
+	 * @en The authorization server "{1}" of the MCP server "{0}" does not let the application
+	 *     register itself. Register the application there and enter its client ID in the sign-in of
+	 *     the server.
+	 * @de Der Autorisierungsserver "{1}" des MCP-Servers "{0}" lässt die Anwendung sich nicht selbst
+	 *     registrieren. Registrieren Sie die Anwendung dort und tragen Sie ihre Client-ID in der
+	 *     Anmeldung des Servers ein.
+	 */
+	public static ResKey2 ERROR_NO_OAUTH_CLIENT__SERVER_ISSUER;
+
+	/**
 	 * @en There is no service "{0}" to sign in to with OAuth.
 	 * @de Es gibt keinen Dienst "{0}", bei dem man sich mit OAuth anmelden kann.
 	 */

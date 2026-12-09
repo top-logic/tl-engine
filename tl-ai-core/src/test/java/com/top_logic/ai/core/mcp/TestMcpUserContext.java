@@ -1111,7 +1111,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	}
 
 	private void signIn(Person person, String token) {
-		McpSignInService.getInstance().signIn(person, new McpSignInTarget(SERVER, url(), null), McpSignInMethod.TOKEN,
+		McpSignInService.getInstance().signIn(person, new McpSignInTarget(SERVER, url()), McpSignInMethod.TOKEN,
 			McpSignInTokens.token(token));
 	}
 

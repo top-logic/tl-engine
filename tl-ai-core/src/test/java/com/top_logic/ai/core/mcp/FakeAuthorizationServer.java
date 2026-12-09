@@ -46,6 +46,8 @@ final class FakeAuthorizationServer {
 
 	private static final String TOKEN_PATH = "/token";
 
+	private static final String REGISTER_PATH = "/register";
+
 	private final FakeMcpServer _host;
 
 	/** Guards the state of the server. */
@@ -72,6 +74,15 @@ final class FakeAuthorizationServer {
 	/** Whether the metadata announce the parameter <code>iss</code> of the response (RFC 9207). */
 	private boolean _announceIssuer;
 
+	/** Whether the server lets clients register themselves (RFC 7591). */
+	private boolean _registration;
+
+	/** Whether the server accepts the address of a client metadata document as client ID. */
+	private boolean _clientDocuments;
+
+	/** The bodies of all registrations of clients. */
+	private final List<String> _registrations = new ArrayList<>();
+
 	/** Opens when the server receives a refresh. */
 	private volatile CountDownLatch _refreshReceived = new CountDownLatch(0);
 
@@ -84,6 +95,7 @@ final class FakeAuthorizationServer {
 		host.handle("/.well-known/oauth-authorization-server" + REALM_PATH,
 			exchange -> reply(exchange, HttpURLConnection.HTTP_OK, metadata()));
 		host.handle(TOKEN_PATH, this::handleToken);
+		host.handle(REGISTER_PATH, this::handleRegister);
 	}
 
 	/** The issuer of the server, as an OAuth sign-in configures it. */
@@ -95,6 +107,27 @@ final class FakeAuthorizationServer {
 	void setLifetime(int seconds) {
 		synchronized (_lock) {
 			_lifetime = seconds;
+		}
+	}
+
+	/** Lets clients register themselves (RFC 7591). */
+	void enableRegistration() {
+		synchronized (_lock) {
+			_registration = true;
+		}
+	}
+
+	/** Makes the server accept the address of a client metadata document as client ID. */
+	void acceptClientDocuments() {
+		synchronized (_lock) {
+			_clientDocuments = true;
+		}
+	}
+
+	/** The bodies of all registrations of clients, the oldest first. */
+	List<String> registrations() {
+		synchronized (_lock) {
+			return new ArrayList<>(_registrations);
 		}
 	}
 
@@ -193,16 +226,47 @@ final class FakeAuthorizationServer {
 
 	private String metadata() {
 		boolean announceIssuer;
+		boolean registration;
+		boolean clientDocuments;
 		synchronized (_lock) {
 			announceIssuer = _announceIssuer;
+			registration = _registration;
+			clientDocuments = _clientDocuments;
 		}
 		String base = _host.baseUrl();
 		return "{\"issuer\":\"" + issuer() + "\","
+			+ (registration ? "\"registration_endpoint\":\"" + base + REGISTER_PATH + "\"," : "")
+			+ (clientDocuments ? "\"client_id_metadata_document_supported\":true," : "")
 			+ "\"authorization_endpoint\":\"" + base + AUTHORIZE_PATH + "\","
 			+ "\"token_endpoint\":\"" + base + TOKEN_PATH + "\","
 			+ "\"response_types_supported\":[\"code\"],"
 			+ "\"code_challenge_methods_supported\":[\"S256\"],"
 			+ "\"authorization_response_iss_parameter_supported\":" + announceIssuer + "}";
+	}
+
+	/** The registration endpoint: registers a public client under a new client ID. */
+	private void handleRegister(HttpExchange exchange) throws IOException {
+		String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+		int number;
+		synchronized (_lock) {
+			if (!_registration) {
+				number = -1;
+			} else {
+				_registrations.add(body);
+				number = _registrations.size();
+			}
+		}
+		if (number < 0) {
+			reply(exchange, HttpURLConnection.HTTP_NOT_FOUND, null);
+			return;
+		}
+		reply(exchange, HttpURLConnection.HTTP_CREATED,
+			"{\"client_id\":\"" + registeredClientId(number) + "\",\"token_endpoint_auth_method\":\"none\"}");
+	}
+
+	/** The client ID the server gives the registration with the given number, counted from 1. */
+	static String registeredClientId(int number) {
+		return "registered-" + number;
 	}
 
 	/** The token endpoint: exchanges a code with its verifier, and replaces a refresh token. */

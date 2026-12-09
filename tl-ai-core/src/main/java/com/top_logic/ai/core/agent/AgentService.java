@@ -804,8 +804,6 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		Config.MAX_TURNS,
 		Config.APPROVAL_TIMEOUT_MINUTES,
 		Config.QUESTION_TIMEOUT_MINUTES,
-		Config.CAPACITY,
-		Config.BUDGET,
 		Config.USER_PREFERENCES,
 		Config.USER_MEMORY,
 		Config.PROMPT_CONTRIBUTORS,
@@ -815,6 +813,8 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		Config.AGENTS,
 		Config.SKILLS,
 		Config.AGENT_OVERRIDES,
+		Config.BUDGET,
+		Config.CAPACITY,
 		Config.MAX_PREFERENCES_LENGTH,
 		Config.SECURITY_CONTEXT,
 		Config.RUN_OBSERVERS,
@@ -959,6 +959,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #CAPACITY
 		 */
 		@Name(CAPACITY)
+		@Advanced
 		@ItemDefault
 		CapacityConfig getCapacity();
 
@@ -1035,6 +1036,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #BUDGET
 		 */
 		@Name(BUDGET)
+		@Advanced
 		@ItemDefault
 		BudgetConfig getBudget();
 

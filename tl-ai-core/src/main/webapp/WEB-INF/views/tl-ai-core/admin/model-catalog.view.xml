@@ -1,0 +1,364 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The AI models of the administration: the models the configured LLM providers serve, with the
+	data the running LLM provider service uses for them - limits, prices, capabilities and dates -
+	and where each entry comes from: the bundled catalog, the current catalog or own data.
+	- The lines above the table tell the state of the current catalog (aiModelCatalogStatus()), and
+	why loading it failed, if it did.
+	- The switch chooses the rows: the configured models (aiModelCatalog(), one row per provider and
+	model) or every model of the catalog in use (aiModelCatalogEntries(), one row per provider of the
+	catalog and model). Its options are internationalized texts on the modes channel; the mode
+	channel is the first of them until the user chooses. The catalog has several thousand models,
+	and its rows show what the catalog says, also for a model with own data; such a row still
+	changes when own data is stored or removed (key ownData), so the selection follows it.
+	- The table is grouped by provider. A row is a dictionary computed anew with every update, so the
+	row-key (provider and model) keeps the selected row selected and hands the fresh row to the
+	selection channel.
+	- "Change model data" and "Remove own data" act on the selected row. Both are disabled without a
+	row and for a row of the whole catalog whose model no provider is configured with
+	(aiModelDataChangeProblem), "Remove own data" also for a model without own data
+	(aiModelDataRemoveProblem); the disabled command shows the reason. "Change model data" builds
+	the own data of the model for editing (aiModelDataEntry: the stored own data, or the limits and
+	capabilities in use without prices) and opens change-model-data.view.xml on it, with the reload
+	channel bound into the dialog. "Remove own data" asks for confirmation and removes the entry
+	(aiModelDataRemove). The running service uses a change at once, without a restart.
+	- Reload writes the current time to the reload channel, as do the two commands after a change.
+	The status and the rows read it as input, so both are computed again - e.g. once the current
+	catalog has arrived after the start.
+-->
+<view help="admin/ai-models">
+	<channels>
+		<channel name="reload"/>
+		<channel name="selection"/>
+		<derived-channel name="modes">
+			<expr><![CDATA[list(#("Configured models"@en, "Konfigurierte Modelle"@de), #("All models of the catalog"@en, "Alle Modelle des Katalogs"@de))]]></expr>
+		</derived-channel>
+		<channel name="modeInput"/>
+		<derived-channel name="mode"
+			expr="if($modeInput == null, $modes.firstElement(), $modeInput)"
+			inputs="modeInput, modes"
+			reverse="$value"
+		/>
+		<derived-channel name="wholeCatalog"
+			expr="$mode == $modes.lastElement()"
+			inputs="mode, modes"
+		/>
+		<derived-channel name="status"
+			expr="aiModelCatalogStatus()"
+			inputs="reload"
+		/>
+		<derived-channel name="statusText"
+			inputs="status"
+		>
+			<expr><![CDATA[switch {
+	$status == null: #('The LLM provider service is not running.'@en, 'Der LLM-Anbieterdienst läuft nicht.'@de);
+	default: #('Current catalog: {0} ({1}). Model data in use since {2}.'@en, 'Aktueller Katalog: {0} ({1}). Modelldaten in Gebrauch seit {2}.'@de)
+		.fill(label($status['state']), if($status['url'] == null, '-', $status['url']), configuredFormat('medium-date-time').format($status['installedAt']));
+}]]></expr>
+		</derived-channel>
+		<derived-channel name="failure"
+			expr="if($status == null, null, $status['failure'])"
+			inputs="status"
+		/>
+	</channels>
+	<panel>
+		<title>
+			<en>AI models</en>
+			<de>KI-Modelle</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-arrow-clockwise"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Reload</en>
+					<de>Neu laden</de>
+				</label>
+				<tooltip>
+					<en>Reads the state of the catalog and the models again, e.g. once the current catalog has arrived.</en>
+					<de>Liest den Zustand des Katalogs und die Modelle neu ein, z. B. sobald der aktuelle Katalog eingetroffen ist.</de>
+				</tooltip>
+				<execute-script function="now()">
+					<with-result>
+						<write-channel name="reload"/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-pencil"
+				inputs="selection as row"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Change model data</en>
+					<de>Modelldaten ändern</de>
+				</label>
+				<tooltip>
+					<en>Enters own data for the selected model: its limits, its capabilities and its prices. The application uses the own data at once, in place of the data of the catalog.</en>
+					<de>Trägt eigene Daten für das ausgewählte Modell ein: seine Grenzen, seine Fähigkeiten und seine Preise. Die Anwendung verwendet die eigenen Daten sofort, anstelle der Daten des Katalogs.</de>
+				</tooltip>
+				<executability>
+					<null-input-disabled/>
+					<disabled-if expr="aiModelDataChangeProblem($row)"/>
+				</executability>
+				<execute-script function="aiModelDataEntry($row)">
+					<with-result>
+						<open-dialog
+							bind-input-to="entry"
+							dialog-view="tl-ai-core/admin/change-model-data.view.xml"
+						>
+							<bind
+								channel="reload"
+								to="reload"
+							/>
+						</open-dialog>
+					</with-result>
+				</execute-script>
+			</generic-command>
+			<generic-command
+				clique="delete"
+				image="css:bi bi-trash"
+				inputs="selection as row"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Remove own data</en>
+					<de>Eigene Daten entfernen</de>
+				</label>
+				<tooltip>
+					<en>Removes the own data of the selected model. The application uses the data of the catalog for the model again at once.</en>
+					<de>Entfernt die eigenen Daten des ausgewählten Modells. Die Anwendung verwendet für das Modell sofort wieder die Daten des Katalogs.</de>
+				</tooltip>
+				<executability>
+					<null-input-disabled/>
+					<disabled-if expr="aiModelDataRemoveProblem($row)"/>
+				</executability>
+				<confirm expr="#('Remove the own data of the model {0}? The application then uses the data of the catalog for it, or default values if the catalog does not know the model.'@en, 'Die eigenen Daten des Modells {0} entfernen? Die Anwendung verwendet dann die Daten des Katalogs dafür, oder Standardwerte, wenn der Katalog das Modell nicht kennt.'@de).fill($row['configuredModel'])"/>
+				<execute-script function="aiModelDataRemove($row)"/>
+				<execute-script function="now()">
+					<with-result>
+						<write-channel name="reload"/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+		</commands>
+		<inset>
+			<stack>
+				<text input="statusText"/>
+				<text
+					input="failure"
+					tone="error"
+				/>
+				<fields
+					label-position="top"
+					max-columns="1"
+				>
+					<value-input
+						inputs="modes"
+						mandatory="true"
+						options="$modes"
+						value="mode"
+					>
+						<label>
+							<en>Display</en>
+							<de>Anzeige</de>
+						</label>
+						<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+							display="segmented"
+						/>
+					</value-input>
+				</fields>
+			</stack>
+		</inset>
+		<table
+			filter-bar="true"
+			group-by="provider"
+			inputs="reload, wholeCatalog"
+			personalization-key="admin-ai-models"
+			row-key="$row['key']"
+			selection="selection"
+		>
+			<columns>
+				<computed-column name="model"
+					type="tl.core:String"
+					width="260"
+				>
+					<label>
+						<en>Model</en>
+						<de>Modell</de>
+					</label>
+					<value>$row['model']</value>
+				</computed-column>
+				<computed-column name="provider"
+					type="tl.core:String"
+					visible="false"
+				>
+					<label>
+						<en>Provider</en>
+						<de>Anbieter</de>
+					</label>
+					<value>$row['provider']</value>
+				</computed-column>
+				<computed-column name="origin"
+					type="tl.core:String"
+					width="170"
+				>
+					<label>
+						<en>Data source</en>
+						<de>Datenquelle</de>
+					</label>
+					<value>label(if($row['origin'] == null, #('No data'@en, 'Keine Daten'@de), $row['origin']))</value>
+					<tooltip>#('Where the data of the model comes from: the bundled catalog, the current catalog or own data. "No data" is a model neither of them describes: it runs with default limits and without a price.'@en, 'Woher die Daten des Modells stammen: aus dem mitgelieferten Katalog, dem aktuellen Katalog oder aus eigenen Daten. „Keine Daten“ ist ein Modell, das keine dieser Quellen beschreibt: Es läuft mit Standardgrenzen und ohne Preis.'@de)</tooltip>
+				</computed-column>
+				<computed-column name="contextWindow"
+					type="tl.core:Long"
+					width="120"
+				>
+					<label>
+						<en>Context window</en>
+						<de>Kontextfenster</de>
+					</label>
+					<value>$row['contextWindow']</value>
+				</computed-column>
+				<computed-column name="maxOutput"
+					type="tl.core:Long"
+					width="110"
+				>
+					<label>
+						<en>Max. output</en>
+						<de>Max. Ausgabe</de>
+					</label>
+					<value>$row['maxOutput']</value>
+				</computed-column>
+				<computed-column name="inputPrice"
+					type="tl.core:Double"
+					width="110"
+				>
+					<label>
+						<en>Input $/M</en>
+						<de>Eingabe $/M</de>
+					</label>
+					<value>$row['inputPrice']</value>
+					<tooltip>#('US dollars per million input tokens'@en, 'US-Dollar pro Million Eingabe-Tokens'@de)</tooltip>
+				</computed-column>
+				<computed-column name="outputPrice"
+					type="tl.core:Double"
+					width="110"
+				>
+					<label>
+						<en>Output $/M</en>
+						<de>Ausgabe $/M</de>
+					</label>
+					<value>$row['outputPrice']</value>
+					<tooltip>#('US dollars per million output tokens'@en, 'US-Dollar pro Million Ausgabe-Tokens'@de)</tooltip>
+				</computed-column>
+				<computed-column name="cacheReadPrice"
+					type="tl.core:Double"
+					width="120"
+				>
+					<label>
+						<en>Cache read $/M</en>
+						<de>Cache-Lesen $/M</de>
+					</label>
+					<value>$row['cacheReadPrice']</value>
+					<tooltip>#('US dollars per million tokens read from the prompt cache'@en, 'US-Dollar pro Million aus dem Prompt-Cache gelesener Tokens'@de)</tooltip>
+				</computed-column>
+				<computed-column name="cacheWritePrice"
+					type="tl.core:Double"
+					width="120"
+				>
+					<label>
+						<en>Cache write $/M</en>
+						<de>Cache-Schreiben $/M</de>
+					</label>
+					<value>$row['cacheWritePrice']</value>
+					<tooltip>#('US dollars per million tokens written to the prompt cache'@en, 'US-Dollar pro Million in den Prompt-Cache geschriebener Tokens'@de)</tooltip>
+				</computed-column>
+				<computed-column name="reasoning"
+					type="tl.core:Boolean"
+					width="100"
+				>
+					<label>
+						<en>Reasoning</en>
+						<de>Reasoning</de>
+					</label>
+					<value>$row['reasoning']</value>
+				</computed-column>
+				<computed-column name="toolCall"
+					type="tl.core:Boolean"
+					width="100"
+				>
+					<label>
+						<en>Tool calls</en>
+						<de>Tool-Aufrufe</de>
+					</label>
+					<value>$row['toolCall']</value>
+				</computed-column>
+				<computed-column name="temperature"
+					type="tl.core:Boolean"
+					width="110"
+				>
+					<label>
+						<en>Temperature</en>
+						<de>Temperatur</de>
+					</label>
+					<value>$row['temperature']</value>
+					<tooltip>#('Whether the model takes the sampling options temperature and top-p.'@en, 'Ob das Modell die Sampling-Optionen Temperatur und Top-P annimmt.'@de)</tooltip>
+				</computed-column>
+				<computed-column name="attachment"
+					type="tl.core:Boolean"
+					width="100"
+				>
+					<label>
+						<en>Attachments</en>
+						<de>Anhänge</de>
+					</label>
+					<value>$row['attachment']</value>
+				</computed-column>
+				<computed-column name="structuredOutput"
+					type="tl.core:Boolean"
+					width="120"
+				>
+					<label>
+						<en>Structured output</en>
+						<de>Strukturierte Ausgabe</de>
+					</label>
+					<value>$row['structuredOutput']</value>
+				</computed-column>
+				<computed-column name="knowledgeCutoff"
+					type="tl.core:String"
+					width="120"
+				>
+					<label>
+						<en>Knowledge cutoff</en>
+						<de>Wissensstand</de>
+					</label>
+					<value>$row['knowledgeCutoff']</value>
+				</computed-column>
+				<computed-column name="releaseDate"
+					type="tl.core:String"
+					width="110"
+				>
+					<label>
+						<en>Released</en>
+						<de>Veröffentlicht</de>
+					</label>
+					<value>$row['releaseDate']</value>
+				</computed-column>
+				<computed-column name="status"
+					type="tl.core:String"
+					width="110"
+				>
+					<label>
+						<en>Status</en>
+						<de>Status</de>
+					</label>
+					<value>$row['status']</value>
+				</computed-column>
+			</columns>
+			<rows>if($wholeCatalog, aiModelCatalogEntries(), aiModelCatalog())</rows>
+		</table>
+	</panel>
+</view>

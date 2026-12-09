@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -88,6 +89,7 @@ import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ResponseFormat;
+import com.top_logic.ai.core.provider.catalog.CatalogModel;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
@@ -151,6 +153,25 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	public static final String MODEL_NAME = "model";
 
 	/**
+	 * Key of a {@link #modelCatalog()} row: what identifies the row among the rows of one call, the
+	 * provider and the name of the model.
+	 */
+	public static final String MODEL_KEY = "key";
+
+	/**
+	 * Key of a {@link #modelCatalog()} row: the name of the model as a provider of the application
+	 * is configured with it. Absent in a row of {@link #modelCatalogEntries()} for a model no
+	 * provider is configured with.
+	 */
+	public static final String MODEL_CONFIGURED = "configuredModel";
+
+	/**
+	 * Key of a {@link #modelCatalog()} row: whether the service uses own model data for the
+	 * {@link #MODEL_CONFIGURED configured model}, a {@link Boolean}.
+	 */
+	public static final String MODEL_OWN_DATA = "ownData";
+
+	/**
 	 * Key of a {@link #modelCatalog()} row: where the metadata of the model comes from, a
 	 * {@link ResolvedModel.Origin}.
 	 */
@@ -179,6 +200,12 @@ public class AIScriptFunctions extends TLScriptFunctions {
 
 	/** Key of a {@link #modelCatalog()} row: whether the model calls tools, a {@link Boolean}. */
 	public static final String MODEL_TOOL_CALL = "toolCall";
+
+	/**
+	 * Key of a {@link #modelCatalog()} row: whether the model takes the sampling options temperature
+	 * and top-p, a {@link Boolean}.
+	 */
+	public static final String MODEL_TEMPERATURE = "temperature";
 
 	/** Key of a {@link #modelCatalog()} row: whether the model accepts attachments, a {@link Boolean}. */
 	public static final String MODEL_ATTACHMENT = "attachment";
@@ -1426,16 +1453,18 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * One map per pair of a configured provider and a model it is configured to serve, the providers
 	 * and their models in configuration order; a model served by two providers appears twice. The
-	 * keys are {@link #MODEL_PROVIDER}, {@link #MODEL_NAME}, {@link #MODEL_ORIGIN} (where the metadata
-	 * comes from: the bundled catalog, the remote catalog or the own model data of the service
-	 * configuration), the limits {@link #MODEL_CONTEXT_WINDOW} and {@link #MODEL_MAX_OUTPUT}, the
-	 * prices in US dollars per million tokens {@link #MODEL_INPUT_PRICE}, {@link #MODEL_OUTPUT_PRICE},
+	 * keys are {@link #MODEL_PROVIDER}, {@link #MODEL_NAME}, {@link #MODEL_KEY},
+	 * {@link #MODEL_CONFIGURED}, {@link #MODEL_OWN_DATA}, {@link #MODEL_ORIGIN} (where the metadata comes from: the bundled
+	 * catalog, the current catalog or the own model data of the service configuration), the limits
+	 * {@link #MODEL_CONTEXT_WINDOW} and {@link #MODEL_MAX_OUTPUT}, the prices in US dollars per
+	 * million tokens {@link #MODEL_INPUT_PRICE}, {@link #MODEL_OUTPUT_PRICE},
 	 * {@link #MODEL_CACHE_READ_PRICE} and {@link #MODEL_CACHE_WRITE_PRICE}, the capabilities
-	 * {@link #MODEL_REASONING}, {@link #MODEL_TOOL_CALL}, {@link #MODEL_ATTACHMENT} and
-	 * {@link #MODEL_STRUCTURED_OUTPUT}, and {@link #MODEL_KNOWLEDGE_CUTOFF},
-	 * {@link #MODEL_RELEASE_DATE} and {@link #MODEL_STATUS}. A value the catalog does not know is
-	 * absent. A model neither the catalog nor the own model data describe has only a provider and a
-	 * name: a run on it uses default limits and capabilities and costs nothing in a money budget.
+	 * {@link #MODEL_REASONING}, {@link #MODEL_TOOL_CALL}, {@link #MODEL_TEMPERATURE},
+	 * {@link #MODEL_ATTACHMENT} and {@link #MODEL_STRUCTURED_OUTPUT}, and
+	 * {@link #MODEL_KNOWLEDGE_CUTOFF}, {@link #MODEL_RELEASE_DATE} and {@link #MODEL_STATUS}. A
+	 * value the catalog does not know is absent. A model neither the catalog nor the own model data
+	 * describe has no origin and no values: a run on it uses default limits and capabilities and
+	 * costs nothing in a money budget.
 	 * </p>
 	 *
 	 * <p>
@@ -1447,6 +1476,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *         is not running.
 	 *
 	 * @see #modelCatalogStatus()
+	 * @see #modelCatalogEntries()
 	 */
 	@SideEffectFree
 	public static List<Map<String, Object>> modelCatalog() {
@@ -1463,18 +1493,90 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		List<Map<String, Object>> result = new ArrayList<>();
 		for (String provider : service.getConfiguredProviderNames()) {
 			for (String model : service.getModelsOf(provider)) {
-				Map<String, Object> row = new LinkedHashMap<>();
-				row.put(MODEL_PROVIDER, provider);
-				row.put(MODEL_NAME, model);
-				ResolvedModel entry = service.getCatalogEntry(model);
-				if (entry != null) {
-					row.put(MODEL_ORIGIN, entry.origin());
-					putModelInfo(row, entry.info());
-				}
+				Map<String, Object> row = modelRow(provider, model, service.getCatalogEntry(model));
+				putConfigured(row, service, model);
 				result.add(row);
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Every model of the model catalog in use, whether a provider is configured with it or not.
+	 *
+	 * <p>
+	 * One map per model the catalog lists for one of its providers, in the order of the catalog:
+	 * the models of the current catalog once it is loaded, those of the bundled catalog otherwise.
+	 * The keys are those of {@link #modelCatalog()}, with these differences: {@link #MODEL_PROVIDER}
+	 * is the ID of the provider in the catalog, {@link #MODEL_NAME} the name under which the
+	 * catalog lists the model, the values are those of the catalog without the own model data, and
+	 * {@link #MODEL_CONFIGURED} and {@link #MODEL_OWN_DATA} are present only where a provider of the
+	 * application is configured with the model and looks it up under that catalog ID.
+	 * </p>
+	 *
+	 * <p>
+	 * The catalog is read with each call, the service does not hold it.
+	 * </p>
+	 *
+	 * @return One map per model of the catalog; empty while the LLM provider service is not
+	 *         running.
+	 *
+	 * @see #modelCatalog()
+	 */
+	@SideEffectFree
+	public static List<Map<String, Object>> modelCatalogEntries() {
+		if (!LLMProviderService.Module.INSTANCE.isActive()) {
+			return List.of();
+		}
+		return modelCatalogEntries(LLMProviderService.getInstance());
+	}
+
+	/**
+	 * The rows of {@link #modelCatalogEntries()} for the given service.
+	 */
+	static List<Map<String, Object>> modelCatalogEntries(LLMProviderService service) {
+		Map<String, Set<String>> configured = service.catalogProviderModels();
+		List<CatalogModel> catalog = service.wholeCatalog();
+		List<Map<String, Object>> result = new ArrayList<>(catalog.size());
+		for (CatalogModel listed : catalog) {
+			Map<String, Object> row = modelRow(listed.provider(), listed.key(), listed.model());
+			Set<String> ofProvider = configured.get(listed.provider());
+			if (ofProvider != null) {
+				// A provider may be configured with the name the catalog lists as default version.
+				if (ofProvider.contains(listed.key())) {
+					putConfigured(row, service, listed.key());
+				} else if (ofProvider.contains(listed.modelName())) {
+					putConfigured(row, service, listed.modelName());
+				}
+			}
+			result.add(row);
+		}
+		return result;
+	}
+
+	/**
+	 * A row for the given model with the given metadata, <code>null</code> for a model nothing is
+	 * known about.
+	 */
+	private static Map<String, Object> modelRow(String provider, String model, ResolvedModel entry) {
+		Map<String, Object> row = new LinkedHashMap<>();
+		row.put(MODEL_PROVIDER, provider);
+		row.put(MODEL_NAME, model);
+		row.put(MODEL_KEY, provider + ModelRef.SEPARATOR + model);
+		if (entry != null) {
+			row.put(MODEL_ORIGIN, entry.origin());
+			putModelInfo(row, entry.info());
+		}
+		return row;
+	}
+
+	/**
+	 * Marks the given row as the row of the given configured model.
+	 */
+	private static void putConfigured(Map<String, Object> row, LLMProviderService service, String model) {
+		ResolvedModel inUse = service.getCatalogEntry(model);
+		row.put(MODEL_CONFIGURED, model);
+		row.put(MODEL_OWN_DATA, Boolean.valueOf(inUse != null && inUse.origin() == ResolvedModel.Origin.OVERRIDE));
 	}
 
 	private static void putModelInfo(Map<String, Object> row, ModelInfo info) {
@@ -1494,6 +1596,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		if (capabilities != null) {
 			row.put(MODEL_REASONING, Boolean.valueOf(capabilities.reasoning()));
 			row.put(MODEL_TOOL_CALL, Boolean.valueOf(capabilities.toolCall()));
+			row.put(MODEL_TEMPERATURE, Boolean.valueOf(capabilities.temperature()));
 			row.put(MODEL_ATTACHMENT, Boolean.valueOf(capabilities.attachment()));
 			row.put(MODEL_STRUCTURED_OUTPUT, Boolean.valueOf(capabilities.structuredOutput()));
 		}
@@ -1521,10 +1624,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * The state of the model catalog that {@link #modelCatalog()} reports from.
 	 *
 	 * <p>
-	 * The keys are {@link #CATALOG_STATE} (whether the remote catalog is switched off, being loaded,
-	 * loaded or failed to load), {@link #CATALOG_URL} (the remote catalog), {@link #CATALOG_INSTALLED_AT}
-	 * (when the metadata in use was installed: at the start of the service, or when the remote
-	 * catalog arrived) and {@link #CATALOG_FAILURE} (why loading the remote catalog failed, only in
+	 * The keys are {@link #CATALOG_STATE} (whether the current catalog is switched off, being loaded,
+	 * loaded or failed to load), {@link #CATALOG_URL} (the current catalog), {@link #CATALOG_INSTALLED_AT}
+	 * (when the metadata in use was installed: at the start of the service, or when the current
+	 * catalog arrived) and {@link #CATALOG_FAILURE} (why loading the current catalog failed, only in
 	 * the state "failed").
 	 * </p>
 	 *

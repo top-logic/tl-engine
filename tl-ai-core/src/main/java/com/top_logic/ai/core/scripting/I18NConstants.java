@@ -188,6 +188,26 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 COST_NO_RATE_BUDGET_UNCHECKED__CURRENCY;
 
+	/**
+	 * Reason why the data of a model of the whole catalog cannot be changed in the view of the AI
+	 * models: no provider is configured with the model.
+	 *
+	 * @en No provider is configured with this model. Own data applies only to a model that the
+	 *     field "Models" of a provider lists.
+	 * @de Kein Anbieter ist mit diesem Modell konfiguriert. Eigene Daten gelten nur für ein Modell,
+	 *     das im Feld „Modelle“ eines Anbieters steht.
+	 */
+	public static ResKey MODEL_DATA_NOT_CONFIGURED;
+
+	/**
+	 * Reason why the own data of the model {0} cannot be removed in the view of the AI models: it
+	 * has none.
+	 *
+	 * @en The model {0} has no own data.
+	 * @de Für das Modell {0} sind keine eigenen Daten eingetragen.
+	 */
+	public static ResKey1 MODEL_DATA_NO_OWN_DATA__MODEL;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

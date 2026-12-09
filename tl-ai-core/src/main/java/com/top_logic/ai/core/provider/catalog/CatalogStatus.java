@@ -44,31 +44,31 @@ public record CatalogStatus(State state, String catalogUrl, Instant installedAt,
 	}
 
 	/**
-	 * Where loading the remote catalog stands.
+	 * Where loading the current catalog stands.
 	 */
 	public enum State {
 
 		/**
-		 * No remote catalog is loaded in this start of the service: it is
+		 * The current catalog is not loaded in this start of the service: it is
 		 * {@link LLMProviderService.ModelCatalogConfig#getFetchRemoteCatalog() switched off}, or no
 		 * provider asks the catalog for a model. The bundled catalog is in use.
 		 */
 		DISABLED,
 
 		/**
-		 * The remote catalog is being loaded in the background. The bundled catalog is in use
+		 * The current catalog is being loaded in the background. The bundled catalog is in use
 		 * meanwhile.
 		 */
 		LOADING,
 
 		/**
-		 * The remote catalog has been loaded and is in use, completed by the bundled catalog for the
+		 * The current catalog has been loaded and is in use, completed by the bundled catalog for the
 		 * models it does not list.
 		 */
 		LOADED,
 
 		/**
-		 * Loading the remote catalog failed. The bundled catalog stays in use.
+		 * Loading the current catalog failed. The bundled catalog stays in use.
 		 */
 		FAILED;
 	}

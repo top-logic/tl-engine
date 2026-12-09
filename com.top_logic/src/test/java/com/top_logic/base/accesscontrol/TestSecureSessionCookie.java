@@ -15,22 +15,40 @@ import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Test of {@link SessionService#secureSessionCookie(HttpServletRequest, String)}: the cookie a login
- * sends has the name the application configures for its session cookie.
+ * sends has the name the application configures for its session cookie, and is secure when HTTPS is
+ * used or the application configures it as secure.
  */
 public class TestSecureSessionCookie extends TestCase {
 
 	public void testConfiguredName() {
 		assertEquals("TLDEMO=abc; Path=/tl-demo; HttpOnly",
-			SessionService.secureSessionCookie(request("http", "/tl-demo", "TLDEMO"), "abc"));
+			SessionService.secureSessionCookie(request("http", "/tl-demo", "TLDEMO", false), "abc"));
 	}
 
 	public void testDefaultName() {
 		assertEquals("JSESSIONID=abc; Path=/; HttpOnly; Secure",
-			SessionService.secureSessionCookie(request("https", "", null), "abc"));
+			SessionService.secureSessionCookie(request("https", "", null, false), "abc"));
 	}
 
-	private static HttpServletRequest request(String scheme, String contextPath, String cookieName) {
-		SessionCookieConfig cookieConfig = proxy(SessionCookieConfig.class, "getName", cookieName);
+	public void testConfiguredSecureBehindProxy() {
+		assertEquals("TLDEMO=abc; Path=/tl-demo; HttpOnly; Secure",
+			SessionService.secureSessionCookie(request("http", "/tl-demo", "TLDEMO", true), "abc"));
+	}
+
+	private static HttpServletRequest request(String scheme, String contextPath, String cookieName,
+			boolean secure) {
+		SessionCookieConfig cookieConfig = (SessionCookieConfig) Proxy.newProxyInstance(
+			TestSecureSessionCookie.class.getClassLoader(), new Class<?>[] { SessionCookieConfig.class },
+			(proxy, method, args) -> {
+				switch (method.getName()) {
+					case "getName":
+						return cookieName;
+					case "isSecure":
+						return secure;
+					default:
+						throw new UnsupportedOperationException(method.getName());
+				}
+			});
 		ServletContext servletContext = proxy(ServletContext.class, "getSessionCookieConfig", cookieConfig);
 		return (HttpServletRequest) Proxy.newProxyInstance(TestSecureSessionCookie.class.getClassLoader(),
 			new Class<?>[] { HttpServletRequest.class }, (proxy, method, args) -> {

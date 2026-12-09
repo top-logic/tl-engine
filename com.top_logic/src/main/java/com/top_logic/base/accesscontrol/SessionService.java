@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import jakarta.servlet.SessionCookieConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -926,7 +927,9 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	/**
 	 * The value of the header <code>Set-Cookie</code> that sends the cookie of the session with the
 	 * given ID with the <code>HttpOnly</code> option, and the <code>Secure</code> option if HTTPS is
-	 * used.
+	 * used or the application configures its session cookie as secure
+	 * (<code>session-config/cookie-config/secure</code> in <code>web.xml</code>, for a server behind a
+	 * proxy that ends HTTPS).
 	 *
 	 * <p>
 	 * The cookie has the name the application configures for its session cookie
@@ -937,8 +940,9 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
 	 * </p>
 	 */
 	static String secureSessionCookie(HttpServletRequest request, String sessionId) {
-		boolean secure = "https".equalsIgnoreCase(request.getScheme());
-		String name = request.getServletContext().getSessionCookieConfig().getName();
+		SessionCookieConfig cookieConfig = request.getServletContext().getSessionCookieConfig();
+		boolean secure = "https".equalsIgnoreCase(request.getScheme()) || cookieConfig.isSecure();
+		String name = cookieConfig.getName();
 
 		// Ticket #8127: Workaround for pre Servlet 3.0 applications: Ensure that the session
 		// cookie cannot be stolen with injected JavaScript. Note: The HttpOnly flag seems only

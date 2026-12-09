@@ -26,6 +26,7 @@ import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.NoCredentials;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.layout.form.values.edit.annotation.PropertyEditor;
 
 /**
@@ -95,6 +96,7 @@ public interface LLMProviderConfig {
 		 * </p>
 		 */
 		@Name(CATALOG_PROVIDER_ID)
+		@Advanced
 		@Nullable
 		String getCatalogProviderId();
 
@@ -107,6 +109,7 @@ public interface LLMProviderConfig {
 		 * </p>
 		 */
 		@Name(CONNECT_TIMEOUT)
+		@Advanced
 		@IntDefault(30)
 		int getConnectTimeout();
 
@@ -120,6 +123,7 @@ public interface LLMProviderConfig {
 		 * </p>
 		 */
 		@Name(REQUEST_TIMEOUT)
+		@Advanced
 		@IntDefault(600)
 		int getRequestTimeout();
 
@@ -132,6 +136,7 @@ public interface LLMProviderConfig {
 		 * </p>
 		 */
 		@Name(CUSTOM_HEADERS)
+		@Advanced
 		@MapBinding(tag = "entry", key = "name", attribute = "value")
 		Map<String, String> getCustomHeaders();
 
@@ -154,11 +159,16 @@ public interface LLMProviderConfig {
 		 * </p>
 		 */
 		@Name(CREDENTIALS)
+		@Advanced
 		@Nullable
 		PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
 
 		/** @see #getCredentials() */
 		void setCredentials(PolymorphicConfiguration<? extends CredentialProvider> value);
+
+		@Override
+		@Advanced
+		PolymorphicConfiguration<? extends ClientTLS> getTls();
 	}
 
 	/**

@@ -71,6 +71,7 @@ import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.layout.form.values.ImplOptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.ControlAnnotation;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
@@ -513,6 +514,49 @@ public class TestConfigEditorControl extends TestCase {
 		@Name(ITEMS)
 		@Key(KeyedHandlerConfig.ENTRY_KEY)
 		java.util.List<KeyedHandlerConfig> getItems();
+	}
+
+	/** Test config with properties that are rarely needed. */
+	@DisplayOrder({
+		AdvancedConfig.TIMEOUT,
+		AdvancedConfig.NAME,
+		AdvancedConfig.NOTE,
+		AdvancedConfig.REQUIRED,
+	})
+	public interface AdvancedConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getTimeout()}. */
+		String TIMEOUT = "timeout";
+
+		/** Property name for {@link #getName()}. */
+		String NAME = "name";
+
+		/** Property name for {@link #getNote()}. */
+		String NOTE = "note";
+
+		/** Property name for {@link #getRequired()}. */
+		String REQUIRED = "required";
+
+		/** A rarely needed property with a default value, displayed before the normal ones. */
+		@Name(TIMEOUT)
+		@Advanced
+		@IntDefault(30)
+		int getTimeout();
+
+		/** A normal property. */
+		@Name(NAME)
+		String getName();
+
+		/** A rarely needed property without a value. */
+		@Name(NOTE)
+		@Advanced
+		String getNote();
+
+		/** A rarely needed property the user must give a value for. */
+		@Name(REQUIRED)
+		@Advanced
+		@Mandatory
+		String getRequired();
 	}
 
 	/**
@@ -2883,6 +2927,49 @@ public class TestConfigEditorControl extends TestCase {
 		PolymorphicItemControl polyControl = findPolymorphicControl(editor);
 		assertNotNull("Should have PolymorphicItemControl", polyControl);
 		assertNull("Should have no nested editor for null value", polyControl.getNestedEditor());
+	}
+
+	/**
+	 * The rarely needed properties of an item are displayed in one closed group after the other
+	 * properties. A mandatory one stays at its place: its missing value must be seen.
+	 */
+	public void testAdvancedPropertiesAreDisplayedInOneClosedGroup() {
+		AdvancedConfig config = TypedConfiguration.newConfigItem(AdvancedConfig.class);
+
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+
+		List<ReactControl> children = editor.getChildrenList();
+		assertEquals(List.of(AdvancedConfig.NAME, AdvancedConfig.REQUIRED),
+			fieldLabels(children.subList(0, children.size() - 1)));
+		ReactFormGroupControl group = (ReactFormGroupControl) children.get(children.size() - 1);
+		assertEquals(List.of(AdvancedConfig.TIMEOUT, AdvancedConfig.NOTE), fieldLabels(group.displayedChildren()));
+		assertTrue("No property of the group holds a value.", group.isCollapsed());
+	}
+
+	/**
+	 * The group of the rarely needed properties is open while one of them holds a value: a value
+	 * that is set is not hidden.
+	 */
+	public void testAdvancedGroupIsOpenWithValue() {
+		AdvancedConfig config = TypedConfiguration.newConfigItem(AdvancedConfig.class);
+		config.update(config.descriptor().getProperty(AdvancedConfig.NOTE), "set");
+
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+
+		List<ReactControl> children = editor.getChildrenList();
+		ReactFormGroupControl group = (ReactFormGroupControl) children.get(children.size() - 1);
+		assertFalse(group.isCollapsed());
+	}
+
+	private static List<Object> fieldLabels(List<ReactControl> fields) {
+		List<Object> result = new ArrayList<>();
+		for (ReactControl field : fields) {
+			Object label = field.scriptingScalarState().get("label");
+			if (label != null) {
+				result.add(label);
+			}
+		}
+		return result;
 	}
 
 	/**

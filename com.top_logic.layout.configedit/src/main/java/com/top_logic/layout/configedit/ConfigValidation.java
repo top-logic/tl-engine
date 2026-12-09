@@ -513,7 +513,7 @@ public final class ConfigValidation {
 	 * Whether the given value is no value: <code>null</code>, an empty text, or an empty
 	 * collection.
 	 */
-	private static boolean isEmpty(Object value) {
+	static boolean isEmpty(Object value) {
 		if (value == null) {
 			return true;
 		}

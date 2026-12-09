@@ -1,5 +1,5 @@
 ---
-description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice.
+description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice, and the group of rarely needed properties (@Advanced).
 order: 50
 ---
 
@@ -129,6 +129,25 @@ provider saved with an empty name is stored without `api-key`.
 A default implementation that is complete without input is not shown this way, because an untouched
 form could not be told apart from a value that is set. A mandatory property is not shown this way
 either: the user creates its value with the type selector.
+
+## Rarely needed properties
+
+Annotate a property that few users need with `@Advanced`
+(`com.top_logic.layout.form.values.edit.annotation`). The React form displays all annotated
+properties of a configuration in one group "Advanced" after the other properties, in their
+`@DisplayOrder`.
+
+- The group is closed when the form is opened. It is open if one of its properties holds a value,
+  so that a value that is set is never hidden.
+- A `@Mandatory` property is displayed at its normal place, also if it is annotated: a missing
+  value would not be seen in a closed group.
+- A sub-interface that overrides an annotated property keeps the annotation. To annotate an
+  inherited property, override its getter and annotate the override.
+- The classic UI displays an annotated property at its normal place.
+
+List every property in the `@DisplayOrder` of the configuration, also the inherited ones. An
+inherited property that is not listed is displayed after the listed ones, a property of the
+interface itself that is not listed is not displayed at all.
 
 ## Contributing or overriding a mapping
 

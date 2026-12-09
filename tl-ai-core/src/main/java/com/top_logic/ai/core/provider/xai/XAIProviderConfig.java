@@ -21,6 +21,7 @@ import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -29,6 +30,7 @@ import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 import com.top_logic.ai.core.provider.openai.OpenAIResponsesProvider;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 
 /**
  * {@link LLMProviderConfig} for the <code>xAI</code> (Grok) API.
@@ -70,14 +72,15 @@ public class XAIProviderConfig implements LLMProviderConfig {
 	 * Configuration for {@link XAIProviderConfig}.
 	 */
 	@DisplayOrder({
-		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
 		LLMProviderConfig.Config.BASE_URL,
 		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
-		Config.PROTOCOL,
 		LLMProviderConfig.Config.MODELS,
+		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
+		Config.PROTOCOL,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.CREDENTIALS,
+		ClientTLSConfig.TLS,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -111,6 +114,7 @@ public class XAIProviderConfig implements LLMProviderConfig {
 		 * </p>
 		 */
 		@Name(PROTOCOL)
+		@Advanced
 		@ComplexDefault(ChatCompletionsDefault.class)
 		Protocol getProtocol();
 

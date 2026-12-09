@@ -13,6 +13,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -32,6 +33,7 @@ import com.top_logic.layout.form.values.ListenerBinding;
 import com.top_logic.layout.form.values.Value;
 import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.ScriptImplementationLabels;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Inline;
 import com.top_logic.layout.form.values.edit.annotation.RenderWholeLine;
@@ -79,6 +81,13 @@ import com.top_logic.util.Resources;
  * The properties are displayed in the order of a {@link DisplayOrder} annotation of the item's
  * interface, the same as in other configuration forms. Without one, the properties of a super
  * interface come before the ones the interface declares itself.
+ * </p>
+ *
+ * <p>
+ * The properties annotated with {@link Advanced} are displayed together in one collapsible group
+ * after all other properties, in their display order. The group is closed when the editor is
+ * built, unless one of its properties holds a value. A mandatory property is displayed at its
+ * normal place, also if it is annotated.
  * </p>
  *
  * <p>
@@ -282,6 +291,8 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 		_formModel = formModel;
 		_displays = displays;
 
+		List<ReactControl> advanced = new ArrayList<>();
+		boolean advancedHoldsValue = false;
 		for (PropertyDescriptor property : displayProperties(config)) {
 			if (hiddenProperties.contains(property)) {
 				continue;
@@ -298,6 +309,14 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 			if (skipTreeProperties && isTreeProperty(property)) {
 				continue;
 			}
+			// The displays of the advanced properties are collected and added as one group below.
+			Consumer<ReactControl> place;
+			if (isAdvanced(property, display)) {
+				place = advanced::add;
+				advancedHoldsValue |= config.valueSet(property) && !ConfigValidation.isEmpty(config.value(property));
+			} else {
+				place = this::addChild;
+			}
 
 			// An item the configuration writes as text - a TL-Script expression, for instance - is
 			// edited as that text below, instead of as a form over its syntax tree. An item whose
@@ -313,7 +332,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 					ConfigEditorControl inline = newEditor(context, nested, Collections.emptySet(), false,
 						_index, groupEditable && !property.isInstanceValued(), _formModel, property);
 					inline.setInline(true);
-					addChild(inline);
+					place.accept(inline);
 					followMode(config, property, inline, null);
 					disableIfDisabled(config, property, display);
 				} else if (PolymorphicConfiguration.class.isAssignableFrom(property.getType())) {
@@ -321,7 +340,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 					PolymorphicItemControl polyGroup =
 						createPolymorphicGroup(context, label, config, property, groupEditable);
 					polyGroup.setHeader(createGroupHeader(context, property));
-					addChild(polyGroup);
+					place.accept(polyGroup);
 					followMode(config, property, polyGroup, null);
 					disableIfDisabled(config, property, display);
 				} else {
@@ -339,7 +358,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 						ReactFormGroupControl group = new ReactFormGroupControl(
 							context, null, false, false, GroupBorder.NONE, true,
 							List.of(), List.of(itemEditor));
-						addChild(group);
+						place.accept(group);
 						followMode(config, property, group, null);
 						disableIfDisabled(config, property, display);
 					}
@@ -363,7 +382,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 					context, null, true, false, GroupBorder.SUBTLE, true,
 					addButton == null ? List.of() : List.of(addButton), List.of(listEditor));
 				listGroup.setHeader(createGroupHeader(context, property));
-				addChild(listGroup);
+				place.accept(listGroup);
 				followMode(config, property, listGroup, null);
 				disableIfDisabled(config, property, display);
 				continue;
@@ -403,9 +422,29 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 				// of its own, such as the TL-Script editor - leaves that to the chrome around it.
 				showErrorInChrome(model, chrome);
 			}
-			addChild(chrome);
+			place.accept(chrome);
 			followMode(config, property, chrome, model);
 		}
+		if (!advanced.isEmpty()) {
+			// A value in the group must not stay unseen: the group is closed only while it is empty.
+			addChild(new ReactFormGroupControl(context, Resources.getInstance().getString(I18NConstants.ADVANCED),
+				true, !advancedHoldsValue, GroupBorder.SUBTLE, true, List.of(), advanced));
+		}
+	}
+
+	/**
+	 * Whether the given property is displayed in the group of the {@link Advanced} properties.
+	 *
+	 * <p>
+	 * A property the user must give a value for is not: a missing value would not be seen in a
+	 * closed group.
+	 * </p>
+	 */
+	private static boolean isAdvanced(PropertyDescriptor property, FieldDisplay display) {
+		if (annotation(property, Advanced.class) == null) {
+			return false;
+		}
+		return !property.isMandatory() && (display == null || !display.mandatory());
 	}
 
 	/**

@@ -115,6 +115,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey CONFIRM_ENTRY;
 
+	/**
+	 * @en Advanced
+	 */
+	public static ResKey ADVANCED;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

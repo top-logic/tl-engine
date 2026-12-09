@@ -23,6 +23,7 @@ import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -32,6 +33,7 @@ import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ModelDiscoveryHelper;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 import com.top_logic.ai.core.provider.chatcompletions.TokenLimitParam;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 
 /**
  * {@link LLMProviderConfig} preset for Azure <code>OpenAI</code> Chat Completions deployment endpoints.
@@ -64,15 +66,16 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 	 * Configuration for {@link AzureOpenAIProviderConfig}.
 	 */
 	@DisplayOrder({
-		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
 		LLMProviderConfig.Config.BASE_URL,
 		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
-		Config.API_VERSION,
 		Config.AUTH_SCHEME,
 		LLMProviderConfig.Config.MODELS,
+		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
+		Config.API_VERSION,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.CREDENTIALS,
+		ClientTLSConfig.TLS,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
@@ -114,6 +117,7 @@ public class AzureOpenAIProviderConfig implements LLMProviderConfig {
 		 * Carina chat gateways as well as production Azure <code>OpenAI</code> deployments.</p>
 		 */
 		@Name(API_VERSION)
+		@Advanced
 		@StringDefault("2024-10-21")
 		String getApiVersion();
 

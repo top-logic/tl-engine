@@ -28,6 +28,7 @@ import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.ClientTLS;
+import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -36,6 +37,7 @@ import com.top_logic.ai.core.provider.I18NConstants;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.ToolChoice;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 
 /**
  * {@link LLMProviderConfig} for models on Google Vertex AI, reached directly or through a gateway.
@@ -102,19 +104,20 @@ public class VertexProviderConfig implements LLMProviderConfig {
 	 * Configuration for {@link VertexProviderConfig}.
 	 */
 	@DisplayOrder({
-		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
 		Config.PROJECT,
 		Config.LOCATION,
 		LLMProviderConfig.Config.BASE_URL,
 		Config.API_KEY,
-		LLMProviderConfig.Config.CREDENTIALS,
 		LLMProviderConfig.Config.MODELS,
-		Config.MODEL_SETTINGS,
-		Config.TOOL_CHOICE,
+		LLMProviderConfig.Config.CATALOG_PROVIDER_ID,
 		Config.ANTHROPIC_VERSION,
+		Config.TOOL_CHOICE,
 		LLMProviderConfig.Config.CONNECT_TIMEOUT,
 		LLMProviderConfig.Config.REQUEST_TIMEOUT,
+		LLMProviderConfig.Config.CREDENTIALS,
+		ClientTLSConfig.TLS,
 		LLMProviderConfig.Config.CUSTOM_HEADERS,
+		Config.MODEL_SETTINGS,
 	})
 	public interface Config extends LLMProviderConfig.Config {
 
@@ -192,6 +195,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		 * publisher {@link VertexProviderConfig#PUBLISHER_ANTHROPIC}.
 		 */
 		@Name(ANTHROPIC_VERSION)
+		@Advanced
 		@StringDefault(DEFAULT_ANTHROPIC_VERSION)
 		String getAnthropicVersion();
 
@@ -205,6 +209,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		 * </p>
 		 */
 		@Name(TOOL_CHOICE)
+		@Advanced
 		@Format(ToolChoice.ListFormat.class)
 		@FormattedDefault(DEFAULT_TOOL_CHOICE)
 		List<ToolChoice> getToolChoice();
@@ -217,6 +222,7 @@ public class VertexProviderConfig implements LLMProviderConfig {
 		 * </p>
 		 */
 		@Name(MODEL_SETTINGS)
+		@Advanced
 		@EntryTag("model")
 		@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
 		Map<String, ModelSettings> getModelSettings();

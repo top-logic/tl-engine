@@ -284,7 +284,7 @@ public class TreeInfoDataSource implements ChartDataSource<ComponentDataContext>
 				return null;
 			}
 			if (first instanceof Wrapper) {
-				Object floatValue = ((Wrapper) first).getValue("float");
+				Object floatValue = ((Wrapper) first).tValueByName("float");
 				if (floatValue instanceof Number) {
 					double value = ((Number) floatValue).doubleValue();
 					if (value > 0.5) {

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.base.locking.handler.LockHandler;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.knowledge.service.Transaction;
@@ -41,6 +42,7 @@ import com.top_logic.layout.form.component.I18NConstants;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.util.Resources;
 
 /**
  * Session-scoped form control managing the editing lifecycle (view/edit mode, locking, KB
@@ -140,6 +142,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	private VetoListener _inputVeto;
 
 	private DirtyChannel _scopeDirtyChannel;
+
+	/** See {@link #setTitle(ResKey)}. */
+	private ResKey _title;
 
 	/**
 	 * Guard flag to prevent re-entrant loops when publishing to and reacting from the edit mode
@@ -765,6 +770,28 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	}
 
 	/**
+	 * Starts editing on request of the user, as the Edit button does: {@link #enterEditMode()
+	 * enters edit mode} and moves the keyboard focus to the first input field of the form, so that
+	 * the user types right away.
+	 *
+	 * <p>
+	 * A transition the form does by itself or on behalf of a command leaves the focus where it is,
+	 * see {@link #enterEditModeByItself()} and {@link #enterEditMode()}.
+	 * </p>
+	 *
+	 * @return Whether this call started an edit session.
+	 * @throws TopLogicException
+	 *         If someone else holds the lock of the displayed object. The form stays in view mode.
+	 */
+	public boolean executeEdit() {
+		boolean entered = enterEditMode();
+		if (entered) {
+			requestFocus();
+		}
+		return entered;
+	}
+
+	/**
 	 * Enters edit mode without the user having asked for it, e.g. when the form is displayed with
 	 * its edit-mode channel set or switches to another object of a form that is
 	 * {@link #setAutoEditMode(boolean) editable whenever an object is available}.
@@ -1239,12 +1266,43 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		executeCancel();
 	}
 
+	/**
+	 * The title of the enclosing window or panel, followed by the label of the edited object if it
+	 * has one.
+	 *
+	 * <p>
+	 * The title tells forms on the same object apart, the object label tells the objects of the same
+	 * view apart. Without either, the form is described by
+	 * {@link com.top_logic.layout.react.control.overlay.I18NConstants#DIRTY_CONFIRM_UNNAMED}, never by
+	 * an empty text.
+	 * </p>
+	 */
 	@Override
 	public String getDescription() {
-		if (_currentObject != null) {
-			return MetaLabelProvider.INSTANCE.getLabel(_currentObject);
+		Resources resources = Resources.getInstance();
+		String title = _title != null ? resources.getString(_title) : null;
+		String objectLabel = _currentObject != null ? MetaLabelProvider.INSTANCE.getLabel(_currentObject) : null;
+		if (StringServices.isEmpty(title)) {
+			if (StringServices.isEmpty(objectLabel)) {
+				return resources.getString(com.top_logic.layout.react.control.overlay.I18NConstants.DIRTY_CONFIRM_UNNAMED);
+			}
+			return objectLabel;
 		}
-		return "Form";
+		if (StringServices.isEmpty(objectLabel)) {
+			return title;
+		}
+		return title + ": " + objectLabel;
+	}
+
+	/**
+	 * Sets the title of the window or panel displaying this form, used in its
+	 * {@link #getDescription() description}.
+	 *
+	 * @param title
+	 *        The title, {@code null} for a form displayed without one.
+	 */
+	public void setTitle(ResKey title) {
+		_title = title;
 	}
 
 	/**
@@ -1259,7 +1317,8 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 	/**
 	 * Ensures that the current user may write all changes of this form: those of every
-	 * {@link FormParticipant} and those of the form's own overlay.
+	 * {@link FormParticipant} and those of the form's own overlay, including the delete of each part
+	 * that the save takes out of a composition, see {@link BufferSave#checkApply(List)}.
 	 *
 	 * <p>
 	 * Runs before anything is persisted or applied, so a refused save leaves all buffered changes in
@@ -1274,7 +1333,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			participant.checkApplyState();
 		}
 		if (_overlay != null) {
-			_overlay.checkApply();
+			BufferSave.checkApply(List.of(_overlay));
 		}
 	}
 
@@ -1448,7 +1507,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		if (!permission.isExecutable()) {
 			throw CommandErrors.notExecutable(permission);
 		}
-		if (!enterEditMode()) {
+		if (!executeEdit()) {
 			throw notExecutable();
 		}
 	}

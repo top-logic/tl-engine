@@ -5,43 +5,19 @@
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
 >
 	<modules>
-		<!-- Getter clashes with Wrapper.getLastModified() inherited by the implementation class. -->
-		<module name="ticket30446.lastModified">
+		<!-- Getter clashes with Object.getClass() inherited by the implementation class. -->
+		<module name="ticket30446.class">
 			<annotations>
 				<annotation config:interface="com.top_logic.model.config.JavaPackage"
-					interface-package="test.ticket30446.lastmodified"
-					implementation-package="test.ticket30446.lastmodified.impl"
+					interface-package="test.ticket30446.clazz"
+					implementation-package="test.ticket30446.clazz.impl"
 				/>
 			</annotations>
 			<types>
 				<class name="Device">
 					<attributes>
-						<property name="lastModified"
-							type="tl.core:DateTime"
-						/>
-					</attributes>
-				</class>
-			</types>
-		</module>
-
-		<!-- Getter clashes with TLScope.getTypes() inherited through tl.element:StructuredElement. -->
-		<module name="ticket30446.types">
-			<annotations>
-				<annotation config:interface="com.top_logic.model.config.JavaPackage"
-					interface-package="test.ticket30446.types"
-					implementation-package="test.ticket30446.types.impl"
-				/>
-			</annotations>
-			<types>
-				<class name="Item"/>
-				<class name="Folder">
-					<generalizations>
-						<generalization type="tl.element:StructuredElement"/>
-					</generalizations>
-					<attributes>
-						<reference name="types"
-							multiple="true"
-							type="Item"
+						<property name="class"
+							type="tl.core:String"
 						/>
 					</attributes>
 				</class>

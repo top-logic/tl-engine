@@ -602,7 +602,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * The object the edited text is an attribute of, {@code null} for a field editing no attribute
 	 * of an object.
 	 */
-	private Object editedObject() {
+	private TLObject editedObject() {
 		FieldModel model = getFieldModel();
 		if (model instanceof I18NLocalizedFieldModel localized) {
 			model = localized.getDelegate();

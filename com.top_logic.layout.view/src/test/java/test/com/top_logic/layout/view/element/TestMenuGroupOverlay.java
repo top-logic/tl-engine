@@ -197,7 +197,7 @@ public class TestMenuGroupOverlay extends TestCase {
 						<open-designer name="designer" image="css:bi bi-pencil"/>
 					</group>
 					<group config:ref="automation">
-						<open-window name="record" config:operation="remove"/>
+						<generic-command name="record" config:operation="remove"/>
 					</group>
 				</view>
 				""");

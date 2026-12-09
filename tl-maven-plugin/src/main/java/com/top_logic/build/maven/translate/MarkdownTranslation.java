@@ -31,6 +31,7 @@ import org.commonmark.node.Image;
 import org.commonmark.node.Link;
 import org.commonmark.node.Node;
 import org.commonmark.node.Paragraph;
+import org.commonmark.node.SoftLineBreak;
 import org.commonmark.node.SourceSpan;
 import org.commonmark.node.Text;
 import org.commonmark.parser.IncludeSourceSpans;
@@ -58,11 +59,21 @@ import org.xml.sax.SAXException;
  * Markdown source of the unit's plain text, an inline element enclosing translatable text (emphasis,
  * link text, image alt text) is a {@value #WRAPPER_TAG} element whose markup (e.g. the
  * <code>](target)</code> of a link) is kept aside, and all other inline source (inline code, inline
- * HTML, autolinks, line breaks with the container markers of the next line) is an empty
- * {@value #ATOMIC_TAG} element standing for its source. Each element carries its index in the
- * attribute {@value #INDEX_ATTRIBUTE}. The translation of a unit is turned back into Markdown by
- * replacing each element with the source it stands for, so that the page keeps its structure
- * byte by byte except for the translated text.
+ * HTML, autolinks) is an empty {@value #ATOMIC_TAG} element standing for its source. Each element
+ * carries its index in the attribute {@value #INDEX_ATTRIBUTE}. A line break inside a paragraph
+ * (with the container markers of the next line) is a plain line break of the text, so that it
+ * never splits an inline element: a translation service moves text around an element, e.g. puts
+ * the quotation marks of the target language around it, and would cut an emphasis spanning two
+ * lines into pieces.
+ * </p>
+ *
+ * <p>
+ * The translation of a unit is turned back into Markdown by replacing each element with the source
+ * it stands for, so that the page keeps its structure except for the translated text. A translated
+ * paragraph becomes a single line, since a line of the translation starting with e.g. a
+ * <code>-</code> would start a list. A translation service may split an inline element into several
+ * elements of the same index (e.g. an emphasis around two words that are no longer next to each
+ * other in the translation); each of them gets the markup of the source element.
  * </p>
  */
 public class MarkdownTranslation {
@@ -97,6 +108,12 @@ public class MarkdownTranslation {
 
 	private static final String RESULT_ROOT = "r";
 
+	/** A line break inside the text of a unit. */
+	private static final String LINE_BREAK = "\n";
+
+	/** What a line break of a translated unit becomes in the page. */
+	private static final String TRANSLATED_LINE_BREAK = " ";
+
 	private static final List<Extension> EXTENSIONS =
 		List.of(TablesExtension.create(), HeadingAnchorExtension.create());
 
@@ -120,6 +137,12 @@ public class MarkdownTranslation {
 	private final List<Range> _removals = new ArrayList<>();
 
 	private final List<String> _linkDestinations = new ArrayList<>();
+
+	/**
+	 * The source of the first line break of the unit being built, <code>null</code> if it has none
+	 * so far.
+	 */
+	private String _lineBreak;
 
 	/**
 	 * Creates a {@link MarkdownTranslation} of the given page.
@@ -190,13 +213,13 @@ public class MarkdownTranslation {
 			String translation = n < translations.size() ? translations.get(n) : null;
 			String text;
 			if (translation == null) {
-				text = unit.markdown(this, unit._xml, anchorMapping);
+				text = unit.source(this, anchorMapping);
 			} else {
 				try {
-					text = unit.markdown(this, translation, anchorMapping);
+					text = unit.markdown(this, translation, anchorMapping, TRANSLATED_LINE_BREAK);
 				} catch (IllegalArgumentException ex) {
 					problems.add(ex.getMessage() + ": " + translation);
-					text = unit.markdown(this, unit._xml, anchorMapping);
+					text = unit.source(this, anchorMapping);
 				}
 			}
 			replacements.add(new Range(unit._start, unit._end, text));
@@ -367,6 +390,7 @@ public class MarkdownTranslation {
 			return;
 		}
 		int firstPiece = _pieces.size();
+		_lineBreak = null;
 		StringBuilder xml = new StringBuilder();
 		appendChildren(xml, block, region._start, region._end, offset);
 		if (!containsLetter(stripTags(xml.toString()))) {
@@ -375,7 +399,7 @@ public class MarkdownTranslation {
 			}
 			return;
 		}
-		_units.add(new MarkdownUnit(region._start, region._end, xml.toString()));
+		_units.add(new MarkdownUnit(region._start, region._end, xml.toString(), _lineBreak));
 	}
 
 	/**
@@ -383,14 +407,25 @@ public class MarkdownTranslation {
 	 */
 	private void appendChildren(StringBuilder xml, Node parent, int start, int end, int offset) {
 		int pos = start;
+		boolean lineBreak = false;
 		for (Node child = parent.getFirstChild(); child != null; child = child.getNext()) {
+			if (child instanceof SoftLineBreak) {
+				lineBreak = true;
+				continue;
+			}
 			Range childRange = region(child, offset);
 			if (childRange == null) {
 				continue;
 			}
 			if (childRange._start > pos) {
-				appendAtomic(xml, _content.substring(pos, childRange._start));
+				String gap = _content.substring(pos, childRange._start);
+				if (lineBreak) {
+					appendLineBreak(xml, gap);
+				} else {
+					appendAtomic(xml, gap);
+				}
 			}
+			lineBreak = false;
 			appendNode(xml, child, childRange, offset);
 			pos = Math.max(pos, childRange._end);
 		}
@@ -422,6 +457,17 @@ public class MarkdownTranslation {
 
 	private static boolean isAutolink(Node node, String source) {
 		return (node instanceof Link || node instanceof Image) && source.startsWith("<");
+	}
+
+	/**
+	 * Appends a line break whose source (the line separator and the container markers of the next
+	 * line) is the given one.
+	 */
+	private void appendLineBreak(StringBuilder xml, String source) {
+		if (_lineBreak == null) {
+			_lineBreak = source;
+		}
+		xml.append(LINE_BREAK);
 	}
 
 	private void appendAtomic(StringBuilder xml, String source) {
@@ -585,12 +631,23 @@ public class MarkdownTranslation {
 		}
 
 		/**
+		 * The Markdown source of this unit itself, with the anchors of its links mapped.
+		 */
+		String source(MarkdownTranslation page, UnaryOperator<String> anchorMapping) {
+			return markdown(page, _xml, anchorMapping, null);
+		}
+
+		/**
 		 * The Markdown source of the given translation of this unit.
 		 *
+		 * @param lineBreak
+		 *        The text replacing a line break of the translation, <code>null</code> for the
+		 *        source of the line break.
 		 * @throws IllegalArgumentException
 		 *         If the translation does not match this unit.
 		 */
-		abstract String markdown(MarkdownTranslation page, String xml, UnaryOperator<String> anchorMapping);
+		abstract String markdown(MarkdownTranslation page, String xml, UnaryOperator<String> anchorMapping,
+				String lineBreak);
 	}
 
 	/**
@@ -603,7 +660,8 @@ public class MarkdownTranslation {
 		}
 
 		@Override
-		String markdown(MarkdownTranslation page, String xml, UnaryOperator<String> anchorMapping) {
+		String markdown(MarkdownTranslation page, String xml, UnaryOperator<String> anchorMapping,
+				String lineBreak) {
 			return parse(xml).getTextContent().replaceAll("\\s*[\\r\\n]+\\s*", " ").strip();
 		}
 	}
@@ -613,17 +671,25 @@ public class MarkdownTranslation {
 	 */
 	private static final class MarkdownUnit extends Unit {
 
-		MarkdownUnit(int start, int end, String xml) {
+		/**
+		 * The source of a line break of this unit, <code>null</code> if it has none.
+		 */
+		private final String _lineBreak;
+
+		MarkdownUnit(int start, int end, String xml, String lineBreak) {
 			super(start, end, xml);
+			_lineBreak = lineBreak;
 		}
 
 		@Override
-		String markdown(MarkdownTranslation page, String xml, UnaryOperator<String> anchorMapping) {
+		String markdown(MarkdownTranslation page, String xml, UnaryOperator<String> anchorMapping,
+				String lineBreak) {
 			Element root = parse(xml);
 			Set<Integer> expected = indexes(parse(_xml));
 			Set<Integer> found = new HashSet<>();
 			StringBuilder result = new StringBuilder();
-			append(page, result, root, found, anchorMapping);
+			String lineBreakText = lineBreak != null ? lineBreak : _lineBreak != null ? _lineBreak : LINE_BREAK;
+			append(page, result, root, found, anchorMapping, lineBreakText);
 			if (!found.equals(expected)) {
 				throw new IllegalArgumentException("Markup of the translation does not match its source");
 			}
@@ -646,18 +712,18 @@ public class MarkdownTranslation {
 		}
 
 		private static void append(MarkdownTranslation page, StringBuilder result, Element element,
-				Set<Integer> found, UnaryOperator<String> anchorMapping) {
+				Set<Integer> found, UnaryOperator<String> anchorMapping, String lineBreak) {
 			for (org.w3c.dom.Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
 				if (child instanceof Element childElement) {
 					Piece piece = piece(page, childElement, found);
 					result.append(piece._prefix);
 					if (piece.isWrapper()) {
-						append(page, result, childElement, found, anchorMapping);
+						append(page, result, childElement, found, anchorMapping, lineBreak);
 						result.append(piece.suffix(anchorMapping));
 					}
 				} else if (child.getNodeType() == org.w3c.dom.Node.TEXT_NODE
 					|| child.getNodeType() == org.w3c.dom.Node.CDATA_SECTION_NODE) {
-					result.append(child.getNodeValue());
+					result.append(child.getNodeValue().replace(LINE_BREAK, lineBreak));
 				}
 			}
 		}
@@ -669,11 +735,16 @@ public class MarkdownTranslation {
 			} catch (NumberFormatException ex) {
 				throw new IllegalArgumentException("Element without index in translation: " + element.getTagName());
 			}
-			if (index < 0 || index >= page._pieces.size() || !found.add(index)) {
+			if (index < 0 || index >= page._pieces.size()) {
 				throw new IllegalArgumentException("Unexpected element index in translation: " + index);
 			}
 			Piece piece = page._pieces.get(index);
 			boolean wrapper = element.getTagName().equals(WRAPPER_TAG);
+			if (!found.add(index) && !wrapper) {
+				// An inline element enclosing text may be split, the source an atomic element
+				// stands for must not be duplicated.
+				throw new IllegalArgumentException("Duplicate element index in translation: " + index);
+			}
 			if (wrapper != piece.isWrapper()) {
 				throw new IllegalArgumentException("Element of wrong kind in translation: " + index);
 			}

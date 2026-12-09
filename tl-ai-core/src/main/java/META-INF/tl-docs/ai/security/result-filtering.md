@@ -11,7 +11,7 @@ order: 40
 
 Filtering happens **inside the tool, before serialization**, not in the dispatcher. That is the only place it can work: almost every tool returns an already-serialized JSON string built by a msgbuf writer, so by the time `ToolExecutions.execute` sees the result there is no object graph left to filter. A dispatcher-level `SearchExpression.filterSecurity` would inspect a `String` and pass it through, which is worse than no filter because it looks like one.
 
-So the filter is the `ReadFilter` of [data authorization](doc:ai/security/data-authorization#the-readfilter-chokepoint), applied where the object still is an object, and the design leans on it being *one* filter. Its traversal has the shape of the engine's `filterSecurity` (it recurses through collections and maps, drops non-readable elements and returns the input unchanged when nothing had to go), so a reader who knows one knows the other. What it does not cover is an aggregate computed inside a script (`all(...).size()`).
+So the filter is the `ReadFilter` of [data authorization](doc:ai/security/data-authorization#the-readfilter-chokepoint), applied where the object still is an object, and the design leans on it being *one* filter. Its traversal has the shape of the engine's `filterSecurity` (it recurses through collections and maps, drops the elements it may not keep and returns the input unchanged when nothing had to go), so a reader who knows one knows the other; `filterSecurity` keeps the discoverable objects, the `ReadFilter` the readable ones. What it does not cover is an aggregate computed inside a script (`all(...).size()`).
 
 ### Marking untrusted content
 

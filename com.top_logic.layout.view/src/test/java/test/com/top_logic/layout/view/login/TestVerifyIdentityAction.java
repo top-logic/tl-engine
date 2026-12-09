@@ -51,6 +51,7 @@ import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -423,7 +424,7 @@ public class TestVerifyIdentityAction extends BasicTestCase {
 		Person account = TestPerson.createPerson("verifyIdentityWithPassword");
 		try {
 			AuthenticationDevice device = account.getAuthenticationDevice();
-			try (Transaction tx = account.getKnowledgeBase().beginTransaction(NO_COMMIT_MESSAGE)) {
+			try (Transaction tx = account.tKnowledgeBase().beginTransaction(NO_COMMIT_MESSAGE)) {
 				device.setPassword(account, "Secret-1234".toCharArray());
 				tx.commit();
 			}
@@ -719,6 +720,16 @@ public class TestVerifyIdentityAction extends BasicTestCase {
 			@Override
 			public void closeDialogsAbove(DialogHandle dialog) {
 				throw new UnsupportedOperationException("The prompt is answered through the fixture.");
+			}
+
+			@Override
+			public List<StateHandler> dirtyHandlers() {
+				return List.of();
+			}
+
+			@Override
+			public void closeAllDialogs(DialogResult<Void> result) {
+				throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
 			}
 		});
 		return new DefaultViewContext(new DefaultReactContext("", "test", queue, new ReactWindowRegistry("test")));

@@ -29,7 +29,7 @@ import com.top_logic.ai.core.tools.model.ObjectIdConfig;
 /**
  * What an agent knows about this application: what it is called, how the environment block is
  * worded, which identifiers its users speak, the standing instructions every run is given - the
- * application context of {@code TL_init} among them - and what a run about an object is told about
+ * application context of {@code tl-init} among them - and what a run about an object is told about
  * that object.
  *
  * <p>
@@ -78,7 +78,7 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 		 * not have to be written into every agent and do not have to be repeated on every turn. Each
 		 * entry is asked once per run, in the order they are listed here, and what it answers is part
 		 * of the cached prompt - so it must say the same thing throughout a conversation. The
-		 * application context that Albert's TL_init skill writes is one of them. A change takes
+		 * application context that Albert's tl-init skill writes is one of them. A change takes
 		 * effect when this service is restarted.
 		 * </p>
 		 *
@@ -173,7 +173,7 @@ public class AgentApplicationService extends ConfiguredManagedClass<AgentApplica
 			}
 		}
 		_promptContributors = List.copyOf(instances);
-		_subjectTypes = new SubjectTypes(getConfig().getSubjectTypes());
+		_subjectTypes = new SubjectTypes(_context, getConfig().getSubjectTypes());
 		_instance = this;
 	}
 

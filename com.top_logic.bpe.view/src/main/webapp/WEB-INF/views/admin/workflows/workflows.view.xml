@@ -30,9 +30,11 @@
 	for a task without a step view (the channels token and process of the step-view contract and a
 	form showing the attributes of the participant's process type on process).
 -->
-<view>
+<view help="admin/workflows">
 	<channels>
-		<channel name="selectedWorkflow"/>
+		<channel name="selectedWorkflow"
+			type="tl.bpe.bpml:Collaboration"
+		/>
 		<channel name="selectedElement"/>
 		<channel name="diagram"/>
 		<channel name="diagramEditMode"
@@ -244,7 +246,6 @@
 							<de>Löschen</de>
 						</label>
 						<executability>
-							<null-input-disabled/>
 							<disabled-if expr="if($workflow == null || bpmlCanDelete($workflow), null, #('Processes of this workflow have been started; it cannot be deleted. Revoke it instead, so that no further processes are started.'@en, 'Von diesem Workflow wurden bereits Prozesse gestartet; er kann nicht gelöscht werden. Ziehen Sie ihn stattdessen zurück, damit keine weiteren Prozesse gestartet werden.'@de))"/>
 						</executability>
 						<confirm expr="#('Delete workflow {0}?'@en, 'Workflow {0} löschen?'@de).fill($workflow.get(`tl.bpe.bpml:Collaboration#name`))"/>

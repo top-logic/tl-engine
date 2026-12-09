@@ -48,6 +48,9 @@
 					type="tl.core:String"
 				>
 					<annotations>
+						<storage-algorithm>
+							<primitive-storage storage-attribute="physicalResource"/>
+						</storage-algorithm>
 						<delete-protected/>
 						<visibility value="hidden"/>
 						<fulltext-relevant value="false"/>
@@ -100,6 +103,33 @@
 					navigate="true"
 					type="DocumentVersion"
 				>
+				</reference>
+				<property name="content"
+					type="tl.core:Binary"
+				>
+					<annotations>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.knowledge.wrap.Document#getData()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+						<fulltext-relevant value="true"/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.BinaryContentFullText"/>
+						</full-text>
+					</annotations>
+				</property>
+				<reference name="folder"
+					inverse-reference="ownedContent"
+					kind="backwards"
+					navigate="true"
+					type="WebFolder"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
 				</reference>
 			</attributes>
 		</class>
@@ -157,6 +187,27 @@
 								</expression-evaluation>
 							</derived-storage>
 						</storage-algorithm>
+					</annotations>
+				</reference>
+				<reference name="ownedContent"
+					inverse-reference="folder"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="tl.model:TLObject"
+				>
+					<annotations>
+						<storage-algorithm>
+							<set-storage
+								monomorphic-table="true"
+								table="hasFolderContent"
+							>
+								<filter>
+									<column name="linkType"/>
+								</filter>
+							</set-storage>
+						</storage-algorithm>
+						<visibility value="read-only"/>
 					</annotations>
 				</reference>
 			</attributes>

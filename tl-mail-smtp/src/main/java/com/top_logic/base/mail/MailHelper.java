@@ -35,6 +35,7 @@ import com.top_logic.contact.business.PersonContact;
 import com.top_logic.contact.external.ExternalContact;
 import com.top_logic.dsa.DataAccessProxy;
 import com.top_logic.dsa.util.DataAccessProxyDataSource;
+import com.top_logic.knowledge.objects.KOAttributes;
 import com.top_logic.knowledge.wrap.Document;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -247,8 +248,9 @@ public class MailHelper extends ConfiguredManagedClass<ConfiguredManagedClass.Co
                     aMail.addAttachment((DataSource) theObject);
                 }
                 else if (theObject instanceof Wrapper) {
-					{
-						aMail.addAttachment(new DataAccessProxyDataSource(((Wrapper) theObject).getDAP(),
+					String theDSN = ((Wrapper) theObject).tGetDataString(KOAttributes.PHYSICAL_RESOURCE);
+					if (theDSN != null) {
+						aMail.addAttachment(new DataAccessProxyDataSource(new DataAccessProxy(theDSN),
 							((Named) theObject).getName()));
                     }
                 }

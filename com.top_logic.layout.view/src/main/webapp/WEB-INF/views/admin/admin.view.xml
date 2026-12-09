@@ -23,7 +23,7 @@
 	<tab id="my-view" config:position="after" config:reference="locks">
 	...
 -->
-<view>
+<view help="admin">
 	<tab-bar id="sections"
 		active-tab="access-control"
 	>

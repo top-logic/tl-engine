@@ -92,7 +92,7 @@ public class EditRoleComponent extends EditComponent {
 
 			{
 				StringField field =
-					fieldHelper.createStringField(FIELD_DESC, role.getValue(BoundedRole.ATTRIBUTE_DESCRIPTION), null,
+					fieldHelper.createStringField(FIELD_DESC, role.tValueByName(BoundedRole.ATTRIBUTE_DESCRIPTION), null,
 						context, false, false);
 				FormBinding.addSizeConstraint(field, roleType, BoundedRole.ATTRIBUTE_DESCRIPTION);
 			}
@@ -128,7 +128,7 @@ public class EditRoleComponent extends EditComponent {
             }
             field = FormFieldHelper.getField(formContext.getMember(FIELD_DESC));
             if (field.isChanged()) {
-                role.setValue(BoundedRole.ATTRIBUTE_DESCRIPTION, field.getValue());
+                role.tSetData(BoundedRole.ATTRIBUTE_DESCRIPTION, field.getValue());
             }
             field = FormFieldHelper.getField(formContext.getMember(FIELD_SYSTEM));
             if (field.isChanged()) {

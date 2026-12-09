@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Demonstrates <type-fields/>: one form showing the fields matching the type of its object.
+	
+	The catalog holds books and articles, both specializations of demo.react:CatalogItem. The form of
+	the detail pane contains nothing but <type-fields/>. A book names no form view, so the form shows a
+	field for each of its attributes, the inherited name and summary included. An article names the
+	view demo/type-fields/article.view.xml with its <form-view> annotation, which groups its fields
+	into sections. Selecting an item of another type rebuilds the fields; both can be edited and saved
+	with the commands of the form. The create dialog uses <type-fields/> as well.
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="item"
+			type="demo.react:CatalogItem"
+		/>
+	</channels>
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				min-size="220"
+				size="35"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Catalog</en>
+						<de>Katalog</de>
+					</title>
+					<commands>
+						<generic-command
+							image="css:bi bi-book"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>New book</en>
+								<de>Neues Buch</de>
+							</label>
+							<create-transient type="demo.react:Book">
+								<with-result>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/create-catalog-item.view.xml"
+									>
+										<bind
+											channel="selection"
+											to="item"
+										/>
+									</open-dialog>
+								</with-result>
+							</create-transient>
+						</generic-command>
+						<generic-command
+							image="css:bi bi-newspaper"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>New article</en>
+								<de>Neuer Artikel</de>
+							</label>
+							<create-transient type="demo.react:Article">
+								<with-result>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/create-catalog-item.view.xml"
+									>
+										<bind
+											channel="selection"
+											to="item"
+										/>
+									</open-dialog>
+								</with-result>
+							</create-transient>
+						</generic-command>
+						<generic-command
+							clique="more"
+							image="css:bi bi-trash"
+							inputs="item"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<delete-object/>
+							<write-channel name="item"
+								clear="true"
+							/>
+						</generic-command>
+					</commands>
+					<table
+						observed-types="demo.react:CatalogItem"
+						selection="item"
+						types="demo.react:CatalogItem"
+					>
+						<columns>
+							<column attribute="name"/>
+							<computed-column name="type">
+								<label>
+									<en>Type</en>
+									<de>Typ</de>
+								</label>
+								<value>$row.type()</value>
+							</computed-column>
+						</columns>
+						<rows>all(`demo.react:CatalogItem`)</rows>
+					</table>
+				</panel>
+			</pane>
+			<pane
+				size="65"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Fields of the type</en>
+						<de>Felder des Typs</de>
+					</title>
+					<inset>
+						<text>
+							<label>
+								<en>The form below contains only &lt;type-fields/&gt;. For a book, it shows a field for each attribute, the inherited name and summary included. For an article, it embeds the view the type names with its &lt;form-view&gt; annotation, which groups the fields into sections. Select an item of the other type, and the fields are rebuilt.</en>
+								<de>Das Formular unten enthält nur &lt;type-fields/&gt;. Für ein Buch zeigt es ein Feld für jedes Attribut, einschließlich der geerbten Felder Name und Zusammenfassung. Für einen Artikel bettet es die View ein, die der Typ mit seiner Annotation &lt;form-view&gt; nennt und die die Felder in Abschnitte gruppiert. Wählen Sie einen Eintrag des anderen Typs, werden die Felder neu aufgebaut.</de>
+							</label>
+						</text>
+					</inset>
+					<form
+						input="item"
+						with-inset="true"
+					>
+						<type-fields/>
+					</form>
+				</panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

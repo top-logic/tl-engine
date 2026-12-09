@@ -43,6 +43,17 @@ declare module 'tl-react-bridge' {
   /** Binds Escape to `onClose` in the enclosing keyboard scope. */
   export const EscapeToClose: ReactTypes.FC<{ onClose: () => void }>
 
+  /**
+   * Opens a keyboard scope of its own while `active` is true, binding each gesture of `bindings`
+   * ("ESCAPE", "Ctrl+S") to its handler. Opened when it becomes active, the scope sits above every
+   * scope already open, so the innermost open overlay answers the gesture first. A handler that
+   * returns `false` declines and lets the scopes around it answer.
+   */
+  export function useStandaloneKeyboardScope(
+    active: boolean,
+    bindings: Record<string, () => boolean | void>,
+  ): void
+
   export function useTLState(): Record<string, unknown>
 
   /**
@@ -181,6 +192,201 @@ declare module 'tl-react-bridge' {
     onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
   }
 
+  /** The props of the part `TextInput`, as far as this bundle draws text inputs through it. */
+  export interface TextInputPartProps {
+    value: string
+    type?: 'text' | 'search'
+    /** The icon inside the box ahead of the text, an encoded theme image. */
+    icon?: string
+    placeholder?: string
+    autoFocus?: boolean
+    className?: string
+    onChange?: (value: string) => void
+    onKeyDown?: (event: ReactTypes.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => void
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+  }
+
+  /** An entry of the part `Listbox`. */
+  export interface ListboxEntry {
+    /** The ID of the drawn entry, which `aria-activedescendant` of the controlling element names. */
+    id: string
+    label: string
+    /** The icon before the label, hidden from assistive technology. */
+    icon?: ReactTypes.ReactNode
+    /** The quiet second line below the label, the accessible description of the entry. */
+    description?: string
+  }
+
+  /**
+   * The props of the part `Listbox`: a list of entries floating at an element, one of which may be active, from
+   * which the user picks one. It never takes the focus: the element controlling it keeps it and names the active
+   * entry by `aria-activedescendant`.
+   */
+  export interface ListboxPartProps {
+    /** The ID of the list, which `aria-controls` of the controlling element names. */
+    id: string
+    anchor: Element | null
+    /** The side of the anchor the list prefers, moving to the other side where it does not fit; default below. */
+    placement?: PopoverPlacement
+    entries: readonly ListboxEntry[]
+    activeIndex?: number
+    onPick: (index: number) => void
+    onActivate?: (index: number) => void
+    /** Called for a press outside the list and its anchor. */
+    onDismiss?: () => void
+    className?: string
+    [attribute: `aria-${string}`]: string | number | boolean | undefined
+  }
+
   /** The drawing of a part, which a component library may replace. */
   export function usePart(name: 'Button'): ReactTypes.FC<ButtonPartProps>
+  export function usePart(name: 'TextInput'): ReactTypes.FC<TextInputPartProps>
+  export function usePart(name: 'Listbox'): ReactTypes.FC<ListboxPartProps>
+
+  /** Renders `children` into `container`, outside the element tree around it (React's `createPortal`). */
+  export function createPortal(children: ReactTypes.ReactNode, container: Element): ReactTypes.ReactPortal
+
+  /**
+   * The mark of a surface floating at an anchor: a modal surface around the anchor accepts the focus in it, and a
+   * press in it is no press outside the surface it was opened from.
+   */
+  export const anchoredOverlayProps: Record<string, string>
+
+  /**
+   * The mark of the element of a component that takes the focus when the server asks to focus the
+   * control, instead of the first form field of the control.
+   */
+  export const focusTargetProps: Record<string, string>
+
+  /** The first visible element in `container` that takes the focus, or `null`. */
+  export function firstFocusable(container: HTMLElement, fieldsOnly?: boolean): HTMLElement | null
+
+  /**
+   * The position of a floating surface at its anchor. With `hover`, the pointer resting on the anchor asks to open
+   * the surface and the pointer leaving anchor and surface asks to close it.
+   */
+  export function usePopover(options: {
+    open: boolean
+    anchor: PopoverAnchor | null
+    placement?: PopoverPlacement
+    hover?: { onOpenChange: (open: boolean) => void }
+  }): { setFloating: (el: HTMLElement | null) => void; style: ReactTypes.CSSProperties }
+
+  /**
+   * The shell of a floating surface: placed at its anchor, closed by Escape and a press outside, the focus moved
+   * into it when it opens and given back when it closes (closed with Escape: to the anchor).
+   */
+  export function usePopupSurface<T extends HTMLElement = HTMLDivElement>(options: {
+    open: boolean
+    anchor: PopoverAnchor | null
+    placement?: PopoverPlacement
+    onClose: () => void
+    initialFocus: 'first' | 'field' | 'container' | ((surface: HTMLElement) => HTMLElement | null)
+    trapFocus?: boolean
+    layoutKey?: unknown
+  }): { surfaceRef: ReactTypes.RefObject<T | null>; setRefs: (element: T | null) => void; style: ReactTypes.CSSProperties }
+
+  /** The encoded theme image of the "next" arrow, e.g. the chevron of a row opening a page of a menu. */
+  export const ICON_NEXT: string
+
+  /** The encoded theme image of a search, the magnifier. */
+  export const ICON_SEARCH: string
+
+  /** Draws an encoded theme image (`css:<classes>` or an image URL), hidden from assistive technology. */
+  export const ThemeIcon: ReactTypes.FC<{ encoded: string; className?: string }>
+
+  /** Where a floating surface stands: at an element, or at a point of the viewport. */
+  export type PopoverAnchor = Element | { x: number; y: number; height?: number }
+
+  /** The side of the anchor a floating surface stands on, and its alignment along that side. */
+  export type PopoverPlacement =
+    | 'top' | 'top-start' | 'top-end'
+    | 'bottom' | 'bottom-start' | 'bottom-end'
+    | 'left' | 'left-start' | 'left-end'
+    | 'right' | 'right-start' | 'right-end'
+
+  /**
+   * The one menu of the UI: a `tl-popover tl-menu` portaled to the body, placed at its anchor, closed on Escape and on
+   * a press outside, the focus on its first focusable element while open and back where it was (closed with Escape:
+   * on the anchor) afterwards. The arrows, Home and End move the focus over its entries.
+   */
+  export const Menu: ReactTypes.FC<{
+    open: boolean
+    anchor: PopoverAnchor | null
+    onClose: () => void
+    placement?: PopoverPlacement
+    id?: string
+    className?: string
+    style?: ReactTypes.CSSProperties
+    /** Called before the arrows move the focus; a key it handles it marks with `preventDefault`. */
+    onKeyDown?: (e: ReactTypes.KeyboardEvent) => void
+    layoutKey?: unknown
+    children: ReactTypes.ReactNode
+  }>
+
+  /**
+   * An entry of a menu: `current` marks the alternative in force, `checked` makes it a switch (menuitemcheckbox),
+   * `description` is a second line below the label and the entry's accessible description, `leading` stands before
+   * the label, `trailing` after it.
+   */
+  export const MenuItem: ReactTypes.FC<{
+    id?: string
+    icon?: string
+    label: string
+    description?: string
+    disabled?: boolean
+    current?: boolean | 'page'
+    checked?: boolean
+    danger?: boolean
+    className?: string
+    leading?: ReactTypes.ReactNode
+    labelClassName?: string
+    trailing?: ReactTypes.ReactNode
+    tooltip?: string
+    onSelect: () => void
+  }>
+
+  /** A heading between the entries of a menu. */
+  export const MenuHeader: ReactTypes.FC<{ label: string }>
+
+  /** The line between two sections of a menu. */
+  export const MenuSeparator: ReactTypes.FC
+
+  /** The pages of a menu, see {@link useMenuPages}. */
+  export interface MenuPages {
+    /** The ID of the page that shows, `null` on the first level. */
+    page: string | null
+    openPage: (pageId: string) => void
+    goBack: () => void
+    rowId: (pageId: string) => string
+    /** The properties of a row opening the given page, to spread on its MenuItem. */
+    rowProps: (pageId: string) => { id: string; className: string; onSelect: () => void }
+    /** The properties for the Menu. */
+    menuProps: {
+      id: string
+      style: ReactTypes.CSSProperties | undefined
+      onKeyDown: (e: ReactTypes.KeyboardEvent) => void
+      layoutKey: string | null
+    }
+    /** The content of the menu for the level shown; on a page with the way back titled `title`. */
+    level: (entries: ReactTypes.ReactNode, title?: string) => ReactTypes.ReactNode
+  }
+
+  /**
+   * The pages of a menu: a level behind a row of the first level, in the same menu at the same place. Opening a page
+   * focuses its entry in force, else its first entry; ArrowRight on a row opens its page; ArrowLeft, Escape and the way
+   * back go back, the focus on the row the page was opened from.
+   */
+  export function useMenuPages(options: {
+    open: boolean
+    id?: string
+    hasPage?: (pageId: string) => boolean
+  }): MenuPages
+
+  /** The trigger of a floating surface: a click toggles it, and it announces the kind of surface and its state. */
+  export function usePopupTrigger(
+    open: boolean,
+    setOpen: (open: boolean) => void,
+    kind: 'menu' | 'dialog',
+  ): { onClick: () => void; expanded: boolean; haspopup: 'menu' | 'dialog' }
 }

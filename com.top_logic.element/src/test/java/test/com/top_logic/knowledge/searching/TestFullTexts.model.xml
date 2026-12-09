@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="testFullTexts">
+		<datatype name="Code"
+			db_type="varchar"
+			kind="String"
+		>
+			<storage-mapping class="com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping"
+				application-type="java.lang.String"
+			/>
+			<annotations>
+				<full-text>
+					<extractor class="test.com.top_logic.knowledge.searching.UpperCaseFullText"/>
+				</full-text>
+			</annotations>
+		</datatype>
+
+		<class name="Item">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="count"
+					type="tl.core:Integer"
+				/>
+				<property name="date"
+					type="tl.core:Date"
+				/>
+				<property name="code"
+					type="Code"
+				/>
+				<property name="rawCode"
+					type="Code"
+				>
+					<annotations>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.StringFullText"/>
+						</full-text>
+					</annotations>
+				</property>
+				<property name="tags"
+					multiple="true"
+					type="Code"
+				/>
+				<property name="secret"
+					type="tl.core:String"
+				>
+					<annotations>
+						<fulltext-relevant value="false"/>
+					</annotations>
+				</property>
+				<property name="password"
+					type="tl.core:Password"
+				/>
+				<reference name="other"
+					type="Item"
+				/>
+			</attributes>
+		</class>
+	</module>
+</model>

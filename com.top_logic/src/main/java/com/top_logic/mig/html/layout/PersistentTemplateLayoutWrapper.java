@@ -49,12 +49,12 @@ public class PersistentTemplateLayoutWrapper extends AbstractWrapper {
 	 *         which have no specialisation.
 	 */
 	public Person getPerson() {
-		return getReference(Person.class, PERSON_ATTR);
+		return tGetDataReference(Person.class, PERSON_ATTR);
 	}
 
 	/** Setter for {@link #getPerson()}. */
 	public void setPerson(Person p) {
-		setReference(PERSON_ATTR, p);
+		tSetDataReference(PERSON_ATTR, p);
 	}
 
 	/**
@@ -62,36 +62,36 @@ public class PersistentTemplateLayoutWrapper extends AbstractWrapper {
 	 * {@link #getPerson()}.
 	 */
 	public String getLayoutKey() {
-		return getString(LAYOUT_KEY_ATTR);
+		return tGetDataString(LAYOUT_KEY_ATTR);
 	}
 
 	/** Setter for {@link #getLayoutKey()}. */
 	public void setLayoutKey(String key) {
-		setString(LAYOUT_KEY_ATTR, key);
+		tSetData(LAYOUT_KEY_ATTR, key);
 	}
 
 	/**
 	 * Layout template used for expansion.
 	 */
 	public String getTemplate() {
-		return getString(TEMPLATE_ATTR);
+		return tGetDataString(TEMPLATE_ATTR);
 	}
 
 	/** Setter for {@link #getLayoutKey()}. */
 	public void setTemplate(String template) {
-		setString(TEMPLATE_ATTR, template);
+		tSetData(TEMPLATE_ATTR, template);
 	}
 
 	/**
 	 * Arguments for the template call.
 	 */
 	public String getArguments() {
-		return getString(ARGUMENTS_ATTR);
+		return tGetDataString(ARGUMENTS_ATTR);
 	}
 
 	/** Setter for {@link #getArguments()}. */
 	public void setArguments(String arguments) {
-		setString(ARGUMENTS_ATTR, arguments);
+		tSetData(ARGUMENTS_ATTR, arguments);
 	}
 
 }

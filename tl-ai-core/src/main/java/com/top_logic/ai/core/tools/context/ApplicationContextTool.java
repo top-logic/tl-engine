@@ -40,7 +40,7 @@ import com.top_logic.util.TLContext;
  * {@link AgentApplicationService}, which puts the text into the system prompt of the agents.
  *
  * <p>
- * The tools of {@code TL_init}. The application context is development material: a developer builds
+ * The tools of {@code tl-init}. The application context is development material: a developer builds
  * the application and sets up its agents, and writing down what the application is for is part of
  * that. So it lives in the application's source configuration, in git, deployed with the application -
  * and saving writes it there ({@link ApplicationContextSource}), which is only possible where the

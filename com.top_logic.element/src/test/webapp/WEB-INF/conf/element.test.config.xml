@@ -517,6 +517,14 @@
 								<singleton module="SecurityStructure"/>
 							</path>
 						</rule>
+						<!-- Gives the folders the roles of the security root, which their documents inherit. -->
+						<rule id="TestSecurityCoverage_folderInRoot"
+							meta-element="tl.folder:WebFolder"
+						>
+							<path>
+								<singleton module="SecurityStructure"/>
+							</path>
+						</rule>
 						<rule id="TestSecurityCoverage_childOfAbstract"
 							inherit="true"
 							meta-element="TestSecurityCoverage:ChildOfAbstract"

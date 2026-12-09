@@ -3,7 +3,9 @@
 <view>
 	<channels>
 		<channel name="model"/>
-		<channel name="selected"/>
+		<channel name="selected"
+			type="demo.react:Demo"
+		/>
 		<!-- The rows the table displays, in display order. -->
 		<channel name="displayedRows"/>
 		<channel name="gridSelected"/>
@@ -16,6 +18,7 @@
 		<derived-channel name="selectedSingle"
 			expr="if($selected.size() == 1, $selected.singleElement(), null)"
 			inputs="selected"
+			type="demo.react:Demo"
 		/>
 		<!-- Anchor object for the editable-table form: the edit session locks on it. -->
 		<derived-channel name="gridAnchor"
@@ -121,9 +124,6 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
 							<delete-object/>
 							<write-channel name="selected"
 								clear="true"
@@ -425,6 +425,43 @@
 								dialog-view="attributes-detail.view.xml"
 							/>
 						</on-activate>
+						<!--
+							Commands on every row, each as a button in a column of its own before the edit button
+							of the activation. They get the row as $row and leave the selection as it is.
+						-->
+						<row-commands>
+							<!-- Counts an active object up; an inactive one shows a disabled button naming the reason. -->
+							<command class="com.top_logic.layout.view.command.GenericViewCommand"
+								image="css:bi bi-plus-circle"
+							>
+								<label>
+									<en>Count up by 100</en>
+									<de>Anzahl um 100 erhöhen</de>
+								</label>
+								<executability>
+									<disabled-if expr="if($row.get(`demo.react:Demo#active`) != true, #('Only active objects can be counted up.'@en, 'Nur aktive Objekte können hochgezählt werden.'@de), null)"/>
+								</executability>
+								<with-transaction>
+									<execute-script function="$row.set(`demo.react:Demo#count`, if($row.get(`demo.react:Demo#count`) == null, 0, $row.get(`demo.react:Demo#count`)) + 100)"/>
+								</with-transaction>
+							</command>
+							<!-- Resets the amount after a confirmation; a row whose amount is empty or already zero shows no button. -->
+							<command class="com.top_logic.layout.view.command.GenericViewCommand"
+								image="css:bi bi-arrow-counterclockwise"
+							>
+								<label>
+									<en>Reset amount</en>
+									<de>Betrag zurücksetzen</de>
+								</label>
+								<executability>
+									<visible-if expr="$row.get(`demo.react:Demo#amount`) != null &amp;&amp; $row.get(`demo.react:Demo#amount`) != 0"/>
+								</executability>
+								<confirm expr="#('Reset the amount of {0} to 0?'@en, 'Betrag von {0} auf 0 zurücksetzen?'@de).fill($row.get(`demo.react:Demo#name`))"/>
+								<with-transaction>
+									<execute-script function="$row.set(`demo.react:Demo#amount`, 0.0)"/>
+								</with-transaction>
+							</command>
+						</row-commands>
 					</table>
 				</panel>
 			</tab>
@@ -482,9 +519,6 @@
 											<en>Delete</en>
 											<de>Löschen</de>
 										</label>
-										<executability>
-											<null-input-disabled/>
-										</executability>
 										<delete-object/>
 										<write-channel name="selected"
 											clear="true"
@@ -564,6 +598,7 @@
 										<field attribute="htmlSource"/>
 										<field attribute="markdownSource"/>
 										<field attribute="plainSource"/>
+										<field attribute="htmlCode"/>
 										<field attribute="script"/>
 									</group>
 									<group

@@ -261,24 +261,26 @@ public class SecDemoReadFilterTest extends SecDemoPersonaTest {
 	 * than in prose: filter inside the script for the Read right, before anything coerces.
 	 *
 	 * <p>
-	 * ``filterSecurity(...)`` is the engine's own function for exactly this - it applies the current
-	 * user's read permissions to a value, dropping the objects the user may not read. Once the objects
-	 * are gone there is nothing left to label. This is what the cheat sheet of the query language and
-	 * the skill that changes data tell an agent to do, and this row is why they can.
+	 * ``canRead()`` is the engine's own function for exactly this - it tells whether the current user
+	 * may read an object, so filtering with it drops the objects the user may discover but not read.
+	 * Once the objects are gone there is nothing left to label. This is what the cheat sheet of the
+	 * query language and the skills for reading and changing data tell an agent to do, and this row is
+	 * why they can. ``filterSecurity(...)`` is no such control: it applies the Discover right, which
+	 * the secured {@code all} has applied already.
 	 * </p>
 	 */
 	public void testFilteringInsideTheScriptIsTheControl() {
-		String filtered = queryAs(DORA, "filterSecurity(all(`pm:Project`)).map(p -> toString($p))");
+		String filtered = queryAs(DORA, "all(`pm:Project`).filter(p -> $p.canRead()).map(p -> toString($p))");
 
 		assertEquals("Nothing survives the filter, so nothing is labelled.", "[]",
 			MarkedResults.disclosed(filtered));
 		assertHasNot(ALPHA, filtered);
 		assertHasNot(BETA, filtered);
 
-		String forAnna = queryAs(ANNA, "filterSecurity(all(`pm:Project`)).map(p -> toString($p))");
+		String forAnna = queryAs(ANNA, "all(`pm:Project`).filter(p -> $p.canRead()).map(p -> toString($p))");
 		assertHas("...and it is a filter, not a blanket refusal: Anna keeps the project she partners on.",
 			ALPHA, forAnna);
-		assertHasNot("...and loses the one she does not, which is what D7 hands back unfiltered.",
+		assertHasNot("...and not the one she does not.",
 			BETA, forAnna);
 	}
 

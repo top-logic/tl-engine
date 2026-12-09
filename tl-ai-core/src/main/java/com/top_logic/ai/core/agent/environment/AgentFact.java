@@ -7,11 +7,9 @@ package com.top_logic.ai.core.agent.environment;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.layout.provider.MetaLabelProvider;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
- * A fact as TL-Script, evaluated when a run starts.
+ * A fact computed when a run starts.
  *
  * <p>
  * The one evaluation of every fact an application states: the facts of an agent definition (no
@@ -20,56 +18,47 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * see {@link #evaluate(Object...)}.
  * </p>
  *
- * <p>
- * The expression of an agent and of a subject type is compiled on first use rather than when the
- * configuration is read: it is read while the services start, and the model the expression refers to
- * is not up yet at that point. A page compiles its facts when it is built, so that an expression that
- * does not compile fails the page.
- * </p>
- *
  * @see EnvironmentFact
  */
 public final class AgentFact {
+
+	/**
+	 * The computation of the value of an {@link AgentFact} from the arguments of its evaluation.
+	 */
+	public interface Computation {
+
+		/**
+		 * Computes the value of the fact.
+		 *
+		 * @param arguments
+		 *        The arguments the fact is {@link AgentFact#evaluate(Object...) evaluated} with.
+		 * @return The value: a string, or an object whose label is stated; <code>null</code> for
+		 *         none.
+		 */
+		Object compute(Object... arguments);
+
+	}
 
 	private final String _name;
 
 	private final boolean _stable;
 
-	private final Expr _value;
-
-	private volatile QueryExecutor _compiled;
+	private final Computation _value;
 
 	/**
-	 * Creates an {@link AgentFact} that compiles its expression on first use.
+	 * Creates an {@link AgentFact}.
 	 *
 	 * @param name
 	 *        What the fact is called in front of the model.
 	 * @param stable
 	 *        Whether the value holds for the whole conversation.
 	 * @param value
-	 *        TL-Script computing the value.
+	 *        The computation of the value.
 	 */
-	public AgentFact(String name, boolean stable, Expr value) {
+	public AgentFact(String name, boolean stable, Computation value) {
 		_name = name;
 		_stable = stable;
 		_value = value;
-	}
-
-	/**
-	 * Creates an {@link AgentFact} of an expression that is compiled already.
-	 *
-	 * @param name
-	 *        What the fact is called in front of the model.
-	 * @param stable
-	 *        Whether the value holds for the whole conversation.
-	 * @param compiled
-	 *        The compiled TL-Script computing the value.
-	 */
-	public AgentFact(String name, boolean stable, QueryExecutor compiled) {
-		_name = name;
-		_stable = stable;
-		_value = null;
-		_compiled = compiled;
 	}
 
 	/** What the fact is called in front of the model. */
@@ -83,7 +72,7 @@ public final class AgentFact {
 	}
 
 	/**
-	 * Evaluates the expression, or {@code null} when the fact has no value.
+	 * Computes the value, or {@code null} when the fact has no value.
 	 *
 	 * <p>
 	 * A fact that cannot be evaluated is dropped with a log line rather than failing the run: the
@@ -94,17 +83,12 @@ public final class AgentFact {
 	 * </p>
 	 *
 	 * @param arguments
-	 *        The arguments of the expression.
+	 *        The arguments of the computation.
 	 */
 	public EnvironmentFact evaluate(Object... arguments) {
 		String value;
 		try {
-			QueryExecutor executor = _compiled;
-			if (executor == null) {
-				executor = QueryExecutor.compile(_value);
-				_compiled = executor;
-			}
-			value = label(executor.execute(arguments));
+			value = label(_value.compute(arguments));
 		} catch (RuntimeException ex) {
 			// Only the class of the exception goes into the warning: the function may have read the
 			// subject of the run, and the message can quote its data.

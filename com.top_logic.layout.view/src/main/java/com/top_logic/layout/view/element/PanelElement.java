@@ -276,6 +276,11 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 	}
 
 	@Override
+	public ResKey getContentTitle() {
+		return _title;
+	}
+
+	@Override
 	public List<ChildGroup> getChildGroups() {
 		List<ChildGroup> result = new ArrayList<>(super.getChildGroups());
 		result.add(ChildGroup.elements(_titleContent));
@@ -308,7 +313,7 @@ public class PanelElement extends CommandScopeElement implements TitledElement {
 			return null;
 		}
 		List<ReactControl> controls = _titleContent.stream()
-			.map(element -> (ReactControl) element.createControl(context))
+			.map(element -> (ReactControl) context.createControl(element))
 			.collect(Collectors.toList());
 		if (controls.size() == 1) {
 			return controls.get(0);

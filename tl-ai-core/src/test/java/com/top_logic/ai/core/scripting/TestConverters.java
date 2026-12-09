@@ -149,10 +149,10 @@ public class TestConverters extends TestCase {
 	 * model puts it into its answer.
 	 */
 	public void testRootRelativeLinkSurvives() {
-		String html = Converters.markdownToHtmlString("[report](/hype/archived-page/a7f3b2)");
+		String html = Converters.markdownToHtmlString("[report](/my-app/archived-page/a7f3b2)");
 
 		assertTrue("A link into this application must survive: " + html,
-			html.contains("href=\"/hype/archived-page/a7f3b2\""));
+			html.contains("href=\"/my-app/archived-page/a7f3b2\""));
 	}
 
 	public void testAnchorLinkSurvives() {
@@ -178,10 +178,10 @@ public class TestConverters extends TestCase {
 	 * Markdown-to-HTML path - renderer and filter - has to keep one.
 	 */
 	public void testRootRelativeImageSurvives() {
-		String html = Converters.markdownToHtmlString("![page.png](/hype/screenshot/a7f3b2)");
+		String html = Converters.markdownToHtmlString("![page.png](/my-app/screenshot/a7f3b2)");
 
 		assertTrue("A screenshot of this application must survive: " + html,
-			html.contains("src=\"/hype/screenshot/a7f3b2\""));
+			html.contains("src=\"/my-app/screenshot/a7f3b2\""));
 		assertTrue("with the alt text that says what it was: " + html, html.contains("page.png"));
 	}
 

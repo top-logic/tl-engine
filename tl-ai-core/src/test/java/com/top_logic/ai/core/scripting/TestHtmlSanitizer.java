@@ -115,10 +115,10 @@ public class TestHtmlSanitizer extends TestCase {
 	 * resolution base would point the reader at the wrong host.
 	 */
 	public void testRelativeLinkIsNeitherDroppedNorRewritten() {
-		String html = HtmlSanitizer.sanitize("<a href=\"/hype/archived-page/a7f3b2\">page</a>");
+		String html = HtmlSanitizer.sanitize("<a href=\"/my-app/archived-page/a7f3b2\">page</a>");
 
 		assertTrue("A relative link must stay as written: " + html,
-			html.contains("href=\"/hype/archived-page/a7f3b2\""));
+			html.contains("href=\"/my-app/archived-page/a7f3b2\""));
 		assertFalse("The resolution base must not leak into the output: " + html, html.contains("localhost"));
 	}
 
@@ -137,10 +137,10 @@ public class TestHtmlSanitizer extends TestCase {
 
 	/** An absolute image URL is kept as well - an older answer carries one for a screenshot. */
 	public void testAbsoluteImageSurvives() {
-		String html = HtmlSanitizer.sanitize("<img src=\"https://apps.example.com/hype/screenshot/a7f3b2\">");
+		String html = HtmlSanitizer.sanitize("<img src=\"https://apps.example.com/my-app/screenshot/a7f3b2\">");
 
 		assertTrue("The image must survive: " + html,
-			html.contains("src=\"https://apps.example.com/hype/screenshot/a7f3b2\""));
+			html.contains("src=\"https://apps.example.com/my-app/screenshot/a7f3b2\""));
 	}
 
 	/** But an image whose source is a script or inline payload is not one. */

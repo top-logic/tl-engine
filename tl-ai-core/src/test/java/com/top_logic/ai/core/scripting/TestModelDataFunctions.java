@@ -19,13 +19,13 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.TestModelCatalogLoad;
+import com.top_logic.ai.core.provider.catalog.AttachmentStatement;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry.OverrideConfig;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.Decision;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
@@ -91,7 +91,7 @@ public class TestModelDataFunctions extends TestCase {
 		assertNull(entry.getCacheReadPrice());
 		assertNull(entry.getCacheWritePrice());
 		assertNull(entry.getReasoningPrice());
-		assertEquals(Decision.DEFAULT, entry.getAttachment());
+		assertEquals(AttachmentStatement.NOT_STATED, entry.getAttachment());
 	}
 
 	/**
@@ -151,7 +151,7 @@ public class TestModelDataFunctions extends TestCase {
 	public void testOwnAttachmentStatementAppliesWithoutRestart() {
 		assertEquals(Boolean.TRUE, row(BUNDLED_MODEL).get(AIScriptFunctions.MODEL_ATTACHMENT));
 		OverrideConfig entry = entry(BUNDLED_MODEL);
-		set(entry, OverrideConfig.ATTACHMENT, Decision.FALSE);
+		set(entry, OverrideConfig.ATTACHMENT, AttachmentStatement.NO);
 
 		store(entry);
 

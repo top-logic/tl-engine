@@ -8,7 +8,6 @@ package com.top_logic.ai.core.provider.catalog;
 import java.util.List;
 
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.Decision;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
@@ -272,18 +271,18 @@ public class ModelCatalogEntry {
 		 * Whether the model takes attachments: images and PDF documents.
 		 *
 		 * <p>
-		 * "True" and "False" decide it for images and for PDF, whatever the catalog says about the
-		 * model. With "False", a tool does not show the model an image or a PDF, and the chat sends it
-		 * no message with files. "Default" makes no statement: the catalog decides. For a model the
-		 * catalog does not know, nothing is known then: files are passed to the model, and its
-		 * provider answers whether it takes them.
+		 * "Yes" and "No" decide it for images and for PDF, whatever the catalog says about the model.
+		 * With "No", a tool does not show the model an image or a PDF, and the chat sends it no
+		 * message with files. "Not stated" leaves it to the catalog. For a model the catalog does not
+		 * know, nothing is known then: files are passed to the model, and its provider answers whether
+		 * it takes them.
 		 * </p>
 		 *
 		 * @see #ATTACHMENT
 		 */
 		@Name(ATTACHMENT)
 		@Label("Supports attachments (images, PDF)")
-		Decision getAttachment();
+		AttachmentStatement getAttachment();
 
 	}
 
@@ -316,11 +315,11 @@ public class ModelCatalogEntry {
 			cost = catalog.cost();
 		}
 		ModelInfo.ModelCapabilities listed = catalog == null ? null : catalog.capabilities();
-		Decision ownAttachment = config.getAttachment();
+		AttachmentStatement ownAttachment = config.getAttachment();
 		Boolean attachment = switch (ownAttachment) {
-			case TRUE -> Boolean.TRUE;
-			case FALSE -> Boolean.FALSE;
-			case DEFAULT -> listed == null ? null : listed.attachment();
+			case YES -> Boolean.TRUE;
+			case NO -> Boolean.FALSE;
+			case NOT_STATED -> listed == null ? null : listed.attachment();
 		};
 		return new ModelInfo(
 			config.getName(),
@@ -330,7 +329,7 @@ public class ModelCatalogEntry {
 				config.getReasoning(), config.getToolCall(), config.getTemperature(),
 				attachment,
 				listed != null && listed.structuredOutput(),
-				listed == null || ownAttachment.isDecided() ? null : listed.modalities(),
+				listed == null || ownAttachment != AttachmentStatement.NOT_STATED ? null : listed.modalities(),
 				listed == null ? null : listed.interleaved()),
 			cost,
 			catalog == null ? null : catalog.dates(),

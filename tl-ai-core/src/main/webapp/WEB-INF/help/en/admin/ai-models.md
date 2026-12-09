@@ -74,16 +74,16 @@ cutoff.
 
 **Attachments.** The field *Supports attachments (images, PDF)* has three values:
 
-- *Default*: you make no statement, the value of the catalog applies. If the catalog does not know
+- *Not stated*: the value of the catalog applies. If the catalog does not know
   the model, nothing is known. Files are passed to the model then, and the provider of the model
   answers whether it takes them.
-- *True*: the model takes images and PDF, also if the catalog says otherwise.
-- *False*: the model takes no attachments, also if the catalog says otherwise. A tool then does not
+- *Yes*: the model takes images and PDF, also if the catalog says otherwise.
+- *No*: the model takes no attachments, also if the catalog says otherwise. A tool then does not
   show the model an image or a PDF. The chat takes no file for this model: the entry *Upload file*
   is disabled, and a message with files is refused with the note that the model takes no
   attachments.
 
-The field is set to *Default* unless the model has an own statement already.
+The field is set to *Not stated* unless the model has an own statement already.
 
 **Prices.** The price fields are empty unless the model has own prices already:
 

@@ -43,6 +43,7 @@ import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.catalog.AttachmentStatement;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry.OverrideConfig;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelCapabilities;
@@ -52,7 +53,6 @@ import com.top_logic.ai.core.tools.perception.ModelPerception;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
-import com.top_logic.basic.config.Decision;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -135,7 +135,7 @@ public class TestChatModelAttachments extends BasicTestCase {
 	 * naming the model, and keeps its file. The upload itself names no model and is accepted.
 	 */
 	public void testSendToAModelThatTakesNoFilesIsRefused() {
-		ownData(ASSIGNED_MODEL, Decision.FALSE);
+		ownData(ASSIGNED_MODEL, AttachmentStatement.NO);
 
 		assertAccepted(upload("bild.png", PNG));
 		Map<String, Object> reply = send();
@@ -156,7 +156,7 @@ public class TestChatModelAttachments extends BasicTestCase {
 
 	/** A model whose own data says that it takes attachments takes the files. */
 	public void testModelWithAttachmentsTakesFiles() {
-		ownData(ASSIGNED_MODEL, Decision.TRUE);
+		ownData(ASSIGNED_MODEL, AttachmentStatement.YES);
 		assertAccepted(upload("bild.png", PNG));
 		assertAccepted(upload("bericht.pdf", PDF));
 
@@ -168,7 +168,7 @@ public class TestChatModelAttachments extends BasicTestCase {
 	 * agent decides.
 	 */
 	public void testTheModelOfTheRunDecides() {
-		ownData(OTHER_MODEL, Decision.FALSE);
+		ownData(OTHER_MODEL, AttachmentStatement.NO);
 		assertAccepted(upload("bild.png", PNG));
 
 		SendRefusal chosen = SendRefusal.forFiles(anna, options(OTHER_MODEL), attached());
@@ -177,7 +177,7 @@ public class TestChatModelAttachments extends BasicTestCase {
 		assertEquals(text(I18NConstants.ERROR_MODEL_TAKES_NO_ATTACHMENTS__MODEL.fill(OTHER_MODEL)), chosen.reason());
 		assertNull(SendRefusal.forFiles(anna, ChatRunOptions.DEFAULT, attached()));
 
-		ownData(ASSIGNED_MODEL, Decision.FALSE);
+		ownData(ASSIGNED_MODEL, AttachmentStatement.NO);
 
 		assertNotNull(SendRefusal.forFiles(anna, ChatRunOptions.DEFAULT, attached()));
 		assertNull(SendRefusal.forFiles(anna, options(OTHER_MODEL), attached()));
@@ -185,7 +185,7 @@ public class TestChatModelAttachments extends BasicTestCase {
 
 	/** A message without files is never refused for its model. */
 	public void testMessageWithoutFiles() {
-		ownData(ASSIGNED_MODEL, Decision.FALSE);
+		ownData(ASSIGNED_MODEL, AttachmentStatement.NO);
 
 		assertNull(SendRefusal.forFiles(anna, ChatRunOptions.DEFAULT, List.of()));
 	}
@@ -221,7 +221,7 @@ public class TestChatModelAttachments extends BasicTestCase {
 	 * application says nothing about it.
 	 */
 	public void testBackendKeepsItsOwnPolicy() throws Exception {
-		ownData(ASSIGNED_MODEL, Decision.FALSE);
+		ownData(ASSIGNED_MODEL, AttachmentStatement.NO);
 		BackendFeatures features = BackendFeatures.NONE.withAttachments(AttachmentPolicy.MODEL_READABLE);
 		ConversationBackend backend = backend(features);
 		TLObject claimed = _subject;
@@ -244,7 +244,7 @@ public class TestChatModelAttachments extends BasicTestCase {
 	public void testBrowserLearnsWhichModelTakesNoFile() {
 		assertEquals("", modelOption(ASSIGNED_MODEL).getAttachmentRefusal());
 
-		ownData(ASSIGNED_MODEL, Decision.FALSE);
+		ownData(ASSIGNED_MODEL, AttachmentStatement.NO);
 
 		assertEquals(text(I18NConstants.ERROR_MODEL_TAKES_NO_ATTACHMENTS__MODEL.fill(ASSIGNED_MODEL)),
 			modelOption(ASSIGNED_MODEL).getAttachmentRefusal());
@@ -253,7 +253,7 @@ public class TestChatModelAttachments extends BasicTestCase {
 	}
 
 	/** Adds own model data with the given statement about attachments to the data in use. */
-	private static void ownData(String model, Decision attachment) {
+	private static void ownData(String model, AttachmentStatement attachment) {
 		LLMProviderService service = LLMProviderService.getInstance();
 		Map<String, OverrideConfig> overrides =
 			new LinkedHashMap<>(service.getConfig().getModelCatalog().getModelOverrides());

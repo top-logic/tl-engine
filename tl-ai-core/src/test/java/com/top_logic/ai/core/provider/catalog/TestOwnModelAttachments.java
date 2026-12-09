@@ -21,7 +21,6 @@ import com.top_logic.ai.core.tools.perception.ModelPerception;
 import com.top_logic.ai.core.tools.perception.PerceptionSupport;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationSchemaConstants;
-import com.top_logic.basic.config.Decision;
 import com.top_logic.basic.config.TypedConfiguration;
 
 /**
@@ -43,7 +42,7 @@ public class TestOwnModelAttachments extends TestCase {
 	 * does not know: nothing is known, which is not "no".
 	 */
 	public void testNoStatementWithoutCatalogEntryIsUnknown() {
-		ModelInfo info = ModelCatalogEntry.overrideToModelInfo(override(Decision.DEFAULT), null);
+		ModelInfo info = ModelCatalogEntry.overrideToModelInfo(override(AttachmentStatement.NOT_STATED), null);
 
 		assertNull(info.capabilities().attachment());
 		assertSupport(PerceptionSupport.UNKNOWN, PerceptionSupport.UNKNOWN, info);
@@ -51,28 +50,28 @@ public class TestOwnModelAttachments extends TestCase {
 
 	/** Own data without a statement keeps what the catalog says, for each kind of file. */
 	public void testNoStatementKeepsTheCatalog() {
-		ModelInfo imagesOnly = ModelCatalogEntry.overrideToModelInfo(override(Decision.DEFAULT),
+		ModelInfo imagesOnly = ModelCatalogEntry.overrideToModelInfo(override(AttachmentStatement.NOT_STATED),
 			catalog(false, List.of("text", "image")));
 		assertSupport(PerceptionSupport.SUPPORTED, PerceptionSupport.UNSUPPORTED, imagesOnly);
 
-		ModelInfo textOnly = ModelCatalogEntry.overrideToModelInfo(override(Decision.DEFAULT),
+		ModelInfo textOnly = ModelCatalogEntry.overrideToModelInfo(override(AttachmentStatement.NOT_STATED),
 			catalog(false, List.of("text")));
 		assertSupport(PerceptionSupport.UNSUPPORTED, PerceptionSupport.UNSUPPORTED, textOnly);
 
-		ModelInfo flagOnly = ModelCatalogEntry.overrideToModelInfo(override(Decision.DEFAULT), catalog(true, null));
+		ModelInfo flagOnly = ModelCatalogEntry.overrideToModelInfo(override(AttachmentStatement.NOT_STATED), catalog(true, null));
 		assertSupport(PerceptionSupport.SUPPORTED, PerceptionSupport.SUPPORTED, flagOnly);
 	}
 
 	/** An own "yes" holds for a model the catalog does not know. */
 	public void testYesWithoutCatalogEntry() {
-		ModelInfo info = ModelCatalogEntry.overrideToModelInfo(override(Decision.TRUE), null);
+		ModelInfo info = ModelCatalogEntry.overrideToModelInfo(override(AttachmentStatement.YES), null);
 
 		assertSupport(PerceptionSupport.SUPPORTED, PerceptionSupport.SUPPORTED, info);
 	}
 
 	/** An own "no" holds for a model the catalog does not know. */
 	public void testNoWithoutCatalogEntry() {
-		ModelInfo info = ModelCatalogEntry.overrideToModelInfo(override(Decision.FALSE), null);
+		ModelInfo info = ModelCatalogEntry.overrideToModelInfo(override(AttachmentStatement.NO), null);
 
 		assertSupport(PerceptionSupport.UNSUPPORTED, PerceptionSupport.UNSUPPORTED, info);
 	}
@@ -80,14 +79,14 @@ public class TestOwnModelAttachments extends TestCase {
 	/** An own "yes" decides for images and for PDF, also where the catalog lists text input only. */
 	public void testYesWinsOverTheModalitiesOfTheCatalog() {
 		ModelInfo info =
-			ModelCatalogEntry.overrideToModelInfo(override(Decision.TRUE), catalog(false, List.of("text")));
+			ModelCatalogEntry.overrideToModelInfo(override(AttachmentStatement.YES), catalog(false, List.of("text")));
 
 		assertSupport(PerceptionSupport.SUPPORTED, PerceptionSupport.SUPPORTED, info);
 	}
 
 	/** An own "no" decides for images and for PDF, also where the catalog lists both as input. */
 	public void testNoWinsOverTheModalitiesOfTheCatalog() {
-		ModelInfo info = ModelCatalogEntry.overrideToModelInfo(override(Decision.FALSE),
+		ModelInfo info = ModelCatalogEntry.overrideToModelInfo(override(AttachmentStatement.NO),
 			catalog(true, List.of("text", "image", "pdf")));
 
 		assertSupport(PerceptionSupport.UNSUPPORTED, PerceptionSupport.UNSUPPORTED, info);
@@ -98,12 +97,12 @@ public class TestOwnModelAttachments extends TestCase {
 	 * stored statement is read back.
 	 */
 	public void testStoredOwnData() throws ConfigurationException {
-		assertEquals(Decision.DEFAULT, read("context-window=\"1000\" max-output=\"100\"").getAttachment());
-		assertEquals(Decision.FALSE, read(OverrideConfig.ATTACHMENT + "=\"false\"").getAttachment());
+		assertEquals(AttachmentStatement.NOT_STATED, read("context-window=\"1000\" max-output=\"100\"").getAttachment());
+		assertEquals(AttachmentStatement.NO, read(OverrideConfig.ATTACHMENT + "=\"false\"").getAttachment());
 
-		OverrideConfig stated = override(Decision.TRUE);
+		OverrideConfig stated = override(AttachmentStatement.YES);
 		OverrideConfig stored = (OverrideConfig) TypedConfiguration.fromString(TypedConfiguration.toString(stated));
-		assertEquals(Decision.TRUE, stored.getAttachment());
+		assertEquals(AttachmentStatement.YES, stored.getAttachment());
 	}
 
 	private static void assertSupport(PerceptionSupport image, PerceptionSupport pdf, ModelInfo info) {
@@ -119,7 +118,7 @@ public class TestOwnModelAttachments extends TestCase {
 			null, null, false, null);
 	}
 
-	private static OverrideConfig override(Decision attachment) {
+	private static OverrideConfig override(AttachmentStatement attachment) {
 		OverrideConfig config = TypedConfiguration.newConfigItem(OverrideConfig.class);
 		config.update(config.descriptor().getProperty(OverrideConfig.NAME_ATTRIBUTE), MODEL);
 		config.update(config.descriptor().getProperty(OverrideConfig.ATTACHMENT), attachment);

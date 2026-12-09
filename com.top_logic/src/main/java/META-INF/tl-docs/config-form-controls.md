@@ -1,5 +1,5 @@
 ---
-description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice, the group of rarely needed properties (@Advanced), a collection of short entries (@OpenEntries), and replacing the group of an item or collection property by a control of your own (ConfigStructure, createStructureControl).
+description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice, the group of rarely needed properties (@Advanced), a collection of short entries (@OpenEntries), an implementation that is no choice (@Hidden), a single configuration displayed without creating it (@ItemDefault), and replacing the group of an item or collection property by a control of your own (ConfigStructure, createStructureControl).
 order: 50
 ---
 
@@ -97,6 +97,12 @@ the implementation classes the property accepts.
   parentheses behind the label, so that they can be told apart. Better give them different labels.
 - The tooltip of an option is the documentation of its class (the class comment). Write its first
   sentence for the person who chooses: say when to choose this implementation.
+- The build generates the label and the tooltip of a class that has a configuration constructor.
+  A class without one (e.g. a class with a public constructor without arguments) needs the
+  annotation `@InApp` in addition to the `@Label`, otherwise it is shown with its simple class name.
+- A class annotated `@Hidden` is no option. Use it for an implementation that a form must not
+  offer, e.g. one that the owner of the property always adds itself. A stored entry of such a
+  class is still loaded and displayed.
 
 - "TL-Script" is an option where a script can implement the interface of the property. Annotate
   an interface that only Java code can implement with `@NoScriptImplementation`: its properties do
@@ -168,6 +174,20 @@ as a row of labelled fields. The classic UI ignores the annotation.
   implementation can be chosen for it: no class implements the interface of the entries (or all
   are hidden), and a script cannot implement it either. The property is displayed when it holds
   an entry, and when a module adds an implementation.
+
+## A single configuration
+
+A property that holds one configuration without a choice of implementation (kind `ITEM`) is
+edited like a collection of at most one entry. While the property has no value, an editable form
+shows the heading of the property with the button that creates the item, and a read-only form
+shows nothing. The heading shows the help text of the property, as the heading of a collection
+does.
+
+Annotate the property with `@ItemDefault` if the fields of the item shall be displayed without
+creating the item first. The stored configuration does not change by that: a save stores the item
+only when one of its values differs from the default, and then that value alone. The user can
+still remove the item of a nullable property. The property is then stored as empty and its getter
+returns `null`, so code that reads the property must keep handling `null`.
 
 ## Contributing or overriding a mapping
 

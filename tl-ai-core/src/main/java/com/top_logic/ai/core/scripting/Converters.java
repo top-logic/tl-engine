@@ -28,7 +28,6 @@ import com.vladsch.flexmark.html.renderer.NodeRendererContext;
 import com.vladsch.flexmark.html.renderer.NodeRendererFactory;
 import com.vladsch.flexmark.html.renderer.NodeRenderingHandler;
 import com.vladsch.flexmark.util.html.MutableAttributes;
-import com.vladsch.flexmark.html2md.converter.FlexmarkHtmlConverter;
 import com.vladsch.flexmark.parser.Parser;
 import com.vladsch.flexmark.util.ast.Node;
 import com.vladsch.flexmark.util.data.DataHolder;
@@ -118,15 +117,16 @@ public class Converters extends TLScriptFunctions {
 	 * @param html
 	 *        Text in HTML format.
 	 * @return Markdown formatted text.
+	 * 
+	 * @see HtmlToMarkdown
 	 */
 	public static String htmlToMarkdown(@Mandatory String html) {
-		return FlexmarkHtmlConverter.builder(DEFAULT_OPTIONS).build().convert(html);
+		return HtmlToMarkdown.convert(html);
 	}
 
 	private static MutableDataSet createDefaultOptions() {
 		MutableDataSet options = new MutableDataSet();
 
-		// Enable extensions for better HTML conversion
 		options.set(Parser.EXTENSIONS, Arrays.asList(
 			TablesExtension.create(),
 			StrikethroughExtension.create(),
@@ -147,19 +147,6 @@ public class Converters extends TLScriptFunctions {
 		// (prompt injection via fetched web content or MCP tool results), so raw HTML must
 		// never reach the browser unescaped.
 		options.set(HtmlRenderer.ESCAPE_HTML, true);
-
-		// Configure the HTML to Markdown converter for cleaner output
-		options.set(FlexmarkHtmlConverter.SETEXT_HEADINGS, false); // Use ATX headings (# style) instead of setext (underlined)
-		options.set(FlexmarkHtmlConverter.OUTPUT_ATTRIBUTES_ID, false); // Don't output id attributes
-		options.set(FlexmarkHtmlConverter.WRAP_AUTO_LINKS, false); // Don't wrap auto-links in angle brackets
-		options.set(FlexmarkHtmlConverter.EXTRACT_AUTO_LINKS, true); // Extract links from anchor tags
-		options.set(FlexmarkHtmlConverter.DOT_ONLY_NUMERIC_LISTS, true); // Use . for numeric lists
-		options.set(FlexmarkHtmlConverter.BR_AS_EXTRA_BLANK_LINES, false); // <br> as space, not blank line
-		options.set(FlexmarkHtmlConverter.LISTS_END_ON_DOUBLE_BLANK, false); // End lists on single blank
-		options.set(FlexmarkHtmlConverter.DIV_AS_PARAGRAPH, true); // Treat divs as paragraphs
-		options.set(FlexmarkHtmlConverter.SKIP_HEADING_1, false); // Include H1 headings
-		options.set(FlexmarkHtmlConverter.SKIP_HEADING_2, false); // Include H2 headings
-		options.set(FlexmarkHtmlConverter.SKIP_ATTRIBUTES, true); // Skip HTML attributes
 		return options;
 	}
 

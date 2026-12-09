@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.SecurityContext;
-import com.top_logic.ai.core.scripting.Converters;
+import com.top_logic.ai.core.scripting.HtmlToMarkdown;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
@@ -181,7 +181,7 @@ public final class AgentRepresentations {
 			return null;
 		}
 		if (result instanceof HTMLFragment fragment) {
-			return Converters.htmlToMarkdown(HtmlValues.toHtml(fragment));
+			return HtmlToMarkdown.convert(HtmlValues.toHtml(fragment));
 		}
 		if (result instanceof CharSequence text) {
 			return text.toString();

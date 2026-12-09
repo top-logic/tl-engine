@@ -562,6 +562,11 @@ export interface PendingInteraction {
    */
   toolMode: string
   /**
+   * For an approval still being waited on, what the call changes, in the user's language and
+   * naming objects by their labels. Empty when the tool describes its calls only by its name.
+   */
+  summary: string
+  /**
    * For a question of type `choice`, whether it takes more than one answer. Read off the waiting
    * run, like `toolMode`: a rebuilt card that turned a multi-select question into a single-select
    * one would ask something the agent did not (#466).
@@ -651,6 +656,7 @@ export function readRunState(data: unknown): RunState {
       prompt: item.prompt ?? '',
       payload: item.payload ?? '',
       toolMode: item.toolMode ?? '',
+      summary: item.summary ?? '',
       multiSelect: item.multiSelect === true,
       options: item.options ?? [],
       sessionId: item.sessionId ?? '',
@@ -979,6 +985,8 @@ interface PersistedPart {
     displayReason: string
     /** The `ToolMode` the approval was asked for; empty for a turn recorded before #512. */
     mode?: string
+    /** What the call changes, in the language of the user who was asked; empty for none. */
+    summary?: string
     decision: string
   }
   interactionData?: {
@@ -1295,6 +1303,7 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
             // What lets the recorded entry be phrased in the reader's language, the way the live
             // card is: the reason the security context wrote is English for everyone (#512).
             toolMode: d.mode ? d.mode : undefined,
+            summary: d.summary ? d.summary : undefined,
             outcome: mapApprovalDecision(d.decision),
             timestamp: part.timestamp,
           })

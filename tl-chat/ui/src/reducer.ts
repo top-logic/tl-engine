@@ -47,6 +47,7 @@ export type ChatAction =
       argsJson: string
       displayReason: string
       toolMode?: string
+      summary?: string
       remainingMs?: number
       askedBy?: Asker
     }
@@ -240,6 +241,7 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
           argsJson: shown.argsJson || action.argsJson,
           displayReason: shown.displayReason || action.displayReason,
           toolMode: shown.toolMode ?? action.toolMode,
+          summary: shown.summary ?? action.summary,
           remainingMs: action.remainingMs,
           receivedAt: Date.now(),
           askedBy: shown.askedBy ?? action.askedBy,
@@ -257,6 +259,7 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
           argsJson: action.argsJson,
           displayReason: action.displayReason,
           toolMode: action.toolMode,
+          summary: action.summary,
           outcome: 'pending',
           timestamp: Date.now(),
           remainingMs: action.remainingMs,

@@ -186,6 +186,8 @@ const EN = {
   thinking: 'Thinking',
   output: 'Output',
   argumentsLabel: 'Arguments',
+  /** Opens what stands behind an approval's summary: why it is asked, and the call's arguments. */
+  approvalDetails: 'Details',
   result: 'Result',
   error: 'Error',
   reason: 'Reason',
@@ -491,6 +493,7 @@ const DE: Bundle = {
   thinking: 'Nachdenken',
   output: 'Ausgabe',
   argumentsLabel: 'Argumente',
+  approvalDetails: 'Details',
   result: 'Ergebnis',
   error: 'Fehler',
   reason: 'Grund',

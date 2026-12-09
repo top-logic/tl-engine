@@ -287,6 +287,7 @@ public final class ConversationLogSerializer {
 			data.setArgsJson(nullToEmpty(ap.argsJson()));
 			data.setDisplayReason(nullToEmpty(ap.displayReason()));
 			data.setMode(ap.mode() != null ? ap.mode().name() : "");
+			data.setSummary(nullToEmpty(ap.summary()));
 			data.setDecision(ap.decision() != null ? ap.decision().name() : "");
 			data.setUserComment(nullToEmpty(ap.userComment()));
 			data.setResolvedAt(ap.resolvedAt() != null ? ap.resolvedAt().toEpochMilli() : 0L);
@@ -411,6 +412,7 @@ public final class ConversationLogSerializer {
 					emptyToNull(data.getArgsJson()),
 					emptyToNull(data.getDisplayReason()),
 					data.getMode().isEmpty() ? null : ToolMode.valueOf(data.getMode()),
+					emptyToNull(data.getSummary()),
 					data.getDecision().isEmpty() ? null
 						: Part.ApprovalDecision.valueOf(data.getDecision()),
 					emptyToNull(data.getUserComment()),

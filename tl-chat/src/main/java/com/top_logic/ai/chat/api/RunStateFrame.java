@@ -184,6 +184,7 @@ public final class RunStateFrame {
 				.setPrompt(request.getPrompt())
 				.setPayload(request.getPayload())
 				.setToolMode(toolMode(waiting, request.getRequestId()))
+				.setSummary(summary(waiting, request.getRequestId()))
 				.setSessionId(sessionId)
 				.setSessionTitle(session.getTitle());
 			InteractionAsker asker = waiting == null ? null : waiting.asker();
@@ -322,6 +323,19 @@ public final class RunStateFrame {
 			return "";
 		}
 		return approval.request().mode().name();
+	}
+
+	/**
+	 * What the approval's call changes, read off the run that waits for it like
+	 * {@link #toolMode(UserInteractionStore, String)}; empty when nobody waits or the tool describes
+	 * its calls only by its name.
+	 */
+	private static String summary(UserInteractionStore store, String requestId) {
+		PendingApproval approval = store == null ? null : store.pendingApproval(requestId);
+		if (approval == null || approval.request().summary() == null) {
+			return "";
+		}
+		return approval.request().summary();
 	}
 
 	/** Lowercased classifier name ("approval"/"question"/"choice") of an interaction type. */

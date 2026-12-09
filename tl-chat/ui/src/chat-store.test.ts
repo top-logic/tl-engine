@@ -1969,6 +1969,33 @@ describe('recovering a run on boot', () => {
     release()
   })
 
+  /** A recovered card says what the call changes, as the live one does. */
+  it('recovers an approval with the summary of its call', async () => {
+    waiting = [
+      {
+        requestId: 'r9',
+        type: 'approval',
+        header: 'deleteObject',
+        toolMode: 'DATA_WRITE',
+        summary: 'Löscht den Beleg "RE-42".',
+        sessionId: 's1',
+        remainingMs: 40_000,
+      },
+    ]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await store.actions.selectSession('s1')
+
+    expect(store.getState().messages.find((m) => m.id === 'r9')).toMatchObject({
+      summary: 'Löscht den Beleg "RE-42".',
+    })
+
+    release()
+  })
+
   /**
    * Another window of this account answered the card this one is showing (#393).
    *

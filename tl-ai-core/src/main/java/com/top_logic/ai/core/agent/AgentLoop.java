@@ -1973,6 +1973,7 @@ public class AgentLoop {
 						tool.name(), toolCall.id(),
 						parsedArgs, callMode,
 						needsApproval.displayReason(),
+						ToolCatalog.approvalSummary(tool, toolCall, context.withToolCallId(toolCall.id())),
 						InteractionTimeoutService.approvalTimeout());
 					String interactionId;
 					ApprovalResult approvalResult;
@@ -1981,7 +1982,8 @@ public class AgentLoop {
 					try (ApprovalCallback.ApprovalWait wait = context.approval().open(request)) {
 						emit(listener, new AgentEvent.ApprovalRequired(runId, turn, now(),
 							toolCall.id(), approvalRequestId, toolCall.name(),
-							toolCall.arguments(), request.displayReason(), callMode, request.timeout()));
+							toolCall.arguments(), request.displayReason(), callMode, request.summary(),
+							request.timeout()));
 						// Durable record of the pending approval, carrying the tool call's actual
 						// argument JSON (not the possibly-empty parsed copy shown above).
 						interactionId = InteractionRecorder.begin(

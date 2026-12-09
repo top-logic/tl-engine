@@ -1522,6 +1522,7 @@ export class ChatStore {
           argsJson?: string
           displayReason?: string
           toolMode?: string
+          summary?: string
           remainingMs?: number
         }>(e.data, {})
         if (!data.approvalRequestId) return
@@ -1541,6 +1542,7 @@ export class ChatStore {
           argsJson: data.argsJson ?? '',
           displayReason: data.displayReason ?? '',
           toolMode: data.toolMode,
+          summary: data.summary || undefined,
           remainingMs: data.remainingMs,
         })
       })
@@ -1632,6 +1634,7 @@ export class ChatStore {
           approvalRequestId?: string
           displayReason?: string
           toolMode?: string
+          summary?: string
           remainingMs?: number
         }>(wrap.eventData ?? '', {})
         switch (wrap.eventType) {
@@ -1653,6 +1656,7 @@ export class ChatStore {
               argsJson: data.argsJson ?? '',
               displayReason: data.displayReason ?? '',
               toolMode: data.toolMode,
+              summary: data.summary || undefined,
               remainingMs: data.remainingMs,
               // A background subagent asks for this approval, not the agent the user talks to.
               askedBy: asker(wrap.subagentId, undefined, this.state.subagents),
@@ -2004,6 +2008,7 @@ export class ChatStore {
           argsJson: item.payload,
           displayReason: item.prompt,
           toolMode: item.toolMode,
+          summary: item.summary || undefined,
           remainingMs: item.remainingMs,
           askedBy: asker(item.askedBySubagentId, item.askedByAgent, this.state.subagents),
         })

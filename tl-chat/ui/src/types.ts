@@ -185,6 +185,12 @@ export interface ApprovalRequest {
    * English wording of the same thing.
    */
   toolMode?: string
+  /**
+   * What the call changes, in the user's language and naming objects by their labels; the card
+   * shows it in place of `argsJson`, whose object ids say nothing to a person. Unset when the tool
+   * describes its calls only by its name.
+   */
+  summary?: string
   outcome: ApprovalOutcome
   timestamp: number
   /**

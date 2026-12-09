@@ -76,6 +76,24 @@ describe('the approval card', () => {
     expect(html).toContain('not json at all')
   })
 
+  /*
+   * The arguments name objects by their ids, which say nothing to the person asked; the summary
+   * names them by their labels, and the arguments stay one click away.
+   */
+  it('says what the call changes and keeps the arguments behind it', () => {
+    const html = card(approval({ argsJson: '{"id":"GenericObject:4711"}', summary: 'Löscht den Beleg "RE-42".' }))
+    const details = html.indexOf('<details class="prompt-card-details">')
+    expect(html.indexOf('Löscht den Beleg &quot;RE-42&quot;.')).toBeGreaterThan(-1)
+    expect(html.indexOf('Löscht den Beleg &quot;RE-42&quot;.')).toBeLessThan(details)
+    expect(html.indexOf('GenericObject:4711')).toBeGreaterThan(details)
+    expect(html.indexOf('Ändert gemeinsame Anwendungsdaten.')).toBeGreaterThan(details)
+    expect(html).not.toContain('<details class="prompt-card-details" open')
+  })
+
+  it('shows the arguments themselves for a tool that describes its calls only by its name', () => {
+    expect(card(approval())).not.toContain('prompt-card-details')
+  })
+
   it('has no arguments block when the call carries none', () => {
     expect(card(approval({ argsJson: '{}' }))).not.toContain('tool-args')
     expect(card(approval({ argsJson: '' }))).not.toContain('tool-args')

@@ -345,21 +345,32 @@ public sealed interface AgentEvent {
 	 * @param toolMode what kind of change the tool makes, which is why approval is being asked. A UI
 	 *        that speaks the user's language phrases the question from this rather than from
 	 *        {@link #displayReason()}, which is written once, in English, by the security context
+	 * @param summary what the call changes, in the user's language and named by labels, or
+	 *        <code>null</code> when the tool describes its calls only by its name; a UI shows it in
+	 *        place of the raw arguments, whose object ids say nothing to a person
 	 * @param timeout how long the request waits for the user's decision, counted from
 	 *        {@link #timestamp()}; a UI shows the remaining time and the request resolves as
 	 *        {@link ApprovalOutcome#TIMED_OUT} when it elapses
 	 */
 	record ApprovalRequired(String runId, int turnNumber, Instant timestamp,
 			String toolCallId, String approvalRequestId, String toolName,
-			String argsJson, String displayReason, ToolMode toolMode, Duration timeout)
+			String argsJson, String displayReason, ToolMode toolMode, String summary, Duration timeout)
 			implements AgentEvent {
+
+		/** Approval events without a {@link #summary()}. */
+		public ApprovalRequired(String runId, int turnNumber, Instant timestamp, String toolCallId,
+				String approvalRequestId, String toolName, String argsJson, String displayReason,
+				ToolMode toolMode, Duration timeout) {
+			this(runId, turnNumber, timestamp, toolCallId, approvalRequestId, toolName, argsJson,
+				displayReason, toolMode, null, timeout);
+		}
 
 		/** Approval events from before the mode was carried; the reason then has to speak for itself. */
 		public ApprovalRequired(String runId, int turnNumber, Instant timestamp, String toolCallId,
 				String approvalRequestId, String toolName, String argsJson, String displayReason,
 				Duration timeout) {
 			this(runId, turnNumber, timestamp, toolCallId, approvalRequestId, toolName, argsJson,
-				displayReason, null, timeout);
+				displayReason, null, null, timeout);
 		}
 	}
 

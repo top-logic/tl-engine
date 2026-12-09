@@ -62,6 +62,8 @@ import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.ai.core.security.ModelSecurity;
@@ -923,6 +925,24 @@ public class TestObjectEditTool extends BasicTestCase {
 			commitMessage("deleteObject", Map.of("id", idOf(agent))));
 		assertEquals(OBJECT_DELETED__OBJECT.fill("Agent:no-such-id"),
 			commitMessage("deleteObject", Map.of("id", "Agent:no-such-id")));
+	}
+
+	/**
+	 * The person asked to approve a call reads what it changes in their own language, with the object
+	 * named by its label rather than by its id; a call the tool can only describe by its name has no
+	 * summary.
+	 */
+	public void testTheApprovalSummaryNamesTheObjectInTheUsersLanguage() {
+		Agent agent = agent("doomed");
+		ToolCall call = new ToolCall("call-1", "deleteObject", "{\"id\":\"" + idOf(agent) + "\"}");
+
+		String summary = TLContextManager.inPersonContext(_owner,
+			() -> inGerman(() -> ToolCatalog.approvalSummary(tool("deleteObject"), call, ToolContext.EMPTY)));
+
+		assertEquals(Resources.getInstance(Locale.GERMAN).getString(
+			OBJECT_DELETED__OBJECT.fill(MetaLabelProvider.INSTANCE.getLabel(agent))), summary);
+		assertNull(ToolCatalog.approvalSummary(tool("deleteObject"),
+			new ToolCall("call-2", "deleteObject", "not json"), ToolContext.EMPTY));
 	}
 
 	private ResKey commitMessage(String toolName, Map<String, Object> arguments) {

@@ -36,6 +36,9 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 	/** @see #getToolMode() */
 	public static final String TOOL_MODE__PROP = "toolMode";
 
+	/** @see #getSummary() */
+	public static final String SUMMARY__PROP = "summary";
+
 	private String _toolCallId = "";
 
 	private String _approvalRequestId = "";
@@ -49,6 +52,8 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 	private long _remainingMs = 0L;
 
 	private String _toolMode = "";
+
+	private String _summary = "";
 
 	/**
 	 * Creates a {@link ApprovalRequiredEvent} instance.
@@ -207,6 +212,27 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 		_toolMode = value;
 	}
 
+	/**
+	 * What the call changes, in the user's language and naming objects by their labels, which a UI
+	 * shows in place of {@link #getArgsJson()}. Empty when the tool describes its calls only by its name.
+	 */
+	public final String getSummary() {
+		return _summary;
+	}
+
+	/**
+	 * @see #getSummary()
+	 */
+	public com.top_logic.ai.chat.api.messages.ApprovalRequiredEvent setSummary(String value) {
+		internalSetSummary(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getSummary()} without chain call utility. */
+	protected final void internalSetSummary(String value) {
+		_summary = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return APPROVAL_REQUIRED_EVENT__TYPE;
@@ -221,7 +247,8 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 			ARGS_JSON__PROP, 
 			DISPLAY_REASON__PROP, 
 			REMAINING_MS__PROP, 
-			TOOL_MODE__PROP);
+			TOOL_MODE__PROP, 
+			SUMMARY__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -253,6 +280,7 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 			case DISPLAY_REASON__PROP: return getDisplayReason();
 			case REMAINING_MS__PROP: return getRemainingMs();
 			case TOOL_MODE__PROP: return getToolMode();
+			case SUMMARY__PROP: return getSummary();
 			default: return null;
 		}
 	}
@@ -267,6 +295,7 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 			case DISPLAY_REASON__PROP: internalSetDisplayReason((String) value); break;
 			case REMAINING_MS__PROP: internalSetRemainingMs((long) value); break;
 			case TOOL_MODE__PROP: internalSetToolMode((String) value); break;
+			case SUMMARY__PROP: internalSetSummary((String) value); break;
 		}
 	}
 
@@ -299,6 +328,8 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 		out.value(getRemainingMs());
 		out.name(TOOL_MODE__PROP);
 		out.value(getToolMode());
+		out.name(SUMMARY__PROP);
+		out.value(getSummary());
 	}
 
 	@Override
@@ -311,6 +342,7 @@ public class ApprovalRequiredEvent extends de.haumacher.msgbuf.data.AbstractData
 			case DISPLAY_REASON__PROP: setDisplayReason(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case REMAINING_MS__PROP: setRemainingMs(in.nextLong()); break;
 			case TOOL_MODE__PROP: setToolMode(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case SUMMARY__PROP: setSummary(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

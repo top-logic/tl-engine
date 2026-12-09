@@ -26,6 +26,7 @@ import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.util.Resources;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.ToolPermissionFilter;
 import com.top_logic.ai.core.message.ToolCall;
@@ -398,6 +399,25 @@ public class ToolCatalog implements ToolRegistry {
 			return genericCommitMessage(tool);
 		}
 		return message != null ? message : genericCommitMessage(tool);
+	}
+
+	/**
+	 * What the given call changes, as the person asked to approve it reads it: its
+	 * {@link #commitMessage(Tool, ToolCall, ToolContext) commit message} in the language of the run's
+	 * user, or <code>null</code> when the tool describes its calls only by its name.
+	 *
+	 * <p>
+	 * The arguments of a call name objects by their ids, which say nothing to a person; the commit
+	 * message names them by their labels. Asked with the context the call runs with, so that it
+	 * names only what the call's user may read.
+	 * </p>
+	 */
+	public static String approvalSummary(Tool tool, ToolCall call, ToolContext context) {
+		ResKey message = commitMessage(tool, call, context);
+		if (message.equals(genericCommitMessage(tool))) {
+			return null;
+		}
+		return Resources.getInstance().getString(message);
 	}
 
 	private static ResKey genericCommitMessage(Tool tool) {

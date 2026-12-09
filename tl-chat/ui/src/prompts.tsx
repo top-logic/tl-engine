@@ -381,8 +381,22 @@ function ApprovalCard({
     >
       <NotDelivered failed={failed} labels={labels} />
       <AskedBy asker={item.askedBy} labels={labels} />
-      <p className="prompt-card-body">{approvalReason(item, labels)}</p>
-      <ToolArguments args={item.argsJson} labels={labels} />
+      {item.summary ? (
+        <>
+          <p className="prompt-card-body">{item.summary}</p>
+          {/* The arguments name objects by their ids, which the summary has already named. */}
+          <details className="prompt-card-details">
+            <summary>{labels.approvalDetails}</summary>
+            <p className="prompt-card-reason">{approvalReason(item, labels)}</p>
+            <ToolArguments args={item.argsJson} labels={labels} />
+          </details>
+        </>
+      ) : (
+        <>
+          <p className="prompt-card-body">{approvalReason(item, labels)}</p>
+          <ToolArguments args={item.argsJson} labels={labels} />
+        </>
+      )}
       {item.toolName ? (
         <p className="prompt-card-note">{labels.allowThisChatHint(<ToolId id={item.toolName} />)}</p>
       ) : null}

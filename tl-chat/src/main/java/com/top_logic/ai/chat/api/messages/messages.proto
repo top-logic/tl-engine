@@ -293,6 +293,13 @@ message PendingInteractionDto {
 	string toolMode;
 
 	/**
+	 * For an approval, what the call changes, in the language of the user who was asked and naming
+	 * objects by their labels. Empty when the tool describes its calls only by its name, when the
+	 * run that asked is no longer waiting, or for a question.
+	 */
+	string summary;
+
+	/**
 	 * For a question of type "choice", whether it takes more than one answer, so a rebuilt card
 	 * offers the checkboxes the live one offered rather than silently asking a different question.
 	 * Read off the run that is still waiting; never <code>true</code> for an approval.
@@ -722,6 +729,12 @@ message ApprovalRequiredEvent {
 	 * </p>
 	 */
 	string toolMode;
+
+	/**
+	 * What the call changes, in the user's language and naming objects by their labels, which a UI
+	 * shows in place of {@link #argsJson}. Empty when the tool describes its calls only by its name.
+	 */
+	string summary;
 }
 
 /** SSE event for approval resolved. */

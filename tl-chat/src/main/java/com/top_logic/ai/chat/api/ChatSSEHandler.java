@@ -691,6 +691,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 				.setArgsJson(e.argsJson())
 				.setDisplayReason(e.displayReason())
 				.setToolMode(e.toolMode() == null ? "" : e.toolMode().name())
+				.setSummary(e.summary() == null ? "" : e.summary())
 				.setRemainingMs(remainingMs(e))));
 		} else if (event instanceof AgentEvent.ApprovalResolved e) {
 			sendEvent("approval_resolved", DtoMapper.toJson(ApprovalResolvedEvent.create()
@@ -828,6 +829,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 				.setToolName(e.toolName()).setArgsJson(e.argsJson())
 				.setDisplayReason(e.displayReason())
 				.setToolMode(e.toolMode() == null ? "" : e.toolMode().name())
+				.setSummary(e.summary() == null ? "" : e.summary())
 				.setRemainingMs(remainingMs(e)));
 		} else if (child instanceof AgentEvent.ApprovalResolved e) {
 			innerType = "approval_resolved";

@@ -735,7 +735,7 @@ function interactionPreview(item: InteractionRequest): string {
  * data." under a card that had said "Ändert gemeinsame Anwendungsdaten." (#512).
  */
 function approvalPreview(item: ApprovalRequest, labels: Labels): string {
-  return approvalReason(item, labels).replace(/\s+/g, ' ').slice(0, 80)
+  return (item.summary || approvalReason(item, labels)).replace(/\s+/g, ' ').slice(0, 80)
 }
 
 function TraceEvent({

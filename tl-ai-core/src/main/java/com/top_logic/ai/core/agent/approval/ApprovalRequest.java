@@ -24,6 +24,9 @@ import com.top_logic.ai.tool.api.ToolMode;
  * @param arguments         deserialized arguments the tool would receive
  * @param mode              the tool's {@link ToolMode} (indicates scope of change)
  * @param displayReason     human-readable reason shown in the approval dialog
+ * @param summary           what the call changes, in the user's language, or <code>null</code> when
+ *                          the tool describes its calls only by its name (see
+ *                          {@link com.top_logic.ai.core.tools.ToolCatalog#approvalSummary})
  * @param timeout           maximum time to wait for user response
  *                          (see {@link InteractionTimeoutService#approvalTimeout()})
  *
@@ -36,6 +39,7 @@ public record ApprovalRequest(
 		Map<String, Object> arguments,
 		ToolMode mode,
 		String displayReason,
+		String summary,
 		Duration timeout) {
 
 	/** */
@@ -47,5 +51,11 @@ public record ApprovalRequest(
 		Objects.requireNonNull(mode);
 		Objects.requireNonNull(displayReason);
 		Objects.requireNonNull(timeout);
+	}
+
+	/** A request without a {@link #summary()}. */
+	public ApprovalRequest(String approvalRequestId, String toolName, String toolCallId,
+			Map<String, Object> arguments, ToolMode mode, String displayReason, Duration timeout) {
+		this(approvalRequestId, toolName, toolCallId, arguments, mode, displayReason, null, timeout);
 	}
 }

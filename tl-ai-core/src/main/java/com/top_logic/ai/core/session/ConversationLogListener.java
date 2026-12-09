@@ -431,7 +431,7 @@ public class ConversationLogListener implements AgentEventListener {
 			flushTextBuffer(turn);
 			Part.ApprovalPart part = Part.ApprovalPart.pending(
 				e.approvalRequestId(), e.timestamp(), e.toolCallId(),
-				e.toolName(), e.argsJson(), e.displayReason(), e.toolMode());
+				e.toolName(), e.argsJson(), e.displayReason(), e.toolMode(), e.summary());
 			turn.addAssistantPart(part);
 		}
 	}

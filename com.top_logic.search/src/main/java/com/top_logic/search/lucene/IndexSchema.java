@@ -20,7 +20,7 @@ import org.apache.lucene.util.Version;
  *
  * <p>
  * One Lucene document holds one chunk of one object. A short object has one chunk, a long text many.
- * Every chunk carries the filter fields of its object (type, scope, keywords), so a filter inside the
+ * Every chunk carries the filter fields of its object (type, scope, filter attributes), so a filter inside the
  * query sees every chunk.
  * </p>
  */
@@ -48,7 +48,7 @@ public final class IndexSchema {
 	/** The identifiers of the objects that scope the chunk's object. */
 	public static final String SCOPE = "scope";
 
-	/** Prefix of an application keyword field, e.g. {@code kw.status}. */
+	/** Prefix of the field of a filter attribute, e.g. {@code kw.status}. */
 	public static final String KEYWORD_PREFIX = "kw.";
 
 	/** The attribute the chunk's text came from; the reader must be allowed to read it. */
@@ -86,7 +86,7 @@ public final class IndexSchema {
 	}
 
 	/**
-	 * The field of an application keyword.
+	 * The field of the filter attribute of the given name.
 	 */
 	public static String keywordField(String name) {
 		return KEYWORD_PREFIX + name;

@@ -166,6 +166,46 @@ public class TestIndexTools extends BasicTestCase {
 	}
 
 	/**
+	 * An enumeration attribute filters the search without any configuration, by the name of the
+	 * enumeration value; a reader who may not read the attribute gets no hit through the filter.
+	 */
+	public void testEnumerationFilterWithoutConfiguration() throws Exception {
+		Person user = TestPerson.createPerson("tools-filter");
+		TLObject[] made = committed(() -> {
+			TLObject project = create(PROJECT, Map.of("name", "Tools filter"));
+			TLObject risk = create(STATEMENT, Map.of("text", "The omikron seal may crack.", "kind", kind("RISK"),
+				"project", project));
+			TLObject requirement = create(STATEMENT, Map.of("text", "The omikron seal must hold.", "kind",
+				kind("REQUIREMENT"), "project", project));
+			return new TLObject[] { project, risk, requirement };
+		});
+		Path dir = IndexFixture.tempDir("tl-ai-index-tools");
+		SearchIndex index = SearchFixture.start(CONFIG, dir);
+		String filtered = "{\"query\": \"omikron seal\", \"filters\": [\"kind=RISK\"]}";
+		try {
+			SearchFixture.Rights all = new SearchFixture.Rights().read(List.of(made));
+			SearchFixture.asUser(user, () -> {
+				run(index, new RunRights(all), new ToolCall("c-filter", "search", filtered));
+				return null;
+			});
+			String search = _answers.get("c-filter");
+			assertTrue(search, search.contains(tid(made[1])));
+			assertFalse(search, search.contains(tid(made[2])));
+
+			SearchFixture.asUser(user, () -> {
+				run(index, new RunRights(all.hide("kind")), new ToolCall("c-hidden", "search", filtered));
+				return null;
+			});
+			String hidden = _answers.get("c-hidden");
+			assertFalse(hidden, hidden.contains(tid(made[1])));
+			assertFalse(hidden, hidden.contains(tid(made[2])));
+		} finally {
+			index.stop();
+			IndexFixture.deleteRecursively(dir);
+		}
+	}
+
+	/**
 	 * In a system context the engine allows every read, so the tools refuse the call with an error
 	 * for the model - even for a run whose rights would allow everything - and list nothing.
 	 */

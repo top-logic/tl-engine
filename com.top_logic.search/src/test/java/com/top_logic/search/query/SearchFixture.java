@@ -41,8 +41,17 @@ public final class SearchFixture {
 	 * every commit so far.
 	 */
 	public static SearchIndex start(String xml, Path dir) throws IOException {
-		SearchIndex index = new SearchIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, IndexTestModel.read(SearchIndexConfig.class, "index", xml), HashingEmbedder.create(64),
-			dir, PersistencyLayer.getKnowledgeBase());
+		return start(xml, dir, HashingEmbedder.create(64));
+	}
+
+	/**
+	 * Starts an index with the given configuration and embedder in the given directory and waits
+	 * until it holds every commit so far.
+	 */
+	public static SearchIndex start(String xml, Path dir, HashingEmbedder embedder) throws IOException {
+		SearchIndex index = new SearchIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+			IndexTestModel.read(SearchIndexConfig.class, "index", xml), embedder, dir,
+			PersistencyLayer.getKnowledgeBase());
 		index.start();
 		await(index);
 		return index;

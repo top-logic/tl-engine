@@ -138,6 +138,10 @@ public final class ObjectIndexer {
 		if (_embedder != null) {
 			for (IndexedClass.Content content : contents.values()) {
 				for (IndexedClass.PendingChunk chunk : content.chunks()) {
+					if (chunk.embeddingText() == null) {
+						// Found by its words only.
+						continue;
+					}
 					String hash = hash(chunk.embeddingText());
 					hashes.put(chunk, hash);
 					if (!known.containsKey(hash)) {
@@ -163,7 +167,7 @@ public final class ObjectIndexer {
 				String hash = hashes.get(chunk);
 				float[] vector = hash == null ? null : known.get(hash);
 				chunks.add(new ChunkDocument(id, chunk.part(), chunk.chunk().locator(), content.types(),
-					List.of(), Map.of(), revision, chunk.chunk().text(), vector == null ? null : hash,
+					List.of(), content.keywords(), revision, chunk.chunk().text(), vector == null ? null : hash,
 					vector == null ? null : model, vector));
 			}
 			target.replace(id, chunks);

@@ -53,8 +53,8 @@ import com.top_logic.util.TLContext;
  * filter of both the word and the meaning side, so the best hits come from what the reader may
  * read.</li>
  * <li><b>Each hit checked.</b> In rank order, each object is resolved under the reader's rights,
- * and the reader must be allowed to read every attribute the chunk's text comes from. A hit that
- * fails is dropped with its text. The checks stop when the page is full.</li>
+ * and the reader must be allowed to read the attribute the chunk's text comes from and every
+ * attribute the search filters by. A hit that fails is dropped with its text. The checks stop when the page is full.</li>
  * <li><b>Deeper, not wider.</b> When the page is not full and the index had more candidates, the
  * search asks again with twice the depth, up to {@code max-candidates} chunks per side and as many
  * objects checked. The answer says whether more is available, never how many hits were
@@ -399,7 +399,7 @@ public final class IndexSearch {
 					unchecked = true;
 					break;
 				} else {
-					hit = check(candidate, security);
+					hit = check(candidate, filter.keywords().keySet(), security);
 					checked.put(candidate.object(), hit);
 				}
 				if (hit != null) {
@@ -421,8 +421,12 @@ public final class IndexSearch {
 	/**
 	 * The hit for a candidate, or <code>null</code> when the reader may not see it.
 	 *
+	 *
+	 * @param filters
+	 *        The attributes the search filters by: the reader must be allowed to read them, or the
+	 *        filter would tell the value of an attribute the reader may not read.
 	 */
-	private Hit check(HybridSearch.ObjectHit candidate, SearchSecurity security) {
+	private Hit check(HybridSearch.ObjectHit candidate, Set<String> filters, SearchSecurity security) {
 		TLObject object = _resolver.resolve(candidate.object(), security);
 		if (object == null) {
 			return null;
@@ -431,6 +435,12 @@ public final class IndexSearch {
 		StoredChunk chunk = candidate.chunk();
 		if (type == null || !mayRead(object, type, chunk.attribute(), security)) {
 			return null;
+		}
+		for (String filter : filters) {
+			TLStructuredTypePart attribute = type.filter(filter);
+			if (attribute == null || !security.canRead(object, attribute)) {
+				return null;
+			}
 		}
 		return new Hit(object, candidate.object(), MetaLabelProvider.INSTANCE.getLabel(object),
 			TLModelUtil.qualifiedName(object.tType()), chunk.attribute(), chunk.text(), chunk.locator(),

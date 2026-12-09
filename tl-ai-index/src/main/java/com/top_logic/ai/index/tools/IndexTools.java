@@ -70,6 +70,13 @@ public class IndexTools {
 	}
 
 	/**
+	 * How the tools describe their filter parameter to the model.
+	 */
+	private static final String FILTERS_DESCRIPTION = "Filters as \"name=value\" by an attribute with an"
+		+ " enumeration, reference or truth value: the name of the enumeration value, the id of the referenced"
+		+ " object or true/false, e.g. [\"kind=RISK\"]; several values of one name are alternatives";
+
+	/**
 	 * Searches the index.
 	 */
 	@ToolMethod(description = "Search the application's objects by words and by meaning in one query. It finds an"
@@ -84,8 +91,7 @@ public class IndexTools {
 				required = false) List<String> types,
 			@P(value = "Ids of scope objects to search in, e.g. a project's id; omit for every scope you may read",
 				required = false) List<String> scopes,
-			@P(value = "Keyword filters as \"name=value\", e.g. [\"kind=RISK\"]; several values of one name are"
-				+ " alternatives", required = false) List<String> filters,
+			@P(value = FILTERS_DESCRIPTION, required = false) List<String> filters,
 			@P(value = "\"hybrid\" (default) for words and meaning, \"words\" for exact terms and codes, \"meaning\""
 				+ " for paraphrases", required = false) String mode,
 			@P(value = "How many objects to answer, default 10, at most 50", required = false) Integer limit,
@@ -124,7 +130,7 @@ public class IndexTools {
 				required = false) List<String> types,
 			@P(value = "Ids of scope objects to search in; omit for every scope you may read", required = false)
 			List<String> scopes,
-			@P(value = "Keyword filters as \"name=value\"", required = false) List<String> filters,
+			@P(value = FILTERS_DESCRIPTION, required = false) List<String> filters,
 			@P(value = "How many objects to answer, default 10, at most 50", required = false) Integer limit,
 			ToolExecutionContext context) {
 		ReadFilter reader = ReadFilter.of(context);

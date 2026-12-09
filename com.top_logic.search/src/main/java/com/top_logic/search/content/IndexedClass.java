@@ -15,19 +15,37 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.searching.FullTexts;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.TLType;
+import com.top_logic.model.annotate.TLFullText;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.search.text.Chunker;
 import com.top_logic.search.text.IndexTextBuffer;
 
 /**
  * What the index holds of the objects of one class: a text for each of its
- * {@link FullTexts#getFullTextParts(com.top_logic.model.TLStructuredType) full-text attributes}.
+ * {@link FullTexts#getFullTextParts(com.top_logic.model.TLStructuredType) full-text attributes}, and
+ * the values a search filters by.
  *
  * <p>
  * The text of an attribute is stored under the attribute's name. A reader is shown a chunk of it
  * only when the reader may read this attribute of the object.
+ * </p>
+ *
+ * <p>
+ * Only the texts of {@link #isEmbedded(TLStructuredTypePart) text-like attributes} are embedded; the
+ * texts of all other attributes - numbers, dates, truth values, labels of referenced objects - are
+ * found by their words only.
+ * </p>
+ *
+ * <p>
+ * Each attribute of the class whose value is an enumeration value, a referenced object or a truth
+ * value is a {@link #isFilter(TLStructuredTypePart) filter} of the search under the attribute's
+ * name, also when it has several values or is derived, and whether or not it is relevant for the
+ * full text. A search filters by it only for a reader who may read the attribute.
  * </p>
  */
 public final class IndexedClass {
@@ -40,7 +58,8 @@ public final class IndexedClass {
 	 * @param chunk
 	 *        The chunk's text and place.
 	 * @param embeddingText
-	 *        What is embedded: the object's label, followed by the chunk's text.
+	 *        What is embedded: the object's label, followed by the chunk's text; <code>null</code>
+	 *        when the chunk is found by its words only.
 	 */
 	public record PendingChunk(String part, Chunker.Chunk chunk, String embeddingText) {
 		// A plain carrier.
@@ -51,10 +70,12 @@ public final class IndexedClass {
 	 *
 	 * @param types
 	 *        The qualified names of the object's type and its super types.
+	 * @param keywords
+	 *        The values of its filter attributes by attribute name, see {@link KeywordValues}.
 	 * @param chunks
 	 *        Its chunks, over all attributes, in the order of the attributes.
 	 */
-	public record Content(List<String> types, List<PendingChunk> chunks) {
+	public record Content(List<String> types, Map<String, List<String>> keywords, List<PendingChunk> chunks) {
 		// A plain carrier.
 	}
 
@@ -62,13 +83,15 @@ public final class IndexedClass {
 
 	private final Map<String, TLStructuredTypePart> _parts;
 
+	private final Map<String, TLStructuredTypePart> _filters;
+
 	/**
 	 * Creates an {@link IndexedClass}.
 	 *
 	 * @param type
 	 *        The class.
 	 * @param parts
-	 *        The attributes whose values are indexed.
+	 *        The attributes whose values are indexed as text.
 	 */
 	public IndexedClass(TLClass type, List<TLStructuredTypePart> parts) {
 		_type = type;
@@ -76,6 +99,61 @@ public final class IndexedClass {
 		for (TLStructuredTypePart part : parts) {
 			_parts.put(part.getName(), part);
 		}
+		_filters = new LinkedHashMap<>();
+		for (TLStructuredTypePart part : type.getAllParts()) {
+			if (isFilter(part)) {
+				_filters.put(part.getName(), part);
+			}
+		}
+	}
+
+	/**
+	 * Whether the given attribute is a filter of the search: its value is an enumeration value, a
+	 * referenced object or a truth value.
+	 */
+	public static boolean isFilter(TLStructuredTypePart part) {
+		TLType type = part.getType();
+		if (type instanceof TLEnumeration || type instanceof TLClass) {
+			return true;
+		}
+		if (type instanceof TLPrimitive primitive) {
+			TLPrimitive.Kind kind = primitive.getKind();
+			return kind == TLPrimitive.Kind.BOOLEAN || kind == TLPrimitive.Kind.TRISTATE;
+		}
+		return false;
+	}
+
+	/**
+	 * Whether the text of the given attribute is embedded, so that it is found by its meaning.
+	 *
+	 * <p>
+	 * A text-like attribute is one with a value of a primitive type of the kind
+	 * {@link TLPrimitive.Kind#STRING}, or one whose value is turned into text by an explicit
+	 * {@link TLFullText} annotation of the attribute or of its value type, such as formatted text,
+	 * internationalized text or the content of a file. A number, a date and a truth value are never
+	 * text-like, whatever their annotation; neither is the label of a referenced object, unless the
+	 * reference has an explicit {@link TLFullText} annotation.
+	 * </p>
+	 */
+	public static boolean isEmbedded(TLStructuredTypePart part) {
+		TLType type = part.getType();
+		if (type instanceof TLPrimitive primitive) {
+			switch (primitive.getKind()) {
+				case STRING:
+					return true;
+				case BOOLEAN:
+				case TRISTATE:
+				case INT:
+				case FLOAT:
+				case DATE:
+					return false;
+				case BINARY:
+				case CUSTOM:
+					break;
+			}
+		}
+		return part.getAnnotation(TLFullText.class) != null
+			|| (type != null && type.getAnnotation(TLFullText.class) != null);
 	}
 
 	/**
@@ -101,6 +179,20 @@ public final class IndexedClass {
 	}
 
 	/**
+	 * The attributes a search filters by, in the order of {@link TLClass#getAllParts()}.
+	 */
+	public Collection<TLStructuredTypePart> filters() {
+		return _filters.values();
+	}
+
+	/**
+	 * The filter attribute of the given name, or <code>null</code> when the class has none.
+	 */
+	public TLStructuredTypePart filter(String name) {
+		return _filters.get(name);
+	}
+
+	/**
 	 * What the index holds of the given object.
 	 *
 	 * <p>
@@ -112,13 +204,23 @@ public final class IndexedClass {
 		String label = MetaLabelProvider.INSTANCE.getLabel(object);
 		List<PendingChunk> chunks = new ArrayList<>();
 		for (TLStructuredTypePart part : _parts.values()) {
+			boolean embedded = isEmbedded(part);
 			String text = text(object, part, maxTextChars);
 			for (Chunker.Chunk chunk : chunker.chunk(text)) {
-				String embedded = label == null || label.isBlank() ? chunk.text() : label + "\n\n" + chunk.text();
-				chunks.add(new PendingChunk(part.getName(), chunk, embedded));
+				String embeddingText = !embedded ? null
+					: label == null || label.isBlank() ? chunk.text() : label + "\n\n" + chunk.text();
+				chunks.add(new PendingChunk(part.getName(), chunk, embeddingText));
 			}
 		}
-		return new Content(typeNames(object), chunks);
+		Map<String, List<String>> keywords = new LinkedHashMap<>();
+		for (TLStructuredTypePart filter : _filters.values()) {
+			keywords.put(filter.getName(), KeywordValues.of(value(object, filter)));
+		}
+		return new Content(typeNames(object), keywords, chunks);
+	}
+
+	private static Object value(TLObject object, TLStructuredTypePart part) {
+		return ThreadContext.withoutSecurityChecks(() -> object.tValue(part));
 	}
 
 	/**
@@ -126,10 +228,7 @@ public final class IndexedClass {
 	 */
 	public static String text(TLObject object, TLStructuredTypePart part, int maxChars) {
 		IndexTextBuffer buffer = new IndexTextBuffer(maxChars);
-		ThreadContext.withoutSecurityChecks(() -> {
-			FullTexts.addValue(part, object.tValue(part), buffer);
-			return null;
-		});
+		FullTexts.addValue(part, value(object, part), buffer);
 		return buffer.toString();
 	}
 

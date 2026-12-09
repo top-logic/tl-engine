@@ -52,7 +52,7 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 	 *        What to look for.
 	 * @param options
 	 *        Optional: {@code types} (qualified type names), {@code scopes} (scope objects),
-	 *        {@code filters} (keyword name to value or list of values), {@code mode} ({@code "hybrid"},
+	 *        {@code filters} (filter attribute name to value or list of values), {@code mode} ({@code "hybrid"},
 	 *        {@code "words"} or {@code "meaning"}), {@code limit} (at most 50).
 	 * @return The objects found, best first.
 	 */
@@ -127,7 +127,7 @@ public class AiIndexScriptFunctions extends TLScriptFunctions {
 		Map<String, Set<String>> filters = new LinkedHashMap<>();
 		if (given.get("filters") instanceof Map<?, ?> map) {
 			for (Map.Entry<?, ?> entry : map.entrySet()) {
-				// As the index stores keywords: an enumeration value by its name.
+				// As the index stores filter values: an enumeration value by its name, an object by its id.
 				filters.put(String.valueOf(entry.getKey()), new LinkedHashSet<>(KeywordValues.of(entry.getValue())));
 			}
 		}

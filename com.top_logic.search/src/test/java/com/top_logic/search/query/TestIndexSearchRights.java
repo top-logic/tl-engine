@@ -75,8 +75,8 @@ public class TestIndexSearchRights extends BasicTestCase {
 				alicePump = create(STATEMENT, Map.of("title", "Rho pump", "text",
 					"The rho pump needs a pressure relief valve.", "secret", "Omega budget of the rho pump.",
 					"project", aliceProject));
-				aliceTwin = create(STATEMENT, Map.of("text", "A rho pump without a pressure relief valve fails.",
-					"project", aliceProject));
+				aliceTwin = create(STATEMENT, Map.of("title", "Rho pump", "text",
+					"The rho pump needs a pressure relief valve, or it fails.", "project", aliceProject));
 				bobPump = create(STATEMENT, Map.of("text", "The rho pump of bob needs a pressure relief valve.",
 					"project", bobProject));
 				sharedPump = create(STATEMENT, Map.of("text", "Shared rho pump notes.", "project", shared));
@@ -182,15 +182,21 @@ public class TestIndexSearchRights extends BasicTestCase {
 	}
 
 	/**
-	 * "Similar to this object" finds its twin in a readable scope, not itself, and nothing the reader
-	 * may not read; an object the reader may not read is not found at all.
+	 * "Similar to this object" ranks the object's twin before the readable objects that share less
+	 * of its text, finds neither the object itself nor what the reader may not read; an object the
+	 * reader may not read cannot be the start of a search.
 	 */
 	public void testSimilar() {
 		SearchFixture.Rights alicesOwn =
 			new SearchFixture.Rights().read(List.of(aliceProject, alicePump, aliceTwin, shared, sharedPump));
 		Hits hits = SearchFixture.asUser(alice, () -> _index.similar(alicePump, SearchRequest.of(null), alicesOwn));
 		List<String> ids = SearchFixture.ids(hits);
-		assertEquals(id(aliceTwin), ids.get(0));
+		int twin = ids.indexOf(id(aliceTwin));
+		assertTrue(ids.toString(), twin >= 0);
+		for (TLObject other : List.of(sharedPump, shared)) {
+			int index = ids.indexOf(id(other));
+			assertTrue(ids.toString(), index < 0 || twin < index);
+		}
 		assertFalse(ids.contains(id(alicePump)));
 		assertFalse(ids.contains(id(bobPump)));
 

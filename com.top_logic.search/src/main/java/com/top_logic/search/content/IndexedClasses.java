@@ -113,7 +113,8 @@ public final class IndexedClasses {
 
 	/**
 	 * A description of everything the content of the index depends on in the model: the indexed
-	 * classes, their attributes and how the values of these become text.
+	 * classes, their attributes, how the values of these become text, which of them are embedded and
+	 * which are filters.
 	 */
 	public String describe() {
 		StringBuilder result = new StringBuilder();
@@ -122,6 +123,12 @@ public final class IndexedClasses {
 			for (TLStructuredTypePart part : indexed.parts()) {
 				result.append(' ').append(part.getName()).append('=')
 					.append(FullTexts.getExtractor(part).getClass().getName());
+				if (IndexedClass.isEmbedded(part)) {
+					result.append("+embedded");
+				}
+			}
+			for (TLStructuredTypePart filter : indexed.filters()) {
+				result.append(" filter=").append(filter.getName());
 			}
 			result.append('\n');
 		}

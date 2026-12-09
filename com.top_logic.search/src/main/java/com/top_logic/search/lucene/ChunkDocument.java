@@ -32,7 +32,7 @@ import org.apache.lucene.index.VectorSimilarityFunction;
  * @param scopes
  *        The identifiers of the objects that scope the object; empty without a scope rule.
  * @param keywords
- *        The application's keyword values by keyword name.
+ *        The values of the object's filter attributes by attribute name.
  * @param revision
  *        The revision of the object that was indexed.
  * @param text

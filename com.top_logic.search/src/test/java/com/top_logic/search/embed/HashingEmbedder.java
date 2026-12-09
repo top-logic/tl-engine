@@ -6,6 +6,7 @@
 package com.top_logic.search.embed;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -46,6 +47,8 @@ public class HashingEmbedder extends AbstractEmbedder<HashingEmbedder.Config<?>>
 
 	private final AtomicInteger _calls = new AtomicInteger();
 
+	private final List<String> _embedded = Collections.synchronizedList(new ArrayList<>());
+
 	/**
 	 * Creates a {@link HashingEmbedder} from configuration.
 	 */
@@ -85,6 +88,15 @@ public class HashingEmbedder extends AbstractEmbedder<HashingEmbedder.Config<?>>
 	}
 
 	/**
+	 * The texts embedded so far, queries included, in the order they were embedded.
+	 */
+	public List<String> embedded() {
+		synchronized (_embedded) {
+			return new ArrayList<>(_embedded);
+		}
+	}
+
+	/**
 	 * How many batches were embedded so far.
 	 */
 	public int calls() {
@@ -95,6 +107,7 @@ public class HashingEmbedder extends AbstractEmbedder<HashingEmbedder.Config<?>>
 	protected List<float[]> embedBatch(List<String> texts) {
 		_calls.incrementAndGet();
 		_passages.addAndGet(texts.size());
+		_embedded.addAll(texts);
 		List<float[]> result = new ArrayList<>(texts.size());
 		for (String text : texts) {
 			result.add(embed(text, dimensions()));

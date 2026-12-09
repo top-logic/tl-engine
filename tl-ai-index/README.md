@@ -47,12 +47,23 @@ that is relevant for the full-text search (`FullTexts.getFullTextParts`); the te
 from the attribute's `<full-text>` extractor (a file contributes its content, a reference the label of
 the referenced object). The object's label goes in front of each chunk when it is embedded.
 
+Only the text of a text-like attribute is embedded and found by meaning: one whose value type is a
+primitive of the kind `String`, or one with an explicit `<full-text>` extractor at the attribute or its
+value type (formatted text, internationalized text, the content of a file) - unless the value is a
+number, a date or a truth value. All other texts (numbers, dates, the labels of referenced objects) are
+found by their words only.
+
+Every attribute of an indexed class whose value is an enumeration value, a referenced object or a truth
+value - also with several values, also derived - is a filter under its name, without configuration: an
+enumeration value by its name (`status=PLANNED`), a referenced object by its id, a truth value by `true`
+or `false`. This holds whether or not the attribute is relevant for the full text.
+
 - `<fulltext-relevant value="false"/>` at an attribute leaves the attribute out.
 - `<fulltext-relevant value="false"/>` at a class leaves its objects out; its specializations inherit
   this and may set `true` again. At a module it is the default for the module's classes. The engine
   sets it at its technical modules, e.g. `tl.model`.
 - A class the access configuration declares `internal` is never indexed.
-- A computed text is a derived attribute of the class.
+- A computed text or a computed filter value is a derived attribute of the class.
 
 | Setting | Meaning |
 |---|---|
@@ -178,9 +189,9 @@ priority.
 
 1. Refused in a system context, where the engine allows every read.
 2. The reader's scopes (`readable-scopes`, filtered by the reader's rights) filter both the word and the
-   vector search inside Lucene, with the type and keyword filters.
-3. Per hit, best first: the object must be readable, and so must every attribute the matched chunk's
-   text comes from. A failing hit is dropped with its text.
+   vector search inside Lucene, with the type and attribute filters.
+3. Per hit, best first: the object must be readable, and so must the attribute the matched chunk's
+   text comes from and every attribute the search filters by. A failing hit is dropped with its text.
 4. A page that is not full searches deeper, up to `max-candidates`.
 5. Each hit is registered on the run's reading list with the text shown, so the answer can cite and
    quote it.

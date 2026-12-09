@@ -19,7 +19,8 @@ import java.util.Set;
  *        Identifiers of scope objects to search in, narrowing the scopes the reader may read; empty
  *        for all of those.
  * @param filters
- *        Keyword values per keyword name, one of which a hit must carry.
+ *        Values per filter attribute name, one of which a hit must carry in this attribute, see
+ *        {@link com.top_logic.search.content.KeywordValues}.
  * @param mode
  *        Whether words, meaning or both are searched.
  * @param limit
@@ -72,7 +73,7 @@ public record SearchRequest(String query, Set<String> types, Set<String> scopes,
 	}
 
 	/**
-	 * This request, with the given keyword filters.
+	 * This request, with the given attribute filters.
 	 */
 	public SearchRequest withFilters(Map<String, Set<String>> newFilters) {
 		return new SearchRequest(query, types, scopes, newFilters, mode, limit, minRevision, waitMillis);

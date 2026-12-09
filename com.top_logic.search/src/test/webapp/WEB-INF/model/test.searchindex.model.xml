@@ -2,7 +2,8 @@
 
 <!--
 	A small project-knowledge model for the index tests: statements and materials belong to a
-	project, a statement has a kind, a secret attribute and an attribute excluded from the full text,
+	project, a statement has a kind, a secret attribute, attributes excluded from the full text and
+	attributes of every kind of value that is not text,
 	and a material has an extracted text with page markers. The further classes and the second module
 	test which objects the model takes into the index.
 -->
@@ -42,6 +43,22 @@
 						</property>
 						<reference name="kind"
 							type="Kind"
+						/>
+						<reference name="hiddenKind"
+							type="Kind"
+						>
+							<annotations>
+								<fulltext-relevant value="false"/>
+							</annotations>
+						</reference>
+						<property name="urgent"
+							type="tl.core:Boolean"
+						/>
+						<property name="budget"
+							type="tl.core:Integer"
+						/>
+						<property name="due"
+							type="tl.core:Date"
 						/>
 						<reference name="project"
 							type="Project"

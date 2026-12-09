@@ -35,7 +35,7 @@ import org.apache.lucene.util.BytesRef;
  *        restriction. An empty set finds nothing: a reader with no readable scope reads no scoped
  *        chunk.
  * @param keywords
- *        Per keyword name the values one of which a chunk must carry.
+ *        Per filter attribute name the values one of which a chunk must carry.
  * @param excluded
  *        Objects whose chunks must not be found, e.g. the object a similarity search starts from.
  * @param unscoped
@@ -102,7 +102,7 @@ public record IndexFilter(Set<String> types, Set<String> scopes, Map<String, Set
 		}
 		for (Map.Entry<String, Set<String>> keyword : keywords.entrySet()) {
 			if (keyword.getValue().isEmpty()) {
-				return new MatchNoDocsQuery("No value of keyword " + keyword.getKey() + ".");
+				return new MatchNoDocsQuery("No value of filter " + keyword.getKey() + ".");
 			}
 			required.add(anyOf(IndexSchema.keywordField(keyword.getKey()), keyword.getValue()));
 		}

@@ -5,7 +5,6 @@
  */
 package com.top_logic.model.search.providers;
 
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -20,8 +19,17 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * {@link AttributeValueListener} that executes a TL-Script expression.
+ *
+ * @deprecated Configure the value listener with a TL-Script directly, e.g.
+ *             <code>&lt;listener value-changed="object -&gt; attribute -&gt; oldValue -&gt; newValue -&gt; ..."/&gt;</code>,
+ *             see {@link com.top_logic.model.search.script.ScriptImplementation}. Such a script
+ *             receives the arguments in the order of the parameters of
+ *             {@link AttributeValueListener#valueChanged(TLFormObjectBase, TLStructuredTypePart, Object, Object)}:
+ *             the edited object, the attribute, the old value and the new value. The operation
+ *             of this adapter receives the object, the new value, the old value and the
+ *             attribute.
  */
-@InApp
+@Deprecated
 @Label("Value listener with TL-Script")
 public class ValueListenerByExpression extends AbstractConfiguredInstance<ValueListenerByExpression.Config>
 		implements AttributeValueListener {

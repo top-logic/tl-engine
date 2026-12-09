@@ -184,6 +184,62 @@
 								</with-result>
 							</execute-script>
 						</generic-command>
+						<!--
+							Commands that run longer than the busy delay of the page (500 ms by default), so that the page
+							is locked while they run: the browser still saves the file of <download/> and opens the
+							address of <open-url/> computed after the wait.
+						-->
+						<generic-command
+							clique="export"
+							image="css:bi bi-hourglass-split"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Object list after a wait (Excel)</en>
+								<de>Objektliste nach Wartezeit (Excel)</de>
+							</label>
+							<tooltip>
+								<en>Waits 3 seconds, then creates an Excel file with the names of all objects.</en>
+								<de>Wartet 3 Sekunden und erzeugt dann eine Excel-Datei mit den Namen aller Objekte.</de>
+							</tooltip>
+							<execute-script>
+								<function><![CDATA[
+									{
+										sleep(3000);
+										excelFile(
+											name: 'object-list',
+											content: [excelSheet(name: 'Objects', content: concat([['Object']], all(`demo.react:Demo`).map(o -> [label($o)])))])
+									}
+								]]></function>
+								<with-result>
+									<download/>
+								</with-result>
+							</execute-script>
+						</generic-command>
+						<generic-command
+							image="css:bi bi-envelope"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>E-mail after a wait</en>
+								<de>E-Mail nach Wartezeit</de>
+							</label>
+							<tooltip>
+								<en>Waits 3 seconds, then opens a new e-mail about the demo objects in the mail program.</en>
+								<de>Wartet 3 Sekunden und öffnet dann eine neue E-Mail zu den Demo-Objekten im E-Mail-Programm.</de>
+							</tooltip>
+							<execute-script>
+								<function><![CDATA[
+									{
+										sleep(3000);
+										'mailto:?subject=Demo%20objects'
+									}
+								]]></function>
+								<with-result>
+									<open-url/>
+								</with-result>
+							</execute-script>
+						</generic-command>
 					</commands>
 					<table
 						displayed-rows="displayedRows"

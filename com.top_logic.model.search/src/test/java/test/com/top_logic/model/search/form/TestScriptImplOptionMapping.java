@@ -24,9 +24,12 @@ import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultConfigConstructorScheme;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.Hidden;
+import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.func.Function3;
@@ -38,6 +41,7 @@ import com.top_logic.layout.ScriptFunction3;
 import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.ImplOptionMapping;
 import com.top_logic.layout.form.values.ScriptImplOptionMapping;
+import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.OptionMapping;
@@ -53,6 +57,7 @@ import com.top_logic.model.search.form.ScriptFunction3Impl;
 import com.top_logic.model.search.script.ScriptImplementation;
 import com.top_logic.model.search.script.ScriptImplementationType;
 import com.top_logic.model.search.script.TLScriptImplementationProvider;
+import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.model.search.form.WithExpression;
 import com.top_logic.model.search.ui.model.options.NavigationOptions;
 import com.top_logic.util.Resources;
@@ -83,7 +88,35 @@ public class TestScriptImplOptionMapping extends TestCase {
 
 	private static final String CREATE_DEFAULT = "create-default";
 
+	private static final String FILTERS = "filters";
+
+	/**
+	 * Name of the deprecated script adapter for {@link Filter}s, which is no in-app option.
+	 */
+	private static final String SCRIPTED_FILTER = "com.top_logic.model.search.providers.ScriptedFilter";
+
+	private static final String SELECTION_FILTER = "selection-filter";
+
 	private static final String COMPUTED_IN_TRANSACTION = "is-computed-in-transaction";
+
+	private static final String JAVA_ONLY = "java-only";
+
+	private static final String JAVA_ONLY_SUB = "java-only-sub";
+
+	/**
+	 * Filter that must not be implemented by a script.
+	 */
+	@NoScriptImplementation
+	public interface JavaOnlyFilter extends Filter<Object> {
+		// Pure marker interface.
+	}
+
+	/**
+	 * Sub interface inheriting the exclusion of {@link JavaOnlyFilter}.
+	 */
+	public interface JavaOnlySubFilter extends JavaOnlyFilter {
+		// Pure sub interface.
+	}
 
 	/**
 	 * Sub interface of {@link PolymorphicConfiguration} that the TL-Script provider does not
@@ -113,6 +146,24 @@ public class TestScriptImplOptionMapping extends TestCase {
 		@com.top_logic.layout.form.values.edit.annotation.Options(fun = ChosenFilters.class,
 			mapping = ImplOptionMapping.class)
 		PolymorphicConfiguration<? extends Filter<Object>> getChosen();
+
+		@Name(JAVA_ONLY)
+		@com.top_logic.layout.form.values.edit.annotation.Options(fun = AllInAppImplementations.class)
+		PolymorphicConfiguration<? extends JavaOnlyFilter> getJavaOnly();
+
+		@Name(JAVA_ONLY_SUB)
+		@InstanceFormat
+		@com.top_logic.layout.form.values.edit.annotation.Options(fun = AllInAppImplementations.class)
+		JavaOnlySubFilter getJavaOnlySub();
+
+		@Name(FILTERS)
+		@com.top_logic.layout.form.values.edit.annotation.Options(fun = AllInAppImplementations.class)
+		List<PolymorphicConfiguration<? extends Filter<Object>>> getFilters();
+
+		@Name(SELECTION_FILTER)
+		@InstanceFormat
+		@com.top_logic.layout.form.values.edit.annotation.Options(fun = AllInAppImplementations.class)
+		Filter<Object> getSelectionFilter();
 	}
 
 	/**
@@ -290,6 +341,48 @@ public class TestScriptImplOptionMapping extends TestCase {
 		assertFalse(options.options().contains(ScriptImplementation.class));
 	}
 
+	/**
+	 * A property of an interface annotated {@link NoScriptImplementation}, or of a sub interface of
+	 * it, offers no script option, and a script configured for it is rejected.
+	 */
+	public void testNoScriptOptionForExcludedInterfaces() {
+		A a = TypedConfiguration.newConfigItem(A.class);
+		for (String name : List.of(JAVA_ONLY, JAVA_ONLY_SUB)) {
+			PropertyDescriptor excluded = property(name);
+			assertFalse(name, ScriptImplementations.acceptsScript(excluded));
+			assertNull(name, ScriptImplOptionMapping.forProperty(excluded));
+
+			Options options = options(a, name);
+			assertFalse(name, options.mapping() instanceof ScriptImplOptionMapping);
+			assertFalse(name, options.options().contains(ScriptImplementation.class));
+		}
+		assertNotNull("An unmarked interface is not affected.",
+			ScriptImplOptionMapping.forProperty(property(FILTER)));
+
+		try {
+			read("<a java-only='x -> true'/>");
+			fail("A script must be rejected.");
+		} catch (ConfigurationException | RuntimeException ex) {
+			assertTrue(ex.getMessage(), messages(ex).contains("Property 'java-only' accepts no script"));
+		}
+		try {
+			read("<a><java-only-sub test='x -> true'/></a>");
+			fail("A script must be rejected.");
+		} catch (ConfigurationException | RuntimeException ex) {
+			String messages = messages(ex);
+			assertTrue(messages, messages.contains("Property 'java-only-sub' accepts no script"));
+			assertTrue(messages, messages.contains("it extends '" + JavaOnlyFilter.class.getName() + "'"));
+		}
+	}
+
+	private static String messages(Throwable ex) {
+		StringBuilder result = new StringBuilder();
+		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+			result.append(cause.getMessage()).append('\n');
+		}
+		return result.toString();
+	}
+
 	public void testSelectScriptOption() throws ConfigurationException {
 		A a = TypedConfiguration.newConfigItem(A.class);
 
@@ -329,6 +422,27 @@ public class TestScriptImplOptionMapping extends TestCase {
 			ExprFormat.INSTANCE.getSpecification(((WithExpression) a.getFunction()).getExpression()));
 	}
 
+	/**
+	 * The entries of a list and the value of an instance-valued property offer the script option
+	 * once, next to the in-app implementation classes.
+	 */
+	public void testScriptOptionForEntriesAndInstances() throws ConfigurationException {
+		A a = TypedConfiguration.newConfigItem(A.class);
+		for (String name : List.of(FILTERS, SELECTION_FILTER)) {
+			Options options = options(a, name);
+			assertTrue(name, options.mapping() instanceof ScriptImplOptionMapping);
+			assertEquals(name, ScriptImplementation.class, scriptOption(options));
+			assertEquals(name, 1, Collections.frequency(options.options(), ScriptImplementation.class));
+			assertFalse(name + ": The deprecated script adapter is no in-app option.",
+				options.options().stream()
+					.anyMatch(option -> option instanceof Class<?> type && SCRIPTED_FILTER.equals(type.getName())));
+
+			Object script = options.mapping().toSelection(ScriptImplementation.class);
+			assertTrue(name, script instanceof ScriptImplementation.Config<?>);
+			assertEquals(name, ScriptImplementation.class, options.mapping().asOption(options.options(), script));
+		}
+	}
+
 	public void testJavaOptionUnchanged() throws ConfigurationException {
 		A a = TypedConfiguration.newConfigItem(A.class);
 
@@ -350,6 +464,32 @@ public class TestScriptImplOptionMapping extends TestCase {
 			functionConfig instanceof ScriptFunction1<?, ?>);
 		assertSame(javaFunction, function.mapping().asOption(function.options(), functionConfig));
 		a.update(property(FUNCTION), functionConfig);
+	}
+
+	/**
+	 * The script option of a property offers the security option of the script as plain boolean
+	 * property with its own label, for a script implementation as well as for a script function.
+	 */
+	public void testScriptOffersSecurityOption() {
+		A a = TypedConfiguration.newConfigItem(A.class);
+		for (String name : List.of(FILTER, FUNCTION, PROVIDER, FILTERS, SELECTION_FILTER)) {
+			Options options = options(a, name);
+			ConfigurationItem script = (ConfigurationItem) options.mapping().toSelection(scriptOption(options));
+			PropertyDescriptor option = script.descriptor().getProperty(WithScriptSecurity.WITHOUT_SECURITY);
+			assertNotNull(name, option);
+			assertEquals(name, boolean.class, option.getType());
+			assertEquals(name, Boolean.FALSE, script.value(option));
+			assertNull(name + ": Displayed.", option.getAnnotation(Hidden.class));
+			assertNull(name + ": No script.", ScriptImplementationLabels.label(property(name), script, option));
+			assertEquals(name,
+				Resources.getInstance().getString(ResKey.forClass(WithScriptSecurity.class)
+					.suffix(WithScriptSecurity.WITHOUT_SECURITY)),
+				Labels.propertyLabel(option, false));
+
+			script.update(option, Boolean.TRUE);
+			assertSame(name + ": Still the script option.", scriptOption(options),
+				options.mapping().asOption(options.options(), script));
+		}
 	}
 
 	private static Class<?> scriptOption(Options options) {

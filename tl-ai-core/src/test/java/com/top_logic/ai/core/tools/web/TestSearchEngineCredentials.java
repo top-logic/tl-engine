@@ -25,6 +25,7 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.credential.FixedSecretSource;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.tools.web.RecordingServer.Reply;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.StringServices;
@@ -37,6 +38,7 @@ import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.credential.I18NConstants;
+import com.top_logic.basic.credential.LazyHttpClient;
 import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.io.FileUtilities;
@@ -74,6 +76,7 @@ public class TestSearchEngineCredentials extends TestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
+		TestResources.closeAll();
 		System.clearProperty(VARIABLE);
 		super.tearDown();
 	}
@@ -253,13 +256,14 @@ public class TestSearchEngineCredentials extends TestCase {
 		@SuppressWarnings("unchecked")
 		PolymorphicConfiguration<? extends WebSearchEngine> engineConfig =
 			(PolymorphicConfiguration<? extends WebSearchEngine>) config;
-		return SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(engineConfig);
+		return TestResources.closeAfterTest(
+			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(engineConfig));
 	}
 
 	private static SearchHttp http(CredentialProvider credentials) {
-		return new SearchHttp("Test", HttpClient.newHttpClient(), credentials, duration -> {
+		return TestResources.closeAfterTest(new SearchHttp("Test", new LazyHttpClient(HttpClient::newHttpClient), credentials, duration -> {
 			// No waits in this test.
-		}, Clock.systemUTC());
+		}, Clock.systemUTC()));
 	}
 
 	private static HttpRequest.Builder request(RecordingServer api) {

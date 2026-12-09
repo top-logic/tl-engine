@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -90,6 +91,7 @@ import com.top_logic.ai.core.tools.interaction.ToolRegistryReloadFlag;
 import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
+import com.top_logic.util.TLContextManager;
 
 /**
  * Background processing logic for the chat component.
@@ -550,11 +552,18 @@ public class ChatProcessor {
 	 * {@link com.top_logic.ai.chat.api.ChatEventHandlerRegistry}); in this module that is the SSE
 	 * handler.
 	 *
+	 * <p>
+	 * The run acts as the account the tracker serves ({@link TaskProgressTracker#getAccount()}),
+	 * never as the person of the given window: a tracker that serves no account refuses the send.
+	 * </p>
+	 *
 	 * @param tracker
 	 *        Task progress tracker for this session.
 	 * @param userSession
-	 *        The user's application-window sub-session the background agent runs in, so its tools
-	 *        operate on the user's UI. Must not be null.
+	 *        The sub-session of the application window the message is sent in, or {@code null} for
+	 *        a run that belongs to no window. With a window, the run works in a sub-session derived
+	 *        from it, so that its tools operate on the window's UI. Without one, it runs in a session
+	 *        of its own with the account's language and time zone, and its tools reach no window.
 	 * @param userName
 	 *        Display name of the user sending the message.
 	 * @param userMessage
@@ -562,6 +571,8 @@ public class ChatProcessor {
 	 * @param attachments
 	 *        File attachments sent with the message; may be null or empty.
 	 * @return The send result (task ID, or busy/error); never null.
+	 * @throws IllegalStateException
+	 *         When the tracker serves no account; nothing is sent then.
 	 */
 	public static SendResult sendMessage(TaskProgressTracker tracker, TLSubSessionContext userSession,
 			String userName, String userMessage, List<AttachmentDto> attachments) {
@@ -607,6 +618,7 @@ public class ChatProcessor {
 	public static SendResult sendMessage(TaskProgressTracker tracker, TLSubSessionContext userSession,
 			String userName, String userMessage, List<AttachmentDto> attachments, ChatRunOptions options,
 			List<EnvironmentFact> facts, RunLimits.SpendReading spendReading) {
+		Person account = requireAccount(tracker);
 		// The window the message is sent in. A chat started by background work for the window - a
 		// run of its chat, a tool of that run - names the window by a sub-session derived from it.
 		TLSubSessionContext window = userSession == null ? null : ReactWindowRegistry.windowSubSession(userSession);
@@ -682,7 +694,7 @@ public class ChatProcessor {
 		Future<?> future;
 		try {
 			future = ChatRunExecutor.submit(
-				new AIBackgroundTask(tracker, state, userMessage, attachments, window),
+				new AIBackgroundTask(tracker, account, state, userMessage, attachments, window),
 				position -> announceWaiting(tracker, state, sessionId, resources, position));
 		} catch (ChatRunExecutor.NoRoom ex) {
 			// The pre-check above said there was room and another request took it in between. Rare,
@@ -759,6 +771,10 @@ public class ChatProcessor {
 		if (userSession == null) {
 			return false;
 		}
+		Person account = tracker.getAccount();
+		if (account == null) {
+			return false;
+		}
 		if (ChatEventHandlerRegistry.find(tracker) == null) {
 			// Nobody would see the turn, and the window it would act in is gone or reconnecting.
 			return false;
@@ -792,7 +808,7 @@ public class ChatProcessor {
 		state.setConversationLog(convLog);
 
 		try {
-			state._backgroundTask = ChatRunExecutor.submit(new AIBackgroundTask(tracker, state,
+			state._backgroundTask = ChatRunExecutor.submit(new AIBackgroundTask(tracker, account, state,
 				null, null, userSession));
 		} catch (ChatRunExecutor.NoRoom ex) {
 			discardCurrentTurn(convLog);
@@ -802,6 +818,22 @@ public class ChatProcessor {
 		}
 		Logger.info("Started a lead turn for subagent news in chat " + sessionId + ".", ChatProcessor.class);
 		return true;
+	}
+
+	/**
+	 * The account a run of the given tracker acts as.
+	 *
+	 * @throws IllegalStateException
+	 *         When the tracker serves no account: a run acts as an authenticated user, and there is
+	 *         none to act as.
+	 */
+	private static Person requireAccount(TaskProgressTracker tracker) {
+		Person account = tracker.getAccount();
+		if (account == null) {
+			throw new IllegalStateException(
+				"A chat run acts as the account its chat serves, and this chat serves none.");
+		}
+		return account;
 	}
 
 	/**
@@ -1286,9 +1318,18 @@ public class ChatProcessor {
 	 * execution time) to eliminate the race window where a concurrent request could overwrite the
 	 * tracker's state before this task starts.
 	 * </p>
+	 *
+	 * <p>
+	 * The run acts as the account of its chat, bound explicitly, and works for the window the
+	 * message was sent in, if any. Identity and window are separate: the person of the window's
+	 * sub-session is not read for the identity of the run.
+	 * </p>
 	 */
 	static class AIBackgroundTask implements Runnable {
 		private final TaskProgressTracker _taskTracker;
+
+		private final Person _account;
+
 		private final AIProcessingState _state;
 		private final String _userMessage;
 		private final List<AttachmentDto> _attachments;
@@ -1296,15 +1337,17 @@ public class ChatProcessor {
 		private final SubSessionContext _userSession;
 
 		/** */
-		AIBackgroundTask(TaskProgressTracker taskTracker, AIProcessingState state, String userMessage,
-				List<AttachmentDto> attachments, TLSubSessionContext userSession) {
+		AIBackgroundTask(TaskProgressTracker taskTracker, Person account, AIProcessingState state,
+				String userMessage, List<AttachmentDto> attachments, TLSubSessionContext userSession) {
 			_taskTracker = taskTracker;
+			// The account the tracker serves; the run acts as it, with or without a window.
+			_account = Objects.requireNonNull(account);
 			_state = state;
 			_userMessage = userMessage;
 			_attachments = attachments;
-			// The sub-session of the application window the message was sent in. The run works in a
-			// sub-session derived from it, so that it acts as the user and its tools reach the user's
-			// window, while the window goes on serving its own requests.
+			// The sub-session of the application window the message was sent in, or null for a run
+			// that belongs to no window. The run works in a sub-session derived from it, so that its
+			// tools reach the window, while the window goes on serving its own requests.
 			_userSession = userSession;
 		}
 
@@ -1368,14 +1411,16 @@ public class ChatProcessor {
 		}
 
 		/**
-		 * Runs the given job in a sub-session derived from the one of the window the message was sent
-		 * in, or, without a window, in an interaction without a sub-session.
+		 * Runs the given job as the account of the chat: in a sub-session derived from the one of
+		 * the window the message was sent in, or, without a window, in a session of its own with
+		 * the account's language and time zone.
 		 */
 		private void inRunContext(ComputationEx2<Void, RuntimeException, RuntimeException> job) {
 			if (_userSession == null) {
-				ThreadContextManager.inContext(null, job);
+				TLContextManager.inPersonContext(_account, job);
 			} else {
-				ThreadContextManager.inDerivedContext(_userSession, job);
+				ThreadContextManager.inDerivedContext(_userSession,
+					() -> TLContextManager.inPersonContext(_account, job));
 			}
 		}
 

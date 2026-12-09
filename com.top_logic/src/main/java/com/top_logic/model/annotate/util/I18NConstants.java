@@ -5,6 +5,7 @@
  */
 package com.top_logic.model.annotate.util;
 
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey2;
 import com.top_logic.layout.I18NConstantsBase;
 
@@ -20,6 +21,18 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Too many values. At most {0} values are allowed, actual: {1}.
 	 */
 	public static ResKey2 ERROR_TOO_MANY_VALUES__MAX_ACTUAL;
+
+	/**
+	 * @en The input is not valid.
+	 */
+	public static ResKey ERROR_INVALID_VALUE;
+
+	/**
+	 * Placeholder for an object in a constraint message that the user may not discover.
+	 * 
+	 * @en *****
+	 */
+	public static ResKey MASKED_OBJECT;
 
 	static {
 		initConstants(I18NConstants.class);

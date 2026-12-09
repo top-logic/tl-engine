@@ -7,10 +7,12 @@ package com.top_logic.basic.config.script;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.ServiceLoader;
+import java.util.Set;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.ConfigBuilder;
@@ -21,6 +23,7 @@ import com.top_logic.basic.config.DefaultConfigConstructorScheme;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyDescriptorImpl;
+import com.top_logic.basic.config.PropertyKind;
 
 /**
  * Access to the {@link ScriptImplementationProvider} and to the decisions the configuration
@@ -135,6 +138,104 @@ public final class ScriptImplementations {
 	}
 
 	/**
+	 * Whether the given interface may be implemented by a script.
+	 *
+	 * @param type
+	 *        The interface to check.
+	 * @return <code>false</code>, if the given interface or one of its super interfaces is
+	 *         annotated {@link NoScriptImplementation}.
+	 */
+	public static boolean isScriptImplementable(Class<?> type) {
+		return getScriptExclusion(type) == null;
+	}
+
+	/**
+	 * The interface that excludes the given interface from being implemented by a script.
+	 *
+	 * @param type
+	 *        The interface to check.
+	 * @return The given interface or the super interface of it that is annotated
+	 *         {@link NoScriptImplementation}, <code>null</code> if there is none.
+	 */
+	public static Class<?> getScriptExclusion(Class<?> type) {
+		if (type.isAnnotationPresent(NoScriptImplementation.class)) {
+			return type;
+		}
+		for (Class<?> superInterface : type.getInterfaces()) {
+			Class<?> exclusion = getScriptExclusion(superInterface);
+			if (exclusion != null) {
+				return exclusion;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The explanation to add to the error reported for a value of the given property that is no
+	 * valid Java implementation, if a script is not an option for the property.
+	 *
+	 * @param property
+	 *        The property whose value is read, may be <code>null</code>.
+	 * @return The explanation, <code>null</code> if neither the property nor its interface is
+	 *         excluded from being implemented by a script.
+	 *
+	 * @see NoScriptImplementation
+	 */
+	public static String getScriptExclusionHint(PropertyDescriptor property) {
+		if (property == null) {
+			return null;
+		}
+		Class<?> instanceType = property.getInstanceType();
+		if (instanceType == null || !instanceType.isInterface()) {
+			return null;
+		}
+		StringBuilder result = new StringBuilder();
+		result.append("Property '");
+		result.append(property.getPropertyName());
+		result.append("' accepts no script, only an implementation class");
+		if (property.getAnnotation(NoScriptImplementation.class) != null) {
+			return result.toString();
+		}
+		Class<?> exclusion = getScriptExclusion(instanceType);
+		if (exclusion == null) {
+			return null;
+		}
+		result.append(": the interface '");
+		result.append(instanceType.getName());
+		result.append("' cannot be implemented by a script");
+		if (exclusion != instanceType) {
+			result.append(" (it extends '");
+			result.append(exclusion.getName());
+			result.append("')");
+		}
+		return result.toString();
+	}
+
+	/**
+	 * The configuration type of a single value of the given property.
+	 *
+	 * <p>
+	 * A script configuration for the given property must be an instance of this type: the
+	 * {@link PropertyDescriptor#getType() type} of a {@link PropertyKind#ITEM} property, the
+	 * {@link PropertyDescriptor#getElementType() element type} of a {@link PropertyKind#LIST} or
+	 * {@link PropertyKind#ARRAY} property, and {@link PolymorphicConfiguration} for a property
+	 * whose values are {@link PropertyDescriptor#isInstanceValued() instances}, since those are
+	 * created from a {@link PolymorphicConfiguration}.
+	 * </p>
+	 *
+	 * @param property
+	 *        A property whose values are polymorphic configurations or instances created from
+	 *        them.
+	 * @return The configuration type of a value of the property.
+	 */
+	public static Class<?> getValueConfigType(PropertyDescriptor property) {
+		if (property.isInstanceValued()) {
+			return PolymorphicConfiguration.class;
+		}
+		return property.getElementType();
+	}
+
+	/**
 	 * Creates the builder for a script implementation of the given property configured in element
 	 * form, i.e. by an element (or JSON object) without implementation class.
 	 *
@@ -231,30 +332,54 @@ public final class ScriptImplementations {
 	 * @return Whether the type of the given value is implied by the property.
 	 */
 	public static boolean isImpliedScriptElement(PropertyDescriptor property, ConfigurationItem value) {
+		return getImpliedScriptProperties(property, value) != null;
+	}
+
+	/**
+	 * The properties of the given value of the given property that are not written, because the
+	 * reader derives their values from the property.
+	 *
+	 * @param property
+	 *        The property whose value is written.
+	 * @param value
+	 *        The value to write.
+	 * @return The names of the properties the
+	 *         {@link #createScriptBuilder(PropertyDescriptor, ConfigurationDescriptor) script
+	 *         builder} of the property sets. <code>null</code>, if the type of the given value is
+	 *         not {@link #isImpliedScriptElement(PropertyDescriptor, ConfigurationItem) implied by
+	 *         the property}.
+	 */
+	public static Set<String> getImpliedScriptProperties(PropertyDescriptor property, ConfigurationItem value) {
 		if (!(value instanceof PolymorphicConfiguration<?>) || !acceptsScript(property)) {
-			return false;
+			return null;
 		}
 		ConfigBuilder builder;
 		try {
 			builder = createScriptBuilder(property, property.getDefaultDescriptor());
 		} catch (ConfigurationException ex) {
-			return false;
+			return null;
 		}
 		if (builder == null) {
-			return false;
+			return null;
 		}
 		ConfigurationDescriptor descriptor = value.descriptor();
 		if (builder.descriptor() != descriptor) {
-			return false;
+			return null;
 		}
+		Set<String> result = new HashSet<>();
 		for (PropertyDescriptor builderProperty : descriptor.getProperties()) {
-			if (builder.valueSet(builderProperty)
-				&& !Objects.equals(builder.value(builderProperty), value.value(builderProperty))) {
-				return false;
+			if (builder.valueSet(builderProperty)) {
+				if (!Objects.equals(builder.value(builderProperty), value.value(builderProperty))) {
+					return null;
+				}
+				result.add(builderProperty.getPropertyName());
 			}
 		}
 		PropertyDescriptor classProperty = descriptor.getProperty(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME);
-		return Objects.equals(value.value(classProperty), classProperty.getDefaultValue());
+		if (!Objects.equals(value.value(classProperty), classProperty.getDefaultValue())) {
+			return null;
+		}
+		return result;
 	}
 
 	/**

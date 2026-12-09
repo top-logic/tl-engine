@@ -5,10 +5,10 @@
  */
 package com.top_logic.react.flow.server.script;
 
+import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.react.flow.svg.SVGColor;
 import com.top_logic.react.flow.svg.SvgUtil;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.operations.ValueConverter;
 
 /**
  * Converts {@link SVGColor} values to HTML color strings.

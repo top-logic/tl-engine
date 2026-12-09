@@ -6,6 +6,7 @@
 package com.top_logic.credential.azure;
 
 import com.top_logic.basic.i18n.I18NConstantsBase;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
 import com.top_logic.basic.util.ResKey4;
@@ -68,6 +69,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en The URL "{0}" is invalid.
 	 */
 	public static ResKey1 ERROR_INVALID_URL__URL;
+
+	/**
+	 * @en Azure cannot be accessed, because the service "Azure runtime" is not running.
+	 */
+	public static ResKey ERROR_AZURE_RUNTIME_NOT_RUNNING;
 
 	static {
 		initConstants(I18NConstants.class);

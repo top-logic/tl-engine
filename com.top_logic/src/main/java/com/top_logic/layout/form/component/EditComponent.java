@@ -174,7 +174,7 @@ public class EditComponent extends FormComponent implements Editor, CanLock {
 		 * @see CommandHandler#isExecutable(LayoutComponent, Object, Map)
 		 */
 		@Name(EDIT_EXECUTABILITY_PROPERTY)
-		@EntryTag("rule")
+		@EntryTag(CommandHandler.ExecutabilityConfig.RULE_TAG)
 		@Format(SimplifiedFormat.class)
 		@DisplayMinimized
 		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getEditExecutability();

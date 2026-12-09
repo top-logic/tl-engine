@@ -5,13 +5,15 @@
  */
 package com.top_logic.layout.configedit;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.AbstractResourceProvider;
-import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.form.values.DeclarativeFormOptions;
@@ -126,51 +128,83 @@ public class PolymorphicOptions {
 	 * </p>
 	 *
 	 * <p>
-	 * A class is labelled with its label and its name. The
-	 * {@link ScriptImplOptionMapping#getScriptOption() script option} of a
-	 * {@link ScriptImplOptionMapping} is the exception: it is a class technically, but for the
-	 * user it is the choice of a script, and it is labelled with the
-	 * {@link ScriptImplOptionMapping#getScriptOptionLabel() label} of the script option only.
+	 * A class is labelled with its label alone, the name of the class is no part of it: the label
+	 * is read by the user choosing a type, who does not know the class. A class without a label is
+	 * labelled with its {@link ClassLabelProvider#simpleName(Class) simple name}. The
+	 * {@link ScriptImplOptionMapping#getScriptOption() script option} of a property is a class too
+	 * and is labelled the same way. Two options of one list that have the same label are told
+	 * apart by {@link #labelFor(Object, Set)}.
 	 * </p>
 	 *
 	 * @param option
 	 *        The option to label.
-	 * @param mapping
-	 *        The {@link OptionMapping} of the options the given option belongs to, {@code null}
-	 *        if unknown.
-	 */
-	public static String labelFor(Object option, OptionMapping mapping) {
-		if (mapping instanceof ScriptImplOptionMapping script && script.isScriptOption(option)) {
-			return Resources.getInstance().getString(script.getScriptOptionLabel(),
-				ClassLabelProvider.simpleName(script.getScriptOption()));
-		}
-		return labelFor(option);
-	}
-
-	/**
-	 * Renders a human-readable label for an option value, without knowing the
-	 * {@link OptionMapping} it belongs to.
-	 *
-	 * @see #labelFor(Object, OptionMapping)
 	 */
 	public static String labelFor(Object option) {
 		if (option == null) {
 			return "";
 		}
-		if (option instanceof Class<?> cls) {
-			return CLASS_LABELS.getLabel(cls);
-		}
-		if (option instanceof PolymorphicConfiguration<?> cfg) {
-			Class<?> impl = cfg.getImplementationClass();
-			if (impl != null) {
-				return CLASS_LABELS.getLabel(impl);
-			}
+		Class<?> type = typeOf(option);
+		if (type != null) {
+			return typeLabel(type);
 		}
 		return option.toString();
 	}
 
 	/**
-	 * A {@link LabelProvider} resolving option keys to their {@link #labelFor(Object) labels}.
+	 * The label of the given option in a list of options, some of which have the same label.
+	 *
+	 * <p>
+	 * An option whose {@link #labelFor(Object) label} is one of the given ambiguous ones is
+	 * labelled with its label followed by the {@link ClassLabelProvider#simpleName(Class) simple
+	 * name} of its type in parentheses, so that the options of one list can be told apart. Every
+	 * other option is labelled with its label alone.
+	 * </p>
+	 *
+	 * @param option
+	 *        The option to label.
+	 * @param ambiguousLabels
+	 *        The labels several options of the list have, see {@link #ambiguousLabels(List)}.
+	 */
+	public static String labelFor(Object option, Set<String> ambiguousLabels) {
+		String label = labelFor(option);
+		if (!ambiguousLabels.contains(label)) {
+			return label;
+		}
+		Class<?> type = typeOf(option);
+		if (type == null) {
+			return label;
+		}
+		return label + " (" + ClassLabelProvider.simpleName(type) + ")";
+	}
+
+	/**
+	 * The {@link #labelFor(Object) labels} that more than one of the given options has.
+	 *
+	 * @param options
+	 *        The options of one list.
+	 */
+	public static Set<String> ambiguousLabels(List<?> options) {
+		Set<String> seen = new HashSet<>();
+		Set<String> result = new HashSet<>();
+		for (Object option : options) {
+			String label = labelFor(option);
+			if (!seen.add(label)) {
+				result.add(label);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The label of the given type: its resource, the simple name of a type without one.
+	 */
+	private static String typeLabel(Class<?> type) {
+		return Resources.getInstance().getString(ResKey.forClass(type), ClassLabelProvider.simpleName(type));
+	}
+
+	/**
+	 * A {@link ResourceProvider} resolving option keys to the {@link #labelFor(Object, Set) labels}
+	 * of their options.
 	 *
 	 * <p>
 	 * A key the given options do not name is labelled from the key itself, not left blank: the key
@@ -178,41 +212,31 @@ public class PolymorphicOptions {
 	 * is no longer offered (see {@link ReactDropdownSelectControl}).
 	 * </p>
 	 *
-	 * @see #keyLabelProvider(List, OptionMapping)
-	 */
-	public static ResourceProvider keyLabelProvider(List<?> options) {
-		return keyLabelProvider(options, null);
-	}
-
-	/**
-	 * A {@link ResourceProvider} resolving option keys to their
-	 * {@link #labelFor(Object, OptionMapping) labels}, given the {@link OptionMapping} of the
-	 * options.
-	 *
 	 * <p>
 	 * An option key is explained by the {@link ClassLabelProvider#getTooltip(Object) tooltip} of
 	 * the type it names, the documentation of the implementation class, which a selector of the
 	 * type shows as tooltip of the option.
 	 * </p>
-	 *
-	 * @see #keyLabelProvider(List)
 	 */
-	public static ResourceProvider keyLabelProvider(List<?> options, OptionMapping mapping) {
-		return new KeyResourceProvider(options, mapping);
+	public static ResourceProvider keyLabelProvider(List<?> options) {
+		return new KeyResourceProvider(options);
 	}
 
 	/**
-	 * {@link ResourceProvider} of {@link PolymorphicOptions#keyLabelProvider(List, OptionMapping)}.
+	 * {@link ResourceProvider} of {@link PolymorphicOptions#keyLabelProvider(List)}.
 	 */
 	private static final class KeyResourceProvider extends AbstractResourceProvider {
 
 		private final List<?> _options;
 
-		private final OptionMapping _mapping;
+		/**
+		 * The {@link PolymorphicOptions#ambiguousLabels(List) ambiguous labels} of the options,
+		 * computed when the first label is requested.
+		 */
+		private Set<String> _ambiguousLabels;
 
-		KeyResourceProvider(List<?> options, OptionMapping mapping) {
+		KeyResourceProvider(List<?> options) {
 			_options = options;
-			_mapping = mapping;
 		}
 
 		@Override
@@ -222,7 +246,10 @@ public class PolymorphicOptions {
 			}
 			Object option = optionForKey(_options, key);
 			if (option != null) {
-				return labelFor(option, _mapping);
+				if (_ambiguousLabels == null) {
+					_ambiguousLabels = ambiguousLabels(_options);
+				}
+				return labelFor(option, _ambiguousLabels);
 			}
 			return labelForTypeName(key);
 		}
@@ -312,7 +339,7 @@ public class PolymorphicOptions {
 		Class<?> type = typeForName(key);
 		// A key naming a type this application does not have: nothing better than the name itself
 		// to say, and saying it beats saying nothing.
-		return type == null ? key : CLASS_LABELS.getLabel(type);
+		return type == null ? key : typeLabel(type);
 	}
 
 	/**

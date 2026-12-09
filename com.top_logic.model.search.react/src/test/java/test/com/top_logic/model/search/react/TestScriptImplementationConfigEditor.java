@@ -152,13 +152,13 @@ public class TestScriptImplementationConfigEditor extends BasicTestCase {
 		for (PropertyDescriptor property : List.of(greeter(config), function(config))) {
 			PolymorphicOptions.Choices choices = PolymorphicOptions.compute(config, property);
 			Object scriptOption = ((ScriptImplOptionMapping) choices.mapping()).getScriptOption();
-			LabelProvider labels = PolymorphicOptions.keyLabelProvider(choices.options(), choices.mapping());
+			LabelProvider labels = PolymorphicOptions.keyLabelProvider(choices.options());
 			assertEquals("TL-Script", labels.getLabel(PolymorphicOptions.keyFor(scriptOption)));
 		}
 
 		PolymorphicOptions.Choices greeterChoices = PolymorphicOptions.compute(config, greeter(config));
 		LabelProvider labels =
-			PolymorphicOptions.keyLabelProvider(greeterChoices.options(), greeterChoices.mapping());
+			PolymorphicOptions.keyLabelProvider(greeterChoices.options());
 		assertEquals("A Java implementation keeps its label.", PolymorphicOptions.labelFor(FixedGreeter.class),
 			labels.getLabel(PolymorphicOptions.keyFor(FixedGreeter.class)));
 	}

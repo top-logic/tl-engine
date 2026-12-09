@@ -8,6 +8,7 @@ package com.top_logic.layout.configedit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The element types offered when adding a child to a {@link ConfigChildren}, prepared for display.
@@ -25,7 +26,7 @@ public final class ConfigTypeChoice {
 	 * One selectable element type.
 	 *
 	 * @param label
-	 *        The human-readable type name.
+	 *        The human-readable type name, see {@link PolymorphicOptions#labelFor(Object, Set)}.
 	 * @param option
 	 *        The option value to pass to {@link ConfigChildren#newElement(Object)}.
 	 */
@@ -45,8 +46,9 @@ public final class ConfigTypeChoice {
 	public static ConfigTypeChoice of(ConfigChildren children) {
 		List<Choice> choices = new ArrayList<>();
 		PolymorphicOptions.Choices allowed = children.allowedTypes();
+		Set<String> ambiguousLabels = PolymorphicOptions.ambiguousLabels(allowed.options());
 		for (Object option : allowed.options()) {
-			choices.add(new Choice(PolymorphicOptions.labelFor(option, allowed.mapping()), option));
+			choices.add(new Choice(PolymorphicOptions.labelFor(option, ambiguousLabels), option));
 		}
 		choices.sort(Comparator.comparing(Choice::label));
 		return new ConfigTypeChoice(choices);

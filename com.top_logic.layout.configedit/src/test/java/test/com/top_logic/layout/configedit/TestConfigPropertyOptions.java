@@ -22,6 +22,9 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.configedit.ConfigPropertyOptions;
 import com.top_logic.layout.configedit.PolymorphicOptions;
@@ -31,6 +34,7 @@ import com.top_logic.model.annotate.AccessRightsConfig;
 import com.top_logic.model.annotate.security.AccessGrant;
 import com.top_logic.model.annotate.security.AccessRevoke;
 import com.top_logic.model.security.SecurityConfigurationService.TLClassAccessRights;
+import com.top_logic.util.Resources;
 
 /**
  * Tests for {@link ConfigPropertyOptions}.
@@ -155,9 +159,6 @@ public class TestConfigPropertyOptions extends TestCase {
 	}
 
 	/**
-	 * Suite requiring {@link TypeIndex}: the option resolution looks up specializations.
-	 */
-	/**
 	 * A new entry of a polymorphic collection is created as the default the option function names:
 	 * {@link com.top_logic.layout.form.values.edit.AllInAppImplementations} names the type of the
 	 * highest in-app priority, so an access right is created as a grant, not as a revoke.
@@ -173,8 +174,71 @@ public class TestConfigPropertyOptions extends TestCase {
 		assertEquals(AccessGrant.class.getName(), PolymorphicOptions.keyFor(choices.newOption()));
 	}
 
+	/**
+	 * A type with a label is offered under that label alone: the name of its class is no part of
+	 * what the user reads.
+	 */
+	public void testTypeOptionIsLabelledWithoutClassName() {
+		List<Object> options = List.of(Mail.class, Unlabelled.class);
+		LabelProvider labels = PolymorphicOptions.keyLabelProvider(options);
+
+		assertEquals(Resources.getInstance().getString(ResKey.forClass(Mail.class)),
+			labels.getLabel(PolymorphicOptions.keyFor(Mail.class)));
+		assertEquals("A type without a label is named by its class.", "TestConfigPropertyOptions.Unlabelled",
+			labels.getLabel(PolymorphicOptions.keyFor(Unlabelled.class)));
+	}
+
+	/**
+	 * Two types of the same label stay distinguishable in one list; a type whose label is unique
+	 * there keeps the plain label.
+	 */
+	public void testTypeOptionsOfTheSameLabelAreToldApart() {
+		String common = Resources.getInstance().getString(ResKey.forClass(Letter.class));
+		assertEquals("The fixture needs two types of one label.", common,
+			Resources.getInstance().getString(ResKey.forClass(Postcard.class)));
+
+		LabelProvider labels = PolymorphicOptions.keyLabelProvider(List.of(Letter.class, Mail.class, Postcard.class));
+		String letter = labels.getLabel(PolymorphicOptions.keyFor(Letter.class));
+		String postcard = labels.getLabel(PolymorphicOptions.keyFor(Postcard.class));
+
+		assertFalse("Options of the same label must differ: " + letter, letter.equals(postcard));
+		assertTrue(letter.startsWith(common));
+		assertTrue(postcard.startsWith(common));
+		assertEquals(Resources.getInstance().getString(ResKey.forClass(Mail.class)),
+			labels.getLabel(PolymorphicOptions.keyFor(Mail.class)));
+
+		assertEquals("Alone in its list, the type has the plain label.", common,
+			PolymorphicOptions.keyLabelProvider(List.of(Letter.class, Mail.class))
+				.getLabel(PolymorphicOptions.keyFor(Letter.class)));
+	}
+
+	/** Type with a label of its own in the test resources. */
+	public static class Mail {
+		// Only its label matters.
+	}
+
+	/** Type sharing its label with {@link Postcard} in the test resources. */
+	public static class Letter {
+		// Only its label matters.
+	}
+
+	/** Type sharing its label with {@link Letter} in the test resources. */
+	public static class Postcard {
+		// Only its label matters.
+	}
+
+	/** Type without a label in the test resources. */
+	public static class Unlabelled {
+		// Only its missing label matters.
+	}
+
+	/**
+	 * Suite requiring the {@link TypeIndex}, since the option resolution looks up specializations,
+	 * and the resources, since types are offered under their labels.
+	 */
 	public static Test suite() {
 		return ModuleLicenceTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestConfigPropertyOptions.class, TypeIndex.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestConfigPropertyOptions.class, ThreadContextManager.Module.INSTANCE,
+				TypeIndex.Module.INSTANCE, ResourcesModule.Module.INSTANCE));
 	}
 }

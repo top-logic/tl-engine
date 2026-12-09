@@ -733,7 +733,7 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 			pending.setKeyFieldModel(typeModel);
 		}
 
-		LabelProvider labelProvider = PolymorphicOptions.keyLabelProvider(options, _choices.mapping());
+		LabelProvider labelProvider = PolymorphicOptions.keyLabelProvider(options);
 
 		typeModel.addListener(new FieldModelListener() {
 			@Override

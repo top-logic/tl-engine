@@ -76,7 +76,6 @@ import com.top_logic.layout.form.values.edit.annotation.Html;
 import com.top_logic.layout.form.values.edit.annotation.Inline;
 import com.top_logic.layout.form.values.edit.annotation.RenderWholeLine;
 import com.top_logic.layout.form.values.edit.mode.HideActiveIf;
-import com.top_logic.layout.provider.label.ClassLabelProvider;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.TooltipContent;
@@ -1796,11 +1795,10 @@ public class TestConfigEditorControl extends TestCase {
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
-		// Against the framework's own label provider, which is the contract: the title is what the
-		// type is called for the user - the same label the type selector shows - and notably not the
-		// tag name, which for this type would be the bare "ListItem".
+		// The title is what the type is called for the user - the same label the type selector shows
+		// - and notably not the tag name, which for this type would be the bare "ListItem".
 		assertEquals("The entry is titled by its type's label.",
-			new ClassLabelProvider().getLabel(ListItem.class), headerOf(elementGroups(editor).get(0)));
+			PolymorphicOptions.labelFor(ListItem.class), headerOf(elementGroups(editor).get(0)));
 	}
 
 	/**

@@ -1,5 +1,5 @@
 ---
-description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL).
+description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), and how the type selector of a PolymorphicConfiguration property labels its options.
 order: 50
 ---
 
@@ -82,6 +82,24 @@ contributes:
   `TLScriptCodeEditorControl$CP`.
 - React UI, `com.top_logic.layout.configedit`: `ThemeImage` (icon select), `Color` (color input);
   `com.top_logic.model.search.react`: `Expr` (TL-Script editor).
+
+## Type selector of an item
+
+A property that holds the configuration of an implementation (a `PolymorphicConfiguration`), and
+each entry of a list of such configurations, gets a type selector in the React UI: a dropdown with
+the implementation classes the property accepts.
+
+- An option is labelled with the label of its class alone (`@Label` on the class, or the resource
+  of the class name). The class name is no part of the label: the selector is read by an
+  administrator. A class without a label is shown with its simple class name, so give every class
+  that can be chosen a `@Label`.
+- Two options of one selector that have the same label are shown with the simple class name in
+  parentheses behind the label, so that they can be told apart. Better give them different labels.
+- The tooltip of an option is the documentation of its class (the class comment). Write its first
+  sentence for the person who chooses: say when to choose this implementation.
+
+The classic UI labels an implementation class with its label followed by the class name
+(`ClassLabelProvider`).
 
 ## Contributing or overriding a mapping
 

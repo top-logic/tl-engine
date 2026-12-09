@@ -123,7 +123,7 @@ public class PolymorphicItemControl extends ReactFormGroupControl {
 		_typeModel.setNullable(nullable);
 		_typeModel.setEditable(_editable);
 
-		LabelProvider labelProvider = PolymorphicOptions.keyLabelProvider(rawOptions, _choices.mapping());
+		LabelProvider labelProvider = PolymorphicOptions.keyLabelProvider(rawOptions);
 
 		if (showsSelector(_choices, currentValue, nullable)) {
 			ReactDropdownSelectControl typeSelect = new ReactDropdownSelectControl(context,

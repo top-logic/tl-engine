@@ -150,7 +150,7 @@ public interface StructuredElement extends Wrapper {
 			// inheriting this method by accident.
 			return Collections.emptyList();
 		}
-		return (List<? extends StructuredElement>) getValue(CHILDREN_ATTR);
+		return (List<? extends StructuredElement>) tValueByName(CHILDREN_ATTR);
 	}
 
 	/**
@@ -178,7 +178,7 @@ public interface StructuredElement extends Wrapper {
 	 *         If the given name is <code>null</code> or empty.
 	 */
 	default void setElementName(String name) throws IllegalArgumentException {
-		setValue(NAME_ATTRIBUTE, name);
+		tUpdateByName(NAME_ATTRIBUTE, name);
 	}
 
 	/**
@@ -349,7 +349,7 @@ public interface StructuredElement extends Wrapper {
 			int newIndex = newChildren.indexOf(before);
 			newChildren.add(newIndex, child);
 		}
-		setValue(CHILDREN_ATTR, newChildren);
+		tUpdateByName(CHILDREN_ATTR, newChildren);
 		return !newChildren.equals(oldChildren);
 	}
 
@@ -362,7 +362,7 @@ public interface StructuredElement extends Wrapper {
 	 * @see #getRoot()
 	 */
 	default StructuredElement getParent() {
-		return (StructuredElement) getValue(PARENT_ATTR);
+		return (StructuredElement) tValueByName(PARENT_ATTR);
 	}
 
 	/**

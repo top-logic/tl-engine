@@ -117,16 +117,16 @@ public class McpSignInWithTokenAction implements ViewAction {
 	 * Removes the token from the given input, and from the form it was entered in.
 	 *
 	 * <p>
-	 * The form shows what its object holds only from a new edit session on: without one, its token
-	 * field would still show the token the input no longer holds, and storing the form again would
-	 * not hand it over.
+	 * The store of the form started a new edit session over the input before this action ran. Its
+	 * token field shows the value of that session's overlay, so the token is removed there as
+	 * well: else the field would still show it, and storing the form again would not hand it over.
 	 * </p>
 	 */
 	private static void forgetToken(ReactContext context, TLObject entry) {
 		entry.tUpdateByName(TOKEN_ATTR, null);
 		if (context instanceof ViewContext view && view.getFormModel() instanceof FormControl form
 			&& form.getOverlay() != null && form.getOverlay().getEditedObject() == entry) {
-			form.refreshEditSession();
+			form.getOverlay().tUpdateByName(TOKEN_ATTR, null);
 		}
 	}
 

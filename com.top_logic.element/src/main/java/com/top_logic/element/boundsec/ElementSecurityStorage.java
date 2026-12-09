@@ -251,6 +251,46 @@ public class ElementSecurityStorage extends SecurityStorage {
 	}
 
 	/**
+	 * Recomputes the entries of the given rules and deletes the entries stored under the given
+	 * numbers.
+	 *
+	 * <p>
+	 * The entries of all other rules are not touched. The entries of a recomputed rule are stored
+	 * under its {@link ElementAccessManager#getPersitancyId(RoleProvider) number}, whose old
+	 * entries must be deleted, too. The changes are made in the transaction passed to
+	 * {@link #begin(com.top_logic.knowledge.service.CommitHandler)} before.
+	 * </p>
+	 *
+	 * @param recompute
+	 *        The rules whose entries are computed for all objects they apply to.
+	 * @param deleteNumbers
+	 *        The rule numbers whose entries are deleted before the rules are computed.
+	 * @throws StorageException
+	 *         If accessing the database fails.
+	 */
+	public void updateRules(Collection<? extends RoleProvider> recompute, Collection<Integer> deleteNumbers)
+			throws StorageException {
+		ElementAccessManager accessManager = getAccessManager();
+		try {
+			if (!deleteNumbers.isEmpty()) {
+				int removedEntries = executor.removeReasons(deleteNumbers.iterator());
+				Logger.debug(() -> "Removed " + removedEntries + " entries of changed and removed rules.",
+					ElementSecurityStorage.class);
+			}
+		} catch (SQLException ex) {
+			throw new StorageException("Unable to delete the entries of changed role rules.", ex);
+		}
+		if (!recompute.isEmpty()) {
+			accessManager.beginCacheMode();
+			try {
+				computeRoles(recompute, true);
+			} finally {
+				accessManager.endCacheMode();
+			}
+		}
+	}
+
+	/**
 	 * Executes all pending deletions and insertions and clears the given buffers.
 	 * 
 	 * @param batchRemoves

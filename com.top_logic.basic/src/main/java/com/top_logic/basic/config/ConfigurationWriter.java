@@ -16,6 +16,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
@@ -214,21 +215,25 @@ public class ConfigurationWriter implements AutoCloseable {
 	 *        The configuration to write.
 	 */
 	protected void writeContent(String tagName, ConfigurationDescriptor staticType, ConfigurationItem item) throws XMLStreamException {
-		writeContent(tagName, staticType, item, false);
+		writeContent(tagName, staticType, item, null);
 	}
 
 	/**
 	 * Writes the attributes and contents of the element representing the given item.
 	 *
-	 * @param impliedType
-	 *        Whether the type of the item is implied by the property it is written for, so that
-	 *        neither a configuration interface nor an implementation class is written, see
-	 *        {@link ScriptImplementations#isImpliedScriptElement(PropertyDescriptor, ConfigurationItem)}.
+	 * @param impliedProperties
+	 *        The names of the properties whose values are implied by the property the item is
+	 *        written for, see
+	 *        {@link ScriptImplementations#getImpliedScriptProperties(PropertyDescriptor, ConfigurationItem)}.
+	 *        If not <code>null</code>, the type of the item is implied, too: neither a
+	 *        configuration interface, nor an implementation class, nor one of the given properties
+	 *        is written.
 	 *
 	 * @see #writeContent(String, ConfigurationDescriptor, ConfigurationItem)
 	 */
 	protected void writeContent(String tagName, ConfigurationDescriptor staticType, ConfigurationItem item,
-			boolean impliedType) throws XMLStreamException {
+			Set<String> impliedProperties) throws XMLStreamException {
+		boolean impliedType = impliedProperties != null;
 		ConfigurationDescriptor descriptor = item.descriptor();
 		Class<?> concreteConfigInterface = descriptor.getConfigurationInterface();
 		TagName tagNameAnnotation = concreteConfigInterface.getAnnotation(TagName.class);
@@ -296,6 +301,9 @@ public class ConfigurationWriter implements AutoCloseable {
 				// Already written as first property, or implied by the context property.
 				continue;
 			}
+			if (impliedType && impliedProperties.contains(property.getPropertyName())) {
+				continue;
+			}
 			switch (property.kind()) {
 				case LIST:
 				case MAP:
@@ -317,6 +325,9 @@ public class ConfigurationWriter implements AutoCloseable {
 		}
 		for (PropertyDescriptor property : properties) {
 			if (isSpecial(property)) {
+				continue;
+			}
+			if (impliedType && impliedProperties.contains(property.getPropertyName())) {
 				continue;
 			}
 			String specification = formattedValues.get(property.identifier());
@@ -786,7 +797,7 @@ public class ConfigurationWriter implements AutoCloseable {
 			writeOverride();
 		}
 		writeContent(tagName, valueDescriptor, valueConfig,
-			ScriptImplementations.isImpliedScriptElement(property, valueConfig));
+			ScriptImplementations.getImpliedScriptProperties(property, valueConfig));
 		out.writeEndElement();
 	}
 
@@ -937,9 +948,32 @@ public class ConfigurationWriter implements AutoCloseable {
 			String elementTag = getElementTag(property, entry);
 			
 			writeStartElement(elementTag);
-			writeContent(elementTag, property.getElementDescriptor(elementTag), entry);
+			writeEntryContent(property, elementTag, entry);
 			out.writeEndElement();
 		}
+	}
+
+	/**
+	 * Writes the attributes and contents of the element holding the given entry of the given
+	 * collection-valued property.
+	 *
+	 * <p>
+	 * A script entry whose type is implied by the property is written without implementation
+	 * class, see {@link ScriptImplementations#isImpliedScriptElement(PropertyDescriptor, ConfigurationItem)}.
+	 * </p>
+	 *
+	 * @param property
+	 *        A property of {@link PropertyDescriptor#kind() kind} {@link PropertyKind#LIST},
+	 *        {@link PropertyKind#ARRAY}, or {@link PropertyKind#MAP}.
+	 * @param elementTag
+	 *        The name of the element holding the entry.
+	 * @param entry
+	 *        The configuration of the entry.
+	 */
+	protected void writeEntryContent(PropertyDescriptor property, String elementTag, ConfigurationItem entry)
+			throws XMLStreamException {
+		writeContent(elementTag, property.getElementDescriptor(elementTag), entry,
+			ScriptImplementations.getImpliedScriptProperties(property, entry));
 	}
 
 	/**

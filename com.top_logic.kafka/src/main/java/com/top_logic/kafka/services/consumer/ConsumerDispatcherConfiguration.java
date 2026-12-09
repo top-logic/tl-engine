@@ -35,6 +35,7 @@ import com.top_logic.basic.config.format.MillisFormat;
 import com.top_logic.basic.config.order.DisplayInherited;
 import com.top_logic.basic.config.order.DisplayInherited.DisplayStrategy;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.kafka.serialization.StringDeserializer;
 import com.top_logic.kafka.services.common.CommonClientConfig;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
@@ -429,6 +430,7 @@ public interface ConsumerDispatcherConfiguration<K, V> extends CommonClientConfi
 	 */
 	@Label("Key deserializer")
 	@Name(KEY_DESERIALIZER_TYPED_CONFIG)
+	@NoScriptImplementation
 	@ItemDefault(StringDeserializer.class)
 	@Options(fun = AllInAppImplementations.class)
 	PolymorphicConfiguration<? extends Deserializer<K>> getKeyDeserializer();
@@ -453,6 +455,7 @@ public interface ConsumerDispatcherConfiguration<K, V> extends CommonClientConfi
 	 */
 	@Label("Value deserializer")
 	@Name(VALUE_DESERIALIZER_TYPED_CONFIG)
+	@NoScriptImplementation
 	@ItemDefault(StringDeserializer.class)
 	@Options(fun = AllInAppImplementations.class)
 	PolymorphicConfiguration<? extends Deserializer<V>> getValueDeserializer();

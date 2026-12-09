@@ -432,7 +432,7 @@
 					user-id="root"
 				>
 					<field config:interface="com.top_logic.layout.form.FuzzyFormMemberNaming$Name"
-						label="Funktion"
+						label="Objekt initialisieren"
 					>
 						<component config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
 							tab-path="Administration > Development > Modell Editor > Eigenschaften > Typ-Eigenschaften"

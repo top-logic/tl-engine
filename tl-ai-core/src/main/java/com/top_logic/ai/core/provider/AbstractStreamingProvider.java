@@ -22,6 +22,7 @@ import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.HttpClientRegistry;
 import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.RequestAuthentication;
 
@@ -344,6 +345,24 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 	}
 
 	// --- Shared utilities ---
+
+	/**
+	 * Hands the HTTP client of this provider to the owner that ends it when it stops.
+	 *
+	 * <p>
+	 * A provider is created per run and its client ends by itself after the run released the
+	 * provider. The owner ends the clients of the providers that are still in use when the
+	 * application stops.
+	 * </p>
+	 *
+	 * @param owner
+	 *        The clients of the owner.
+	 * @return This provider.
+	 */
+	public AbstractStreamingProvider ownedBy(HttpClientRegistry owner) {
+		owner.register(_httpClient);
+		return this;
+	}
 
 	/**
 	 * Creates a new default {@link HttpClient} with a 30-second connect timeout and the default TLS

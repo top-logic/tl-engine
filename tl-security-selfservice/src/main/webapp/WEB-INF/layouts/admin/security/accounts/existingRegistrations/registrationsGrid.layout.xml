@@ -35,10 +35,7 @@
 					<de>Registrierung freigeben</de>
 				</resourceKey>
 				<executability>
-					<rule-by-expression
-						decision="registration -> $registration == null ? false : ($registration.get(`tl.security.selfservice:Registration#state`) == `tl.security.selfservice:RegistrationState#APPROVED` ? #&quot;tl.security.selfservice.registrations.approve.approved&quot; : true)"
-						show-disabled="true"
-					/>
+					<rule is-executable="registration -> $registration == null ? #&quot;tl.security.selfservice.registrations.noSelection&quot; : ($registration.get(`tl.security.selfservice:Registration#state`) == `tl.security.selfservice:RegistrationState#APPROVED` ? #&quot;tl.security.selfservice.registrations.approve.approved&quot; : true)"/>
 				</executability>
 				<operation><![CDATA[registration -> {
   sent = registrationApprove($registration);
@@ -69,10 +66,7 @@
 					</message>
 				</confirmation>
 				<executability>
-					<rule-by-expression
-						decision="registration -> $registration == null ? false : ($registration.get(`tl.security.selfservice:Registration#state`) == `tl.security.selfservice:RegistrationState#APPROVED` ? #&quot;tl.security.selfservice.registrations.reject.approved&quot; : true)"
-						show-disabled="true"
-					/>
+					<rule is-executable="registration -> $registration == null ? #&quot;tl.security.selfservice.registrations.noSelection&quot; : ($registration.get(`tl.security.selfservice:Registration#state`) == `tl.security.selfservice:RegistrationState#APPROVED` ? #&quot;tl.security.selfservice.registrations.reject.approved&quot; : true)"/>
 				</executability>
 				<operation><![CDATA[registration -> {
   registrationReject($registration);

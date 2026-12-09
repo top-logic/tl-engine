@@ -24,6 +24,7 @@ import com.top_logic.ai.chat.api.messages.ProviderErrorEvent;
 import com.top_logic.ai.chat.api.messages.SignInDto;
 import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
 import com.top_logic.ai.chat.layout.ChatProcessor;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.json.JSON;
@@ -276,7 +277,7 @@ public class TestChatSSEDelivery extends TestCase {
 	/** Suite providing the resources the message of a provider error is resolved with. */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestChatSSEDelivery.class, ResourcesModule.Module.INSTANCE, ThreadContextManager.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestChatSSEDelivery.class, ResourcesModule.Module.INSTANCE, ThreadContextManager.Module.INSTANCE, ChatThreads.Module.INSTANCE));
 	}
 
 	/** One {@code event: <name>} line per frame of the patch, then the patch itself. */

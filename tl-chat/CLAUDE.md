@@ -558,7 +558,7 @@ One container carries all of it:
 
 | Container | On | What it decides |
 |--|--|--|
-| `chat-stage` | `.stage` - the transcript plus the composer of a `<chat-conversation/>` | Thread gutters (≤ 1080 px), Enter hint long/short (≤ 35 rem), the auto-approve label (≤ 19 rem), the model name on its picker (≤ 18 rem), and whether the composer's controls wrap (≤ 16 rem). |
+| `chat-stage` | `.stage` - the transcript plus the composer of a `<chat-conversation/>` | Thread gutters (≤ 1080 px), Enter hint long/short (≤ 35 rem), and whether the composer's controls wrap (≤ 16 rem). |
 
 Rules to know when touching this:
 
@@ -660,6 +660,7 @@ it rewrites a draft and never answers as a persona.
 | `reducer.ts` / `store.ts` / `types.ts` | Transcript reducer, the `runStore` snapshot a host may subscribe to, shared types |
 | `extensions.ts` / `registry.ts` | The types of the host seams and the registries a host fills them through |
 | `progress-model.ts` | The agent's task list as the run state carries it |
+| `disclosure-head.tsx` | The head of content the user shows and hides (trace entries, run line, subagent cards, prompt cards, the sources pill): the part `DisclosureToggle` first, then free content; a click on the plain row toggles too |
 | `theme-icon.tsx` | A `ThemeImage` (`css:bi bi-…`) as an element, for configured icons |
 | `working-indicator.tsx` | What stands in the answer's place while the agent works: the dots, or the element's `working-indicator` |
 | `token-input.tsx` / `reference.ts` | The composer's inline reference tokens and how they travel |
@@ -813,7 +814,8 @@ list: every read tool registers what it read on the run's `ReadingList`, and the
 link to a source on that list into a footnote and drops the link of anything else. A sub-agent's
 sources join the lead's list when its result is delivered.
 
-A footnote is a small grey number after the link's text. Hovering (or focusing) it shows the
+A footnote is a small raised number after the link's text, drawn with the part `Button` (appearance
+`link`) in a place the Markdown leaves for it, like the copy button of a code block (`CopyButton`). Hovering (or focusing) it shows the
 source's kind icon and label, where it comes from and which one it is (the page's path, or the
 record's id), and what the source says: prose with the cited passage highlighted - the link's title,
 kept only when what the tool read really contains it - or, for a kind declared `passage="false"`,

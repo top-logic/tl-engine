@@ -20,7 +20,6 @@ import test.com.top_logic.knowledge.KBSetup;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.model.config.JavaName;
 import com.top_logic.util.model.ModelService;
 
@@ -54,10 +53,9 @@ public class TestTicket30446 extends BasicTestCase {
 		long after = System.currentTimeMillis();
 		assertEquals(updated, owner.getConfigurationChanged());
 
-		Long technicalTimestamp = ((Wrapper) owner).getLastModified();
-		assertNotNull("Technical modification timestamp missing.", technicalTimestamp);
+		long technicalTimestamp = owner.tLastModificationTime();
 		assertTrue("Not the commit time of the last change: " + technicalTimestamp,
-			before <= technicalTimestamp.longValue() && technicalTimestamp.longValue() <= after);
+			before <= technicalTimestamp && technicalTimestamp <= after);
 	}
 
 	public void testReferenceWithJavaName() {

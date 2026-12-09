@@ -220,7 +220,7 @@ public class TypeGenerator {
 					for (int n = 0; n < 2; n++) {
 						C cNode = (C) child.createChild("C" + (cId++), cType);
 
-						cNode.setValue(C.DEPENDENT_DATE_ATTR,
+						cNode.tUpdateByName(C.DEPENDENT_DATE_ATTR,
 							new Date(date1 + (long) (rand.nextDouble() * (date2 - date1))));
 					}
 					createXChild(child, "X" + i);

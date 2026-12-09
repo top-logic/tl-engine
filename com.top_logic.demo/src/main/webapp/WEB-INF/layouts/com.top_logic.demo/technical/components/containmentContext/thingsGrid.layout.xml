@@ -38,10 +38,7 @@
 				typeChooser="false"
 			>
 				<executability>
-					<rule-by-expression
-						decision="world -> $world != null"
-						show-disabled="false"
-					/>
+					<rule is-executable="world -> $world != null"/>
 				</executability>
 				<checkScopeProvider/>
 				<resourceKey key="dynamic.6cb67841-1246-4011-95c6-efed3c4663ed">
@@ -62,10 +59,7 @@
 				target="selection(self())"
 			>
 				<executability>
-					<rule-by-expression
-						decision="x -> $x != null"
-						show-disabled="false"
-					/>
+					<rule is-executable="x -> $x != null"/>
 				</executability>
 				<confirmation class="com.top_logic.tool.boundsec.confirm.CustomConfirmation">
 					<confirmMessage key="dynamic.3f91978e-be29-4fb9-ae76-99a007af42db">

@@ -7,6 +7,7 @@ import { bundle } from './i18n'
 import type { ReferenceCandidate } from './extensions'
 import { createDraftReporter } from './draft'
 import { eventually } from '../test/eventually'
+import { buttonMatching, buttonNamed } from '../test/buttons'
 
 /**
  * The composer under input that arrives faster than React commits (#419).
@@ -80,7 +81,7 @@ function baseProps(extra: Record<string, unknown> = {}) {
   }
 }
 
-let mounted: { root: Root; container: HTMLElement; off: () => void } | null = null
+let mounted: { root: Root; container: HTMLElement; labels: ReturnType<typeof bundle>; off: () => void } | null = null
 
 /**
  * Renders a composer into the document and collects every error the page would have reported.
@@ -95,7 +96,8 @@ async function mount(extra: Record<string, unknown> = {}, outerEscape?: () => vo
   const errors: string[] = []
   const onError = (event: ErrorEvent) => errors.push(String(event.error ?? event.message))
   window.addEventListener('error', onError)
-  mounted = { root, container, off: () => window.removeEventListener('error', onError) }
+  const labels = (baseProps(extra) as { labels: ReturnType<typeof bundle> }).labels
+  mounted = { root, container, labels, off: () => window.removeEventListener('error', onError) }
 
   const composer = React.createElement(Composer, baseProps(extra) as never)
   root.render(
@@ -263,28 +265,22 @@ describe('the composer under a burst of input', () => {
     // The chip is what the removed per-keystroke `setState` used to drive; its timing is the
     // behaviour that had to survive the fix.
     const { field, errors } = await mount({ promptImprovementEnabled: true })
-    const chip = () =>
-      Array.from(document.querySelectorAll('.overlay-chip')).find(
-        (element) => element.textContent?.includes(bundle('en').improvePrompt),
-      )
+    const chip = () => buttonNamed(document, bundle('en').improvePrompt)
 
     await burst(field, 'Fasse den Bericht zusammen.')
-    expect(chip()).toBeUndefined()
+    expect(chip()).toBeNull()
 
     await new Promise((resolve) => setTimeout(resolve, 900))
     expect(chip()).toBeTruthy()
 
     await burst(field, ' Kurz.')
-    expect(chip()).toBeUndefined()
+    expect(chip()).toBeNull()
     expect(errors).toEqual([])
   })
 
   /** The chip that starts an improvement, once the pause after typing has shown it. */
   async function improveChip(): Promise<HTMLButtonElement> {
-    const find = () =>
-      Array.from(document.querySelectorAll<HTMLButtonElement>('.overlay-chip')).find(
-        (element) => element.textContent?.includes(bundle('en').improvePrompt),
-      )
+    const find = () => buttonNamed(document, bundle('en').improvePrompt)
     await eventually(() => expect(find()).toBeTruthy())
     return find()!
   }
@@ -327,10 +323,7 @@ describe('the composer under a burst of input', () => {
     await burst(field, 'bericht kurz')
     ;(await improveChip()).click()
     await eventually(() => expect(started).toHaveLength(1))
-    const cancel = Array.from(document.querySelectorAll<HTMLButtonElement>('.overlay-chip')).find((element) =>
-      element.textContent?.includes(bundle('en').improving),
-    )
-    cancel!.click()
+    buttonMatching(document, new RegExp(`^${bundle('en').improving}`))!.click()
 
     await eventually(() => expect(cancelled).toEqual(started))
     expect(draft()).toBe('bericht kurz')
@@ -514,9 +507,19 @@ function type(input: HTMLInputElement, text: string) {
   input.dispatchEvent(new window.Event('input', { bubbles: true }))
 }
 
-/** The trigger of a menu of the composer. */
-function trigger(selector: string): HTMLElement {
-  return mounted!.container.querySelector<HTMLElement>(selector)!
+/** The trigger of the "+" menu. */
+function plusTrigger(): HTMLButtonElement {
+  return buttonNamed(mounted!.container, mounted!.labels.plusMenuLabel)!
+}
+
+/** The trigger of the model menu, named by the model it shows; `null` while none is offered. */
+function modelTrigger(): HTMLButtonElement | null {
+  return buttonMatching(mounted!.container, new RegExp(`^${mounted!.labels.model}: `))
+}
+
+/** The texts of the status announcements in the composer. */
+function statusTexts(): string[] {
+  return Array.from(mounted!.container.querySelectorAll('[role="status"]'), (element) => element.textContent ?? '')
 }
 
 /** The menu that is open; it stands in the body, over the page. */
@@ -525,8 +528,8 @@ function openedMenu(): HTMLElement | null {
 }
 
 /** Opens the menu of the given trigger, the focus on the trigger as after a press. */
-async function openMenu(selector: string) {
-  click(trigger(selector))
+async function openMenu(trigger: HTMLElement | null) {
+  click(trigger!)
   await eventually(() => expect(openedMenu()).not.toBeNull())
 }
 
@@ -668,7 +671,7 @@ describe('a row of the "+" menu', () => {
 
   it('describes an agent by its whole summary, however long it is', async () => {
     await mount({ agents, labels: bundle('de') })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
     click(await entry('Agent'))
 
     const invoices = await entry('Rechnungsprüfung')
@@ -680,7 +683,7 @@ describe('a row of the "+" menu', () => {
   it('names a setting by its label and value and describes it by its hint', async () => {
     const de = bundle('de')
     await mount({ agents, labels: de, traceMode: 'summary' })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
 
     const trace = await entry(de.traceLevel)
     expect(accessibleName(trace)).toBe(`${de.traceLevel} ${de.traceSummary}`)
@@ -689,7 +692,7 @@ describe('a row of the "+" menu', () => {
 
   it('gives a row without a hint no description', async () => {
     await mount({ agents })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
     click(await entry('Agent'))
 
     const albert = await entry('Albert')
@@ -706,13 +709,12 @@ describe('the chips above the composer', () => {
     }
     const leadQuestion = { ...question, id: 'q2', requestId: 'r2', askedBy: undefined }
     await mount({ pendingQuestions: [question, leadQuestion] })
-    const chip = mounted!.container.querySelector('.overlay-chip.is-waiting')
-    expect(chip?.textContent).toBe('1 waiting for you')
+    expect(statusTexts()).toContain('1 waiting for you')
   })
 
   it('says nothing while no subagent waits', async () => {
     await mount()
-    expect(mounted!.container.querySelector('.overlay-chip.is-waiting')).toBeNull()
+    expect(statusTexts().some((text) => text.includes('waiting for you'))).toBe(false)
   })
 })
 
@@ -756,18 +758,14 @@ describe('the draft after a send', () => {
 describe('the model menu', () => {
   const models = [{ id: 'claude-sonnet-4-6', provider: 'anthropic' }]
 
-  function trigger(): HTMLElement | null {
-    return mounted!.container.querySelector<HTMLElement>('.model-trigger')
-  }
-
   it('is offered while there is a model to choose', async () => {
     await mount({ models, model: 'claude-sonnet-4-6' })
-    expect(trigger()).not.toBeNull()
+    expect(modelTrigger()).not.toBeNull()
   })
 
   it('stays away while no model is offered, e.g. no provider has its credentials', async () => {
     await mount({ models: [] })
-    expect(trigger()).toBeNull()
+    expect(modelTrigger()).toBeNull()
   })
 })
 
@@ -876,12 +874,12 @@ describe('Escape in a menu of the composer', () => {
 
   it('closes the "+" menu and leaves the surface around it open; the next Escape closes the surface', async () => {
     await mount({}, closeSurface)
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
 
     pressKey('Escape')
     await eventually(() => expect(openedMenu()).toBeNull())
     expect(closed).toBe(0)
-    expect(document.activeElement).toBe(trigger('.plus-trigger'))
+    expect(document.activeElement).toBe(plusTrigger())
 
     pressKey('Escape')
     expect(closed).toBe(1)
@@ -889,7 +887,7 @@ describe('Escape in a menu of the composer', () => {
 
   it('goes back from a page of the "+" menu to its first level and keeps the menu open', async () => {
     await mount({ agents: [{ name: 'assistant', label: 'Albert' }] }, closeSurface)
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
     click(await entry(bundle('en').agent))
     await eventually(() => expect(wayBack()).not.toBeNull())
 
@@ -905,12 +903,12 @@ describe('Escape in a menu of the composer', () => {
 
   it('closes the model menu and leaves the surface around it open; the next Escape closes the surface', async () => {
     await mount({ models, model: 'claude-sonnet-4-6' }, closeSurface)
-    await openMenu('.model-trigger')
+    await openMenu(modelTrigger())
 
     pressKey('Escape')
     await eventually(() => expect(openedMenu()).toBeNull())
     expect(closed).toBe(0)
-    expect(document.activeElement).toBe(trigger('.model-trigger'))
+    expect(document.activeElement).toBe(modelTrigger())
 
     pressKey('Escape')
     expect(closed).toBe(1)
@@ -918,7 +916,7 @@ describe('Escape in a menu of the composer', () => {
 
   it('goes back from a page of the model menu to its first level and keeps the menu open', async () => {
     await mount({ models, model: 'claude-sonnet-4-6' }, closeSurface)
-    await openMenu('.model-trigger')
+    await openMenu(modelTrigger())
     click(await entry(bundle('en').model))
     await eventually(() => expect(wayBack()).not.toBeNull())
 
@@ -961,13 +959,13 @@ describe('the focus in a menu of the composer', () => {
 
   it('is in the search field when the "+" menu opens', async () => {
     await mount({ agents })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
     expect(document.activeElement).toBe(searchField())
   })
 
   it('goes to the first entry with ArrowDown from the search field, and on with ArrowDown', async () => {
     await mount({ agents, attachmentsEnabled: true })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
 
     pressKey('ArrowDown')
     expect(document.activeElement).toBe(await entry(en.uploadFile))
@@ -977,7 +975,7 @@ describe('the focus in a menu of the composer', () => {
 
   it('is on the entry in force when a page opens by a click', async () => {
     await mount({ models, model: 'claude-opus-5' })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
     click(await entry(en.model))
 
     await eventually(() => expect(document.activeElement).toBe(menuEntry('Claude Opus 5')))
@@ -986,7 +984,7 @@ describe('the focus in a menu of the composer', () => {
 
   it('is on the entry in force when a page opens with ArrowRight', async () => {
     await mount({ agents, agent: 'invoices' })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
     const row = await entry(en.agent)
     row.focus()
 
@@ -996,7 +994,7 @@ describe('the focus in a menu of the composer', () => {
 
   it('is on the row of the page when going back by the way back, by ArrowLeft and by Escape', async () => {
     await mount({ agents })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
     const row = () => menuEntry(en.agent)
 
     click(row()!)
@@ -1019,19 +1017,19 @@ describe('the focus in a menu of the composer', () => {
   it('goes back to the trigger when a model is chosen in the "+" menu', async () => {
     const chosen: string[] = []
     await mount({ models, model: 'claude-opus-5', onModel: (id: string) => chosen.push(id) })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
     click(await entry(en.model))
     click(await entry('Claude Sonnet 4.6'))
 
     await eventually(() => expect(openedMenu()).toBeNull())
     expect(chosen).toEqual(['claude-sonnet-4-6'])
-    expect(document.activeElement).toBe(trigger('.plus-trigger'))
+    expect(document.activeElement).toBe(plusTrigger())
   })
 
   it('is on the first entry of the model menu when it opens, on the model in force on its page, on the trigger after a choice', async () => {
     const chosen: string[] = []
     await mount({ models, model: 'claude-opus-5', onModel: (id: string) => chosen.push(id) })
-    await openMenu('.model-trigger')
+    await openMenu(modelTrigger())
     expect(document.activeElement).toBe(await entry(en.model))
 
     pressKey('ArrowRight')
@@ -1042,12 +1040,12 @@ describe('the focus in a menu of the composer', () => {
 
     await eventually(() => expect(openedMenu()).toBeNull())
     expect(chosen).toEqual(['claude-sonnet-4-6'])
-    expect(document.activeElement).toBe(trigger('.model-trigger'))
+    expect(document.activeElement).toBe(modelTrigger())
   })
 
   it('stays in the search field while a term is typed, which lists the hits', async () => {
     await mount({ models, model: 'claude-opus-5' })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
     type(searchField(), 'opus')
 
     await eventually(() => expect(menuEntry('Claude Opus 5')).not.toBeNull())
@@ -1060,7 +1058,7 @@ describe('the focus in a menu of the composer', () => {
 
   it('finds an effort level by the label it shows, not only by its identifier', async () => {
     await mount({ labels: bundle('de'), effortLevels: ['low', 'medium', 'high'], effort: 'medium' })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
     type(searchField(), 'lang')
 
     await eventually(() => expect(menuEntry('Lang')).not.toBeNull())
@@ -1072,7 +1070,7 @@ describe('the focus in a menu of the composer', () => {
 
   it('says that nothing matches a term no entry has', async () => {
     await mount({ labels: bundle('de'), effortLevels: ['low', 'medium', 'high'], effort: 'medium' })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
     type(searchField(), 'xyzzy')
 
     await eventually(() => expect(openedMenu()!.textContent).toContain(bundle('de').nothingMatches('xyzzy')))
@@ -1081,7 +1079,7 @@ describe('the focus in a menu of the composer', () => {
 
   it('leaves Home and End to the search field', async () => {
     await mount({ agents })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
 
     pressKey('End')
     expect(document.activeElement).toBe(searchField())
@@ -1096,7 +1094,7 @@ describe('the focus in a menu of the composer', () => {
       ],
       selectedMcp: ['files'],
     })
-    await openMenu('.plus-trigger')
+    await openMenu(plusTrigger())
     expect((await entry(en.mcpServers)).getAttribute('role')).toBe('menuitem')
     click(await entry(en.mcpServers))
 

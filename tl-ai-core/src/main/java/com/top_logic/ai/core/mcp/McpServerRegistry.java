@@ -68,6 +68,8 @@ import io.modelcontextprotocol.spec.McpSchema;
 @ServiceDependencies({
 	SecretStoreService.Module.class,
 	McpSignInService.Module.class,
+	// The connections are closed before the threads of the MCP library end.
+	ReactorRuntime.Module.class,
 })
 @ServiceCategory.Of(AICategory.class)
 public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.Config<?>> {

@@ -101,6 +101,8 @@ public final class FieldSpec {
 
 	private AnnotationLookup _annotations;
 
+	private Object _owner;
+
 	private FieldSpec(Class<?> valueType, String label) {
 		_valueType = valueType;
 		_label = label;
@@ -814,6 +816,31 @@ public final class FieldSpec {
 	}
 
 	/**
+	 * The object owning the edited value, {@code null} where it is not known.
+	 *
+	 * <p>
+	 * A value displayed apart from its object - in a table cell, or in the dialog a
+	 * {@link #isCompact() compact} field opens over a copy of the value - is held by a field model
+	 * that knows nothing of the object. A {@link ReactFieldControlProvider} whose control needs the
+	 * surroundings of the value, the way an option function inside a configuration value looks at
+	 * the object it configures, reads the object here.
+	 * </p>
+	 */
+	public Object getOwner() {
+		return _owner;
+	}
+
+	/**
+	 * Sets the {@link #getOwner() object owning} the edited value.
+	 *
+	 * @return This specification for call chaining.
+	 */
+	public FieldSpec setOwner(Object owner) {
+		_owner = owner;
+		return this;
+	}
+
+	/**
 	 * This specification describing a single one of the values of a
 	 * {@link #isMultiple() multi-valued} field.
 	 *
@@ -877,6 +904,7 @@ public final class FieldSpec {
 		result._width = _width;
 		result._height = _height;
 		result._annotations = _annotations;
+		result._owner = _owner;
 		return result;
 	}
 

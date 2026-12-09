@@ -36,8 +36,12 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<!-- Described by "role.description.McpSignInOwner" in this module's application bundle. -->
-					<role name="McpSignInOwner"/>
+					<role name="McpSignInOwner">
+						<description>
+							<en>The person of a sign-in at an MCP server. The role is derived per sign-in from its person and grants read access to that one sign-in; nobody holds it globally.</en>
+							<de>Das Konto einer Anmeldung an einem MCP-Server. Die Rolle wird je Anmeldung aus deren Konto abgeleitet und erlaubt den Lesezugriff auf genau diese Anmeldung; global hält sie niemand.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

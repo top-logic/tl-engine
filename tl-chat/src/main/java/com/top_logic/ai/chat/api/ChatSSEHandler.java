@@ -12,12 +12,10 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
 import com.top_logic.ai.chat.api.messages.ApprovalRequiredEvent;
@@ -59,6 +57,7 @@ import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.Chat;
 import com.top_logic.ai.chat.layout.ChatProcessor;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.tool.api.json.JsonEscape;
@@ -153,18 +152,6 @@ public class ChatSSEHandler implements ChatEventHandler {
 	private static final long FLUSH_INTERVAL_MS = 50;
 	private static final long HEARTBEAT_INTERVAL_MS = 15000;
 
-	private static final AtomicInteger SSE_THREAD_COUNTER = new AtomicInteger();
-
-	private static final ScheduledExecutorService SSE_EXECUTOR =
-		Executors.newScheduledThreadPool(
-			Math.max(4, Runtime.getRuntime().availableProcessors()),
-			r -> {
-				Thread t = new Thread(r);
-				t.setName("ChatSSE-Worker-" + SSE_THREAD_COUNTER.incrementAndGet());
-				t.setDaemon(true);
-				return t;
-			});
-
 	private final TaskProgressTracker _tracker;
 
 	/** The signed-in account this stream was opened for; may be <code>null</code>. */
@@ -174,7 +161,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 	 * The language in which this stream writes the texts it resolves itself.
 	 *
 	 * <p>
-	 * The flush task runs on a thread of {@link #SSE_EXECUTOR} without a session, where a text
+	 * The flush task runs on a thread of the {@link ChatThreads} without a session, where a text
 	 * would be resolved in the default language.
 	 * </p>
 	 */
@@ -342,8 +329,16 @@ public class ChatSSEHandler implements ChatEventHandler {
 	 * address no control, and an interaction would otherwise drop them as updates of a control it
 	 * stopped displaying.
 	 * </p>
+	 *
+	 * @return Whether the stream was started. It is not while the {@link ChatThreads} are not
+	 *         running or shut down; this handler is then stopped.
 	 */
-	public void start() {
+	public boolean start() {
+		ChatThreads threads = ChatThreads.getInstance();
+		if (threads == null) {
+			return notStarted("the chat threads are not running.");
+		}
+
 		// Registering also drops the handler of an earlier attach of the same tracker.
 		ChatEventHandlerRegistry.register(this);
 		_queue.registerListener(_listener);
@@ -357,11 +352,23 @@ public class ChatSSEHandler implements ChatEventHandler {
 			flushFrames();
 		}
 
-		_flushTask = SSE_EXECUTOR.scheduleWithFixedDelay(
-			this::flushAndPoll,
-			FLUSH_INTERVAL_MS,
-			FLUSH_INTERVAL_MS,
-			TimeUnit.MILLISECONDS);
+		try {
+			_flushTask = threads.streams().scheduleWithFixedDelay(
+				this::flushAndPoll,
+				FLUSH_INTERVAL_MS,
+				FLUSH_INTERVAL_MS,
+				TimeUnit.MILLISECONDS);
+		} catch (RejectedExecutionException ex) {
+			// The service was shut down in the meantime.
+			return notStarted(ex.getMessage());
+		}
+		return true;
+	}
+
+	private boolean notStarted(String reason) {
+		Logger.info("Chat stream not started: " + reason, ChatSSEHandler.class);
+		stop();
+		return false;
 	}
 
 	/**

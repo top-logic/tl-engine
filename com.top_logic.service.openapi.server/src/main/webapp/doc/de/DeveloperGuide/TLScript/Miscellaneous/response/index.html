@@ -4,7 +4,8 @@
 <code>response(
   statusCode: $statusCode, 
   content: $content, 
-  contentType: $contentType
+  contentType: $contentType,
+  headers: $headers
 )</code>
 </pre>
 
@@ -13,6 +14,8 @@
 <p>Erstellt ein Antwort-Objekt, dass auf eine HTTP-Anfrage zurückgegeben wird.</p>
 
 <p>Wird die Operation in einer Transaktion ausgeführt, so entscheidet der <code class="hljs inlineCode">statusCode</code> über deren Ausgang: Bei einem erfolgreichen Status (<code class="hljs inlineCode">2xx</code>) wird die Transaktion committet, bei jedem anderen Status wird sie zurückgerollt. So werden bei einer fehlerhaften Antwort keine Änderungen an der Datenbank gespeichert.</p>
+
+<p>Ist der Inhalt ein Binärdatum mit Namen, wird die Antwort mit dem Header <code class="hljs inlineCode">Content-Disposition: inline; filename="&lt;Name&gt;"</code> gesendet, sofern die Operation diesen Header nicht selbst setzt. Die Darstellung im Browser ändert sich dadurch nicht, eine gespeicherte Datei trägt aber ihren Namen. Das gilt auch für Binärdaten, die eine Operation ohne <code class="hljs inlineCode">response(...)</code> liefert.</p>
 
 <h2>Parameter</h2>
 
@@ -45,7 +48,7 @@
 				</tbody>
 			</table>
 			</td>
-			<td>Inhalt der Antwort. Ist kein Inhalt gegeben wird der Status-Code als Fehlercode interpretiert und die Standardantwort des Containers gesendet.</td>
+			<td>Inhalt der Antwort. Ist kein Inhalt gegeben und der Status-Code kleiner als 400, wird die Antwort mit diesem Status, ihren Headern und leerem Rumpf gesendet. Ohne Inhalt wird ein Status-Code ab 400 als Fehlercode interpretiert und die Standardantwort des Containers gesendet.</td>
 			<td>nein</td>
 			<td> </td>
 		</tr>
@@ -63,6 +66,13 @@
 			</td>
 			<td>nein</td>
 			<td>application/json</td>
+		</tr>
+		<tr>
+			<td>headers</td>
+			<td>Wörterbuch</td>
+			<td>Zusätzliche Header der Antwort. Bildet den Namen eines Headers auf eine Zeichenkette oder eine Liste von Zeichenketten ab. Eine Liste ergibt eine Header-Zeile je Wert. Die Argumente <code class="hljs inlineCode">statusCode</code> und <code class="hljs inlineCode">contentType</code> gehen einem gleichnamigen Header vor.</td>
+			<td>nein</td>
+			<td> </td>
 		</tr>
 	</tbody>
 </table>
@@ -105,3 +115,24 @@
 </pre>
 
 <p> Der Fehlercode <code class="hljs inlineCode">500</code> wird gesendet mit dem gegebenen Inhalt.</p>
+
+<h3>Beispiel 4</h3>
+
+<pre>
+<code>response(201, null, null, {"Location": $url});
+</code>
+</pre>
+
+<p>Die Anfrage hat eine Ressource angelegt. Der Status <code class="hljs inlineCode">201</code> wird mit dem Header <code class="hljs inlineCode">Location</code> und leerem Rumpf gesendet.</p>
+
+<h3>Beispiel 5</h3>
+
+<pre>
+<code>response(200, $zip, null, {
+  "Content-Disposition": "attachment; filename=\"export.zip\"",
+  "Cache-Control": "no-store"
+});
+</code>
+</pre>
+
+<p>Die Binärdaten in <code class="hljs inlineCode">$zip</code> werden als Download mit dem Dateinamen <code class="hljs inlineCode">export.zip</code> gesendet und dürfen nicht zwischengespeichert werden.</p>

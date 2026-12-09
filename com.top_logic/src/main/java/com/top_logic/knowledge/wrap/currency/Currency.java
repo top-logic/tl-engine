@@ -179,7 +179,7 @@ public class Currency extends UnitWrapper {
 
 	private void addExchangeRatio(Date date, Double rate, Currency system) throws DataObjectException {
 		KnowledgeAssociation ka =
-			this.getKnowledgeBase().createAssociation(tHandle(), system.tHandle(), HAS_EXCHANGE);
+			this.tKnowledgeBase().createAssociation(tHandle(), system.tHandle(), HAS_EXCHANGE);
 		ka.setAttributeValue(DATE, date);
 		ka.setAttributeValue(EXCHANGE_RATE, rate);
 	}

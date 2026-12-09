@@ -1,7 +1,8 @@
-import { React, isCompositionKey } from 'tl-react-bridge'
+import { React, isCompositionKey, usePart } from 'tl-react-bridge'
 import { SIGN_IN_CANCELLED, type InteractionAnswer, type SignInOutcome, type SignInStart } from './api'
 import type { bundle } from './i18n'
 import type { ChatAction } from './reducer'
+import { DisclosureHead } from './disclosure-head'
 import { ToolId } from './tool-id'
 import {
   SIGN_IN_METHOD_OAUTH,
@@ -131,36 +132,29 @@ function OverlayCard({
   footer: React.ReactNode
 }) {
   const [open, setOpen] = useState(true)
+  const bodyId = React.useId()
   return (
     <section className={`prompt-card${open ? '' : ' is-collapsed'}`}>
-      <header className="prompt-card-head">
+      <DisclosureHead
+        className="prompt-card-head"
+        expanded={open}
+        label={open ? labels.collapse(kind) : labels.expand(kind)}
+        controls={bodyId}
+        onToggle={() => setOpen((value) => !value)}
+      >
         <strong>{kind}</strong>
+        {open ? null : <span className="prompt-card-bar">{title}</span>}
         {countdown}
-        <button
-          type="button"
-          className="icon-button tiny"
-          aria-expanded={open}
-          aria-label={open ? labels.collapse(kind) : labels.expand(kind)}
-          onClick={() => setOpen((value) => !value)}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d={open ? 'M4 9.5 8 5.5l4 4' : 'M4 6.5 8 10.5l4-4'} />
-          </svg>
-        </button>
-      </header>
+      </DisclosureHead>
       {open ? (
-        <>
+        <div id={bodyId}>
           <h3 className="prompt-card-title" title={titleTooltip}>
             {title}
           </h3>
           {children}
           <footer className="prompt-card-footer">{footer}</footer>
-        </>
-      ) : (
-        <button type="button" className="prompt-card-bar" onClick={() => setOpen(true)}>
-          {title}
-        </button>
-      )}
+        </div>
+      ) : null}
     </section>
   )
 }
@@ -305,6 +299,7 @@ function clampArguments(text: string): string {
  */
 export function ToolArguments({ args, labels }: { args: unknown; labels: Labels }) {
   const [open, setOpen] = useState(false)
+  const Button = usePart('Button')
   const text = argumentsText(args)
   if (!text) return null
   const head = clampArguments(text)
@@ -314,14 +309,15 @@ export function ToolArguments({ args, labels }: { args: unknown; labels: Labels 
       <div className="tool-args-label">{labels.argumentsLabel}</div>
       <pre className="tool-args-text">{!long || open ? text : `${head}\n…`}</pre>
       {long ? (
-        <button
-          type="button"
-          className="tool-args-more"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? labels.showLess : labels.showMore(text.length - head.length)}
-        </button>
+        <div className="tool-args-more">
+          <Button
+            label={open ? labels.showLess : labels.showMore(text.length - head.length)}
+            display="label-only"
+            appearance="link"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          />
+        </div>
       ) : null}
     </div>
   )
@@ -338,6 +334,7 @@ function ApprovalCard({
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
+  const Button = usePart('Button')
   const send = async (response: 'APPROVED' | 'APPROVED_FOR_SESSION' | 'REJECTED') => {
     await onRespond({ requestId: item.approvalRequestId, response, toolName: item.toolName })
     dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: item.approvalRequestId, outcome: response })
@@ -351,20 +348,30 @@ function ApprovalCard({
       countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
       footer={
         <>
-          <button type="button" className="text-button is-danger" onClick={() => void send('REJECTED')}>
-            {labels.deny}
-          </button>
-          <button type="button" className="text-button" onClick={() => void send('APPROVED_FOR_SESSION')}>
-            {labels.allowThisChat}
-          </button>
+          <Button
+            label={labels.deny}
+            display="label-only"
+            appearance="ghost"
+            danger
+            onClick={() => void send('REJECTED')}
+          />
+          <Button
+            label={labels.allowThisChat}
+            display="label-only"
+            appearance="ghost"
+            onClick={() => void send('APPROVED_FOR_SESSION')}
+          />
           {/*
-           * Outlined, not the accented `prompt-continue` the question card uses: letting a tool
-           * write is a decision, not the obvious way on, and an accented button is answered by
+           * Outlined, not the accented primary button the question card continues with: letting a
+           * tool write is a decision, not the obvious way on, and an accented button is answered by
            * reflex (#511). The reader is meant to have read the payload above it.
            */}
-          <button type="button" className="prompt-decide" onClick={() => void send('APPROVED')}>
-            {labels.allowOnce}
-          </button>
+          <Button
+            label={labels.allowOnce}
+            display="label-only"
+            appearance="secondary"
+            onClick={() => void send('APPROVED')}
+          />
         </>
       }
     >
@@ -387,6 +394,51 @@ function AskedBy({ asker, labels }: { asker?: Asker; labels: Labels }) {
   return <p className="prompt-card-asker">{labels.askedBySubagent(asker.subagentId, asker.agent)}</p>
 }
 
+/**
+ * One answer a question offers, drawn the way the engine draws the options of a choice field: a
+ * checkbox (the part `Checkbox`) where several answers may be chosen, a native radio button of the
+ * question's group where one is chosen. The letter, the answer and its description are the label,
+ * which names the input and is part of its hit area.
+ */
+function ChoiceOption({
+  multiSelect,
+  group,
+  letter,
+  text,
+  description,
+  checked,
+  onChoose,
+}: {
+  multiSelect: boolean
+  /** The name of the radio group of the question. */
+  group: string
+  letter: string
+  text: string
+  description?: string
+  checked: boolean
+  onChoose: () => void
+}) {
+  const Checkbox = usePart('Checkbox')
+  const label = (
+    <>
+      <span className="prompt-letter">{letter}</span>
+      <span>
+        {text}
+        {description ? <em>{description}</em> : null}
+      </span>
+    </>
+  )
+  if (multiSelect) {
+    return <Checkbox checked={checked} label={label} onChange={onChoose} />
+  }
+  return (
+    <label className="tl-choice tl-type-body">
+      <input type="radio" className="tl-radio" name={group} checked={checked} onChange={onChoose} />
+      {label}
+    </label>
+  )
+}
+
 function QuestionCard({
   item,
   onRespond,
@@ -403,6 +455,8 @@ function QuestionCard({
   // Whether the "own answer" row is chosen. Every choice has one (#679): options that do not fit
   // used to leave the user nothing but "skip", and the agent with nothing to go on.
   const [own, setOwn] = useState(false)
+  const Button = usePart('Button')
+  const optionGroup = React.useId()
   const choice = item.interactionType === 'choice' && item.options ? item.options : null
   const submit = async (answer: string, ownWords?: string) => {
     await onRespond({ requestId: item.requestId, response: answer, ...(ownWords ? { ownWords } : {}) })
@@ -439,12 +493,14 @@ function QuestionCard({
       countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
       footer={
         <>
-          <button type="button" className="text-button" onClick={() => void submit('skipped')}>
-            {labels.skip}
-          </button>
-          <button type="button" className="prompt-continue" disabled={!canContinue} onClick={send}>
-            {labels.continueLabel}
-          </button>
+          <Button label={labels.skip} display="label-only" appearance="ghost" onClick={() => void submit('skipped')} />
+          <Button
+            label={labels.continueLabel}
+            display="label-only"
+            appearance="primary"
+            disabled={!canContinue}
+            onClick={send}
+          />
         </>
       }
     >
@@ -453,32 +509,26 @@ function QuestionCard({
       {choice ? (
         <>
           <div className="prompt-options" role={item.multiSelect ? 'group' : 'radiogroup'}>
-            {choice.map((option, index) => {
-              const letter = LETTERS[index] || String(index + 1)
-              const selected = picked.includes(option.label)
-              return (
-                <button
-                  key={option.label}
-                  type="button"
-                  className={`prompt-option${selected ? ' is-on' : ''}`}
-                  onClick={() => toggle(option.label)}
-                >
-                  <span className="prompt-letter">{letter}</span>
-                  <span>
-                    {option.label}
-                    {option.description ? <em>{option.description}</em> : null}
-                  </span>
-                </button>
-              )
-            })}
-            <button
-              type="button"
-              className={`prompt-option${own ? ' is-on' : ''}`}
-              onClick={toggleOwn}
-            >
-              <span className="prompt-letter">{LETTERS[choice.length] || String(choice.length + 1)}</span>
-              <span>{labels.ownAnswer}</span>
-            </button>
+            {choice.map((option, index) => (
+              <ChoiceOption
+                key={option.label}
+                multiSelect={item.multiSelect === true}
+                group={optionGroup}
+                letter={LETTERS[index] || String(index + 1)}
+                text={option.label}
+                description={option.description}
+                checked={picked.includes(option.label)}
+                onChoose={() => toggle(option.label)}
+              />
+            ))}
+            <ChoiceOption
+              multiSelect={item.multiSelect === true}
+              group={optionGroup}
+              letter={LETTERS[choice.length] || String(choice.length + 1)}
+              text={labels.ownAnswer}
+              checked={own}
+              onChoose={toggleOwn}
+            />
           </div>
           {own ? (
             <input
@@ -543,6 +593,7 @@ function SignInCard({
   dispatch: React.Dispatch<ChatAction>
 }) {
   const [entering, setEntering] = useState(false)
+  const Button = usePart('Button')
   const [starting, setStarting] = useState(false)
   const [opened, setOpened] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -602,23 +653,23 @@ function SignInCard({
         countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
         footer={
           <>
-            <button type="button" className="text-button" onClick={() => void cancel()}>
-              {labels.cancel}
-            </button>
+            <Button label={labels.cancel} display="label-only" appearance="ghost" onClick={() => void cancel()} />
             {/* One button per way of signing in; a card for a way this page does not know offers none. */}
             {signIn.method === SIGN_IN_METHOD_TOKEN ? (
-              <button type="button" className="prompt-continue" onClick={() => setEntering(true)}>
-                {labels.signInAction}
-              </button>
+              <Button
+                label={labels.signInAction}
+                display="label-only"
+                appearance="primary"
+                onClick={() => setEntering(true)}
+              />
             ) : signIn.method === SIGN_IN_METHOD_OAUTH ? (
-              <button
-                type="button"
-                className="prompt-continue"
+              <Button
+                label={labels.signInAction}
+                display="label-only"
+                appearance="primary"
                 disabled={starting}
                 onClick={() => void openServicePage()}
-              >
-                {labels.signInAction}
-              </button>
+              />
             ) : null}
           </>
         }
@@ -688,6 +739,7 @@ function TokenDialog({
   onDone: () => void
   onClose: () => void
 }) {
+  const Button = usePart('Button')
   const dialog = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const titleId = useId()
@@ -781,12 +833,14 @@ function TokenDialog({
           </p>
         ) : null}
         <footer className="prompt-card-footer">
-          <button type="button" className="text-button" onClick={close}>
-            {ended ? labels.dismiss : labels.cancel}
-          </button>
-          <button type="submit" className="prompt-continue" disabled={!filled || busy || ended}>
-            {labels.signInAction}
-          </button>
+          <Button label={ended ? labels.dismiss : labels.cancel} display="label-only" appearance="ghost" onClick={close} />
+          <Button
+            label={labels.signInAction}
+            display="label-only"
+            appearance="primary"
+            disabled={!filled || busy || ended}
+            onClick={() => void submit()}
+          />
         </footer>
       </form>
     </dialog>

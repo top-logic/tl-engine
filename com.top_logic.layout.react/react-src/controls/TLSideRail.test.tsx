@@ -119,7 +119,11 @@ function railState(overrides: Record<string, unknown> = {}): Record<string, unkn
     drawer: {
       controlId: DRAWER_ID,
       module: 'TLDrawer',
-      state: { open: false, position: 'left', size: 'narrow', anchor: 'container', modal: true, child: bodyControl() },
+      // The drawer slides in from the side the rail stands on.
+      state: {
+        open: false, position: overrides.side ?? 'left', size: 'narrow', anchor: 'container', modal: true,
+        child: bodyControl(),
+      },
     },
     ...overrides,
   };
@@ -276,41 +280,70 @@ describe('the rail in a narrow area', () => {
   });
 
   /**
-   * Mounts a rail with a 280 px column into an area of the given width whose rail element spans the
-   * whole area - the panes of a split panel below each other, as on a phone - while its strip takes
-   * the given columns, and returns the style of the drawer.
+   * Places the strip of the rail at the given columns of an area of the given width, the rail element
+   * spanning the whole area - the panes of a split panel below each other, as on a phone - and lets
+   * the rail measure.
+   */
+  function measureStrip(area: number, stripLeft: number, stripRight: number): void {
+    areaWidth = area;
+    rail().getBoundingClientRect = () => ({ left: 0, right: area }) as DOMRect;
+    const strip = rail().querySelector<HTMLElement>(':scope > .tl-side-rail__strip')!;
+    strip.getBoundingClientRect = () => ({ left: stripLeft, right: stripRight }) as DOMRect;
+    act(() => observers.filter((observer) => observer.targets.includes(rail())).forEach((observer) => observer.fire()));
+  }
+
+  /**
+   * Mounts a rail with a 280 px column into an area of the given width, its strip at the given
+   * columns, and returns the style of the drawer.
    */
   async function drawerBesideStrip(
       side: string, area: number, stripLeft: number, stripRight: number): Promise<CSSStyleDeclaration> {
     await mountRail({ side, drawerBelow: 80 }, area);
     expect(observers.some((observer) => observer.targets.includes(rail()))).toBe(true);
-    rail().getBoundingClientRect = () => ({ left: 0, right: area }) as DOMRect;
-    const strip = rail().querySelector<HTMLElement>(':scope > .tl-side-rail__strip')!;
-    strip.getBoundingClientRect = () => ({ left: stripLeft, right: stripRight }) as DOMRect;
-    act(() => observers.filter((observer) => observer.targets.includes(rail())).forEach((observer) => observer.fire()));
+    measureStrip(area, stripLeft, stripRight);
     return drawer()!.style;
   }
 
   it('opens a start drawer beside its strip over the whole rest of a small area', async () => {
     const style = await drawerBesideStrip('left', 560, 0, 41);
     expect(style.insetInlineStart).toBe('41px');
-    expect(style.insetInlineEnd).toBe('0px');
-    expect(style.width).toBe('auto');
+    expect(style.width).toBe('519px');
   });
 
   it('opens an end drawer beside its strip over the whole rest of a small area', async () => {
     const style = await drawerBesideStrip('right', 560, 519, 560);
     expect(style.insetInlineEnd).toBe('41px');
-    expect(style.insetInlineStart).toBe('0px');
-    expect(style.width).toBe('auto');
+    expect(style.insetInlineStart).toBe('');
+    expect(style.width).toBe('519px');
   });
 
-  it('gives the drawer the width of the column, at most the rest, where the area holds it twice', async () => {
+  it('gives the drawer the width of the column where the area beside the strip holds it twice', async () => {
     const style = await drawerBesideStrip('right', 1000, 959, 1000);
     expect(style.insetInlineEnd).toBe('41px');
-    expect(style.insetInlineStart).toBe('');
-    expect(style.width).toBe('');
-    expect(style.maxWidth).toBe('959px');
+    expect(style.width).toBe('280px');
+  });
+
+  it('keeps the width of the drawer when the rail measures again', async () => {
+    const style = await drawerBesideStrip('right', 1000, 959, 1000);
+    measureStrip(1000, 950, 1000);
+    expect(style.insetInlineEnd).toBe('50px');
+    expect(style.width).toBe('280px');
+
+    measureStrip(500, 450, 500);
+    expect(style.width).toBe('450px');
+
+    measureStrip(1000, 959, 1000);
+    expect(style.insetInlineEnd).toBe('41px');
+    expect(style.width).toBe('280px');
+  });
+
+  it('measures the width a shown section asks for against the area beside the strip', async () => {
+    const style = await drawerBesideStrip('right', 1000, 959, 1000);
+    patch(RAIL_ID, { sectionWidth: 420 });
+    expect(style.width).toBe('420px');
+
+    measureStrip(800, 759, 800);
+    expect(style.width).toBe('759px');
   });
 
   it('opens the section of a strip icon in the modal drawer, the focus inside', async () => {

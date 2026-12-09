@@ -278,7 +278,6 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 		_drawer = new ReactDrawerControl(context, null, side._drawer, Size.NARROW, Anchor.CONTAINER,
 			() -> setOpen(false));
 		_drawer.setModal(true);
-		_drawer.setWidth(width);
 		_drawer.setChild(_body);
 
 		putState(SideRailState.SIDE__PROP, side._state.protocolName());
@@ -536,7 +535,6 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 			return;
 		}
 		_width = newWidth;
-		_drawer.setWidth(newWidth);
 		putState(SideRailState.WIDTH__PROP, Integer.valueOf(newWidth));
 		_listener.widthChanged(newWidth);
 	}

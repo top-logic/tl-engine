@@ -2,8 +2,10 @@ import {
   React, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, usePart, useI18N,
 } from 'tl-react-bridge';
 import type { TLCellProps, SideRailStateJson } from 'tl-react-bridge';
+import { DrawerPlacementContext } from './TLDrawer';
+import type { DrawerPlacement } from './TLDrawer';
 
-const { useCallback, useLayoutEffect, useRef, useState } = React;
+const { useCallback, useLayoutEffect, useMemo, useRef, useState } = React;
 
 /** Command of a click on a strip icon; the server's `ReactSideRailControl.SHOW_SECTION_COMMAND`. */
 export const CMD_SHOW_SECTION = 'showSection';
@@ -154,40 +156,26 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
     return () => observer.disconnect();
   }, [drawerBelow, end]);
 
-  // The drawer opens beside the strip: moved off the edge of the area by as much as the strip takes.
-  // Where the area beside the strip holds the column at least twice, the drawer has the width of the
-  // column (at most that area), and part of the neighbour stays in view. In a smaller area (a phone)
-  // the drawer spans the whole area beside the strip: a strip of the neighbour beside it would show
-  // nothing usable.
-  useLayoutEffect(() => {
-    const drawer = narrow ? root.current?.querySelector<HTMLElement>(':scope > .tl-drawer') : null;
-    if (!drawer) return;
-    const near = end ? 'insetInlineEnd' : 'insetInlineStart';
-    const far = end ? 'insetInlineStart' : 'insetInlineEnd';
-    drawer.style[near] = `${inset}px`;
-    if (spansArea(width, room)) {
-      drawer.style[far] = '0px';
-      drawer.style.width = 'auto';
-    } else {
-      drawer.style.maxWidth = `${room}px`;
-    }
-    return () => {
-      drawer.style[near] = '';
-      drawer.style[far] = '';
-      drawer.style.width = '';
-      drawer.style.maxWidth = '';
-    };
-  }, [narrow, end, inset, room, width, state.drawer]);
-
   useLayoutEffect(() => {
     if (reported.current === narrow) return;
     reported.current = narrow;
     void command(CMD_SET_DRAWER, { [ARG_DRAWER]: narrow });
   }, [command, narrow]);
 
+  /** The width of the column the server asks for: that of a shown section, else that of the rail. */
+  const shownWidth = sectionWidth > 0 ? sectionWidth : width;
+
+  // The drawer opens beside the strip: moved off the edge of the area by as much as the strip takes.
+  // Where the area beside the strip holds the column at least twice, the drawer has the width of the
+  // column, and part of the neighbour stays in view. In a smaller area (a phone) the drawer spans the
+  // whole area beside the strip: a strip of the neighbour beside it would show nothing usable.
+  const placement = useMemo<DrawerPlacement>(
+    () => ({ offset: inset, width: spansArea(shownWidth, room) ? room : shownWidth }),
+    [inset, room, shownWidth]);
+
   /** The width a drag in progress gives the column, before the server knows it. */
   const [dragWidth, setDragWidth] = useState<number | null>(null);
-  const columnWidth = dragWidth ?? (sectionWidth > 0 ? sectionWidth : width);
+  const columnWidth = dragWidth ?? shownWidth;
 
   const commitWidth = useCallback((next: number) => {
     setDragWidth(null);
@@ -255,7 +243,11 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
         </nav>
       ) : null}
       {narrow ? (
-        state.drawer ? <TLChild control={state.drawer} /> : null
+        state.drawer ? (
+          <DrawerPlacementContext.Provider value={placement}>
+            <TLChild control={state.drawer} />
+          </DrawerPlacementContext.Provider>
+        ) : null
       ) : (
         <div
           className="tl-side-rail__column"

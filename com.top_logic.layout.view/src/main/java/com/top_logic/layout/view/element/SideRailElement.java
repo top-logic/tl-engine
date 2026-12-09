@@ -257,8 +257,8 @@ public class SideRailElement implements UIElement {
 		 * <p>
 		 * Applies outside a split panel; the user drags the inner edge of the column, and the width
 		 * is remembered. In a split panel, the pane of the rail has the size the split panel gives
-		 * it. The drawer of the rail has this width as well where the area beside the strip holds it
-		 * twice; in a smaller area the drawer spans the area beside the strip.
+		 * it. The drawer of the rail has the width of the column as well where the area beside the
+		 * strip holds it twice; in a smaller area the drawer spans the area beside the strip.
 		 * </p>
 		 */
 		@Name(WIDTH)
@@ -354,7 +354,8 @@ public class SideRailElement implements UIElement {
 		 * <p>
 		 * While the section is shown, the column - or the pane of the rail in a split panel - has this
 		 * width instead of the one the user gave it, e.g. for a document that needs room. The width
-		 * the user gave it comes back when the section is no longer shown; it is not changed.
+		 * the user gave it comes back when the section is no longer shown; it is not changed. The
+		 * drawer of the rail has this width as well where the area beside the strip holds it twice.
 		 * </p>
 		 */
 		@Name(WIDTH)

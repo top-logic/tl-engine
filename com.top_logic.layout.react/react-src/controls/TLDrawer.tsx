@@ -4,7 +4,7 @@ import {
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
 
-const { useCallback, useRef } = React;
+const { createContext, useCallback, useContext, useRef } = React;
 
 /** What a drawer is for the components inside: a surface floating above the page, with the insets of a page. */
 const OVERLAY_SURFACE: Surface = { level: 'overlay', inset: 'page' };
@@ -12,6 +12,19 @@ const OVERLAY_SURFACE: Surface = { level: 'overlay', inset: 'page' };
 const I18N_KEYS = {
   'js.drawer.close': 'Close',
 };
+
+/**
+ * Where a side drawer stands in its container, given by a control that measured the container and
+ * renders the drawer inside (TLSideRail): how far the drawer is moved off the edge it slides in from,
+ * and its width, both in px. The width takes precedence over the one of the drawer's state.
+ */
+export interface DrawerPlacement {
+  offset: number;
+  width: number;
+}
+
+/** The placement of the drawer rendered inside; {@code null} for none. */
+export const DrawerPlacementContext = createContext<DrawerPlacement | null>(null);
 
 /**
  * A slide-in panel from the edge of the viewport or of the container it is rendered in.
@@ -38,6 +51,7 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
   const sendCommand = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
   const rootRef = useRef<HTMLElement | null>(null);
+  const placement = useContext(DrawerPlacementContext);
 
   const open = state.open === true;
   const position = (state.position as string) ?? 'right';
@@ -82,8 +96,17 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
 
   // A bottom drawer's extent is its height, a side drawer's its width; the stylesheet caps both at
   // the extent of the area the drawer is anchored in.
-  const style = width === null ? undefined
-    : position === 'bottom' ? { height: `${width}px` } : { width: `${width}px` };
+  let style: React.CSSProperties | undefined;
+  if (side === 'bottom') {
+    style = width === null ? undefined : { height: `${width}px` };
+  } else if (placement) {
+    style = {
+      [side === 'start' ? 'insetInlineStart' : 'insetInlineEnd']: `${placement.offset}px`,
+      width: `${placement.width}px`,
+    };
+  } else {
+    style = width === null ? undefined : { width: `${width}px` };
+  }
 
   const drawer = (
     <aside
@@ -114,9 +137,11 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
       )}
       <div className="tl-drawer__body tl-region">
         <SurfaceProvider value={OVERLAY_SURFACE}>
-          <FillBarrier>
-            {!!child && <TLChild control={child} />}
-          </FillBarrier>
+          <DrawerPlacementContext.Provider value={null}>
+            <FillBarrier>
+              {!!child && <TLChild control={child} />}
+            </FillBarrier>
+          </DrawerPlacementContext.Provider>
         </SurfaceProvider>
       </div>
     </aside>

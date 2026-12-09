@@ -5,6 +5,8 @@
  */
 package test.scriptable;
 
+import com.top_logic.basic.config.annotation.Label;
+
 /**
  * Configuration inheriting the methods of {@link PropertyRule}.
  */
@@ -14,5 +16,12 @@ public interface PropertyRuleSub extends PropertyRule {
 	 * The value of a property of the sub-interface.
 	 */
 	String getSubValue();
+
+	/**
+	 * The value of a property, renamed for the sub-interface.
+	 */
+	@Override
+	@Label("Renamed value")
+	String getPlainValue();
 
 }

@@ -1871,7 +1871,8 @@ public class TLDoclet implements Doclet {
 				String propertyName = propertyName(original);
 
 				String key = qualifiedName(type) + "." + propertyName;
-				if (method == original || isPlainInterface(containingClass(original))) {
+				if (method == original || isPlainInterface(containingClass(original))
+					|| getAnnotatedLabel(method) != null) {
 					// Only produce name property for the original method. No not repeat the
 					// property
 					// name for an overridden property. Only update a potentially updated
@@ -1881,6 +1882,8 @@ public class TLDoclet implements Doclet {
 					// since such interface is not documented. The label is produced for the
 					// configuration redeclaring the property instead. A method of a class (e.g.
 					// Object#hashCode()) is no property.
+					// An overriding method that is annotated with a label of its own renames the
+					// property for its interface.
 					_configDoc.setProperty(key, label(method, propertyName, true));
 				}
 

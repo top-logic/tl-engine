@@ -140,6 +140,18 @@ public class TestImplementableInterfaceDoc extends TestCase {
 	}
 
 	/**
+	 * A getter overridden in a sub-interface gets a label key of its own only if the override is
+	 * annotated with a label. An override without that annotation, here the inherited getters of
+	 * {@link #testPropertyGetters()}, keeps the label of the declaring interface.
+	 */
+	public void testLabelOfOverriddenProperty() {
+		assertEquals("Renamed value", _messages.getProperty(PACKAGE + ".PropertyRuleSub.plain-value"));
+		assertEquals("The value of a property, renamed for the sub-interface.",
+			_messages.getProperty(PACKAGE + ".PropertyRuleSub.plain-value.tooltip"));
+		assertEquals("Plain value", _messages.getProperty(PACKAGE + ".PropertyRule.plain-value"));
+	}
+
+	/**
 	 * Missing documentation of an implementable method is not reported.
 	 */
 	public void testNoWarnings() {

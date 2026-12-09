@@ -768,11 +768,11 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 	 * Configuration interface for {@link AgentService}.
 	 */
 	@DisplayOrder({
+		Config.DEFAULT_MODEL,
+		Config.CHAT_ENTRY_POINT,
 		Config.AGENTS,
 		Config.SKILLS,
-		Config.DEFAULT_MODEL,
 		Config.AGENT_OVERRIDES,
-		Config.CHAT_ENTRY_POINT,
 		Config.MAX_TURNS,
 		Config.CAPACITY,
 		Config.APPROVAL_TIMEOUT_MINUTES,

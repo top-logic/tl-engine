@@ -950,7 +950,13 @@ chosen in the same dialog say, embeds them with `viewFields(type)`, a view with 
 holding a `<field>` for each attribute of the type, the inherited ones first (from the root type
 down, each type's own attributes in declaration order); an attribute the model hides
 (`<visibility value="hidden"/>`) gets no field, as it gets no column in a table
-(`FieldElement.writeFields` writes the same fields into a view built as XML text):
+(`FieldElement.writeFields` writes the same fields into a view built as XML text). The optional
+argument `without` leaves out the attributes a generalization and its own generalizations declare,
+e.g. the attributes of a framework type an application type extends:
+``viewFields($type, without: `my.module:FrameworkBase`)``. An attribute the application type
+declares anew (an override) keeps its field.
+
+A form embedding the fields:
 
 ```xml
 <channels>

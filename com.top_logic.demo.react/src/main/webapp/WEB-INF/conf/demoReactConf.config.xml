@@ -101,8 +101,12 @@
 			on that project only; the project manager role that a role rule below gives to the members
 			of the "user" group on the security root; the chart reader role that
 			makes the sales and purchases of the chart demo visible to a visitor without an account,
-			granted by a role rule below as well; and the ticket watcher and project path viewer
-			roles of the ticket-watcher scenario, see the grants and role rules below. The
+			granted by a role rule below as well; the ticket watcher and project path viewer
+			roles of the ticket-watcher scenario, see the grants and role rules below; and the leave
+			approver and leave requester roles of the leave request workflow
+			(WEB-INF/workflow/LeaveRequest.bpmn.xml), which the process engine gives to the actors of
+			the steps "Antrag prüfen" and "Ablehnung ansehen" on the leave request while the step is
+			active, see the grants on demo.process:LeaveRequest below. The
 			administrator role and the notifier role, granted the operation "ExternalCommunication" on
 			the security root, are held by the members of the groups "demoAdministrators" and
 			"demoNotifiers", by the role rules on the security root below. In the same way, the
@@ -198,6 +202,18 @@
 						<description>
 							<en>Reads the estimate of a deliverable in the version a baseline records. An account the deliverable names as a reader of its estimate holds this role on that version, as far as it reads the baseline.</en>
 							<de>Liest die Aufwandsschätzung eines Liefergegenstands in der Version, die eine Baseline festhält. Ein Konto, das der Liefergegenstand als Leser seiner Schätzung nennt, hat diese Rolle auf dieser Version, soweit es die Baseline liest.</de>
+						</description>
+					</role>
+					<role name="demo.react.LeaveApprover">
+						<description>
+							<en>Checks a leave request: the process engine gives this role to the actor of the step "Antrag prüfen" on the leave request while the step is active.</en>
+							<de>Prüft einen Urlaubsantrag: Die Prozess-Engine gibt diese Rolle dem Bearbeiter des Schritts "Antrag prüfen" auf dem Urlaubsantrag, solange der Schritt aktiv ist.</de>
+						</description>
+					</role>
+					<role name="demo.react.LeaveRequester">
+						<description>
+							<en>Requester of a leave request: the process engine gives this role to the actor of the step "Ablehnung ansehen" on the leave request while the step is active.</en>
+							<de>Antragsteller eines Urlaubsantrags: Die Prozess-Engine gibt diese Rolle dem Bearbeiter des Schritts "Ablehnung ansehen" auf dem Urlaubsantrag, solange der Schritt aktiv ist.</de>
 						</description>
 					</role>
 				</roles>
@@ -868,6 +884,16 @@
 							roles="demo.react.User"
 						/>
 					</module>
+					<!--
+						The leave requests of the process demo: every user reads them and starts one, but
+						only the actor of the active step changes a request. The process engine gives the
+						actors of a step the roles of the step (actorRoles in
+						WEB-INF/workflow/LeaveRequest.bpmn.xml) on the request while the step is active:
+						the approver of the request, while "Antrag prüfen" is active, holds the leave
+						approver role and edits the request; its requester, while "Ablehnung ansehen" is
+						active, holds the leave requester role and deletes the rejected request. A
+						rejection is decided by the request holding it.
+					-->
 					<module name="demo.process">
 						<grant
 							inherit="true"
@@ -876,20 +902,29 @@
 						/>
 						<grant
 							inherit="true"
-							operation="Write"
-							roles="demo.react.User"
-						/>
-						<grant
-							inherit="true"
 							operation="Create"
 							roles="demo.react.User"
+						/>
+					</module>
+					<!-- The requester of a leave request is the account that entered it, changed by nobody. -->
+					<part name="demo.process:LeaveRequest#requester">
+						<grant
+							operation="Write"
+							roles=""
+						/>
+					</part>
+					<class name="demo.process:LeaveRequest">
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.LeaveApprover"
 						/>
 						<grant
 							inherit="true"
 							operation="Delete"
-							roles="demo.react.User"
+							roles="demo.react.LeaveRequester"
 						/>
-					</module>
+					</class>
 					<module name="demo.react">
 						<grant
 							inherit="true"
@@ -984,9 +1019,11 @@
 						workflows the user is an actor of, and the task list and the process views show
 						the workflow, its nodes and lanes. The workflows are edited by an administrator
 						only. Which processes a user starts and which tasks a user finishes is decided by
-						the lanes of the workflow; the process executions and their tokens are read and
-						written by every user, since finishing a task changes the process execution
-						holding it.
+						the lanes of the workflow; the process executions and their tokens are read by
+						every user. The process executions of a workflow without a process type of its own
+						are written by every user as well; the grant is not passed on to the process types
+						of the applications (inherit is not set), which decide who writes them, as the
+						leave request does above.
 					-->
 					<module name="tl.bpe.bpml">
 						<grant
@@ -1002,7 +1039,6 @@
 							roles="demo.react.User"
 						/>
 						<grant
-							inherit="true"
 							operation="Write"
 							roles="demo.react.User"
 						/>

@@ -88,6 +88,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_DUPLICATE_RULE_ID__ID;
 
 	/**
+	 * @en Updated the security storage for changed role rules.
+	 */
+	public static ResKey ROLE_RULES_UPDATED;
+
+	/**
 	 * @en The rule {0} navigates a historic reference backwards and therefore always starts at the
 	 *     checked version. It must not set the attribute "history".
 	 */

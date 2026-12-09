@@ -1,5 +1,5 @@
 ---
-description: Read before building a user interface for working on processes (tl.bpe.execution:ProcessExecution, tl.bpe.execution:Token) from Java (ProcessExecutions, Decision, GuiEngine, FlowConditions) or TL-Script (bpeTasks, bpeStartEvents, bpeStartEvent, bpeStartEventLabel, bpeModelType, bpeStart, bpeStartTask, bpeOptions, bpeDefaultOption, bpeOptionLabel, bpeErrors, bpeWarnings, bpeFormType, bpeFinish) - listing the open tasks of a user, starting a process, choosing how to continue after a task and completing it.
+description: Read before building a user interface for working on processes (tl.bpe.execution:ProcessExecution, tl.bpe.execution:Token) from Java (ProcessExecutions, Decision, GuiEngine, FlowConditions) or TL-Script (bpeTasks, bpeStartEvents, bpeStartEvent, bpeStartEventLabel, bpeModelType, bpeStart, bpeStartTask, bpeOptions, bpeDefaultOption, bpeOptionLabel, bpeErrors, bpeWarnings, bpeFormType, bpeFinishRefusal, bpeFinish) - listing the open tasks of a user, starting a process, choosing how to continue after a task and completing it; also before deciding who may read, edit or delete a process object while a step is active (actorRoles of tl.bpe.bpml:ManualTask, StepRoleRuleContributor, grants for the step roles, secured executeTransition and forceTransition, engine-owned attributes of ProcessExecution and Token).
 order: 20
 ---
 
@@ -33,6 +33,7 @@ As for [workflow definitions](doc:bpe/workflow-definitions#transactions), no ope
 | `Decision.getErrors()` | `bpeErrors(token, option)` | messages of the failing blocking conditions on the option's path |
 | `Decision.getWarnings()` | `bpeWarnings(token, option)` | messages of the failing warning conditions on the option's path, to be confirmed |
 | `Decision.getFormType()` | `bpeFormType(token, option)` | type of additional data entered with the option (edge form type of the last, then the first edge, then of the participant) |
+| `finishRefusal(person, token)`, `checkMayFinish(person, token)` | `bpeFinishRefusal(token)` | why the user may not complete the task now (it is no longer open, or the user may not complete it, see [refusals](#refusals)), `null` if the user may: the reason a command completing the task is disabled with |
 | `finish(token, option, additional, person)` | `bpeFinish(token, option: null, additional: null)` | walks the option's path, handing `additional` to its operations (see [additional data](#additional-data)); results in the single task of the same process the user is an actor for, `null` otherwise |
 
 `bpeErrors` and `bpeWarnings` result in texts already in the user's language, so a view joins them for a `<confirm>` or `<notify>`: `$warnings.join('\n')`.
@@ -69,7 +70,7 @@ The conditions of a sequence flow (`rule` of `tl.bpe.bpml:SequenceFlow`, `Sequen
 
 ## Refusals
 
-`start` and `finish` fail with a `TopLogicException` the user can read when the user may not start the process, the task is no longer active, the user may not complete it, the option is not offered (or none is given for a task with several), or errors block the option. A task may be completed by its actors and, as the first task of a process shown in the start dialog, by the user who started the process.
+`start` and `finish` fail with a `TopLogicException` the user can read when the user may not start the process, the task is no longer active, the user may not complete it, the option is not offered (or none is given for a task with several), or errors block the option. A task may be completed by its actors. The first task of a process whose start event has `requireReview` `false` is shown in the start dialog and may also be completed by the user who started the process; with `requireReview`, only its actors complete it.
 
 ## Starting with a creation form
 
@@ -85,3 +86,113 @@ of the start event - and gets the defaults computed in the creating transaction,
 ## Starting with the first task
 
 A start event whose `requireReview` is `false` merges its first task into the start dialog: the dialog edits the new execution with the form of that task, and completes the task right after the start. A view does the same with the following chain: `bpeStart($event)` in a `<with-transaction>`, then `bpeStartTask($execution)`, the choice among `bpeOptions($task)` (with the confirmation of `bpeWarnings`), and `bpeFinish($task, $option)` in a second transaction. A start event with `requireReview` leaves the first task in the task list of its actors.
+
+## Step security
+
+Which user may change a process object is decided by the model based access configuration, see
+[the access configuration](doc:access-configuration): a user may perform an operation on the
+object if the user holds a role on it that is granted the operation on its type. A workflow gives
+the actors of a step roles on the process object while the step is active; the grants of the
+application decide what these roles may do.
+
+### Roles of the actors of a step
+
+The attribute `actorRoles` of a manual task (`tl.bpe.bpml:ManualTask#actorRoles`, roles of
+`tl.accounts:Role`) names the roles the actors of the task hold on the process execution - an
+object of the participant's model type, `tl.bpe.execution:ProcessExecution` without one - while a
+token of the execution is active at the task. The actors are the actors of the lane holding the
+task: the members of its `actorGroups` and the accounts and groups its `actorRule` computes for the
+execution. When the token moves on, the roles of the step are gone, and the actors of the next step
+hold the roles of their step.
+
+In a BPML file the roles are written by name:
+
+```xml
+<bpmn:manualTask id="Task_Review" name="Antrag prüfen">
+	<bpmn:extensionElements>
+		...
+		<tl:actorRoles>
+			<role name="demo.react.LeaveApprover"/>
+		</tl:actorRoles>
+	</bpmn:extensionElements>
+</bpmn:manualTask>
+```
+
+The roles are declared by the application (`InitialRolesManager`), like the roles of its own role
+rules.
+
+An actor rule must compute accounts (`tl.accounts:Person`) or groups (`tl.accounts:Group`); any
+other result, e.g. a `Contacts:PersonContact`, makes nobody an actor - neither for the task list
+nor for the roles of a step. The actor rule gets the process execution; for the start events of the
+lane, which are checked before an execution exists, it gets `null` (the demo below lets every
+user start a request with `if($request == null, currentUser(), ...)`).
+
+### How the roles are given
+
+`StepRoleRuleContributor` (`com.top_logic.bpe.execution.engine`), registered by `tl-bpe` at the
+access manager, delivers an ordinary role rule for each role of each manual task (see
+[contributed role rules](doc:access-configuration#contributed-role-rules)): on the process
+executions of the task's process, the first step of its path keeps an execution if one of its
+active tokens is at the task, the second step leads to the actors of the lane - one rule for the
+`actorGroups`, one for the `actorRule`. The roles of an execution are updated when its active
+tokens change, and when the data the actor rule reads changes.
+
+The actor rule becomes a step of the rule's path, so a step with `actorRoles` requires a lane whose
+actors the role rules can follow: the lane has `actorGroups` or an `actorRule`, and the actor rule
+reads no derived attribute (e.g. `tl.bpe.execution:ProcessExecution#createdBy`), whose changes are
+not announced. A step violating this gives no roles through the failing path. The constraint
+`StepRolesConstraint` on `actorRoles` and on the `actorGroups` and `actorRule` of a lane reports it
+as a warning: the workflow editor shows the message at the field, the workflow is stored and
+imported as it is, and the server log names the step whenever the rules are built. A lane whose steps give
+no roles may use any actor rule; it decides only the task list.
+
+A change of a workflow - an import, an update, an edit in the workflow administration - is
+observed by `WorkflowChangeObserver`, which requests the role rules to be loaded again after the
+commit. Only rules whose definition changed are recomputed.
+
+### What a role may do
+
+What the actors of a step may do is the grant configuration of the application for the roles of
+the step, e.g. `Write` on the process type for the actors of a step editing the process data,
+`Delete` for the actors of a step at which a process may be discarded. A grant given to all users
+on the process type (or passed on to it with `inherit="true"` from `tl.bpe.execution`) lets every
+user change every process at any time, so such an application grants `Read` to all users and the
+changing operations to the step roles only.
+
+`tl-bpe` itself protects the state of an execution:
+
+- The attributes the engine maintains are written by the engine only: `activeTokens`, `allTokens`,
+  `executionState`, `process` and `collaboration` of `tl.bpe.execution:ProcessExecution`, `node`,
+  `finishBy`, `finishDate` and `previous` of `tl.bpe.execution:Token`. Their `Write` is granted to no
+  role, so a grant of the application on the process type does not make them writable for a user
+  who is not an administrator.
+- A token is read and written through its process execution (its access parent). No user creates
+  or deletes a token: `Create` and `Delete` are revoked on `tl.bpe.execution:Token`. Deleting a
+  process execution takes its tokens with it; it needs `Delete` on the execution only.
+- The TL-Script function `executeTransition` checks that the current user may finish the token, as
+  `bpeFinish` does (see [refusals](#refusals)). `forceTransition`, which moves a token regardless
+  of the workflow, is allowed for an administrator only. A script running without security (as the
+  engine's own scripts do) is not checked.
+
+Starting a process is decided by the actors of the start event, not by a `Create` grant (see
+[starting with a creation form](#starting-with-a-creation-form)).
+
+### Example: the leave request of the React demo
+
+The workflow "Urlaubsantrag" of `tl-demo-react` (`WEB-INF/workflow/LeaveRequest.bpmn.xml`, process
+type `demo.process:LeaveRequest`) has the lanes "Antragsteller" and "Genehmiger". The requester
+enters the request with an approver (the attribute `requester` gets the current user as default
+and is written by nobody: a `<part>` grants its `Write` to no role); the approver reviews it
+("Antrag prüfen") and approves or rejects it; a rejected request is shown to the requester
+("Ablehnung ansehen").
+
+| Lane | Actor rule | Step | Role of the step | Grant on `demo.process:LeaveRequest` |
+|---|---|---|---|---|
+| Antragsteller | ``request -> if($request == null, currentUser(), $request.get(`demo.process:LeaveRequest#requester`))`` | Ablehnung ansehen | `demo.react.LeaveRequester` | `Delete` |
+| Genehmiger | ``request -> $request.get(`demo.process:LeaveRequest#approver`)`` | Antrag prüfen | `demo.react.LeaveApprover` | `Write` |
+
+Every user reads every request and may start one (`Read` and `Create` for `demo.react.User` on the
+module `demo.process`). While a request is reviewed, only its approver edits it, in the task form
+as well as through TL-Script or REST; after the review nobody edits it. The requester of a rejected
+request deletes it while the step "Ablehnung ansehen" is active. The demo's grants are in
+`WEB-INF/conf/demoReactConf.config.xml`.

@@ -1,5 +1,5 @@
 ---
-description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
+description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, the view file an attribute names for displaying and editing its value with the model annotation <field-view view="..."/> (TLFieldView, in a form framed by a group or bare with frame="false" on the <field>, in a table cell opened in a dialog), resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
 order: 40
 ---
 
@@ -1019,6 +1019,83 @@ Demo: *Fields of the type* (`views/demo/type-fields-demo.view.xml` in `com.top_l
 catalog of books (no form view, a field for each attribute) and articles (the grouped view
 `demo/type-fields/article.view.xml` their type names with `<form-view>`); the create dialog uses
 `<type-fields/>` as well.
+
+## The view of an attribute: `<field-view>`
+
+How the value of an attribute is displayed and edited is decided by its type: an input for a
+primitive value, a selection for a reference, a table of the parts for a composition. An attribute
+whose value is better edited another way - a composition by a table with chosen columns, a
+reference by a selection beside an explanation, a value together with other attributes of the
+object - names a view file with the model annotation `<field-view view="..."/>` (`TLFieldView`).
+The annotation is allowed on every attribute: a property, a reference or a composition, with one
+value or many. The path is relative to `/WEB-INF/views/`, as for `<view-ref>`.
+
+```xml
+<reference name="stops" composite="true" multiple="true" ordered="true" type="TripStop">
+	<annotations>
+		<field-view view="demo/field-view/trip-stops.view.xml"/>
+	</annotations>
+</reference>
+```
+
+```xml
+<view>
+	<composition-table attribute="stops">
+		<columns>
+			<column attribute="place"/>
+			<column attribute="arrival"/>
+			<column attribute="nights"/>
+		</columns>
+	</composition-table>
+</view>
+```
+
+Unlike the `<form-view>` of a type, which is the form of one object of that type, the field view
+belongs to the attribute: it shows the value of the attribute on the object holding it. It is an
+ordinary view whose content - `<field>`, `<composition-table>`, `<object-fields>`, elements of the
+application - edits that object, and it is used wherever the attribute is shown as a field:
+
+- **In a form**, a `<field attribute="..."/>` of the attribute - written out, or generated by
+  `<type-fields/>` and `viewFields(type)` - embeds the view in place of the input
+  (`FieldViewControl`). Its content edits the object of the form in the edit of the form: the
+  commands of the form save and cancel it. When the form shows an object of another type, the field
+  shows the view or the input, whichever the attribute of that type asks for.
+- **In a cell of a table**, the attribute shows a preview of its value and a button opening the
+  view in a dialog, see [columns of an attribute with a field view](doc:view-layer/tables#without-a-form-row-by-row).
+  The optional `width` and `height` of the annotation are the size of that dialog in pixels.
+
+**The view brings no decoration of its own.** The place of use names the attribute: the dialog of a
+cell by its title, a form by a group titled with the label of the attribute (or the `label` of the
+`<field>`), which takes a row of the form grid to itself unless the `<field>` says
+`full-line="false"`. A view containing the field that wants to decorate the attribute itself
+switches the group off with `frame="false"` and wraps the field, e.g. in a panel of its own:
+
+```xml
+<panel>
+	<title><en>Route</en></title>
+	<form input="trip">
+		<field attribute="stops" frame="false"/>
+	</form>
+</panel>
+```
+
+Because the place of use names the attribute, an element inside the view that shows the attribute
+itself does not name it again: a `<field>` of the attribute is shown without its label, a
+`<composition-table>` of the attribute without its title (its toolbar stays). A `label` configured
+on the inner element is shown. Inside the view, the `<field>` of the attribute is its input, not
+the view again.
+
+**The view follows the attribute.** A hidden attribute - by its visibility, its create visibility
+on a new object, a dynamic visibility or the rights of the user - shows nothing. An attribute that
+may not be edited, and a `<field readonly="true">`, show the view in view mode while the form is
+edited (`ViewOnlyFormModel`). A view file that cannot be loaded shows the placeholder of a view that
+cannot be loaded, as `<view-ref>` does.
+
+Demo: *Field views* (`views/demo/field-view-demo.view.xml` in `com.top_logic.demo.react`) - trips
+whose stops (a composition) and travelers (a plain reference) name a view, shown through
+`<type-fields/>` in framed groups and with `frame="false"` in a panel of the page; *Field views in
+tables* (`views/demo/field-view-tables.view.xml`) - the same attributes in the cells of a table
+edited row by row and of a composition table of a form.
 
 ## Reacting to a field change: `<value-listeners>`
 

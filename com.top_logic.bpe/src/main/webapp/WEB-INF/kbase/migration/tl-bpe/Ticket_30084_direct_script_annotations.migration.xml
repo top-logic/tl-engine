@@ -33,7 +33,7 @@
 		<dependency name="Ticket_27442_Update_lucene_version_to_8_11_2"
 			module="tl-search-lucene"
 		/>
-		<dependency name="Ticket_30711_token_start_date"
+		<dependency name="Ticket_30741_step_roles"
 			module="tl-bpe"
 		/>
 	</dependencies>

@@ -13,7 +13,8 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.knowledge.indexing.DefaultIndexingService;
 import com.top_logic.knowledge.indexing.IndexingService;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.operations.AdminOnly;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.util.TLCollator;
@@ -35,11 +36,12 @@ import com.top_logic.util.error.TopLogicException;
  * @implNote Every public static method here is a TL-Script function named by the
  *           {@link ScriptPrefix} of this class followed by the capitalized method name, so
  *           {@link #rebuild()} is called <code>indexingRebuild</code>. The functions change the
- *           index of the application, which only an administrator may do from a script entered
- *           interactively.
+ *           index of the application, which requires the operation
+ *           {@link FunctionOperations#ADMINISTRATION} in a script evaluated with the access rights
+ *           of the current user.
  */
 @ScriptPrefix(IndexingFunctions.PREFIX)
-@AdminOnly
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class IndexingFunctions extends TLScriptFunctions {
 
 	/** Prefix all function names of this class start with. */

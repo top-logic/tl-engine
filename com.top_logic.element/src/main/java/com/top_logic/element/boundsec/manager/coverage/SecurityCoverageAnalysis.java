@@ -338,11 +338,11 @@ public class SecurityCoverageAnalysis {
 	}
 
 	/**
-	 * The type of the {@link #securityRoot() security root}, <code>null</code> when it is not
+	 * The type of the {@link #getSecurityRoot() security root}, <code>null</code> when it is not
 	 * known.
 	 */
 	private static TLClass securityRootType() {
-		TLObject root = securityRoot();
+		TLObject root = getSecurityRoot();
 		return root != null && root.tType() instanceof TLClass rootType ? rootType : null;
 	}
 
@@ -704,7 +704,7 @@ public class SecurityCoverageAnalysis {
 		return switch (use.target()) {
 			case UNKNOWN -> true;
 			case ROOT -> {
-				TLObject root = securityRoot();
+				TLObject root = getSecurityRoot();
 				yield root != null && root.tType() instanceof TLClass rootType
 					&& TLModelUtil.isGeneralization(type, rootType);
 			}
@@ -785,7 +785,7 @@ public class SecurityCoverageAnalysis {
 					}
 				}
 				case ROOT -> {
-					TLObject root = securityRoot();
+					TLObject root = getSecurityRoot();
 					TLClass rootType = root != null && root.tType() instanceof TLClass type ? type : null;
 					if (operation == null) {
 						addUse(unknown, rootType, use.operation(), use);
@@ -829,7 +829,7 @@ public class SecurityCoverageAnalysis {
 	 *
 	 * @return <code>null</code> when the application has none.
 	 */
-	private static TLObject securityRoot() {
+	public static TLObject getSecurityRoot() {
 		Object root = SecurityRootObjectProvider.INSTANCE.getSecurityRoot();
 		return root instanceof TLObject object ? object : null;
 	}

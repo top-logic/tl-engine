@@ -127,17 +127,14 @@ public class BooleanColumnFilter implements ColumnFilter<Boolean> {
 	 * The selection of the single logical value the given value names.
 	 *
 	 * <p>
-	 * Accepts {@link Boolean#TRUE} and {@link Boolean#FALSE}, and - for a filter that offers the
-	 * no-value option, see {@link #BooleanColumnFilter(ResKey, ResKey, boolean)} - {@code null} for
-	 * the cells without a value. Anything else is rejected: a two-valued column has no no-value
-	 * option to select, and a boolean cell holds nothing but the two values.
+	 * Accepts {@link Boolean#TRUE} and {@link Boolean#FALSE}. Anything else is rejected: a boolean
+	 * cell holds nothing but the two values. No value at all selects nothing, which the caller
+	 * handles before asking this filter; the cells without a value are selected by a
+	 * {@link BooleanFilterState} that {@link BooleanFilterState#acceptNull() accepts no value}.
 	 * </p>
 	 */
 	@Override
 	public FilterState stateFor(Object value) {
-		if (value == null) {
-			return _nullable ? new BooleanFilterState(false, false, true) : null;
-		}
 		if (!(value instanceof Boolean bool)) {
 			return null;
 		}

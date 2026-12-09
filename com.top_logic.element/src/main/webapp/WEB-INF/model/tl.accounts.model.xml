@@ -125,6 +125,7 @@
 				>
 					<annotations>
 						<visibility value="hidden"/>
+						<fulltext-relevant value="false"/>
 					</annotations>
 				</property>
 				<!-- The names of the permissions the token grants, separated by spaces. -->
@@ -145,6 +146,7 @@
 				>
 					<annotations>
 						<visibility value="hidden"/>
+						<fulltext-relevant value="false"/>
 					</annotations>
 				</property>
 				<property name="createdAt"
@@ -706,7 +708,7 @@
 						<field
 							attribute="description"
 							fullQualifiedName="tl.accounts:Role#description"
-							type="tl.core:String"
+							type="tl.model.i18n:I18NString"
 						/>
 					</form>
 				</form-definition>
@@ -728,7 +730,7 @@
 					</annotations>
 				</property>
 				<property name="description"
-					type="tl.core:String"
+					type="tl.model.i18n:I18NString"
 				>
 					<annotations>
 						<delete-protected/>

@@ -9,7 +9,7 @@
 	A titled <panel> is used (not the chrome-less <full-page>) because the view carries a toolbar
 	command.
 -->
-<view>
+<view help="admin/monitoring/memory">
 	<channels>
 		<channel name="refresh"/>
 	</channels>

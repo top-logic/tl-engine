@@ -41,7 +41,7 @@ public class AttributeValueFinder implements TLElementVisitor {
         if (anElement instanceof Wrapper && this.value == null) {
             Wrapper theMandator = (Wrapper) anElement;
 			if (theMandator.tType().getPart(this.maName) != null) {
-                this.value = theMandator.getValue(this.maName);
+                this.value = theMandator.tValueByName(this.maName);
                 if (this.emptyIsNull && this.value != null) {
                     if (this.value instanceof Collection && CollectionUtil.isEmptyOrNull((Collection) this.value)) {
                         this.value = null;

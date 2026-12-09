@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
-<view>
+<view help="admin/access-control/roles">
 	<channels>
 		<channel name="selectedRole"/>
 	</channels>

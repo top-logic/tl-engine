@@ -31,8 +31,10 @@ import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.model.annotate.LabelPositionAnnotation;
+import com.top_logic.model.util.TLModelUtil;
 
 /**
  * Declarative {@link UIElement} that creates an {@link AttributeFieldControl} for a single model
@@ -204,8 +206,18 @@ public class FieldElement implements UIElement {
 	}
 
 	/**
-	 * Writes a <code>&lt;field&gt;</code> element for each attribute the given type declares
-	 * itself.
+	 * Writes a <code>&lt;field&gt;</code> element for each attribute of the given type, including
+	 * the inherited ones.
+	 *
+	 * <p>
+	 * The inherited attributes come first, starting with the root of the type hierarchy, see
+	 * {@link TLModelUtil#getAllPartsInheritedFirst(TLClass)}.
+	 * </p>
+	 *
+	 * <p>
+	 * Attributes {@link DisplayAnnotations#isHidden(com.top_logic.model.annotate.AnnotationLookup)
+	 * hidden} by the model get no field, as they get no column in a table.
+	 * </p>
 	 *
 	 * @param out
 	 *        The writer of the XML text of a view, positioned inside a form or a
@@ -214,7 +226,10 @@ public class FieldElement implements UIElement {
 	 *        The type whose attributes are edited.
 	 */
 	public static void writeFields(TagWriter out, TLClass type) {
-		for (TLStructuredTypePart part : type.getLocalParts()) {
+		for (TLStructuredTypePart part : TLModelUtil.getAllPartsInheritedFirst(type)) {
+			if (DisplayAnnotations.isHidden(part)) {
+				continue;
+			}
 			out.beginBeginTag(Config.TAG_NAME);
 			out.writeAttribute(Config.ATTRIBUTE, part.getName());
 			out.endEmptyTag();

@@ -50,7 +50,7 @@ public class WrapperUpdateHandler extends AbstractGenericDataImportBase implemen
                     if (MetaObjectUtils.hasAttribute(theMeta, theAttr)) {
                         Object theValue = aDO.getAttributeValue(theAttr);
                         if (theValue != null) {
-                            theWrap.setValue(theAttr, theValue);
+                            theWrap.tSetData(theAttr, theValue);
                         }
                     }
                     

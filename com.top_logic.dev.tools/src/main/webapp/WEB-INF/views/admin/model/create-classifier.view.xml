@@ -8,7 +8,7 @@
 	(adding the classifier to the enumeration derived from the container channel), writes the new
 	classifier to the selection channel bound to the parent view, and closes the dialog.
 -->
-<view>
+<view help="admin/model">
 	<channels>
 		<channel name="model"/>
 		<channel name="selection"/>

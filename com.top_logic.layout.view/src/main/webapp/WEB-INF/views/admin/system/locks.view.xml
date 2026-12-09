@@ -7,7 +7,7 @@
 	the selection channel) and is shown only while a lock is selected. A titled <panel> is used (not
 	the chrome-less <full-page>) because the view carries toolbar commands.
 -->
-<view>
+<view help="admin/system/locks">
 	<channels>
 		<channel name="locks"/>
 		<channel name="selection"/>

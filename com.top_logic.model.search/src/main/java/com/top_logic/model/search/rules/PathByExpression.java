@@ -1272,7 +1272,7 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 	}
 
 	private static EvalContext newEvalContext() {
-		return new EvalContext(false,
+		return new EvalContext(
 			PersistencyLayer.getKnowledgeBase(),
 			ModelService.getApplicationModel(), null, null);
 	}

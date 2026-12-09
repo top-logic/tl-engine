@@ -22,6 +22,7 @@
 					<en>AI models</en>
 					<de>KI-Modelle</de>
 				</label>
+				<access-control operation="Administration"/>
 				<view-ref view="tl-ai-core/admin/model-catalog.view.xml"/>
 			</tab>
 		</tabs>

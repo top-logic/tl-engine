@@ -9,12 +9,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
 
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+
 import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactDialogControl;
@@ -23,6 +32,7 @@ import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.DialogState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 
 /**
@@ -34,6 +44,11 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
  * A dialog hosting work that is still running must not disappear under that work: neither Escape,
  * nor the close button, nor a close from the application, nor the cascade of closing a dialog
  * below it takes it off screen before its opener allows that again.
+ * </p>
+ *
+ * <p>
+ * Dismissing a dialog - a click on the backdrop, Escape outside its content - asks about the unsaved
+ * changes the dialog holds before closing it.
  * </p>
  */
 public class TestReactDialogManagerControl extends TestCase {
@@ -141,6 +156,69 @@ public class TestReactDialogManagerControl extends TestCase {
 		assertEquals(List.of("closed"), _closed);
 	}
 
+	/** Dismissing a dialog without unsaved changes cancels it. */
+	public void testTheDismissCancelsACleanDialog() {
+		open("a", new DirtyChannel());
+
+		dialog(0).executeCommand(ReactDialogControl.CLOSE_COMMAND, Map.of());
+
+		assertEquals(List.of("a:cancelled"), _closed);
+		assertEquals(0, openDialogs());
+	}
+
+	/** Dismissing a dialog opened without a channel of unsaved changes cancels it. */
+	public void testTheDismissCancelsADialogWithoutInput() {
+		open("a");
+
+		dialog(0).executeCommand(ReactDialogControl.CLOSE_COMMAND, Map.of());
+
+		assertEquals(List.of("a:cancelled"), _closed);
+		assertEquals(0, openDialogs());
+	}
+
+	/**
+	 * A dismiss of a dialog with unsaved changes leaves the dialog displayed and asks the user about
+	 * the changes, on top of the dialog.
+	 */
+	public void testTheDismissOfADirtyDialogAsks() {
+		DirtyChannel edited = new DirtyChannel();
+		edited.updateState(new StubHandler("form"), true);
+		open("a", edited);
+		ReactDialogControl dialog = dialog(0);
+
+		dialog.executeCommand(ReactDialogControl.CLOSE_COMMAND, Map.of());
+
+		assertEquals(List.of(), _closed);
+		assertEquals("The user is asked about the unsaved changes.", 2, openDialogs());
+		assertSame(dialog, dialog(0));
+		assertTrue("The dismissed dialog stays displayed.", isOpen(dialog));
+	}
+
+	/** Only the unsaved changes of the dismissed dialog count, not those of a dialog below it. */
+	public void testTheDismissChecksOnlyTheTopDialog() {
+		DirtyChannel edited = new DirtyChannel();
+		edited.updateState(new StubHandler("form"), true);
+		open("bottom", edited);
+		open("top", new DirtyChannel());
+
+		_manager.dismissTopDialog();
+
+		assertEquals(List.of("top:cancelled"), _closed);
+		assertEquals(1, openDialogs());
+	}
+
+	/** A dialog that is not closable is not dismissed, and nobody is asked. */
+	public void testTheDismissIgnoresASuspendedDialog() {
+		DirtyChannel edited = new DirtyChannel();
+		edited.updateState(new StubHandler("form"), true);
+		open("a", edited).setClosable(false);
+
+		_manager.dismissTopDialog();
+
+		assertEquals(List.of(), _closed);
+		assertEquals(1, openDialogs());
+	}
+
 	/** The unsaved changes of the open dialogs are reported, each handler once. */
 	public void testDirtyHandlersOfOpenDialogs() {
 		DirtyChannel clean = new DirtyChannel();
@@ -210,6 +288,24 @@ public class TestReactDialogManagerControl extends TestCase {
 	}
 
 	/**
+	 * The overlay of the dialog at the given position of the stack, bottom-most first.
+	 */
+	private ReactDialogControl dialog(int index) {
+		List<ReactControl> dialogs = _manager.displayedChildren();
+		return (ReactDialogControl) dialogs.get(index);
+	}
+
+	private static boolean isOpen(ReactDialogControl dialog) {
+		Map<?, ?> state;
+		try {
+			state = (Map<?, ?>) JSON.fromString(dialog.stateAsJSON());
+		} catch (JSON.ParseException ex) {
+			throw new AssertionError("The state sent to the client is not JSON.", ex);
+		}
+		return Boolean.TRUE.equals(state.get(DialogState.OPEN__PROP));
+	}
+
+	/**
 	 * A form with unsaved input, as far as the dialogs are concerned.
 	 */
 	private static class StubHandler implements StateHandler {
@@ -266,6 +362,17 @@ public class TestReactDialogManagerControl extends TestCase {
 
 	private static ReactContext context() {
 		return new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+	}
+
+	/**
+	 * Test suite requiring the {@link TypeIndex} module, the resources the question about unsaved
+	 * changes is labelled from, and the {@link ThemeFactory} its buttons take their icons from.
+	 */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(
+			ServiceTestSetup.createSetup(TestReactDialogManagerControl.class, TypeIndex.Module.INSTANCE,
+				ThreadContextManager.Module.INSTANCE, ResourcesModule.Module.INSTANCE,
+				ThemeFactory.Module.INSTANCE));
 	}
 
 }

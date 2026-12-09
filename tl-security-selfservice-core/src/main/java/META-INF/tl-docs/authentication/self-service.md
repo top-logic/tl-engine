@@ -140,9 +140,16 @@ the result of the script.
 <reset-password-mail>com.example.mail.MyCodeMail</reset-password-mail>
 ```
 
-`reset-password-mail`, `reset-mfa-mail` and `verification-mail` run before anyone is
-logged in and are therefore executed without access checks; `invitation-mail` runs with the access
-rights of the administrator sending it.
+All mail functions are executed without access checks: `reset-password-mail`, `reset-mfa-mail` and
+`verification-mail` run before anyone is logged in, and the recipient of `invitation-mail` is fixed
+by the invitation, so the account sending an invitation needs no right to
+[send mail](doc:access-script-functions) on its own. Whether an account may send an invitation is
+decided by the functions `sendInvitation` and `invitationResend`: called from a script evaluated
+with the access rights of the current user, they require the right to change (`Write`) the
+invitation, as does `invitationRenew`, which invalidates its link, and fail with a `TopLogicException` naming the function otherwise. An invitation created
+in the same transaction may be sent by its creator. A call from a script evaluated without access
+checks is not checked. `registrationApprove`, which sends the `approval-mail`, requires the right to
+change the registration in the same way.
 
 ### Language of the mails
 
@@ -442,9 +449,9 @@ transaction:
 
 | Function | Operation |
 |---|---|
-| `sendInvitation($invitation)` (`SendInvitation`, registered on `SearchBuilder`) | `InvitationModule.sendInvitation(...)`, answers the result of `invitation-mail`, `true` when the shipped script sent the mail. |
-| `invitationRenew($invitation)` (`InvitationFunctions`) | `InvitationModule.renewInvitation(...)`. |
-| `invitationResend($invitation)` (`InvitationFunctions`) | `InvitationModule.resendInvitation(...)`, answers the result of `invitation-mail`. |
+| `sendInvitation($invitation)` (`SendInvitation`, registered on `SearchBuilder`) | `InvitationModule.sendInvitation(...)`, answers the result of `invitation-mail`, `true` when the shipped script sent the mail. In a secured script, requires `Write` on the invitation. |
+| `invitationRenew($invitation)` (`InvitationFunctions`) | `InvitationModule.renewInvitation(...)`. In a secured script, requires `Write` on the invitation. |
+| `invitationResend($invitation)` (`InvitationFunctions`) | `InvitationModule.resendInvitation(...)`, answers the result of `invitation-mail`. In a secured script, requires `Write` on the invitation. |
 | `invitationRefusal($token)` (`InvitationFunctions`) | `InvitationModule.refusal(...)`: why the invitation with the token cannot be accepted, `null` for an open one; needs no access rights, the token is the proof. |
 
 ```
@@ -587,7 +594,7 @@ application can send mails (`MailSenderService.isConfigured()`).
 | `requestCode(email, captchaPayload, clientAddress)` | Refuses when registration is not enabled (`ERROR_SELF_REGISTRATION_DISABLED`); checks the captcha if required; checks the syntax of the address (`ERROR_INVALID_EMAIL__ADDRESS`, the same check as the constraint of `Invitation#email`); throttles; sends `registration-mail` with a new `VerificationCode`, or `registration-exists-mail` if the address is [taken](doc:authentication/self-service#taken-addresses) by an account (in the language of the account) or has an open invitation (in the language of the invitation), and answers a code in all cases, so the caller behaves the same and does not reveal which addresses have an account. A script answering `false` fails with `ERROR_VERIFICATION_CODE_NOT_SENT`. Nothing is stored. |
 | `register(email, surname, givenName, password)` | Refuses when registration is not enabled. In one transaction: creates the account like an accepted invitation (`InvitationModule.createAccount(...)`: device `authentication-device`, the address as user name, surname, given name, the password checked against the password rules of the device; a [taken address](doc:authentication/self-service#taken-addresses) is refused with `ERROR_ACCOUNT_EXISTS__EMAIL`), locks it in mode `approval`, runs `callback`, and stores a `Registration`. A refusal leaves neither account nor record. The caller has checked the code sent to the address before. |
 | `approve(registration)` | Refuses a registration that is not pending (`ERROR_REGISTRATION_NOT_PENDING`). In one transaction: unlocks the account and sets `approved` and `approvedBy` (the current user, the approving administrator); then sends `approval-mail` and answers its result. Without a public address and request, nothing is changed (`ERROR_NO_PUBLIC_ADDRESS`). |
-| `reject(registration)` | Refuses a registration that is not pending (`ERROR_REGISTRATION_NOT_PENDING`) and an account the current user may not delete (`DeleteObject.checkDeletePermission(...)`, the check of the TL-Script function `delete()`). In the transaction of the caller: deletes the account and its user data (`Person.getUser()` if it is a persistent object - the `PersonContact` if the contact module is used, also a contact the registration has taken over), and with the account the `Registration`. No mail is sent; the address can be registered again. |
+| `reject(registration)` | Refuses a registration that is not pending (`ERROR_REGISTRATION_NOT_PENDING`) and an account the current user may not delete (`DeleteRight.checkDeletePermission(...)`, the check of the TL-Script function `delete()`). In the transaction of the caller: deletes the account and its user data (`Person.getUser()` if it is a persistent object - the `PersonContact` if the contact module is used, also a contact the registration has taken over), and with the account the `Registration`. No mail is sent; the address can be registered again. |
 | `pendingRegistration(account)`, `isPending(registration)` | The registration of an account that waits for its approval - not approved, account locked -, `null` otherwise. |
 
 A user interface keeps the `VerificationCode` and the address it was sent to on the server side of
@@ -600,7 +607,7 @@ TL-Script functions (`RegistrationFunctions`):
 |---|---|
 | `registrationEnabled()` | `isEnabled()`. |
 | `registrationCaptcha()` | `isCaptchaRequired()`, the option `captcha`. |
-| `registrationApprove($registration)` | `approve(...)`, in a transaction of its own; answers the result of `approval-mail`. |
+| `registrationApprove($registration)` | `approve(...)`, in a transaction of its own; answers the result of `approval-mail`. In a secured script, requires `Write` on the registration. |
 | `registrationReject($registration)` | `reject(...)`, in the transaction of the calling command. |
 | `registrationPending($account)` | `pendingRegistration(...)`. |
 

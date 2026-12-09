@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The view of the travelers of a trip, named by the <field-view> annotation of the plain reference
+	demo.react:Trip#travelers: a field view is not restricted to compositions. It explains the selection
+	beside the input. Its <field attribute="travelers"/> shows the input of the attribute itself, not
+	this view again.
+-->
+<view>
+	<stack>
+		<text>
+			<label>
+				<en>The accounts taking part in the trip. Each of them sees the trip in their own list.</en>
+				<de>Die Konten, die an der Reise teilnehmen. Jedes von ihnen sieht die Reise in seiner eigenen Liste.</de>
+			</label>
+		</text>
+		<fields>
+			<field attribute="travelers"/>
+		</fields>
+	</stack>
+</view>

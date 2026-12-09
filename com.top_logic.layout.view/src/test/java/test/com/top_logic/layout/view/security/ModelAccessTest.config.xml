@@ -12,6 +12,7 @@
 					<declaration file="/WEB-INF/model/TestViewTypedBuffers.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewTextValue.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewTypeFields.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewFieldView.model.xml"/>
 				</declarations>
 			</instance>
 		</config>

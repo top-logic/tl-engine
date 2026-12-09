@@ -367,6 +367,11 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 
 	@Override
 	public void onFormStateChanged(FormModel source) {
+		if (isDisposed()) {
+			// A form notifies a snapshot of its listeners, so a control disposed by the very change
+			// being announced - e.g. in content swapped for another one - can still be reached.
+			return;
+		}
 		TLObject currentObject = source.getCurrentObject();
 
 		if (!_binding.resolve(currentObject)) {

@@ -193,6 +193,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	private boolean _framed = true;
 
+	private boolean _titled = true;
+
 	private CompositionTableElement.DetailDialogConfig _detailDialogConfig;
 
 	private ViewStateStore _store;
@@ -553,6 +555,20 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	public void setFramed(boolean framed) {
 		_framed = framed;
 		updateFill();
+	}
+
+	/**
+	 * Sets whether a {@link #setFramed framed} table shows the label of the bound attribute as its
+	 * title.
+	 *
+	 * <p>
+	 * A table without title keeps the rest of its frame - its toolbar with the Add button, the
+	 * explanation of the attribute. It stands where the place of use already names the attribute,
+	 * e.g. in a group titled with the label of the attribute.
+	 * </p>
+	 */
+	public void setTitled(boolean titled) {
+		_titled = titled;
 	}
 
 	/**
@@ -1273,7 +1289,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		putState(ReactPanelControl.EXPLANATION, explanation);
 		putState(ReactPanelControl.EXPLANATION_HELP, Boolean.valueOf(explanation != null && editMode));
 
-		if (!_framed) {
+		if (!_framed || !_titled) {
 			putState("title", null);
 			return;
 		}

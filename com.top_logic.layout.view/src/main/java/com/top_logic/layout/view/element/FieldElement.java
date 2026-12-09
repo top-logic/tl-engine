@@ -15,6 +15,7 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TypeIcon;
+import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
@@ -28,6 +29,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
+import com.top_logic.layout.view.form.TLFieldView;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredTypePart;
@@ -43,6 +45,13 @@ import com.top_logic.model.util.TLModelUtil;
  * <p>
  * Must be nested inside a {@link FormElement}. Resolves the enclosing {@link FormModel} from the
  * {@link ViewContext} and creates a chrome-wrapped field control for the configured attribute.
+ * </p>
+ *
+ * <p>
+ * An attribute of the form's object with a {@link TLFieldView} is shown by the view it names
+ * instead, see {@link FieldViewControl}. Inside that view, a field for the same attribute shows
+ * its input without label - the place of use names the attribute -, unless the field configures a
+ * label or a label position of its own.
  * </p>
  */
 @InApp
@@ -79,6 +88,9 @@ public class FieldElement implements UIElement {
 
 		/** Configuration name for {@link #getInputControl()}. */
 		String INPUT_CONTROL = "input-control";
+
+		/** Configuration name for {@link #getFrame()}. */
+		String FRAME = "frame";
 
 		/**
 		 * The name of the model attribute to display.
@@ -167,6 +179,26 @@ public class FieldElement implements UIElement {
 		@Options(fun = AllInAppImplementations.class)
 		@TreeProperty
 		PolymorphicConfiguration<? extends ReactFieldControlProvider> getInputControl();
+
+		/**
+		 * Whether the view a {@link TLFieldView} of the attribute names is framed by a group titled
+		 * with the label of the attribute.
+		 *
+		 * <p>
+		 * The view brings no frame of its own. Without a frame, it is embedded bare, so that the
+		 * view containing this field decorates it, e.g. with a panel of its own. For an attribute
+		 * without {@link TLFieldView}, the setting has no effect.
+		 * </p>
+		 *
+		 * <p>
+		 * The title of the frame is the {@link #getLabel() label} of this field, if set. Whether
+		 * the frame takes a row of the form grid to itself follows {@link #getFullLine()}, a frame
+		 * takes a row by default.
+		 * </p>
+		 */
+		@Name(FRAME)
+		@BooleanDefault(true)
+		boolean getFrame();
 	}
 
 	private final Config _config;
@@ -188,6 +220,29 @@ public class FieldElement implements UIElement {
 				"FieldElement must be nested inside a FormElement. No FormModel found in ViewContext.");
 		}
 
+		String attribute = _config.getAttribute();
+		if (FieldViewControl.isInsideFieldView(context, formModel, attribute)) {
+			// The place of use names the attribute: its input does not name it again, unless the
+			// view says otherwise.
+			LabelPosition labelPosition = _config.getLabelPosition();
+			if (labelPosition == null && _config.getLabel() == null) {
+				labelPosition = LabelPosition.HIDE_LABEL;
+			}
+			return createInput(context, formModel, labelPosition);
+		}
+		Boolean fullLine = _config.getFullLine();
+		return new FieldViewControl(context, formModel, attribute,
+			inputContext -> createInput(inputContext, formModel, _config.getLabelPosition()), _config.getFrame(),
+			_config.getLabel(), fullLine == null || fullLine.booleanValue(), _config.getCssClass());
+	}
+
+	/**
+	 * Creates the chrome-wrapped input of the attribute.
+	 *
+	 * @param labelPosition
+	 *        Where the label is shown, {@code null} to let the attribute decide.
+	 */
+	private IReactControl createInput(ViewContext context, FormModel formModel, LabelPosition labelPosition) {
 		// The form whose edit session the field takes part in - the model itself, or the form a
 		// nested model (e.g. the fields of a referenced object) belongs to.
 		FormControl formControl = formModel.getFormControl();
@@ -195,7 +250,7 @@ public class FieldElement implements UIElement {
 		// 2. Create AttributeFieldControl (self-registers as FormModelListener).
 		AttributeFieldControl fieldControl =
 			new AttributeFieldControl(context, formModel, formControl, _config.getAttribute(),
-				_config.getLabel(), _config.getReadonly(), _config.getLabelPosition(),
+				_config.getLabel(), _config.getReadonly(), labelPosition,
 				_config.getFullLine(), _config.getInputControl());
 
 		// 3. Create the chrome-wrapped control.

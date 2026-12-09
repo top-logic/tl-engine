@@ -690,6 +690,60 @@
 					/>
 				</attributes>
 			</class>
+			<!--
+				Trip of the <field-view> demo: two of its attributes name a view displaying and editing
+				their value in a form. The stops, a composition, are shown by a composition table with
+				chosen columns. The travelers, a plain reference to accounts, are shown by a view that
+				explains the selection beside the input.
+			-->
+			<class name="Trip">
+				<annotations>
+					<instance-presentation icon="css:bi bi-signpost-split"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<reference name="stops"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="TripStop"
+					>
+						<annotations>
+							<field-view view="demo/field-view/trip-stops.view.xml"/>
+						</annotations>
+					</reference>
+					<reference name="travelers"
+						kind="forwards"
+						multiple="true"
+						type="tl.accounts:Person"
+					>
+						<annotations>
+							<field-view view="demo/field-view/trip-travelers.view.xml"/>
+						</annotations>
+					</reference>
+				</attributes>
+			</class>
+			<class name="TripStop">
+				<attributes>
+					<property name="place"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="arrival"
+						type="tl.core:Date"
+					/>
+					<property name="nights"
+						type="tl.core:Integer"
+					/>
+					<property name="note"
+						type="tl.core:String"
+					/>
+				</attributes>
+			</class>
 		</module>
 	</modules>
 </model>

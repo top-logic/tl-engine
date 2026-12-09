@@ -441,6 +441,15 @@
 							<de>Felder des Typs</de>
 						</label>
 					</nav-item>
+					<nav-item id="field-views"
+						icon="css:bi bi-signpost-split"
+					>
+						<view-ref view="demo/field-view-demo.view.xml"/>
+						<label>
+							<en>Field views</en>
+							<de>Feld-Views</de>
+						</label>
+					</nav-item>
 					<nav-item id="repeater"
 						icon="css:bi bi-grid-3x3-gap"
 					>

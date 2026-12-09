@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<resolvers>
+		<resolver type="tl.accounts:Person">
+			<impl class="com.top_logic.model.instance.importer.resolver.AccountResolver"/>
+		</resolver>
+	</resolvers>
+	<!--
+		The trips of the <field-view> demo: their stops are shown by the composition table of the view
+		the attribute Trip#stops names, their travelers by the view the attribute Trip#travelers names.
+	-->
+	<object id="field-view-trip-1"
+		type="demo.react:Trip"
+	>
+		<attribute name="name"
+			value="Along the coast"
+		/>
+		<attribute name="travelers">
+			<global-ref id="root"
+				kind="tl.accounts:Person"
+			/>
+		</attribute>
+		<attribute name="stops">
+			<object id="field-view-trip-1-stop-1"
+				type="demo.react:TripStop"
+			>
+				<attribute name="place"
+					value="Harbour Town"
+				/>
+				<attribute name="arrival"
+					value="2026-07-04T00:00:00Z"
+				/>
+				<attribute name="nights"
+					value="2"
+				/>
+				<attribute name="note"
+					value="Boat tour in the morning."
+				/>
+			</object>
+			<object id="field-view-trip-1-stop-2"
+				type="demo.react:TripStop"
+			>
+				<attribute name="place"
+					value="Lighthouse Bay"
+				/>
+				<attribute name="arrival"
+					value="2026-07-06T00:00:00Z"
+				/>
+				<attribute name="nights"
+					value="3"
+				/>
+			</object>
+			<object id="field-view-trip-1-stop-3"
+				type="demo.react:TripStop"
+			>
+				<attribute name="place"
+					value="Cliff Village"
+				/>
+				<attribute name="arrival"
+					value="2026-07-09T00:00:00Z"
+				/>
+				<attribute name="nights"
+					value="1"
+				/>
+			</object>
+		</attribute>
+	</object>
+	<object id="field-view-trip-2"
+		type="demo.react:Trip"
+	>
+		<attribute name="name"
+			value="Into the mountains"
+		/>
+		<attribute name="stops">
+			<object id="field-view-trip-2-stop-1"
+				type="demo.react:TripStop"
+			>
+				<attribute name="place"
+					value="Valley Station"
+				/>
+				<attribute name="arrival"
+					value="2026-08-15T00:00:00Z"
+				/>
+				<attribute name="nights"
+					value="1"
+				/>
+			</object>
+			<object id="field-view-trip-2-stop-2"
+				type="demo.react:TripStop"
+			>
+				<attribute name="place"
+					value="Summit Hut"
+				/>
+				<attribute name="arrival"
+					value="2026-08-16T00:00:00Z"
+				/>
+				<attribute name="nights"
+					value="2"
+				/>
+				<attribute name="note"
+					value="No mobile reception."
+				/>
+			</object>
+		</attribute>
+	</object>
+</objects>

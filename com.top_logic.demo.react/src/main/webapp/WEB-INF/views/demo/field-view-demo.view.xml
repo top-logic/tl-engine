@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Demonstrates the attribute annotation <field-view>: an attribute names a view that displays and
+	edits its value in a form.
+	
+	A trip has two such attributes. Its stops, a composition, name the view
+	demo/field-view/trip-stops.view.xml, a composition table with chosen columns. Its travelers, a plain
+	reference to accounts, name the view demo/field-view/trip-travelers.view.xml, which explains the
+	selection beside the input. The selected trip is shown twice. The upper form contains nothing but
+	<type-fields/>: the field of each annotated attribute embeds its view, framed by a group titled
+	with the label of the attribute. The lower panel is the page's own frame: its form embeds the view
+	of the stops with <field attribute="stops" frame="false"/>, bare. Both forms edit and save the trip
+	with their own commands. Trips are created with the dialog demo/create-trip.view.xml, which uses
+	<type-fields/> as well, and deleted with the command of the list.
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="item"
+			type="demo.react:Trip"
+		/>
+	</channels>
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				min-size="220"
+				size="30"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Trips</en>
+						<de>Reisen</de>
+					</title>
+					<commands>
+						<generic-command
+							image="css:bi bi-plus-lg"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>New trip</en>
+								<de>Neue Reise</de>
+							</label>
+							<create-transient type="demo.react:Trip">
+								<with-result>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/create-trip.view.xml"
+									>
+										<bind
+											channel="selection"
+											to="item"
+										/>
+									</open-dialog>
+								</with-result>
+							</create-transient>
+						</generic-command>
+						<generic-command
+							clique="more"
+							image="css:bi bi-trash"
+							inputs="item"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<delete-object/>
+							<write-channel name="item"
+								clear="true"
+							/>
+						</generic-command>
+					</commands>
+					<table
+						observed-types="demo.react:Trip"
+						selection="item"
+						types="demo.react:Trip"
+					>
+						<columns>
+							<column attribute="name"/>
+						</columns>
+						<rows>all(`demo.react:Trip`)</rows>
+					</table>
+				</panel>
+			</pane>
+			<pane
+				size="70"
+				unit="%"
+			>
+				<split-panel orientation="vertical">
+					<panes>
+						<pane>
+							<panel>
+								<title>
+									<en>Fields of the type</en>
+									<de>Felder des Typs</de>
+								</title>
+								<inset>
+									<text>
+										<label>
+											<en>The form below contains only &lt;type-fields/&gt;. The stops and the travelers name a view with their &lt;field-view&gt; annotation; each view is framed by a group titled with the label of its attribute.</en>
+											<de>Das Formular unten enthält nur &lt;type-fields/&gt;. Die Stationen und die Reisenden nennen mit ihrer Annotation &lt;field-view&gt; eine View; jede View wird von einer Gruppe eingerahmt, die die Beschriftung ihres Attributs als Titel trägt.</de>
+										</label>
+									</text>
+								</inset>
+								<form
+									input="item"
+									with-inset="true"
+								>
+									<type-fields/>
+								</form>
+							</panel>
+						</pane>
+						<pane>
+							<panel>
+								<title>
+									<en>Route</en>
+									<de>Route</de>
+								</title>
+								<inset>
+									<text>
+										<label>
+											<en>This panel is the page's own frame: its form embeds the view of the stops with &lt;field attribute="stops" frame="false"/&gt;, without the group.</en>
+											<de>Dieses Panel ist der eigene Rahmen der Seite: sein Formular bettet die View der Stationen mit &lt;field attribute="stops" frame="false"/&gt; ein, ohne die Gruppe.</de>
+										</label>
+									</text>
+								</inset>
+								<form
+									input="item"
+									with-inset="true"
+								>
+									<field
+										attribute="stops"
+										frame="false"
+									/>
+								</form>
+							</panel>
+						</pane>
+					</panes>
+				</split-panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

@@ -42,8 +42,8 @@ import com.top_logic.layout.react.control.ReactControl;
  * </p>
  *
  * <p>
- * Uses the {@code "TLStack"} React module, which simply renders its children without adding any
- * wrapper markup. This makes the boundary invisible in the DOM.
+ * Uses the {@code "TLStack"} React module: a column holding the content. In a form grid, the
+ * column takes one cell of the grid, unless it {@link #setFullLine(boolean) spans the whole row}.
  * </p>
  *
  * @see ReferenceElement
@@ -68,6 +68,9 @@ public class ViewUnitControl extends ReactCompositeControl implements ViewReload
 		 */
 		ReactControl build(ViewContext context) throws ConfigurationException;
 	}
+
+	/** State key telling whether the unit spans all columns of the surrounding form grid. */
+	private static final String FULL_LINE = "fullLine";
 
 	private final String _viewPath;
 
@@ -180,6 +183,14 @@ public class ViewUnitControl extends ReactCompositeControl implements ViewReload
 		}
 		Logger.debug(() -> "Reloading view " + _viewPath + ".", ViewUnitControl.class);
 		rebuild();
+	}
+
+	/**
+	 * Sets whether the unit spans all columns of the surrounding form grid, instead of taking one
+	 * cell of it.
+	 */
+	public void setFullLine(boolean fullLine) {
+		putState(FULL_LINE, Boolean.valueOf(fullLine));
 	}
 
 	/**

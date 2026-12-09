@@ -1,0 +1,284 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.layout.view.element;
+
+import java.util.List;
+
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
+import com.top_logic.layout.react.control.layout.ReactFormGroupControl.GroupBorder;
+import com.top_logic.layout.view.ReferenceElement;
+import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewRef;
+import com.top_logic.layout.view.ViewUnitControl;
+import com.top_logic.layout.view.form.AttributeModeTracker;
+import com.top_logic.layout.view.form.FormModel;
+import com.top_logic.layout.view.form.FormModelListener;
+import com.top_logic.layout.view.form.TLFieldView;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.util.Resources;
+
+/**
+ * Shows an attribute of the object of a form either by the view its {@link TLFieldView} names, or
+ * by a default content, deciding anew whenever the form shows another object.
+ *
+ * <p>
+ * The attribute is resolved by its name on the type of the form's current object. If it has a
+ * {@link TLFieldView}, the named view is embedded (see {@link ReferenceElement#of(ViewRef)}, which
+ * shows a placeholder for a view file that cannot be loaded), optionally framed by a group titled
+ * with the label of the attribute. Otherwise - and while the form shows no object - the default
+ * content is shown, e.g. the input of the attribute. The default content stays when the form shows
+ * an object of another type whose attribute has no field view either: it follows the object by
+ * itself.
+ * </p>
+ *
+ * <p>
+ * The embedded view is built in a context sharing the form, so that its content edits the form's
+ * object. Inside it, the attribute is {@link #isInsideFieldView(ViewContext, FormModel, String)
+ * marked}, so that an element showing the same attribute does not repeat what the place of use
+ * shows: a <code>&lt;field&gt;</code> shows the input without label instead of embedding the view
+ * again, a <code>&lt;composition-table&gt;</code> shows no title.
+ * </p>
+ *
+ * <p>
+ * The embedded view follows the display mode of the attribute (see {@link AttributeModeTracker}):
+ * for an attribute that is hidden statically or that the user may not read, nothing is built; for
+ * an attribute hidden by a dynamic mode, the view is hidden. The content of the view follows the
+ * edit mode of the form; its fields follow the display modes of their own attributes.
+ * </p>
+ */
+public class FieldViewControl extends ReactContentSwapControl implements FormModelListener {
+
+	/**
+	 * Segment of the {@link ViewContext#getPersonalizationKey() personalization key} under which
+	 * the content showing the attribute is built.
+	 */
+	private static final String FIELD_VIEW_SEGMENT = "fieldView";
+
+	/**
+	 * The kind of content shown.
+	 */
+	private enum Kind {
+		/** The default content. */
+		DEFAULT,
+
+		/** The view of the attribute. */
+		VIEW,
+
+		/** Nothing: the attribute must not be displayed. */
+		NONE;
+	}
+
+	private final FormModel _formModel;
+
+	private final String _attribute;
+
+	private final UIElement _defaultContent;
+
+	private final boolean _frame;
+
+	private final ResKey _label;
+
+	private final boolean _fullLine;
+
+	private final String _viewCssClass;
+
+	private final AttributeModeTracker _modeTracker;
+
+	/** The kind of the shown content, {@code null} before the first. */
+	private Kind _shownKind;
+
+	/** The attribute whose view is shown, {@code null} if no view is shown. */
+	private TLStructuredTypePart _shownPart;
+
+	/** The view file shown, {@code null} if no view is shown. */
+	private String _shownView;
+
+	/**
+	 * Creates a {@link FieldViewControl}.
+	 *
+	 * @param context
+	 *        The context of the element, holding the form.
+	 * @param formModel
+	 *        The form whose object holds the attribute.
+	 * @param attribute
+	 *        The name of the attribute.
+	 * @param defaultContent
+	 *        The content shown for an attribute without {@link TLFieldView}.
+	 * @param frame
+	 *        Whether the view of the attribute is framed by a group titled with the label of the
+	 *        attribute; otherwise it is embedded bare.
+	 * @param label
+	 *        The title of the frame, {@code null} for the label of the attribute.
+	 * @param fullLine
+	 *        Whether the frame spans all columns of the surrounding form grid.
+	 * @param viewCssClass
+	 *        The CSS class of the frame, or of the bare view, {@code null} for none.
+	 */
+	public FieldViewControl(ViewContext context, FormModel formModel, String attribute, UIElement defaultContent,
+			boolean frame, ResKey label, boolean fullLine, String viewCssClass) {
+		super(context);
+		_formModel = formModel;
+		_attribute = attribute;
+		_defaultContent = defaultContent;
+		_frame = frame;
+		_label = label;
+		_fullLine = fullLine;
+		_viewCssClass = viewCssClass;
+		_modeTracker = new AttributeModeTracker(formModel.getFormControl(), this::applyVisibility);
+		formModel.addFormModelListener(this);
+		addCleanupAction(this::dispose);
+		update();
+	}
+
+	/**
+	 * Whether the given context is inside the view of the {@link TLFieldView} of the given attribute
+	 * of the object of the given form.
+	 *
+	 * <p>
+	 * There, the place of use of the view names the attribute - the title of the group framing the
+	 * view, of a dialog, or the decoration of the view embedding it without frame. An element
+	 * showing the attribute itself does not name it again: a <code>&lt;field&gt;</code> shows the
+	 * input of the attribute without its label instead of embedding the view again, a
+	 * <code>&lt;composition-table&gt;</code> shows no title.
+	 * </p>
+	 */
+	public static boolean isInsideFieldView(ViewContext context, FormModel formModel, String attribute) {
+		for (Embedding embedding = context.getScope(Embedding.class); embedding != null; embedding = embedding.outer()) {
+			if (embedding.formModel() == formModel && embedding.attribute().equals(attribute)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private void dispose() {
+		_formModel.removeFormModelListener(this);
+		_modeTracker.detach();
+	}
+
+	@Override
+	public void onFormStateChanged(FormModel source) {
+		update();
+	}
+
+	private void update() {
+		if (isDisposed()) {
+			// A form notifies a snapshot of its listeners.
+			return;
+		}
+		TLObject object = _formModel.getCurrentObject();
+		TLStructuredTypePart part =
+			object == null || !object.tValid() ? null : object.tType().getPart(_attribute);
+		TLFieldView fieldView = part == null ? null : part.getAnnotation(TLFieldView.class);
+		if (fieldView == null) {
+			_modeTracker.detach();
+			if (_shownKind != Kind.DEFAULT) {
+				show(Kind.DEFAULT, null, null, List.of(_defaultContent), getViewContext().childContext(FIELD_VIEW_SEGMENT));
+			}
+			return;
+		}
+
+		if (!AttributeModeTracker.isDisplayable(object, part)) {
+			// No content of the view reaches the client.
+			_modeTracker.detach();
+			if (_shownKind != Kind.NONE) {
+				show(Kind.NONE, null, null, List.of(), getViewContext().childContext(FIELD_VIEW_SEGMENT));
+			}
+			return;
+		}
+
+		_modeTracker.attach(part);
+		ViewRef view = fieldView.getView();
+		String viewPath = view.fullPath();
+		if (_shownKind != Kind.VIEW || _shownPart != part || !viewPath.equals(_shownView)) {
+			ViewContext viewContext = getViewContext().childContext(FIELD_VIEW_SEGMENT).withScope(Embedding.class,
+				new Embedding(_formModel, _attribute, getViewContext().getScope(Embedding.class)));
+			show(Kind.VIEW, part, viewPath, List.of(viewElement(view, part)), viewContext);
+		}
+		applyVisibility();
+	}
+
+	private void show(Kind kind, TLStructuredTypePart part, String view, List<UIElement> content,
+			ViewContext contentContext) {
+		_shownKind = kind;
+		_shownPart = part;
+		_shownView = view;
+		showContent(content, contentContext, null);
+	}
+
+	/**
+	 * The element showing the given view of the given attribute: the view itself, or the view in a
+	 * group titled with the label of the attribute.
+	 */
+	private UIElement viewElement(ViewRef view, TLStructuredTypePart part) {
+		ReferenceElement reference = ReferenceElement.of(view);
+		if (!_frame) {
+			return context -> {
+				ReactControl result = viewControl(context, reference, _fullLine);
+				result.setCssClass(_viewCssClass);
+				return result;
+			};
+		}
+		String title = _label != null ? Resources.getInstance().getString(_label)
+			: MetaLabelProvider.INSTANCE.getLabel(part);
+		return context -> {
+			// The view takes the whole width of the group, not one column of its grid.
+			ReactControl content = viewControl(context, reference, true);
+			// The look of a <group> without settings of its own.
+			ReactFormGroupControl result = new ReactFormGroupControl(context, title, false, false, GroupBorder.NONE,
+				_fullLine, List.of(), List.of(content));
+			result.setCssClass(_viewCssClass);
+			return result;
+		};
+	}
+
+	/**
+	 * Builds the control of the embedded view.
+	 *
+	 * @param fullLine
+	 *        Whether the view spans all columns of the form grid it stands in.
+	 */
+	private static ReactControl viewControl(ViewContext context, ReferenceElement reference, boolean fullLine) {
+		ReactControl result = (ReactControl) context.createControl(reference);
+		if (result instanceof ViewUnitControl unit) {
+			unit.setFullLine(fullLine);
+		}
+		return result;
+	}
+
+	/**
+	 * Hides the shown view while the display mode of the attribute hides it.
+	 */
+	private void applyVisibility() {
+		if (isDisposed() || _shownKind != Kind.VIEW || _modeTracker.getPart() == null) {
+			return;
+		}
+		boolean visible =
+			_modeTracker.computeMode(_formModel.getCurrentObject(), _formModel.isEditMode(), false).visible();
+		setHidden(!visible);
+	}
+
+	/**
+	 * Marks the attributes of a form whose {@link TLFieldView} the content of a context is built
+	 * for.
+	 *
+	 * @param formModel
+	 *        The form whose object holds the attribute.
+	 * @param attribute
+	 *        The name of the attribute.
+	 * @param outer
+	 *        The mark of an enclosing view, {@code null} for none.
+	 */
+	private record Embedding(FormModel formModel, String attribute, Embedding outer) {
+		// Pure data.
+	}
+
+}

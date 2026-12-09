@@ -7,6 +7,7 @@ package com.top_logic.ai.core.mcp;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 
@@ -34,6 +35,7 @@ public class TokenSignIn extends SignIn<TokenSignIn.Config<?>> {
 	/**
 	 * Configuration options for {@link TokenSignIn}.
 	 */
+	@DisplayOrder({ Config.LABEL, Config.DESCRIPTION, Config.HINT })
 	public interface Config<I extends TokenSignIn> extends SignIn.Config<I>, TokenHintConfig {
 		// No further options.
 	}

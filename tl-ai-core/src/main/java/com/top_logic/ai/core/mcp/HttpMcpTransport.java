@@ -19,6 +19,7 @@ import javax.net.ssl.SSLContext;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
@@ -73,6 +74,7 @@ public class HttpMcpTransport implements McpTransportConfig {
 	/**
 	 * Configuration for {@link HttpMcpTransport}.
 	 */
+	@DisplayOrder({ Config.URL, Config.SIGN_IN, Config.CREDENTIALS })
 	public interface Config extends PolymorphicConfiguration<HttpMcpTransport>, ClientTLSConfig {
 
 		/** Configuration property name for {@link #getUrl()}. */

@@ -42,7 +42,8 @@ the file of the application has no class to configure, and the application does 
 
 The transport is `HttpMcpTransport` and the sign-in `AutomaticSignIn` when the configuration names no
 class. In the service editor (*Administration › System › Services*) a new server therefore asks for
-its name and its address; *sign-in* adds the sign-in of each person. The editor does not show the
+its name and its address; the sign-in *Detect automatically* makes it a server in the context of
+the person. The editor does not show the
 expert options `headers`, `tls`, `tool-timeout-seconds`, `max-user-connections` and
 `user-connection-idle-seconds`; a configuration file still sets them.
 

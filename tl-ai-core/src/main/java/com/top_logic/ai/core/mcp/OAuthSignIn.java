@@ -37,6 +37,7 @@ import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -58,6 +59,7 @@ import com.top_logic.credential.oauth.OAuthServer;
 import com.top_logic.credential.oauth.TokenCache;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.util.Resources;
 
 /**
  * Sign-in at the page of the service with OAuth 2.0: the authorization code grant with PKCE.
@@ -121,6 +123,8 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	/**
 	 * Configuration options for {@link OAuthSignIn}.
 	 */
+	@DisplayOrder({ Config.LABEL, Config.DESCRIPTION, Config.ISSUER, Config.SCOPE, Config.CLIENT_ID,
+		Config.CLIENT_AUTHENTICATION })
 	public interface Config<I extends OAuthSignIn> extends SignIn.Config<I> {
 
 		/** Configuration property name for {@link #getClientId()}. */
@@ -384,11 +388,20 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	}
 
 	/**
+	 * The name of the application as OAuth client, in the default language: the authorization
+	 * server shows it on its consent page.
+	 */
+	static String clientName() {
+		return Resources.getInstance(Resources.getDefaultLocale())
+			.getString(com.top_logic.layout.I18NConstants.APPLICATION_TITLE);
+	}
+
+	/**
 	 * Registers the application as client at the given authorization server (RFC 7591).
 	 */
 	private static OAuthClientIdentity register(OAuthServer server, String issuer, URI endpoint, URI redirectUri) {
 		ClientMetadata metadata = new ClientMetadata();
-		metadata.setName(redirectUri.getHost());
+		metadata.setName(clientName());
 		metadata.setRedirectionURI(redirectUri);
 		metadata.setGrantTypes(Set.of(GrantType.AUTHORIZATION_CODE, GrantType.REFRESH_TOKEN));
 		metadata.setResponseTypes(Set.of(ResponseType.CODE));

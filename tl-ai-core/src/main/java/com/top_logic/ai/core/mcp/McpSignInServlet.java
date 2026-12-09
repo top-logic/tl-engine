@@ -7,7 +7,6 @@ package com.top_logic.ai.core.mcp;
 
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -152,7 +151,7 @@ public class McpSignInServlet extends SignedInContentServlet {
 		String redirectUri = discovery.url(CALLBACK_PATH);
 		JSONObject document = new JSONObject();
 		document.put("client_id", discovery.url(CLIENT_PATH));
-		document.put("client_name", URI.create(redirectUri).getHost());
+		document.put("client_name", OAuthSignIn.clientName());
 		document.put("redirect_uris", List.of(redirectUri));
 		document.put("grant_types", List.of("authorization_code", "refresh_token"));
 		document.put("response_types", List.of("code"));

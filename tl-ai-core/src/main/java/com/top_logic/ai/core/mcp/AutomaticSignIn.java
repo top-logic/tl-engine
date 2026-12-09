@@ -8,6 +8,7 @@ package com.top_logic.ai.core.mcp;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.credential.CredentialProvider;
@@ -38,6 +39,8 @@ public class AutomaticSignIn extends OAuthSignIn {
 	/**
 	 * Configuration options for {@link AutomaticSignIn}.
 	 */
+	@DisplayOrder({ Config.LABEL, Config.DESCRIPTION, Config.HINT, Config.ISSUER, Config.SCOPE, Config.CLIENT_ID,
+		Config.CLIENT_AUTHENTICATION })
 	public interface Config<I extends AutomaticSignIn> extends OAuthSignIn.Config<I>, TokenHintConfig {
 		// Options of both ways.
 	}

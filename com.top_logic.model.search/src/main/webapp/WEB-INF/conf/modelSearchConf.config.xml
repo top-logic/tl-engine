@@ -266,6 +266,17 @@
 			</instance>
 		</config>
 		
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance>
+				<dependencies>
+					<!-- A role rule may contain a path step given by a search expression
+						(com.top_logic.model.search.rules.PathByExpression), compiled when the
+						rules are loaded at startup. -->
+					<dependency key="com.top_logic.model.search.expr.config.SearchBuilder$Module" value="true"/>
+				</dependencies>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.model.search.ModelBasedSearch" enabled="true">
 			<instance class="com.top_logic.model.search.ModelBasedSearch">
 				<searches>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Definitions_StepRoles" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collaboration_StepRoles">
+    <bpmn:participant id="Participant_StepRoles" name="Step roles" processRef="Process_StepRoles" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_StepRoles" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_StepRoles">
+      <bpmn:lane id="Lane_Author" name="Author">
+        <bpmn:flowNodeRef>Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Write</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Reviewer" name="Reviewer">
+        <bpmn:flowNodeRef>Review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start" name="Start">
+      <bpmn:outgoing>Flow_Start_Write</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:manualTask id="Write" name="Write">
+      <bpmn:incoming>Flow_Start_Write</bpmn:incoming>
+      <bpmn:outgoing>Flow_Write_Review</bpmn:outgoing>
+    </bpmn:manualTask>
+    <bpmn:manualTask id="Review" name="Review">
+      <bpmn:incoming>Flow_Write_Review</bpmn:incoming>
+      <bpmn:outgoing>Flow_Review_End</bpmn:outgoing>
+    </bpmn:manualTask>
+    <bpmn:endEvent id="End" name="End">
+      <bpmn:incoming>Flow_Review_End</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_Start_Write" sourceRef="Start" targetRef="Write" />
+    <bpmn:sequenceFlow id="Flow_Write_Review" sourceRef="Write" targetRef="Review" />
+    <bpmn:sequenceFlow id="Flow_Review_End" sourceRef="Review" targetRef="End" />
+  </bpmn:process>
+</bpmn:definitions>

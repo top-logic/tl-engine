@@ -87,6 +87,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 RESET_PERSONAL_CONFIGURATION__USER;
 
 	/**
+	 * @en Start on this page
+	 */
+	public static ResKey START_ON_THIS_PAGE;
+
+	/**
 	 * @en This page is now the one you start on.
 	 */
 	public static ResKey START_PAGE_REMEMBERED;
@@ -116,6 +121,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en System
 	 */
 	public static ResKey THEME_FOLLOW_SYSTEM;
+
+	/**
+	 * @en Follows the operating system · {0}
+	 */
+	public static ResKey1 THEME_FOLLOW_SYSTEM_DESCRIPTION__THEME;
 
 	/**
 	 * @en No command configured for this button.

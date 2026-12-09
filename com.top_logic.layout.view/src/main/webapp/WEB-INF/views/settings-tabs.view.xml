@@ -16,7 +16,9 @@
 	
 	Deliberately small. What a user changes with a single decision - the language, the theme, where
 	they start - is an entry of the user menu (user-menu.view.xml), one click from the app bar, so
-	this dialog holds only what wants a form or belongs with the account's security.
+	this dialog holds only what wants a form or belongs with the account's security. Putting all of
+	those decisions back at once is not one of them: it is a section at the end of the account tab,
+	since it discards a lot and does not belong beside the entries it discards.
 	
 	The account is read here rather than passed in: a <view-ref> gives its content a channel
 	namespace of its own, and the session's own account is what every tab edits.
@@ -120,6 +122,46 @@
 						</generic-command>
 					</commands>
 				</form>
+
+				<!--
+					Puts the presentation back the way it looks to somebody who has never used the
+					application. It acts on everything the user adjusted rather than on a field of the
+					account, so it is a section of its own below the form, built like the sections of
+					the security tab: a heading, one sentence saying what is lost, the button. The
+					button asks for confirmation first.
+				-->
+				<inset>
+					<stack id="personal-settings-section"
+						align="stretch"
+						direction="column"
+						gap="compact"
+					>
+						<text variant="heading-sm">
+							<label>
+								<en>Personal settings</en>
+								<de>Persönliche Einstellungen</de>
+							</label>
+						</text>
+						<text>
+							<label>
+								<en>Discards the theme, column widths and everything else you have adjusted.</en>
+								<de>Verwirft Theme, Spaltenbreiten und alles weitere Angepasste.</de>
+							</label>
+						</text>
+						<button>
+							<action class="com.top_logic.layout.view.command.GenericViewCommand"
+								image="css:bi bi-arrow-counterclockwise"
+							>
+								<label>
+									<en>Reset personal settings</en>
+									<de>Persönliche Einstellungen zurücksetzen</de>
+								</label>
+								<confirm expr="#('Discard the theme, column widths and everything else you have adjusted?'@en, 'Das Theme, die Spaltenbreiten und alles weitere Angepasste verwerfen?'@de)"/>
+								<reset-personal-configuration/>
+							</action>
+						</button>
+					</stack>
+				</inset>
 			</tab>
 
 			<!--

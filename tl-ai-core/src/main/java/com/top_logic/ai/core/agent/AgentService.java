@@ -75,8 +75,13 @@ import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.LabelPositioning;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.form.values.edit.annotation.PropertyGroup;
 import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.util.error.TopLogicException;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -765,18 +770,41 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 	}
 
 	/**
+	 * What every agent learns in addition to its own instructions: about the user (the personal
+	 * instructions and the memory), and about the application (the instructions for all agents, the
+	 * knowledge per object type, the environment and the own identifiers).
+	 */
+	@PropertyGroup
+	@Label("Context of the agents")
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	public @interface AgentContextGroup {
+		// Pure marker.
+	}
+
+	/**
+	 * The agents and skills of this application: those that the TopLogic modules ship, and the own
+	 * ones of the application. Add an own agent or skill to the same lists. An agent override
+	 * changes the model and the turn limit of one agent without a copy of the agent.
+	 */
+	@PropertyGroup(closed = true)
+	@Label("Agents and skills")
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	public @interface AgentsAndSkillsGroup {
+		// Pure marker.
+	}
+
+	/**
 	 * Configuration interface for {@link AgentService}.
 	 */
 	@DisplayOrder({
 		Config.DEFAULT_MODEL,
 		Config.CHAT_ENTRY_POINT,
-		Config.AGENTS,
-		Config.SKILLS,
-		Config.AGENT_OVERRIDES,
 		Config.MAX_TURNS,
-		Config.CAPACITY,
 		Config.APPROVAL_TIMEOUT_MINUTES,
 		Config.QUESTION_TIMEOUT_MINUTES,
+		Config.CAPACITY,
 		Config.BUDGET,
 		Config.USER_PREFERENCES,
 		Config.USER_MEMORY,
@@ -784,6 +812,9 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		Config.SUBJECT_TYPES,
 		Config.ENVIRONMENT,
 		Config.OBJECT_IDS,
+		Config.AGENTS,
+		Config.SKILLS,
+		Config.AGENT_OVERRIDES,
 		Config.MAX_PREFERENCES_LENGTH,
 		Config.SECURITY_CONTEXT,
 		Config.RUN_OBSERVERS,
@@ -881,6 +912,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #AGENT_OVERRIDES
 		 */
 		@Name(AGENT_OVERRIDES)
+		@AgentsAndSkillsGroup
 		@EntryTag("agent")
 		@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
 		Map<String, AgentOverride> getAgentOverrides();
@@ -1020,6 +1052,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #USER_MEMORY
 		 */
 		@Name(USER_MEMORY)
+		@AgentContextGroup
 		@Label("Memory")
 		@ItemDefault
 		UserMemoryConfig getUserMemory();
@@ -1037,6 +1070,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #USER_PREFERENCES
 		 */
 		@Name(USER_PREFERENCES)
+		@AgentContextGroup
 		@Label("Personal instructions of users")
 		@BooleanDefault(true)
 		boolean getUserPreferences();
@@ -1074,6 +1108,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #PROMPT_CONTRIBUTORS
 		 */
 		@Name(PROMPT_CONTRIBUTORS)
+		@AgentContextGroup
 		@Label("Instructions for all agents")
 		@EntryTag("contributor")
 		List<PolymorphicConfiguration<? extends SystemPromptContributor>> getPromptContributors();
@@ -1097,6 +1132,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #SUBJECT_TYPES
 		 */
 		@Name(SUBJECT_TYPES)
+		@AgentContextGroup
 		@Label("Knowledge per object type")
 		@EntryTag(SubjectTypeConfig.TAG_NAME)
 		List<SubjectTypeConfig> getSubjectTypes();
@@ -1108,6 +1144,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #ENVIRONMENT
 		 */
 		@Name(ENVIRONMENT)
+		@AgentContextGroup
 		@ItemDefault
 		EnvironmentConfig getEnvironment();
 
@@ -1123,6 +1160,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #OBJECT_IDS
 		 */
 		@Name(OBJECT_IDS)
+		@AgentContextGroup
 		@Label("Own identifiers")
 		@ItemDefault
 		ObjectIdConfig getObjectIds();
@@ -1145,6 +1183,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * Map of config-defined agent definitions, keyed by agent name.
 		 */
 		@Name(AGENTS)
+		@AgentsAndSkillsGroup
 		@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
 		@EntryTag("agent")
 		Map<String, AgentConfig> getAgents();
@@ -1153,6 +1192,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * Map of config-defined skill definitions, keyed by skill name.
 		 */
 		@Name(SKILLS)
+		@AgentsAndSkillsGroup
 		@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
 		@EntryTag("skill")
 		Map<String, SkillConfig> getSkills();

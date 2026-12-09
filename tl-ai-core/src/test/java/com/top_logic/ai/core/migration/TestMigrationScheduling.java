@@ -76,13 +76,13 @@ public class TestMigrationScheduling extends BasicTestCase {
 
 	private static final String TICKET_30618 = "Ticket_30618_rename_shipped_skills";
 
-	private static final String AGENT_DOCUMENTS = "Agent_documents_create_generated_document";
+	private static final String AGENT_DOCUMENTS = "Ticket_30783_create_generated_document";
 
-	private static final String REMOVE_HTML_PAGES = "Agent_documents_remove_generated_html_pages";
+	private static final String REMOVE_HTML_PAGES = "Ticket_30783_remove_generated_html_pages";
 
-	private static final String REMOVE_RESEARCH_RUNS = "Agent_documents_remove_research_runs";
+	private static final String REMOVE_RESEARCH_RUNS = "Ticket_30783_remove_research_runs";
 
-	private static final String RENAME_HTML_SKILL = "Agent_documents_rename_html_skill";
+	private static final String RENAME_HTML_SKILL = "Ticket_30783_rename_html_skill";
 
 	/**
 	 * The engine versions a database created or last started by tl-ai 2.0.4 stores - the heads of

@@ -14,7 +14,7 @@
 <migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
 >
-	<version name="Agent_documents_remove_research_runs"
+	<version name="Ticket_30783_remove_research_runs"
 		module="tl-ai-core"
 	/>
 	<dependencies>
@@ -42,7 +42,7 @@
 		<dependency name="Ticket_29410_filename_binary"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Agent_documents_remove_generated_html_pages"
+		<dependency name="Ticket_30783_remove_generated_html_pages"
 			module="tl-ai-core"
 		/>
 	</dependencies>

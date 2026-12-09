@@ -11,7 +11,7 @@
 <migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
 >
-	<version name="Agent_documents_create_generated_document"
+	<version name="Ticket_30783_create_generated_document"
 		module="tl-ai-core"
 	/>
 	<dependencies>

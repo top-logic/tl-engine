@@ -3,7 +3,7 @@
 <migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
 >
-	<version name="Agent_documents_rename_html_skill"
+	<version name="Ticket_30783_rename_html_skill"
 		module="tl-ai-core"
 	/>
 	<dependencies>
@@ -31,7 +31,7 @@
 		<dependency name="Ticket_29410_filename_binary"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Agent_documents_remove_research_runs"
+		<dependency name="Ticket_30783_remove_research_runs"
 			module="tl-ai-core"
 		/>
 	</dependencies>

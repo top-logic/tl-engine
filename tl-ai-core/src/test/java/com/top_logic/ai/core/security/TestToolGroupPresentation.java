@@ -132,6 +132,24 @@ public class TestToolGroupPresentation extends TestCase {
 	}
 
 	/**
+	 * The label of a tool names the group the policy puts it in, also against the group the tool
+	 * declares itself. A tool without group shows its name alone.
+	 */
+	public void testAToolIsLabelledWithItsGroup() {
+		ToolAccessPolicy policy = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
+		GroupMembership egress = TypedConfiguration.newConfigItem(GroupMembership.class);
+		egress.setName(ToolGroups.EGRESS);
+		egress.setTools(List.of("moved.aTool"));
+		policy.getToolGroups().put(egress.getName(), egress);
+		RoleToolAccess access =
+			new RoleToolAccess(policy, toolName -> toolName.endsWith(".aTool") ? ToolGroups.DATA_READ : null);
+
+		assertEquals("moved.aTool (" + ToolGroups.EGRESS + ")", ToolNameResources.label("moved.aTool", access, policy));
+		assertEquals("own.aTool (" + ToolGroups.DATA_READ + ")", ToolNameResources.label("own.aTool", access, policy));
+		assertEquals("mcp__offline__doThing", ToolNameResources.label("mcp__offline__doThing", access, policy));
+	}
+
+	/**
 	 * A tool property offers the registered tools, explains each of them, and takes several at once.
 	 *
 	 * <p>

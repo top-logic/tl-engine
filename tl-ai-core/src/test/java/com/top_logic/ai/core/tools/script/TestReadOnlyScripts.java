@@ -13,6 +13,9 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.ai.core.tools.present.PresentTool;
+import com.top_logic.ai.core.tools.present.Presentation;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -59,6 +62,49 @@ public class TestReadOnlyScripts extends BasicTestCase {
 		assertFalse(answer, answer.contains(QueryLanguage.READING));
 	}
 
+	/**
+	 * A run gets the sheet with its first failed query only, whichever tool ran it; a later failure
+	 * is told that the sheet came with the first.
+	 */
+	public void testARunGetsTheSheetOnce() {
+		ToolContext run = ToolContext.unrestricted();
+
+		String first = new QueryTool().query("all(`tl.ai.core:Agent`).frobnicate()", run.withToolCallId("1"));
+		String second = new QueryTool().query("today().withDayAdded(30)", run.withToolCallId("2"));
+		String presented = new TestPresentTool().present("all(`tl.ai.core:Agent`).frobnicate()", null, null, null,
+			null, null, run.withToolCallId("3"));
+
+		assertContains(QueryLanguage.READING, first);
+		assertTrue(second, second.startsWith("Error: "));
+		assertFalse(second, second.contains(QueryLanguage.READING));
+		assertContains("listed with the first failed query", second);
+		assertTrue(presented, presented.startsWith("Nothing was presented: the query failed: "));
+		assertFalse(presented, presented.contains(QueryLanguage.READING));
+	}
+
+	/** A refused write gives no sheet, so the first failed query after it still gets the whole sheet. */
+	public void testARefusalLeavesTheSheetToTheFirstFailure() {
+		ToolContext run = ToolContext.unrestricted();
+
+		new QueryTool().query("all(`tl.ai.core:Agent`).foreach(a -> $a.delete())", run);
+		String failed = new QueryTool().query("all(`tl.ai.core:Agent`).frobnicate()", run);
+
+		assertContains(QueryLanguage.READING, failed);
+	}
+
+	/** Another run, and a delegate whose model has not seen the sheet, get the whole sheet again. */
+	public void testAnotherRunGetsTheSheetAgain() {
+		ToolContext run = ToolContext.unrestricted();
+		new QueryTool().query("all(`tl.ai.core:Agent`).frobnicate()", run);
+
+		String delegate = new QueryTool().query("all(`tl.ai.core:Agent`).frobnicate()",
+			run.forDelegation(TransactionScope.NOOP));
+		String other = new QueryTool().query("all(`tl.ai.core:Agent`).frobnicate()", ToolContext.unrestricted());
+
+		assertContains(QueryLanguage.READING, delegate);
+		assertContains(QueryLanguage.READING, other);
+	}
+
 	/** The change skill gets the whole verified sheet where its content asks for it. */
 	public void testTheSheetReplacesItsPlaceholder() {
 		String content = "<cheat_sheet>\n" + QueryLanguage.PLACEHOLDER + "\n</cheat_sheet>";
@@ -77,6 +123,14 @@ public class TestReadOnlyScripts extends BasicTestCase {
 			fail("Expected '" + script + "' to be refused as a read.");
 		} catch (TLScriptExecutor.NotReadOnly ex) {
 			// Expected.
+		}
+	}
+
+	/** A {@link PresentTool} without a page, for its answer to a failed query. */
+	private static final class TestPresentTool extends PresentTool {
+		@Override
+		protected String deliver(Presentation presentation, String channel, ToolContext context) {
+			throw new UnsupportedOperationException("A failed query presents nothing.");
 		}
 	}
 

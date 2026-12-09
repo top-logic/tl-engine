@@ -17,7 +17,7 @@ package com.top_logic.ai.core.tools.script;
  * <ul>
  * <li>{@link #READING} is appended to the answer of {@code query} or {@code present} whose query
  * fails - on demand, because a sheet in the tool's description would be paid for in every request, and
- * most questions need none of it.</li>
+ * most questions need none of it; once per run, see {@link ReadingHelp}.</li>
  * <li>{@link #CHEAT_SHEET}, reading and writing, is what a skill gets in place of
  * {@link #PLACEHOLDER} - the skill that teaches {@code changeData}, which a model loads before it writes
  * a change.</li>
@@ -96,18 +96,6 @@ public final class QueryLanguage {
 
 	private QueryLanguage() {
 		// Constant holder.
-	}
-
-	/**
-	 * The answer to a query that failed for how it is written - it does not compile, or it fails while
-	 * it runs: the engine's message, and what the language offers for reading.
-	 *
-	 * @param message
-	 *        Why the query failed.
-	 */
-	public static String withReadingHelp(String message) {
-		return message + "\n\nThe functions of the query language that are verified to work"
-			+ " (`m:T` stands for the qualified names outlineModel or searchModel reported):\n" + READING;
 	}
 
 	/**

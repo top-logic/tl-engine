@@ -28,6 +28,7 @@ import com.top_logic.ai.core.tools.present.ChartKind;
 import com.top_logic.ai.core.tools.present.ChartSpec;
 import com.top_logic.ai.core.tools.present.PresentAs;
 import com.top_logic.ai.core.tools.present.Presentation;
+import com.top_logic.ai.core.tools.script.ReadingHelp;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 
 /**
@@ -306,7 +307,8 @@ public class Graders {
 			try {
 				ChartSpec chart = new ChartSpec(ChartKind.valueOf(String.valueOf(spec.get("kind"))),
 					(String) spec.get("label"), (String) spec.get("value"));
-				for (Presentation.Point point : Presentation.chart(rows, chart, null, null).points()) {
+				Presentation presentation = Presentation.chart(rows, chart, null, null, ReadingHelp.ALWAYS);
+				for (Presentation.Point point : presentation.points()) {
 					values.add(point.value());
 				}
 			} catch (RuntimeException ex) {

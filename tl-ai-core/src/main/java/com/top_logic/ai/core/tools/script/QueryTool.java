@@ -45,7 +45,7 @@ import com.top_logic.ai.tool.api.ToolMode;
  * parameter of the same name takes the same expressions: what one of them is told about writing a
  * query holds for the other. A query that fails - it does not compile, or fails while it runs - is
  * answered with the language's reading functions ({@link QueryLanguage#READING}), which the
- * description leaves out.
+ * description leaves out; once per run, see {@link ReadingHelp}.
  * </p>
  */
 public class QueryTool {
@@ -101,7 +101,7 @@ public class QueryTool {
 			// written, and with nothing else - a sheet in this tool's description would be paid for in
 			// every request. A query refused for changing data is not helped by it.
 			return "Error: " + (result.isRefusal() ? result.getErrorMessage()
-				: QueryLanguage.withReadingHelp(result.getErrorMessage()));
+				: context.readingHelp().withHelp(result.getErrorMessage()));
 		}
 		ReadFilter filter = ReadFilter.of(context);
 		Object visible = filter.visible(result.getResult());

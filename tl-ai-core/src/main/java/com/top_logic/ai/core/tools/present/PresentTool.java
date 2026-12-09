@@ -23,7 +23,6 @@ import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.model.TidResolver;
-import com.top_logic.ai.core.tools.script.QueryLanguage;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 
 /**
@@ -183,7 +182,7 @@ public abstract class PresentTool {
 			if (!result.isSuccess()) {
 				return "Nothing was presented: the query failed: " + (result.isRefusal()
 					? result.getErrorMessage()
-					: QueryLanguage.withReadingHelp(result.getErrorMessage()));
+					: context.readingHelp().withHelp(result.getErrorMessage()));
 			}
 			if (ChartData.isData(result.getResult())) {
 				return presentData(result.getResult(), expression, as, chart, trimmed(title), trimmed(channel),
@@ -224,7 +223,7 @@ public abstract class PresentTool {
 					if (chart == null || chart.kind() == null) {
 						return "Nothing was presented: a CHART needs 'chart' with kind, label and value.";
 					}
-					presentation = Presentation.chart(objects, chart, heading, source);
+					presentation = Presentation.chart(objects, chart, heading, source, context.readingHelp());
 					points = presentation.points();
 					break;
 				default:

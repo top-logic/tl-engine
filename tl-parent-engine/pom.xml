@@ -131,6 +131,7 @@
 		<module>../com.top_logic.search</module>
 		<module>../com.top_logic.search.base</module>
 		<module>../com.top_logic.search.lucene</module>
+		<module>../com.top_logic.search.view</module>
 		<module>../com.top_logic.security.auth.pac4j</module>
 		<module>../com.top_logic.storage.azure</module>
 		<module>../com.top_logic.template</module>

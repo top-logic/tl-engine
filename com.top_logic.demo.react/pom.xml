@@ -79,6 +79,12 @@
       <artifactId>tl-search-lucene</artifactId>
     </dependency>
 
+    <!-- The search index of the model and its status and rebuild on the page of its service. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-search-view</artifactId>
+    </dependency>
+
     <!-- Websocket API of the demo endpoint; the servlet container provides the implementation. -->
     <dependency>
       <groupId>jakarta.websocket</groupId>

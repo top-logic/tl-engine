@@ -171,4 +171,18 @@ public final class SearchIndex {
 		return _sync.awaitRevision(revision, timeoutMillis);
 	}
 
+	/**
+	 * Builds the index anew from all indexed objects, see {@link IndexSync#rebuild()}.
+	 */
+	public void rebuild() {
+		_sync.rebuild();
+	}
+
+	/**
+	 * Waits for the next progress of the index, see {@link IndexSync#awaitProgress(long)}.
+	 */
+	public boolean awaitProgress(long timeoutMillis) {
+		return _sync.awaitProgress(timeoutMillis);
+	}
+
 }

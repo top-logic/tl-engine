@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Overlay of the page of one service in the administration (service-detail.view.xml of
+	tl-layout-view) for the search index of tl-search.
+	- The channel searchIndexStatus holds searchStatus() while the service shown is the running
+	search index, otherwise null. It is computed again when the services or the job change, so a
+	finished rebuild shows its result.
+	- Below the job status, the page shows the revision the index holds of the revisions of the
+	database, how it searches, a rebuild in progress with the objects indexed so far, and the last
+	error of the index or of its embedder.
+	- "Rebuild" builds the index anew as a background job (searchAdminRebuild): the current index
+	answers searches meanwhile, the job status shows how many objects the new index holds, and the
+	job ends with the revision the new index holds once it serves.
+-->
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<channels>
+		<derived-channel name="searchIndexStatus"
+			expr="if(serviceInstanceOf($module, 'com.top_logic.search.SearchIndexService'), searchStatus(), null)"
+			inputs="module, services, job"
+		/>
+		<derived-channel name="searchIndexRevision"
+			expr="if($searchIndexStatus == null, null, if($searchIndexStatus['ready'], #('The index holds revision {0}; the database is at revision {1}.'@en, 'Der Index enthält Revision {0}; die Datenbank ist bei Revision {1}.'@de).fill($searchIndexStatus['indexedRevision'], $searchIndexStatus['headRevision']), #('The index is not built yet.'@en, 'Der Index ist noch nicht aufgebaut.'@de)))"
+			inputs="searchIndexStatus"
+		/>
+		<derived-channel name="searchIndexMode"
+			expr="if($searchIndexStatus == null, null, if($searchIndexStatus['meaning'], #('Searches find words and meaning.'@en, 'Suchen finden Wörter und Bedeutung.'@de), #('Searches find words only.'@en, 'Suchen finden nur Wörter.'@de)))"
+			inputs="searchIndexStatus"
+		/>
+		<derived-channel name="searchIndexBuild"
+			expr="if($searchIndexStatus == null || !$searchIndexStatus['rebuilding'], null, if($searchIndexStatus['buildTotal'] == null || $searchIndexStatus['buildTotal'] == 0, #('A new index is being built.'@en, 'Ein neuer Index wird aufgebaut.'@de), #('A new index is being built: {0} of {1} objects indexed.'@en, 'Ein neuer Index wird aufgebaut: {0} von {1} Objekten indiziert.'@de).fill($searchIndexStatus['buildDone'], $searchIndexStatus['buildTotal'])))"
+			inputs="searchIndexStatus"
+		/>
+		<derived-channel name="searchIndexError"
+			expr="if($searchIndexStatus == null, null, if($searchIndexStatus['lastError'] != null, #('Last error: {0}'@en, 'Letzter Fehler: {0}'@de).fill($searchIndexStatus['lastError']), if($searchIndexStatus['embedderProblem'] != null, #('The meaning search is not available: {0}'@en, 'Die Suche nach Bedeutung ist nicht verfügbar: {0}'@de).fill($searchIndexStatus['embedderProblem']), null)))"
+			inputs="searchIndexStatus"
+		/>
+	</channels>
+	<panel config:ref="detail">
+		<commands>
+			<generic-command
+				image="css:bi bi-arrow-clockwise"
+				inputs="module, services, job as jobState"
+				name="search-index-rebuild"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Rebuild</en>
+					<de>Neu aufbauen</de>
+				</label>
+				<tooltip>
+					<en>Builds the search index anew from all indexed objects. The current index answers searches until the new one serves.</en>
+					<de>Baut den Suchindex aus allen indizierten Objekten neu auf. Bis der neue Index bereitsteht, beantwortet der bisherige die Suchen.</de>
+				</tooltip>
+				<executability>
+					<visible-if expr="serviceInstanceOf($module, 'com.top_logic.search.SearchIndexService')"/>
+					<disabled-if expr="if(jobIsRunning($jobState), #('A job is already running.'@en, 'Es läuft bereits ein Auftrag.'@de), null)"/>
+				</executability>
+				<confirm expr="#('Rebuild the search index? The current index answers searches until the new one serves.'@en, 'Den Suchindex neu aufbauen? Bis der neue Index bereitsteht, beantwortet der bisherige die Suchen.'@de)"/>
+				<start-job job="job">
+					<function><![CDATA[searchAdminRebuild($job)]]></function>
+					<with-result>
+						<notify expr="$result"/>
+					</with-result>
+				</start-job>
+			</generic-command>
+		</commands>
+		<visible-if id="search-index-status"
+			config:position="after"
+			config:reference="job-status"
+			expr="$searchIndexStatus != null"
+			input="searchIndexStatus"
+		>
+			<text input="searchIndexRevision"/>
+			<text input="searchIndexMode"/>
+			<visible-if
+				expr="$searchIndexBuild != null"
+				input="searchIndexBuild"
+			>
+				<text input="searchIndexBuild"/>
+			</visible-if>
+			<visible-if
+				expr="$searchIndexError != null"
+				input="searchIndexError"
+			>
+				<text
+					input="searchIndexError"
+					tone="error"
+				/>
+			</visible-if>
+		</visible-if>
+	</panel>
+</view>

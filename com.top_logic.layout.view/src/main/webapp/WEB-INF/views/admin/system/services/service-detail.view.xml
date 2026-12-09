@@ -39,6 +39,9 @@
 	<panel config:ref="detail"><commands><generic-command inputs="module, services, job as
 	jobState">...</generic-command></commands></panel>. Taking services as input re-evaluates the
 	visibility after a restart; a long-running command starts its work with <start-job job="job">.
+	Content about the state of such a service is placed after the job status, which has the id
+	job-status: <panel config:ref="detail"><visible-if id="..." config:position="after"
+	config:reference="job-status" ...>...</visible-if></panel>.
 -->
 <view>
 	<channels>
@@ -336,7 +339,9 @@
 				</execute-script>
 			</generic-command>
 		</alert>
-		<job-status input="job"/>
+		<job-status id="job-status"
+			input="job"
+		/>
 		<visible-if
 			expr="$editable == true"
 			input="editable"

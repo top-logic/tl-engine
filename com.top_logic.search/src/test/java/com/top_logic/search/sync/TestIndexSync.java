@@ -324,6 +324,61 @@ public class TestIndexSync extends BasicTestCase {
 	}
 
 	/**
+	 * A rebuild builds a new generation while the current one serves; afterwards the new one serves
+	 * every object, and the vectors of unchanged texts are taken over instead of embedded again.
+	 */
+	public void testRebuildBuildsANewGeneration() throws IOException {
+		HashingEmbedder embedder = HashingEmbedder.create(32);
+		SearchIndex index = start(CONFIG, embedder);
+		TLObject statement = committed(() -> create(STATEMENT, Map.of("text", "Upsilon before the rebuild.")));
+		await(index);
+		int generation = generations();
+		int embedded = embedder.texts();
+
+		index.rebuild();
+		assertTrue("The rebuild shows at once.", index.status().rebuilding());
+		assertEquals("The current generation goes on serving.", List.of("Upsilon before the rebuild."),
+			texts(index, statement, "text"));
+		awaitSwitch(index);
+
+		assertFalse(index.status().rebuilding());
+		assertTrue("A new generation serves.", generations() > generation);
+		assertEquals(List.of("Upsilon before the rebuild."), texts(index, statement, "text"));
+		assertTrue(index.status().indexedRevision() >= lastRevision());
+		assertEquals("No text is embedded again.", embedded, embedder.texts());
+	}
+
+	/**
+	 * A rebuild interrupted by a stop goes on at the next start instead of being dropped.
+	 */
+	public void testRebuildContinuesAfterRestart() throws IOException, InterruptedException {
+		SearchIndex first = start(CONFIG, HashingEmbedder.create(32));
+		committed(() -> create(STATEMENT, Map.of("text", "Phi before the interrupted rebuild.")));
+		await(first);
+		int generation = generations();
+		AtomicInteger buildCommits = new AtomicInteger();
+		AtomicInteger crashes = new AtomicInteger();
+		first.sync().setBeforeCommit(() -> {
+			if (first.sync().building() && buildCommits.incrementAndGet() > 1) {
+				crashes.incrementAndGet();
+				throw new IllegalStateException("Simulated crash during the rebuild.");
+			}
+		});
+		first.rebuild();
+		long deadline = System.currentTimeMillis() + WAIT;
+		while (crashes.get() == 0 && System.currentTimeMillis() < deadline) {
+			first.awaitProgress(100);
+		}
+		assertTrue("The rebuild started and was interrupted.", crashes.get() > 0);
+		stop(first);
+
+		SearchIndex second = start(CONFIG, HashingEmbedder.create(32));
+		assertTrue("The rebuild goes on.", second.status().rebuilding());
+		awaitSwitch(second);
+		assertTrue("The rebuilt generation serves.", generations() > generation);
+	}
+
+	/**
 	 * A build holds one batch of objects at a time: the same for 200 and for 2,000 objects.
 	 */
 	public void testBuildIsBounded() throws IOException {

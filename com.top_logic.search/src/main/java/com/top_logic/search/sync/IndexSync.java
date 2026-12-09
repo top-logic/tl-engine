@@ -204,6 +204,9 @@ public final class IndexSync {
 
 	private volatile boolean _woken;
 
+	/** A new generation is to be built, see {@link #rebuild()}. */
+	private volatile boolean _rebuildRequested;
+
 	private volatile long _head = -1;
 
 	private volatile String _lastError;
@@ -329,8 +332,12 @@ public final class IndexSync {
 			serving = newestBuilt;
 			building = null;
 		} else {
-			building = matching != null ? null
-				: unbuiltMatching != null ? unbuiltMatching : Integer.valueOf(_generations.next());
+			if (unbuiltMatching != null && (matching == null || unbuiltMatching > matching)) {
+				// A build of the same content that a restart interrupted, e.g. a requested rebuild.
+				building = unbuiltMatching;
+			} else {
+				building = matching != null ? null : Integer.valueOf(_generations.next());
+			}
 			for (int number : numbers) {
 				if (!Integer.valueOf(number).equals(serving) && !Integer.valueOf(number).equals(building)) {
 					_generations.delete(number);
@@ -399,8 +406,44 @@ public final class IndexSync {
 			total = Long.parseLong(data.getOrDefault(BUILD_TOTAL, "0"));
 			done = building.built() ? total : Long.parseLong(data.getOrDefault(BUILD_DONE, "0"));
 		}
-		return new IndexStatus(serving != null, indexed, head, Math.max(0, head - indexed), building != null, total,
-			done, vectors(serving), _lastError);
+		return new IndexStatus(serving != null, indexed, head, Math.max(0, head - indexed),
+			building(), total, done, vectors(serving), _lastError);
+	}
+
+	/**
+	 * Builds a new generation from all indexed objects in the background, while the current one
+	 * goes on serving searches and following commits; the new generation serves once it has caught
+	 * up.
+	 *
+	 * <p>
+	 * When a generation is already being built, that build is the rebuild. A restart of the
+	 * application continues the build.
+	 * </p>
+	 */
+	public void rebuild() {
+		_rebuildRequested = true;
+		wake();
+	}
+
+	/**
+	 * Waits until the worker commits or switches a generation, or the given time has passed.
+	 *
+	 * @return Whether the index still runs; <code>false</code> after {@link #stop()} or when the
+	 *         waiting thread is interrupted.
+	 */
+	public boolean awaitProgress(long timeoutMillis) {
+		synchronized (_progress) {
+			if (!_running) {
+				return false;
+			}
+			try {
+				_progress.wait(timeoutMillis);
+			} catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+				return false;
+			}
+			return _running;
+		}
 	}
 
 	/**
@@ -515,6 +558,16 @@ public final class IndexSync {
 		long head = history.getSessionRevision();
 		_head = Math.max(_head, head);
 		boolean worked = false;
+		if (_rebuildRequested) {
+			if (_building == null) {
+				int number = _generations.next();
+				_building = new Gen(number, IndexGeneration.open(_generations.path(number)));
+				Logger.info("Rebuilding the index " + _settings.root() + " in generation " + number + ".",
+					IndexSync.class);
+			}
+			_rebuildRequested = false;
+			worked = true;
+		}
 		Gen serving = _serving;
 		if (serving != null && serving.watermark() < head && _running) {
 			worked = catchUp(serving, null, head);
@@ -709,10 +762,10 @@ public final class IndexSync {
 	}
 
 	/**
-	 * Whether a generation is being built.
+	 * Whether a generation is being built, or a requested {@link #rebuild()} is about to start one.
 	 */
 	public boolean building() {
-		return _building != null;
+		return _building != null || _rebuildRequested;
 	}
 
 }

@@ -7,6 +7,7 @@ package com.top_logic.layout.view.agent;
 
 import java.time.Instant;
 
+import com.top_logic.base.security.util.Secret;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
@@ -91,7 +92,7 @@ public class AccessTokenAuthenticator extends AbstractConfiguredInstance<AccessT
 			}
 
 			boolean mayAct = AccessTokens.hasPermission(token, UI_ACT_PERMISSION);
-			return new AgentCredential(owner, mayAct, token.getSessionKey());
+			return new AgentCredential(owner, mayAct, Secret.valueOf(token.getSessionKey()));
 		});
 	}
 

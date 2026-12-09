@@ -121,11 +121,10 @@
 				<!-- Lower-case hex SHA-256 of the whole token. Never shown. -->
 				<property name="secretHash"
 					mandatory="true"
-					type="tl.core:String"
+					type="tl.core:Secret"
 				>
 					<annotations>
 						<visibility value="hidden"/>
-						<fulltext-relevant value="false"/>
 					</annotations>
 				</property>
 				<!-- The names of the permissions the token grants, separated by spaces. -->
@@ -142,11 +141,10 @@
 					permission that binds to the session.
 				-->
 				<property name="sessionKey"
-					type="tl.core:String"
+					type="tl.core:Secret"
 				>
 					<annotations>
 						<visibility value="hidden"/>
-						<fulltext-relevant value="false"/>
 					</annotations>
 				</property>
 				<property name="createdAt"

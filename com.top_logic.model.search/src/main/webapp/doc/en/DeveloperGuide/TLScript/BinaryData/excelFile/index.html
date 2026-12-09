@@ -8,6 +8,8 @@
 
 <p>Creates an Excel file with the specified name and content. The function generates a complete Excel file (.xlsx format) with one or more worksheets, cell contents, formulas and formatting. The function returns the generated Excel file as a BinaryData object, which can be used for downloading or further processing.</p>
 
+<p>A number becomes a number cell and a Boolean value a Boolean cell. A date (a date attribute or a value of a date function) becomes a date cell, with the format "yyyy-mm-dd", or "yyyy-mm-dd hh:mm" if it has a time, unless the style of the cell names a <code>numberFormat</code>. A date is written as the application shows it: a date without a time as its day, a point in time in the time zone of the user. Any other value becomes a text cell with the label of the value.</p>
+
 <h2>Parameters</h2>
 
 <table class="tlDocTable">

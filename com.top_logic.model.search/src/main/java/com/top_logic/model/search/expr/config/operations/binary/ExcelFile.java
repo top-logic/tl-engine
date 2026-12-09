@@ -8,7 +8,15 @@ package com.top_logic.model.search.expr.config.operations.binary;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +44,8 @@ import com.top_logic.base.office.POIUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.time.TimeZones;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLType;
@@ -112,6 +122,17 @@ public class ExcelFile extends GenericMethod {
 	 * Number format property key
 	 */
 	private static final String PROP_NUMBER_FORMAT = "numberFormat";
+
+	/**
+	 * The number format of a date cell without an explicit {@link #PROP_NUMBER_FORMAT}.
+	 */
+	private static final String DEFAULT_DATE_FORMAT = "yyyy-mm-dd";
+
+	/**
+	 * The number format of a cell with a date and a time without an explicit
+	 * {@link #PROP_NUMBER_FORMAT}.
+	 */
+	private static final String DEFAULT_DATE_TIME_FORMAT = "yyyy-mm-dd hh:mm";
 
 	/**
 	 * Span property keys
@@ -527,6 +548,12 @@ public class ExcelFile extends GenericMethod {
 
 		Cell cell = row.createCell(colNum);
 
+		LocalDateTime date = asExcelDate(value);
+		if (date != null && !hasNumberFormat(styleProps)) {
+			styleProps = withNumberFormat(styleProps,
+				date.toLocalTime().equals(LocalTime.MIDNIGHT) ? DEFAULT_DATE_FORMAT : DEFAULT_DATE_TIME_FORMAT);
+		}
+
 		// Apply styling if provided
 		CellStyle cellStyle = styleCache.getOrCreateStyle(styleProps);
 		if (cellStyle != null) {
@@ -570,9 +597,61 @@ public class ExcelFile extends GenericMethod {
 			cell.setCellValue(((Number) value).doubleValue());
 		} else if (value instanceof Boolean) {
 			cell.setCellValue((Boolean) value);
+		} else if (date != null) {
+			cell.setCellValue(date);
 		} else {
 			cell.setCellValue(MetaLabelProvider.INSTANCE.getLabel(value));
 		}
+	}
+
+	/**
+	 * The date and time of a cell with the given value, or <code>null</code> if the value is no
+	 * date.
+	 *
+	 * <p>
+	 * An Excel date has no time zone, so a point in time is shown as the application shows it: a
+	 * {@link Date} or {@link Instant} at midnight of the {@link TimeZones#systemTimeZone() system
+	 * time zone} is a day (that is how a date without a time is stored), any other in the
+	 * {@link ThreadContext#getTimeZone() time zone of the user}. A value that carries its own time
+	 * zone is shown in that zone.
+	 * </p>
+	 */
+	private static LocalDateTime asExcelDate(Object value) {
+		if (value instanceof Date date) {
+			return asExcelDate(Instant.ofEpochMilli(date.getTime()));
+		} else if (value instanceof Instant instant) {
+			ZonedDateTime systemTime = instant.atZone(TimeZones.systemTimeZone().toZoneId());
+			if (systemTime.toLocalTime().equals(LocalTime.MIDNIGHT)) {
+				return systemTime.toLocalDateTime();
+			}
+			return LocalDateTime.ofInstant(instant, ThreadContext.getTimeZone().toZoneId());
+		} else if (value instanceof Calendar calendar) {
+			return LocalDateTime.ofInstant(calendar.toInstant(), calendar.getTimeZone().toZoneId());
+		} else if (value instanceof LocalDate day) {
+			return day.atStartOfDay();
+		} else if (value instanceof LocalDateTime dateTime) {
+			return dateTime;
+		} else if (value instanceof ZonedDateTime zoned) {
+			return zoned.toLocalDateTime();
+		} else if (value instanceof OffsetDateTime offset) {
+			return offset.toLocalDateTime();
+		}
+		return null;
+	}
+
+	private static boolean hasNumberFormat(Map<String, Object> styleProps) {
+		return styleProps != null && styleProps.get(PROP_NUMBER_FORMAT) != null
+			&& !asString(styleProps.get(PROP_NUMBER_FORMAT)).isEmpty();
+	}
+
+	/**
+	 * A copy of the given style with the given number format; the given style may be shared by
+	 * other cells.
+	 */
+	private static Map<String, Object> withNumberFormat(Map<String, Object> styleProps, String numberFormat) {
+		Map<String, Object> result = styleProps == null ? new HashMap<>() : new HashMap<>(styleProps);
+		result.put(PROP_NUMBER_FORMAT, numberFormat);
+		return result;
 	}
 
 	/**

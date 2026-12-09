@@ -1725,7 +1725,7 @@ Color roles: `accent`, `topicA` to `topicF`, `risk`, `warning`, `done`, `muted`,
 <excel>
 `excelFile(name: "report", content: [excelSheet(name: "Data", content: $rows)])` makes a `.xlsx` file; each row is a list of cells. Cells with style, formulas and several sheets: `script-doc.getTLScriptFunctionDocumentation` for `excelFile`, `excelSheet`, `excelCell`, `excelStyle`.
 - A number is a number cell: put the number itself, not a formatted text, and show it with `excelStyle(numberFormat: "#,##0.00")`.
-- A date given as is becomes text. For a date cell, write the formula `DATE(year,month,day)` with a date format: `excelCell(excelFormula("DATE(" + dateFormat("yyyy,M,d").format($date) + ")"), style: excelStyle(numberFormat: "dd.mm.yyyy"))`.
+- A date is a date cell: put the date itself (the value of a date attribute, or `date(2026, 2, 1)` for 1 March 2026, the month counts from 0). It shows as `yyyy-mm-dd`, with `hh:mm` if it has a time; another format with `excelStyle(numberFormat: "dd.mm.yyyy")`.
 </excel>
 
 <pdf>
@@ -1782,8 +1782,8 @@ A workbook:
 ```tlscript
 excelFile(name: "sales", content: [excelSheet(name: "Q3", content: [
   ["Region", "Sales", "Since"],
-  ["North", excelCell(130.5, style: excelStyle(numberFormat: "#,##0.00")), excelCell(excelFormula("DATE(2026,3,1)"), style: excelStyle(numberFormat: "dd.mm.yyyy"))],
-  ["South", 101, excelCell(excelFormula("DATE(2026,6,15)"), style: excelStyle(numberFormat: "dd.mm.yyyy"))]
+  ["North", excelCell(130.5, style: excelStyle(numberFormat: "#,##0.00")), excelCell(date(2026, 2, 1), style: excelStyle(numberFormat: "dd.mm.yyyy"))],
+  ["South", 101, date(2026, 5, 15)]
 ])])
 ```
 

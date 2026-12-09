@@ -228,6 +228,21 @@ public class TestChatSessionCommands extends SecurityCheckedTestCase {
 		}
 	}
 
+	/** A key whose id is not URL-encoded correctly names nothing, and is answered as not found. */
+	public void testAMalformedEscapeInADataKeyNamesNothing() throws Exception {
+		Probe conversation = conversation(anna);
+		try {
+			for (String kind : List.of(ChatControl.DATA_SCREENSHOT, ChatControl.DATA_ARCHIVED_PAGE,
+				ChatControl.DATA_SESSION, ChatControl.DATA_SUBAGENT)) {
+				assertNull(kind, conversation.getDownloadData(kind + ChatControl.DATA_KEY_SEPARATOR + "%zz"));
+			}
+			assertNull(conversation.getDownloadData(
+				ChatControl.DATA_SUBAGENT + ChatControl.DATA_KEY_SEPARATOR + "job" + ChatControl.DATA_KEY_SEPARATOR + "%"));
+		} finally {
+			conversation.cleanupTree();
+		}
+	}
+
 	/** Deleting another account's chat is refused, and the chat is still there. */
 	public void testDeletingAnotherAccountsChatIsRefused() throws Exception {
 		Probe conversation = conversation(ben);

@@ -1432,7 +1432,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * A key is {@link #DATA_SESSION} or {@link #DATA_SUBAGENT}, answered with the transcript as
 	 * JSON ({@link ChatSessionDetailResponse}), {@link #DATA_SCREENSHOT}, answered with the
 	 * picture, or {@link #DATA_ARCHIVED_PAGE}, answered with the copy as an HTML page; each is
-	 * followed by the ids it names, each after a {@link #DATA_KEY_SEPARATOR}.
+	 * followed by the ids it names, each URL-encoded after a {@link #DATA_KEY_SEPARATOR}. An id that
+	 * is not encoded correctly names nothing.
 	 * </p>
 	 */
 	@Override
@@ -1441,22 +1442,29 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return null;
 		}
 		String[] parts = key.split(DATA_KEY_SEPARATOR, -1);
+		String[] ids = new String[parts.length - 1];
+		for (int n = 0; n < ids.length; n++) {
+			ids[n] = decode(parts[n + 1]);
+			if (ids[n] == null) {
+				return null;
+			}
+		}
 		advanceSessionRevision();
 		Person person = currentPerson();
-		if (DATA_SCREENSHOT.equals(parts[0]) && parts.length == 2) {
-			return screenshot(person, decode(parts[1]));
+		if (DATA_SCREENSHOT.equals(parts[0]) && ids.length == 1) {
+			return screenshot(person, ids[0]);
 		}
-		if (DATA_ARCHIVED_PAGE.equals(parts[0]) && parts.length == 2) {
-			return archivedPage(person, decode(parts[1]));
+		if (DATA_ARCHIVED_PAGE.equals(parts[0]) && ids.length == 1) {
+			return archivedPage(person, ids[0]);
 		}
 		TaskProgressTracker tracker = _binding.tracker();
 		ChatSessionDetailResponse data;
 		try {
-			if (DATA_SESSION.equals(parts[0]) && parts.length == 2) {
-				data = ChatTranscripts.sessionDetail(tracker, person, decode(parts[1]));
-			} else if (DATA_SUBAGENT.equals(parts[0]) && (parts.length == 2 || parts.length == 3)) {
-				data = ChatTranscripts.subagentTranscript(tracker, person, decode(parts[1]),
-					parts.length == 3 ? decode(parts[2]) : null);
+			if (DATA_SESSION.equals(parts[0]) && ids.length == 1) {
+				data = ChatTranscripts.sessionDetail(tracker, person, ids[0]);
+			} else if (DATA_SUBAGENT.equals(parts[0]) && (ids.length == 1 || ids.length == 2)) {
+				data = ChatTranscripts.subagentTranscript(tracker, person, ids[0],
+					ids.length == 2 ? ids[1] : null);
 			} else {
 				data = null;
 			}
@@ -1537,8 +1545,13 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		}
 	}
 
+	/** The decoded id, or <code>null</code> for one that is not URL-encoded correctly. */
 	private static String decode(String part) {
-		return URLDecoder.decode(part, StandardCharsets.UTF_8);
+		try {
+			return URLDecoder.decode(part, StandardCharsets.UTF_8);
+		} catch (IllegalArgumentException ex) {
+			return null;
+		}
 	}
 
 	/**

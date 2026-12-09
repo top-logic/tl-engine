@@ -422,6 +422,13 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	}
 
 	@Override
+	public void announceBuffers(BufferSave save) {
+		if (_overlay != null && _overlay.isDirty() && !_base.tTransient()) {
+			save.add(List.of(_overlay), null, null);
+		}
+	}
+
+	@Override
 	public void persist(Transaction tx) {
 		// Stored by applyState(), which also runs for a transient form object.
 	}
@@ -431,24 +438,31 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	 *
 	 * <p>
 	 * A new (transient) referenced object receives the changes and becomes persistent with the
-	 * object that makes it so. A persistent one is stored through {@link BufferSave} in a
-	 * transaction that joins the transaction storing the form's object.
+	 * object that makes it so. A persistent one is stored through the {@link BufferSave} of the
+	 * form's save in a transaction that joins the transaction storing the form's object. Its buffer
+	 * keeps the changes until the outermost transaction is committed, so that they are still unsaved
+	 * changes of the form when that transaction is rolled back or its commit fails; the form goes
+	 * on with its edit session until that commit, see {@link FormControl#executeStoreState()}.
 	 * </p>
 	 */
 	@Override
 	public void applyState() {
-		if (_overlay == null || !_overlay.isDirty()) {
+		TLObjectOverlay overlay = _overlay;
+		if (overlay == null || !overlay.isDirty()) {
 			return;
 		}
 		if (_base.tTransient()) {
-			_overlay.apply();
+			overlay.apply();
 			return;
 		}
 		Transaction tx = _base.tKnowledgeBase().beginTransaction(
 			I18NConstants.UPDATED__MODEL.fill(MetaLabelProvider.INSTANCE.getLabel(_base)));
 		try {
-			BufferSave.save(_overlay);
-			_overlay.reset();
+			_form.bufferSave().store(overlay);
+			tx.afterCommit(changes -> overlay.reset());
+			// Also a form over a transient object, which stores in no transaction of its own,
+			// continues its edit session when this one is committed.
+			_form.joinStore(tx);
 			tx.commit();
 		} finally {
 			tx.rollback();

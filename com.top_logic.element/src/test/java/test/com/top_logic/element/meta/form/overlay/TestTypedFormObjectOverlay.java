@@ -143,8 +143,8 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 
 	/**
 	 * The buffer of a persistent object of a type below <code>tl.element:StructuredElement</code>
-	 * implements {@link StructuredElement}: The name and {@link Wrapper#getValue(String)},
-	 * {@link Wrapper#setValue(String, Object)} access the buffer, the handle is the one of the
+	 * implements {@link StructuredElement}: The name and {@link TLObject#tValueByName(String)},
+	 * {@link TLObject#tUpdateByName(String, Object)} access the buffer, the handle is the one of the
 	 * persistent object.
 	 */
 	public void testStructuredElementEditing() {
@@ -157,9 +157,9 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 		Node node = (Node) overlay;
 
 		assertEquals("n1", node.getName());
-		node.setValue(TLNamed.NAME_ATTRIBUTE, "n2");
+		node.tUpdateByName(TLNamed.NAME_ATTRIBUTE, "n2");
 		assertEquals("n2", node.getName());
-		assertEquals("n2", node.getValue(TLNamed.NAME_ATTRIBUTE));
+		assertEquals("n2", node.tValueByName(TLNamed.NAME_ATTRIBUTE));
 		assertEquals("n2", overlay.tValueByName(TLNamed.NAME_ATTRIBUTE));
 		assertEquals("n1", object.tValueByName(TLNamed.NAME_ATTRIBUTE));
 
@@ -181,7 +181,7 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 		assertTrue(overlay instanceof Node);
 		Node node = (Node) overlay;
 
-		node.setValue(TLNamed.NAME_ATTRIBUTE, "c1");
+		node.tUpdateByName(TLNamed.NAME_ATTRIBUTE, "c1");
 		assertEquals("c1", node.getName());
 		assertEquals("c1", overlay.tValueByName(TLNamed.NAME_ATTRIBUTE));
 
@@ -198,20 +198,20 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 	}
 
 	/**
-	 * The {@link Wrapper} life-cycle accessors of the buffer of a persistent object report the
-	 * creation and modification of the persistent object.
+	 * The life-cycle accessors (e.g. {@link TLObject#tCreator()}) of the buffer of a persistent
+	 * object report the creation and modification of the persistent object.
 	 */
 	public void testLifecycleEditing() {
 		TLObject object = persistent("Node", "n1");
 		Wrapper persistent = (Wrapper) object;
 		Wrapper node = (Wrapper) _form.editObject(object);
 
-		assertNotNull(persistent.getCreated());
-		assertEquals(persistent.getCreated(), node.getCreated());
-		assertEquals(persistent.getCreator(), node.getCreator());
-		assertEquals(persistent.getModified(), node.getModified());
-		assertEquals(persistent.getModifier(), node.getModifier());
-		assertEquals(persistent.getLastModified(), node.getLastModified());
+		assertNotNull(persistent.tCreationDate());
+		assertEquals(persistent.tCreationDate(), node.tCreationDate());
+		assertEquals(persistent.tCreator(), node.tCreator());
+		assertEquals(persistent.tLastModificationDate(), node.tLastModificationDate());
+		assertEquals(persistent.tLastModifier(), node.tLastModifier());
+		assertEquals(persistent.tLastModificationTime(), node.tLastModificationTime());
 	}
 
 	/**
@@ -222,17 +222,17 @@ public class TestTypedFormObjectOverlay extends AbstractTypedObjectTest {
 		TLFormObject overlay = create("Node");
 		Wrapper node = (Wrapper) overlay;
 
-		assertNull(node.getCreator());
-		assertNull(node.getCreated());
-		assertNull(node.getModifier());
-		assertNull(node.getModified());
-		assertEquals(Long.valueOf(0L), node.getLastModified());
+		assertNull(node.tCreator());
+		assertNull(node.tCreationDate());
+		assertNull(node.tLastModifier());
+		assertNull(node.tLastModificationDate());
+		assertEquals(0L, node.tLastModificationTime());
 
 		Wrapper created = (Wrapper) allocate(overlay);
-		assertNotNull(created.getCreated());
-		assertEquals(created.getCreated(), node.getCreated());
-		assertEquals(created.getCreator(), node.getCreator());
-		assertEquals(created.getModified(), node.getModified());
+		assertNotNull(created.tCreationDate());
+		assertEquals(created.tCreationDate(), node.tCreationDate());
+		assertEquals(created.tCreator(), node.tCreator());
+		assertEquals(created.tLastModificationDate(), node.tLastModificationDate());
 	}
 
 	/**

@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in the view layer needs (a remove in TL-Script keeps the part, the classic layout UI does not check it), role rules of the AccessManager, the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
+description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in the view layer needs (a remove in TL-Script keeps the part, the classic layout UI does not check it), role rules of the AccessManager, the role PersonalProfile (what a user may write on the own account tl.accounts:Person and contact Contacts:PersonContact, the write-locked account attributes, locking own attributes of an application), the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
 order: 20
 ---
 
@@ -168,7 +168,8 @@ instead of replacing them.
   see [Operations](#operations-which-operations-apply-to-a-type). The operation `Discover` is
   implied by every other right on the object or one of its attributes, so it is rarely granted on
   its own; see [the Discover specification](doc:access-discover-spec).
-- `roles` is a comma separated list of role names (`InitialRolesManager` declares roles).
+- `roles` is a comma separated list of role names (`InitialRolesManager` declares roles, see
+  [describing a role](#describing-a-role)).
 - `<grant>` adds roles, `<revoke>` takes them away again, in the order the rules appear. A
   `<revoke>` with `roles` removes these roles and leaves the operation restricted to the remaining
   ones (possibly none). A `<revoke>` without `roles` drops the operation's entry: on a `<class>` or
@@ -290,6 +291,8 @@ that **applies** to a type may be granted on it:
 - The declarations of all configuration layers are appended, like the grants.
 - The operation must be a command group of the `CommandGroupRegistry` and needs labels
   `commandGroup.<Name>` and `commandGroup.<Name>.tooltip` in a resource bundle of the application.
+  The tooltip is one sentence telling an administrator what a role granted the operation may do:
+  the administration shows it at the operation.
 - A type with an access parent may declare operations, too (it has no grants of its own for the
   delegated operations): a custom operation on such a type, if delegated, is checked as the same
   operation on the parent, so it must apply to the parent type as well, unless it is implied by an
@@ -861,6 +864,10 @@ Roles on an object come from three sources, all collected by `ElementAccessManag
 - A rule's `<step attribute="…" inverse="true|false"/>` elements form the navigation path from the
   object to the role holder (role rule) or to the role parent: `inverse="false"` follows the
   attribute value, `inverse="true"` the objects referencing the object through the attribute.
+- The engine ships the role parent rule `FolderForDocument`: a `tl.folder:Document` inherits the
+  roles of the folder owning it, navigating `tl.folder:WebFolder#ownedContent` backwards (the
+  inverse reference is `tl.folder:Document#folder`). A folder merely linking the document passes
+  on nothing.
 - Several role parent rules for one type (or a path reaching several objects) give an object
   several role parents; the user holds the roles of all of them, collected transitively with a
   guard against cycles.
@@ -874,6 +881,41 @@ Roles on an object come from three sources, all collected by `ElementAccessManag
 - A role rule of type `inheritance` (`source-role`, `source-meta-element`) derives the role from a
   role the user holds on the object the path leads to; a rule of type `reference` derives it from
   a relation to a group.
+
+### Describing a role
+
+A role is declared by its name in the `<roles>` of the `InitialRolesManager`. What the role is for
+and where it is held is told by its description, a text in every language of the application given
+in the declaration of the role (`RoleConfig.getDescription()`):
+
+```xml
+<config service-class="com.top_logic.base.services.InitialRolesManager">
+	<instance>
+		<roles>
+			<role name="myapp.Operator">
+				<description>
+					<en>Operates the application: opens the administration and calls the functions reading its configuration. The members of the group "operators" hold this role on the security root.</en>
+					<de>Betreibt die Anwendung: öffnet die Administration und ruft die Funktionen auf, die ihre Konfiguration lesen. Die Mitglieder der Gruppe "operators" haben diese Rolle auf der Sicherheitswurzel.</de>
+				</description>
+			</role>
+		</roles>
+	</instance>
+</config>
+```
+
+The description of a role is the value of its attribute `tl.accounts:Role#description`, an
+internationalized text (`tl.model.i18n:I18NString`), and nothing else: `InitialRolesManager` writes
+the declared description into it when it creates the role, and an administrator edits it per
+language in *Administration → Access control → Roles* from then on. A role that already exists
+keeps its description when the application starts
+(`InitialRolesManager.replacesDescriptionOfExistingRole`).
+
+The administration shows the description as the tooltip of the role wherever a role is displayed
+(`BoundedRole.getDescription()`, the tooltip of `BoundedRoleResourceProvider`), in the language of
+the user; `BoundedRole.getDescriptionKey()` delivers the text in all languages.
+`TestRoleDescriptions` of `com.top_logic` fails for a declared role whose declaration lacks the
+description in one of the languages; an application runs it from its test suite with a class whose
+`suite()` method returns `TestRoleDescriptions.suite(<that class>)`.
 
 ### Roles held on the security root
 
@@ -901,6 +943,66 @@ The engine ships such rules for the account types `tl.accounts:Group` and `tl.ac
 (`tl.accounts.config.xml`) and for the units and currencies, `tl.units:AbstractUnit` with
 `inherit="true"` (`tl.units.config.xml`). The grants are the application's: for its users to read
 the currencies, it grants `Read` on the module `tl.units` to a role they hold on the security root.
+
+### The role `PersonalProfile`: the own account and contact
+
+Every user holds the role `PersonalProfile` on exactly two objects: the own account
+(`tl.accounts:Person`, identity rule `PersonalProfileForPerson`) and, with the module
+`com.top_logic.contact`, the own contact (`Contacts:PersonContact`, rule `PersonalProfileForContact`
+navigating `tl.accounts:Person#contact` backwards). The engine grants the role `Read` and `Write` on
+both types, so a user reads and edits the own profile without any further configuration.
+
+On the account, `Write` covers the settings of the user: `tl.accounts:Person#language`, `#country`,
+`#timezone`, and `#mfaSecret` (setting up and resetting the multi-factor authentication). The
+attributes that decide who the user is and what the user may do are locked: for each of them a
+`<part>` entry grants `Write` to no role, which replaces the class grant for the attribute (see
+[Attribute rights](#attribute-rights-which-types-a-part-applies-to)). Only administrators, who
+bypass the check, write them:
+
+| Attribute of `tl.accounts:Person` | Locked in |
+|---|---|
+| `name`, `authDeviceID`, `locked`, `restrictedUser`, `mfaRequirement`, `representativeGroup`, `unusedNotified`, `admin` | `tl.accounts.config.xml` (`com.top_logic.element`) |
+| `contact` | `personalProfileContactSecurity.config.xml` (`com.top_logic.contact`) |
+
+The reference `contact` is locked because role rules typically navigate through contacts: a user
+who could point the own account to the contact of another user would hold that user's roles.
+
+An application with a role for user management gives that role the write right on a locked
+attribute with a `<part>` entry of its own. The entry is appended to the engine's entry for the
+attribute, so it adds the role and leaves the attribute locked for everybody else:
+
+```xml
+<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+	<instance>
+		<security-config>
+			<part name="tl.accounts:Person#locked">
+				<grant operation="Write" roles="my.app.UserAdmin"/>
+			</part>
+		</security-config>
+	</instance>
+</config>
+```
+
+A `Write` grant for such a role on the class `tl.accounts:Person` alone does not reach a locked
+attribute, since the attribute rights decide it.
+
+Creating an account is decided the same way: the initial values of a new object are checked
+against the attribute rights, so a role that creates accounts needs the write right on the locked
+attributes the create dialog fills, at least `name`. The demo application `tl-demo` grants its role
+`SecurityStructure.superuser` the locked attributes its user management edits
+(`com.top_logic.model.security.SecurityConfigurationService.config.xml`).
+
+The lock list covers the attributes the engine defines. An application that adds attributes to
+`tl.accounts:Person` or `Contacts:PersonContact` which role rules or other permissions depend on
+(e.g. a reference a role rule navigates) locks them the same way, optionally naming the roles that
+may write - otherwise the owner of the account or contact changes them through the class grant of
+`PersonalProfile`:
+
+```xml
+<part name="Contacts:PersonContact#myDepartment">
+	<grant operation="Write"/>
+</part>
+```
 
 ### Historic versions of objects
 
@@ -1027,7 +1129,9 @@ module not listed in its `excluded-modules` and reports, per type:
 The places checking an operation are reported to the check by the `OperationUseProvider`s of its
 `operation-uses`: `com.top_logic.layout.view` contributes the `OperationUseIndex`, which scans the
 `*.view.xml` files (`<access-control>`, the `<access>` of commands, `<form edit-operation>`) and the
-privileged scripts of the configured TL-Script functions (see the section "Administration of
+privileged scripts of the configured TL-Script functions, and lists the [TL-Script functions
+requiring an operation](doc:access-script-functions) as places checking it on the security root
+(see the section "Administration of
 grants" of the article `view-layer/access-control` of that module). A place
 naming the type it checks is checked against that type and its concrete specializations; a type
 delegating to an access parent, restricted to operations or not, is not checked for applicability

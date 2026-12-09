@@ -31,7 +31,12 @@
 					<role name="TestViewModelAccess.Responsible"/>
 					<role name="TestViewModelAccess.Reader"/>
 					<role name="TestViewModelAccess.Viewer"/>
-					<role name="TestViewModelAccess.Finisher"/>
+					<role name="TestViewModelAccess.Finisher">
+						<description>
+							<en>Finishes the tasks of a project.</en>
+							<de>Schließt die Aufgaben eines Projekts ab.</de>
+						</description>
+					</role>
 					<role name="TestViewModelAccess.NameReader"/>
 					<role name="TestViewModelAccess.NameKeeper"/>
 				</roles>
@@ -41,6 +46,13 @@
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance>
 				<security-config>
+					<!-- The finisher may call the TL-Script functions communicating with other systems. -->
+					<singleton name="SecurityStructure#ROOT">
+						<grant
+							operation="ExternalCommunication"
+							roles="TestViewModelAccess.Finisher"
+						/>
+					</singleton>
 					<class name="TestViewModelAccess:Project">
 						<operations>
 							<operation name="Finish"/>

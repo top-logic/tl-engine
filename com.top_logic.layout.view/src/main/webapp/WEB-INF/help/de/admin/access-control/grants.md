@@ -1,28 +1,32 @@
 ---
-description: Die Seite Rechte - welche Rolle welche Operation an den Objekten eines Typs und an seinen Attributen ausführen darf, bearbeitet als Matrix aus Ankreuzfeldern.
+description: Die Seite „Berechtigungen“ – welche Rolle darf welche Aktion an den Objekten eines Typs und an deren Attributen ausführen – wird als Matrix aus Kontrollkästchen dargestellt.
 order: 50
-translated-from: f8de103a37f584431c1a13516af003c8589961fd118d3008779712e3143045fd
+translated-from: 7ff1b8521345825f4f3258111588133ef34472e6387affea92d6e433012f7c3c
 ---
 
-# Rechte
+# Berechtigungen
 
-Ein Recht erlaubt einer Rolle eine Operation an den Objekten eines Typs: Die Rolle *Redakteur* darf etwa Dokumente *Schreiben*. Die Seite *Rechte* zeigt und bearbeitet diese Erlaubnisse. Wer eine Rolle an einem Objekt tatsächlich hat, ist eine andere Frage, die die Seite [Abdeckung](doc:admin/access-control/coverage) beantwortet; erst beides zusammen entscheidet, siehe [Zugriffskontrolle](doc:admin/access-control).
+Eine Berechtigung erlaubt einer Rolle eine Aktion an den Objekten eines Typs: Der *Rolleneditor* darf beispielsweise Dokumente *schreiben*. Die Seite *„Berechtigungen“* zeigt diese Berechtigungen an und ermöglicht deren Bearbeitung. Wer tatsächlich eine Rolle für ein Objekt innehat, ist eine separate Frage, die auf der Seite [„Abdeckung“](doc:admin/access-control/coverage) beantwortet wird; beide zusammen entscheiden darüber, siehe [Zugriffskontrolle](doc:admin/access-control).
 
 ## Der Typbaum
 
-Links die Module der Anwendung mit ihren Typen, mit denselben Spalten wie auf der Seite [Abdeckung](doc:admin/access-control/coverage): Status, leseberechtigte Rollen, Rollenregeln, Rollenelternobjekte und Zugriffselternobjekt. Ein Modul hat keine eigenen Rechte – wählen Sie einen Typ aus.
+Auf der linken Seite befinden sich die Module der Anwendung mit ihren Typen, mit denselben Spalten wie auf der Seite [„Abdeckung](doc:admin/access-control/coverage)“: Status, Rollen, die lesen dürfen, Rollenregeln, übergeordnete Rollen und übergeordneter Zugriff. Ein Modul hat keine eigenen Berechtigungen – wählen Sie einen Typ aus.
 
-## Die Rechtematrix
+## Die Berechtigungsmatrix
 
-Rechts die Rechte des ausgewählten Typs:
+Auf der rechten Seite die Berechtigungen des ausgewählten Typs:
 
-- eine Zeile je Rolle, die ein Benutzer an Objekten des Typs haben kann, gefolgt von Zeilen je Rolle und Attribut, gruppiert nach *Recht an* – dem Typ selbst oder einem seiner Attribute;
-- eine Spalte je Operation, die auf den Typ anwendbar ist. Der Tooltip eines Spaltenkopfs nennt die Ansichten, Befehle und Skripte, die diese Operation prüfen – so sehen Sie, was ein Häkchen tatsächlich freischaltet. Eine Attributzeile bietet nur Lesen und Schreiben an.
+- eine Zeile pro Rolle, die ein Benutzer für Objekte des Typs innehaben kann, gefolgt von Zeilen pro Rolle und Attribut, gruppiert nach *„Berechtigung für“* – dem Typ selbst oder einem seiner Attribute;
+- eine Spalte pro Operation, die für den Typ gilt. Der Tooltip einer Spaltenüberschrift beschreibt die Operation und gibt an, welche Ansichten, Befehle und Skripte sie prüfen, sodass Sie sehen, was ein Kontrollkästchen tatsächlich freischaltet. Eine Attributzeile bietet nur Lese- und Schreibzugriff.
 
-Ein Klick auf ein Ankreuzfeld gewährt oder entzieht das Recht. Ein angekreuztes Feld, das sich nicht anklicken lässt, ist über eine andere Operation gehalten, die es impliziert; sein Tooltip nennt diese Operation, und deren Feld ist das richtige zum Ändern. Eine als unwirksam markierte Rollenzeile hat zwar Rechte, aber keine Regel gibt einem Benutzer diese Rolle je an Objekten dieses Typs – das Recht ist toter Ballast, den Sie ebenso gut entziehen können.
+Der Tooltip einer Rolle gibt an, wozu die Rolle dient und wo sie zugewiesen ist.
 
-Ein Typ, der seine Entscheidungen an ein Zugriffselternobjekt abgibt, von der Zugriffskontrolle ausgenommen ist oder nur intern von der Anwendung verwendet wird, hat keine Rechte. Die Seite erklärt dann, warum, statt eine Matrix zu zeigen.
+Der Typ *„Zentrale Sicherheit“* zeigt auch die Berechtigungen an, die keinem Objekt zugeordnet sind: Die Gruppe *„SecurityRoot“* listet die Rollen mit den Operationen auf, über die sie in der Sicherheitswurzel verfügen, wie z. B. *„Administration“* und *„Externe Kommunikation*“. Der Tooltip einer solchen Spalte gibt an, was eine Rolle, der die Operation gewährt wurde, tun darf. Diese Kontrollkästchen zeigen nur die Berechtigungen an; sie werden in der Konfiguration der Anwendung geändert.
 
-## Änderungen wirken mit *Konfiguration anwenden*
+Klicken Sie auf ein Kontrollkästchen, um eine Berechtigung zu erteilen oder zu widerrufen. Ein Kontrollkästchen, das markiert ist, aber nicht angeklickt werden kann, wird durch eine andere Operation gehalten, die diese impliziert; sein Tooltip nennt diese Operation, und das ist das Kontrollkästchen, das geändert werden muss. Eine als unwirksam markierte Rollenzeile verfügt zwar über eine Berechtigung, aber keine Regel weist einem Benutzer diese Rolle jemals für Objekte dieses Typs zu – die Berechtigung ist überflüssiger Ballast, den Sie genauso gut widerrufen können.
 
-Ein Klick speichert die Änderung sofort in der Anwendungskonfiguration, die laufende Anwendung arbeitet aber weiter mit den alten Rechten: Die geänderte Zelle ist als noch nicht wirksam markiert. Drücken Sie *Konfiguration anwenden* über dem Baum, wenn Sie fertig sind. Nach einer Rückfrage wird die gespeicherte Zugriffsdefinition neu eingelesen und die Zugriffsdienste werden neu gestartet, was einen Moment dauert. Sammeln Sie Ihre Änderungen und wenden Sie sie in einem Rutsch an – die Zugriffsdienste für jedes einzelne Häkchen neu zu starten ist eine prima Methode, einen Nachmittag herumzubringen.
+Ein Typ, der seine Entscheidungen an einen übergeordneten Zugriffstyp delegiert, von der Zugriffskontrolle ausgeschlossen ist oder von der Anwendung intern verwendet wird, hat keine Berechtigungen. Die Seite erklärt dann, warum dies so ist, anstatt eine Matrix anzuzeigen.
+
+## Änderungen werden mit *„Konfiguration anwenden*“ wirksam
+
+Ein Klick speichert die Änderung sofort in der Anwendungskonfiguration, aber die laufende Anwendung verwendet weiterhin die alten Berechtigungen: Die geänderte Zelle wird als „noch nicht wirksam“ gekennzeichnet. Klicken Sie oben im Baum*auf „Konfiguration anwenden“*, wenn Sie fertig sind. Nach einer Bestätigung liest das System die gespeicherte Zugriffsdefinition erneut ein und startet die Zugriffsdienste neu, was einen Moment dauert. Führen Sie eine Auflistung Ihrer Änderungen durch und wenden Sie sie in einem Durchgang an – die Zugriffsdienste für jedes Kontrollkästchen neu zu starten, ist eine gute Möglichkeit, einen Nachmittag zu verbringen.

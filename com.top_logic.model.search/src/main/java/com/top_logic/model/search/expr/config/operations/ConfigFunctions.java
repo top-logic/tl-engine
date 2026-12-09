@@ -16,7 +16,9 @@ import com.top_logic.basic.config.annotation.Mandatory;
  * {@link #variable(String)} reads the value of a single configuration variable (alias), e.g.
  * <code>configVariable('TRANSLATION_ENABLED') == 'true'</code>. To replace all configuration
  * variables (aliases) occurring in a text, use the TL-Script function <code>resolveAlias(text)</code>
- * ({@link AliasResolver}) instead.
+ * ({@link AliasResolver}) instead. Both functions require the operation
+ * {@link FunctionOperations#ADMINISTRATION} in a script evaluated with the access rights of the
+ * current user.
  * </p>
  *
  * @implNote Every public static method here is a TL-Script function named by the
@@ -54,6 +56,7 @@ public class ConfigFunctions extends TLScriptFunctions {
 	 */
 	@Label("Value of a configuration variable (alias)")
 	@SideEffectFree
+	@RequiresOperation(FunctionOperations.ADMINISTRATION)
 	public static String variable(@Mandatory String name) {
 		if (name == null) {
 			return null;

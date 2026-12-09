@@ -126,7 +126,7 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 	/**
 	 * The buffer of a persistent object of a type below <code>tl.element:StructuredElement</code>
 	 * implements {@link StructuredElement}: The name, the typed accessors and
-	 * {@link StructuredElement#getValue(String)}, {@link StructuredElement#setValue(String, Object)}
+	 * {@link TLObject#tValueByName(String)}, {@link TLObject#tUpdateByName(String, Object)}
 	 * access the buffer, the handle is the one of the persistent object.
 	 */
 	public void testStructuredElementBuffer() {
@@ -138,9 +138,9 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 		TypedNode node = (TypedNode) buffer;
 
 		assertEquals("n1", node.getName());
-		node.setValue(NAME, "n2");
+		node.tUpdateByName(NAME, "n2");
 		assertEquals("n2", node.getName());
-		assertEquals("n2", node.getValue(NAME));
+		assertEquals("n2", node.tValueByName(NAME));
 		assertEquals("n2", buffer.tValueByName(NAME));
 		assertEquals("n1", object.tValueByName(NAME));
 
@@ -160,7 +160,7 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 
 		assertTrue(buffer instanceof TypedNode);
 		TypedNode node = (TypedNode) buffer;
-		node.setValue(NAME, "c1");
+		node.tUpdateByName(NAME, "c1");
 		assertEquals("c1", node.getName());
 
 		try {
@@ -179,18 +179,18 @@ public class TestTypedTLObjectOverlay extends AbstractModelAccessTest {
 		StructuredElement object = (StructuredElement) newObject(TYPED_NODE, "n1");
 		StructuredElement buffer = (StructuredElement) new EditLevel().buffer(object);
 
-		assertNotNull(object.getCreated());
-		assertEquals(object.getCreated(), buffer.getCreated());
-		assertEquals(object.getCreator(), buffer.getCreator());
-		assertEquals(object.getModified(), buffer.getModified());
-		assertEquals(object.getModifier(), buffer.getModifier());
+		assertNotNull(object.tCreationDate());
+		assertEquals(object.tCreationDate(), buffer.tCreationDate());
+		assertEquals(object.tCreator(), buffer.tCreator());
+		assertEquals(object.tLastModificationDate(), buffer.tLastModificationDate());
+		assertEquals(object.tLastModifier(), buffer.tLastModifier());
 
 		StructuredElement newBuffer =
 			(StructuredElement) new EditLevel().create(typedType(TYPED_NODE), null);
-		assertNull(newBuffer.getCreator());
-		assertNull(newBuffer.getCreated());
-		assertNull(newBuffer.getModifier());
-		assertNull(newBuffer.getModified());
+		assertNull(newBuffer.tCreator());
+		assertNull(newBuffer.tCreationDate());
+		assertNull(newBuffer.tLastModifier());
+		assertNull(newBuffer.tLastModificationDate());
 	}
 
 	private static TLClass typedType(String qualifiedName) {

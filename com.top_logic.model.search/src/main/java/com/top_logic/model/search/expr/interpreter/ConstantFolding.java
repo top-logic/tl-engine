@@ -30,6 +30,7 @@ import com.top_logic.model.search.expr.DynamicGet;
 import com.top_logic.model.search.expr.DynamicInstanceOf;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.GetDay;
 import com.top_logic.model.search.expr.IfElse;
 import com.top_logic.model.search.expr.IsEmpty;
@@ -367,11 +368,19 @@ public class ConstantFolding {
 				arguments[n] = literalValue(argumentsResult.get(n));
 			}
 
-			if (expr.canEvaluateAtCompileTime(arguments)) {
+			if (expr.canEvaluateAtCompileTime(arguments) && !requiresOperation(expr)) {
 				return literal(expr.evalAtCompileTime(arguments));
 			} else {
 				return super.composeGenericMethod(expr, arg, argumentsResult);
 			}
+		}
+
+		/**
+		 * Whether the given function requires an operation of its caller: its outcome depends on
+		 * the user evaluating the script.
+		 */
+		private boolean requiresOperation(GenericMethod expr) {
+			return expr instanceof GenericMethodWithSecurity secured && secured.getRequiredOperation() != null;
 		}
 
 		@Override

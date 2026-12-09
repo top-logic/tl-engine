@@ -5,7 +5,8 @@
  */
 package com.top_logic.util.monitor;
 
-import java.util.Iterator;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import com.top_logic.basic.DebugHelper;
@@ -55,11 +56,15 @@ public class ApplicationMonitor extends ManagedClass {
 
 	}
 
-    /** The result of the last application check. */
-    private MonitorResult monitorResult;
-
-    /** The map of known {@link com.top_logic.util.monitor.MonitorComponent monitors}. */
-	private Map<String, MonitorComponent> monitors;
+	/**
+	 * The known {@link MonitorComponent monitors} by their key, in the order of the configuration
+	 * followed by the order of their registration.
+	 *
+	 * <p>
+	 * Every access is synchronized on the map itself.
+	 * </p>
+	 */
+	private final Map<String, MonitorComponent> _monitors;
 
 	/**
 	 * Creates a new {@link ApplicationMonitor} from the given configuration.
@@ -74,121 +79,119 @@ public class ApplicationMonitor extends ManagedClass {
 	 */
 	public ApplicationMonitor(InstantiationContext context, Config config) throws ConfigurationException {
 		super(context, config);
-		monitors = TypedConfiguration.getInstanceMap(context, config.getComponents());
+		_monitors = TypedConfiguration.getInstanceMap(context, config.getComponents());
 	}
 
-    /**
-     * Return a string repesentation of this instance.
-     * 
-     * @return    The string representation for debugging.
-     */
-    @Override
+	/**
+	 * Return a string representation of this instance.
+	 * 
+	 * @return The string representation for debugging.
+	 */
+	@Override
 	public String toString() {
-        return (this.getClass().getName() + " ["
-                + "monitors: " + this.monitors.size()
-                + ", monitorResult: " + this.monitorResult 
-                + "]");
-    }
+		int size;
+		synchronized (_monitors) {
+			size = _monitors.size();
+		}
+		return getClass().getName() + " [monitors: " + size + "]";
+	}
 
-    /**
-     * Append the given monitor to the list of known monitors in the application.
-     * 
-     * @param    aKey          The key to find the component later on.
-     * @param    aComponent    The component to be added.
-     * @return   <code>true</code>, if adding changed the list of monitors.
-     */
-    public boolean registerMonitor(String aKey, MonitorComponent aComponent) {
-        return (this.monitors.put(aKey, aComponent) == null);
-    }
+	/**
+	 * Append the given monitor to the list of known monitors in the application.
+	 * 
+	 * <p>
+	 * A monitor may be registered while a {@link #checkApplication() check} is running.
+	 * </p>
+	 * 
+	 * @param aKey
+	 *        The key to find the component later on.
+	 * @param aComponent
+	 *        The component to be added.
+	 * @return <code>true</code>, if adding changed the list of monitors.
+	 */
+	public boolean registerMonitor(String aKey, MonitorComponent aComponent) {
+		synchronized (_monitors) {
+			return _monitors.put(aKey, aComponent) == null;
+		}
+	}
 
-    /**
-     * Remove the given monitor from the list of known monitors in the application.
-     * 
-     * @param    aKey    The key of the component to be removed.
-     * @return   <code>true</code>, if removing changed the list of monitors.
-     */
-    public boolean unregisterMonitor(String aKey) {
-        return (this.monitors.remove(aKey) != null);
-    }
+	/**
+	 * Remove the given monitor from the list of known monitors in the application.
+	 * 
+	 * <p>
+	 * A monitor may be removed while a {@link #checkApplication() check} is running. That check may
+	 * still ask the removed monitor for its state.
+	 * </p>
+	 * 
+	 * @param aKey
+	 *        The key of the component to be removed.
+	 * @return <code>true</code>, if removing changed the list of monitors.
+	 */
+	public boolean unregisterMonitor(String aKey) {
+		synchronized (_monitors) {
+			return _monitors.remove(aKey) != null;
+		}
+	}
 
-    /**
-     * Check the state of the application.
-     * 
-     * This method will go through the registered monitors and ask each of
-     * them for the current state of its monitored component. The 
-     * {@link MonitorMessage message} returned by him will be appended to 
-     * the result. This result is not the one returned by {@link #getMonitorResult()}
-     * which will reflect the ongoing state of the application.
-     * 
-     * @return    The result of the checks of all known monitors.
-     */
-    public MonitorResult checkApplication() {
-		Iterator<MonitorComponent> theIt = this.monitors.values().iterator();
-        MonitorResult    theResult = this.getMonitorResult();
+	/**
+	 * Check the state of the application.
+	 * 
+	 * <p>
+	 * This method asks each monitor that is registered at the time of the call for the current
+	 * state of its monitored component, in the order of the configuration followed by the order of
+	 * registration. The {@link MonitorMessage messages} reported by the monitors are appended to
+	 * the result. A monitor that fails with an exception is logged and does not stop the check of
+	 * the other monitors.
+	 * </p>
+	 * 
+	 * <p>
+	 * Each call creates a result of its own. The monitors are asked without holding a lock, so that
+	 * monitors can be {@link #registerMonitor(String, MonitorComponent) registered} and
+	 * {@link #unregisterMonitor(String) removed} during a check.
+	 * </p>
+	 * 
+	 * @return The result of the checks of all known monitors.
+	 */
+	public MonitorResult checkApplication() {
+		List<MonitorComponent> monitors;
+		synchronized (_monitors) {
+			monitors = new ArrayList<>(_monitors.values());
+		}
+		MonitorResult result = new MonitorResult();
 
-        while (theIt.hasNext()) {
-			MonitorComponent monitorComponent = theIt.next();
+		for (MonitorComponent monitorComponent : monitors) {
 			try {
-                long start = System.currentTimeMillis();
-				monitorComponent.checkState(theResult);
-                long delta = System.currentTimeMillis() - start;
-                if (delta > 1000) {
+				long start = System.currentTimeMillis();
+				monitorComponent.checkState(result);
+				long delta = System.currentTimeMillis() - start;
+				if (delta > 1000) {
 					StringBuilder longRunningCheck = new StringBuilder();
 					longRunningCheck.append("Check of  ");
 					longRunningCheck.append(monitorComponent.getDescription());
 					longRunningCheck.append(" needed ");
 					longRunningCheck.append(DebugHelper.getTime(delta));
 					Logger.warn(longRunningCheck.toString(), ApplicationMonitor.class);
-                }
+				}
 			} catch (Throwable aThrow) {
 				Logger.warn("Unable to check state in " + monitorComponent, aThrow, this);
-            }
+			}
+		}
 
-        }
+		return result;
+	}
 
-        this.clearMonitorResult();
-
-        return (theResult);
-    }
-
-    /**
-     * Return the component for the given key.
-     * 
-     * @param    aKey    The key of the component as defined in the configuration file.
-     * @return   The requested component, may be <code>null</code>.
-     */
-    public MonitorComponent getMonitor(String aKey) {
-		return this.monitors.get(aKey);
-    }
-
-    /**
-     * Return the current monitor result.
-     * 
-     * @return    The requested result.
-     */
-    public MonitorResult getMonitorResult() {
-        if (this.monitorResult == null) {
-            this.monitorResult = new MonitorResult();
-        }
-
-        return (this.monitorResult);
-    }
-
-    /**
-     * Append a monitor message to the list of current messages.
-     * 
-     * @param    aMessage    The message to be appended. 
-     */
-    public void addMessage(MonitorMessage aMessage) {
-        this.getMonitorResult().addMessage(aMessage);
-    }
-
-    /**
-     * Reset the current monitor result.
-     */
-    public void clearMonitorResult() {
-        this.monitorResult = null;
-    }
+	/**
+	 * Return the component for the given key.
+	 * 
+	 * @param aKey
+	 *        The key of the component as defined in the configuration file.
+	 * @return The requested component, may be <code>null</code>.
+	 */
+	public MonitorComponent getMonitor(String aKey) {
+		synchronized (_monitors) {
+			return _monitors.get(aKey);
+		}
+	}
 
     /**
      * Return the only instance of this class.

@@ -16,13 +16,21 @@ import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.util.error.TopLogicException;
 
 /**
  * TL-Script function invoking an external API.
+ *
+ * <p>
+ * When the function is evaluated {@link #usesSecurity() with security checks}, the current user
+ * must hold the operation {@link FunctionOperations#EXTERNAL_COMMUNICATION} on the security root.
+ * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
+@RequiresOperation(FunctionOperations.EXTERNAL_COMMUNICATION)
 public class RPCMethod extends GenericMethodWithSecurity {
 
 	private final CallHandler _handler;

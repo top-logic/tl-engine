@@ -156,6 +156,14 @@ public class MigrationContext extends TypedAnnotationContainer {
 
 	/**
 	 * The resolved {@link #getPersistentSchema() type repository} read from the current DB.
+	 *
+	 * <p>
+	 * Each call creates another repository. The types of the repositories of two calls are not
+	 * related to each other: {@link MetaObject#isSubtypeOf(MetaObject)}
+	 * answers <code>false</code> for a type of one repository and its super type taken from
+	 * another one. A processor therefore fetches the repository once and uses it for all its type
+	 * comparisons.
+	 * </p>
 	 */
 	public MORepository getPersistentRepository() {
 		SchemaConfiguration persistentSchema = getPersistentSchema();

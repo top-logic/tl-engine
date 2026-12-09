@@ -94,7 +94,7 @@ public class DeleteMailsCommand extends AbstractCommandHandler {
 		MailFolder folder = mailfolderAware.getMailFolder();
 
 		{
-			KnowledgeBase kb = mailfolderAware.getKnowledgeBase();
+			KnowledgeBase kb = mailfolderAware.tKnowledgeBase();
 			try (Transaction tx = kb.beginTransaction(I18NConstants.DELETED_MAILS)) {
 				Collection<? extends TLObject> content = folder.getContent();
 				for (TLObject mail : content) {

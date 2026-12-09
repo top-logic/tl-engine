@@ -76,6 +76,7 @@ The actions in the transaction only read and modify the model. An action that ch
 - The actions of the `<with-result>` of the transaction run outside the transaction, as its follow-up actions: they may suspend (a `<confirm>`, an `<open-dialog>`) and abort the chain, the committed changes stay. Their scripts see the result as a variable, and the script editor offers it.
 - Inner actions must complete synchronously; a `<confirm>` or another suspending action inside a transaction fails, place it before the `<with-transaction>`.
 - A `<with-transaction>` nested in the actions of another transaction commits with the outer one; its `<with-result>` then still runs inside the outer transaction and is restricted the same way.
+- A `<store-form-state/>` inside the transaction stores the input of the form in it. The form holds the input as unsaved changes until the commit, and keeps it when the commit fails; `<leave-edit-mode/>` therefore follows the `<with-transaction>`: `<with-transaction>` ... `</with-transaction>`, then `<leave-edit-mode/>` (see [saving with an action chain](doc:view-layer/forms#saving-with-an-action-chain)).
 
 ### Reporting implicit changes after the commit
 

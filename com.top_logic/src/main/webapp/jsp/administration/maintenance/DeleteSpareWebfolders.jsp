@@ -100,14 +100,14 @@
 										out.println("Folder " + theDAP.getName() + " can be deleted");
 									}
 									if (theTX == null && commit) {
-										theTX = theFolder.getKnowledgeBase().beginTransaction();
+										theTX = theFolder.tKnowledgeBase().beginTransaction();
 									}
 									
 									try {
 										sum++;
 										if (commit) {
 											theDAP.delete(false);
-											theFolder.setValue(KOAttributes.PHYSICAL_RESOURCE, null);
+											theFolder.tSetData(KOAttributes.PHYSICAL_RESOURCE, null);
 											if(sum % 100 == 0) {
 												Thread.sleep(10);
 												try {

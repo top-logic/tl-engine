@@ -68,8 +68,18 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="projectPartner"/>
-					<role name="ticketReader"/>
+					<role name="projectPartner">
+						<description>
+							<en>Partner of a project: reads and changes the project and its tickets and creates tickets. The partners of a project hold this role on the project, the members of the group "projectPartners" on the security root, where it admits the writing tools of the agents.</en>
+							<de>Partner eines Projekts: liest und ändert das Projekt und seine Tickets und erstellt Tickets. Die Partner eines Projekts haben diese Rolle auf dem Projekt, die Mitglieder der Gruppe "projectPartners" auf der Sicherheitswurzel, wo sie die schreibenden Werkzeuge der Agenten freigibt.</de>
+						</description>
+					</role>
+					<role name="ticketReader">
+						<description>
+							<en>Reads the tickets without their body text. The members of the group "ticketReaders" hold this role on every ticket and on the security root, where it admits the reading tools of the agents.</en>
+							<de>Liest die Tickets ohne ihren Beschreibungstext. Die Mitglieder der Gruppe "ticketReaders" haben diese Rolle auf jedem Ticket und auf der Sicherheitswurzel, wo sie die lesenden Werkzeuge der Agenten freigibt.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

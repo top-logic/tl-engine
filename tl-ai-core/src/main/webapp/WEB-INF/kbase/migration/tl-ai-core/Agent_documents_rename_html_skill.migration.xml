@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Agent_documents_rename_html_skill"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30335_delete_encryption_format"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30039_delete_password_reset_input"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Agent_documents_remove_research_runs"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors/>
+	<migration>
+		<type-mapping class=""/>
+	</migration>
+	<post-processors/>
+	<startup-actions>
+		<!--
+			Replaces the name tl-design-html-page of the shipped skill by tl-design-html-document: in the
+			skills a stored agent declares (an application agent or a stored override of a shipped one),
+			and where the text of a stored agent or skill names it. The name is only replaced as a
+			whole, and the new name does not match, so a repeated run changes nothing.
+		-->
+		<migration-script>
+			<script><![CDATA[
+{
+	oldName = "tl-design-html-page";
+	newName = "tl-design-html-document";
+	pattern = regex("(?<![A-Za-z0-9_-])tl-design-html-page(?![A-Za-z0-9_-])");
+	renamedIn = text -> if($text == null, null, $pattern.regexReplace($text, m -> $newName));
+	renameList = obj -> part -> {
+		names = $obj.get($part);
+		if($names.filter(n -> $n == $oldName).isEmpty(), null,
+			$obj.set($part, $names.map(n -> if($n == $oldName, $newName, $n))));
+	};
+	renameText = obj -> part -> {
+		text = $obj.get($part);
+		replaced = $renamedIn($text);
+		if($replaced == $text, null, $obj.set($part, $replaced));
+	};
+	all(`tl.ai.core:Agent`).foreach(a -> {
+		$renameList($a, `tl.ai.core:Agent#skills`);
+		$renameText($a, `tl.ai.core:Agent#systemPrompt`);
+		$renameText($a, `tl.ai.core:Agent#description`);
+	});
+	all(`tl.ai.core:Skill`).foreach(s -> {
+		$renameText($s, `tl.ai.core:Skill#content`);
+		$renameText($s, `tl.ai.core:Skill#description`);
+	});
+}
+			]]></script>
+		</migration-script>
+	</startup-actions>
+</migration>

@@ -1537,10 +1537,10 @@ Available tools:
 						<tool name="model-instances.listInstances"/>
 					</tools>
 					</skill>
-					<skill name="tl-design-html-page"
+					<skill name="tl-design-html-document"
 						description="Load before you call createDocument with kind html for a page that has to look designed: a report, dashboard, slideshow, infographic, essay or any other visual artefact as an HTML page. How to commit to a direction, set type, colour and layout, and how to build the page so that it works in the document frame (no scripts, nothing from another host), in a narrow pane and as PDF (CSS 2.1, charts as SVG images)."
 					>
-						<content><![CDATA[# design-html-page — design a page worth reading
+						<content><![CDATA[# design-html-document — design a page worth reading
 
 When this skill is active, your role for this turn is **designer**. Whatever else you usually do in this codebase — model editing, scripting, delegation — set it aside. For the duration of this request you are making one self-contained HTML document, with care, for someone who will judge it on how it looks and reads. Act like that's true.
 
@@ -2309,7 +2309,7 @@ If you loaded a skill but forgot to use its tools — use them now instead of lo
 							<skill name="tl-top-logic-modeling"/>
 							<skill name="tl-task-management"/>
 							<skill name="tl-model-exploration"/>
-							<skill name="tl-design-html-page"/>
+							<skill name="tl-design-html-document"/>
 							<skill name="tl-design-script-document"/>
 							<skill name="tl-agentic-authoring"/>
 							<skill name="tl-web-access"/>

@@ -232,7 +232,7 @@ public class Group extends AbstractBoundWrapper implements IGroup {
 	 * The direct members ({@link Person}s or {@link Group}s) of this {@link Group}.
 	 */
 	public final Set<? extends TLObject> getDirectMembers() {
-		return resolveWrappers(MEMBERS_ATTR);
+		return resolveWrappers(this, MEMBERS_ATTR);
 	}
 
 	private void addMembersRecursive(Collection<? super Person> result, Set<Group> seen) {
@@ -240,7 +240,7 @@ public class Group extends AbstractBoundWrapper implements IGroup {
 			return;
 		}
 		
-		Set<? extends TLObject> directMembers = resolveWrappers(MEMBERS_ATTR);
+		Set<? extends TLObject> directMembers = resolveWrappers(this, MEMBERS_ATTR);
 		for (Object directMember : directMembers){
 			if (directMember instanceof Group){
 				Group innerGroup = (Group) directMember;
@@ -303,7 +303,7 @@ public class Group extends AbstractBoundWrapper implements IGroup {
 	 */
     @Override
 	public void setName(String aName) {
-        this.setValue(NAME_ATTRIBUTE, aName);
+        this.tSetData(NAME_ATTRIBUTE, aName);
     }
 
     /**
@@ -611,7 +611,7 @@ public class Group extends AbstractBoundWrapper implements IGroup {
 
 		{
             KnowledgeObject theGroupKO = this.tHandle();
-            KnowledgeObject theABW_KO = theABW.tHandle();
+            KnowledgeItem theABW_KO = theABW.tHandle();
 
 			Iterator<KnowledgeAssociation> it = theGroupKO.getIncomingAssociations(DEFINES_GROUP_ASSOCIATION);
             if (it.hasNext()) {   // is already bound
@@ -627,7 +627,7 @@ public class Group extends AbstractBoundWrapper implements IGroup {
             }
             else {  // is not bound -> bind it
                 try {
-					this.getKnowledgeBase().createAssociation(theABW_KO, theGroupKO, DEFINES_GROUP_ASSOCIATION);
+					this.tKnowledgeBase().createAssociation(theABW_KO, theGroupKO, DEFINES_GROUP_ASSOCIATION);
                     /* Reset the bound object (failed commit could result in a wrong binding otherwise). */
                     this.boundObject = null;
                 } catch (Exception ex) {

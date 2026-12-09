@@ -32,11 +32,13 @@ import com.top_logic.base.accesscontrol.LoginFailuresModule;
 import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.base.mail.MailText;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
+import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.base.user.UserInterface;
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
@@ -49,17 +51,20 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.security.captcha.CaptchaService;
 import com.top_logic.security.selfservice.I18NConstants;
 import com.top_logic.security.selfservice.invitation.InvitationModule;
 import com.top_logic.security.selfservice.invitation.SelfRegistration;
 import com.top_logic.security.selfservice.invitation.SelfRegistrationMode;
 import com.top_logic.security.selfservice.invitation.VerificationCode;
+import com.top_logic.security.selfservice.invitation.script.RegistrationFunctions;
 import com.top_logic.security.selfservice.model.Invitation;
 import com.top_logic.security.selfservice.model.Registration;
 import com.top_logic.security.selfservice.model.RegistrationState;
+import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
@@ -250,6 +255,39 @@ public class TestSelfRegistration extends BasicTestCase {
 			return null;
 		});
 		assertTrue(RecordedMails.take().isEmpty());
+	}
+
+	/**
+	 * The TL-Script function approving a registration requires the right to change the registration
+	 * in a script evaluated with the access rights of the current user.
+	 */
+	public void testApproveFunctionRequiresWriteRight() throws Exception {
+		configure(SelfRegistrationMode.APPROVAL, false, null);
+
+		Person account = register("approve-function@example.com");
+		Registration record = SelfRegistration.pendingRegistration(account);
+		assertNotNull(record);
+		RecordedMails.take();
+
+		Person approver = createApprover();
+		SecuredCalls.assignRole(approver, SecuredCalls.READER_ROLE);
+		try {
+			TLContextManager.inPersonContext(approver,
+				() -> SecuredCalls.assertChangeRightRequired(RegistrationFunctions.APPROVE, record));
+			assertTrue(account.isLocked());
+			assertTrue(RecordedMails.take().isEmpty());
+
+			SecuredCalls.assignRole(approver, SecuredCalls.WRITER_ROLE);
+			Object sent = TLContextManager.<Object, Exception, RuntimeException> inPersonContext(approver,
+				() -> withPublicAddress(PUBLIC_ADDRESS,
+					() -> SecuredCalls.call("r -> " + RegistrationFunctions.APPROVE + "($r)", record)));
+			assertEquals(Boolean.TRUE, sent);
+			assertFalse(account.isLocked());
+			assertEquals(1, RecordedMails.take().size());
+		} finally {
+			SecuredCalls.removeRole(approver, SecuredCalls.READER_ROLE);
+			SecuredCalls.removeRole(approver, SecuredCalls.WRITER_ROLE);
+		}
 	}
 
 	/**
@@ -649,8 +687,9 @@ public class TestSelfRegistration extends BasicTestCase {
 		SelfRegistration.Config registration = config.getSelfRegistration();
 		update(registration, SelfRegistration.Config.MODE, mode);
 		update(registration, SelfRegistration.Config.CAPTCHA, Boolean.valueOf(captcha));
-		update(registration, SelfRegistration.Config.CALLBACK,
-			callback == null ? null : ExprFormat.INSTANCE.getValue(SelfRegistration.Config.CALLBACK, callback));
+		PropertyDescriptor callbackProperty = registration.descriptor().getProperty(SelfRegistration.Config.CALLBACK);
+		registration.update(callbackProperty, callback == null ? null
+			: callbackProperty.getValueProvider().getValue(SelfRegistration.Config.CALLBACK, callback));
 		ModuleUtil.INSTANCE.restart(InvitationModule.Module.INSTANCE, null);
 	}
 
@@ -729,6 +768,10 @@ public class TestSelfRegistration extends BasicTestCase {
 				LoginFailuresModule.Module.INSTANCE,
 				MailSenderService.Module.INSTANCE,
 				CaptchaService.Module.INSTANCE,
+				AccessManager.Module.INSTANCE,
+				InitialRolesManager.Module.INSTANCE,
+				SecurityConfigurationService.Module.INSTANCE,
+				BoundHelper.Module.INSTANCE,
 				InvitationModule.Module.INSTANCE));
 	}
 

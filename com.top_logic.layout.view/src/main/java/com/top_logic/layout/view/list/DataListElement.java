@@ -33,6 +33,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.IReactControl;
@@ -42,6 +43,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.command.ViewCommand;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
 
@@ -234,12 +236,12 @@ public class DataListElement implements UIElement {
 		LinesConfig getLines();
 
 		/**
-		 * Optional TL-Script function of one row computing its group label. Rows sharing a label sit
-		 * under one header, in first-appearance order. Empty means no grouping (a flat list).
+		 * Optional function of one row computing its group label. Rows sharing a label sit under
+		 * one header, in first-appearance order. Empty means no grouping (a flat list).
 		 */
 		@Name(GROUP_BY)
 		@Nullable
-		Expr getGroupBy();
+		PolymorphicConfiguration<? extends RowValue> getGroupBy();
 
 		/**
 		 * Optional two-way channel holding the selected row object.
@@ -265,7 +267,7 @@ public class DataListElement implements UIElement {
 		ChannelRef getCount();
 
 		/**
-		 * Optional TL-Script function of one row computing extra CSS classes for its row element.
+		 * Optional function of one row computing extra CSS classes for its row element.
 		 *
 		 * <p>
 		 * The hook a view needs to show a row's <em>state</em> rather than only its text - a done
@@ -282,7 +284,7 @@ public class DataListElement implements UIElement {
 		@Name(ROW_CSS_CLASS)
 		@Label("Row CSS class")
 		@Nullable
-		Expr getRowCssClass();
+		PolymorphicConfiguration<? extends RowCssClass> getRowCssClass();
 
 		/**
 		 * Header buttons, rendered above the list. Each is a standard view command - a
@@ -389,6 +391,62 @@ public class DataListElement implements UIElement {
 		@Label("Trailing")
 		@TreeProperty
 		TrailingConfig getTrailing();
+
+		/**
+		 * Computation of a value shown for a row of a {@link DataListElement}: its group label, the
+		 * name its avatar stands for, the text of a line or of what stands after the lines.
+		 */
+		interface RowValue {
+
+			/**
+			 * The value shown for the given row.
+			 *
+			 * @param row
+			 *        The row object.
+			 * @return The value, shown by its label: a number in the number format of the user,
+			 *         any other value by its label. <code>null</code> for an empty text.
+			 */
+			Object getValue(TLObject row);
+
+		}
+
+		/**
+		 * Computation of the extra CSS classes of a row of a {@link DataListElement}.
+		 *
+		 * @see Config#getRowCssClass()
+		 */
+		interface RowCssClass {
+
+			/**
+			 * The extra CSS classes of the given row.
+			 *
+			 * @param row
+			 *        The row object.
+			 * @return The CSS classes, several separated by space, <code>null</code> for none.
+			 */
+			String getCssClass(TLObject row);
+
+		}
+
+		/**
+		 * Computation of the picture or icon in front of a row of a {@link DataListElement}.
+		 *
+		 * @see LeadingConfig#getImage()
+		 */
+		interface RowImage {
+
+			/**
+			 * The picture or icon of the given row.
+			 *
+			 * @param row
+			 *        The row object.
+			 * @return The icon or picture, <code>null</code> for none. A TL-Script may return the
+			 *         encoded form of an icon, e.g. <code>css:fas fa-user</code>, image data, or
+			 *         an object whose icon is shown.
+			 */
+			ThemeImage getImage(TLObject row);
+
+		}
 	}
 
 	/** Container for the {@link LineConfig lines} of a {@link DataListElement}. */
@@ -442,28 +500,29 @@ public class DataListElement implements UIElement {
 		String IMAGE = "image";
 
 		/**
-		 * A TL-Script function of one row computing the name the avatar stands for: the source of
-		 * its initials and of its color category, and its name for assistive technology. The result
-		 * is shown by its label.
+		 * A function of one row computing the name the avatar stands for: the source of its
+		 * initials and of its color category, and its name for assistive technology. The result is
+		 * shown by its label.
 		 */
 		@Name(NAME)
 		@Nullable
-		Expr getName();
+		PolymorphicConfiguration<? extends Config.RowValue> getName();
 
 		/**
-		 * A TL-Script function of one row computing its picture or icon.
+		 * A function of one row computing its picture or icon.
 		 *
 		 * <p>
 		 * The result is an icon - e.g. the value of an attribute of type {@code tl.core:Icon} -, the
-		 * text of an icon resource, e.g. {@code "css:fas fa-user"}, or image data: a value of type
-		 * {@code tl.core:Binary} with an image content type ({@code image/...}) of at most 32 KB. An
-		 * icon of an icon font is shown as icon; a picture is shown in the avatar. Any other result
-		 * counts as none: the avatar shows the initials of the {@link #getName() name}.
+		 * text of an icon resource, e.g. {@code "css:fas fa-user"}, image data: a value of type
+		 * {@code tl.core:Binary} with an image content type ({@code image/...}) of at most 32 KB, or
+		 * an object, standing for its icon. An icon of an icon font is shown as icon; a picture is
+		 * shown in the avatar. Without a result, the avatar shows the initials of the
+		 * {@link #getName() name}.
 		 * </p>
 		 */
 		@Name(IMAGE)
 		@Nullable
-		Expr getImage();
+		PolymorphicConfiguration<? extends Config.RowImage> getImage();
 	}
 
 	/**
@@ -525,7 +584,7 @@ public class DataListElement implements UIElement {
 		String getAttribute();
 
 		/**
-		 * A TL-Script function of one row computing the value shown - a formatted date, a count.
+		 * A function of one row computing the value shown - a formatted date, a count.
 		 *
 		 * <p>
 		 * Ignored with a {@link #getContent() template}, which shows more than a value: a status in
@@ -534,7 +593,7 @@ public class DataListElement implements UIElement {
 		 */
 		@Name(VALUE)
 		@Nullable
-		Expr getValue();
+		PolymorphicConfiguration<? extends Config.RowValue> getValue();
 
 		/**
 		 * How the {@link #getAttribute() attribute} or {@link #getValue() value} is shown.
@@ -596,12 +655,12 @@ public class DataListElement implements UIElement {
 		String getAttribute();
 
 		/**
-		 * A TL-Script function of one row computing this line's text - a computed line (a formatted
-		 * value, a count) that a plain {@link #getAttribute() attribute} cannot express.
+		 * A function of one row computing this line's text - a computed line (a formatted value, a
+		 * count) that a plain {@link #getAttribute() attribute} cannot express.
 		 */
 		@Name(VALUE)
 		@Nullable
-		Expr getValue();
+		PolymorphicConfiguration<? extends Config.RowValue> getValue();
 
 		/**
 		 * How prominently the line is shown. Unset means the first line is {@link Emphasis#PRIMARY}
@@ -626,6 +685,53 @@ public class DataListElement implements UIElement {
 	/** The {@link TrailingConfig#getContent() template} after the lines of a row, empty for none. */
 	private final List<UIElement> _trailingContent;
 
+	/** The functions computing what a row shows. */
+	private final RowFunctions _rowFunctions;
+
+	/**
+	 * The functions of a {@link DataListElement} computing what a row shows.
+	 *
+	 * @param groupBy
+	 *        See {@link Config#getGroupBy()}, <code>null</code> for none.
+	 * @param cssClass
+	 *        See {@link Config#getRowCssClass()}, <code>null</code> for none.
+	 * @param leadingName
+	 *        See {@link LeadingConfig#getName()}, <code>null</code> for none.
+	 * @param leadingImage
+	 *        See {@link LeadingConfig#getImage()}, <code>null</code> for none.
+	 * @param trailingValue
+	 *        See {@link TrailingConfig#getValue()}, <code>null</code> for none.
+	 * @param lineValues
+	 *        The {@link LineConfig#getValue() values} of the configured lines, in the order of the
+	 *        lines, <code>null</code> for a line without value.
+	 */
+	record RowFunctions(Config.RowValue groupBy, Config.RowCssClass cssClass, Config.RowValue leadingName,
+			Config.RowImage leadingImage, Config.RowValue trailingValue, List<Config.RowValue> lineValues) {
+
+		/**
+		 * Instantiates the functions of the given configuration.
+		 */
+		static RowFunctions create(InstantiationContext context, Config config) {
+			LeadingConfig leading = config.getLeading();
+			TrailingConfig trailing = config.getTrailing();
+			List<Config.RowValue> lineValues = new ArrayList<>();
+			LinesConfig lines = config.getLines();
+			if (lines != null) {
+				for (LineConfig line : lines.getLines()) {
+					lineValues.add(context.getInstance(line.getValue()));
+				}
+			}
+			return new RowFunctions(
+				context.getInstance(config.getGroupBy()),
+				context.getInstance(config.getRowCssClass()),
+				leading == null ? null : context.getInstance(leading.getName()),
+				leading == null ? null : context.getInstance(leading.getImage()),
+				trailing == null ? null : context.getInstance(trailing.getValue()),
+				lineValues);
+		}
+
+	}
+
 	/** Creates a {@link DataListElement}. */
 	@CalledByReflection
 	public DataListElement(InstantiationContext context, Config config) {
@@ -644,6 +750,7 @@ public class DataListElement implements UIElement {
 		TrailingConfig trailing = config.getTrailing();
 		_trailingContent = trailing == null ? Collections.emptyList()
 			: trailing.getContent().stream().map(context::getInstance).collect(Collectors.toList());
+		_rowFunctions = RowFunctions.create(context, config);
 	}
 
 	private static void instantiate(InstantiationContext context,
@@ -665,7 +772,7 @@ public class DataListElement implements UIElement {
 
 	@Override
 	public IReactControl createControl(ViewContext context) {
-		return new DataListControl(context, _config, _commands, _commandConfigs, _rowCommands,
+		return new DataListControl(context, _config, _rowFunctions, _commands, _commandConfigs, _rowCommands,
 			_rowCommandConfigs, _trailingContent);
 	}
 }

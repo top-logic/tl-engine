@@ -1,26 +1,26 @@
 ---
-description: Die Seite Rollen - die Rollen anlegen, beschreiben und löschen, auf die sich Rechte und Rollenregeln beziehen.
+description: Die Seite „Rollen“ – Erstellen, Beschreiben und Löschen der Rollen, auf die sich Berechtigungen und Rollenregeln beziehen.
 order: 40
-translated-from: 3403279ec76610dd1fbb40b96a59511a413006a9803ae64217fd6b5192c5be16
+translated-from: 7b45f6d46244db242f955c2a9e4c3ff43ec966d750e58f213248a0b7a4b72b23
 ---
 
 # Rollen
 
-Eine Rolle benennt eine Zuständigkeit – „Redakteur“, „Prüfer“, „Projektleiter“. Für sich allein bewirkt eine Rolle nichts: Nützlich wird sie durch die [Rechte](doc:admin/access-control/grants), die sagen, was sie an welchen Typen darf, und durch die Regeln, die sagen, wer sie an welchen Objekten hat (siehe [Abdeckung](doc:admin/access-control/coverage)).
+Eine Rolle bezeichnet eine Zuständigkeit – „Redakteur“, „Prüfer“, „Projektleiter“. Für sich allein hat eine Rolle keine Funktion: Sie wird erst durch die [Berechtigungen](doc:admin/access-control/grants) nützlich, die festlegen, was sie bei welchen Objekttypen tun darf, sowie durch die Regeln, die festlegen, wer sie für welche Objekte besitzt (siehe [Abdeckung](doc:admin/access-control/coverage)).
 
-Die Seite *Rollen* listet alle Rollen nach Namen. Wählen Sie eine aus, um sie rechts anzuzeigen:
+Die Seite *„Rollen“* listet alle Rollen nach Namen auf. Wählen Sie eine aus, um sie auf der rechten Seite anzuzeigen:
 
 - *Name* – der Name der Rolle.
-- *System* – eine Systemrolle legt die Anwendung selbst an und pflegt sie.
-- *Beschreibung* – wofür die Rolle gedacht ist. Ihr zukünftiges Ich wird es Ihnen danken.
+- *System* – Eine Systemrolle wird von der Anwendung selbst erstellt und verwaltet.
+- *Beschreibung* – wozu die Rolle dient und wo sie zugewiesen ist; ein Text pro Sprache der Anwendung. Sie wird überall dort, wo die Rolle angezeigt wird, als Tooltip in der Sprache des Benutzers eingeblendet. In Zukunft wirst du das zu schätzen wissen.
 
-Mit *Bearbeiten* ändern Sie die Rolle, mit *Speichern* übernehmen Sie die Änderung.
+Klicken Sie auf *„Bearbeiten“*, um die Rolle zu ändern, und auf *„Speichern“*, um die Änderung zu speichern.
 
 ## Befehle
 
-| Befehl | Was er tut |
+| Befehl | Funktion |
 |---------|--------------|
-| *Neu* | Öffnet den Dialog *Neue Rolle* mit Name, Schalter *System* und Beschreibung. *Erstellen* legt die Rolle an und wählt sie aus. |
-| *Löschen* | Löscht die ausgewählte Rolle nach einer Rückfrage. |
+| *Neu* | Öffnet das Dialogfeld *„Neue Rolle“* mit Feldern für Name, *Systemkennzeichen* und Beschreibung. *Mit „Erstellen“* wird die Rolle angelegt und ausgewählt. |
+| *Löschen* | Löscht die ausgewählte Rolle nach einer Bestätigung. |
 
-Eine neue Rolle hat keine Rechte, und niemand hat sie bisher: Gewähren Sie ihr Operationen auf der Seite [Rechte](doc:admin/access-control/grants) und fügen Sie auf der Seite [Abdeckung](doc:admin/access-control/coverage) eine Regel hinzu, die sie vergibt. Bevor Sie eine Rolle löschen, sehen Sie auf diesen beiden Seiten nach, wo sie noch verwendet wird – das Löschen fragt nur, ob Sie sicher sind, nicht, ob jemand die Rolle noch braucht.
+Eine neue Rolle hat keine Berechtigungen und wird noch von niemandem innegehabt: Erteilen Sie ihr Operationen auf der Seite [„Berechtigungen“](doc:admin/access-control/grants) und fügen Sie eine Regel hinzu, die sie auf der Seite [„Abdeckung“](doc:admin/access-control/coverage) zuweist. Bevor Sie eine Rolle löschen, sehen Sie auf diesen beiden Seiten nach, wo sie noch verwendet wird – beim Löschen werden Sie nur gefragt, ob Sie sicher sind, nicht ob jemand die Rolle benötigt.

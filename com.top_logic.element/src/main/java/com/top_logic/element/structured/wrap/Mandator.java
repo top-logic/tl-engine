@@ -78,7 +78,7 @@ public class Mandator extends AttributedStructuredElementWrapper {
      * @see       #NUMBER_HANDLER_ID
      */
     public String getMandatorID() {
-        return this.getString(NUMBER_HANDLER_ID);
+        return (String) this.tValueByName(NUMBER_HANDLER_ID);
     }
 
 	/** 
@@ -139,7 +139,7 @@ public class Mandator extends AttributedStructuredElementWrapper {
 	 * @return true if object creation is permitted on this Mandator for the given type
 	 */
 	public boolean allowType(String aType) {
-	    Object theValue = this.getValue(ALLOW_ATT_PREFIX + aType);
+	    Object theValue = this.tValueByName(ALLOW_ATT_PREFIX + aType);
 	
 	    if (theValue instanceof Boolean) {
 	        boolean theBoolean = ((Boolean) theValue).booleanValue();
@@ -203,7 +203,7 @@ public class Mandator extends AttributedStructuredElementWrapper {
 	 * @param anAllow	the flag
 	 */
 	public void setAllowType(String aType, boolean anAllow) {
-		this.setValue(ALLOW_ATT_PREFIX + aType, Boolean.valueOf(anAllow));
+		this.tUpdateByName(ALLOW_ATT_PREFIX + aType, Boolean.valueOf(anAllow));
 	}
 
     /** 

@@ -34,7 +34,17 @@
 				<methods>
 					<!-- Test functions of TestScriptTracerJavaFunctions. -->
 					<method name="testOtherValueMethod" class="test.com.top_logic.model.search.expr.trace.OtherValueMethod$Builder"/>
+					<!-- Test function of TestRequiresOperation. -->
+					<method name="testOperationChecked" class="test.com.top_logic.model.search.expr.config.operations.OperationCheckedMethod$Builder"/>
+					<method name="testOperationCheckedReassigned" class="test.com.top_logic.model.search.expr.config.operations.OperationCheckedMethod$Builder"/>
 				</methods>
+				<!-- Functions of TestRequiresOperation that are assigned an operation of their own. -->
+				<required-operations>
+					<function name="testRequiresOperationReassigned" operation="TestFunctionOperation"/>
+					<function name="testRequiresOperationReassignedImplied" operation="TestImpliedFunctionOperation"/>
+					<function name="testRequiresOperationRestricted" operation="TestFunctionOperation"/>
+					<function name="testOperationCheckedReassigned" operation="TestFunctionOperation"/>
+				</required-operations>
 			</instance>
 		</config>
 	</services>

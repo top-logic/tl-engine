@@ -1,5 +1,6 @@
-import { React, useTLDataUrl } from 'tl-react-bridge'
+import { ActivationButton, React, activationProps, usePart, useTLDataUrl } from 'tl-react-bridge'
 import { archivedPageHref } from './api'
+import { DisclosureHead } from './disclosure-head'
 import { kindIcon, sourceOrigin } from './citations'
 import type { bundle } from './i18n'
 import type { ChatMessage, Citation } from './types'
@@ -147,9 +148,14 @@ export function SourceRow({
   onGoTo?: (messageId: string) => void
 }) {
   const archive = archivedPageHref(useTLDataUrl(), source.citation.archiveUrl)
+  const Button = usePart('Button')
+  const action = { label: source.label, disabled: false, tooltip: labels.openSource }
+  const open = () => onOpen(source)
+  const activation = activationProps(action, open, 'click')
   return (
     <div className="source-row">
-      <button type="button" className="source-head" onClick={() => onOpen(source)} title={labels.openSource}>
+      <div {...activation} className={`source-head ${activation.className ?? ''}`}>
+        <ActivationButton action={action} activate={open} />
         <span className="source-icon" aria-hidden="true">
           {kindIcon(source.kind)}
         </span>
@@ -157,7 +163,7 @@ export function SourceRow({
           <span className="source-label">{source.label}</span>
           <span className="source-origin">{source.origin}</span>
         </span>
-      </button>
+      </div>
       {archive ? (
         <a className="source-archive" href={archive} target="_blank" rel="noopener noreferrer">
           {labels.archivedCopy(source.citation.archivedAt ?? '')}
@@ -166,15 +172,14 @@ export function SourceRow({
       {onGoTo ? (
         <div className="source-markers">
           {source.markers.map((marker, index) => (
-            <button
-              type="button"
+            <Button
               key={`${marker.messageId}-${marker.index}-${index}`}
-              className="source-marker"
+              label={String(marker.index)}
+              display="label-only"
+              appearance="ghost"
               aria-label={labels.goToAnswer(marker.index)}
               onClick={() => onGoTo(marker.messageId)}
-            >
-              {marker.index}
-            </button>
+            />
           ))}
         </div>
       ) : null}
@@ -193,23 +198,25 @@ export function AnswerSources({
   onOpen: (source: CitedSource) => void
 }) {
   const [open, setOpen] = useState(false)
+  const listId = React.useId()
   if (sources.length === 0) return null
+  const pill = labels.sourcesPill(sources.length)
   return (
     <div className="answer-sources">
-      <button
-        type="button"
+      <DisclosureHead
         className="answer-sources-pill"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        expanded={open}
+        label={open ? labels.collapse(pill) : labels.expand(pill)}
+        controls={listId}
+        onToggle={() => setOpen((value) => !value)}
       >
         <span className="source-icon" aria-hidden="true">
           {kindIcon(sources[0].kind)}
         </span>
-        {labels.sourcesPill(sources.length)}
-        <span className={`answer-sources-caret${open ? ' is-open' : ''}`} aria-hidden="true" />
-      </button>
+        {pill}
+      </DisclosureHead>
       {open ? (
-        <ul className="sources-list">
+        <ul id={listId} className="sources-list">
           {sources.map((source) => (
             <li key={source.key}>
               <SourceRow source={source} labels={labels} onOpen={onOpen} />

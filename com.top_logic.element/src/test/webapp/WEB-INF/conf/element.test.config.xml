@@ -517,6 +517,14 @@
 								<singleton module="SecurityStructure"/>
 							</path>
 						</rule>
+						<!-- Gives the folders the roles of the security root, which their documents inherit. -->
+						<rule id="TestSecurityCoverage_folderInRoot"
+							meta-element="tl.folder:WebFolder"
+						>
+							<path>
+								<singleton module="SecurityStructure"/>
+							</path>
+						</rule>
 						<rule id="TestSecurityCoverage_childOfAbstract"
 							inherit="true"
 							meta-element="TestSecurityCoverage:ChildOfAbstract"
@@ -545,6 +553,16 @@
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance>
 				<security-config>
+					<!--
+						TestAccountWriteLocks: a role of the application gets the write right on one
+						attribute of an account that the module locks.
+					-->
+					<part name="tl.accounts:Person#locked">
+						<grant
+							operation="Write"
+							roles="TestAccountWriteLocks.UserAdmin"
+						/>
+					</part>
 					<class name="TestSecurityCoverage:Covered">
 						<grant
 							inherit="true"
@@ -1351,6 +1369,7 @@
 					<role name="TestSecurityCoverage.ItemCreator"/>
 					<role name="TestDiscoverForm.Editor"/>
 					<role name="TestLocalTypeSecurity.Responsible"/>
+					<role name="TestAccountWriteLocks.UserAdmin"/>
 					<role name="TestAccessParentOperations.CatalogReader"/>
 					<role name="TestAccessParentOperations.EntryEditor"/>
 					<role name="TestRevertWriteCheck.Reader"/>

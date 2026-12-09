@@ -16,14 +16,14 @@ import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.view.HtmlValues;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.TLContext;
 
@@ -31,7 +31,7 @@ import com.top_logic.util.TLContext;
  * Computes the {@link AgentRepresentation} of an object.
  *
  * <p>
- * The expressions of a type are compiled once and evaluated as the acting user, with the rights and
+ * The functions of a type are instantiated once and evaluated as the acting user, with the rights and
  * in the language of that user, and without modifications of the knowledge base. An
  * {@link HTMLFragment} result is converted to <i>Markdown</i>.
  * </p>
@@ -81,7 +81,7 @@ public final class AgentRepresentations {
 		}
 	}
 
-	/** The compiled expressions of each type that has a representation. */
+	/** The instantiated functions of each type that has a representation. */
 	private static final Map<TLClass, Compiled> COMPILED = new ConcurrentHashMap<>();
 
 	private AgentRepresentations() {
@@ -139,12 +139,13 @@ public final class AgentRepresentations {
 		if (annotation == null) {
 			return null;
 		}
-		QueryExecutor expr = compiled((TLClass) type, annotation).get(level);
-		if (expr == null) {
+		AgentRepresentation.Description description = compiled((TLClass) type, annotation).get(level);
+		if (description == null) {
 			return null;
 		}
 		try {
-			Object result = PersistencyLayer.getKnowledgeBase().withoutModifications(() -> expr.execute(obj));
+			Object result =
+				PersistencyLayer.getKnowledgeBase().withoutModifications(() -> description.describe(obj));
 			return toMarkdown(result);
 		} catch (RuntimeException ex) {
 			Logger.warn("The " + level.externalName() + " " + AgentRepresentation.TAG_NAME + " of type '"
@@ -204,17 +205,18 @@ public final class AgentRepresentations {
 	}
 
 	/**
-	 * The compiled expressions of an {@link AgentRepresentation}.
+	 * The instantiated functions of an {@link AgentRepresentation}.
 	 *
 	 * @param annotation
-	 *        The annotation the expressions were compiled from.
+	 *        The annotation the functions were instantiated from.
 	 * @param full
-	 *        {@link AgentRepresentation#getFull()}, <code>null</code> if it does not compile.
+	 *        {@link AgentRepresentation#getFull()}, <code>null</code> if it cannot be instantiated.
 	 * @param brief
-	 *        {@link AgentRepresentation#getBrief()}, <code>null</code> if there is none or it does not
-	 *        compile.
+	 *        {@link AgentRepresentation#getBrief()}, <code>null</code> if there is none or it cannot
+	 *        be instantiated.
 	 */
-	private record Compiled(AgentRepresentation annotation, QueryExecutor full, QueryExecutor brief) {
+	private record Compiled(AgentRepresentation annotation, AgentRepresentation.Description full,
+			AgentRepresentation.Description brief) {
 
 		static Compiled of(TLClass type, AgentRepresentation annotation) {
 			return new Compiled(annotation,
@@ -222,9 +224,10 @@ public final class AgentRepresentations {
 				compile(type, Level.BRIEF, annotation.getBrief()));
 		}
 
-		private static QueryExecutor compile(TLClass type, Level level, Expr expr) {
+		private static AgentRepresentation.Description compile(TLClass type, Level level,
+				PolymorphicConfiguration<? extends AgentRepresentation.Description> function) {
 			try {
-				return QueryExecutor.compileOptional(expr);
+				return TypedConfigUtil.createInstance(function);
 			} catch (RuntimeException ex) {
 				Logger.warn("The " + level.externalName() + " " + AgentRepresentation.TAG_NAME + " of type '"
 					+ TLModelUtil.qualifiedName(type) + "' does not compile: " + ex.getMessage(), ex,
@@ -233,7 +236,7 @@ public final class AgentRepresentations {
 			}
 		}
 
-		QueryExecutor get(Level level) {
+		AgentRepresentation.Description get(Level level) {
 			return switch (level) {
 				case FULL -> full;
 				case BRIEF -> brief;

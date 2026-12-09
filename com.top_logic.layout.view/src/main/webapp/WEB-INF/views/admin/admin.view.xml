@@ -22,6 +22,13 @@
 	<tabs>
 	<tab id="my-view" config:position="after" config:reference="locks">
 	...
+	
+	Every tab - of a section and of a view in a section - checks the operation "Administration" on
+	the security root with an <access-control> of its own, and so does every tab a module
+	contributes. An application that opens one view to a role without the rest of the
+	administration replaces the operation of the tabs leading to that view in its own overlay: of
+	the tab of the view, of the tab of its section, and of the navigation item "administration" of
+	app.view.xml (see the article view-layer/access-control).
 -->
 <view help="admin">
 	<tab-bar id="sections"
@@ -33,6 +40,7 @@
 					<en>Access control</en>
 					<de>Zugriffskontrolle</de>
 				</label>
+				<access-control operation="Administration"/>
 				<tab-bar id="access-control-views"
 					active-tab="accounts"
 				>
@@ -42,6 +50,7 @@
 								<en>Accounts</en>
 								<de>Konten</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/access-control/accounts.view.xml"/>
 						</tab>
 						<!--
@@ -54,6 +63,7 @@
 								<en>Access tokens</en>
 								<de>Zugriffstokens</de>
 							</label>
+							<access-control operation="Administration"/>
 							<visibility expr="!accessTokenPermissions().isEmpty()"/>
 							<view-ref view="admin/access-control/access-tokens.view.xml"/>
 						</tab>
@@ -62,6 +72,7 @@
 								<en>Groups</en>
 								<de>Gruppen</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/access-control/groups.view.xml"/>
 						</tab>
 						<tab id="roles">
@@ -69,6 +80,7 @@
 								<en>Roles</en>
 								<de>Rollen</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/access-control/roles.view.xml"/>
 						</tab>
 						<tab id="grants">
@@ -76,6 +88,7 @@
 								<en>Grants</en>
 								<de>Rechte</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/access-control/grants.view.xml"/>
 						</tab>
 						<tab id="coverage">
@@ -83,6 +96,7 @@
 								<en>Coverage</en>
 								<de>Abdeckung</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/access-control/coverage.view.xml"/>
 						</tab>
 						<tab id="effective-access">
@@ -90,6 +104,7 @@
 								<en>Effective access</en>
 								<de>Wirksame Rechte</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/access-control/effective-access.view.xml"/>
 						</tab>
 					</tabs>
@@ -100,6 +115,7 @@
 					<en>Monitoring</en>
 					<de>Überwachung</de>
 				</label>
+				<access-control operation="Administration"/>
 				<tab-bar id="monitoring-views"
 					active-tab="system-environment"
 				>
@@ -109,6 +125,7 @@
 								<en>System environment</en>
 								<de>Systemumgebung</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/monitoring/system-environment.view.xml"/>
 						</tab>
 						<tab id="application-monitor">
@@ -116,6 +133,7 @@
 								<en>Application</en>
 								<de>Anwendung</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/monitoring/application-monitor.view.xml"/>
 						</tab>
 						<tab id="thread-monitor">
@@ -123,6 +141,7 @@
 								<en>Threads</en>
 								<de>Threads</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/monitoring/thread-monitor.view.xml"/>
 						</tab>
 						<tab id="user-sessions">
@@ -130,6 +149,7 @@
 								<en>Sessions</en>
 								<de>Sitzungen</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/monitoring/user-sessions.view.xml"/>
 						</tab>
 						<tab id="failed-logins">
@@ -137,6 +157,7 @@
 								<en>Failed logins</en>
 								<de>Fehlgeschlagene Anmeldungen</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/monitoring/failed-logins.view.xml"/>
 						</tab>
 						<tab id="sql-monitor">
@@ -144,6 +165,7 @@
 								<en>SQL</en>
 								<de>SQL</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/monitoring/sql-monitor.view.xml"/>
 						</tab>
 						<tab id="revision-monitor">
@@ -151,6 +173,7 @@
 								<en>Changes</en>
 								<de>Änderungen</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/monitoring/revision-monitor.view.xml"/>
 						</tab>
 						<tab id="logs">
@@ -158,6 +181,7 @@
 								<en>Logs</en>
 								<de>Protokolle</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/monitoring/logs.view.xml"/>
 						</tab>
 					</tabs>
@@ -168,6 +192,7 @@
 					<en>System</en>
 					<de>System</de>
 				</label>
+				<access-control operation="Administration"/>
 				<tab-bar id="system-views"
 					active-tab="services"
 				>
@@ -177,6 +202,7 @@
 								<en>Services</en>
 								<de>Dienste</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/system/services.view.xml"/>
 						</tab>
 						<tab id="scheduler">
@@ -184,6 +210,7 @@
 								<en>Scheduler</en>
 								<de>Steuerprogramm</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/system/scheduler.view.xml"/>
 						</tab>
 						<tab id="secrets">
@@ -191,6 +218,7 @@
 								<en>Secrets</en>
 								<de>Geheimnisse</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/system/secrets.view.xml"/>
 						</tab>
 						<tab id="config-variables">
@@ -198,6 +226,7 @@
 								<en>Configuration variables</en>
 								<de>Konfigurationsvariablen</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/system/config-variables.view.xml"/>
 						</tab>
 						<tab id="locks">
@@ -205,6 +234,7 @@
 								<en>Locks</en>
 								<de>Sperren</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/system/locks.view.xml"/>
 						</tab>
 						<tab id="maintenance">
@@ -212,6 +242,7 @@
 								<en>Maintenance mode</en>
 								<de>Wartungsmodus</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/system/maintenance.view.xml"/>
 						</tab>
 						<tab id="database">
@@ -219,6 +250,7 @@
 								<en>Database</en>
 								<de>Datenbank</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/system/database.view.xml"/>
 						</tab>
 						<tab id="sql-console">
@@ -226,6 +258,7 @@
 								<en>SQL console</en>
 								<de>SQL-Konsole</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/system/sql-console.view.xml"/>
 						</tab>
 						<tab id="logger-levels">
@@ -233,6 +266,7 @@
 								<en>Log levels</en>
 								<de>Protokollebenen</de>
 							</label>
+							<access-control operation="Administration"/>
 							<view-ref view="admin/system/logger-levels.view.xml"/>
 						</tab>
 					</tabs>

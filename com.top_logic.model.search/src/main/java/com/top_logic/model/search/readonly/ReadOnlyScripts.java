@@ -210,7 +210,7 @@ public final class ReadOnlyScripts {
 	public static Object evaluate(QueryExecutor executor, Object... args) {
 		Args scriptArgs = args.length == 0 ? Args.none() : Args.some(args);
 		return PersistencyLayer.getKnowledgeBase().withoutModifications(() -> executor.executeWith(
-			executor.context(true, null, null),
+			executor.context(),
 			scriptArgs));
 	}
 

@@ -30,6 +30,12 @@
   margin-inline-start: auto;
 }
 
+/* Ohne Meldung trägt die Live-Zeile nur Vorgelesenes; sie steht dann außerhalb des Flusses, damit kein leerer
+   Abstand bleibt — gelöscht wird sie nicht, sonst ginge die Ansage verloren (U9). */
+.tl-job-status__live:not(:has(> .tl-job-status__message)) {
+  position: absolute;
+}
+
 .tl-job-status__message {
   color: var(--tl-text-secondary);
 }

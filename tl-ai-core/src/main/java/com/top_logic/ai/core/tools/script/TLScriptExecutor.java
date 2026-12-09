@@ -241,7 +241,7 @@ public class TLScriptExecutor {
 
 		try {
 			Object result = PersistencyLayer.getKnowledgeBase().withoutModifications(() -> executor.executeWith(
-				executor.context(true, null, null),
+				executor.context(),
 				prepareArgs(args)));
 			return ExecutionResult.success(result);
 		} catch (RuntimeException ex) {
@@ -390,7 +390,7 @@ public class TLScriptExecutor {
 	 * caller owns the transaction.
 	 */
 	static Object run(QueryExecutor executor) {
-		return executor.executeWith(executor.context(true, null, null), Args.none());
+		return executor.executeWith(executor.context(), Args.none());
 	}
 
 	/**

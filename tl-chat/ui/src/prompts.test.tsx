@@ -127,7 +127,7 @@ describe('the approval card', () => {
       }),
     )
     const pre = () => container.querySelector('.tool-args pre')!
-    const more = () => container.querySelector<HTMLButtonElement>('.tool-args-more')!
+    const more = () => container.querySelector<HTMLButtonElement>('.tool-args button')!
     try {
       await eventually(() => expect(more()).not.toBeNull())
       expect(pre().className).toBe('tool-args-text')
@@ -200,7 +200,7 @@ describe('the approval card', () => {
   })
 
   it('accents neither answer', () => {
-    expect(card(approval())).not.toContain('prompt-continue')
+    expect(card(approval())).not.toContain('data-appearance="primary"')
   })
 
   it('says why it is asking, in the language of the reader', () => {
@@ -234,7 +234,7 @@ describe('answering a card', () => {
       }),
     )
     try {
-      await eventually(() => expect(container.querySelector('.prompt-decide')).not.toBeNull())
+      await eventually(() => expect(container.querySelector('[data-appearance="secondary"]')).not.toBeNull())
       await steps(container)
       return dispatched
     } finally {
@@ -258,9 +258,9 @@ describe('answering a card', () => {
       throw new Error('respond failed')
     }
     const dispatched = await mounted(approval(), refused, async (container) => {
-      container.querySelector<HTMLButtonElement>('.prompt-decide')!.click()
+      container.querySelector<HTMLButtonElement>('[data-appearance="secondary"]')!.click()
       await eventually(() => expect(container.querySelector('.prompt-card-error')).not.toBeNull())
-      expect(container.querySelector('.prompt-decide')!.hasAttribute('disabled')).toBe(false)
+      expect(container.querySelector('[data-appearance="secondary"]')!.hasAttribute('disabled')).toBe(false)
     })
     expect(dispatched).toEqual([])
   })
@@ -337,6 +337,15 @@ describe('the question card', () => {
     return found
   }
 
+  /** The radio button or checkbox of the answer whose label says `text`. */
+  function choice(container: HTMLElement, text: string): HTMLInputElement {
+    const found = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]')].find(
+      (input) => input.closest('label')?.textContent?.includes(text),
+    )
+    if (!found) throw new Error(`No choice "${text}".`)
+    return found
+  }
+
   async function type(container: HTMLElement, text: string) {
     const input = container.querySelector<HTMLInputElement>('.prompt-input')
     if (!input) throw new Error('No text field.')
@@ -347,7 +356,7 @@ describe('the question card', () => {
 
   /** Opens the field for an answer in the user's own words. */
   async function ownAnswer(container: HTMLElement) {
-    button(container, 'Eigene Antwort…').click()
+    choice(container, 'Eigene Antwort…').click()
     await eventually(() => expect(container.querySelector('.prompt-input')).not.toBeNull())
   }
 
@@ -388,7 +397,7 @@ describe('the question card', () => {
 
   it('sends the own answer beside the options picked in a multi select', async () => {
     const body = await answer(question({ multiSelect: true }), async (container) => {
-      button(container, 'Monthly').click()
+      choice(container, 'Monthly').click()
       await ownAnswer(container)
       await type(container, 'und im Dezember')
       button(container, 'Weiter').click()
@@ -401,7 +410,7 @@ describe('the question card', () => {
     const body = await answer(question(), async (container) => {
       await ownAnswer(container)
       await type(container, 'verworfen')
-      button(container, 'Quarterly').click()
+      choice(container, 'Quarterly').click()
       await eventually(() => expect(container.querySelector('.prompt-input')).toBeNull())
       button(container, 'Weiter').click()
     })

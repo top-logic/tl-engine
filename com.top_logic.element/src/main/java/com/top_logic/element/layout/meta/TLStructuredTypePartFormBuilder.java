@@ -5,6 +5,7 @@
  */
 package com.top_logic.element.layout.meta;
 
+import java.util.Collection;
 import java.util.Locale;
 
 import com.top_logic.base.config.i18n.Internationalized;
@@ -24,6 +25,7 @@ import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.Step;
+import com.top_logic.basic.config.constraint.algorithm.GenericPropertyConstraint;
 import com.top_logic.basic.config.constraint.algorithm.GenericValueDependency3;
 import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
 import com.top_logic.basic.config.constraint.algorithm.ValueConstraint;
@@ -36,6 +38,8 @@ import com.top_logic.basic.func.Not;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.config.PartConfig;
 import com.top_logic.element.config.TypedPartAspect;
+import com.top_logic.element.config.annotation.TLStorage;
+import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.html.i18n.DefaultHtmlResKey;
 import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
 import com.top_logic.layout.form.values.edit.ConfigLabelProvider;
@@ -45,6 +49,7 @@ import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.mode.ActiveIf;
 import com.top_logic.layout.form.values.edit.mode.HideImmutableIf;
 import com.top_logic.model.TLModelPart;
+import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
@@ -165,6 +170,11 @@ public class TLStructuredTypePartFormBuilder extends
 		 */
 		String MULTIPLE_AND_NEW = "multipleAndNew";
 
+		/**
+		 * @see #isCreatingNewAttribute()
+		 */
+		String CREATING_NEW_ATTRIBUTE = "creatingNewAttribute";
+
 		@Override
 		@Hidden(false)
 		@OptionLabels(ConfigLabelProvider.class)
@@ -213,7 +223,19 @@ public class TLStructuredTypePartFormBuilder extends
 		@RegexpConstraint(value = PartNameConstraints.RECOMMENDED_TYPE_PART_NAME_PATTERN, errorKey = PartNameConstraints.RecommendedTypePartNameKey.class, asWarning = true)
 		@Constraint(value = TypePartNotExistsConstraint.class, args = { @Ref({ EDIT_MODEL, EditModel.CONTEXT_TYPE }),
 			@Ref(OVERRIDE), @Ref({ EDIT_MODEL, EditModel.CREATING }) })
+		@Constraint(value = SystemColumnNameConstraint.class, args = { @Ref(CREATING_NEW_ATTRIBUTE),
+			@Ref({ EDIT_MODEL, EditModel.CONTEXT_TYPE }), @Ref(TYPE_SPEC), @Ref(MULTIPLE_PROPERTY),
+			@Ref(ANNOTATIONS) })
 		public String getName();
+
+		/**
+		 * Whether a new attribute is created that does not override an attribute of a
+		 * generalization.
+		 */
+		@Name(CREATING_NEW_ATTRIBUTE)
+		@Derived(fun = And.class, args = { @Ref({ EDIT_MODEL, EditModel.CREATING }), @Ref(NEW_ATTRIBUTE) })
+		@Hidden
+		boolean isCreatingNewAttribute();
 
 		/**
 		 * Whether it is allowed to change the collection properties.
@@ -319,6 +341,74 @@ public class TLStructuredTypePartFormBuilder extends
 					propertyModel.setProblemDescription(error);
 				}
 
+			}
+
+		}
+
+		/**
+		 * Constraint that refuses the name of a system column for a new property.
+		 *
+		 * <p>
+		 * A {@link TLStorage} annotation in the form counts: with an explicit storage attribute, the
+		 * property uses this column on purpose. The form checks the name again when the value type
+		 * or the multiplicity changes, or when an annotation is added or removed, but not when a
+		 * value inside an annotation changes. The constraint reads the name of the value type and
+		 * resolves it itself: the form checks the name again only when a field of an argument
+		 * changes, and the resolved type has no field.
+		 * </p>
+		 *
+		 * @see PrimitiveStorage#systemColumnError(TLStructuredType, String, TLType, boolean,
+		 *      TLStorage)
+		 */
+		class SystemColumnNameConstraint extends GenericPropertyConstraint {
+
+			@Override
+			public void check(PropertyModel<?>... models) {
+				PropertyModel<?> nameModel = models[0];
+				if (!Boolean.TRUE.equals(models[1].getValue())) {
+					return;
+				}
+				if (!(models[2].getValue() instanceof TLStructuredType owner)) {
+					return;
+				}
+				TLType valueType = new ResolveType().apply(owner, (String) models[3].getValue());
+				// Only a property stores its value in the column of its name.
+				if (!(valueType instanceof TLPrimitive)) {
+					return;
+				}
+				String newPartName = (String) nameModel.getValue();
+				if (StringServices.isEmpty(newPartName)) {
+					return;
+				}
+				boolean multiple = Boolean.TRUE.equals(models[4].getValue());
+				ResKey error = PrimitiveStorage.systemColumnError(owner, newPartName, valueType, multiple,
+					storageAnnotation((Collection<?>) models[5].getValue()));
+				if (error != null) {
+					nameModel.setProblemDescription(error);
+				}
+			}
+
+			private static TLStorage storageAnnotation(Collection<?> annotations) {
+				if (annotations == null) {
+					return null;
+				}
+				for (Object annotation : annotations) {
+					if (annotation instanceof TLStorage storage) {
+						return storage;
+					}
+				}
+				return null;
+			}
+
+			@Override
+			public boolean isChecked(int index) {
+				return index == 0;
+			}
+
+			@Override
+			public Class<?>[] signature() {
+				return new Class<?>[] { String.class, Boolean.class, TLStructuredType.class, String.class,
+					Boolean.class, Collection.class };
 			}
 
 		}

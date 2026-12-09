@@ -49,12 +49,15 @@
 			<instance>
 				<roles>
 					<!--
-						Described by "role.description.AiBinaryOwner" in this module's application
-						bundle; InitialRolesManager copies that text onto the role when it creates
-						it, so an administrator meeting the role in the role list is told what it
-						is for.
+						InitialRolesManager writes the description onto the role when it creates it,
+						so an administrator meeting the role in the role list is told what it is for.
 					-->
-					<role name="AiBinaryOwner"/>
+					<role name="AiBinaryOwner">
+						<description>
+							<en>The owner of a perceivable binary stored by the AI module: a captured screenshot, a saved cookie pool or an archived web page. The role is derived per object from that object's owner, and grants read access to that one object; nobody holds it globally, and an object with no owner has no holder at all.</en>
+							<de>Der Eigentümer eines wahrnehmbaren Binärobjekts des KI-Moduls: eines aufgenommenen Screenshots, eines gespeicherten Cookie-Pools oder einer archivierten Webseite. Die Rolle wird je Objekt aus dessen Eigentümer abgeleitet und erlaubt den Lesezugriff auf genau dieses Objekt; global hält sie niemand, und ein Objekt ohne Eigentümer hat keinen Rolleninhaber.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

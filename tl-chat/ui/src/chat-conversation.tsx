@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, React, rootClassName, TLChild, useTLCommand, useTLState } from 'tl-react-bridge'
+import { BACKGROUND_COMMAND, React, rootClassName, TLChild, usePart, useTLCommand, useTLState } from 'tl-react-bridge'
 import type { TLCellProps } from 'tl-react-bridge'
 import type { ApprovalRequest, InteractionRequest } from './types'
 import { chatIdOf, readBootstrap, useChat } from './chat-store'
@@ -14,7 +14,6 @@ import {
   resolveMenuItems,
   resolveMessageActions,
 } from './registry'
-import { ThemeIcon } from './theme-icon'
 import { Thread } from './thread'
 import { preloadWorkingIndicator, workingIndicatorForm } from './working-indicator'
 import { gateComposerControls, gateThreadConfig } from './features'
@@ -277,19 +276,19 @@ function PromptCards({
   label: string
   onPick: (text: string) => void
 }) {
+  const Button = usePart('Button')
   return (
     <div className="prompt-suggestions" role="group" aria-label={label}>
       {cards.map((card, index) => (
-        <button
+        <Button
           key={`${card.label}-${index}`}
-          type="button"
-          className="prompt-suggestion"
-          title={card.text}
+          label={card.label}
+          image={card.icon || undefined}
+          display="icon-label"
+          appearance="secondary"
+          tooltip={card.text}
           onClick={() => onPick(card.text)}
-        >
-          {card.icon ? <ThemeIcon encoded={card.icon} className="prompt-suggestion__icon" /> : null}
-          <span className="prompt-suggestion__label">{card.label}</span>
-        </button>
+        />
       ))}
     </div>
   )
@@ -687,6 +686,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
             onDismissNotice={() => actions.showNotice('')}
             onSend={onSend}
             attachments={chat.draftAttachments}
+            attachmentAccept={chat.features.attachments?.accept}
             onAttach={actions.attach}
             onRemoveAttachment={actions.removeAttachment}
             onStop={actions.stop}

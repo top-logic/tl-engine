@@ -213,13 +213,22 @@
 					<property name="size"
 						type="tl.core:Long"
 					/>
+					<!-- An amount above 50 is marked by a computed CSS class, which tl-demo-react.css styles. -->
 					<property name="amount"
 						type="tl.core:Double"
-					/>
+					>
+						<annotations>
+							<css-class>
+								<cell-class-by-expression css-classes="value -> $value > 50 ? 'tlDemoAmountHigh' : null"/>
+							</css-class>
+						</annotations>
+					</property>
+					<!-- Every display of the price carries a static CSS class, which tl-demo-react.css styles. -->
 					<property name="price"
 						type="tl.core:Double"
 					>
 						<annotations>
+							<css-class value="tlDemoPrice"/>
 							<format>
 								<decimal pattern="#,##0.00"/>
 							</format>

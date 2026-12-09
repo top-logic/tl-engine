@@ -13,6 +13,7 @@
 					<en>Script console</en>
 					<de>Skript-Konsole</de>
 				</label>
+				<access-control operation="Administration"/>
 				<view-ref view="admin/development/script-console.view.xml"/>
 			</tab>
 		</tabs>

@@ -154,8 +154,8 @@ describe('renderMarkdown', () => {
   it('keeps the code block this file builds itself', () => {
     const html = render(CORPUS.code)
     expect(html).toContain('class="code-block"')
-    expect(html).toContain('<button')
-    expect(html).toContain('data-copy')
+    // The place of the copy button survives the filter; the button is rendered into it by `Markdown`.
+    expect(html).toContain('<span class="code-copy" data-code-copy=""></span>')
     expect(html).toContain('language-java')
   })
 })

@@ -3,6 +3,7 @@ import {
   anchoredOverlayProps,
   createPortal,
   firstFocusable,
+  usePart,
   usePopover,
   useStandaloneKeyboardScope,
   useTLDataUrl,
@@ -53,25 +54,19 @@ function tabbableAfter(element: HTMLElement, skip: HTMLElement | null): HTMLElem
 
 const renderer = new marked.Renderer()
 
+/** The attribute of the place in a code block's head that the copy button is rendered into. */
+const CODE_COPY_SLOT = 'data-code-copy'
+
+/** The attribute of the place after a cited sentence that its marker is rendered into; its value is the number. */
+const CITE_SLOT = 'data-cite-slot'
+
 /**
- * A code block with its language named and a copy button, highlighted at parse time.
+ * A code block with its language named and a place for its copy button, highlighted at parse time.
  *
  * Built here rather than by walking the DOM afterwards: the markup is produced once per parse and
- * sanitized with everything else, so nothing re-decorates a node React may have replaced.
+ * sanitized with everything else, so nothing re-decorates a node React may have replaced. The copy
+ * button itself is a part, which `Markdown` renders into the place (see `answerSlots`).
  */
-/**
- * The words the code-block header needs, read at render time.
- *
- * `marked`'s renderer is a plain function with no access to the component's props, so the current
- * bundle is parked here by the component before it parses. A module-level value is safe because
- * one language is in force for the whole page.
- */
-let codeLabels: Pick<Labels, 'copyShort' | 'copied' | 'copyCode'> = {
-  copyShort: 'Copy',
-  copied: 'Copied',
-  copyCode: 'Copy code',
-}
-
 renderer.code = ({ text, lang }) => {
   const language = (lang ?? '').trim().split(/\s+/)[0]
   const { html, used } = highlight(text, language)
@@ -80,8 +75,7 @@ renderer.code = ({ text, lang }) => {
     '<figure class="code-block">' +
     '<figcaption class="code-head">' +
     `<span class="code-lang">${escapeHtml(label)}</span>` +
-    `<button class="code-copy" type="button" data-copy aria-label="${escapeHtml(codeLabels.copyCode)}">` +
-    `${escapeHtml(codeLabels.copyShort)}</button>` +
+    `<span class="code-copy" ${CODE_COPY_SLOT}></span>` +
     '</figcaption>' +
     `<pre><code class="hljs${used ? ` language-${escapeHtml(used)}` : ''}">${html}</code></pre>` +
     '</figure>'
@@ -104,7 +98,6 @@ function escapeHtml(text: string): string {
  * synchronous call, so two `Markdown` instances can never see each other's map - which they could
  * when it was set during render and read later from inside a `useMemo`.
  */
-let citationLabels: Pick<Labels, 'citationMarker'> = { citationMarker: (n) => `Source ${n}` }
 let citationIds = new Map<number, string>()
 
 marked.use({
@@ -128,16 +121,10 @@ marked.use({
       },
       renderer(token) {
         const n = Number((token as { index?: string }).index)
-        const id = citationIds.get(n) ?? ''
-        // A small grey number after the sentence, not a coloured chip: it must say where the fact
-        // comes from without pulling the eye away from the text.
-        // No whitespace in front of it - the tokenizer ate it - so there is no break opportunity
-        // between the word and its marker, and the gap is the button's own margin.
-        return (
-          `<button type="button" class="cite-marker" data-citation-index="${n}"` +
-          ` data-citation-id="${escapeHtml(id)}" aria-label="${escapeHtml(citationLabels.citationMarker(n))}">` +
-          `${n}</button>`
-        )
+        // The place of the marker, a small number after the sentence; `Markdown` renders the marker
+        // into it (see `answerSlots`). No whitespace in front of it - the tokenizer ate it - so there
+        // is no break opportunity between the word and its marker, and the gap is the place's margin.
+        return `<span class="cite-slot" ${CITE_SLOT}="${n}"></span>`
       },
     },
   ],
@@ -152,8 +139,9 @@ marked.setOptions({ gfm: true, breaks: true, renderer })
  * front of it, so the markup `marked` produces from it is attacker-controlled. `DOMPurify` drops
  * everything a browser could act on - scripts, event handlers, `javascript:` targets - and is the
  * only thing standing between that text and the page: every route into the answer's container
- * below goes through here. The two widenings are the code-block header this file writes itself: the
- * copy button, and the attributes its click handlers read.
+ * below goes through here, with its default configuration. The places this file writes for the copy
+ * button of a code block and for the marker of a citation are empty `span`s with `data-` attributes,
+ * which that configuration keeps; the buttons are parts that `Markdown` renders into them.
  *
  * Every picture that survives the filter becomes a thumbnail opening in full size (`previewHook`),
  * marked after the filter so that nothing the hook adds can be smuggled in by the text.
@@ -167,8 +155,6 @@ marked.setOptions({ gfm: true, breaks: true, renderer })
 export function renderMarkdown(text: string, labels: Labels, citations?: Citation[], dataUrl = ''): string {
   // Set here rather than during render: the parse below is the only reader, and it runs
   // synchronously on the next line.
-  codeLabels = labels
-  citationLabels = labels
   citationIds = new Map((citations ?? []).map((item) => [item.index, item.id]))
   const raw = marked.parse(text || '') as string
   const thumbnail = previewHook(labels)
@@ -185,10 +171,7 @@ export function renderMarkdown(text: string, labels: Labels, citations?: Citatio
   }
   DOMPurify.addHook('afterSanitizeAttributes', preview)
   try {
-    return DOMPurify.sanitize(raw, {
-      ADD_TAGS: ['button'],
-      ADD_ATTR: ['data-copy', 'data-citation-index', 'data-citation-id', 'type', 'aria-label'],
-    })
+    return DOMPurify.sanitize(raw)
   } finally {
     DOMPurify.removeHook('afterSanitizeAttributes', preview)
   }
@@ -347,6 +330,35 @@ const Surface = memo(
   () => true,
 )
 
+/**
+ * The places in the answer that buttons are rendered into, in the order of the document: the copy
+ * button of a code block and the marker of a citation.
+ *
+ * The answer's markup is written by hand (`applyWhole`, `applyStreamed`), so the buttons cannot be
+ * part of it: `Markdown` renders each one as a part through a portal into its place, and asks for
+ * the places again after every write.
+ */
+function answerSlots(el: HTMLElement): HTMLElement[] {
+  return Array.from(el.querySelectorAll<HTMLElement>(`[${CODE_COPY_SLOT}], [${CITE_SLOT}]`))
+}
+
+/** Whether two lists hold the same elements in the same order. */
+function sameElements(a: readonly Element[], b: readonly Element[]): boolean {
+  return a.length === b.length && a.every((element, at) => element === b[at])
+}
+
+/** A React key per place, so that the portal into a place stays the same for as long as the place does. */
+const slotKeys = new WeakMap<Element, string>()
+let nextSlotKey = 0
+function slotKey(slot: Element): string {
+  let key = slotKeys.get(slot)
+  if (key === undefined) {
+    key = `slot-${nextSlotKey++}`
+    slotKeys.set(slot, key)
+  }
+  return key
+}
+
 /** The nodes `html` parses to, as a fragment that inserts in one DOM mutation. */
 function fragmentOf(html: string): DocumentFragment {
   const template = document.createElement('template')
@@ -467,6 +479,20 @@ export function Markdown({
   const container = useRef<HTMLDivElement>(null)
   /** Where the chat element serves the screenshots the answer shows. */
   const dataUrl = useTLDataUrl()
+  const Button = usePart('Button')
+  const CopyButton = usePart('CopyButton')
+  /**
+   * The places the copy buttons and the markers are rendered into (see `answerSlots`). A new list is
+   * stored only when the places changed, which a delta does only while its tail holds one: the tail
+   * is written anew, and its places with it.
+   */
+  const [slots, setSlots] = useState<HTMLElement[]>([])
+  const shownSlots = useRef<HTMLElement[]>([])
+  const takeSlots = useCallback((found: HTMLElement[]) => {
+    if (sameElements(shownSlots.current, found)) return
+    shownSlots.current = found
+    setSlots(found)
+  }, [])
   /** The marker the pointer or the focus is on: what the popover describes. */
   const [open, setOpen] = useState<number | null>(null)
   /** The marker whose source was actually opened - the host's node is mounted for it. */
@@ -535,13 +561,18 @@ export function Markdown({
   // block see the same DOM as before.
   useLayoutEffect(() => {
     const el = container.current
-    if (!el || plain) return
+    if (!el || plain) {
+      takeSlots([])
+      return
+    }
     // The first effect of a mounted component adopts what React wrote from `initial`, rather than
     // writing the same answer a second time.
     if (rendered.current.el === null) rendered.current.el = el
     if (wholeHtml != null) applyWhole(el, rendered.current, wholeHtml, labels, citeKey)
     else applyStreamed(el, rendered.current, prefixSource, tailSource, labels, citations, citeKey, dataUrl)
-  }, [citations, citeKey, dataUrl, labels, plain, prefixSource, tailSource, wholeHtml])
+    // Before the paint: a place written anew gets its button in the same frame.
+    takeSlots(answerSlots(el))
+  }, [citations, citeKey, dataUrl, labels, plain, prefixSource, tailSource, takeSlots, wholeHtml])
 
   const find = useCallback(
     (marker: number | null) =>
@@ -612,44 +643,17 @@ export function Markdown({
       event.preventDefault()
       first.focus()
     }
-    const onClick = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null
-      const hit = marker(event)
-      if (hit) {
-        event.preventDefault()
-        openSource(Number(hit.dataset.citationIndex))
-        return
-      }
-      const button = target?.closest<HTMLButtonElement>('[data-copy]')
-      if (!button) return
-      const code = button.closest('.code-block')?.querySelector('code')?.textContent ?? ''
-      void navigator.clipboard
-        .writeText(code)
-        .then(() => {
-          button.textContent = codeLabels.copied
-          button.classList.add('is-done')
-          window.setTimeout(() => {
-            button.textContent = codeLabels.copyShort
-            button.classList.remove('is-done')
-          }, 1500)
-        })
-        .catch(() => {
-          /* the clipboard may be blocked; the code stays selectable */
-        })
-    }
     el.addEventListener('mouseover', onOver)
     el.addEventListener('focusin', onFocus)
     el.addEventListener('focusout', onOut)
     el.addEventListener('keydown', onKey)
-    el.addEventListener('click', onClick)
     return () => {
       el.removeEventListener('mouseover', onOver)
       el.removeEventListener('focusin', onFocus)
       el.removeEventListener('focusout', onOut)
       el.removeEventListener('keydown', onKey)
-      el.removeEventListener('click', onClick)
     }
-  }, [close, openSource, show])
+  }, [close, show])
 
   /** Gives the focus back to the marker, without opening the popover again. */
   const focusMarker = useCallback(() => {
@@ -788,6 +792,38 @@ export function Markdown({
   return (
     <div className="md-wrap" onClick={onPreviewClick} onKeyDown={onPreviewKey}>
       <Surface html={initial.current} forward={container} />
+      {slots.map((slot) => {
+        if (slot.hasAttribute(CODE_COPY_SLOT)) {
+          const code = slot.closest('.code-block')?.querySelector('code')?.textContent ?? ''
+          return createPortal(
+            <CopyButton
+              text={code}
+              label={labels.copyCode}
+              copiedLabel={labels.copied}
+              failedLabel={labels.copyFailed}
+            />,
+            slot,
+            slotKey(slot),
+          )
+        }
+        const index = Number(slot.getAttribute(CITE_SLOT))
+        const citation = find(index)
+        if (!citation) return null
+        // The marker is the anchor of the popover and what the listeners above find by its number.
+        return createPortal(
+          <Button
+            label={String(index)}
+            display="label-only"
+            appearance="link"
+            aria-label={labels.citationMarker(index)}
+            data-citation-index={index}
+            data-citation-id={citation.id}
+            onClick={() => openSource(index)}
+          />,
+          slot,
+          slotKey(slot),
+        )
+      })}
       {hovered
         ? createPortal(
             <div
@@ -830,6 +866,7 @@ export function SourcePopover({
   /** False when nothing in this application can open the source; the action is then not offered. */
   canOpen?: boolean
 }) {
+  const Button = usePart('Button')
   const passage = citation.passage ?? ''
   const detail = sourceDetail(citation)
   const fields = excerptFields(citation.excerpt ?? '', passage)
@@ -868,9 +905,7 @@ export function SourcePopover({
         <div className="cite-popover-actions">
           {canOpen ? (
             // The label carries its own arrow ("Quelle öffnen →"); nothing is added to it here.
-            <button type="button" className="cite-popover-open" onClick={onOpen}>
-              {labels.openSource}
-            </button>
+            <Button label={labels.openSource} display="label-only" appearance="link" onClick={onOpen} />
           ) : null}
           {archive ? (
             // What the page said when the agent read it - the live page may have changed since.

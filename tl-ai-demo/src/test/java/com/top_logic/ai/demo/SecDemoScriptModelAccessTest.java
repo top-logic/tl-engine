@@ -147,8 +147,8 @@ public class SecDemoScriptModelAccessTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * Evaluates the script as the plain "execute" of the script console does: with the interactive
-	 * context, the security checks of the acting account, and no modification of the knowledge base.
+	 * Evaluates the script as the plain "execute" of the script console does: with the security
+	 * checks of the acting account and no modification of the knowledge base.
 	 */
 	private static Object eval(String script) {
 		QueryExecutor executor;
@@ -158,7 +158,7 @@ public class SecDemoScriptModelAccessTest extends SecDemoPersonaTest {
 			throw new AssertionError("The test script does not parse: " + script, ex);
 		}
 		return PersistencyLayer.getKnowledgeBase().withoutModifications(
-			() -> executor.executeWith(executor.context(true, null, null), Args.none()));
+			() -> executor.executeWith(executor.context(), Args.none()));
 	}
 
 	/** The models of the requests that reached the scripted provider since {@link #setUp()}. */

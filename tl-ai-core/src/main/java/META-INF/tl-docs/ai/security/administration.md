@@ -169,6 +169,7 @@ The factory is told a `RunPrincipal`: the account the run acts as, how the run w
 
 - **Every entry point asks.** `RunSecurity.contextFor` is the one call, and the chat, the TL-Script functions, the MCP and A2A endpoints and the prompt improver all go through it. An application substitutes one implementation, not several call sites.
 - **Configuring nothing changes nothing.** The default is `DefaultSecurityContextFactory`.
+- **Only Java code implements the factory.** `SecurityContextFactory` is annotated `@NoScriptImplementation`, so the service editor offers no TL-Script for `<security-context>` (group *Advanced* of *Agents*), and a script in its configuration is an error.
 - **A factory may narrow and may not widen.** Everything else about a run - which tools, which agents, which objects - is decided against the account's roles, and a context written from scratch would answer all of that permissively, since `SecurityContext`'s methods have permissive defaults. Build `DefaultSecurityContextFactory.defaultContext(run)`, wrap it in `SecurityContextProxy`, and override the one answer that is to differ.
 
 ### The subject of a run

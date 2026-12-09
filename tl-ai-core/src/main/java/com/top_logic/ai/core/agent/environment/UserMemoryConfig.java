@@ -17,6 +17,7 @@ import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 
 /**
  * What an agent may remember about the accounts of this installation.
@@ -78,50 +79,59 @@ public interface UserMemoryConfig extends ConfigPart {
 	boolean getEnabled();
 
 	/**
-	 * How many of an account's newest memories are read into the environment block.
+	 * How many of the newest memories of a user the agent gets at the start of a conversation.
 	 *
 	 * <p>
-	 * They sit in front of every request of the conversation, so their length is paid for on every
-	 * turn. What does not fit is still stored and still findable with the {@code recall} tool.
+	 * They are sent with every request of the conversation, so they cost tokens in every turn. An
+	 * older memory stays stored, and the agent can still look it up.
 	 * </p>
+	 *
+	 * @implNote The memories are read into the environment block; what does not fit is found with
+	 *           the tool {@code recall}.
 	 *
 	 * @see #MAX_LOADED
 	 */
 	@Name(MAX_LOADED)
-	@Label("Maximum memories loaded")
+	@Label("Memories per conversation")
+	@Advanced
 	@IntDefault(20)
 	int getMaxLoaded();
 
 	/**
-	 * How long one memory's text may be, in characters.
+	 * How long the text of one memory may be, in characters.
 	 *
 	 * <p>
-	 * A longer text is refused when the agent tries to write it, with a message naming the limit. A
-	 * memory is a sentence about the user, not a document.
+	 * A memory is a sentence about the user, not a document. The agent cannot store a longer
+	 * text: it is told the limit and can shorten the text.
 	 * </p>
 	 *
 	 * @see #MAX_LENGTH
 	 */
 	@Name(MAX_LENGTH)
-	@Label("Maximum memory length")
+	@Label("Maximum length of a memory")
+	@Advanced
 	@IntDefault(500)
 	int getMaxLength();
 
 	/**
-	 * The words that make a sentence a request to remember something.
+	 * The words by which a message of a user is recognized as a request to remember something,
+	 * for example "remember" or "merk dir".
 	 *
 	 * <p>
-	 * The agreement check is a check on what the <em>user</em> typed, so these are matched against
-	 * the user's own words, in whatever language they wrote them. The shipped list covers the two
-	 * languages this product ships; an installation whose users write a third adds its words here.
-	 * Matching ignores case and diacritics and is on word boundaries, so "merken" does not fire on
-	 * "anmerkenswert".
+	 * An agent may store a memory only in a turn in which the user wanted it: the own message of
+	 * the user contains one of these words, or the user agreed to a question of the agent whether
+	 * it shall remember something. The words are compared with what the user typed. Upper and
+	 * lower case and accents make no difference, and only whole words count: "merken" is not
+	 * found in "anmerkenswert". After a message in another wording nothing is stored. The list
+	 * holds English and German words; an installation whose users write a further language adds
+	 * the words of this language.
 	 * </p>
 	 *
 	 * @see #REQUEST_WORDS
 	 */
 	@Name(REQUEST_WORDS)
-	@Label("Request words")
+	@Label("Words for a request")
+	@Advanced
 	@Format(CommaSeparatedStrings.class)
 	@FormattedDefault("remember,memorize,memorise,keep in mind,note that,make a note,"
 		+ "don't forget,do not forget,save that,merk dir,merke dir,merk es dir,merken,"
@@ -130,18 +140,22 @@ public interface UserMemoryConfig extends ConfigPart {
 	List<String> getRequestWords();
 
 	/**
-	 * The words with which a user agrees to a question the agent asked.
+	 * The words by which an answer of a user is recognized as an agreement, for example "yes" or
+	 * "ja".
 	 *
 	 * <p>
-	 * Read together with the question: an agreement counts only when the question the agent asked
-	 * was itself about remembering something, so a "yes" to some other question grants nothing.
-	 * Matched like {@link #getRequestWords()}.
+	 * They count only in the answer to a question of the agent whether it shall remember
+	 * something: a "yes" to another question allows nothing. They are compared like the
+	 * {@link #getRequestWords() words for a request}. After an answer in another wording nothing
+	 * is stored. An installation whose users write a further language adds the words of this
+	 * language.
 	 * </p>
 	 *
 	 * @see #AFFIRMATIVE_WORDS
 	 */
 	@Name(AFFIRMATIVE_WORDS)
-	@Label("Affirmative words")
+	@Label("Words for an agreement")
+	@Advanced
 	@Format(CommaSeparatedStrings.class)
 	@FormattedDefault("yes,yep,yeah,sure,ok,okay,please do,go ahead,agreed,agree,do it,"
 		+ "ja,jau,klar,gerne,gern,sicher,einverstanden,mach das,mache das,bitte,"
@@ -149,18 +163,22 @@ public interface UserMemoryConfig extends ConfigPart {
 	List<String> getAffirmativeWords();
 
 	/**
-	 * The words with which a user refuses.
+	 * The words by which an answer of a user is recognized as a refusal, for example "no" or
+	 * "nein".
 	 *
 	 * <p>
-	 * They win over {@link #getAffirmativeWords()}: an answer that carries a negation grants
-	 * nothing, even when it also carries a word that would otherwise read as agreement - "no, that
-	 * is fine" is a refusal. Refusing is the safe direction, so the ambiguous case goes that way.
+	 * A word for a refusal wins over a {@link #getAffirmativeWords() word for an agreement}: after
+	 * an answer that contains one nothing is stored, also when the answer contains a word for an
+	 * agreement, as in "no, that is fine". They are compared like the
+	 * {@link #getRequestWords() words for a request}. An installation whose users write a further
+	 * language adds the words of this language.
 	 * </p>
 	 *
 	 * @see #NEGATIVE_WORDS
 	 */
 	@Name(NEGATIVE_WORDS)
-	@Label("Negative words")
+	@Label("Words for a refusal")
+	@Advanced
 	@Format(CommaSeparatedStrings.class)
 	@FormattedDefault("no,nope,never,rather not,don't,do not,"
 		+ "nein,nee,nicht,kein,keine,keinesfalls,lieber nicht,auf keinen fall")

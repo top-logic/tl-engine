@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.security;
 
 import com.top_logic.ai.core.agent.SecurityContext;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 
 /**
  * Builds the {@link SecurityContext} of one agent run.
@@ -40,6 +41,7 @@ import com.top_logic.ai.core.agent.SecurityContext;
  *
  * @see RunPrincipal
  */
+@NoScriptImplementation
 public interface SecurityContextFactory {
 
 	/*

@@ -205,7 +205,7 @@ A delegate and a subagent get the security context of their parent, and with it 
 
 ## Facts and instructions by subject type
 
-An application states once what its agents must know about an object of a model type. Each run about such an object gets it, from every entry point that states a subject: the chat, `aiAgentChat`, a scheduled task and A2A. It holds for an agent created in the running application too, which has no facts of its own. The entries are `<subject-types>` of `AgentService`:
+An application states once what its agents must know about an object of a model type. Each run about such an object gets it, from every entry point that states a subject: the chat, `aiAgentChat`, a scheduled task and A2A. It holds for an agent created in the running application too, which has no facts of its own. The entries are `<subject-types>` of `AgentService` (*Knowledge per object type* in the service editor):
 
 ```xml
 <config service-class="com.top_logic.ai.core.agent.AgentService">
@@ -250,7 +250,7 @@ and its system prompt has the rule "For an event, always name the date and the r
 
 ## Prompt contributors
 
-A fact is a name and a value. Text the model is to **follow** - house rules per client, per project, per account - is a `SystemPromptContributor` in `<prompt-contributors>` of `AgentService`:
+A fact is a name and a value. Text the model is to **follow** - house rules per client, per project, per account - is a `SystemPromptContributor` in `<prompt-contributors>` of `AgentService` (*Instructions for all agents* in the service editor):
 
 ```java
 public class ClientHouseRules implements SystemPromptContributor {
@@ -317,7 +317,7 @@ Open invoice: RE-2026-0042
 
 ## User preferences
 
-`tl.accounts:Person#aiPreferences` (added by `WEB-INF/model/tl-ai-core/extension.tl.accounts.model.xml`) is free text the user writes for every agent, rendered below the application's facts; the template says the application wins where the two disagree. `PreferencesLengthConstraint` enforces `max-preferences-length` where the text is entered, since it is sent with every request of that account. Every React application with this module edits it in the tab *Assistant* of the settings dialog (user menu, *Settings*), contributed by the overlay `WEB-INF/views/settings-tabs.view.xml` of this module with the form `tl-ai-core/assistant-settings.view.xml`.
+`tl.accounts:Person#aiPreferences` (added by `WEB-INF/model/tl-ai-core/extension.tl.accounts.model.xml`) is free text the user writes for every agent, rendered below the application's facts; the template says the application wins where the two disagree. `PreferencesLengthConstraint` enforces `max-preferences-length` where the text is entered, since it is sent with every request of that account. The service editor calls the text *Personal instructions of users*: the switch `user-preferences` has this label, and `max-preferences-length` is in the group *Advanced*. Every React application with this module edits it in the tab *Assistant* of the settings dialog (user menu, *Settings*), contributed by the overlay `WEB-INF/views/settings-tabs.view.xml` of this module with the form `tl-ai-core/assistant-settings.view.xml`.
 
 ## User memories
 
@@ -338,7 +338,7 @@ A memory is what the agent writes down about the user, with the user's agreement
 />
 ```
 
-A section of `AgentService` (*Agents* in the service editor). `enabled="false"` keeps both tools out of every catalog, makes a call that reaches them refuse, and renders no section; the memories are kept. The words are matched against what the user typed, in the user's language.
+A section of `AgentService` (*Memory* of *Agents* in the service editor; the two limits and the three word lists are in its group *Advanced*). `enabled="false" keeps both tools out of every catalog, makes a call that reaches them refuse, and renders no section; the memories are kept. The words are matched against what the user typed, in the user's language.
 
 `tl-ai-demo` shows the memories in the rail of its chat page: a `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`, with a Forget command calling `aiMemoryDelete`, which refuses a memory the acting account may not write (`Write` on the memory, which the shipped policy gives its owner). A memory written during a conversation appears in that list at once.
 

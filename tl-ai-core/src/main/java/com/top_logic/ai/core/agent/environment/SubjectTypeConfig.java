@@ -30,17 +30,22 @@ import com.top_logic.ai.core.agent.AgentFilter;
 import com.top_logic.ai.core.agent.AgentService;
 
 /**
- * What every run about an object of one model type is told about that object.
+ * What an agent knows about the objects of one type without calling a tool.
  *
  * <p>
- * An entry of the subject types of the agent application knowledge. It holds for each run
- * whose subject is an object of the {@link #getType() type} or of one of its subtypes, from every
- * entry point that states a subject, and for every agent the entry names, also for an agent that
- * was created in the running application.
+ * When a user asks an agent about an object of the {@link #getType() type}, the agent directly
+ * gets the {@link #getFacts() facts}, computed for this object, and optionally a
+ * {@link #getInstructions() rule text}.
  * </p>
+ *
+ * @implNote An entry of the subject types of the agent application knowledge. It holds for each
+ *           run whose subject is an object of the type or of one of its subtypes, from every entry
+ *           point that states a subject, and for every agent the entry names, also for an agent
+ *           that was created in the running application.
  *
  * @see SubjectTypes
  */
+@Label("Object type")
 @TagName(SubjectTypeConfig.TAG_NAME)
 @DisplayOrder({
 	SubjectTypeConfig.TYPE,
@@ -63,12 +68,12 @@ public interface SubjectTypeConfig extends AgentFilter {
 	String INSTRUCTIONS = "instructions";
 
 	/**
-	 * The model type whose objects this entry is about.
+	 * The type of the objects this entry is for, for example {@code my.module:MyType}.
 	 *
 	 * <p>
-	 * The entry holds for an object of this type and of each of its subtypes. When the subject of a
-	 * run matches several entries, all of them apply. For one fact name, the entry of the more
-	 * specific type wins.
+	 * The entry also holds for the objects of the subtypes. When several entries fit an object,
+	 * all of them apply. For a fact that two of them name, the entry of the more specific type
+	 * wins.
 	 * </p>
 	 *
 	 * @see #TYPE
@@ -80,12 +85,16 @@ public interface SubjectTypeConfig extends AgentFilter {
 	TLModelPartRef getType();
 
 	/**
-	 * What a run about an object of the type is told about the object, one line for each fact.
+	 * What the agent is told about the object, one line for each fact.
 	 *
 	 * <p>
-	 * A stable fact stands in the environment block of the system prompt, right after the line
-	 * {@code - Subject:}. A fact that is not stable goes with each message, in the per-turn block.
+	 * A fact has a name and a value. A TL-Script computes the value from the object. Example: the
+	 * name {@code Status} with the value {@code x -> $x.get(`my.module:MyType#status`)}.
 	 * </p>
+	 *
+	 * @implNote A stable fact stands in the environment block of the system prompt, right after
+	 *           the line {@code - Subject:}. A fact that is not stable goes with each message, in
+	 *           the per-turn block.
 	 *
 	 * @see #FACTS
 	 */
@@ -97,15 +106,19 @@ public interface SubjectTypeConfig extends AgentFilter {
 	List<Fact> getFacts();
 
 	/**
-	 * Rule text that each run about an object of the type follows: a function of the subject that
-	 * gives the text, see {@link Instructions}.
+	 * Optional rule text the agent follows when it works on an object of the type: a TL-Script
+	 * that computes the text from the object, for example
+	 * {@code x -> $x.get(`my.module:MyType#rules`)}.
 	 *
 	 * <p>
-	 * The text stands in the system prompt after the texts of the prompt contributors. It is data:
-	 * no placeholder in it is filled, and a tag of a block of the engine in it is made harmless. A
-	 * person who may write an attribute that the text reads writes rules for each account that may
-	 * read the object.
+	 * Take care which attribute the script reads: a person who may edit it writes rules for the
+	 * agent of every user who may read the object.
 	 * </p>
+	 *
+	 * @implNote The text stands in the system prompt after the texts of the prompt contributors.
+	 *           It is data: no placeholder in it is filled, and a tag of a block of the engine in
+	 *           it is made harmless. A Java class computes the text by implementing
+	 *           {@link Instructions}.
 	 *
 	 * @see #INSTRUCTIONS
 	 */
@@ -144,11 +157,11 @@ public interface SubjectTypeConfig extends AgentFilter {
 		String TAG_NAME = "fact";
 
 		/**
-		 * Function of the subject computing the value, for example
-		 * {@code e -> $e.get(`my.module:Event#freeSeats`)}.
+		 * The TL-Script that computes the value from the object, for example
+		 * {@code x -> $x.get(`my.module:MyType#status`)}.
 		 *
 		 * <p>
-		 * Evaluated when a run starts, with the rights of the account of the run. A function that
+		 * It runs when a run starts, with the rights of the user the agent works for. A script that
 		 * fails or gives an empty value gives no line.
 		 * </p>
 		 */

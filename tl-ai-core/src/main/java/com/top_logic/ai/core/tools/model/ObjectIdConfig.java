@@ -40,13 +40,17 @@ public interface ObjectIdConfig extends ConfigPart {
 	String HINTS = "hints";
 
 	/**
-	 * The application's own explanations, tried before the built-in ones.
+	 * What the model is told about a code of this application that it passed to a tool instead of
+	 * the id of an object.
 	 *
 	 * <p>
-	 * In declaration order; the first {@link HintConfig#getPattern() pattern} that matches decides
-	 * the message, and nothing after it is tried. The list composes additively across configuration
-	 * files, so an application adds its hints without restating the ones another module declared.
+	 * The hints are tried in the order of the list. The first whose
+	 * {@link HintConfig#getPattern() pattern} fits the code decides what the model is told.
 	 * </p>
+	 *
+	 * @implNote Tried before the built-in explanations. The list composes additively across
+	 *           configuration files, so an application adds its hints without restating the ones
+	 *           another module declared.
 	 *
 	 * @see #HINTS
 	 */
@@ -56,14 +60,18 @@ public interface ObjectIdConfig extends ConfigPart {
 	List<HintConfig> getHints();
 
 	/**
-	 * One thing this application can say about a string that is not an object id.
+	 * What the model is told about one kind of code of this application.
 	 *
 	 * <p>
-	 * The sentence reaches a language model, not a person, and it is worth writing as an
-	 * instruction rather than as a complaint: what the string is, and which tool turns it into an
-	 * id.
+	 * A language model reads the sentence, not a person. Write it as an instruction: what the code
+	 * is, and which tool finds the object.
 	 * </p>
 	 */
+	@Label("Hint")
+	@DisplayOrder({
+		HintConfig.PATTERN,
+		HintConfig.EXPLANATION,
+	})
 	interface HintConfig extends ConfigurationItem {
 
 		/** Configuration property name for {@link #getPattern()}. */
@@ -73,13 +81,12 @@ public interface ObjectIdConfig extends ConfigPart {
 		String EXPLANATION = "explanation";
 
 		/**
-		 * The strings this hint is about, as a regular expression.
+		 * The codes this hint is for, as a regular expression.
 		 *
 		 * <p>
-		 * Matched against the <em>whole</em> identifier, so {@code [A-Z]+-[0-9]+} is the code
-		 * {@code LEAD-014} and nothing that merely contains it. A pattern that does not compile is
-		 * logged once and then matches nothing: a typo in a hint must not break the resolver it is
-		 * a hint for.
+		 * The expression must fit the whole code: {@code ORDER-[0-9]+} fits {@code ORDER-014}, but
+		 * no text that only contains such a code. An expression with a mistake fits nothing, and
+		 * the log reports it once.
 		 * </p>
 		 *
 		 * @see #PATTERN
@@ -90,13 +97,13 @@ public interface ObjectIdConfig extends ConfigPart {
 		String getPattern();
 
 		/**
-		 * What to tell the model, continuing the sentence that begins with the quoted identifier.
+		 * What the model is told: the rest of a sentence that starts with the code.
 		 *
 		 * <p>
-		 * The framework writes the identifier and quotes it, so this text starts where that leaves
-		 * off: {@code "is a record code. Search for it with sales__search and use the id from the
-		 * answer."} becomes {@code "LEAD-014" is a record code. Search for it with sales__search
-		 * and use the id from the answer.}
+		 * The sentence starts with the code in quotation marks, and this text continues it.
+		 * Example: the text "is an order number. Search for it with the tool
+		 * {@code my-module.searchOrders} and use the id from the answer." gives the model a sentence
+		 * that starts with: "ORDER-014" is an order number.
 		 * </p>
 		 *
 		 * @see #EXPLANATION

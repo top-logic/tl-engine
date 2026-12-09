@@ -89,32 +89,38 @@ public interface BudgetConfig extends ConfigPart {
 	long getTokenBudget();
 
 	/**
-	 * How much money one account may spend within {@link #getBudgetWindowHours() the window}, in
-	 * the application's system currency (euro unless the application configures another).
+	 * How much money one account may spend on model requests within
+	 * {@link #getBudgetWindowHours() the window}, in the system currency of the application (euro
+	 * unless the application configures another). {@code 0}, the default, means no limit.
 	 *
 	 * <p>
-	 * {@code 0}, the default, means unlimited. It is enforced exactly like
-	 * {@link #getTokenBudget()} - refused at run start, stopped between turns - and the two apply
-	 * together: whichever is reached first stops the account.
+	 * A run of an account that has spent this amount is refused, and a run that reaches it stops
+	 * after its current turn. This limit and the {@link #getTokenBudget() token budget} apply
+	 * together: the one that is reached first stops the account.
 	 * </p>
 	 *
 	 * <p>
-	 * The money a run cost is computed per model request, as its tokens times the prices of the
-	 * model that answered - input, output, reasoning, cache read and cache write each at its own
-	 * price - and is recorded on the run. The prices come from the model catalog; a model without a
-	 * price there, a local model for example, costs nothing unless its own model data in the LLM
-	 * providers names one. Like the token budget, it needs run recording to be on.
+	 * The limit works only with this data:
 	 * </p>
+	 * <ul>
+	 * <li>The price of each model, from the model catalog or from the own model data of the model
+	 * in the view "AI models" of the administration. A model without a price counts as costing
+	 * nothing: its runs do not use up the budget, and the log names the model once.</li>
+	 * <li>An exchange rate of the currency "USD", because the prices are in US dollars: enter it
+	 * at the currencies of the administration. Without a rate for today, or for the day of a run
+	 * in the window, this budget is not checked at all. The log and the agent activity monitor
+	 * say so, and the token budget still applies. A system currency that is US dollars needs no
+	 * rate.</li>
+	 * <li>The recorded runs of the account: without run recording there is nothing to add up, and
+	 * this limit does nothing.</li>
+	 * </ul>
 	 *
-	 * <p>
-	 * A run records its cost in US dollars, the currency of the prices. It is converted into the
-	 * system currency at the exchange rate of the currency "USD" for the day the run started: a dated
-	 * rate valid on that day, else the conversion factor of the currency "USD" under Administration
-	 * &gt; Basisadministration &gt; Currencies, unless it is the 1 every currency is created with.
-	 * While there is no rate for today this budget is not enforced, and the log and the agent
-	 * activity monitor say so; the token budget still is. A system currency that is US dollars needs
-	 * no rate.
-	 * </p>
+	 * @implNote The money a run cost is computed per model request, as its tokens times the prices
+	 *           of the model that answered - input, output, reasoning, cache read and cache write
+	 *           each at its own price - and is recorded on the run in US dollars. It is converted
+	 *           at the rate of the day the run started: a dated rate of the currency "USD" valid
+	 *           on that day, else the conversion factor of the currency, unless it is the 1 every
+	 *           currency is created with.
 	 *
 	 * @see #MONEY_BUDGET
 	 */

@@ -70,6 +70,7 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.LabelPositioning;
 import com.top_logic.layout.form.values.edit.annotation.MultiLine;
@@ -308,7 +309,15 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		String getThinkingEffort();
 
 		/**
-		 * Anthropic top-k parameter, or {@code null}.
+		 * Lets the model pick each next token only from the K most probable ones.
+		 *
+		 * <p>
+		 * A smaller number makes the answers more predictable, a larger one more varied. Leave the
+		 * field empty unless the documentation of the provider recommends a value. Not every provider
+		 * supports the value: the field is displayed only for a model of a provider that does.
+		 * </p>
+		 *
+		 * @implNote Sent as {@code top_k} to the models of the Anthropic interface.
 		 *
 		 * @see #TOP_K
 		 */
@@ -339,13 +348,24 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		String getReasoningSummary();
 
 		/**
-		 * Tool choice (AUTO/REQUIRED/NONE), or {@code null} for provider default.
+		 * Whether the model may, must or must not call a tool in a turn: {@code AUTO},
+		 * {@code REQUIRED} or {@code NONE}.
 		 *
 		 * <p>
-		 * A provider may accept only some of them (see the attribute {@code tool-choice} of the
-		 * provider {@code vertex}); forcing a tool call (REQUIRED) on such a provider is warned
-		 * about here and fails the run.
+		 * {@code AUTO}: the model decides in each turn whether it calls a tool or answers, which is
+		 * what an agent normally needs. {@code REQUIRED}: the model must call a tool in every turn
+		 * and answers with text only in the last turn its turn limit allows. {@code NONE}: the model
+		 * calls no tool and only writes text. Empty: the provider decides, normally like
+		 * {@code AUTO}.
 		 * </p>
+		 *
+		 * <p>
+		 * Not every provider accepts every value. The form warns when the model of this agent cannot
+		 * be forced to call a tool ({@code REQUIRED}); a run with this setting fails.
+		 * </p>
+		 *
+		 * @implNote A provider may accept only some of the values, see the attribute
+		 *           {@code tool-choice} of the provider {@code vertex}.
 		 *
 		 * @see #TOOL_CHOICE
 		 */
@@ -526,15 +546,20 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		boolean isInfrastructure();
 
 		/**
-		 * What this agent tells every model about the situation it runs in.
+		 * What this agent is told about the situation when a run starts, one line for each fact.
 		 *
 		 * <p>
-		 * Each fact is computed without arguments, in the acting user's context when a run starts,
-		 * and rendered into the {@code {{context}}} section of the environment block. These are the
-		 * facts that need no page, so they are the same whether the run comes from the chat, from
-		 * {@code aiAgentChat} or from the scheduler; a fact that needs what a page is showing is
-		 * declared on the chat conversation element instead.
+		 * A fact has a name and a value. A TL-Script without arguments computes the value, with the
+		 * rights of the user the agent works for. Example: the name {@code department} with the value
+		 * {@code currentUser().get(`tl.accounts:Person#department`)}, in an application whose
+		 * accounts have the attribute {@code department}.
 		 * </p>
+		 *
+		 * @implNote The lines are rendered into the {@code {{context}}} section of the environment
+		 *           block. These are the facts that need no page, so they are the same whether the
+		 *           run comes from the chat, from {@code aiAgentChat} or from the scheduler; a fact
+		 *           that needs what a page is showing is declared on the chat conversation element
+		 *           instead.
 		 *
 		 * @see FactConfig#getStable()
 		 */
@@ -544,12 +569,17 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		List<FactConfig> getFacts();
 
 		/**
-		 * Qualified tool names available to this agent.
+		 * The tools this agent may call. Each entry gives the agent one tool.
 		 *
 		 * <p>
-		 * Per-entry keyed list: application overlays may add or remove individual tools without
-		 * restating the full platform list. See {@link NameRef}.
+		 * A tool that changes data, for example {@code object-edit.deleteObject}, lets the agent
+		 * change or delete objects with the rights of the user it works for. Whether a person must
+		 * confirm such a call first is decided by the security context of this service; the default
+		 * asks. Give an agent only the tools its task needs.
 		 * </p>
+		 *
+		 * @implNote Per-entry keyed list: application overlays may add or remove individual tools
+		 *           without restating the full platform list. See {@link NameRef}.
 		 */
 		@Name(TOOLS)
 		@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
@@ -617,15 +647,20 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		String getName();
 
 		/**
-		 * Whether the value holds for the whole conversation.
+		 * Whether the value stays the same during a conversation.
 		 *
 		 * <p>
-		 * Only a stable fact is rendered into the environment block: that block sits in front of every
-		 * request of the conversation and must stay byte-identical, or the provider's prompt cache
-		 * misses on every turn. A fact that changes while the conversation runs is rendered into the
-		 * {@link com.top_logic.ai.core.agent.environment.TurnContext per-turn block} instead, which
-		 * travels in the turn itself.
+		 * Switched on, the value is computed once, when the conversation starts, and must not change
+		 * afterwards. Switched off, the value is computed again with every message. Switch it off
+		 * for a value that changes while the user works, for example the current selection.
 		 * </p>
+		 *
+		 * @implNote Only a stable fact is rendered into the environment block: that block sits in
+		 *           front of every request of the conversation and must stay byte-identical, or the
+		 *           provider's prompt cache misses on every turn. A fact that changes while the
+		 *           conversation runs is rendered into the
+		 *           {@link com.top_logic.ai.core.agent.environment.TurnContext per-turn block}
+		 *           instead, which travels in the turn itself.
 		 */
 		@Name(STABLE)
 		@Label("Stable")
@@ -642,12 +677,15 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 	public interface FactConfig extends FactProperties {
 
 		/**
-		 * The computation of the value, evaluated in the acting user's context when a run starts.
+		 * The TL-Script that computes the value: an expression without arguments, for example
+		 * {@code currentUser()}.
 		 *
 		 * <p>
-		 * A TL-Script is an expression without arguments, e.g. {@code currentUser()}, see
-		 * {@link Value}.
+		 * It runs when a run starts, with the rights of the user the agent works for. A script that
+		 * gives nothing or an empty text gives no line.
 		 * </p>
+		 *
+		 * @implNote A Java class computes the value by implementing {@link Value}.
 		 */
 		@Name(VALUE)
 		@Label("Value")
@@ -730,26 +768,26 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 	 * Configuration interface for {@link AgentService}.
 	 */
 	@DisplayOrder({
+		Config.AGENTS,
+		Config.SKILLS,
 		Config.DEFAULT_MODEL,
 		Config.AGENT_OVERRIDES,
-		Config.MAX_TURNS,
 		Config.CHAT_ENTRY_POINT,
+		Config.MAX_TURNS,
 		Config.CAPACITY,
 		Config.APPROVAL_TIMEOUT_MINUTES,
 		Config.QUESTION_TIMEOUT_MINUTES,
-		Config.SECURITY_CONTEXT,
-		Config.RUN_OBSERVERS,
 		Config.BUDGET,
-		Config.USER_MEMORY,
 		Config.USER_PREFERENCES,
-		Config.MAX_PREFERENCES_LENGTH,
+		Config.USER_MEMORY,
 		Config.PROMPT_CONTRIBUTORS,
 		Config.SUBJECT_TYPES,
 		Config.ENVIRONMENT,
 		Config.OBJECT_IDS,
+		Config.MAX_PREFERENCES_LENGTH,
+		Config.SECURITY_CONTEXT,
+		Config.RUN_OBSERVERS,
 		Config.CITATION_MARKER_SYNTAXES,
-		Config.AGENTS,
-		Config.SKILLS,
 	})
 	public interface Config<I extends AgentService> extends ConfiguredManagedClass.Config<I> {
 
@@ -864,16 +902,16 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		int getMaxTurns();
 
 		/**
-		 * The agent that serves as the main entry point when a user opens a new chat session.
+		 * The agent that answers when a user opens a new chat.
 		 *
 		 * <p>
-		 * This agent receives the initial user message and orchestrates the conversation. It may
-		 * delegate to other agents via its delegations list.
+		 * It can hand work to other agents through its delegations.
 		 * </p>
 		 *
 		 * @see #CHAT_ENTRY_POINT
 		 */
 		@Name(CHAT_ENTRY_POINT)
+		@Label("Agent for new chats")
 		@StringDefault(DEFAULT_CHAT_ENTRY_POINT)
 		@Options(fun = AllAgentNameOptions.class)
 		String getChatEntryPoint();
@@ -924,18 +962,21 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		int getQuestionTimeoutMinutes();
 
 		/**
-		 * What decides, for every agent run, which tool calls need a person to confirm them.
+		 * Decides which tool calls of an agent a person must confirm before they run.
 		 *
 		 * <p>
-		 * The shipped default asks the tool's mode: a read runs, everything that changes something is
-		 * confirmed. An application whose answer depends on what is being changed - overwriting an
-		 * empty section is not overwriting what a colleague wrote - names its own implementation
-		 * here.
+		 * The default lets a call that only reads run, and asks for every call that changes
+		 * something. Another rule can be chosen only in an application that brings one of its own.
 		 * </p>
+		 *
+		 * @implNote An application whose answer depends on what is being changed - overwriting an
+		 *           empty section is not overwriting what a colleague wrote - implements a
+		 *           {@link SecurityContextFactory} and names it here.
 		 *
 		 * @see #SECURITY_CONTEXT
 		 */
 		@Name(SECURITY_CONTEXT)
+		@Advanced
 		@ItemDefault
 		@ImplementationClassDefault(DefaultSecurityContextFactory.class)
 		PolymorphicConfiguration<? extends SecurityContextFactory> getSecurityContext();
@@ -951,6 +992,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #RUN_OBSERVERS
 		 */
 		@Name(RUN_OBSERVERS)
+		@Advanced
 		List<PolymorphicConfiguration<? extends RunObserver>> getRunObservers();
 
 		/**
@@ -963,78 +1005,96 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		BudgetConfig getBudget();
 
 		/**
-		 * What an agent may remember about the accounts of this installation: whether it may at
-		 * all, how much of it reaches a model, and the words the agreement check looks for.
+		 * What the agents may remember about the users.
+		 *
+		 * <p>
+		 * The difference to the personal instructions: a user writes the personal instructions. A
+		 * memory is a sentence that the agent stores about the user, for example "Prefers tables to
+		 * running text". The agent stores it only when the user asks for it, or agrees to a question
+		 * of the agent whether it shall remember something. The agent gets the memories of a user in
+		 * the later conversations of this user.
+		 * </p>
 		 *
 		 * @see #USER_MEMORY
 		 */
 		@Name(USER_MEMORY)
+		@Label("Memory")
 		UserMemoryConfig getUserMemory();
 
 		/**
-		 * Whether the accounts' own preference texts are part of the environment block.
+		 * Whether the personal instructions of the users are sent to the agents.
 		 *
 		 * <p>
-		 * Switched off, no preference text reaches any model, whatever the accounts have written. The
-		 * texts are kept - this is a switch about what is sent, not about what is stored - so switching
-		 * it back on restores them.
+		 * Each user can write a text of their own in the user settings, for example "Answer
+		 * briefly". The text goes with every request of this user, to every agent. Switched off, no
+		 * such text is sent. The texts stay stored, and they are sent again when this is switched on
+		 * again.
 		 * </p>
 		 *
 		 * @see #USER_PREFERENCES
 		 */
 		@Name(USER_PREFERENCES)
-		@Label("User preferences")
+		@Label("Personal instructions of users")
 		@BooleanDefault(true)
 		boolean getUserPreferences();
 
 		/**
-		 * How long an account's preference text may be, in characters.
+		 * How long the personal instructions of one user may be, in characters.
 		 *
 		 * <p>
-		 * The text goes into every single request of that account, so its length is paid for on every
-		 * turn of every conversation. A longer text is refused when it is entered, with a message
-		 * naming the limit.
+		 * The text is sent with every request of the user, so its length costs tokens in every turn
+		 * of every conversation. A longer text is refused when the user enters it, with a message
+		 * that names the limit.
 		 * </p>
 		 *
 		 * @see #MAX_PREFERENCES_LENGTH
 		 */
 		@Name(MAX_PREFERENCES_LENGTH)
-		@Label("Maximum preferences length")
+		@Label("Maximum length of personal instructions")
+		@Advanced
 		@IntDefault(EnvironmentSettings.DEFAULT_MAX_PREFERENCES_LENGTH)
 		int getMaxPreferencesLength();
 
 		/**
-		 * Standing instructions this application adds to the system prompt of every agent run.
+		 * Instructions that every agent of this application follows.
 		 *
 		 * <p>
-		 * For house rules that belong to the application rather than to one agent, so that they do
-		 * not have to be written into every agent and do not have to be repeated on every turn. Each
-		 * entry is asked once per run, in the order they are listed here, and what it answers is part
-		 * of the cached prompt - so it must say the same thing throughout a conversation. The
-		 * application context that Albert's tl-init skill writes is one of them. A change takes
-		 * effect when this service is restarted.
+		 * For rules that belong to the application and not to one agent, so that they need not be
+		 * written into every agent. Each entry adds its text to the system prompt of every run, in
+		 * the order of the list. A change takes effect when this service is restarted.
 		 * </p>
+		 *
+		 * @implNote Each entry is asked once per run, and what it answers is part of the cached
+		 *           prompt - so it must say the same thing throughout a conversation. The application
+		 *           context that the skill {@code tl-init} writes is one of them.
 		 *
 		 * @see #PROMPT_CONTRIBUTORS
 		 */
 		@Name(PROMPT_CONTRIBUTORS)
+		@Label("Instructions for all agents")
 		@EntryTag("contributor")
 		List<PolymorphicConfiguration<? extends SystemPromptContributor>> getPromptContributors();
 
 		/**
-		 * What each run about an object of a model type is told about that object.
+		 * What an agent knows about an object without calling a tool, for each object type.
 		 *
 		 * <p>
-		 * One entry for each type the application wants its agents to know about. Every run whose
-		 * subject is an object of that type or of a subtype gets the entry: from the chat, a script, a
-		 * scheduled task and A2A, also with an agent created in the running application. The
-		 * functions run with the rights of the account of the run. A change takes effect when this
-		 * service is restarted.
+		 * When a user asks an agent about an object of a type listed here, for example in a chat
+		 * that was opened at this object, the agent directly gets the facts of the entry, computed
+		 * for this object, and optionally a rule text. Example: an entry for the type
+		 * {@code my.module:MyType} with the fact {@code Status}, whose value is the script
+		 * {@code x -> $x.get(`my.module:MyType#status`)}. The scripts run with the rights of the user
+		 * the agent works for. A change takes effect when this service is restarted.
 		 * </p>
+		 *
+		 * @implNote Every run whose subject is an object of the type or of a subtype gets the entry:
+		 *           from the chat, a script, a scheduled task and A2A, also with an agent created in
+		 *           the running application.
 		 *
 		 * @see #SUBJECT_TYPES
 		 */
 		@Name(SUBJECT_TYPES)
+		@Label("Knowledge per object type")
 		@EntryTag(SubjectTypeConfig.TAG_NAME)
 		List<SubjectTypeConfig> getSubjectTypes();
 
@@ -1048,12 +1108,18 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		EnvironmentConfig getEnvironment();
 
 		/**
-		 * What this application knows about the identifiers a model passes to a tool: the codes its
-		 * own users speak, and what to tell a model that passed one instead of an object id.
+		 * The identifiers the users of this application speak, for example an order number such as
+		 * {@code ORDER-014}.
+		 *
+		 * <p>
+		 * A model sometimes passes such a code to a tool that needs the internal id of an object. A
+		 * hint then tells the model what the code is and which tool finds the object.
+		 * </p>
 		 *
 		 * @see #OBJECT_IDS
 		 */
 		@Name(OBJECT_IDS)
+		@Label("Own identifiers")
 		ObjectIdConfig getObjectIds();
 
 		/**
@@ -1066,6 +1132,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #CITATION_MARKER_SYNTAXES
 		 */
 		@Name(CITATION_MARKER_SYNTAXES)
+		@Advanced
 		@EntryTag("syntax")
 		List<PolymorphicConfiguration<? extends CitationMarkerSyntax>> getCitationMarkerSyntaxes();
 

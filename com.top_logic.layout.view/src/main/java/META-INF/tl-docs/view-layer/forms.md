@@ -1,5 +1,5 @@
 ---
-description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
+description: Read before configuring input fields of a <form> or <field> (display variants of input fields and segments on a touch-only device, the unit of a number with the <unit> annotation and the unit and <format> of a NumberInputControlProvider, a selection also taking a freely typed text with the <free-entry> annotation or the nested <free-entry> of a select, suggestions of a text, mentions of objects in a formatted text with <mentions> and <mention trigger="@">, files as chips or a list with <binary-display> and <accepted-types>, the CSS class a <css-class> annotation of the attribute (TLCssClass, static and computed by a CssClassProvider) puts on the field next to the css-class of the <field>, and when it is computed again, images in an image field stepping through them, arranging them and showing them full page (<binary-display presentation="image-upload">, its size with <dimensions>, an image gallery of tl.imagegallery:GalleryImage), the maximum number of values of a multi-valued attribute with <value-count max="...">, normalizing an entered value with <value-normalizer>, fields of derived attributes, fields of attributes with a <fallback-storage> showing the inherited value, scripts following the entered values, fields of a type known at runtime with viewFields in a <dynamic-view> inside the form, the fields matching the type of the form's object with <type-fields/> and the view file a type names as its form with the model annotation <form-view view="..."/>, resetting or recomputing dependent fields when a field changes with <value-listeners> and <script>, also in the rows of a <composition-table>), the fields of the object a reference of the form's object points to, edited and saved with it (<object-fields attribute="...">), when the object of a form is locked in edit mode (<lockHandler>, DefaultLockHandler, NoTokenHandling) and whether the rows of a row-editing table are locked with it, when a channel write must ask about unsaved changes, where the cursor is after Edit (the first input field, or an element named in <edit-action>), when starting, saving, cancelling or switching the edit mode of a form with an action chain (<edit-action>, <save-action>, <cancel-action>, <store-form-state>, <enter-edit-mode>, <leave-edit-mode>, <discard-form-state>, mode-switch="false"), and for the controls of a <config-form>.
 order: 40
 ---
 
@@ -911,6 +911,36 @@ The demo ticket has a `publicStatus`, a status selected from the ticket states w
 	</annotations>
 </reference>
 ```
+
+## The CSS class of a field
+
+The container of a `<field>` - its label and its input - carries up to three kinds of CSS class, side by side and in this order:
+
+1. the `css-class` of the `<field>` in the view ([styling a single element](doc:view-layer/basics#styling-a-single-element-css-class)),
+2. the class the model annotates to the attribute with `<css-class>` (`TLCssClass`): its static class (`value`), then the class its algorithm (`dynamic-css-class`, a `CssClassProvider` such as `<cell-class-by-expression>`) computes for the displayed object and the value of the attribute,
+3. the class marking the state of the value of a [field with a fallback](#fields-with-a-fallback) (`css-explicit` / `css-fallback`).
+
+The annotation is the one of the attribute itself, of the attribute it overrides, or of the type of its values. The cells of a table column of the same attribute carry the same classes, see [the classes of a cell](doc:view-layer/tables#row-and-cell-roles-marking-rows-and-cells-by-their-data). The classes have no meaning in the theme; the application styles them in its own stylesheet.
+
+```xml
+<property name="amount" type="tl.core:Double">
+	<annotations>
+		<css-class>
+			<cell-class-by-expression css-classes="value -> $value > 50 ? 'tlDemoAmountHigh' : null"/>
+		</css-class>
+	</annotations>
+</property>
+```
+
+The computed class follows what the form shows. It is computed from the object the form displays - while the form is edited, from the values entered so far - and computed again
+
+- when a value is entered in the field,
+- when another attribute of the object changes in the form, by its field or by a value listener, since the algorithm may read any value of the object (the second argument of `<cell-class-by-expression>` is the object),
+- when the form displays another object, switches between view and edit mode, or the displayed object is changed elsewhere.
+
+So the field takes the class of an entered value before it is saved, and drops it when the edit is cancelled.
+
+`AttributeFieldControl` computes the class with `AnnotationCssClassProvider.forAttribute(…)`, the function the table column of the attribute uses as well, and hands it to the container as `ReactFormFieldChromeControl#setAttributeCssClass(String)`; the view's class is `setCssClass(String)`, the state class `setStateCssClass(String)`.
 
 ## Fields of a type known at runtime
 

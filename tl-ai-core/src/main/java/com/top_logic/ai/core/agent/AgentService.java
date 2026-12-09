@@ -927,6 +927,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #CAPACITY
 		 */
 		@Name(CAPACITY)
+		@ItemDefault
 		CapacityConfig getCapacity();
 
 		/**
@@ -1002,6 +1003,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #BUDGET
 		 */
 		@Name(BUDGET)
+		@ItemDefault
 		BudgetConfig getBudget();
 
 		/**
@@ -1019,6 +1021,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 */
 		@Name(USER_MEMORY)
 		@Label("Memory")
+		@ItemDefault
 		UserMemoryConfig getUserMemory();
 
 		/**
@@ -1105,6 +1108,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 * @see #ENVIRONMENT
 		 */
 		@Name(ENVIRONMENT)
+		@ItemDefault
 		EnvironmentConfig getEnvironment();
 
 		/**
@@ -1120,6 +1124,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		 */
 		@Name(OBJECT_IDS)
 		@Label("Own identifiers")
+		@ItemDefault
 		ObjectIdConfig getObjectIds();
 
 		/**
@@ -1441,8 +1446,8 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 	}
 
 	/**
-	 * How many agent runs this installation carries at once; <code>null</code> when nothing is
-	 * configured.
+	 * How many agent runs this installation carries at once: the shipped values when nothing is
+	 * configured, <code>null</code> when the configuration removes the section.
 	 */
 	public CapacityConfig getCapacity() {
 		return getConfig().getCapacity();
@@ -1594,8 +1599,8 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 	}
 
 	/**
-	 * What this application knows about the identifiers a model passes to a tool; <code>null</code>
-	 * when nothing is configured.
+	 * What this application knows about the identifiers a model passes to a tool: no hints when
+	 * nothing is configured, <code>null</code> when the configuration removes the section.
 	 */
 	public ObjectIdConfig getObjectIds() {
 		return getConfig().getObjectIds();
@@ -1678,15 +1683,16 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 	}
 
 	/**
-	 * The budget section; <code>null</code> when nothing is configured.
+	 * The budget section: the shipped values when nothing is configured, <code>null</code> when the
+	 * configuration removes the section.
 	 */
 	public BudgetConfig getBudget() {
 		return getConfig().getBudget();
 	}
 
 	/**
-	 * What an agent may remember about the accounts of this installation; <code>null</code> when
-	 * nothing is configured.
+	 * What an agent may remember about the accounts of this installation: the shipped values when
+	 * nothing is configured, <code>null</code> when the configuration removes the section.
 	 */
 	public UserMemoryConfig getUserMemory() {
 		return getConfig().getUserMemory();

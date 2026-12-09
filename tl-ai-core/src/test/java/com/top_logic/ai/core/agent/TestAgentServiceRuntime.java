@@ -14,7 +14,10 @@ import test.com.top_logic.basic.ModuleTestSetup;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.ai.core.limits.CapacityConfig;
 import com.top_logic.ai.core.provider.AgentModelAssignment;
 import com.top_logic.ai.core.provider.I18NConstants;
 import com.top_logic.ai.core.provider.LLMProviderService;
@@ -169,7 +172,9 @@ public class TestAgentServiceRuntime extends TestCase {
 		assertEquals(AgentService.DEFAULT_CHAT_ENTRY_POINT, _runtime.getChatEntryPoint());
 		assertEquals(AgentParams.DEFAULT_MAX_TURNS, _runtime.getMaxTurns());
 		assertNull(_runtime.getDefaultModel());
-		assertNull(_runtime.getCapacity());
+		assertTrue("Without a capacity section, the shipped capacity applies.",
+			ConfigEquality.INSTANCE_ALL_BUT_DERIVED.equals(TypedConfiguration.newConfigItem(CapacityConfig.class),
+				_runtime.getCapacity()));
 		AgentModelAssignment assignment = _runtime.resolveModelAssignment("App_Agent");
 		assertEquals("Without a default model, a run uses the first model of the first available provider.",
 			new ModelRef("anthropic", "app-model"), assignment.model());

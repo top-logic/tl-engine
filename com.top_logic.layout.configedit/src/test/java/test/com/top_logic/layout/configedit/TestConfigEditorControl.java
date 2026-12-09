@@ -77,6 +77,7 @@ import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.layout.form.values.ImplOptionMapping;
 import com.top_logic.layout.form.values.edit.annotation.ControlAnnotation;
+import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Html;
 import com.top_logic.layout.form.values.edit.annotation.Inline;
@@ -238,6 +239,23 @@ public class TestConfigEditorControl extends TestCase {
 		@OpenEntries
 		@Key(ListItem.NAME)
 		List<ListItem> getRows();
+	}
+
+	/** Configuration with a collection that is displayed minimized, and one that is not. */
+	public interface MinimizedCollectionConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getMinimized()}. */
+		String MINIMIZED = "minimized";
+
+		/** Property name for {@link #getOthers()}. */
+		String OTHERS = "others";
+
+		@Name(MINIMIZED)
+		@DisplayMinimized
+		List<ListItem> getMinimized();
+
+		@Name(OTHERS)
+		List<ListItem> getOthers();
 	}
 
 	/** Configuration with a mandatory, non-polymorphic ITEM property. */
@@ -3788,6 +3806,33 @@ public class TestConfigEditorControl extends TestCase {
 		assertTrue(isEntry(closedEntry));
 		assertTrue(closedEntry.isCollapsed());
 		assertEquals(LabelPosition.HIDDEN.getExternalName(), keyLabelPosition(closedEntry));
+	}
+
+	/**
+	 * The group of a collection annotated with {@link DisplayMinimized} is closed, also if the
+	 * collection holds an entry. It opens when the user adds an entry, which he would not see
+	 * otherwise. The group of a collection without the annotation is open.
+	 */
+	public void testACollectionDisplayedMinimizedIsClosedUntilAnEntryIsAdded() {
+		MinimizedCollectionConfig config = TypedConfiguration.newConfigItem(MinimizedCollectionConfig.class);
+		ListItem item = TypedConfiguration.newConfigItem(ListItem.class);
+		item.setName("item");
+		config.getMinimized().add(item);
+
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+
+		List<ReactControl> children = editor.getChildrenList();
+		ReactFormGroupControl minimized = (ReactFormGroupControl) children.get(0);
+		assertTrue(minimized.isCollapsed());
+		assertFalse(((ReactFormGroupControl) children.get(1)).isCollapsed());
+
+		for (ReactControl headerChild : minimized.displayedChildren()) {
+			if (headerChild instanceof ReactButtonControl addButton) {
+				click(addButton);
+			}
+		}
+		assertEquals(2, config.getMinimized().size());
+		assertFalse(minimized.isCollapsed());
 	}
 
 	private ReactFormGroupControl entryGroup(ConfigurationItem config, String property) {

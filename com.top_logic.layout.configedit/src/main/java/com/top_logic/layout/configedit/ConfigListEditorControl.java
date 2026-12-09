@@ -130,6 +130,12 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 */
 	private ReactButtonControl _headerAddButton;
 
+	/**
+	 * What happens before an entry is added, see {@link #beforeAdd(Runnable)}; {@code null} for
+	 * nothing.
+	 */
+	private Runnable _beforeAdd;
+
 	private final List<ListenerRegistration> _listeners = new ArrayList<>();
 
 	private record ListenerRegistration(ConfigurationItem item, PropertyDescriptor property,
@@ -380,6 +386,14 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 			rebuild(null);
 		}
 		return _headerAddButton;
+	}
+
+	/**
+	 * Sets what happens before the user adds an entry: the group around this editor makes the new
+	 * entry visible.
+	 */
+	void beforeAdd(Runnable action) {
+		_beforeAdd = action;
 	}
 
 	/**
@@ -855,6 +869,9 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 * </p>
 	 */
 	private void addElement() {
+		if (_beforeAdd != null) {
+			_beforeAdd.run();
+		}
 		if (_value.isKeyed()) {
 			_pending.start(newEntry());
 			return;

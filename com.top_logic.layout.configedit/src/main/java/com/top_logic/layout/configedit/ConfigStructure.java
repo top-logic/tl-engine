@@ -11,6 +11,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.layout.form.values.edit.Labels;
+import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
@@ -196,14 +197,15 @@ public final class ConfigStructure {
 	 *        The collection to edit, e.g. a {@link ConfigCollectionValue} of the given property, or a
 	 *        collection that treats its entries in its own way.
 	 * @param property
-	 *        The collection property whose label and help head the group.
+	 *        The collection property whose label and help head the group. The group is closed if
+	 *        this property is annotated with {@link DisplayMinimized}.
 	 */
 	public ReactFormGroupControl createCollectionGroup(ReactContext context, ConfigCollection collection,
 			PropertyDescriptor property) {
 		ConfigListEditorControl listEditor = new ConfigListEditorControl(context, collection,
 			PolymorphicOptions.Choices.NONE, _index, _editable, _formModel);
 		return ConfigEditorControl.collectionGroup(context, listEditor,
-			header(context, label(property), tooltip(property)));
+			header(context, label(property), tooltip(property)), ConfigEditorControl.isDisplayedClosed(property));
 	}
 
 	/**

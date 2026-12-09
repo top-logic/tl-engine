@@ -18,6 +18,12 @@ import com.top_logic.basic.config.annotation.TagName;
  * Annotation for {@link PropertyDescriptor} whether the configuration UI for the value must be
  * displayed as minimal as possible.
  * 
+ * <p>
+ * The configuration form of the React UI displays the group of an annotated list, array or map
+ * property closed when the form is opened, also if the property holds entries. The group opens
+ * when the user adds an entry. It displays other annotated properties as without the annotation.
+ * </p>
+ * 
  * @see CollapseEntries Minimize the each entry of the property value.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>

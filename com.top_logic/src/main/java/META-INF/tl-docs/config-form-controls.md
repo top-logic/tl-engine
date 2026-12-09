@@ -1,5 +1,5 @@
 ---
-description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice, the group of rarely needed properties (@Advanced), a group of properties with a heading of its own (meta-annotation @PropertyGroup), a collection of short entries (@OpenEntries), a list of entries edited as a selection of values (@EntriesAsSelection), an implementation that is no choice (@Hidden), a single configuration displayed without creating it (@ItemDefault), and replacing the group of an item or collection property by a control of your own (ConfigStructure, createStructureControl).
+description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice, the group of rarely needed properties (@Advanced), a group of properties with a heading of its own (meta-annotation @PropertyGroup), a collection of short entries (@OpenEntries), a collection that is closed when the form is opened (@DisplayMinimized), a list of entries edited as a selection of values (@EntriesAsSelection), an implementation that is no choice (@Hidden), a single configuration displayed without creating it (@ItemDefault), and replacing the group of an item or collection property by a control of your own (ConfigStructure, createStructureControl).
 order: 50
 ---
 
@@ -207,6 +207,18 @@ the form is opened, headed by its key or title. Annotate a collection whose entr
 few fields with `@OpenEntries` (`com.top_logic.layout.form.values.edit.annotation`): every entry
 is then open and cannot be closed, and the key of an entry shows its label, so that an entry reads
 as a row of labelled fields. The classic UI ignores the annotation.
+
+## A collection that is closed when the form is opened
+
+The React form displays the group of a list, array or map property open, with all entries under
+its heading. Annotate a collection that few users need, or that holds many entries, with
+`@DisplayMinimized` (`com.top_logic.layout.form.values.edit.annotation`): its group is then closed
+when the form is opened, also if the collection holds entries. The heading is the label of the
+property, as for an open collection, so no group around the property is needed.
+
+- The button that adds an entry stays in the heading. The group opens when the user adds an entry.
+- The classic UI closes the group of an annotated item or collection property in the same way. The
+  React form displays an annotated item property as without the annotation.
 
 ## A list edited as a selection
 

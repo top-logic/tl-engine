@@ -38,6 +38,7 @@ import com.top_logic.layout.form.values.Value;
 import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.ScriptImplementationLabels;
 import com.top_logic.layout.form.values.edit.annotation.Advanced;
+import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.EntriesAsSelection;
 import com.top_logic.layout.form.values.edit.annotation.Inline;
@@ -88,6 +89,11 @@ import com.top_logic.util.Resources;
  * so that the item's fields take their places in this form among the fields of this editor. It
  * offers no type selector and no button to remove the item. An {@link Inline} property without an
  * item is rendered as without the annotation, so that the item can be created.
+ * </p>
+ *
+ * <p>
+ * The group of a LIST, ARRAY or MAP property annotated with {@link DisplayMinimized} is closed when
+ * the editor is built, also if the property holds entries. It opens when an entry is added.
  * </p>
  *
  * <p>
@@ -442,8 +448,8 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 				ConfigListEditorControl listEditor = new ConfigListEditorControl(context,
 					new ConfigCollectionValue(config, property), choices, _index,
 					groupEditable && !property.isInstanceValued(), _formModel);
-				ReactFormGroupControl listGroup =
-					collectionGroup(context, listEditor, createGroupHeader(context, property));
+				ReactFormGroupControl listGroup = collectionGroup(context, listEditor,
+					createGroupHeader(context, property), isDisplayedClosed(property));
 				place.accept(listGroup);
 				followMode(config, property, listGroup, null);
 				disableIfDisabled(config, property, display);
@@ -597,17 +603,36 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 * with its own header and actions, and a third of the row is not a place to put a form. It also
 	 * keeps a collection recognizable as one section instead of a column of the surrounding grid.
 	 * The button adding an entry stands next to the name of the collection, so that it is clear
-	 * which collection it adds to, see {@link ConfigListEditorControl#headerAddButton()}.
+	 * which collection it adds to, see {@link ConfigListEditorControl#headerAddButton()}. The button
+	 * stays visible while the group is closed, so the group opens when an entry is added.
 	 * </p>
+	 *
+	 * @param closed
+	 *        Whether the group is closed when the form is opened, see
+	 *        {@link #isDisplayedClosed(PropertyDescriptor)}.
 	 */
 	static ReactFormGroupControl collectionGroup(ReactContext context, ConfigListEditorControl listEditor,
-			ReactControl header) {
+			ReactControl header, boolean closed) {
 		ReactButtonControl addButton = listEditor.headerAddButton();
 		ReactFormGroupControl listGroup = new ReactFormGroupControl(
-			context, null, true, false, GroupBorder.SUBTLE, true,
+			context, null, true, closed, GroupBorder.SUBTLE, true,
 			addButton == null ? List.of() : List.of(addButton), List.of(listEditor));
 		listGroup.setHeader(header);
+		listEditor.beforeAdd(() -> {
+			if (listGroup.isCollapsed()) {
+				listGroup.toggleCollapsed();
+			}
+		});
 		return listGroup;
+	}
+
+	/**
+	 * Whether the group of the given collection property is closed when the form is opened: the
+	 * property is annotated with {@link DisplayMinimized}.
+	 */
+	static boolean isDisplayedClosed(PropertyDescriptor property) {
+		DisplayMinimized annotation = annotation(property, DisplayMinimized.class);
+		return annotation != null && annotation.value();
 	}
 
 	/**

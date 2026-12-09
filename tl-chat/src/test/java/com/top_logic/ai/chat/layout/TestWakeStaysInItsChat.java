@@ -58,6 +58,7 @@ public class TestWakeStaysInItsChat extends BasicTestCase {
 			HistoryUtils.updateSessionRevision();
 		}
 		_window = new SwitchingWindow();
+		_window.claim(owner);
 		_window.setLastSend(new ChatProcessor.LastSend(new WeakReference<>(TLContextManager.getSubSession()),
 			ChatProcessor.ChatRunOptions.DEFAULT, List.of(), null, null));
 		_handler = new Handler(_window);
@@ -186,6 +187,7 @@ public class TestWakeStaysInItsChat extends BasicTestCase {
 				new TestSuite(TestWakeStaysInItsChat.class),
 				ModelService.Module.INSTANCE,
 				SchedulerService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

@@ -28,11 +28,11 @@
 				<de>Selektion duplizieren</de>
 			</resourceKey>
 			<executability>
-				<rule-by-expression show-disabled="true">
-					<decision><![CDATA[x -> $x != null
+				<rule>
+					<is-executable><![CDATA[x -> $x != null
     ? true
-    : #("Kein Objekt gewählt"@de, "No object selected."@en)]]></decision>
-				</rule-by-expression>
+    : #("Kein Objekt gewählt"@de, "No object selected."@en)]]></is-executable>
+				</rule>
 			</executability>
 		</open-handler>
 		<initialization><![CDATA[form -> model -> {

@@ -1,0 +1,402 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Writes the annotations that configure a TL-Script directly as implementation (Ticket #30084) to
+	the model elements declaring them. Without this migration they reach an existing database only
+	through the automatic model upgrade, which an application may prevent.
+	
+	An annotation replaces an existing one of the same kind; a model element that does not exist is
+	skipped.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30084_direct_script_annotations"
+		module="tl-demo-react"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30740_internationalize_role_description"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_30039_delete_password_reset_input"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_30513_full_text_annotations"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_27442_Update_lucene_version_to_8_11_2"
+			module="tl-search-lucene"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-bpe"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-security-selfservice"
+		/>
+		<dependency name="Ticket_30419_tl_security_passkey_migration_module"
+			module="tl-security-passkey"
+		/>
+		<dependency name="Ticket_30367_remove_agent_access_tokens"
+			module="tl-layout-view-agent"
+		/>
+		<dependency name="Ticket_30051_rename_group_users_to_user"
+			module="tl-demo-react"
+		/>
+	</dependencies>
+	<added-dependencies>
+		<module name="tl-bpe"/>
+		<module name="tl-layout-view"/>
+		<module name="tl-layout-view-agent"/>
+		<module name="tl-search-lucene"/>
+		<module name="tl-security-auth-pac4j"/>
+		<module name="tl-security-passkey"/>
+		<module name="tl-security-selfservice"/>
+	</added-dependencies>
+	<processors>
+		<add-annotations name="demo.process:LeaveRequest">
+			<annotations>
+				<label>
+					<label-provider
+						get-label="request -> { name = $request.get(`demo.process:LeaveRequest#name`); from = $request.get(`demo.process:LeaveRequest#from`); to = $request.get(`demo.process:LeaveRequest#to`); format = dateFormat(&quot;dd.MM.yyyy&quot;); if($name == null, #(&quot;Urlaubsantrag&quot;@de, &quot;Leave request&quot;@en), $name + if($from == null, &quot;&quot;, &quot;: &quot; + $format.format($from) + if($to == null, &quot;&quot;, &quot; – &quot; + $format.format($to)))); }"
+						without-security="true"
+					/>
+				</label>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.process:Rejection">
+			<annotations>
+				<label>
+					<label-provider
+						get-label="rejection -> $rejection.get(`demo.process:Rejection#reason`)"
+						without-security="true"
+					/>
+				</label>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#string">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#multiLine">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#password">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#aliases">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#count">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#ratio">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#scores">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#active">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#activeRadio">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#activeSelect">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#activeSwitch">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#rejectionReason">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#rejected`), &quot;mandatory&quot;, &quot;hidden&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#date">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#dueDate">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#dueDateRequired`), &quot;mandatory&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#icon">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#color">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#image">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#priority">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#tags">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#priorityRadio">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#watchers">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#locked`), &quot;disabled&quot;, &quot;default&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Demo#parts">
+			<annotations>
+				<dynamic-visibility mode-selector="obj -> if($obj.get(`demo.react:Demo#partsHidden`), &quot;hidden&quot;, if($obj.get(`demo.react:Demo#locked`), &quot;read-only&quot;, &quot;default&quot;))"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Symbol">
+			<annotations>
+				<dynamic-icon icon-provider="symbol -> $symbol.get(`demo.react:Symbol#icon`)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.react:Symbol#picture">
+			<annotations>
+				<change-handlers>
+					<handler without-security="true">
+						<changed><![CDATA[symbol -> attribute -> oldValue -> newValue ->
+	$symbol.set(`demo.react:Symbol#icon`, $newValue.binaryScaleImage(32, 32))]]></changed>
+					</handler>
+				</change-handlers>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.tickets:Ticket">
+			<annotations>
+				<dynamic-color color-provider="t -> $t.get(`demo.tickets:Ticket#status`)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.tickets:Ticket#status">
+			<annotations>
+				<change-handlers>
+					<handler without-security="true">
+						<changed><![CDATA[ticket -> attribute -> oldValue -> newValue -> {
+	from = if($oldValue == null, "–", label($oldValue));
+	to = if($newValue == null, "–", label($newValue));
+	comment = new(`demo.tickets:Comment`, $ticket);
+	$comment.set(`demo.tickets:Comment#content`, "Status: " + $from + " → " + $to);
+	$comment.set(`demo.tickets:Comment#author`, currentUser());
+	$comment.set(`demo.tickets:Comment#date`, now());
+	$ticket.add(`demo.tickets:Ticket#comments`, $comment);
+}]]></changed>
+					</handler>
+					<handler without-security="true">
+						<changed><![CDATA[ticket -> attribute -> oldValue -> newValue ->
+	if($oldValue == `demo.tickets:TicketStatus#closed` && !demoTicketsIsClosed($ticket),
+		$ticket.set(`demo.tickets:Ticket#resolution`, null))]]></changed>
+					</handler>
+				</change-handlers>
+				<value-listeners>
+					<listener>
+						<value-changed><![CDATA[t -> attribute -> oldValue -> newValue ->
+	if($newValue == `demo.tickets:TicketStatus#closed`,
+		if($t.get(`demo.tickets:Ticket#resolution`) == null, $t.set(`demo.tickets:Ticket#resolution`, 'Fixed')),
+		$t.set(`demo.tickets:Ticket#resolution`, null))]]></value-changed>
+					</listener>
+					<listener>
+						<value-changed><![CDATA[t -> attribute -> oldValue -> newValue -> $t.set(`demo.tickets:Ticket#publicStatus`, null)]]></value-changed>
+					</listener>
+				</value-listeners>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.tickets:Ticket#resolution">
+			<annotations>
+				<dynamic-visibility mode-selector="t -> attribute -> editMode -> if(demoTicketsIsClosed($t), if($editMode, &quot;editable&quot;, &quot;read-only&quot;), &quot;hidden&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.tickets:Ticket#channel">
+			<annotations>
+				<options>
+					<options-by-expression function="t -> ['email', 'phone', 'portal']">
+						<option-labels
+							get-label="key -> switch ($key) { 'email': #('E-mail'@en, 'E-Mail'@de); 'phone': #('Telephone'@en, 'Telefon'@de); 'portal': #('Customer portal'@en, 'Kundenportal'@de); default: $key; }"
+							without-security="true"
+						/>
+					</options-by-expression>
+				</options>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.tickets:Comment">
+			<annotations>
+				<label>
+					<label-provider
+						get-label="comment -> { a = $comment.get(`demo.tickets:Comment#author`); d = $comment.get(`demo.tickets:Comment#date`); if($a == null, #(&quot;Kommentar&quot;@de, &quot;Comment&quot;@en), label($a) + if($d != null, &quot; · &quot; + dateFormat(&quot;dd.MM.yyyy HH:mm&quot;).format($d), &quot;&quot;)); }"
+						without-security="true"
+					/>
+				</label>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="demo.tickets:Comment#cited">
+			<annotations>
+				<dynamic-visibility mode-selector="comment -> attribute -> editMode -> if ($comment.get(`demo.tickets:Comment#cited`) != null, if($editMode, &quot;editable&quot;, &quot;read-only&quot;), &quot;hidden&quot;)"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="test.constraints:ConstraintTestType#rangedInt">
+			<annotations>
+				<constraints>
+					<constraint>
+						<check><![CDATA[obj -> attribute -> {
+	value = $obj.get($attribute);
+	total = $obj.get(`test.constraints:ConstraintTestType#items`)
+		.map(item -> {
+			q = $item.get(`test.constraints:ConstraintTestItem#quantity`);
+			p = $item.get(`test.constraints:ConstraintTestItem#unitPrice`);
+			if ($q != null and $p != null, $q * $p, 0)
+		})
+		.sum();
+	if ($value != null and $total > $value,
+		#("Item total ({0}) exceeds the limit ({1})."@en, "Summe der Eintraege ({0}) uebersteigt das Limit ({1})."@de).fill($total, $value),
+		null)
+}]]></check>
+					</constraint>
+				</constraints>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="test.constraints:ConstraintTestType#uppercaseStart">
+			<annotations>
+				<constraints>
+					<constraint>
+						<check><![CDATA[obj -> attribute -> {
+	value = $obj.get($attribute);
+	if ($value != null and $value.length() > 0,
+		if ($value.subString(0, 1) == $value.subString(0, 1).toUpperCase(),
+			null,
+			#("Must start with an uppercase letter."@en, "Muss mit einem Großbuchstaben beginnen."@de)),
+		null)
+}]]></check>
+					</constraint>
+				</constraints>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="test.constraints:ConstraintTestType#warningField">
+			<annotations>
+				<constraints>
+					<constraint type="warning">
+						<check><![CDATA[obj -> attribute -> {
+	if ($obj.get($attribute) != null and $obj.get($attribute).length() > 20,
+		#("Consider keeping text under 20 characters."@en, "Text sollte unter 20 Zeichen bleiben."@de),
+		null)
+}]]></check>
+					</constraint>
+				</constraints>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="test.constraints:ConstraintTestType#category">
+			<annotations>
+				<value-listeners>
+					<listener>
+						<value-changed><![CDATA[object -> attribute -> oldValue -> newValue -> $object.set(`test.constraints:ConstraintTestType#codeInCategory`, null)]]></value-changed>
+					</listener>
+				</value-listeners>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="test.constraints:ConstraintTestType#items">
+			<annotations>
+				<constraints>
+					<constraint>
+						<check><![CDATA[obj -> attribute -> {
+	if ($obj.get($attribute) == null or $obj.get($attribute).size() == 0,
+		#("At least one item is required."@en, "Mindestens ein Eintrag ist erforderlich."@de),
+		null)
+}]]></check>
+					</constraint>
+				</constraints>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="test.constraints:ConstraintTestItem#name">
+			<annotations>
+				<value-listeners>
+					<listener>
+						<value-changed><![CDATA[item -> attribute -> oldValue -> newValue -> $item.set(`test.constraints:ConstraintTestItem#unitPrice`, null)]]></value-changed>
+					</listener>
+				</value-listeners>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="test.constraints:ConstraintTestItem#status">
+			<annotations>
+				<constraints>
+					<constraint>
+						<check><![CDATA[obj -> attribute -> {
+	if ($obj.get($attribute) == `test.constraints:ItemStatus#blocked`,
+		#("A blocked item cannot be saved."@en, "Ein gesperrter Eintrag kann nicht gespeichert werden."@de),
+		null)
+}]]></check>
+					</constraint>
+				</constraints>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="test.flowchart:FlowNode#inputs">
+			<annotations>
+				<constraints>
+					<constraint class="com.top_logic.model.util.NoAttributeCycle"/>
+					<constraint>
+						<check><![CDATA[node -> attribute -> $node.get($attribute)
+    .filter(input -> $input.get(`test.flowchart:FlowNode#usedIn`)
+        .with(user -> $user != null && $user != $node))
+    .firstElement()
+    .with(input -> $input == null
+        ? true
+        : #("''{0}'' is already built into ''{1}''."@en, "''{0}'' ist bereits in ''{1}'' verbaut."@de)
+            .fill($input, $input.get(`test.flowchart:FlowNode#usedIn`)))]]></check>
+					</constraint>
+				</constraints>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<migration>
+		<type-mapping class=""/>
+	</migration>
+	<post-processors/>
+</migration>

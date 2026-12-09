@@ -33,8 +33,11 @@ import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
+import com.top_logic.knowledge.service.ReplaySection;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.event.ModificationListener;
+import com.top_logic.knowledge.service.event.PendingChanges;
 import com.top_logic.util.TLContext;
 
 /**
@@ -85,13 +88,32 @@ public class DefaultEventWriter implements EventWriter {
 	private Transaction _tx;
 
 	/**
+	 * The {@link ReplaySection} of {@link #_tx}, if this writer {@link #isReplay() replays}.
+	 */
+	private ReplaySection _replaySection;
+
+	private final boolean _replay;
+
+	/**
 	 * Creates a {@link DefaultEventWriter} with {@link KnowledgeBaseProtocol}.
 	 * 
 	 * @param kb
 	 *        The {@link KnowledgeBase} to apply events to.
 	 */
 	public DefaultEventWriter(KnowledgeBase kb) {
-		this(kb, new KnowledgeBaseProtocol());
+		this(kb, false);
+	}
+
+	/**
+	 * Creates a {@link DefaultEventWriter} with {@link KnowledgeBaseProtocol}.
+	 * 
+	 * @param kb
+	 *        The {@link KnowledgeBase} to apply events to.
+	 * @param replay
+	 *        See {@link #isReplay()}.
+	 */
+	public DefaultEventWriter(KnowledgeBase kb, boolean replay) {
+		this(kb, new KnowledgeBaseProtocol(), replay);
 	}
 
 	/**
@@ -103,9 +125,40 @@ public class DefaultEventWriter implements EventWriter {
 	 *        must not be <code>null</code>. failures are reported to that protocol
 	 */
 	public DefaultEventWriter(KnowledgeBase kb, Protocol protocol) {
+		this(kb, protocol, false);
+	}
+
+	/**
+	 * Creates a {@link DefaultEventWriter}.
+	 * 
+	 * @param kb
+	 *        The {@link KnowledgeBase} to apply events to.
+	 * @param protocol
+	 *        must not be <code>null</code>. failures are reported to that protocol
+	 * @param replay
+	 *        See {@link #isReplay()}.
+	 */
+	public DefaultEventWriter(KnowledgeBase kb, Protocol protocol, boolean replay) {
 		this._kb = kb;
 		this._protocol = protocol;
 		this._kbHistory = kb.getHistoryManager();
+		this._replay = replay;
+	}
+
+	/**
+	 * Whether the written events are recorded changes that are applied again, e.g. when reverting
+	 * changes.
+	 * 
+	 * <p>
+	 * If set, the events are written within a {@link KnowledgeBase#beginReplay() replay section}:
+	 * The items created by the written events get their state from the events only, the
+	 * {@link ModificationListener}s do not initialize them as newly created items.
+	 * </p>
+	 * 
+	 * @see PendingChanges#isReplayed(ObjectKey)
+	 */
+	public final boolean isReplay() {
+		return _replay;
 	}
 	
 	/**
@@ -308,6 +361,16 @@ public class DefaultEventWriter implements EventWriter {
 	 */
 	protected void beginCommit() {
 		_tx = _kb.beginTransaction(I18NConstants.SYNTHESIZED_COMMIT_DURING_REPLAY);
+		if (_replay) {
+			_replaySection = _kb.beginReplay();
+		}
+	}
+
+	private void endReplaySection() {
+		if (_replaySection != null) {
+			_replaySection.close();
+			_replaySection = null;
+		}
 	}
 
 	/**
@@ -461,6 +524,7 @@ public class DefaultEventWriter implements EventWriter {
 			}
 			return;
 		}
+		endReplaySection();
 		_tx.commit();
 		_tx = null;
 	}
@@ -488,6 +552,7 @@ public class DefaultEventWriter implements EventWriter {
 		if (_tx == null) {
 			return;
 		}
+		endReplaySection();
 		_tx.rollback(null);
 		_tx = null;
 

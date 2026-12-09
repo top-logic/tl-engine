@@ -14,6 +14,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
@@ -22,6 +23,7 @@ import com.top_logic.element.layout.meta.ValueTypeModel;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.layout.configedit.ConfigCollectionValue;
 import com.top_logic.layout.configedit.ConfigControlService;
+import com.top_logic.layout.configedit.ConfigFieldIndex;
 import com.top_logic.layout.configedit.ConfigPendingEntries;
 import com.top_logic.layout.configedit.ConfigPendingEntries.PendingEntry;
 import com.top_logic.layout.configedit.ConfigPropertyOptions;
@@ -209,18 +211,21 @@ public class TestInputControlOptions extends BasicTestCase {
 	 * A confirmed annotation is part of the container it was pending for, and still offers what
 	 * fits the annotated attribute.
 	 */
-	public void testConfirmedAnnotation() {
+	public void testConfirmedAnnotation() throws ConfigurationException {
 		TLStructuredTypePart attribute = someAttributeOfType(DATE);
 		AnnotatedConfig<? extends TLAnnotation> container =
 			AnnotationsFieldControlProvider.annotationContainerFor(attribute);
 		PropertyDescriptor annotations = container.descriptor().getProperty(AnnotatedConfig.ANNOTATIONS);
 		ConfigPendingEntries pending = new ConfigPendingEntries(new ConfigCollectionValue(container, annotations),
-			entry -> {
+			new ConfigFieldIndex(), entry -> {
 				// Nothing is displayed.
 			});
 		PendingEntry entry = pending.start(TypedConfiguration.newConfigItem(TLInputControl.class));
 		assertSame("A pending annotation must already see the element it is added to.", container,
 			((TLInputControl) entry.entry()).getAnnotated());
+		// The mandatory control is chosen, so that the annotation may be confirmed.
+		((TLInputControl) entry.entry())
+			.setImpl(TypedConfiguration.createConfigItemForImplementationClass(DatePickerControlProvider.class));
 
 		assertNull(pending.confirm(entry));
 
@@ -268,7 +273,7 @@ public class TestInputControlOptions extends BasicTestCase {
 		AnnotatedConfig<? extends TLAnnotation> container =
 			AnnotationsFieldControlProvider.annotationContainerFor(element);
 		PropertyDescriptor annotations = container.descriptor().getProperty(AnnotatedConfig.ANNOTATIONS);
-		return new ConfigPendingEntries(new ConfigCollectionValue(container, annotations), entry -> {
+		return new ConfigPendingEntries(new ConfigCollectionValue(container, annotations), new ConfigFieldIndex(), entry -> {
 			// Nothing is displayed.
 		});
 	}

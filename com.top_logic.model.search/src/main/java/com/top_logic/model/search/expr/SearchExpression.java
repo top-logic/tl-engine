@@ -39,8 +39,8 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.Flavor;
+import com.top_logic.layout.ScriptValues;
 import com.top_logic.layout.basic.ThemeImage;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.provider.MetaResourceProvider;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
@@ -936,33 +936,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * <code>null</code>.
 	 */
 	public static String asString(Object value, String defaultValue) {
-		if (value instanceof Collection<?> collectionValue) {
-			switch (collectionValue.size()) {
-				case 0:
-					return defaultValue;
-				case 1:
-					value = firstElement(collectionValue);
-					break;
-			}
-		}
-		if (value == null) {
-			return defaultValue;
-		}
-		if (value instanceof Number number) {
-			/* Do not use MetaLabelProvider for numbers, because the result depends on the locale of
-			 * the user. */
-			double x = number.doubleValue();
-			if (Math.floor(x) == x) {
-				// Do not insist in marking numbers as floating point values. In TL-Script, all
-				// numbers are treated as Double internally.
-				return Long.toString((long) x);
-			}
-			return value.toString();
-		}
-		if (value instanceof Boolean || value instanceof CharSequence) {
-			return value.toString();
-		}
-		return MetaLabelProvider.INSTANCE.getLabel(value);
+		return ScriptValues.asString(value, defaultValue);
 	}
 	
 	/**

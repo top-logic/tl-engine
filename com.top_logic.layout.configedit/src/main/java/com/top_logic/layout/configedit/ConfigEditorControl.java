@@ -5,15 +5,18 @@
  */
 package com.top_logic.layout.configedit;
 
+import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -25,6 +28,7 @@ import com.top_logic.basic.config.annotation.ReadOnly;
 import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.order.DefaultOrderStrategy;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
@@ -36,6 +40,7 @@ import com.top_logic.layout.form.values.edit.ScriptImplementationLabels;
 import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Inline;
+import com.top_logic.layout.form.values.edit.annotation.PropertyGroup;
 import com.top_logic.layout.form.values.edit.annotation.RenderWholeLine;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
@@ -103,6 +108,13 @@ import com.top_logic.util.Resources;
  * after all other properties, in their display order. The group is closed when the editor is
  * built, unless one of its properties holds a value. A mandatory property is displayed at its
  * normal place, also if it is annotated.
+ * </p>
+ *
+ * <p>
+ * The properties that carry the same annotation marked as {@link PropertyGroup} are displayed
+ * together in one collapsible group at the place of the first of them, in their display order,
+ * under the label and the help text of that annotation. The annotation says whether the group is
+ * closed when the editor is built, see {@link PropertyGroup#closed()}.
  * </p>
  *
  * <p>
@@ -306,8 +318,10 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 		_formModel = formModel;
 		_displays = displays;
 
-		List<ReactControl> advanced = new ArrayList<>();
-		boolean advancedHoldsValue = false;
+		List<Supplier<ReactControl>> rows = new ArrayList<>();
+		Map<Class<? extends Annotation>, PropertySection> groups = new HashMap<>();
+		PropertySection advanced =
+			new PropertySection(Resources.getInstance().getString(I18NConstants.ADVANCED), null, true);
 		for (PropertyDescriptor property : displayProperties(config)) {
 			if (hiddenProperties.contains(property)) {
 				continue;
@@ -324,13 +338,31 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 			if (skipTreeProperties && isTreeProperty(property)) {
 				continue;
 			}
-			// The displays of the advanced properties are collected and added as one group below.
+			// The displays of the properties of a group are collected and added as one group below.
 			Consumer<ReactControl> place;
+			Class<? extends Annotation> groupType = groupOf(property);
 			if (isAdvanced(property, display)) {
+				if (config.valueSet(property) && !ConfigValidation.isEmpty(config.value(property))) {
+					// A value in the group must not stay unseen: the group is closed only while it
+					// is empty.
+					advanced.open();
+				}
 				place = advanced::add;
-				advancedHoldsValue |= config.valueSet(property) && !ConfigValidation.isEmpty(config.value(property));
+			} else if (groupType != null) {
+				PropertySection group = groups.computeIfAbsent(groupType, PropertySection::new);
+				if (isMandatory(property, display) && ConfigValidation.isEmpty(config.value(property))) {
+					// A value the user must enter would not be seen in a closed group.
+					group.open();
+				}
+				place = control -> {
+					if (group.isEmpty()) {
+						// The group stands at the place of its first property.
+						rows.add(() -> group.build(context));
+					}
+					group.add(control);
+				};
 			} else {
-				place = this::addChild;
+				place = control -> rows.add(() -> control);
 			}
 
 			if (isStructured(config, property)) {
@@ -449,10 +481,75 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 			place.accept(chrome);
 			followMode(config, property, chrome, model);
 		}
+		for (Supplier<ReactControl> row : rows) {
+			addChild(row.get());
+		}
 		if (!advanced.isEmpty()) {
-			// A value in the group must not stay unseen: the group is closed only while it is empty.
-			addChild(new ReactFormGroupControl(context, Resources.getInstance().getString(I18NConstants.ADVANCED),
-				true, !advancedHoldsValue, GroupBorder.SUBTLE, true, List.of(), advanced));
+			addChild(advanced.build(context));
+		}
+	}
+
+	/**
+	 * Properties of the edited item that are displayed together under a heading of their own: the
+	 * properties of a {@link PropertyGroup}, or the {@link Advanced} ones.
+	 */
+	private static final class PropertySection {
+
+		private final String _label;
+
+		private final String _help;
+
+		private final List<ReactControl> _displays = new ArrayList<>();
+
+		private boolean _closed;
+
+		/**
+		 * Creates a {@link PropertySection}.
+		 *
+		 * @param label
+		 *        The heading.
+		 * @param help
+		 *        The help text displayed with the heading, as HTML, or {@code null}.
+		 * @param closed
+		 *        Whether the group is closed when the form is opened, unless it is {@link #open()
+		 *        opened} for one of its properties.
+		 */
+		PropertySection(String label, String help, boolean closed) {
+			_label = label;
+			_help = help;
+			_closed = closed;
+		}
+
+		/**
+		 * Creates the {@link PropertySection} of the properties that carry the given annotation,
+		 * which is marked as {@link PropertyGroup}.
+		 */
+		PropertySection(Class<? extends Annotation> groupType) {
+			this(Resources.getInstance().getString(ResKey.forClass(groupType)),
+				Resources.getInstance().getString(ResKey.forClass(groupType).tooltip(), null),
+				groupType.getAnnotation(PropertyGroup.class).closed());
+		}
+
+		boolean isEmpty() {
+			return _displays.isEmpty();
+		}
+
+		void add(ReactControl display) {
+			_displays.add(display);
+		}
+
+		/** Displays the group open, because the display of one of its properties must be seen. */
+		void open() {
+			_closed = false;
+		}
+
+		ReactFormGroupControl build(ReactContext context) {
+			ReactFormGroupControl group = new ReactFormGroupControl(context, null, true, _closed,
+				GroupBorder.SUBTLE, true, List.of(), _displays);
+			ReactTextControl header = new ReactTextControl(context, _label);
+			header.setTooltip(_help, _label, true);
+			group.setHeader(header);
+			return group;
 		}
 	}
 
@@ -519,7 +616,30 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 		if (annotation(property, Advanced.class) == null) {
 			return false;
 		}
-		return !property.isMandatory() && (display == null || !display.mandatory());
+		return !isMandatory(property, display);
+	}
+
+	private static boolean isMandatory(PropertyDescriptor property, FieldDisplay display) {
+		return property.isMandatory() || (display != null && display.mandatory());
+	}
+
+	/**
+	 * The annotation of the given property that is marked as {@link PropertyGroup}: the group the
+	 * property is displayed in. {@code null}, if the property is in no group.
+	 */
+	private static Class<? extends Annotation> groupOf(PropertyDescriptor property) {
+		for (Annotation annotation : property.getLocalAnnotations()) {
+			if (annotation.annotationType().isAnnotationPresent(PropertyGroup.class)) {
+				return annotation.annotationType();
+			}
+		}
+		for (PropertyDescriptor superProperty : property.getSuperProperties()) {
+			Class<? extends Annotation> inherited = groupOf(superProperty);
+			if (inherited != null) {
+				return inherited;
+			}
+		}
+		return null;
 	}
 
 	/**

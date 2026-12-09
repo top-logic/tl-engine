@@ -81,6 +81,7 @@ import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Html;
 import com.top_logic.layout.form.values.edit.annotation.Inline;
 import com.top_logic.layout.form.values.edit.annotation.OpenEntries;
+import com.top_logic.layout.form.values.edit.annotation.PropertyGroup;
 import com.top_logic.layout.form.values.edit.annotation.RenderWholeLine;
 import com.top_logic.layout.form.values.edit.mode.HideActiveIf;
 import com.top_logic.layout.react.DefaultReactContext;
@@ -651,6 +652,117 @@ public class TestConfigEditorControl extends TestCase {
 		@Advanced
 		@Mandatory
 		String getRequired();
+	}
+
+	/** Group of the properties of a connection, which the test resources label and explain. */
+	@PropertyGroup
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	public @interface ConnectionGroup {
+		// Pure marker.
+	}
+
+	/** Group that is closed when the form is opened. */
+	@PropertyGroup(closed = true)
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	public @interface DetailsGroup {
+		// Pure marker.
+	}
+
+	/** Test config with properties in groups, whose properties are not adjacent in the order. */
+	@DisplayOrder({
+		GroupedConfig.NAME,
+		GroupedConfig.HOST,
+		GroupedConfig.COMMENT,
+		GroupedConfig.TITLE,
+		GroupedConfig.PORT,
+		GroupedConfig.NOTE,
+		GroupedConfig.TIMEOUT,
+	})
+	public interface GroupedConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getName()}. */
+		String NAME = "name";
+
+		/** Property name for {@link #getHost()}. */
+		String HOST = "host";
+
+		/** Property name for {@link #getComment()}. */
+		String COMMENT = "comment";
+
+		/** Property name for {@link #getTitle()}. */
+		String TITLE = "title";
+
+		/** Property name for {@link #getPort()}. */
+		String PORT = "port";
+
+		/** Property name for {@link #getNote()}. */
+		String NOTE = "note";
+
+		/** Property name for {@link #getTimeout()}. */
+		String TIMEOUT = "timeout";
+
+		/** A property in no group. */
+		@Name(NAME)
+		String getName();
+
+		/** The first property of the open group. */
+		@Name(HOST)
+		@ConnectionGroup
+		String getHost();
+
+		/** The first property of the closed group. */
+		@Name(COMMENT)
+		@DetailsGroup
+		String getComment();
+
+		/** A property in no group, between the properties of the groups. */
+		@Name(TITLE)
+		String getTitle();
+
+		/** The second property of the open group. */
+		@Name(PORT)
+		@ConnectionGroup
+		@IntDefault(80)
+		int getPort();
+
+		/** The second property of the closed group. */
+		@Name(NOTE)
+		@DetailsGroup
+		String getNote();
+
+		/** A rarely needed property that is also annotated with a group. */
+		@Name(TIMEOUT)
+		@ConnectionGroup
+		@Advanced
+		@IntDefault(30)
+		int getTimeout();
+	}
+
+	/** Test config with a closed group that holds a property the user must give a value for. */
+	@DisplayOrder({
+		MandatoryGroupedConfig.REQUIRED,
+		MandatoryGroupedConfig.NOTE,
+	})
+	public interface MandatoryGroupedConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getRequired()}. */
+		String REQUIRED = "required";
+
+		/** Property name for {@link #getNote()}. */
+		String NOTE = "note";
+
+		/** A property of the closed group the user must give a value for. */
+		@Name(REQUIRED)
+		@DetailsGroup
+		@Mandatory
+		String getRequired();
+
+		/** Another property of the closed group. */
+		@Name(NOTE)
+		@DetailsGroup
+		String getNote();
 	}
 
 	/**
@@ -3196,6 +3308,80 @@ public class TestConfigEditorControl extends TestCase {
 		List<ReactControl> children = editor.getChildrenList();
 		ReactFormGroupControl group = (ReactFormGroupControl) children.get(children.size() - 1);
 		assertFalse(group.isCollapsed());
+	}
+
+	/**
+	 * The properties of a group are displayed together, in their display order, at the place of
+	 * the first of them, also in a form that is read only. A rarely needed property stays in the
+	 * group of the rarely needed ones.
+	 */
+	public void testPropertiesOfAGroupAreDisplayedTogetherAtThePlaceOfTheFirst() {
+		GroupedConfig config = TypedConfiguration.newConfigItem(GroupedConfig.class);
+
+		for (TestableConfigEditorControl editor : List.of(
+			new TestableConfigEditorControl(createTestContext(), config), readOnlyEditor(config))) {
+			List<ReactControl> children = editor.getChildrenList();
+			assertEquals(5, children.size());
+			assertEquals(List.of(GroupedConfig.NAME), fieldLabels(children.subList(0, 1)));
+			assertEquals(List.of(GroupedConfig.HOST, GroupedConfig.PORT),
+				fieldLabels(((ReactFormGroupControl) children.get(1)).displayedChildren()));
+			assertEquals(List.of(GroupedConfig.COMMENT, GroupedConfig.NOTE),
+				fieldLabels(((ReactFormGroupControl) children.get(2)).displayedChildren()));
+			assertEquals(List.of(GroupedConfig.TITLE), fieldLabels(children.subList(3, 4)));
+			assertEquals(List.of(GroupedConfig.TIMEOUT),
+				fieldLabels(((ReactFormGroupControl) children.get(4)).displayedChildren()));
+		}
+	}
+
+	/**
+	 * A group is headed by the label of its annotation, with the documentation of the annotation as
+	 * help.
+	 */
+	public void testAGroupIsHeadedByTheLabelAndTheHelpOfItsAnnotation() {
+		GroupedConfig config = TypedConfiguration.newConfigItem(GroupedConfig.class);
+		ResKey key = ResKey.forClass(ConnectionGroup.class);
+		String help = Resources.getInstance().getString(key.tooltip(), null);
+		assertNotNull("The test bundle must explain the group.", help);
+
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+
+		ReactFormGroupControl group = (ReactFormGroupControl) editor.getChildrenList().get(1);
+		assertEquals(Resources.getInstance().getString(key), group.getHeader().scriptingScalarState().get("text"));
+		assertEquals(help, headingHelp(group));
+	}
+
+	/**
+	 * A group that is declared closed is closed also if one of its properties holds a value, other
+	 * than the group of the rarely needed properties. A group that is not declared closed is open.
+	 */
+	public void testAClosedGroupStaysClosedWithValue() {
+		GroupedConfig config = TypedConfiguration.newConfigItem(GroupedConfig.class);
+		config.update(config.descriptor().getProperty(GroupedConfig.NOTE), "set");
+
+		TestableConfigEditorControl editor = new TestableConfigEditorControl(createTestContext(), config);
+
+		List<ReactControl> children = editor.getChildrenList();
+		assertFalse(((ReactFormGroupControl) children.get(1)).isCollapsed());
+		assertTrue(((ReactFormGroupControl) children.get(2)).isCollapsed());
+	}
+
+	/**
+	 * A mandatory property stays in its group. The group is open while the property has no value,
+	 * also if it is declared closed: the missing value must be seen.
+	 */
+	public void testAClosedGroupIsOpenWhileAMandatoryValueIsMissing() {
+		MandatoryGroupedConfig config = TypedConfiguration.newConfigItem(MandatoryGroupedConfig.class);
+
+		ReactFormGroupControl group = (ReactFormGroupControl) new TestableConfigEditorControl(createTestContext(),
+			config).getChildrenList().get(0);
+		assertEquals(List.of(MandatoryGroupedConfig.REQUIRED, MandatoryGroupedConfig.NOTE),
+			fieldLabels(group.displayedChildren()));
+		assertFalse(group.isCollapsed());
+
+		config.update(config.descriptor().getProperty(MandatoryGroupedConfig.REQUIRED), "set");
+		ReactFormGroupControl filled = (ReactFormGroupControl) new TestableConfigEditorControl(createTestContext(),
+			config).getChildrenList().get(0);
+		assertTrue(filled.isCollapsed());
 	}
 
 	private static List<Object> fieldLabels(List<ReactControl> fields) {

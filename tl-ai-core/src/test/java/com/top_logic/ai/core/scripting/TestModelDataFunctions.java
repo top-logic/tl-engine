@@ -25,6 +25,7 @@ import com.top_logic.ai.core.provider.catalog.ModelInfo;
 import com.top_logic.ai.core.provider.catalog.ResolvedModel;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.Decision;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
@@ -69,8 +70,9 @@ public class TestModelDataFunctions extends TestCase {
 	}
 
 	/**
-	 * The entry of a catalog model starts with the limits and capabilities in use and without
-	 * prices, so that storing it unchanged keeps the prices of the catalog.
+	 * The entry of a catalog model starts with the limits and capabilities in use, without prices
+	 * and without a statement about attachments, so that storing it unchanged keeps both as the
+	 * catalog says them.
 	 */
 	public void testEntryOfCatalogModelTakesValuesInUseWithoutPrices() {
 		ModelInfo inUse = _service.getModel(BUNDLED_MODEL);
@@ -89,6 +91,7 @@ public class TestModelDataFunctions extends TestCase {
 		assertNull(entry.getCacheReadPrice());
 		assertNull(entry.getCacheWritePrice());
 		assertNull(entry.getReasoningPrice());
+		assertEquals(Decision.DEFAULT, entry.getAttachment());
 	}
 
 	/**
@@ -139,6 +142,36 @@ public class TestModelDataFunctions extends TestCase {
 		Map<String, Object> row = row(BUNDLED_MODEL);
 		assertEquals(Long.valueOf(5000), row.get(AIScriptFunctions.MODEL_MAX_OUTPUT));
 		assertEquals(ResolvedModel.Origin.OVERRIDE, row.get(AIScriptFunctions.MODEL_ORIGIN));
+	}
+
+	/**
+	 * An own statement about attachments replaces the one of the catalog at once, and the row of the
+	 * model shows it.
+	 */
+	public void testOwnAttachmentStatementAppliesWithoutRestart() {
+		assertEquals(Boolean.TRUE, row(BUNDLED_MODEL).get(AIScriptFunctions.MODEL_ATTACHMENT));
+		OverrideConfig entry = entry(BUNDLED_MODEL);
+		set(entry, OverrideConfig.ATTACHMENT, Decision.FALSE);
+
+		store(entry);
+
+		assertEquals(Boolean.FALSE, _service.getModel(BUNDLED_MODEL).capabilities().attachment());
+		assertEquals(Boolean.FALSE, row(BUNDLED_MODEL).get(AIScriptFunctions.MODEL_ATTACHMENT));
+	}
+
+	/**
+	 * Own data without a statement about attachments, for a model the catalog does not know, leaves
+	 * the attachments of the row empty: nothing is known.
+	 */
+	public void testOwnDataOfUnknownModelLeavesAttachmentsOpen() {
+		OverrideConfig entry = entry(TestModelCatalogLoad.LOCAL_MODEL);
+		set(entry, OverrideConfig.CONTEXT_WINDOW, Integer.valueOf(32_000));
+
+		store(entry);
+
+		Map<String, Object> row = row(TestModelCatalogLoad.LOCAL_MODEL);
+		assertEquals(Long.valueOf(32_000), row.get(AIScriptFunctions.MODEL_CONTEXT_WINDOW));
+		assertFalse(row.containsKey(AIScriptFunctions.MODEL_ATTACHMENT));
 	}
 
 	/**

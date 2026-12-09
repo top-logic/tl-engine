@@ -205,6 +205,23 @@ public class TestBinaryPerception extends TestCase {
 		assertTrue(plan.message().contains("some-local-model"));
 	}
 
+	/**
+	 * Model data that does not say whether the model takes files is no "no": the content is attached
+	 * like for an unknown model.
+	 */
+	public void testUnstatedAttachmentsInjectWithACaveat() throws IOException {
+		ModelPerception unstated = context(new ModelCapabilities(false, true, true, null, false, null, null));
+
+		assertEquals(PerceptionSupport.UNKNOWN, unstated.support(Modality.IMAGE));
+		assertEquals(PerceptionSupport.UNKNOWN, unstated.support(Modality.PDF));
+
+		BinaryPerception.Plan plan = BinaryPerception.plan("shot.png",
+			TestImageDownscaler.png(50, 50), "image/png", unstated);
+
+		assertTrue(plan.attaches());
+		assertTrue(plan.message().contains("unverified"));
+	}
+
 	/** Outside an agent loop there is no model to gate on, so the content is attached anyway. */
 	public void testWithoutModelTheImageIsStillAttached() throws IOException {
 		BinaryPerception.Plan plan =

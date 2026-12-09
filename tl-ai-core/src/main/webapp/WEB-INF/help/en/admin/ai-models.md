@@ -51,7 +51,7 @@ The rows are grouped by provider. The filter bar above the table narrows the row
 | *Context window*, *Max. output* | How many tokens the model reads at most, and writes at most in one answer. |
 | *Input $/M*, *Output $/M* | US dollars per million input and output tokens. |
 | *Cache read $/M*, *Cache write $/M* | US dollars per million tokens read from or written to the prompt cache. |
-| *Reasoning*, *Tool calls*, *Temperature*, *Attachments*, *Structured output* | What the model supports. |
+| *Reasoning*, *Tool calls*, *Temperature*, *Attachments*, *Structured output* | What the model supports. An empty cell at *Attachments* means: it is not known whether the model takes attachments. |
 | *Knowledge cutoff*, *Released*, *Status* | Dates and status of the model as the catalog states them. |
 
 A row with the data source *No data* is a model that neither the catalog nor own data describes. It
@@ -62,14 +62,26 @@ for such a model.
 ## Changing the data of a model
 
 Select a row and choose *Change model data*. The dialog shows the context window, the maximum
-output, the capabilities and the prices of the model, filled with the values in use. *Save* stores
+output, the capabilities and the prices of the model. The limits and the capabilities are filled
+with the values in use. *Save* stores
 them as *own data* of the model. The application uses own data at once, no restart is needed. A run
 that is already in progress keeps the limits it was started with.
 
 Own data applies to the model of this name at every provider that serves it. Its limits and the
 capabilities *Supports reasoning*, *Supports tool calls* and *Supports temperature* replace those of
-the catalog. Everything else the catalog knows about the model stays, for example whether it takes
-attachments.
+the catalog. Everything else the catalog knows about the model stays, for example its knowledge
+cutoff.
+
+**Attachments.** The field *Supports attachments (images, PDF)* has three values:
+
+- *Default*: you make no statement, the value of the catalog applies. If the catalog does not know
+  the model, nothing is known. Files are passed to the model then, and the provider of the model
+  answers whether it takes them.
+- *True*: the model takes images and PDF, also if the catalog says otherwise.
+- *False*: the model takes no attachments, also if the catalog says otherwise. A tool then does not
+  show the model an image or a PDF.
+
+The field is set to *Default* unless the model has an own statement already.
 
 **Prices.** The price fields are empty unless the model has own prices already:
 

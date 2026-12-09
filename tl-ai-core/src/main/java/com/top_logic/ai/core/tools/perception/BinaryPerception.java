@@ -260,8 +260,8 @@ public final class BinaryPerception {
 		if (support != PerceptionSupport.UNKNOWN || model == null) {
 			return "";
 		}
-		return " (The model catalogue has no entry for '" + model.model()
-			+ "', so whether it can read " + what + " is unverified.)";
+		return " (The model data does not say whether '" + model.model() + "' can read " + what
+			+ ", so that is unverified.)";
 	}
 
 	/**

@@ -20,8 +20,8 @@
 	(aiModelDataChangeProblem), "Remove own data" also for a model without own data
 	(aiModelDataRemoveProblem); the disabled command shows the reason. "Change model data" builds
 	the own data of the model for editing (aiModelDataEntry: the stored own data, or the limits and
-	capabilities in use without prices) and opens change-model-data.view.xml on it, with the reload
-	channel bound into the dialog. "Remove own data" asks for confirmation and removes the entry
+	capabilities in use without prices and without a statement about attachments) and opens
+	change-model-data.view.xml on it, with the reload channel bound into the dialog. "Remove own data" asks for confirmation and removes the entry
 	(aiModelDataRemove). The running service uses a change at once, without a restart.
 	- Reload writes the current time to the reload channel, as do the two commands after a change.
 	The status and the rows read it as input, so both are computed again - e.g. once the current
@@ -308,7 +308,7 @@
 					<tooltip>#('Whether the model takes the sampling options temperature and top-p.'@en, 'Ob das Modell die Sampling-Optionen Temperatur und Top-P annimmt.'@de)</tooltip>
 				</computed-column>
 				<computed-column name="attachment"
-					type="tl.core:Boolean"
+					type="tl.core:Tristate"
 					width="100"
 				>
 					<label>
@@ -316,6 +316,7 @@
 						<de>Anhänge</de>
 					</label>
 					<value>$row['attachment']</value>
+					<tooltip>#('Whether the model takes images and PDF. Empty: not known.'@en, 'Ob das Modell Bilder und PDF annimmt. Leer: nicht bekannt.'@de)</tooltip>
 				</computed-column>
 				<computed-column name="structuredOutput"
 					type="tl.core:Boolean"

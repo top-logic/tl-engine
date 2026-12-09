@@ -10,8 +10,9 @@ package com.top_logic.ai.core.tools.perception;
  *
  * <p>
  * The answer is derived from the model catalogue, which is best-effort metadata: it may be missing
- * entirely for locally hosted or custom models. {@link #UNKNOWN} keeps that case distinguishable
- * from a model that is documented as text-only.
+ * entirely for locally hosted or custom models, or consist of own model data that says nothing about
+ * attachments. {@link #UNKNOWN} keeps that case distinguishable from a model that is documented as
+ * text-only.
  * </p>
  */
 public enum PerceptionSupport {
@@ -22,7 +23,10 @@ public enum PerceptionSupport {
 	/** The catalogue states the model does not accept this modality. */
 	UNSUPPORTED,
 
-	/** The catalogue has no entry for the model, so nothing can be concluded. */
+	/**
+	 * The catalogue has no entry for the model, or the entry does not say whether the model takes
+	 * files, so nothing can be concluded.
+	 */
 	UNKNOWN;
 
 	/**

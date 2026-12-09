@@ -54,8 +54,9 @@ public class ModelDataFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * For a model that has own data, these are the stored data. For another model, the limits and
-	 * the capabilities are those in use, from the catalog or the default values, and the prices are
-	 * empty: own data without prices keeps the prices of the catalog.
+	 * the capabilities are those in use, from the catalog or the default values. The prices are
+	 * empty and {@link OverrideConfig#getAttachment() the attachments} are without a statement: such
+	 * own data keeps both as the catalog says them.
 	 * </p>
 	 *
 	 * @param row

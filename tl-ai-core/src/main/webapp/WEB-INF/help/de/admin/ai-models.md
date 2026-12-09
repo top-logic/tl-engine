@@ -38,16 +38,24 @@ Die Zeilen sind nach Anbieter gruppiert. Die Filterleiste über der Tabelle gren
 | *Kontextfenster*, *Max. Ausgabe* | Wie viele Tokens das Modell höchstens liest und wie viele es in einer Antwort höchstens schreibt. |
 | *Eingabe $/M*, *Ausgabe $/M* | US-Dollar pro Million Eingabe- bzw. Ausgabe-Tokens. |
 | *Cache-Lesen $/M*, *Cache-Schreiben $/M* | US-Dollar pro Million Tokens, die aus dem Prompt-Cache gelesen bzw. in ihn geschrieben werden. |
-| *Reasoning*, *Tool-Aufrufe*, *Temperatur*, *Anhänge*, *Strukturierte Ausgabe* | Was das Modell unterstützt. |
+| *Reasoning*, *Tool-Aufrufe*, *Temperatur*, *Anhänge*, *Strukturierte Ausgabe* | Was das Modell unterstützt. Eine leere Zelle bei *Anhänge* heißt: Es ist nicht bekannt, ob das Modell Anhänge annimmt. |
 | *Wissensstand*, *Veröffentlicht*, *Status* | Daten und Status des Modells laut Katalog. |
 
 Eine Zeile mit der Datenquelle *Keine Daten* ist ein Modell, das weder der Katalog noch eigene Daten beschreiben. Es funktioniert trotzdem: Die Anwendung verwendet Standardgrenzen dafür (Kontextfenster 128.000 Tokens, maximale Ausgabe 16.384 Tokens), und ein Lauf darauf kostet in einem Geldbudget nichts. Tragen Sie für ein solches Modell eigene Daten ein.
 
 ## Die Daten eines Modells ändern
 
-Wählen Sie eine Zeile aus und dann *Modelldaten ändern*. Der Dialog zeigt das Kontextfenster, die maximale Ausgabe, die Fähigkeiten und die Preise des Modells, gefüllt mit den verwendeten Werten. *Speichern* legt sie als *eigene Daten* des Modells ab. Die Anwendung verwendet eigene Daten sofort, ein Neustart ist nicht nötig. Ein Lauf, der schon läuft, behält die Grenzen, mit denen er gestartet wurde.
+Wählen Sie eine Zeile aus und dann *Modelldaten ändern*. Der Dialog zeigt das Kontextfenster, die maximale Ausgabe, die Fähigkeiten und die Preise des Modells. Die Grenzen und die Fähigkeiten sind mit den verwendeten Werten gefüllt. *Speichern* legt sie als *eigene Daten* des Modells ab. Die Anwendung verwendet eigene Daten sofort, ein Neustart ist nicht nötig. Ein Lauf, der schon läuft, behält die Grenzen, mit denen er gestartet wurde.
 
-Eigene Daten gelten für das Modell dieses Namens bei jedem Anbieter, der es bereitstellt. Ihre Grenzen und die Fähigkeiten *Unterstützt Reasoning*, *Unterstützt Tool-Aufrufe* und *Unterstützt Temperatur* ersetzen die des Katalogs. Alles andere, was der Katalog über das Modell weiß, bleibt, zum Beispiel ob es Anhänge annimmt.
+Eigene Daten gelten für das Modell dieses Namens bei jedem Anbieter, der es bereitstellt. Ihre Grenzen und die Fähigkeiten *Unterstützt Reasoning*, *Unterstützt Tool-Aufrufe* und *Unterstützt Temperatur* ersetzen die des Katalogs. Alles andere, was der Katalog über das Modell weiß, bleibt, zum Beispiel sein Wissensstand.
+
+**Anhänge.** Das Feld *Unterstützt Anhänge (Bilder, PDF)* hat drei Werte:
+
+- *Standard*: Sie machen keine Angabe, es gilt der Wert des Katalogs. Kennt der Katalog das Modell nicht, ist nichts bekannt. Dateien werden dann an das Modell übergeben, und der Anbieter des Modells antwortet, ob es sie annimmt.
+- *Ja*: Das Modell nimmt Bilder und PDF an, auch wenn der Katalog etwas anderes sagt.
+- *Nein*: Das Modell nimmt keine Anhänge an, auch wenn der Katalog etwas anderes sagt. Ein Werkzeug zeigt dem Modell dann kein Bild und kein PDF.
+
+Das Feld steht auf *Standard*, außer das Modell hat schon eine eigene Angabe.
 
 **Preise.** Die Preisfelder sind leer, außer das Modell hat schon eigene Preise:
 

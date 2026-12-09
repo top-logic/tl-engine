@@ -3,15 +3,17 @@
 <!--
 	Dialog of the AI models view (opened from model-catalog.view.xml) changing the data of the
 	selected model. The opener binds the own data to edit to the entry channel - the stored own data
-	of the model, or a new entry with the limits and capabilities in use and without prices
-	(aiModelDataEntry) - and its reload channel to the channel of the same name. The configuration
+	of the model, or a new entry with the limits and capabilities in use, without prices and without
+	a statement about attachments (aiModelDataEntry) - and its reload channel to the channel of the
+	same name. The configuration
 	form writes straight into that entry, with the labels and the help of the own model data of the
 	LLM provider service. The model is the one the dialog was opened for, so it is shown but not
 	editable (mode immutable).
 	
 	The text above the form states the rule of the prices: an entry without input and output price
 	keeps the prices of the catalog. The price fields are therefore empty unless the model has own
-	prices already, so that saving a changed limit does not replace the prices by accident.
+	prices already, so that saving a changed limit does not replace the prices by accident. It also
+	says what the value "Default" of the attachments means, which the same entry starts with.
 	
 	Save first checks the form (check-config-form): a problem is put on its field and keeps the
 	dialog open; while one is on display, Save is disabled (config-form-valid). It then stores the
@@ -55,8 +57,8 @@
 			<stack>
 				<text>
 					<label>
-						<en>The data you save here is own data of the model. The application uses it at once, in place of the limits and capabilities of the catalog. Leave the prices empty to keep the prices of the catalog. If you enter an input price or an output price, the prices you enter here replace all prices of the catalog for this model, and a later price change of the catalog no longer applies to it.</en>
-						<de>Die Daten, die Sie hier speichern, sind eigene Daten des Modells. Die Anwendung verwendet sie sofort, anstelle der Grenzen und Fähigkeiten des Katalogs. Lassen Sie die Preise leer, um die Preise des Katalogs zu behalten. Wenn Sie einen Eingabe- oder Ausgabepreis eintragen, ersetzen die hier eingetragenen Preise alle Preise des Katalogs für dieses Modell, und eine spätere Preisänderung des Katalogs gilt dafür nicht mehr.</de>
+						<en>The data you save here is own data of the model. The application uses it at once, in place of the limits and capabilities of the catalog. Leave the prices empty to keep the prices of the catalog. If you enter an input price or an output price, the prices you enter here replace all prices of the catalog for this model, and a later price change of the catalog no longer applies to it. "Default" at "Supports attachments" means: the catalog decides, and if it does not know the model, nothing is known and attachments stay allowed.</en>
+						<de>Die Daten, die Sie hier speichern, sind eigene Daten des Modells. Die Anwendung verwendet sie sofort, anstelle der Grenzen und Fähigkeiten des Katalogs. Lassen Sie die Preise leer, um die Preise des Katalogs zu behalten. Wenn Sie einen Eingabe- oder Ausgabepreis eintragen, ersetzen die hier eingetragenen Preise alle Preise des Katalogs für dieses Modell, und eine spätere Preisänderung des Katalogs gilt dafür nicht mehr. „Standard“ bei „Unterstützt Anhänge“ bedeutet: Der Katalog entscheidet, und wenn er das Modell nicht kennt, ist nichts bekannt und Anhänge bleiben erlaubt.</de>
 					</label>
 				</text>
 				<config-form id="form"

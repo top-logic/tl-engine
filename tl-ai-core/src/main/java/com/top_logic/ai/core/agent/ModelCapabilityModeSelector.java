@@ -143,7 +143,7 @@ public class ModelCapabilityModeSelector implements ModeSelector {
 			case "reasoning" -> caps.reasoning();
 			case "toolCall" -> caps.toolCall();
 			case "temperature" -> caps.temperature();
-			case "attachment" -> caps.attachment();
+			case "attachment" -> Boolean.TRUE.equals(caps.attachment());
 			case "structuredOutput" -> caps.structuredOutput();
 			default -> false;
 		};

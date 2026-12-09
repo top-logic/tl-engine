@@ -8,6 +8,7 @@ package com.top_logic.ai.core.provider.catalog;
 import java.util.List;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.Decision;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
@@ -128,7 +129,8 @@ public class ModelCatalogEntry {
 	 * <p>
 	 * Own data is needed for a model the catalog does not know, e.g. a model of a local server or
 	 * of a gateway. The limits and the capabilities entered here replace those of the catalog for
-	 * the same model.
+	 * the same model. Whether the model takes attachments is the one capability that can be left
+	 * open: without a statement, the catalog decides it.
 	 * </p>
 	 *
 	 * <p>
@@ -145,6 +147,7 @@ public class ModelCatalogEntry {
 		OverrideConfig.REASONING,
 		OverrideConfig.TOOL_CALL,
 		OverrideConfig.TEMPERATURE,
+		OverrideConfig.ATTACHMENT,
 		OverrideConfig.INPUT_PRICE,
 		OverrideConfig.OUTPUT_PRICE,
 		OverrideConfig.CACHE_READ_PRICE,
@@ -167,6 +170,9 @@ public class ModelCatalogEntry {
 
 		/** @see #getTemperature() */
 		String TEMPERATURE = "temperature";
+
+		/** @see #getAttachment() */
+		String ATTACHMENT = "attachment";
 
 		/**
 		 * The model the data is for: its ID as it is entered in the field "Models" of the provider.
@@ -262,16 +268,39 @@ public class ModelCatalogEntry {
 		@BooleanDefault(true)
 		boolean getTemperature();
 
+		/**
+		 * Whether the model takes attachments: images and PDF documents.
+		 *
+		 * <p>
+		 * "True" and "False" decide it for images and for PDF, whatever the catalog says about the
+		 * model. With "False", a tool does not show the model an image or a PDF. "Default" makes no
+		 * statement: the catalog decides. For a model the catalog does not know, nothing is known
+		 * then: files are passed to the model, and its provider answers whether it takes them.
+		 * </p>
+		 *
+		 * @see #ATTACHMENT
+		 */
+		@Name(ATTACHMENT)
+		@Label("Supports attachments (images, PDF)")
+		Decision getAttachment();
+
 	}
 
 	/**
 	 * Converts an {@link OverrideConfig} into a {@link ModelInfo} record.
 	 *
 	 * <p>
-	 * The limits and the three capabilities the override names replace those of the catalog. What
-	 * an override cannot name stays as the catalog says it: whether the model takes attachments and
-	 * structured output, its modalities, the field of its interleaved reasoning, its family, its
-	 * dates and its status. Otherwise a changed limit would e.g. stop a model from reading images.
+	 * The limits and the three capabilities the override always names replace those of the catalog.
+	 * What an override cannot name stays as the catalog says it: whether the model takes structured
+	 * output, the field of its interleaved reasoning, its family, its dates and its status.
+	 * </p>
+	 *
+	 * <p>
+	 * <b>Attachments.</b> An override that {@link OverrideConfig#getAttachment() makes no statement}
+	 * keeps what the catalog says, together with the modalities of the catalog: otherwise a changed
+	 * limit would stop a model from reading images. Without a catalog entry nothing is known then
+	 * ({@code null}), which is not "no". An override that makes a statement decides for every kind
+	 * of file, so the result has no modalities: they could say otherwise for a single kind.
 	 * </p>
 	 *
 	 * @param config
@@ -286,15 +315,21 @@ public class ModelCatalogEntry {
 			cost = catalog.cost();
 		}
 		ModelInfo.ModelCapabilities listed = catalog == null ? null : catalog.capabilities();
+		Decision ownAttachment = config.getAttachment();
+		Boolean attachment = switch (ownAttachment) {
+			case TRUE -> Boolean.TRUE;
+			case FALSE -> Boolean.FALSE;
+			case DEFAULT -> listed == null ? null : listed.attachment();
+		};
 		return new ModelInfo(
 			config.getName(),
 			catalog == null ? null : catalog.family(),
 			new ModelInfo.ModelLimits(config.getContextWindow(), config.getMaxOutput(), 0),
 			new ModelInfo.ModelCapabilities(
 				config.getReasoning(), config.getToolCall(), config.getTemperature(),
-				listed != null && listed.attachment(),
+				attachment,
 				listed != null && listed.structuredOutput(),
-				listed == null ? null : listed.modalities(),
+				listed == null || ownAttachment.isDecided() ? null : listed.modalities(),
 				listed == null ? null : listed.interleaved()),
 			cost,
 			catalog == null ? null : catalog.dates(),

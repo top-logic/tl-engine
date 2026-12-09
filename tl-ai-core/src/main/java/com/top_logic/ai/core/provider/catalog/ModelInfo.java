@@ -54,7 +54,7 @@ public record ModelInfo(
 	 * @param reasoning        supports extended thinking / chain-of-thought
 	 * @param toolCall         supports tool/function calling
 	 * @param temperature      supports temperature sampling parameter
-	 * @param attachment       supports file attachments
+	 * @param attachment       supports file attachments ({@code null} - nothing is known)
 	 * @param structuredOutput supports structured (JSON) output
 	 * @param modalities       supported input/output modalities (nullable — informational)
 	 * @param interleaved      interleaved reasoning support (nullable — absent means unsupported)
@@ -63,7 +63,7 @@ public record ModelInfo(
 			boolean reasoning,
 			boolean toolCall,
 			boolean temperature,
-			boolean attachment,
+			Boolean attachment,
 			boolean structuredOutput,
 			ModelModalities modalities,
 			InterleavedConfig interleaved) {}

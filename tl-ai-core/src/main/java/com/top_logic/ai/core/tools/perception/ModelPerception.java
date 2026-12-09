@@ -36,8 +36,9 @@ public record ModelPerception(String model, ModelInfo modelInfo) {
 	 * Looks up the given model in the catalogue via {@link LLMProviderService}.
 	 *
 	 * <p>
-	 * When the service is not running or does not know the model, capability answers degrade to
-	 * {@link PerceptionSupport#UNKNOWN} rather than failing.
+	 * When the service is not running, does not know the model or knows nothing about its
+	 * attachments, capability answers degrade to {@link PerceptionSupport#UNKNOWN} rather than
+	 * failing.
 	 * </p>
 	 *
 	 * @param model
@@ -61,7 +62,9 @@ public record ModelPerception(String model, ModelInfo modelInfo) {
 	 * modalities}. When a catalogue entry exists but declares no modalities, falls back to the
 	 * coarser
 	 * {@link com.top_logic.ai.core.provider.catalog.ModelInfo.ModelCapabilities#attachment()
-	 * attachment} flag, which says that the model takes files at all but not which kinds.
+	 * attachment} flag, which says that the model takes files at all but not which kinds. An entry
+	 * that has neither - own model data of a model the catalogue does not know, without a statement
+	 * about attachments - says nothing: {@link PerceptionSupport#UNKNOWN}.
 	 * </p>
 	 *
 	 * <p>
@@ -92,6 +95,10 @@ public record ModelPerception(String model, ModelInfo modelInfo) {
 				return PerceptionSupport.UNSUPPORTED;
 			}
 		}
-		return capabilities.attachment() ? PerceptionSupport.SUPPORTED : PerceptionSupport.UNSUPPORTED;
+		Boolean attachment = capabilities.attachment();
+		if (attachment == null) {
+			return PerceptionSupport.UNKNOWN;
+		}
+		return attachment.booleanValue() ? PerceptionSupport.SUPPORTED : PerceptionSupport.UNSUPPORTED;
 	}
 }

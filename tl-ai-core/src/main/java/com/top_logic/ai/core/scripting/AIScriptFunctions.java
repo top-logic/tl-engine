@@ -207,7 +207,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 */
 	public static final String MODEL_TEMPERATURE = "temperature";
 
-	/** Key of a {@link #modelCatalog()} row: whether the model accepts attachments, a {@link Boolean}. */
+	/**
+	 * Key of a {@link #modelCatalog()} row: whether the model accepts attachments, a {@link Boolean};
+	 * absent when nothing is known about it.
+	 */
 	public static final String MODEL_ATTACHMENT = "attachment";
 
 	/**
@@ -1597,7 +1600,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 			row.put(MODEL_REASONING, Boolean.valueOf(capabilities.reasoning()));
 			row.put(MODEL_TOOL_CALL, Boolean.valueOf(capabilities.toolCall()));
 			row.put(MODEL_TEMPERATURE, Boolean.valueOf(capabilities.temperature()));
-			row.put(MODEL_ATTACHMENT, Boolean.valueOf(capabilities.attachment()));
+			putPresent(row, MODEL_ATTACHMENT, capabilities.attachment());
 			row.put(MODEL_STRUCTURED_OUTPUT, Boolean.valueOf(capabilities.structuredOutput()));
 		}
 		ModelInfo.ModelDates dates = info.dates();

@@ -1071,7 +1071,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 *
 	 * <p>
 	 * Assumes conservative defaults: 128k context, 16k output, tool calls and temperature
-	 * enabled, reasoning disabled.
+	 * enabled, reasoning disabled. Whether the model takes attachments is not known.
 	 * </p>
 	 */
 	private static ModelInfo defaultModelInfo(String model) {
@@ -1080,7 +1080,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 			null,
 			new ModelInfo.ModelLimits(ModelCatalogEntry.DEFAULT_CONTEXT_WINDOW,
 				ModelCatalogEntry.DEFAULT_MAX_OUTPUT, 0),
-			new ModelInfo.ModelCapabilities(false, true, true, false, false, null, null),
+			new ModelInfo.ModelCapabilities(false, true, true, null, false, null, null),
 			null, null, false, null);
 	}
 

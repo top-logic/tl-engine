@@ -44,6 +44,8 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.RunRecording;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
@@ -473,6 +475,46 @@ public class TestChatInFlightWindow extends BasicTestCase {
 			recorded, windowB.getSessionManager().getOrCreateConversationLog().turnCount());
 		assertEquals("It is still the chat this window is showing.",
 			chatId(), windowB.getActiveSessionId());
+	}
+
+	/**
+	 * A second tab shows the chat while the first one's run streams its answer into both. When the run
+	 * ends, the second tab reads the chat back - and must find the turn the run recorded, not its own
+	 * copy from before the run.
+	 */
+	public void testAWindowShowingTheChatReadsTheRunAnotherWindowRecorded() throws Exception {
+		AgentSession chat = (AgentSession) ChatHistoryService.createSession("Zwei Tabs", nina);
+		String chatId = chat.tHandle().getObjectName().toExternalForm();
+		ConversationLog runs = new ConversationLog();
+		recordRun(chat, runs, "Was war gestern?", "Gestern war Ruhe.");
+		HistoryUtils.updateSessionRevision();
+		TaskProgressTracker windowB = new TaskProgressTracker();
+		assertTrue(windowB.getSessionManager().switchSession(chatId, nina));
+
+		recordRun(chat, runs, "Und heute?", "Heute kamen zwei Belege.");
+		HistoryUtils.updateSessionRevision();
+		windowB.getSessionManager().markChangedElsewhere(chatId);
+
+		String turns = ChatTranscripts.sessionDetail(windowB, nina, chatId).getTurnsJson();
+		assertTrue("The run of the other window must be shown: " + turns, turns.contains("Heute kamen zwei Belege."));
+		assertTrue("The window still shows the chat.", chatId.equals(windowB.getActiveSessionId()));
+	}
+
+	/** Records one finished run of the given chat, as a run of another window leaves it behind. */
+	private static void recordRun(AgentSession chat, ConversationLog log, String question, String answer) {
+		Turn turn = log.startTurn();
+		turn.setUserParts(List.of(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), question)));
+		RunRecording recording = RunRecording.open("TL_SingleAgent", chat, null, null, log, null);
+		String runId = UUID.randomUUID().toString();
+		Instant now = Instant.now();
+		TokenUsage usage = new TokenUsage(100, 20, 0, 0, 0);
+		recording.onEvent(new AgentEvent.RunStarted(runId, 0, now, "claude-opus-5-5"));
+		recording.onEvent(new AgentEvent.TurnStarted(runId, 1, now));
+		recording.onEvent(new AgentEvent.TextDelta(runId, 1, now, answer));
+		recording.onEvent(new AgentEvent.TurnCompleted(runId, 1, now, usage, List.of()));
+		recording.onEvent(new AgentEvent.RunCompleted(runId, 1, now, StopReason.COMPLETE, usage,
+			new Money(0.002, Money.USD)));
+		recording.finish(answer);
 	}
 
 	/** Passes an event through the run's listeners in the order {@code ChatProcessor} chains them. */

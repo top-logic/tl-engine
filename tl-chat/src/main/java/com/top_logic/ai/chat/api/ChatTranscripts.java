@@ -103,7 +103,11 @@ public final class ChatTranscripts {
 	 * checkpoint: the run's start and every wait for a person (#598). A second tab, a reloaded page and
 	 * a new login all load the conversation from what is persisted, and were then shown a transcript
 	 * that ended before what they were looking at (issue #512). The live log of the window's own
-	 * conversation comes second, the recorded runs last.
+	 * conversation comes second - brought up to date first when a run of another window changed the
+	 * chat meanwhile
+	 * ({@link com.top_logic.ai.chat.layout.ChatSessionManager#markChangedElsewhere(String)}) - the
+	 * recorded runs
+	 * last.
 	 * </p>
 	 *
 	 * <p>
@@ -140,6 +144,11 @@ public final class ChatTranscripts {
 			.setTitle(ChatHistoryService.getTitle(session))
 			.setFeatures(featuresDto(backend));
 		boolean open = tracker != null && sessionId.equals(tracker.getActiveSessionId());
+		if (open) {
+			// A run of another window may have ended since the window opened the chat; its copy is
+			// then read afresh, or the window would show the chat without that run's turn.
+			tracker.adoptActiveSessionId(sessionId, person);
+		}
 
 		ChatProcessor.AIProcessingState running = RunStateFrame.runInFlight(sessionId);
 		String messagesJson = null;

@@ -8,7 +8,7 @@
 	Ids for overlays: the master-detail "main", the panels "list-panel" and "detail-panel", the table
 	"table" and the form "form".
 -->
-<view>
+<view help="admin/system/login-messages">
 	<channels>
 		<channel name="selectedMessage"/>
 	</channels>

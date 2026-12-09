@@ -9,6 +9,8 @@ public class ControlState_Impl extends de.haumacher.msgbuf.data.AbstractDataObje
 
 	private String _cssClass = "";
 
+	private int _focus = 0;
+
 	/**
 	 * Creates a {@link ControlState_Impl} instance.
 	 *
@@ -50,6 +52,22 @@ public class ControlState_Impl extends de.haumacher.msgbuf.data.AbstractDataObje
 		_cssClass = value;
 	}
 
+	@Override
+	public final int getFocus() {
+		return _focus;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.ControlState setFocus(int value) {
+		internalSetFocus(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getFocus()} without chain call utility. */
+	protected final void internalSetFocus(int value) {
+		_focus = value;
+	}
+
 	/** The type identifier for this concrete subtype. */
 	public String jsonType() {
 		return CONTROL_STATE__TYPE;
@@ -67,6 +85,8 @@ public class ControlState_Impl extends de.haumacher.msgbuf.data.AbstractDataObje
 		out.value(isHidden());
 		out.name(CSS_CLASS__PROP);
 		out.value(getCssClass());
+		out.name(FOCUS__PROP);
+		out.value(getFocus());
 	}
 
 	@Override
@@ -74,6 +94,7 @@ public class ControlState_Impl extends de.haumacher.msgbuf.data.AbstractDataObje
 		switch (field) {
 			case HIDDEN__PROP: setHidden(in.nextBoolean()); break;
 			case CSS_CLASS__PROP: setCssClass(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case FOCUS__PROP: setFocus(in.nextInt()); break;
 			default: super.readField(in, field);
 		}
 	}

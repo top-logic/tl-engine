@@ -52,6 +52,8 @@ public class TestDeclaredFilters extends TestCase {
 
 	private static final String ACTIVE = "active";
 
+	private static final String DONE = "done";
+
 	private static final String COMMENT = "comment";
 
 	private static final String PRIORITY = "priority";
@@ -357,6 +359,88 @@ public class TestDeclaredFilters extends TestCase {
 	}
 
 	/**
+	 * Tests that a value criterion naming no value selects nothing on every kind of column - a
+	 * text, a range, a selection, a two-valued and a three-valued boolean one: no declaration error,
+	 * and the declaration of nothing but such a criterion is withheld.
+	 */
+	public void testNullValueSelectsNothing() {
+		for (String column : List.of(NAME, AMOUNT, PRIORITY, DONE, ACTIVE)) {
+			assertWithheld(column, Criterion.value(column, null));
+		}
+	}
+
+	/**
+	 * Tests that an inverted value criterion naming no value selects nothing, too.
+	 */
+	public void testInvertedNullValueSelectsNothing() {
+		assertWithheld(ACTIVE, new Criterion.Value(ACTIVE, null, true));
+	}
+
+	/**
+	 * Tests that an empty list of values selects nothing, like no value at all.
+	 */
+	public void testEmptyListSelectsNothing() {
+		for (String column : List.of(PRIORITY, AMOUNT, NAME, ACTIVE)) {
+			assertWithheld(column, Criterion.value(column, List.of()));
+		}
+	}
+
+	/**
+	 * Tests that a declaration with a value criterion naming no value filters by its other
+	 * criteria alone.
+	 */
+	public void testNullValueBesideOtherCriterion() {
+		BufferingProtocol log = new BufferingProtocol();
+		List<NamedFilter> filters = DeclaredFilters.resolve(log, "test", List.of(
+			new Declaration("mine", ResKey.text("My rows"), List.of(
+				Criterion.value(ACTIVE, null),
+				Criterion.value(PRIORITY, List.of()),
+				Criterion.value(NAME, "Alice")))),
+			columns());
+
+		assertFalse(log.getErrors().toString(), log.hasErrors());
+		assertEquals(1, filters.size());
+		assertEquals(Map.of(NAME, TextFilterState.contains("Alice")), filters.get(0).filters());
+	}
+
+	/**
+	 * Tests that a value that is there but cannot be expressed is still a declaration error on a
+	 * two-valued boolean column.
+	 */
+	public void testTextOnTwoValuedBooleanReported() {
+		BufferingProtocol log = new BufferingProtocol();
+		List<NamedFilter> filters = resolve(log, Criterion.value(DONE, "abc"));
+
+		assertTrue("A text names no truth value.", log.hasErrors());
+		assertContains(DONE, log.getErrors());
+		assertContains("abc", log.getErrors());
+		assertEquals(0, filters.size());
+	}
+
+	/**
+	 * Tests that the cells without a value of a three-valued boolean column are selected in the
+	 * form of its filter.
+	 */
+	public void testBooleanStateSelectsNoValue() {
+		BooleanFilterState noValue = new BooleanFilterState(false, false, true);
+		NamedFilter filter = resolveOne(Criterion.state(ACTIVE, noValue));
+
+		assertEquals(noValue, filter.filters().get(ACTIVE));
+	}
+
+	/**
+	 * Asserts that a declaration of nothing but the given criterion on the given column is withheld
+	 * without a declaration error.
+	 */
+	private void assertWithheld(String column, Criterion criterion) {
+		BufferingProtocol log = new BufferingProtocol();
+		List<NamedFilter> filters = resolve(log, criterion);
+
+		assertFalse(column + ": " + log.getErrors(), log.hasErrors());
+		assertEquals(column + ": The criterion selects nothing.", 0, filters.size());
+	}
+
+	/**
 	 * Tests that a declaration naming no criterion at all is offered: it says "no filter", and is
 	 * the active one exactly while the table is unfiltered.
 	 */
@@ -410,7 +494,8 @@ public class TestDeclaredFilters extends TestCase {
 	}
 
 	/**
-	 * One column per kind of filter, plus a column that cannot be filtered.
+	 * One column per kind of filter - a boolean one with and one without cells holding no value -,
+	 * plus a column that cannot be filtered.
 	 */
 	private static List<Column<Object, ?>> columns() {
 		Column<Object, String> name = DefaultColumn.<Object, String> builder(NAME, row -> String.valueOf(row))
@@ -420,6 +505,10 @@ public class TestDeclaredFilters extends TestCase {
 		Column<Object, Boolean> active = DefaultColumn.<Object, Boolean> builder(ACTIVE, row -> Boolean.TRUE)
 			.label(ResKey.text("Active"))
 			.filter(BooleanColumnFilter.INSTANCE)
+			.build();
+		Column<Object, Boolean> done = DefaultColumn.<Object, Boolean> builder(DONE, row -> Boolean.TRUE)
+			.label(ResKey.text("Done"))
+			.filter(new BooleanColumnFilter(ResKey.text("Yes"), ResKey.text("No"), false))
 			.build();
 		Column<Object, String> comment = DefaultColumn.<Object, String> builder(COMMENT, row -> String.valueOf(row))
 			.label(ResKey.text("Comment"))
@@ -439,7 +528,7 @@ public class TestDeclaredFilters extends TestCase {
 			.label(ResKey.text("Scripted"))
 			.filter(new FormFilter())
 			.build();
-		return List.of(name, active, comment, priority, amount, scripted);
+		return List.of(name, active, done, comment, priority, amount, scripted);
 	}
 
 	/**

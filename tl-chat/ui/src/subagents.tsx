@@ -1,5 +1,6 @@
-import { React, usePopupTrigger } from 'tl-react-bridge'
+import { ICON_CLOSE, React, usePart, usePopupTrigger } from 'tl-react-bridge'
 import { formatTokens } from './context-usage'
+import { DisclosureHead } from './disclosure-head'
 import { formatMoney } from './money'
 import { plainText } from './plain-text'
 import { ChatPopup } from './popup'
@@ -119,6 +120,8 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
   const [transcripts, setTranscripts] = useState<Record<string, ChatMessage[]>>({})
   const [loadingTranscript, setLoadingTranscript] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const Button = usePart('Button')
+  const MenuTrigger = usePart('MenuTrigger')
 
   const activeCount = useMemo(
     () => subagents.filter((item) => !isEnded(item.status)).length,
@@ -163,19 +166,18 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
 
   return (
     <div className="subagent-activity">
-      <button
-        type="button"
+      <MenuTrigger
         ref={setChip}
-        className="overlay-chip working-chip"
-        aria-expanded={trigger.expanded}
-        aria-haspopup={trigger.haspopup}
+        appearance="secondary"
+        expanded={trigger.expanded}
+        haspopup={trigger.haspopup}
         aria-controls={open ? PANEL_ID : undefined}
         onClick={trigger.onClick}
       >
         <span className={`status-spinner${activeCount ? ' is-active' : ''}`} aria-hidden="true" />
         {activeCount ? `${labels.working_plural} · ${activeCount}` : `${labels.tasks} · ${subagents.length}`}
         <span aria-hidden="true">{open ? '⌃' : '⌄'}</span>
-      </button>
+      </MenuTrigger>
 
       <span className="sr-only" aria-live="polite">
         {activeCount ? `${activeCount} × ${labels.working_plural}` : ''}
@@ -197,20 +199,23 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
           </div>
           <div>
             {activeCount ? (
-              <button
-                type="button"
-                className="text-button"
+              <Button
+                label={labels.stopAll}
+                display="label-only"
+                appearance="ghost"
                 onClick={() => {
                   setError('')
                   void onStopAll().catch(() => setError(labels.subagentsStopFailed))
                 }}
-              >
-                {labels.stopAll}
-              </button>
+              />
             ) : null}
-            <button type="button" className="icon-button" aria-label={labels.closeActivity} onClick={() => setOpen(false)}>
-              ×
-            </button>
+            <Button
+              label={labels.closeActivity}
+              image={ICON_CLOSE}
+              display="icon-only"
+              appearance="ghost"
+              onClick={() => setOpen(false)}
+            />
           </div>
         </header>
 
@@ -219,48 +224,49 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
             const isActive = !isEnded(item.status)
             const isExpanded = expanded.has(item.subagentId)
             const transcript = transcripts[item.subagentId]
+            const title = plainText(item.detail) || item.targetAgentName
+            const detailId = `${PANEL_ID}-${item.subagentId}`
             return (
               <article className={`activity-item status-${item.status.toLocaleLowerCase()}`} key={item.subagentId}>
-                <div className="activity-summary">
+                <DisclosureHead
+                  className="activity-summary"
+                  expanded={isExpanded}
+                  label={isExpanded ? labels.collapse(title) : labels.expand(title)}
+                  controls={detailId}
+                  onToggle={() => toggleDetails(item.subagentId)}
+                >
                   <span className={`activity-status${isActive ? ' is-active' : ''}`} aria-hidden="true" />
-                  <button
-                    type="button"
-                    className="activity-disclosure"
-                    aria-expanded={isExpanded}
-                    onClick={() => toggleDetails(item.subagentId)}
-                  >
-                    <strong>{plainText(item.detail) || item.targetAgentName}</strong>
+                  <div className="activity-disclosure">
+                    <strong>{title}</strong>
                     <span>
                       {item.targetAgentName}
                       {item.durationMs ? ` · ${formatDuration(item.durationMs)}` : ''}
                       {item.totalTokens ? ` · ${formatTokens(item.totalTokens)} ${labels.tokens}` : ''}
                     </span>
-                  </button>
+                  </div>
                   {isActive ? (
-                    <button
-                      type="button"
-                      className="text-button"
+                    <Button
+                      label={labels.stop}
+                      display="label-only"
+                      appearance="ghost"
                       onClick={() =>
                         void onCancel(item.subagentId, item.parentToolCallId).catch(() => setError(labels.subagentStopFailed))
                       }
-                    >
-                      {labels.stop}
-                    </button>
+                    />
                   ) : null}
-                </div>
+                </DisclosureHead>
 
                 {isExpanded ? (
-                  <div className="activity-detail">
+                  <div id={detailId} className="activity-detail">
                     <p>{plainText(item.detail) || labels.noDetails}</p>
                     {item.hasTranscript ? (
-                      <button
-                        type="button"
-                        className="text-button"
+                      <Button
+                        label={loadingTranscript === item.subagentId ? labels.loading : labels.viewTranscript}
+                        display="label-only"
+                        appearance="ghost"
                         disabled={loadingTranscript === item.subagentId}
                         onClick={() => void loadTranscript(item.subagentId)}
-                      >
-                        {loadingTranscript === item.subagentId ? labels.loading : labels.viewTranscript}
-                      </button>
+                      />
                     ) : null}
                     {transcript ? (
                       <div className="activity-transcript">

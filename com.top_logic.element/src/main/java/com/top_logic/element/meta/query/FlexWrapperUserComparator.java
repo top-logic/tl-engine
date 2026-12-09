@@ -9,6 +9,8 @@ import java.util.Comparator;
 
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.LabelComparator;
+import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.util.TLContext;
 
 /**
@@ -30,11 +32,11 @@ public class FlexWrapperUserComparator implements Comparator {
 			Wrapper sq1 = (Wrapper) o1;
 			Wrapper sq2 = (Wrapper) o2;
 			{
-				Person c1 = sq1.getCreator();
-				Person c2 = sq2.getCreator();
+				Person c1 = sq1.tCreator();
+				Person c2 = sq2.tCreator();
 
 				if (user == c1 && user == c2) {
-					return sq1.compareTo(sq2);
+					return compareByLabel(sq1, sq2);
 				}
 				else if(c1 == user) {
 					return -1;
@@ -43,7 +45,7 @@ public class FlexWrapperUserComparator implements Comparator {
 					return 1;
 				}
 				else {
-					return sq1.compareTo(sq2);
+					return compareByLabel(sq1, sq2);
 				}
 			}
 		}
@@ -52,4 +54,7 @@ public class FlexWrapperUserComparator implements Comparator {
 		}
 	}
 
+	private static int compareByLabel(Wrapper sq1, Wrapper sq2) {
+		return LabelComparator.newInstance(MetaLabelProvider.INSTANCE).compare(sq1, sq2);
+	}
 }

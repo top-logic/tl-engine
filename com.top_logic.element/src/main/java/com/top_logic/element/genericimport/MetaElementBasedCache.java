@@ -258,7 +258,7 @@ public class MetaElementBasedCache extends AbstractGenericDataImportBase impleme
         List<Wrapper> theWraps = WrapperFactory.getWrappersForKOsGeneric(theKOs);
         
         for (Wrapper wrapper : theWraps) {
-            aCache.put(wrapper.getValue(theFKey), wrapper);
+            aCache.put(wrapper.tValueByName(theFKey), wrapper);
         }
     }
     
@@ -266,7 +266,7 @@ public class MetaElementBasedCache extends AbstractGenericDataImportBase impleme
 		try (CloseableIterator<Wrapper> theIter = MetaElementUtil.iterateDirectInstances(aMeta, Wrapper.class)) {
 			while (theIter.hasNext()) {
 				Wrapper theWrap = theIter.next();
-				Object theVal = theWrap.getValue(aForeignKeyAttr);
+				Object theVal = theWrap.tValueByName(aForeignKeyAttr);
 				if (theVal != null) {
 					aCache.put(theVal, theWrap);
 				}

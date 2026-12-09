@@ -68,6 +68,9 @@ public interface ImageSourceState extends com.top_logic.layout.react.state.Contr
 	@Override
 	com.top_logic.layout.react.state.ImageSourceState setCssClass(String value);
 
+	@Override
+	com.top_logic.layout.react.state.ImageSourceState setFocus(int value);
+
 	/** Reads a new instance from the given reader. */
 	static com.top_logic.layout.react.state.ImageSourceState readImageSourceState(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {
 		com.top_logic.layout.react.state.impl.ImageSourceState_Impl result = new com.top_logic.layout.react.state.impl.ImageSourceState_Impl();

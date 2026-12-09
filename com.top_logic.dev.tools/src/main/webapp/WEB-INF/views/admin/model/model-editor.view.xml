@@ -23,7 +23,7 @@
 	the class selected in the diagram, edits them in place, exports them to Excel or XML and imports an
 	XML file written by that export (admin/model/import-instances.view.xml).
 -->
-<view>
+<view help="admin/model">
 	<channels>
 		<channel name="selectedPart"/>
 		<!--

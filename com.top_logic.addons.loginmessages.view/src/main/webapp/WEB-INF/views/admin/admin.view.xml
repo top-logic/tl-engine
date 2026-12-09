@@ -16,6 +16,7 @@
 					<en>Login messages</en>
 					<de>Login-Meldungen</de>
 				</label>
+				<access-control operation="Administration"/>
 				<view-ref view="admin/system/login-messages/login-messages.view.xml"/>
 			</tab>
 		</tabs>

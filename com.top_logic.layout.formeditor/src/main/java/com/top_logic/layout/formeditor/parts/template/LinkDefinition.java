@@ -10,6 +10,7 @@ import java.io.IOException;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
@@ -18,8 +19,6 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.mig.html.layout.ComponentName;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.form.implementation.FormEditorContext;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.boundsec.commandhandlers.GotoHandler;
 
 /**
@@ -27,7 +26,7 @@ import com.top_logic.tool.boundsec.commandhandlers.GotoHandler;
  */
 public class LinkDefinition extends AbstractVariableDefinition<LinkDefinition.Config> {
 
-	private QueryExecutor _targetObject;
+	private final Config.ClickTarget _targetObject;
 
 	/**
 	 * Definition of an <code>onclick</code> script that jumps to an object or opens a dialog for an
@@ -57,15 +56,14 @@ public class LinkDefinition extends AbstractVariableDefinition<LinkDefinition.Co
 		String TARGET_COMPONENT = "target-component";
 
 		/**
-		 * Function taking the rendered object as argument and computing the object that should be
-		 * displayed when clicking.
+		 * The object that is displayed when clicking.
 		 * 
 		 * <p>
 		 * By default, the rendered object is displayed.
 		 * </p>
 		 */
 		@Name(TARGET_OBJECT)
-		Expr getTargetObject();
+		PolymorphicConfiguration<? extends ClickTarget> getTargetObject();
 
 		/**
 		 * The component to show the clicked object in.
@@ -76,6 +74,25 @@ public class LinkDefinition extends AbstractVariableDefinition<LinkDefinition.Co
 		 */
 		@Name(TARGET_COMPONENT)
 		ComponentName getTargetComponent();
+
+		/**
+		 * Computation of the object a click on a rendered object refers to.
+		 *
+		 * @see LinkDefinition.Config#getTargetObject()
+		 * @see UIAction.Config#getTargetObject()
+		 */
+		interface ClickTarget {
+
+			/**
+			 * The object a click refers to.
+			 *
+			 * @param model
+			 *        The rendered object containing the clicked element.
+			 * @return The object the click refers to.
+			 */
+			Object getTarget(Object model);
+
+		}
 	}
 
 	/**
@@ -90,12 +107,12 @@ public class LinkDefinition extends AbstractVariableDefinition<LinkDefinition.Co
 	public LinkDefinition(InstantiationContext context, Config config) {
 		super(context, config);
 
-		_targetObject = QueryExecutor.compileOptional(config.getTargetObject());
+		_targetObject = context.getInstance(config.getTargetObject());
 	}
 
 	@Override
 	public Object eval(LayoutComponent component, FormEditorContext editorContext, Object model) {
-		return new GotoFragment(_targetObject != null ? _targetObject.execute(model) : model,
+		return new GotoFragment(_targetObject != null ? _targetObject.getTarget(model) : model,
 			getConfig().getTargetComponent());
 	}
 

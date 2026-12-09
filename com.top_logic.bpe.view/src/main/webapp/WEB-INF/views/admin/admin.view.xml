@@ -15,6 +15,7 @@
 					<en>Workflows</en>
 					<de>Workflows</de>
 				</label>
+				<access-control operation="Administration"/>
 				<view-ref view="admin/workflows/workflows.view.xml"/>
 			</tab>
 		</tabs>

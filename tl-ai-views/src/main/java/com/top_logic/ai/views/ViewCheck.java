@@ -138,7 +138,7 @@ public final class ViewCheck {
 		ReactControl control = null;
 		try {
 			DefaultReactContext react = new HeadlessContext();
-			control = (ReactControl) element.createControl(new DefaultViewContext(react, resource));
+			control = (ReactControl) new DefaultViewContext(react, resource).createControl(element);
 			control.attach();
 			control.stateAsJSON();
 		} catch (RuntimeException | LinkageError | AssertionError ex) {

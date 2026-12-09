@@ -13,7 +13,7 @@
 	input, so both are computed again - e.g. once the remote catalog has arrived after the start.
 	The model overrides themselves are edited in the configuration of the LLM provider service.
 -->
-<view>
+<view help="admin/ai-models">
 	<channels>
 		<channel name="reload"/>
 		<derived-channel name="status"

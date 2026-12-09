@@ -182,10 +182,16 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 	/**
 	 * A first message that is refused deletes the chat it created; its files stay with the
 	 * conversation not yet created.
+	 *
+	 * <p>
+	 * The file is attached while the backend answering the subject takes it, and the message is sent
+	 * when it no longer does.
+	 * </p>
 	 */
 	public void testARefusedFirstSendKeepsTheFiles() throws Exception {
+		answerWith(BackendFeatures.INTERNAL);
+		assertNoRefusal(_driver.upload(_conversation, "neu.png", "image/png", PNG));
 		answerWith(BackendFeatures.NONE);
-		_driver.upload(_conversation, "neu.png", "image/png", PNG);
 
 		Map<String, Object> reply = send(null, "Sieh dir das an");
 

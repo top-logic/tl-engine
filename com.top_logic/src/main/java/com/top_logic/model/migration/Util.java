@@ -978,8 +978,47 @@ public class Util {
 	}
 
 	/**
+	 * Fetches the {@link TLType} a migration step changes, logging a warning when it is missing.
+	 *
+	 * <p>
+	 * A migration processor uses this to skip its step on a database whose stored model does not
+	 * contain the changed type or its module, e.g. when the module's migrations are enforced by
+	 * {@link com.top_logic.knowledge.service.migration.MigrationService.Config#getMinimumModules()}
+	 * on a database that never had the module. The automatic model update creates the module with
+	 * its current definition afterwards.
+	 * </p>
+	 *
+	 * @param log
+	 *        The migration log receiving the warning.
+	 * @param con
+	 *        The database connection.
+	 * @param typeName
+	 *        Name of the type the step changes.
+	 * @param step
+	 *        Description of the step that is skipped when the type is missing, used in the
+	 *        warning.
+	 * @return The type, or <code>null</code> when the type or its module does not exist in the
+	 *         stored model.
+	 */
+	public Type getTLTypeOrWarn(Log log, PooledConnection con, QualifiedTypeName typeName, String step)
+			throws SQLException, MigrationException {
+		String moduleName = typeName.getModuleName();
+		Module module = getTLModule(con, TLContext.TRUNK_ID, moduleName);
+		if (module == null) {
+			log.info(step + " skipped: No module with name '" + moduleName + "' found.", Protocol.WARN);
+			return null;
+		}
+		Type type = getTLTypeOrNull(con, module, typeName.getTypeName());
+		if (type == null) {
+			log.info(step + " skipped: No type '" + qualifiedName(typeName) + "' found.", Protocol.WARN);
+			return null;
+		}
+		return type;
+	}
+
+	/**
 	 * Fetches an existing {@link TLType} from the database.
-	 * 
+	 *
 	 * @throws MigrationException
 	 *         When no such type exists.
 	 */

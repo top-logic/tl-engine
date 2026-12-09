@@ -99,9 +99,10 @@ public class DocumentTools {
 	 */
 	@ToolMethod(
 		name = "createDocument",
-		description = "Write a document for the user and show it beside the conversation. Use it whenever "
+		description = "Make a new document for the user and show it beside the conversation. Use it whenever "
 			+ "the user asks for a document, a file, a report, a write-up, a presentation, a spreadsheet or an HTML "
-			+ "page - not for an answer that belongs in the chat. "
+			+ "page - not for an answer that belongs in the chat, and not to look at a file stored on an object "
+			+ "(an uploaded PDF or image): that is viewDocument. "
 			+ "'kind' markdown is a Markdown text (headings, paragraphs, lists, tables, task lists '- [ ] item'); "
 			+ "html is an HTML page or fragment, without scripts. The user exports these to PDF and other formats "
 			+ "from the shown document: a text that should become a PDF is markdown or html, never a script. "

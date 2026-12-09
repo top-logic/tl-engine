@@ -64,6 +64,9 @@ public class ModelCatalogDisplayProvider implements ConfigAnnotationControlProvi
 
 	private static final String NO_VALUE = "-";
 
+	/** The class of the design system that lets an element of a form span all columns. */
+	private static final String WHOLE_ROW_CSS_CLASS = "tl-form-field--full";
+
 	private static final List<ResKey> COLUMNS = List.of(
 		I18NConstants.MODEL_DATA_PROVIDER,
 		I18NConstants.MODEL_DATA_MODEL,
@@ -106,24 +109,19 @@ public class ModelCatalogDisplayProvider implements ConfigAnnotationControlProvi
 
 		ReactFormGroupControl section = new ReactFormGroupControl(context, null, false, false, GroupBorder.SUBTLE,
 			true, List.of(refreshButton), List.of(
-				wholeLine(context, models),
+				models,
 				structure.createCollectionGroup(context, entries, ownData),
-				wholeLine(context, state),
+				state,
 				structure.createEditor(context, catalog, Set.of(ownData))));
 		section.setHeader(structure.createHeader(context));
 		return section;
 	}
 
-	private static ReactHtmlControl html(ReactContext context) {
-		return new ReactHtmlControl(context, ReactHtmlControl.DISPLAY_INLINE, false, null, 0, 0);
-	}
-
 	/**
-	 * A group without heading and frame that gives the given control the whole row of the form.
+	 * A text that takes the whole row of the form, not one of its two columns.
 	 */
-	private static ReactControl wholeLine(ReactContext context, ReactControl content) {
-		return new ReactFormGroupControl(context, null, false, false, GroupBorder.NONE, true, List.of(),
-			List.of(content));
+	private static ReactHtmlControl html(ReactContext context) {
+		return new ReactHtmlControl(context, ReactHtmlControl.DISPLAY_INLINE, false, WHOLE_ROW_CSS_CLASS, 0, 0);
 	}
 
 	/**

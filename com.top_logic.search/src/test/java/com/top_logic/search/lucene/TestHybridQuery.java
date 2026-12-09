@@ -147,6 +147,48 @@ public class TestHybridQuery extends TestCase {
 		assertTrue(search("Wo ist die Messe?", IndexFilter.NONE, null).isEmpty());
 	}
 
+	/** The last word of the query finds a word it begins. */
+	public void testLastWordFindsByItsBeginning() throws IOException {
+		putTickets();
+
+		List<String> found = objects(search("Tick", IndexFilter.NONE, null));
+		assertTrue(found.toString(), found.contains("Ticket:1"));
+		assertTrue(found.toString(), found.contains("System:1"));
+	}
+
+	/** A text with the whole word ranks before a text with a longer word it begins. */
+	public void testWholeWordRanksBeforeLongerWord() throws IOException {
+		putTickets();
+
+		List<String> found = objects(search("Ticket", IndexFilter.NONE, null));
+		assertTrue(found.toString(), found.indexOf("Ticket:1") >= 0);
+		assertTrue(found.toString(), found.indexOf("Ticket:1") < found.indexOf("System:1"));
+	}
+
+	/** Only the beginning of a word is a prefix: the middle of a word finds nothing. */
+	public void testMiddleOfAWordFindsNothing() throws IOException {
+		putTickets();
+
+		assertEquals(List.of(), objects(search("icket", IndexFilter.NONE, null)));
+	}
+
+	/** A word before the last one matches only as a whole word. */
+	public void testEarlierWordMatchesOnlyWhole() throws IOException {
+		putTickets();
+
+		assertEquals(List.of(), objects(search("Tick Quorx", IndexFilter.NONE, null)));
+		assertEquals(List.of("Ticket:1"), objects(search("Ticket Quorx", IndexFilter.NONE, null)));
+	}
+
+	private void putTickets() throws IOException {
+		put("Ticket:1", "A", "Each Ticket is answered within a day.", away());
+		put("System:1", "A", "The Ticketsystem sends a mail.", away());
+	}
+
+	private static List<String> objects(List<HybridSearch.ObjectHit> hits) {
+		return hits.stream().map(HybridSearch.ObjectHit::object).toList();
+	}
+
 	/**
 	 * A replace exchanges all chunks of an object, a delete removes all of them, and the best chunk
 	 * of a hit carries its locator.

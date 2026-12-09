@@ -194,7 +194,9 @@ priority.
 5. Each hit is registered on the run's reading list with the text shown, so the answer can cite and
    quote it.
 
-The word side asks a German and an English field in one disjunction; German compounds are not split
+The last word of a query also matches as the beginning of a word ("Tick" finds "Ticket"); a text with
+the whole word ranks higher, a word before the last matches only whole, and the middle of a word never
+matches. The word side asks a German and an English field in one disjunction; German compounds are not split
 (no compound data with a permissive licence exists), the meaning side covers many of them. Every text
 goes into both fields, so both remove the stop words of both languages: otherwise "at" in the German
 field or "die" in the English one finds every text that shares only that word. The English words

@@ -14,18 +14,24 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.index.StoredFields;
+import org.apache.lucene.index.Term;
 import org.apache.lucene.queries.mlt.MoreLikeThis;
 import org.apache.lucene.search.BooleanClause.Occur;
 import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.DisjunctionMaxQuery;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.KnnFloatVectorQuery;
+import org.apache.lucene.search.MultiTermQuery;
+import org.apache.lucene.search.PrefixQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.util.BytesRef;
 import org.apache.lucene.util.QueryBuilder;
 
 /**
@@ -125,8 +131,23 @@ public final class HybridSearch {
 	}
 
 	/**
+	 * How many words of the index a beginning of a word stands for at most; the most frequent ones
+	 * are taken, each weighed like a word of the query.
+	 */
+	private static final int PREFIX_EXPANSIONS = 50;
+
+	/** A word of the user's text: letters and digits. */
+	private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
+
+	/**
 	 * The word query for a text the user wrote: its terms on both language fields, as one
 	 * disjunction, so a word that matches in both fields does not count twice.
+	 *
+	 * <p>
+	 * The last word of the text also matches as the beginning of a word, so a search while typing
+	 * finds "Ticket" from "Tick". A text that holds the word as a whole ranks higher, as it matches
+	 * both as the word and as its beginning. Every word before the last matches only as a whole.
+	 * </p>
 	 *
 	 * @return The query, or <code>null</code> when the text has no searchable word (only stop words).
 	 */
@@ -135,14 +156,38 @@ public final class HybridSearch {
 			return null;
 		}
 		QueryBuilder builder = new QueryBuilder(analyzer);
+		String last = lastWord(text);
 		List<Query> perField = new ArrayList<>(IndexSchema.WORD_FIELDS.length);
 		for (String field : IndexSchema.WORD_FIELDS) {
 			Query query = builder.createBooleanQuery(field, text, Occur.SHOULD);
-			if (query != null) {
-				perField.add(query);
+			if (query == null) {
+				continue;
 			}
+			if (last != null) {
+				BytesRef prefix = analyzer.normalize(field, last);
+				if (prefix.length > 0) {
+					query = new BooleanQuery.Builder()
+						.add(query, Occur.SHOULD)
+						.add(new PrefixQuery(new Term(field, prefix),
+							new MultiTermQuery.TopTermsBlendedFreqScoringRewrite(PREFIX_EXPANSIONS)), Occur.SHOULD)
+						.build();
+				}
+			}
+			perField.add(query);
 		}
 		return perField.isEmpty() ? null : new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER);
+	}
+
+	/**
+	 * The last word of the text, or <code>null</code> when it has none.
+	 */
+	private static String lastWord(String text) {
+		Matcher words = WORD.matcher(text);
+		String last = null;
+		while (words.find()) {
+			last = words.group();
+		}
+		return last;
 	}
 
 	/**

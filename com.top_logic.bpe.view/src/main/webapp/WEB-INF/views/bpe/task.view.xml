@@ -6,9 +6,12 @@
 
 	The step view is the view stored on the manual task (tl.bpe.bpml:ManualTask#view), embedded
 	with the channels token and process of the step-view contract; a task without one shows
-	bpeDefaultStepView, a form on the process with the attributes of the participant's process
-	type. Designing the step view in the workflow administration shows the new view at once
-	(observed-types).
+	bpeDefaultStepView, a form on the process with the fields of the participant's process type
+	(bpeProcessFields). Designing the step view in the workflow administration shows the new view
+	at once (observed-types).
+
+	"Finish" is disabled with the reason of bpeFinishRefusal for a user who may not complete the
+	task now: a user who is not an actor of it, or a task no longer open.
 
 	"Finish" asks about unsaved changes on the page first (check-dirty), so the step view's input
 	is saved or discarded before the decision is evaluated. A task with a single option without
@@ -58,6 +61,7 @@
 				</tooltip>
 				<executability>
 					<null-input-hidden/>
+					<disabled-if expr="bpeFinishRefusal($token)"/>
 				</executability>
 				<execute-script function="bpeOptions($token)">
 					<with-result as="options">

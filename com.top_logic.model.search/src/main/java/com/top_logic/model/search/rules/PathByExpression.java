@@ -27,6 +27,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.element.boundsec.manager.rule.BaseObjects;
 import com.top_logic.element.boundsec.manager.rule.PathElement;
@@ -64,6 +65,7 @@ import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
 import com.top_logic.model.search.expr.visit.GenericDescendingVisitor;
 import com.top_logic.model.search.expr.visit.ToString;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -93,6 +95,12 @@ import com.top_logic.util.model.ModelService;
  * the lambda parameter and expressions rooted in outer captured variables are recognised and
  * contribute to the backward-navigation map, allowing precise pivot computation when either side of
  * such a comparison changes.
+ * </p>
+ *
+ * <p>
+ * The expression is compiled when the access manager loads its role rules, also at its startup.
+ * The configuration of this module therefore makes the access manager depend on the
+ * {@link SearchBuilder}.
  * </p>
  *
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
@@ -778,15 +786,36 @@ public class PathByExpression extends AbstractConfiguredInstance<PathByExpressio
 		 * KBQuery expressions during compilation. */
 		SearchExpression search = resolve(config.getExpression());
 		_relevantParts = extractPartsAddOverrides(search);
-		for (TLStructuredTypePart part : _relevantParts) {
-			if (part.isDerived()) {
-				context.error("Script-step expression navigates through derived (computed) attribute '"
-					+ TLModelUtil.qualifiedName(part)
-					+ "'. Derived attributes do not fire change notifications and cannot be tracked"
-					+ " for role-rule invalidation.");
-			}
+		for (ResKey problem : problems(_relevantParts)) {
+			context.error("Script-step expression is no valid role-rule path: "
+				+ Resources.getLogInstance().getString(problem));
 		}
 		_chain = extractChain(search);
+	}
+
+	/**
+	 * The reasons why the given expression cannot serve as path step of a role rule.
+	 *
+	 * <p>
+	 * These are the problems a {@link PathByExpression} reports when it is created for the given
+	 * expression: the roles along such a path could not be kept up to date, because a change of
+	 * the data it reads is not announced (e.g. a derived attribute).
+	 * </p>
+	 *
+	 * @return The problems, empty if the expression can be used as path step.
+	 */
+	public static List<ResKey> problems(Expr expression) {
+		return problems(extractPartsAddOverrides(resolve(expression)));
+	}
+
+	private static List<ResKey> problems(Collection<TLStructuredTypePart> relevantParts) {
+		List<ResKey> result = new ArrayList<>();
+		relevantParts.stream()
+			.filter(TLStructuredTypePart::isDerived)
+			.map(TLModelUtil::qualifiedName)
+			.sorted()
+			.forEach(name -> result.add(I18NConstants.ERROR_DERIVED_ATTRIBUTE_IN_PATH__ATTRIBUTE.fill(name)));
+		return result;
 	}
 
 	private static SearchExpression resolve(Expr expression) {

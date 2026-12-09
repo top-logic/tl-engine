@@ -168,13 +168,18 @@ public class SecurityCoverageCheck extends ConfiguredManagedClass<SecurityCovera
 		}
 	}
 
-	@Override
-	protected void startUp() {
-		super.startUp();
-
+	/**
+	 * Writes the findings to the log, if {@link Config#getLogFindings() configured}.
+	 *
+	 * <p>
+	 * Called by the access manager at the end of the startup, after the startup hooks, so that the
+	 * findings consider the role rules contributed for data created by a startup hook.
+	 * </p>
+	 */
+	public void logFindings() {
 		if (getConfig().getLogFindings()) {
 			// The places checking an operation - the views above all - are read on demand, not
-			// while the services start up.
+			// while the application starts up.
 			ThreadContext.inSystemContext(SecurityCoverageCheck.class,
 				() -> logCoverage(SecurityCoverageAnalysis.newInstance(getConfig().getExcludedModules()).analyze()));
 		}

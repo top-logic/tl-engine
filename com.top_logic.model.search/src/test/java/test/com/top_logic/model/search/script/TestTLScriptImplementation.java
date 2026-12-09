@@ -36,6 +36,8 @@ import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.config.format.JavaTypeFormat;
@@ -62,6 +64,7 @@ import com.top_logic.model.search.script.ScriptImplementationType;
 import com.top_logic.model.search.script.TLScriptImplementationProvider;
 import com.top_logic.model.search.form.WithExpression;
 import com.top_logic.model.search.script.WithImplementedType;
+import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -239,6 +242,12 @@ public class TestTLScriptImplementation extends AbstractSearchExpressionTest {
 
 		String DEFAULT_PROVIDER = "default-provider";
 
+		String FILTERS = "filters";
+
+		String INSTANCE_FILTER = "instance-filter";
+
+		String OVERLOADS = "overloads";
+
 		@Name(FILTER)
 		PolymorphicConfiguration<? extends Filter<Object>> getFilter();
 
@@ -298,12 +307,25 @@ public class TestTLScriptImplementation extends AbstractSearchExpressionTest {
 
 		@Name(DEFAULT_PROVIDER)
 		PolymorphicConfiguration<? extends DefaultProvider> getDefaultProvider();
+
+		@Name(FILTERS)
+		@EntryTag(FILTER)
+		List<PolymorphicConfiguration<? extends Filter<Object>>> getFilters();
+
+		@Name(INSTANCE_FILTER)
+		@InstanceFormat
+		Filter<Object> getInstanceFilter();
+
+		@Name(OVERLOADS)
+		@EntryTag(OVERLOADED)
+		List<PolymorphicConfiguration<? extends Overloaded>> getOverloads();
 	}
 
 	public void testRealProvider() {
 		assertTrue(ScriptImplementations.getProvider() instanceof TLScriptImplementationProvider);
 		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(A.class);
-		for (String property : Arrays.asList(A.FILTER, A.MAPPING, A.INT_FUN, A.FUN1, A.FUN2, A.LEGACY)) {
+		for (String property : Arrays.asList(A.FILTER, A.MAPPING, A.INT_FUN, A.FUN1, A.FUN2, A.LEGACY,
+			A.FILTERS, A.INSTANCE_FILTER)) {
 			assertTrue(property, ScriptImplementations.acceptsScript(descriptor.getProperty(property)));
 		}
 	}
@@ -675,6 +697,106 @@ public class TestTLScriptImplementation extends AbstractSearchExpressionTest {
 			descriptor.getPropertyLabel("is-empty", null).getKey());
 	}
 
+	/**
+	 * The entries of a list of polymorphic configurations are Java implementations or scripts in
+	 * element form.
+	 */
+	public void testListEntries() throws Exception {
+		A a = read("<a><filters>"
+			+ "<filter class='" + AcceptAll.class.getName() + "'/>"
+			+ "<filter accept=\"x -> $x == 'a'\"/>"
+			+ "<filter><accept><![CDATA[x -> $x < 2]]></accept></filter>"
+			+ "</filters></a>");
+		List<PolymorphicConfiguration<? extends Filter<Object>>> filters = a.getFilters();
+		assertEquals(3, filters.size());
+		assertEquals(AcceptAll.class, filters.get(0).getImplementationClass());
+		assertTrue(filters.get(1) instanceof ScriptImplementation.Config<?>);
+		assertTrue(filters.get(2) instanceof ScriptImplementation.Config<?>);
+		assertEquals("Implemented type of the list entries.",
+			"com.top_logic.basic.col.Filter<java.lang.Object>",
+			JavaTypeUtil.toTypeName(((ScriptImplementation.Config<?>) filters.get(1)).getImplementedType()));
+
+		Filter<Object> java = instance(filters.get(0));
+		assertTrue(java.accept("b"));
+		Filter<Object> first = instance(filters.get(1));
+		assertTrue(first.accept("a"));
+		assertFalse(first.accept("b"));
+		Filter<Object> second = instance(filters.get(2));
+		assertTrue(second.accept(1));
+		assertFalse(second.accept(3));
+
+		String xml = toXML(a);
+		assertFalse(xml, xml.contains(WithImplementedType.IMPLEMENTED_TYPE));
+		assertFalse(xml, xml.contains(ScriptImplementation.class.getName()));
+		A copy = read(xml);
+		assertEquals(a, copy);
+		assertFalse(((Filter<Object>) instance(copy.getFilters().get(1))).accept("b"));
+
+		StringWriter buffer = new StringWriter();
+		new JsonConfigurationWriter(buffer).write(TypedConfiguration.getConfigurationDescriptor(A.class), a);
+		String json = buffer.toString();
+		assertFalse(json, json.contains(ScriptImplementation.class.getName()));
+		A jsonCopy = (A) new JsonConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+			TypedConfiguration.getConfigurationDescriptor(A.class)).setSource(CharacterContents.newContent(json))
+				.read();
+		assertEquals(a, jsonCopy);
+	}
+
+	/**
+	 * A property holding an instance (annotated {@link InstanceFormat}) is given a script in text
+	 * or element form, instantiated when the configuration is read, and written back in the same
+	 * form.
+	 */
+	public void testInstanceFormat() throws Exception {
+		A attribute = read("<a instance-filter=\"x -> $x == 'a'\"/>");
+		Filter<Object> filter = attribute.getInstanceFilter();
+		assertTrue(Proxy.isProxyClass(filter.getClass()));
+		assertTrue(filter.accept("a"));
+		assertFalse(filter.accept("b"));
+
+		String xml = toXML(attribute);
+		assertTrue("Text form: " + xml,
+			xml.contains("instance-filter=\"x -&gt; $x == 'a'\"") || xml.contains("instance-filter=\"x -> $x == 'a'\""));
+		assertFalse(read(xml).getInstanceFilter().accept("b"));
+
+		A text = read("<a><instance-filter><![CDATA[x -> $x < 2]]></instance-filter></a>");
+		assertTrue(text.getInstanceFilter().accept(1));
+		assertFalse(text.getInstanceFilter().accept(3));
+
+		A element = read("<a><instance-filter accept='x -> $x > 2'/></a>");
+		assertTrue(element.getInstanceFilter().accept(3));
+		assertFalse(element.getInstanceFilter().accept(1));
+		assertTrue(read(toXML(element)).getInstanceFilter().accept(3));
+
+		A java = read("<a instance-filter='" + AcceptAll.class.getName() + "'/>");
+		assertTrue(java.getInstanceFilter() instanceof AcceptAll);
+		String javaXml = toXML(java);
+		assertTrue(javaXml, javaXml.contains(AcceptAll.class.getName()));
+		assertTrue(read(javaXml).getInstanceFilter() instanceof AcceptAll);
+	}
+
+	public void testInstanceFormatInvalidScript() {
+		try {
+			read("<a instance-filter='x -> -> 1'/>");
+			fail("Syntax error expected.");
+		} catch (ConfigurationException | ConfigurationError ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("Syntax error"));
+		}
+	}
+
+	/**
+	 * A list entry without implementation class of an interface that cannot be implemented by
+	 * TL-Script is an error.
+	 */
+	public void testListEntryOfUnimplementableInterface() {
+		try {
+			read("<a><overloads><overloaded call='x -> $x'/></overloads></a>");
+			fail("Overloaded methods cannot be implemented by TL-Script.");
+		} catch (ConfigurationException | ConfigurationError ex) {
+			// Expected.
+		}
+	}
+
 	private static Type implementedType(PolymorphicConfiguration<?> config) {
 		return ((WithImplementedType) config).getImplementedType();
 	}
@@ -825,6 +947,133 @@ public class TestTLScriptImplementation extends AbstractSearchExpressionTest {
 		assertTrue("Text form of the value: " + xml, xml.contains("flag=\"true\""));
 		assertEquals(element, read(xml));
 		assertFalse(((Flag) instance(read("<a flag='false'/>").getFlag())).isOn());
+	}
+
+	/**
+	 * Interface with a method whose derived property name is the one of the security option.
+	 */
+	public interface SecurityNamed {
+		Object withoutSecurity(Object x);
+	}
+
+	/**
+	 * Interface with a method whose annotated property name is the one of the security option.
+	 */
+	public interface SecurityAnnotated {
+		@Name(WithScriptSecurity.WITHOUT_SECURITY)
+		Object call(Object x);
+	}
+
+	/**
+	 * Interface with a default method whose property name is the one of the security option.
+	 */
+	public interface SecurityDefault {
+		Object call(Object x);
+
+		default boolean withoutSecurity() {
+			return false;
+		}
+	}
+
+	/**
+	 * The security option is a property of every script configuration, a method of the implemented
+	 * interface cannot have its name.
+	 */
+	public void testSecurityOptionNameIsReserved() throws Exception {
+		for (Class<?> type : List.of(SecurityNamed.class, SecurityAnnotated.class, SecurityDefault.class)) {
+			try {
+				ScriptImplementationType.of(type);
+				fail("Method property clashes with the security option: " + type.getName());
+			} catch (ConfigurationException ex) {
+				assertEquals(type.getName(),
+					com.top_logic.basic.config.script.I18NConstants.ERROR_RESERVED_METHOD_PROPERTY__INTERFACE_PROPERTY_METHOD
+						.getKey(),
+					ex.getErrorKey().getKey());
+			}
+		}
+
+		ScriptImplementationType filter = ScriptImplementationType.of(Filter.class);
+		PropertyDescriptor option = filter.getDescriptor().getProperty(WithScriptSecurity.WITHOUT_SECURITY);
+		assertNotNull(option);
+		assertEquals(boolean.class, option.getType());
+		assertNull("No method property.", ScriptImplementations.getImplementedMethod(filter.newConfig(), option));
+	}
+
+	/**
+	 * A script evaluated without security is not expressible in text form: it is read from and
+	 * written in element form.
+	 */
+	public void testWithoutSecurityXmlRoundTrip() throws Exception {
+		A a = read("<a mapping='x -> $x'>"
+			+ "<filter without-security='true' accept=\"x -> $x == 'a'\"/>"
+			+ "<multi without-security='true' name=\"x -> 'a'\" size='x -> 0'/>"
+			+ "<legacy without-security='true' expression='x -> $x'/>"
+			+ "<instance-filter without-security='true'><accept>x -> $x == 'a'</accept></instance-filter>"
+			+ "<filters><filter without-security='true' accept='x -> true'/><filter accept='x -> false'/></filters>"
+			+ "</a>");
+		assertTrue(((WithScriptSecurity) a.getFilter()).isWithoutSecurity());
+		assertTrue(((WithScriptSecurity) a.getMulti()).isWithoutSecurity());
+		assertTrue(((WithScriptSecurity) a.getLegacy()).isWithoutSecurity());
+		assertTrue(((WithScriptSecurity) a.getFilters().get(0)).isWithoutSecurity());
+		assertFalse(((WithScriptSecurity) a.getFilters().get(1)).isWithoutSecurity());
+		assertFalse(((WithScriptSecurity) a.getMapping()).isWithoutSecurity());
+		assertTrue(((Filter<Object>) instance(a.getFilter())).accept("a"));
+		assertTrue(a.getInstanceFilter().accept("a"));
+		assertEquals("v", a.getLegacy().impl().apply("v"));
+
+		String xml = toXML(a);
+		assertTrue("Element form with the option: " + xml,
+			xml.contains("<filter") && xml.contains("<legacy") && xml.contains("<instance-filter"));
+		assertEquals("Option written for each script that has it: " + xml, 5, count(xml, "without-security=\"true\""));
+		assertTrue("Short form without the option: " + xml,
+			xml.contains("mapping=\"x -&gt; $x\"") || xml.contains("mapping=\"x -> $x\""));
+		assertFalse(xml, xml.contains("class="));
+		assertFalse(xml, xml.contains(WithImplementedType.IMPLEMENTED_TYPE));
+
+		A copy = read(xml);
+		assertEquals(a, copy);
+		assertEquals("Written form is stable.", xml, toXML(copy));
+		assertTrue(((WithScriptSecurity) ((ConfiguredInstance<?>) copy.getInstanceFilter()).getConfig())
+			.isWithoutSecurity());
+	}
+
+	/**
+	 * The security option set to its default does not prevent the text form.
+	 */
+	public void testWithSecurityStaysTextForm() throws Exception {
+		A a = read("<a><filter without-security='false' accept=\"x -> $x == 'a'\"/></a>");
+		String xml = toXML(a);
+		assertFalse(xml, xml.contains(WithScriptSecurity.WITHOUT_SECURITY));
+		assertFalse("Text form: " + xml, xml.contains("<filter"));
+	}
+
+	public void testWithoutSecurityJsonRoundTrip() throws Exception {
+		A a = read("<a mapping='x -> $x'>"
+			+ "<filter without-security='true' accept=\"x -> $x == 'a'\"/>"
+			+ "<legacy without-security='true' expression='x -> $x'/>"
+			+ "</a>");
+		ConfigurationDescriptor staticType = TypedConfiguration.getConfigurationDescriptor(A.class);
+		StringWriter buffer = new StringWriter();
+		new JsonConfigurationWriter(buffer).write(staticType, a);
+		String json = buffer.toString();
+		assertEquals(json, 2, count(json, "\"" + WithScriptSecurity.WITHOUT_SECURITY + "\""));
+		assertFalse("No type annotation: " + json, json.contains(ScriptImplementation.class.getName()));
+		assertFalse("No implemented type: " + json, json.contains(WithImplementedType.IMPLEMENTED_TYPE));
+
+		A copy = (A) new JsonConfigurationReader(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+			staticType).setSource(CharacterContents.newContent(json)).read();
+		assertEquals(a, copy);
+		assertTrue(((WithScriptSecurity) copy.getFilter()).isWithoutSecurity());
+		assertTrue(((WithScriptSecurity) copy.getLegacy()).isWithoutSecurity());
+		assertFalse(((WithScriptSecurity) copy.getMapping()).isWithoutSecurity());
+	}
+
+	private static int count(String text, String part) {
+		int result = 0;
+		for (int index = text.indexOf(part); index >= 0; index = text.indexOf(part, index + part.length())) {
+			result++;
+		}
+		return result;
 	}
 
 	private static A read(String xml) throws ConfigurationException {

@@ -13,8 +13,7 @@
 		label="admin.ai.agentActivity.overview.running.label"
 	>
 		<preview class="com.top_logic.model.search.tiles.ModelBasedTilePreview">
-			<description class="com.top_logic.model.search.tiles.DynamicTilePreviewText">
-				<text><![CDATA[
+			<description><![CDATA[
 					model -> {
 						running = all(`tl.ai.execution:AgentExecution`)
 							.filter(e -> $e.get(`tl.ai.execution:AgentExecution#status`) == `tl.ai.execution:ExecutionStatus#RUNNING`);
@@ -31,8 +30,7 @@
 							</div>
 						}}};
 					}
-				]]></text>
-			</description>
+			]]></description>
 		</preview>
 	</tile-info>
 	<components>

@@ -1,7 +1,8 @@
 // Wahlzeile und Seite des Benutzermenüs (U88), gemessen im Browser: Wert und Chevron stehen auf einer Linie mit der
 // Beschriftung, die lange Beschriftung gibt nach (Ellipse), Wert und Chevron behalten ihre Breite, die Seite schiebt
 // keine Scrollleiste herein; eine Wahlzeile trägt ihr Icon, ihre Beschriftung beginnt bündig mit der eines Eintrags mit
-// Icon.
+// Icon. Kopf mit Identität (U90): der Avatar beginnt auf der Kante der Icons, kein Fokusziel; die Beschreibung steht unter
+// ihrem Label, bündig, und der Eintrag wächst mit ihr.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { specimenServer } from '../tools/serve.mjs';
@@ -83,4 +84,57 @@ test('Wahlzeile: trägt ihr Icon, die Beschriftung beginnt bündig mit der eines
     assert.ok(Math.abs(x - r.icon[0]) <= 0.5, `Beschriftung bei ${x}, erwartet ${r.icon[0]}`);
   }
   assert.ok(r.platz.every((w) => w > 0), 'jede Wahlzeile zeigt ihr Icon');
+});
+
+test('Kopf: der Avatar beginnt auf der Kante der Icons, Name und Login stehen untereinander neben ihm, kein Fokusziel', async () => {
+  await browser.goto(origin + '/src/components/menu/menu.spec.html');
+  const r = await browser.evaluate(`(() => {
+    const kopf = document.querySelector('#on-layer .tl-menu__identity');
+    const menue = kopf.parentElement;
+    const avatar = kopf.querySelector('.tl-avatar'), name = kopf.querySelector('.tl-menu__name'), login = kopf.querySelector('.tl-menu__description');
+    const icon = menue.querySelector('i.tl-menu__icon').getBoundingClientRect();
+    const a = avatar.getBoundingClientRect(), n = name.getBoundingClientRect(), l = login.getBoundingClientRect(), k = kopf.getBoundingClientRect();
+    return { avatarLinks: a.left, iconLinks: icon.left, avatarRund: Math.abs(a.width - a.height) < 0.5,
+      nameNeben: n.left >= a.right - 0.5, loginUnter: l.top >= n.bottom - 0.5, loginBuendig: Math.abs(l.left - n.left) < 0.5,
+      mitte: Math.abs((a.top + a.height / 2) - (k.top + k.height / 2)) < 1,
+      kopfErster: menue.firstElementChild === kopf, fokus: kopf.matches('[role^="menuitem"], [tabindex]') || !!kopf.querySelector('[tabindex]'),
+      breite: menue.scrollWidth <= menue.clientWidth + 1 };
+  })()`);
+  assert.ok(Math.abs(r.avatarLinks - r.iconLinks) <= 0.5, `Avatar bei ${r.avatarLinks}, Icons bei ${r.iconLinks}`);
+  assert.equal(r.avatarRund, true);
+  assert.equal(r.nameNeben, true, 'der Name steht neben dem Avatar');
+  assert.equal(r.loginUnter, true, 'der Login steht unter dem Namen');
+  assert.equal(r.loginBuendig, true, 'Name und Login beginnen auf einer Kante');
+  assert.equal(r.mitte, true, 'der Avatar steht mittig zum Textblock');
+  assert.equal(r.kopfErster, true, 'der Kopf steht vor allen Einträgen');
+  assert.equal(r.fokus, false, 'der Kopf ist kein Fokusziel');
+  assert.equal(r.breite, true, 'keine waagrechte Scrollleiste');
+});
+
+test('Beschreibung: steht unter dem Label, bündig mit ihm, in Sekundärtext; der Eintrag wächst, die Beschriftungen fluchten', async () => {
+  await browser.goto(origin + '/src/components/menu/menu.spec.html');
+  await browser.evaluate(ANGEKOMMEN);
+  const r = await browser.evaluate(`(() => {
+    const seite = [...document.querySelectorAll('#on-layer .tl-menu__page')].find((p) => p.querySelector('.tl-menu__description'));
+    const mitText = seite.querySelector('.tl-menu__text').closest('.tl-menu__item');
+    const label = mitText.querySelector('.tl-menu__label').getBoundingClientRect(), beschr = mitText.querySelector('.tl-menu__description');
+    const b = beschr.getBoundingClientRect();
+    const ohne = [...seite.querySelectorAll('.tl-menu__item')].filter((e) => !e.querySelector('.tl-menu__description') && e.querySelector('i.tl-menu__icon') && !e.matches('.tl-menu__item--back'));
+    const links = (e) => e.querySelector('.tl-menu__label').getBoundingClientRect().left;
+    const aus = seite.querySelector('.tl-menu__item:disabled .tl-menu__description');
+    return { unter: b.top >= label.bottom - 0.5, buendig: Math.abs(b.left - label.left) < 0.5,
+      farbe: getComputedStyle(beschr).color, labelFarbe: getComputedStyle(mitText.querySelector('.tl-menu__label')).color,
+      hoeher: mitText.getBoundingClientRect().height > ohne[0].getBoundingClientRect().height + 1,
+      fluchten: ohne.map((e) => Math.abs(links(e) - links(mitText)) <= 0.5), farbeAus: getComputedStyle(aus).color,
+      abgeschnitten: beschr.scrollWidth > beschr.clientWidth,
+      rolltNicht: seite.parentElement.scrollWidth <= seite.parentElement.clientWidth + 1 };
+  })()`);
+  assert.equal(r.unter, true, 'die Beschreibung steht unter dem Label');
+  assert.equal(r.buendig, true, 'die Beschreibung beginnt auf der Kante des Labels');
+  assert.notEqual(r.farbe, r.labelFarbe, 'die Beschreibung ist Sekundärtext');
+  assert.equal(r.hoeher, true, 'der Eintrag wächst mit der zweiten Zeile');
+  assert.ok(r.fluchten.length >= 2 && r.fluchten.every(Boolean), 'die Beschriftungen aller Einträge fluchten');
+  assert.notEqual(r.farbeAus, r.farbe, 'deaktiviert wechselt die Beschreibung auf die Farbe für Deaktiviertes');
+  assert.equal(r.abgeschnitten, false);
+  assert.equal(r.rolltNicht, true, 'keine waagrechte Scrollleiste');
 });

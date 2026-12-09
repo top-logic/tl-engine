@@ -38,7 +38,7 @@
 							<de>Bearbeiten</de>
 						</resourceKey>
 						<executability>
-							<rule-by-expression decision="ticket -> !$ticket.get(`test.process:Ticket#activeTokens`).isEmpty()"/>
+							<rule is-executable="ticket -> !$ticket.get(`test.process:Ticket#activeTokens`).isEmpty()"/>
 						</executability>
 						<postCreateActions>
 							<showComponent>

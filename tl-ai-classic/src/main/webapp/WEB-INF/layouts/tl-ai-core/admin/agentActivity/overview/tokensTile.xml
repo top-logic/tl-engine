@@ -41,8 +41,7 @@
 		<preview class="com.top_logic.model.search.tiles.ModelBasedTilePreview"
 			model="model(aiOverviewPeriod)"
 		>
-			<label class="com.top_logic.model.search.tiles.DynamicTilePreviewText">
-				<text><![CDATA[
+			<label><![CDATA[
 					model -> {
 						period = ifElse(isEmpty($model),
 							new(`tl.ai.monitor:Period`, transient: true)
@@ -51,10 +50,8 @@
 						#('Tokens ({0})'@en, 'Token ({0})'@de)
 							.fill($period.get(`tl.ai.monitor:Period#label`)).localize();
 					}
-				]]></text>
-			</label>
-			<description class="com.top_logic.model.search.tiles.DynamicTilePreviewText">
-				<text><![CDATA[
+			]]></label>
+			<description><![CDATA[
 					model -> {
 						period = ifElse(isEmpty($model),
 							new(`tl.ai.monitor:Period`, transient: true)
@@ -100,8 +97,7 @@
 							</div>
 						}}};
 					}
-				]]></text>
-			</description>
+			]]></description>
 		</preview>
 	</tile-info>
 	<components>

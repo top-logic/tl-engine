@@ -1,5 +1,5 @@
 ---
-description: Read before showing or editing the BPMN diagram of a workflow definition (tl.bpe.bpml:Collaboration) in a .view.xml - the <bpmn-editor> element of tl-bpe-view (BpmnEditorElement, BpmnEditorControl), its input, selection and diagram channels, editable, saving with bpmlUpdateFromDiagram, unsaved changes -, before working on the Workflows section of the administration (admin/workflows/workflows.view.xml, its diagram edit mode and properties form), before writing or embedding the step view of a manual task (tl.bpe.bpml:ManualTask#view, the channels token and process, viewParse, bpeDefaultStepView), and before working on or embedding the task screens - the task page an application adds to its navigation (bpe/tasks.view.xml as a nav-item of its app.view.xml), bpe/tasks.view.xml (My tasks, Start process), bpe/task.view.xml (the task screen and its Finish command) and bpe/finish-task.view.xml, the creation form of a process in the start dialog (bpeModelType, bpeStart with a draft, a fixed workflow bound to its channel startEvent with bpeStartEvent - a start button for one workflow) and additional data of an option with a form type in the finish dialog (bpeFormType, bpeFinish with additional).
+description: Read before showing or editing the BPMN diagram of a workflow definition (tl.bpe.bpml:Collaboration) in a .view.xml - the <bpmn-editor> element of tl-bpe-view (BpmnEditorElement, BpmnEditorControl), its input, selection and diagram channels, editable, saving with bpmlUpdateFromDiagram, unsaved changes -, before working on the Workflows section of the administration (admin/workflows/workflows.view.xml, its diagram edit mode and properties form), before writing or embedding the step view of a manual task (tl.bpe.bpml:ManualTask#view, the channels token and process, viewParse, bpeDefaultStepView), and before working on or embedding the task screens - the task page an application adds to its navigation (bpe/tasks.view.xml as a nav-item of its app.view.xml), bpe/tasks.view.xml (My tasks, Start process), bpe/task.view.xml (the task screen and its Finish command, disabled by bpeFinishRefusal) and bpe/finish-task.view.xml, the creation form of a process in the start dialog (bpeModelType, bpeProcessFields - the fields of a process type without the engine attributes -, bpeStart with a draft, a fixed workflow bound to its channel startEvent with bpeStartEvent - a start button for one workflow) and additional data of an option with a form type in the finish dialog (bpeFormType, bpeFinish with additional).
 order: 30
 ---
 
@@ -165,8 +165,8 @@ and binds two channels the step view declares:
 **Designing it.** The command *Design step view* of the properties pane, shown for a manual task,
 opens the View Designer on the attribute (`<open-view-designer attribute="tl.bpe.bpml:ManualTask#view"/>`).
 For a task without a step view, it first stores an initial one, `bpeDefaultStepView(task)`
-(`StepViewFunctions`): the two channels and a form on `process` with a field for each attribute the
-model type of the participant declares itself - the view the [task screen](#working-on-tasks) shows
+(`StepViewFunctions`): the two channels and a form on `process` with the fields of the model type of
+the participant (`bpeProcessFields`, see [starting a process](#starting-a-process)) - the view the [task screen](#working-on-tasks) shows
 for a task without a step view. The function builds the view as XML text and turns it into the
 configuration with `viewParse(xml)` of `tl-layout-view`, which reads a text like a `.view.xml` file
 into a `ViewElement.Config`, the value of a `tl.view:ViewDefinition` attribute. Storing the step view does
@@ -265,8 +265,8 @@ The task page `bpe/tasks.view.xml` is built on the [task execution](doc:bpe/task
   [contract](#the-step-view-of-a-manual-task), `process` being derived from the token. A task without a
   step view - a manual task none was designed for, or a task of another kind - shows
   `bpeDefaultStepView(task)`, the TL-Script function of `tl-bpe-view` that also gives *Design step
-  view* its initial view: the two channels and a form on `process` with a field for each attribute
-  the model type of the participant declares itself. The dynamic view observes
+  view* its initial view: the two channels and a form on `process` with the fields of the model
+  type of the participant (`bpeProcessFields`). The dynamic view observes
   `tl.bpe.bpml:ManualTask`, so a step view applied in the View Designer is shown at once.
 
 ### Starting a process
@@ -285,7 +285,7 @@ mandatory attributes above all - are checked before the process exists:
 </channels>
 ...
 <form initial-edit-mode="true" input="draft" mode-switch="false">
-	<dynamic-view inputs="event" view="$event == null ? null : viewFields(bpeModelType($event))"/>
+	<dynamic-view inputs="event" view="$event == null ? null : bpeProcessFields(bpeModelType($event))"/>
 	<commands>
 		<generic-command inputs="event, draft" placement="BUTTON_BAR">
 			<store-form-state/>
@@ -298,10 +298,14 @@ mandatory attributes above all - are checked before the process exists:
 </form>
 ```
 
-The fields are those the default step view shows: a field for each attribute the model type
-declares itself (`viewFields(type)` of `tl-layout-view`, a view with a `<fields>` grid that a
-`<dynamic-view>` embeds into the enclosing form, see
-[fields of a type known at runtime](doc:view-layer/forms#fields-of-a-type-known-at-runtime)). A model type without attributes of its own shows an empty form.
+The fields are those the default step view shows, the process data of the model type:
+`bpeProcessFields(type)` is a field for each attribute of the type - its own and those inherited
+from types of the application - except the attributes the engine maintains, those declared by
+`tl.bpe.execution:ProcessExecution` and its generalizations. It is
+``viewFields(type, without: `tl.bpe.execution:ProcessExecution`)`` of `tl-layout-view`, a view with
+a `<fields>` grid that a `<dynamic-view>` embeds into the enclosing form, see
+[fields of a type known at runtime](doc:view-layer/forms#fields-of-a-type-known-at-runtime). A
+workflow without a model type of its own shows an empty form.
 *Start* stores the form into the draft - an error such as a missing mandatory value stops here and
 is shown at its field -, and `bpeStart($event, $draft)` makes the draft persistent as the process
 execution and runs it to its first task, in one transaction. The dialog selects the first task
@@ -355,7 +359,9 @@ channel of that view, or is left out.
 ### Finishing a task
 
 *Finish* in the toolbar of the task screen completes the task with one of its options
-(`bpeOptions`):
+(`bpeOptions`). It is disabled for a user who may not complete the task now - who is not an actor
+of it, or the task is no longer open -, with the reason `bpeFinishRefusal($token)` as tooltip
+(`<disabled-if>`); `bpeFinish` refuses such a user all the same.
 
 - The command declares `check-dirty="SELF"`: input of the step view that is not saved yet is asked
   about before anything else - saved or discarded, or the command is cancelled. The options and

@@ -87,6 +87,7 @@ public class TestBackendRunFigures extends BasicTestCase {
 		_session = (AgentSession) ChatHistoryService.createSession("Figures", _owner, ApprovalMode.MANUAL, _subject);
 		HistoryUtils.updateSessionRevision();
 		_window = new TaskProgressTracker();
+		_window.claim(_owner);
 		assertTrue(_window.setActiveSessionId(_session.tHandle().getObjectName().toExternalForm(), _owner));
 	}
 

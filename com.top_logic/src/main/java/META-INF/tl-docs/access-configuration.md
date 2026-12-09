@@ -70,9 +70,9 @@ cannot (a plain knowledge item standing for itself) grants no role, so only the 
    altogether, while a restricted one is still decided by its own roles; another access parent of
    the object may still allow the operation.
 5. The roles granted the operation, or an operation implying it, on the object's type are looked
-   up (for a module singleton, the
-   singleton's own grants take precedence; `Discover` on such a singleton is implied by its own
-   grants and by the rights on the attributes and compositions of its type).
+   up (for a module singleton whose `<singleton>` entry names the operation, its own grants
+   **replace** those of its type for this operation, see
+   [Singleton rights](#singleton-rights-which-operations-a-singleton-decides)).
 6. `AccessManager.hasRole(person, object, roles)` decides whether the user holds one of them on the
    object.
 7. For an attribute value: the attribute rights in effect for the object's type and the attribute's
@@ -126,7 +126,7 @@ instead of replacing them.
 			<module name="tl.demo.projectManagement">
 				<grant inherit="true" operation="Read" roles="demo.react.ProjectMember, demo.react.ProjectAdmin"/>
 			</module>
-			<!-- Grants on a module singleton, taking precedence over the class grants. -->
+			<!-- Grants on a module singleton, replacing the class grants of the operations it names. -->
 			<singleton name="SecurityStructure#ROOT">
 				<grant operation="Read" roles="Viewer"/>
 			</singleton>
@@ -240,6 +240,44 @@ check it on with `<access-control>` and are decided by these grants as well (art
 `view-layer/access-control` of the module `com.top_logic.layout.view`). The operation `Administration` of the
 engine's administration views is declared on the security root (`<singleton
 name="SecurityStructure#ROOT">`) and granted there.
+
+### Singleton rights: which operations a `<singleton>` decides
+
+A `<singleton name="...">` entry grants operations on one module singleton. It replaces the grants
+of the singleton's type **per operation**, like an attribute right does for an attribute:
+
+- An operation the entry names in a `<grant>` or `<revoke>` is decided by the entry alone. The
+  grants of the type for this operation do not apply to the singleton. A `<revoke>` without roles
+  denies the operation to everyone on the singleton.
+- Every other operation is decided by the grants of the singleton's type (with its module and
+  inherited grants), as for any other object of the type.
+- `Discover` on the singleton is held by every role holding an operation on it, and by the rights on
+  the attributes and compositions of its type.
+- An operation granted on the singleton implies the operations declared `implied-by` it, as on a
+  type.
+
+```xml
+<singleton name="SecurityStructure#ROOT">
+	<grant operation="Read" roles="Viewer"/>
+	<grant operation="Administration" roles="Administrator"/>
+</singleton>
+<class name="SecurityStructure:Root">
+	<operations>
+		<operation name="MyOperation"/>
+	</operations>
+	<grant operation="Read" roles="Guest"/>
+	<grant operation="MyOperation" roles="Administrator"/>
+</class>
+```
+
+On `SecurityStructure#ROOT`, `Read` is granted to `Viewer` only (the singleton entry names it),
+`Administration` to `Administrator`, and `MyOperation` to `Administrator` by the class grant (the
+singleton entry does not name it). An entry with `<operations>` only, like the one of the engine
+declaring `Administration`, decides nothing: the singleton is decided by the grants of its type.
+
+The coverage check counts the rights of a singleton for its type: a type whose singleton is granted
+`Read` (or another operation) is not reported as having no read grant, and an operation the
+singleton grants is not reported as ungranted.
 
 ### Discover attributes: what `Discover` makes readable
 
@@ -1066,6 +1104,96 @@ had in its revision.
   forward direction are not kept in the security storage. They are computed when access is checked
   and kept for the current interaction only.
 
+### Security storage of the role rules
+
+The `StorageAccessManager` keeps the roles that role rules and direct assignments give on current
+objects in the security storage (table `SECURITY_STORAGE`, one row per group, object, role and
+reason). The reason of a row from a role rule is the *number* of the rule.
+
+- **Stable numbers.** A rule receives its number when it is loaded for the first time, keyed by the
+  rule's id (the `id` of its definition, combined with the role and source role). It keeps the
+  number across restarts and changes of its definition. The numbers are stored in the global
+  database property `roleRules.numbers` (table `TL_PROPERTIES`), together with a hash of the
+  definition each rule's rows were computed from. All cluster nodes share this state. A new rule's
+  number is stored together with the rule's rows. The number of a removed rule becomes free once
+  the rows of the rule are deleted. The reason column holds at most
+  32768 numbers; a load that needs a number when all are taken fails with an error in the log
+  naming the rule, and the rules loaded before stay in use.
+- **Recomputing changed rules.** When the rules are loaded (at startup, after a refresh request of
+  a contributor), the loaded rules are compared with the stored hashes. The rows of a new rule and
+  of a rule whose definition changed are computed for all objects of its type, the rows of a rule
+  that no longer exists are deleted. Inheritance rules deriving their role from the role of such a
+  rule are computed again, too. The rows of all other rules stay untouched. The new rules, these
+  changes and the new hashes take effect in one commit of the knowledge base, which also increments
+  the *generation* of the storage (global property `roleRules.generation`). Commits of the
+  knowledge base run one after the other across all cluster nodes, so a commit before it updates
+  the rows with the former rules, a commit after it with the new rules.
+- **Cluster.** Every commit compares the stored generation with the generation of the rules its
+  node has loaded, before it computes its changes of the storage. If another node has changed the
+  generation, the commit first loads the rules (configured and contributed) and continues with
+  them; it recomputes nothing if their definitions match the stored hashes. If they differ, the
+  commit brings the storage in line with the rules of its own node as described above. This is the
+  normal case for a node whose rules are not yet in line with the storage (during the startup) and
+  whose transaction changes the data of contributed rules; if instead the node had the rules of the
+  former generation, the nodes run different rule definitions, which is logged as a warning naming
+  the rules. Rules loaded in a commit that fails are replaced by the rules loaded before. A node that has loaded new
+  rules also announces this to the other nodes, which load the rules in the background unless they
+  already have the current generation; this keeps the rules of idle nodes current, the rows of the
+  storage do not depend on it.
+- **Complete rebuild.** The storage is rebuilt completely when `reset-on-init` is set, when the
+  storage is marked dirty (e.g. by the migration processor `<invalidate-security-storage>`), when
+  the stored numbers are not consistent with the storage (the first startup of a database whose
+  storage holds no numbered rows, an interrupted rebuild, a change of the engine changing the rows
+  unchanged rules produce), and on the administration function that rebuilds the storage
+  (`securityStorageRebuild()`). The role parent rules are not part of the storage: the rows of the
+  role parents are combined when access is checked, so changing them requires no rebuild. An
+  inheritance rule reads the roles of its source objects without the role parents, and a role
+  parent with history mode `anchored` gives roles only to historic versions, which are not stored.
+- **Rebuild at the end of the startup.** A rebuild required during the startup (e.g. on a new
+  database) runs at its end, after the startup hooks, with the rules loaded at that time; a load
+  requested concurrently runs before it or brings the rebuilt storage in line afterwards. Commits
+  and loads before the rebuild compute no entries of changed rules and report nothing.
+- **Upgrade.** A database without the property `roleRules.numbers` gets a complete rebuild at the
+  first startup. The properties `roleRules.version` and `security-parents.version` are deleted
+  when the numbers are stored for the first time.
+
+#### Contributed role rules
+
+A module whose role rules are derived from data (e.g. from definitions stored in the knowledge
+base) contributes them through a `RoleRuleContributor` registered at the access manager. It
+delivers ordinary role rule definitions (`RoleRuleConfig`), which are resolved, numbered and stored
+like the configured ones:
+
+```xml
+<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+	<instance>
+		<role-rule-contributors>
+			<contributor class="my.module.MyRoleRuleContributor"/>
+		</role-rule-contributors>
+	</instance>
+</config>
+```
+
+The process engine (`tl-bpe`) gives the actors of a workflow step their roles on the process object
+this way, see the section "Step security" of its article `bpe/task-execution`.
+
+- The id of a contributed rule must not be used by another rule. A rule with a duplicate id, an
+  unknown role or another problem is reported in the log and left out; the other rules are used.
+  A problem in a configured rule leaves all rules unchanged instead.
+- After its rules changed and the change is committed, the contributor calls
+  `ElementAccessManager.refreshRoleRules()`. The node then loads the rules again in a background
+  thread and recomputes the changed rules as described above; the other nodes follow as described
+  under *Cluster*. `ElementAccessManager.reloadRoleRules()` loads the rules synchronously on the
+  current node.
+- A contributor is also asked within a commit, when the commit loads the rules of a new
+  generation. It may then read the knowledge base, which is up to date with all earlier commits,
+  but must not start a transaction or commit of its own.
+- The contributor is asked when the access manager starts, i.e. after the knowledge base and the
+  model service. A contributor depending on a service started later delivers no rules at that
+  point and requests a refresh once its rules are available.
+- A load replaces the rules as a whole: a request running concurrently sees either the rules
+  before or the rules after the load. Loads on one node run one after the other.
+
 ## Where the files are
 
 - Framework and module defaults: `WEB-INF/conf/*.config.xml` of the modules (for example
@@ -1112,12 +1240,14 @@ editor writes it as the difference to the base.
 ## Checking that the definition is complete: the coverage check
 
 `SecurityCoverageCheck` (module `com.top_logic.element`) analyses every non-abstract class of every
-module not listed in its `excluded-modules` and reports, per type:
+module not listed in its `excluded-modules` and reports, per type, the findings below. With
+`log-findings` (the default), it writes them to the log at the end of the startup, after the startup
+hooks, so that role rules contributed for data a startup hook creates are taken into account:
 
 | Finding | Meaning | Fix |
 |---|---|---|
 | no role source | neither a role rule nor a role parent rule applies and the type has no access parent, so no user can hold a role and every access is denied (direct assignments do not count as a definition); for a composition part, the message names the compositions holding it | access parent (`<container/>` for a composition part), role parent rule, role rule, or mark internal |
-| no read grant | no role is granted `Read` on the type (after module and inherited grants), so its objects are inaccessible to every user | grant on the type or its module, or mark internal |
+| no read grant | no role is granted `Read` on the type (after module and inherited grants) or an operation on a singleton of the type, so its objects are inaccessible to every user | grant on the type, its module or its singleton, or mark internal |
 | dead grant | an operation is granted to roles that no rule can deliver where the operation is checked; the grant never takes effect. `Create` is checked on the context the caller passes (`isAllowedCreate(person, type, context)`, the security root without context). As the context is not known statically, a role counts when it can be delivered on one of the plausible contexts or their role parents: the security root; a container, i.e. a concrete class whose composition - as in effect on that class, a narrowing override included - holds the type or one of its generalizations; a type the created type references (the targets of its references in effect, inverse references included, and their specializations; computed references and its own compositions left out). Every other operation is checked on the type or its role parents | add a rule delivering the role there, or grant a role delivered there |
 | shadowed rules | the type has a configured access parent, but role rules or role parent rules apply to it; they have no effect | delete the rules, or drop the access parent |
 | ignored grant | an operation is granted on the type (by the type or a generalization; a grant of a module entry only is not reported), but the access parent decides it alone; the grant has no effect | name the object itself as candidate (`<any-of><self/>...</any-of>`), or revoke the grant |

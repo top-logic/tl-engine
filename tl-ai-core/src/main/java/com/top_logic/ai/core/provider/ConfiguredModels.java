@@ -63,28 +63,22 @@ public record ConfiguredModels(Map<String, List<String>> modelsByProvider) {
 	}
 
 	/**
-	 * Every reference to a model: the model name alone for a model only one provider exposes, then
-	 * one {@code provider/model} reference for each provider and model it exposes.
+	 * The references to the models: one {@code provider/model} reference for each provider and model
+	 * it exposes, providers and models in configuration order.
+	 *
+	 * <p>
+	 * A model is offered once for each provider that exposes it, never as its name alone: the name
+	 * alone means the same model only as long as no second provider exposes it. A stored reference
+	 * that names no provider still {@link LLMProviderService#resolve(ModelRef) resolves}.
+	 * </p>
 	 */
 	public List<ModelRef> references() {
-		Map<String, Integer> providerCount = new LinkedHashMap<>();
-		for (List<String> models : modelsByProvider.values()) {
-			for (String model : models) {
-				providerCount.merge(model, Integer.valueOf(1), Integer::sum);
-			}
-		}
-		List<ModelRef> abbreviations = new ArrayList<>();
-		List<ModelRef> qualified = new ArrayList<>();
+		List<ModelRef> result = new ArrayList<>();
 		for (Map.Entry<String, List<String>> provider : modelsByProvider.entrySet()) {
 			for (String model : provider.getValue()) {
-				qualified.add(new ModelRef(provider.getKey(), model));
-				if (providerCount.get(model).intValue() == 1) {
-					abbreviations.add(new ModelRef(null, model));
-				}
+				result.add(new ModelRef(provider.getKey(), model));
 			}
 		}
-		List<ModelRef> result = new ArrayList<>(abbreviations);
-		result.addAll(qualified);
 		return List.copyOf(result);
 	}
 

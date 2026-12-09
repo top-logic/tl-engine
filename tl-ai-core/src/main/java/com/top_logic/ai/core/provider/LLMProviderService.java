@@ -992,12 +992,15 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	}
 
 	/**
-	 * Every reference to a configured model that {@link #resolve(ModelRef) resolves}: one
-	 * {@code provider/model} reference for each provider and model it exposes, and the model name
-	 * alone for a model only one provider exposes.
+	 * The references to the configured models: one {@code provider/model} reference for each
+	 * provider and model it exposes.
 	 *
-	 * @return The references, the providers and their models in configuration order, each
-	 *         abbreviation before the qualified references.
+	 * <p>
+	 * A reference that names only the model of one provider {@link #resolve(ModelRef) resolves},
+	 * too, but is not listed.
+	 * </p>
+	 *
+	 * @return The references, the providers and their models in configuration order.
 	 */
 	public List<ModelRef> getModelReferences() {
 		return configuredModels().references();

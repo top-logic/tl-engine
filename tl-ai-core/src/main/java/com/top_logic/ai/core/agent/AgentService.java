@@ -832,7 +832,7 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 		@Nullable
 		@Format(ModelRefFormat.class)
 		@Options(fun = ServiceModelOptions.class)
-		@ConfiguredModel
+		@ConfiguredModel(firstAvailableIfEmpty = true)
 		@Constraint(value = ModelRefConstraint.class)
 		ModelRef getDefaultModel();
 

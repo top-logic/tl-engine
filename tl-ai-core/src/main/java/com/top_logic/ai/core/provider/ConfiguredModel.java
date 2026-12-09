@@ -30,8 +30,9 @@ import com.top_logic.layout.form.values.edit.annotation.ControlAnnotation;
  *
  * <p>
  * A property of type {@link ModelRef} is offered the references to the models, written
- * {@code provider/model}, and the model name alone for a model only one provider exposes. A text
- * property is offered the model names without provider.
+ * {@code provider/model}, each model once for each provider that exposes it. A stored reference
+ * that names only the model stays as it is. A text property is offered the model names without
+ * provider: its value applies to the model of this name at every provider.
  * </p>
  *
  * @implNote The classic UI does not map this annotation. There a property offers a choice only if
@@ -43,5 +44,16 @@ import com.top_logic.layout.form.values.edit.annotation.ControlAnnotation;
 @TagName("configured-model")
 @ControlAnnotation
 public @interface ConfiguredModel {
-	// Pure marker.
+
+	/**
+	 * Whether a run uses the {@link LLMProviderService#defaultTarget() first model of the first
+	 * available provider} while the property names no model.
+	 *
+	 * <p>
+	 * The empty field of such a property displays this instead of an invitation to choose,
+	 * together with the model a run would use at the moment, if a provider is available.
+	 * </p>
+	 */
+	boolean firstAvailableIfEmpty() default false;
+
 }

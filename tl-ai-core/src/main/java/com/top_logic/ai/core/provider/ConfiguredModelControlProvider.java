@@ -15,6 +15,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.configedit.ConfigAnnotationControlProvider;
 import com.top_logic.layout.configedit.ConfigControlService;
@@ -28,6 +29,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.field.FixedOptionsFieldModel;
+import com.top_logic.util.Resources;
 
 /**
  * Creates the control of the React UI for a property annotated with {@link ConfiguredModel}: a
@@ -49,6 +51,11 @@ import com.top_logic.layout.react.field.FixedOptionsFieldModel;
  * The fallback models of a model, a list of {@link FailoverConfig.Target}s, are displayed as one
  * field in which several models are chosen and arranged.
  * </p>
+ *
+ * <p>
+ * The empty field of a property that is {@link ConfiguredModel#firstAvailableIfEmpty() served by
+ * the first available model} displays that rule and the model a run would use at the moment.
+ * </p>
  */
 public class ConfiguredModelControlProvider implements ConfigAnnotationControlProvider<ConfiguredModel> {
 
@@ -65,12 +72,36 @@ public class ConfiguredModelControlProvider implements ConfigAnnotationControlPr
 
 	@Override
 	public ReactControl createControl(ReactContext context, ConfigFieldModel model, ConfiguredModel annotation) {
+		ReactDropdownSelectControl choice;
 		if (model instanceof ConfigSelectFieldModel select) {
-			ReactDropdownSelectControl choice = new ReactDropdownSelectControl(context, select, LABELS, null, false);
+			choice = new ReactDropdownSelectControl(context, select, LABELS, null, false);
 			choice.setFreeEntry(ModelRef::parse);
-			return choice;
+		} else {
+			choice = createChoice(context, new ModelChoice(model, options(model), false), false);
 		}
-		return createChoice(context, new ModelChoice(model, options(model), false), false);
+		if (annotation.firstAvailableIfEmpty()) {
+			LLMProviderService providers =
+				LLMProviderService.Module.INSTANCE.isActive() ? LLMProviderService.getInstance() : null;
+			choice.setPlaceholder(Resources.getInstance().getString(firstAvailable(providers)));
+		}
+		return choice;
+	}
+
+	/**
+	 * What the empty field of a property displays that is
+	 * {@link ConfiguredModel#firstAvailableIfEmpty() served by the first available model}: this
+	 * rule, with the model a run would use at the moment.
+	 *
+	 * @param providers
+	 *        The running service, {@code null} if it does not run. The model is the one of the
+	 *        running service also in the form of the {@link LLMProviderService} itself: which
+	 *        provider is available depends on its credentials, which the configuration under edit
+	 *        does not hold.
+	 */
+	static ResKey firstAvailable(LLMProviderService providers) {
+		ModelRef current = providers == null ? null : providers.defaultTarget();
+		return current == null ? I18NConstants.FIRST_AVAILABLE_MODEL
+			: I18NConstants.FIRST_AVAILABLE_MODEL__MODEL.fill(current.toString());
 	}
 
 	/**
@@ -121,8 +152,8 @@ public class ConfiguredModelControlProvider implements ConfigAnnotationControlPr
 	 * The given models as texts.
 	 *
 	 * @param references
-	 *        Whether the texts are references to the models, written {@code provider/model} or
-	 *        only {@code model}, instead of the model names without provider.
+	 *        Whether the texts are references to the models, written {@code provider/model},
+	 *        instead of the model names without provider.
 	 */
 	static List<String> texts(ConfiguredModels models, boolean references) {
 		if (!references) {

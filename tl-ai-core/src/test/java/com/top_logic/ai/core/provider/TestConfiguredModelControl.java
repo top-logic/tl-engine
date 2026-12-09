@@ -36,7 +36,9 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.util.Resources;
 
 /**
  * Test of the models a configuration form offers for a property annotated with
@@ -45,13 +47,13 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 @SuppressWarnings("javadoc")
 public class TestConfiguredModelControl extends TestCase {
 
-	/** A model of one provider can be named without it, a model of two providers cannot. */
-	public void testReferencesAbbreviateOnlyUnambiguousModels() throws ConfigurationException {
+	/** A model is offered once for each provider that exposes it, never as its name alone. */
+	public void testReferencesNameTheProvider() throws ConfigurationException {
 		LLMProviderService.Config<?> service = service(provider("first", "shared,own"), provider("second", "shared"));
 
 		ConfiguredModels models = ConfiguredModels.of(service);
 
-		assertEquals(List.of("own", "first/shared", "first/own", "second/shared"),
+		assertEquals(List.of("first/shared", "first/own", "second/shared"),
 			ConfiguredModelControlProvider.texts(models, true));
 		assertEquals(List.of("shared", "own"), ConfiguredModelControlProvider.texts(models, false));
 	}
@@ -76,7 +78,7 @@ public class TestConfiguredModelControl extends TestCase {
 
 		ModelChoice choice = choice(field(target, FailoverConfig.Target.MODEL, service));
 
-		assertEquals(List.of("one", "first/one"), choice.getOptions());
+		assertEquals(List.of("first/one"), choice.getOptions());
 	}
 
 	/** A name no provider offers is displayed, and one that is entered is stored. */
@@ -169,6 +171,35 @@ public class TestConfiguredModelControl extends TestCase {
 		assertChoice(context, field(agents, AgentService.Config.DEFAULT_MODEL, agents));
 		assertChoice(context, field(TypedConfiguration.newConfigItem(AgentService.AgentOverride.class),
 			AgentService.AgentOverride.MODEL, agents));
+	}
+
+	/** A stored model name without provider is not offered any more, but stays the value. */
+	public void testStoredNameWithoutProviderIsKept() throws ConfigurationException {
+		AgentService.Config<?> agents = TypedConfiguration.newConfigItem(AgentService.Config.class);
+		ModelRef stored = new ModelRef(null, "one");
+		agents.update(agents.descriptor().getProperty(AgentService.Config.DEFAULT_MODEL), stored);
+
+		ConfigFieldModel field = field(agents, AgentService.Config.DEFAULT_MODEL, agents);
+
+		assertEquals(stored, field.getValue());
+		assertEquals(stored, agents.getDefaultModel());
+	}
+
+	/** Only the empty field of the default model says which model a run uses then. */
+	public void testOnlyTheEmptyDefaultModelSaysWhatIsUsed() throws ConfigurationException {
+		ReactContext context =
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+		AgentService.Config<?> agents = TypedConfiguration.newConfigItem(AgentService.Config.class);
+
+		ReactControl defaultModel = ConfigControlService.getInstance().createControl(context,
+			field(agents, AgentService.Config.DEFAULT_MODEL, agents));
+		ReactControl agentModel = ConfigControlService.getInstance().createControl(context,
+			field(TypedConfiguration.newConfigItem(AgentService.AgentOverride.class),
+				AgentService.AgentOverride.MODEL, agents));
+
+		assertEquals(Resources.getInstance().getString(ConfiguredModelControlProvider.firstAvailable(null)),
+			defaultModel.scriptingScalarState().get(FieldState.PLACEHOLDER__PROP));
+		assertNull(agentModel.scriptingScalarState().get(FieldState.PLACEHOLDER__PROP));
 	}
 
 	private static void assertChoice(ReactContext context, ConfigFieldModel field) {

@@ -78,6 +78,24 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_NO_PROVIDER_AVAILABLE__SECRETS;
 
 	/**
+	 * Text of an empty model field whose runs use the first model of the first available provider,
+	 * while no provider is available.
+	 *
+	 * @en First model of the first available provider
+	 * @de Erstes Modell des ersten verfügbaren Anbieters
+	 */
+	public static ResKey FIRST_AVAILABLE_MODEL;
+
+	/**
+	 * Text of an empty model field whose runs use the first model of the first available provider.
+	 * The argument is the reference to the model a run would use at the moment.
+	 *
+	 * @en First model of the first available provider (currently {0})
+	 * @de Erstes Modell des ersten verfügbaren Anbieters (derzeit {0})
+	 */
+	public static ResKey1 FIRST_AVAILABLE_MODEL__MODEL;
+
+	/**
 	 * A list of secrets in a message, the given list extended by the given secret.
 	 *
 	 * @en {0}, {1}

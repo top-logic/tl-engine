@@ -244,6 +244,17 @@ public class TestInactiveProvider extends TestCase {
 			new ModelRef(PRIMARY, PRIMARY), _service.defaultTarget());
 	}
 
+	/** The empty field of the default model names the model a run would use at the moment. */
+	public void testTheEmptyDefaultModelFieldNamesTheDefaultTarget() {
+		start(noFailover(), keyed(PRIMARY), keyed(SECOND));
+		assertEquals(I18NConstants.FIRST_AVAILABLE_MODEL, ConfiguredModelControlProvider.firstAvailable(_service));
+
+		provideKey(SECOND);
+
+		assertEquals(I18NConstants.FIRST_AVAILABLE_MODEL__MODEL.fill(SECOND + "/" + SECOND),
+			ConfiguredModelControlProvider.firstAvailable(_service));
+	}
+
 	/** Without any provider there is nothing to name. */
 	public void testWithoutProvidersNothingIsConfigured() {
 		start(noFailover());

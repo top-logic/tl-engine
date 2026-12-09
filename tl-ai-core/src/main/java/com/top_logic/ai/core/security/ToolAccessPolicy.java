@@ -464,6 +464,13 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 * kind for every group of ToolGroups.ALL; an application overrides single properties of such an
 	 * entry by writing an entry with the same name, or adds entries for groups of its own.
 	 */
+	@DisplayOrder({
+		GroupMembership.NAME_ATTRIBUTE,
+		GroupMembership.LABEL,
+		GroupMembership.DESCRIPTION,
+		GroupMembership.TOOLS,
+		GroupMembership.PRESELECTED,
+	})
 	interface GroupMembership extends NamedConfigMandatory {
 
 		/**
@@ -588,6 +595,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 * What the users with one role may use in addition to what is allowed for all users, and what
 	 * they may not use.
 	 */
+	@DisplayOrder({
+		RoleAccess.NAME_ATTRIBUTE,
+		RoleAccess.GRANTS,
+		RoleAccess.DENIES,
+	})
 	interface RoleAccess extends NamedConfigMandatory {
 
 		/**
@@ -836,6 +848,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	/**
 	 * Which agents the users with one role may use, and which they may not use.
 	 */
+	@DisplayOrder({
+		AgentRoleAccess.NAME_ATTRIBUTE,
+		AgentRoleAccess.GRANTS,
+		AgentRoleAccess.DENIES,
+	})
 	interface AgentRoleAccess extends NamedConfigMandatory {
 
 		/**
@@ -1009,6 +1026,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	/**
 	 * Which models the users with one role may choose, and which they may not use.
 	 */
+	@DisplayOrder({
+		ModelRoleAccess.NAME_ATTRIBUTE,
+		ModelRoleAccess.GRANTS,
+		ModelRoleAccess.DENIES,
+	})
 	interface ModelRoleAccess extends NamedConfigMandatory {
 
 		/**
@@ -1183,6 +1205,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	/**
 	 * Which MCP servers the users with one role may add, and which they may not use.
 	 */
+	@DisplayOrder({
+		McpRoleAccess.NAME_ATTRIBUTE,
+		McpRoleAccess.GRANTS,
+		McpRoleAccess.DENIES,
+	})
 	interface McpRoleAccess extends NamedConfigMandatory {
 
 		/**

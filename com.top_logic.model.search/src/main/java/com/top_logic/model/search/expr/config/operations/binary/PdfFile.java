@@ -20,6 +20,8 @@ import org.xhtmlrenderer.pdf.ITextFontResolver;
 import org.xhtmlrenderer.pdf.ITextOutputDevice;
 import org.xhtmlrenderer.pdf.ITextRenderer;
 import org.xhtmlrenderer.pdf.ITextUserAgent;
+import org.xhtmlrenderer.render.FSFont;
+import org.xhtmlrenderer.render.JustificationInfo;
 import org.xhtmlrenderer.simple.extend.XhtmlNamespaceHandler;
 
 import com.lowagie.text.DocumentException;
@@ -556,13 +558,13 @@ public class PdfFile extends GenericMethod {
 			// Create ITextRenderer with resolution conversion factor
 			// Factor converts DPI to points: resolution DPI / 72 points per inch
 			float resolutionFactor = resolution / DPI_TO_POINTS_FACTOR;
+			ITextOutputDevice device = new VisibleTextOutputDevice(resolutionFactor);
 			ITextRenderer renderer;
 			if (offline) {
-				ITextOutputDevice device = new ITextOutputDevice(resolutionFactor);
 				renderer = new ITextRenderer(resolutionFactor, ANTI_ALIASING_PASSES, device,
 					new OfflineUserAgent(device, ANTI_ALIASING_PASSES));
 			} else {
-				renderer = new ITextRenderer(resolutionFactor, ANTI_ALIASING_PASSES);
+				renderer = new ITextRenderer(resolutionFactor, ANTI_ALIASING_PASSES, device);
 			}
 			addUnicodeFont(renderer.getFontResolver());
 			SharedContext sharedContext = renderer.getSharedContext();
@@ -659,6 +661,39 @@ public class PdfFile extends GenericMethod {
 	public boolean isSideEffectFree() {
 		// PDF generation is a pure function with no side effects
 		return true;
+	}
+
+	/**
+	 * {@link ITextOutputDevice} that draws no text of the font size zero.
+	 *
+	 * <p>
+	 * A page sets <code>font-size: 0</code> on a container to remove the gaps the white space between
+	 * its inline blocks would leave. The renderer still draws that white space, and the PDF library
+	 * refuses a font of size zero, so the whole conversion would fail for text nobody can see.
+	 * </p>
+	 */
+	static final class VisibleTextOutputDevice extends ITextOutputDevice {
+
+		private FSFont _font;
+
+		VisibleTextOutputDevice(float dotsPerPoint) {
+			super(dotsPerPoint);
+		}
+
+		@Override
+		public void setFont(FSFont font) {
+			_font = font;
+			super.setFont(font);
+		}
+
+		@Override
+		public void drawString(String s, float x, float y, JustificationInfo info) {
+			if (_font != null && _font.getSize2D() <= 0) {
+				return;
+			}
+			super.drawString(s, x, y, info);
+		}
+
 	}
 
 	/**

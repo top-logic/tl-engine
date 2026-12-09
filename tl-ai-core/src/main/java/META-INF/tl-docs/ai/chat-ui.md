@@ -1,5 +1,5 @@
 ---
-description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and the routes /html/{id}, /screenshot/{id} and /archived-page/{handle}.
+description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ChatSSEHandler on the window's React event stream, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, ChatSessionManager / ChatHistoryService, approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and the routes /screenshot/{id} and /archived-page/{handle}.
 order: 67
 ---
 
@@ -214,9 +214,8 @@ A document the agent writes for the user - a report, a letter, slides - is a `tl
 
 ## Served content
 
-`tl-ai-core` serves content on three routes, and they are deliberately not alike:
+`tl-ai-core` serves content on two routes, both behind a login. A page an agent writes is no route of its own: it is a [document of the chat](#documents-of-a-chat), shown in the document frame, which runs no script.
 
-- **`/html/{id}`** (`GeneratedHtmlPageServlet`) answers **anonymously**. A page `publishPage` stored is meant to be handed around, so its unguessable 128-bit id is the capability, and the answer carries a sandbox CSP so that HTML a model wrote cannot act in the application's origin.
 - **`/screenshot/{id}`** (`ScreenshotServlet`) requires a **login** and then asks `ScreenshotService.mayRead` - the owner, or an administrator. A screenshot is a picture of a page somebody drove a browser to on their own account; the id is defence in depth, not the rule. A foreign id and an unknown id both answer 404, so the route says nothing about which ids exist. `browserScreenshot` returns `ScreenshotService.viewUrl(...)` and tells the model to write it as a Markdown image, which both rendering paths keep; see [screenshots](#screenshots).
 - **`/archived-page/{handle}`** (`ArchivedPageServlet`) follows the screenshot rule: it shows the copy of a web page an agent run read - login, then the reading account or an administrator, 404 for unknown and foreign handles alike - rendered through `Converters.markdownToHtmlString` under a CSP that loads nothing.
 

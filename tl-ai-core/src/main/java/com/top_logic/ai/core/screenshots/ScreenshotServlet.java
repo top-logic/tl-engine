@@ -29,10 +29,9 @@ import com.top_logic.ai.core.screenshots.model.Screenshot;
  * </p>
  *
  * <p>
- * <b>A login is required, and the login is the boundary.</b> Unlike {@code GeneratedHtmlPageServlet}
- * - which answers {@code /html/{id}} anonymously, because a published page is meant to be handed
- * around - a screenshot is a picture of a page somebody drove a browser to on their own account,
- * and nothing about it is meant to be shared by link. This servlet therefore sits on
+ * <b>A login is required, and the login is the boundary.</b> A screenshot is a picture of a page
+ * somebody drove a browser to on their own account, and nothing about it is meant to be shared by
+ * link. This servlet therefore sits on
  * {@link SignedInContentServlet}, the "a valid login is required" base, refuses a request
  * that carries no signed-in account, and then asks {@link ScreenshotService#mayRead} - the owner,
  * or an administrator. The unguessable id is defence in depth on top of that, not the rule.

@@ -46,28 +46,9 @@
 		</index>
 	</metaobject>
 
-	<metaobject
-		object_name="GeneratedHtmlPage"
-		super_class="TLObject"
-	>
-		<mo_attribute
-			att_name="id"
-			att_type="String"
-			db_size="32"
-			mandatory="true"
-		/>
-		<mo_attribute
-			att_name="title"
-			att_type="String"
-			db_size="255"
-			mandatory="true"
-		/>
-	</metaobject>
-
 	<!-- Persisted browser screenshots (see browserScreenshot tool). The scalar string metadata
 	     get dedicated columns; the PNG payload (image, Binary), the capture timestamp (capturedAt,
-	     DateTime) and the owner reference use generic flex/association storage, mirroring how
-	     GeneratedHtmlPage stores its htmlContent/owner. -->
+	     DateTime) and the owner reference use generic flex/association storage. -->
 	<metaobject
 		object_name="Screenshot"
 		super_class="TLObject"

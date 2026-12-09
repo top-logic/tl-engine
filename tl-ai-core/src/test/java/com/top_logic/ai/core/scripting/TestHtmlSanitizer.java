@@ -94,14 +94,16 @@ public class TestHtmlSanitizer extends TestCase {
 	}
 
 	/**
-	 * A link into this application stays relative. {@code publishPage} returns a root-relative URL
-	 * whenever the deployment declares no {@code %HOST%}, so rewriting it to an absolute one
-	 * against the filter's own resolution base would point the reader at the wrong host.
+	 * A link into this application stays relative. A tool returns a root-relative URL (e.g. to an
+	 * archived page) whenever the deployment declares no {@code %HOST%}, so rewriting it to an
+	 * absolute one against the filter's own resolution base would point the reader at the wrong
+	 * host.
 	 */
 	public void testRelativeLinkIsNeitherDroppedNorRewritten() {
-		String html = HtmlSanitizer.sanitize("<a href=\"/hype/html/a7f3b2\">page</a>");
+		String html = HtmlSanitizer.sanitize("<a href=\"/hype/archived-page/a7f3b2\">page</a>");
 
-		assertTrue("A relative link must stay as written: " + html, html.contains("href=\"/hype/html/a7f3b2\""));
+		assertTrue("A relative link must stay as written: " + html,
+			html.contains("href=\"/hype/archived-page/a7f3b2\""));
 		assertFalse("The resolution base must not leak into the output: " + html, html.contains("localhost"));
 	}
 

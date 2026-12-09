@@ -46,7 +46,7 @@ A `webSearch` hit is not registered: a result nobody opened was not read. A run 
 
 1. A reference that names a source on the reading list, of a **declared kind**, becomes a footnote `[n]` behind the marker's text, numbered per answer in reading order; a source cited twice keeps its number.
 2. A `tl:` reference that names nothing read loses its link and keeps its text.
-3. An `http(s)` address that names nothing read but occurs in the turn's tool results or in the user's message - a search hit, a page `publishPage` returned - stays an ordinary link; any other address is invented and loses its link.
+3. An `http(s)` address that names nothing read but occurs in the turn's tool results or in the user's message - a search hit, the address of a screenshot or an archived page - stays an ordinary link; any other address is invented and loses its link.
 4. In an answer that cites, a `[n]` the model wrote itself is written `&#91;n&#93;`, so it cannot pass for a footnote. An answer that cites nothing is not touched.
 
 Images, relative links and links of other schemes are no markers. `CitationExcerpt` produces what the popover shows from what the tool read (`ReadSource.text`), never from the raw transport format: a window around the passage, highlighted, when the link title is a passage of at least 12 characters the read text contains and the kind has `passage="true"`; else the opening sentences of a page, an object's own prose field or its `label: value` fields, or the title.

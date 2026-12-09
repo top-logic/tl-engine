@@ -157,8 +157,8 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 	 * Looks up a screenshot by the id its viewing URL carries.
 	 *
 	 * <p>
-	 * The lookup is a scan over the type's instances, as {@code GeneratedHtmlPageService#findById}
-	 * is: the id lives in generic (flex) storage, so there is no column to index it by. Screenshots
+	 * The lookup is a scan over the type's instances: the id lives in generic (flex) storage, so
+	 * there is no column to index it by. Screenshots
 	 * are few and the scan reads only their metadata - the PNG payload stays unread until
 	 * {@link Screenshot#getImage()} is called.
 	 * </p>

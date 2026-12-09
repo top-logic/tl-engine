@@ -367,15 +367,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 MODEL_ELEMENT_DELETED__NAME;
 
-	/**
-	 * Commit message of an agent tool call: page published.
-	 *
-	 * @en Page ''{0}'' published
-	 * @de Seite „{0}“ veröffentlicht
-	 * @see com.top_logic.ai.core.tools.util.PublishHtmlPageTool#publishPage
-	 */
-	public static ResKey1 PAGE_PUBLISHED__TITLE;
-
 	static {
 		initConstants(I18NConstants.class);
 	}

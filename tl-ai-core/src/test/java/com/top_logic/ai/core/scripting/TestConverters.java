@@ -148,14 +148,14 @@ public class TestConverters extends TestCase {
 	}
 
 	/**
-	 * A root-relative link has to survive: {@code publishPage} returns one whenever the deployment
-	 * declares no {@code %HOST%}, and the model puts it into its answer.
+	 * A root-relative link has to survive: a tool returns one (e.g. to an archived page) whenever
+	 * the deployment declares no {@code %HOST%}, and the model puts it into its answer.
 	 */
 	public void testRootRelativeLinkSurvives() {
-		String html = Converters.markdownToHtmlString("[report](/hype/html/a7f3b2)");
+		String html = Converters.markdownToHtmlString("[report](/hype/archived-page/a7f3b2)");
 
 		assertTrue("A link into this application must survive: " + html,
-			html.contains("href=\"/hype/html/a7f3b2\""));
+			html.contains("href=\"/hype/archived-page/a7f3b2\""));
 	}
 
 	public void testAnchorLinkSurvives() {

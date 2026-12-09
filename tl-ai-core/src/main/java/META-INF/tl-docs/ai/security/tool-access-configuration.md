@@ -50,7 +50,7 @@ A **tool group** is the unit you grant. Every tool declares which group it is in
 | `agent.meta` | Inspect which agents, skills and tools exist. Read-only. |
 | `interaction` | Ask the user a question, load a skill, delegate to a subagent. |
 | `introspection` | `listTools`: which tools and skills *this agent* carries, and which of them the acting account may use. Not what the application has elsewhere - that is `agent.meta`. |
-| `workspace` | The user's own tasks and published pages. |
+| `workspace` | The user's own tasks and documents. |
 | `egress` | Send data out of the application: web fetch and search, the browser, issue trackers, remote MCP servers. |
 | `script` | **Privileged.** Change data with one TL-Script (`changeData`). Alone it reaches only the dry run, which saves nothing: **making** the change requires `data.write` on top. |
 | `model.structure` | **Privileged.** Change the model, its annotations and layouts. |

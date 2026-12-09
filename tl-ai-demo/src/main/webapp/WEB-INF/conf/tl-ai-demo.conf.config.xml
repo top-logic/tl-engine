@@ -189,7 +189,7 @@
 			What every account of the demo may do with the agent tools, and what an unattended run may
 			reach. The demo grants no roles of its own (no <tool-access>): every account may read and
 			change data in its own model access rights, run TL-Script and use its own workspace (the
-			tasks, the published pages, the memories and the documents the agent creates for it).
+			tasks, the memories and the documents the agent creates for it).
 
 			The baseline replaces the engine's read-only default (model.read, data.read) - a policy that
 			writes <baseline> gets exactly what it lists.

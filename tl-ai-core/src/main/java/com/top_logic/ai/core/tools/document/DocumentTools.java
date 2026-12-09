@@ -101,9 +101,7 @@ public class DocumentTools {
 		name = "createDocument",
 		description = "Write a document for the user and show it beside the conversation. Use it whenever "
 			+ "the user asks for a document, a file, a report, a write-up, a presentation, a spreadsheet or an HTML "
-			+ "page to keep, download or send - not for an answer that belongs in the chat, and not for a page the "
-			+ "application publishes under a URL of its own for others to open (only that is publishPage). A request "
-			+ "for an HTML file or page with no word about publishing it is this tool. "
+			+ "page - not for an answer that belongs in the chat. "
 			+ "'kind' markdown is a Markdown text (headings, paragraphs, lists, tables, task lists '- [ ] item'); "
 			+ "html is an HTML page or fragment, without scripts. The user exports these to PDF and other formats "
 			+ "from the shown document: a text that should become a PDF is markdown or html, never a script. "

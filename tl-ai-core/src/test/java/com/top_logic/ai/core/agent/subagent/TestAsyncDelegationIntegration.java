@@ -60,8 +60,6 @@ import com.top_logic.util.model.ModelService;
  * NOTE: These tests do NOT run in the Maven sandbox (bare {@code mvn test}) because the
  * TopLogic module cannot be started there. They are intended to run in the full CI/app
  * environment where {@link KBSetup} and {@link ServiceTestSetup} boot the framework.
- * This is consistent with the pre-existing {@code TestPublishHtmlPageTool} behavior on
- * this branch.
  * </p>
  */
 public class TestAsyncDelegationIntegration extends BasicTestCase {

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Deletes the model module tl.ai.htmlpages with its pages and drops the table GeneratedHtmlPage.
+	An agent writes an HTML page as a document of the chat (tl.ai.execution:GeneratedDocument); the
+	tool that stored a page of tl.ai.htmlpages and the route that served it are gone. A stored page
+	belongs to no chat, and nothing in the application shows it, so it is deleted, not converted.
+
+	The processors skip what is already missing, so a repetition deletes nothing more.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Agent_documents_remove_generated_html_pages"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30335_delete_encryption_format"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30039_delete_password_reset_input"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Agent_documents_create_generated_document"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<!--
+			Deletes the pages with their flex attributes (the HTML content) and their links (the
+			owner). This needs the table, so it runs before the table is dropped.
+		-->
+		<delete-class name="tl.ai.htmlpages:GeneratedHtmlPage"
+			type-table="GeneratedHtmlPage"
+		/>
+		<delete-table>
+			<table object_name="GeneratedHtmlPage"/>
+		</delete-table>
+
+		<!--
+			Fails rather than deleting silently: anything left in the module at this point is a type
+			this migration failed to remove.
+		-->
+		<delete-module name="tl.ai.htmlpages"
+			fail-on-existing-types="true"
+		/>
+	</processors>
+</migration>

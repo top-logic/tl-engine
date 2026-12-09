@@ -48,7 +48,17 @@ import com.top_logic.model.annotate.TLAttributeAnnotation;
  * The view brings no frame or title of its own. Where it is embedded, it is framed by a group
  * titled with the label of the attribute, unless the <code>&lt;field&gt;</code> embedding it says
  * otherwise, see {@link FieldElement.Config#getFrame()}. The view follows the display mode of the
- * attribute: for an attribute that is hidden, nothing is shown.
+ * attribute: for an attribute that is hidden, nothing is shown. An attribute that cannot be edited
+ * while the form is edited - read-only by its mode, not writable by the current user, or a
+ * <code>&lt;field readonly="true"&gt;</code> - shows its view displaying the values only.
+ * </p>
+ *
+ * <p>
+ * In a table, a cell of the attribute shows a preview of the value and a button opening the view
+ * in a dialog of the {@link #getWidth() width} and {@link #getHeight() height} given here. The view
+ * there edits the row on top of the edit of the row: OK writes the changes into the row, Cancel
+ * leaves the row as it was. Where the row is not edited, the dialog displays the row only, see
+ * {@link com.top_logic.layout.view.element.FieldViewEditing}.
  * </p>
  *
  * <pre>

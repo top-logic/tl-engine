@@ -111,6 +111,10 @@ public class FieldElement implements UIElement {
 
 		/**
 		 * Whether the field should always be read-only regardless of form edit mode.
+		 *
+		 * <p>
+		 * An attribute with a {@link TLFieldView} shows its view displaying the values only.
+		 * </p>
 		 */
 		@Name(READONLY)
 		boolean getReadonly();
@@ -233,7 +237,8 @@ public class FieldElement implements UIElement {
 		Boolean fullLine = _config.getFullLine();
 		return new FieldViewControl(context, formModel, attribute,
 			inputContext -> createInput(inputContext, formModel, _config.getLabelPosition()), _config.getFrame(),
-			_config.getLabel(), fullLine == null || fullLine.booleanValue(), _config.getCssClass());
+			_config.getLabel(), fullLine == null || fullLine.booleanValue(), _config.getCssClass(),
+			_config.getReadonly());
 	}
 
 	/**

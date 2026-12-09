@@ -728,6 +728,14 @@
 				</attributes>
 			</class>
 			<class name="TripStop">
+				<annotations>
+					<label>
+						<label-provider
+							get-label="stop -> $stop.get(`demo.react:TripStop#place`)"
+							without-security="true"
+						/>
+					</label>
+				</annotations>
 				<attributes>
 					<property name="place"
 						mandatory="true"
@@ -741,6 +749,28 @@
 					/>
 					<property name="note"
 						type="tl.core:String"
+					/>
+				</attributes>
+			</class>
+			<!--
+				Travel plan of the <field-view> demo: its trips are the rows of a composition table in a
+				form, whose cells of the stops and the travelers open the views of these attributes.
+			-->
+			<class name="TravelPlan">
+				<annotations>
+					<instance-presentation icon="css:bi bi-map"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<reference name="trips"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Trip"
 					/>
 				</attributes>
 			</class>

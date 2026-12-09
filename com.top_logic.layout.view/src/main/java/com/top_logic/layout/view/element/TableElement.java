@@ -39,7 +39,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
-import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.QueryRowSetBinding;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetTableControl;
@@ -387,7 +387,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 	 */
 	private IReactControl createEditableControl(ViewContext context, List<ViewChannel> inputChannels,
 			Object[] inputValues, RowTypes types, RowsResult initialRows) {
-		FormControl formControl = rowEditForm(context);
+		FormModel formModel = rowEditForm(context);
 
 		TLClass createType = createType(inputValues);
 		List<TLStructuredType> rowTypes = resolveRowTypes(types, initialRows.rows());
@@ -402,7 +402,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 			createType == null ? List.of() : List.copyOf(ModelAccessPolicy.concreteTypes(createType)),
 			_config.getOnRemove());
 
-		RowSetTableControl control = createRowEditControl(context, formControl, binding, types, rowTypes,
+		RowSetTableControl control = createRowEditControl(context, formModel, binding, types, rowTypes,
 			inputChannels, _rowClass.bind(inputChannels), _rowRole.bind(inputChannels), initialGrouping());
 		diagnosticsTarget[0] = control;
 		applyRowDiagnostics(control, initialRows.securityReport());
@@ -413,7 +413,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 			roles.cellIndependent(), roles.columnOnly());
 		control.init();
 
-		contributeRowCommands(context, formControl, binding, control, !binding.getCreateTypes().isEmpty());
+		contributeRowCommands(context, formModel, binding, control, !binding.getCreateTypes().isEmpty());
 		contributeExportCommand(context, control, () -> control.getTableControl().getView(),
 			control::getExportRenderers, inputChannels);
 

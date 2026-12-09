@@ -65,6 +65,24 @@ public interface RowSetOwner {
 	}
 
 	/**
+	 * The level the {@link #object() editing buffer} of the owner belongs to, which buffers the
+	 * rows of a session taking part in the edit of the owner as well.
+	 *
+	 * <p>
+	 * So for a form editing on top of the level of a row, in a dialog opened from the cell of the
+	 * row, see {@link FormControl#setParentLevel(EditLevel)}: the rows of its composition tables are
+	 * buffered on the level of the form, and confirming the form transfers them together with the
+	 * buffer of its object.
+	 * </p>
+	 *
+	 * @return {@code null} for an owner that is stored on its own, whose sessions buffer their rows
+	 *         on a root level of their own and store them with the owner.
+	 */
+	default EditLevel level() {
+		return null;
+	}
+
+	/**
 	 * The validation of the values edited, which the buffers of the rows join; {@code null} while
 	 * the owner is not edited.
 	 */
@@ -114,6 +132,11 @@ public interface RowSetOwner {
 			@Override
 			public TLObject object() {
 				return form.getOverlay();
+			}
+
+			@Override
+			public EditLevel level() {
+				return form.editLevel();
 			}
 
 			@Override

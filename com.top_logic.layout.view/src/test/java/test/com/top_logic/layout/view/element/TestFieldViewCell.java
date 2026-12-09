@@ -1,0 +1,908 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package test.com.top_logic.layout.view.element;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import junit.framework.Test;
+
+import test.com.top_logic.layout.view.form.TestFormLocking;
+import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
+
+import com.top_logic.base.locking.LockService;
+import com.top_logic.base.locking.handler.LockHandler;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.element.model.DynamicModelService;
+import com.top_logic.gui.ThemeFactory;
+import com.top_logic.knowledge.service.I18NConstants;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.form.model.AbstractFieldModel;
+import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
+import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
+import com.top_logic.layout.react.control.overlay.DialogHandle;
+import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.control.overlay.DialogResult;
+import com.top_logic.layout.react.control.overlay.DialogResultHandler;
+import com.top_logic.layout.react.control.table.CellControlFactory;
+import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.dirty.StateHandler;
+import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.element.FieldViewEditing;
+import com.top_logic.layout.view.element.FormElement;
+import com.top_logic.layout.view.element.LockHandlerOptions;
+import com.top_logic.layout.view.element.TableElement;
+import com.top_logic.layout.view.form.DialogCellModel;
+import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.QueryRowSetBinding;
+import com.top_logic.layout.view.form.RowEditPolicy;
+import com.top_logic.layout.view.form.RowSetBinding;
+import com.top_logic.layout.view.form.RowSetTableControl;
+import com.top_logic.layout.view.form.TLFieldView;
+import com.top_logic.layout.view.form.ViewOnlyFormModel;
+import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.layout.view.table.ColumnType;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.table.CellContent;
+import com.top_logic.table.Row;
+import com.top_logic.table.TableView;
+import com.top_logic.util.error.TopLogicException;
+
+/**
+ * Tests an attribute with a {@link TLFieldView} in a table cell, see {@link FieldViewEditing}, and
+ * the view of an attribute that is displayed only while the form is edited, see
+ * {@link ViewOnlyFormModel}.
+ *
+ * <p>
+ * The test model is the one of {@link TestFieldView}, with a <code>Holder</code> holding
+ * <code>Owner</code>s in its composition <code>owners</code>. An <code>Owner</code> has, besides
+ * the attributes described there, the attribute <code>fixed</code> that is read-only by its
+ * visibility and names the view <code>test/field-view/fixed.view.xml</code> (a field for
+ * <code>fixed</code> and one for <code>name</code>), the composition <code>plainParts</code>
+ * without annotation, and the reference <code>contact</code> to an <code>Other</code>, whose view
+ * <code>test/field-view/contact.view.xml</code> shows the field <code>note</code> of the referenced
+ * object.
+ * </p>
+ */
+public class TestFieldViewCell extends AbstractModelAccessTest {
+
+	private static final String FIELD_VIEW_MODULE = "TestViewFieldView";
+
+	private static final String HOLDER = "Holder";
+
+	private static final String OWNER = "Owner";
+
+	private static final String PART = "Part";
+
+	private static final String OWNERS = "owners";
+
+	private static final String NOTE = "note";
+
+	private static final String FIXED = "fixed";
+
+	private static final String PARTS = "parts";
+
+	private static final String PLAIN_PARTS = "plainParts";
+
+	private static final String OTHER = "Other";
+
+	private static final String CONTACT = "contact";
+
+	private static final String SUB_PARTS = "subParts";
+
+	/** The command a button is pressed with. */
+	private static final String CLICK = "click";
+
+	private static final String FORM = "form";
+
+	private static final String INPUT = "item";
+
+	private static final String OWNERS_TABLE = "<form input='" + INPUT + "'><composition-table attribute='" + OWNERS
+		+ "'><columns><column attribute='" + NAME + "'/><column attribute='" + NOTE + "'/><column attribute='"
+		+ FIXED + "'/><column attribute='" + PARTS + "'/><column attribute='" + PLAIN_PARTS
+		+ "'/><column attribute='" + CONTACT + "'/></columns></composition-table></form>";
+
+	private RecordingDialogManager _dialogs;
+
+	private DefaultViewChannel _input;
+
+	private ViewContext _context;
+
+	private List<ReactControl> _controls;
+
+	private TLObject _holder;
+
+	private TLObject _owner;
+
+	private TLObject _contact;
+
+	private TLObject _part;
+
+	private TLObject _plainPart;
+
+	private TLObject _subPart;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		SSEUpdateQueue queue = new SSEUpdateQueue();
+		_dialogs = new RecordingDialogManager();
+		queue.setDialogManager(_dialogs);
+		_input = new DefaultViewChannel(INPUT);
+		_context = new DefaultViewContext(new DefaultReactContext("", "test", queue, new ReactWindowRegistry("test")));
+		_context.registerChannel(INPUT, _input);
+		_controls = new ArrayList<>();
+
+		_holder = newObject(fieldViewType(HOLDER), "holder");
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_owner = DynamicModelService.getFactoryFor(FIELD_VIEW_MODULE).createObject(ownerType());
+			_owner.tUpdateByName(NAME, "owner");
+			_owner.tUpdateByName(NOTE, "old note");
+			_owner.tUpdateByName(FIXED, "fixed value");
+			_part = newPart("part");
+			_owner.tUpdateByName(PARTS, List.of(_part));
+			_subPart = newPart("sub part");
+			_plainPart = newPart("plain part");
+			_plainPart.tUpdateByName(SUB_PARTS, List.of(_subPart));
+			_owner.tUpdateByName(PLAIN_PARTS, List.of(_plainPart));
+			_contact = DynamicModelService.getFactoryFor(FIELD_VIEW_MODULE)
+				.createObject((TLClass) TLModelUtil.findType(model(), fieldViewType(OTHER)));
+			_contact.tUpdateByName(NAME, "contact");
+			_contact.tUpdateByName(NOTE, "contact note");
+			_owner.tUpdateByName(CONTACT, _contact);
+			_holder.tUpdateByName(OWNERS, List.of(_owner));
+			tx.commit();
+		}
+	}
+
+	private static TLObject newPart(String name) {
+		TLObject result = DynamicModelService.getFactoryFor(FIELD_VIEW_MODULE)
+			.createObject((TLClass) TLModelUtil.findType(model(), fieldViewType(PART)));
+		result.tUpdateByName(NAME, name);
+		return result;
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		for (ReactControl control : _controls) {
+			control.cleanupTree();
+		}
+		_controls = null;
+		_context = null;
+		_input = null;
+		_dialogs = null;
+		super.tearDown();
+	}
+
+	/**
+	 * The tests are about the editing in the dialog, not about the access rights.
+	 */
+	@Override
+	protected boolean checksSecurity() {
+		return false;
+	}
+
+	@Override
+	protected Person initialUser() {
+		return _root;
+	}
+
+	/**
+	 * The cell of an attribute with a field view shows a preview of the value and opens the view in
+	 * a dialog, whose form edits the row; the attribute itself is shown by its input without label
+	 * there. A cell of an attribute without field view is edited in the cell as always.
+	 */
+	public void testCellOpensView() throws Exception {
+		RowSetTableControl table = editOwners();
+		TLObject row = single(table.session().currentRows());
+
+		ReactCompactFieldControl cell = cell(table, row, NOTE);
+		assertNotNull("The cell of the attribute with field view is a compact field.", cell);
+		assertTrue(cell.getFieldModel() instanceof DialogCellModel);
+		assertTrue(cell.getFieldModel().isEditable());
+		assertEquals("old note", cell.getPreviewText());
+		assertNull("An attribute without field view is edited in its cell.", cell(table, row, NAME));
+
+		open(cell);
+		FormControl dialogForm = dialogForm();
+		assertTrue("The view edits the row.", dialogForm.isEditMode());
+		assertEquals("The dialog shows the view.", List.of(NOTE, NAME), List.copyOf(fields(dialogForm).keySet()));
+		assertEquals("Cancel and OK.", 2, dialogActions().size());
+		press(dialogActions().get(0));
+	}
+
+	/**
+	 * OK writes the values entered in the view into the buffer of the row; the form stores them
+	 * with the row.
+	 */
+	public void testOkWritesRowOfForm() throws Exception {
+		RowSetTableControl table = editOwners();
+		FormControl form = (FormControl) _controls.get(0);
+		TLObject row = single(table.session().currentRows());
+		ReactCompactFieldControl cell = cell(table, row, NOTE);
+
+		open(cell);
+		Map<String, ReactFormFieldChromeControl> fields = fields(dialogForm());
+		setValue(fields.get(NOTE), "new note");
+		setValue(fields.get(NAME), "renamed");
+		assertEquals("Nothing reaches the row before OK.", "old note", row.tValueByName(NOTE));
+		press(dialogActions().get(1));
+
+		assertTrue(_dialogs._open.isEmpty());
+		assertEquals("new note", row.tValueByName(NOTE));
+		assertEquals("renamed", row.tValueByName(NAME));
+		assertEquals("new note", cell.getPreviewText());
+		assertEquals("Nothing is stored before the form is saved.", "old note", _owner.tValueByName(NOTE));
+		assertTrue(form.isDirty());
+
+		form.executeSave();
+		assertEquals("new note", _owner.tValueByName(NOTE));
+		assertEquals("renamed", _owner.tValueByName(NAME));
+	}
+
+	/**
+	 * Cancel leaves the row as it was.
+	 */
+	public void testCancelLeavesRow() throws Exception {
+		RowSetTableControl table = editOwners();
+		FormControl form = (FormControl) _controls.get(0);
+		TLObject row = single(table.session().currentRows());
+		ReactCompactFieldControl cell = cell(table, row, NOTE);
+
+		open(cell);
+		setValue(fields(dialogForm()).get(NOTE), "new note");
+		press(dialogActions().get(0));
+
+		assertTrue(_dialogs._open.isEmpty());
+		assertEquals("old note", row.tValueByName(NOTE));
+		assertEquals("old note", cell.getPreviewText());
+		assertFalse(form.isDirty());
+	}
+
+	/**
+	 * A composition table in the view edits the parts of the row: OK is refused while a part is not
+	 * valid, and writes the parts into the row once it is; the form stores them with the row.
+	 */
+	public void testPartsOfStoredRow() throws Exception {
+		RowSetTableControl table = editOwners();
+		FormControl form = (FormControl) _controls.get(0);
+		TLObject row = single(table.session().currentRows());
+		ReactCompactFieldControl cell = cell(table, row, PARTS);
+		assertEquals("part", cell.getPreviewText());
+
+		open(cell);
+		RowSetTableControl parts = find(dialogForm(), RowSetTableControl.class);
+		assertNotNull("The view shows the table of the parts.", parts);
+		TLObject added = parts.addRow();
+		try {
+			press(dialogActions().get(1));
+			fail("A part without its mandatory name must refuse OK.");
+		} catch (TopLogicException ex) {
+			// Expected.
+		}
+		assertEquals("The dialog stays open.", 1, _dialogs._open.size());
+		assertEquals("Nothing reached the row.", 1, ((List<?>) row.tValueByName(PARTS)).size());
+
+		added.tUpdateByName(NAME, "added");
+		press(dialogActions().get(1));
+		assertTrue(_dialogs._open.isEmpty());
+		assertEquals("part, added", cell.getPreviewText());
+		assertEquals("Nothing is stored before the form is saved.", 1, ((List<?>) _owner.tValueByName(PARTS)).size());
+
+		form.executeSave();
+		List<?> stored = (List<?>) _owner.tValueByName(PARTS);
+		assertEquals(2, stored.size());
+		TLObject created = (TLObject) stored.get(1);
+		assertFalse(created.tTransient());
+		assertEquals("added", created.tValueByName(NAME));
+	}
+
+	/**
+	 * The view edits the parts of a new row as well, which become persistent with the row.
+	 */
+	public void testPartsOfNewRow() throws Exception {
+		RowSetTableControl table = editOwners();
+		FormControl form = (FormControl) _controls.get(0);
+		TLObject row = table.addRow();
+		row.tUpdateByName(NAME, "new owner");
+
+		open(cell(table, row, PARTS));
+		find(dialogForm(), RowSetTableControl.class).addRow().tUpdateByName(NAME, "new part");
+		press(dialogActions().get(1));
+		assertTrue(_dialogs._open.isEmpty());
+
+		form.executeSave();
+		List<?> owners = (List<?>) _holder.tValueByName(OWNERS);
+		assertEquals(2, owners.size());
+		TLObject created = (TLObject) owners.get(1);
+		assertFalse(created.tTransient());
+		TLObject part = (TLObject) single((List<?>) created.tValueByName(PARTS));
+		assertFalse(part.tTransient());
+		assertEquals("new part", part.tValueByName(NAME));
+	}
+
+	/**
+	 * In a table editing its rows one by one, OK makes the row the edited one, which the table
+	 * saves.
+	 */
+	public void testOkWritesRowOfRowByRowTable() {
+		RowSetTableControl table = rowByRowTable();
+		TLObject row = single(table.session().currentRows());
+		assertNull("No row is edited yet.", table.getRowEdit().editedRow());
+
+		open(cell(table, row, NOTE));
+		setValue(fields(dialogForm()).get(NOTE), "new note");
+		press(dialogActions().get(1));
+
+		assertSame("OK starts the edit of the row.", row, table.getRowEdit().editedRow());
+		assertEquals("old note", _owner.tValueByName(NOTE));
+
+		table.getRowEdit().saveEditedRow();
+		assertEquals("new note", _owner.tValueByName(NOTE));
+	}
+
+	/**
+	 * The fields of a referenced object in the view edit that object with the row: OK writes the
+	 * changes into the edit of the row, a second dialog shows them, and the form stores them with
+	 * the row.
+	 */
+	public void testReferencedObjectOfFormRow() throws Exception {
+		RowSetTableControl table = editOwners();
+		FormControl form = (FormControl) _controls.get(0);
+		TLObject row = single(table.session().currentRows());
+		ReactCompactFieldControl cell = cell(table, row, CONTACT);
+
+		open(cell);
+		setValue(fields(dialogForm()).get(NOTE), "new contact note");
+		press(dialogActions().get(1));
+		assertTrue(_dialogs._open.isEmpty());
+		assertTrue("The change of the referenced object is a change of the form.", form.isDirty());
+		assertEquals("Nothing is stored before the form is saved.", "contact note", _contact.tValueByName(NOTE));
+
+		open(cell);
+		assertEquals("The dialog shows the edited object.", "new contact note",
+			fieldModel(fields(dialogForm()).get(NOTE)).getValue());
+		press(dialogActions().get(0));
+
+		form.executeSave();
+		assertEquals("new contact note", _contact.tValueByName(NOTE));
+	}
+
+	/**
+	 * Cancel drops the changes of a referenced object: nothing reaches the row or the object.
+	 */
+	public void testReferencedObjectCancelled() throws Exception {
+		RowSetTableControl table = editOwners();
+		FormControl form = (FormControl) _controls.get(0);
+		TLObject row = single(table.session().currentRows());
+		ReactCompactFieldControl cell = cell(table, row, CONTACT);
+
+		open(cell);
+		setValue(fields(dialogForm()).get(NOTE), "new contact note");
+		press(dialogActions().get(0));
+		assertTrue(_dialogs._open.isEmpty());
+		assertFalse(form.isDirty());
+
+		open(cell);
+		assertEquals("contact note", fieldModel(fields(dialogForm()).get(NOTE)).getValue());
+		press(dialogActions().get(0));
+
+		form.executeSave();
+		assertEquals("contact note", _contact.tValueByName(NOTE));
+	}
+
+	/**
+	 * In a table editing its rows one by one, a change of a referenced object made in the dialog
+	 * starts the edit of the row and is saved with the row; discarding the row drops it.
+	 */
+	public void testReferencedObjectOfRowByRowTable() {
+		RowSetTableControl table = rowByRowTable();
+		TLObject row = single(table.session().currentRows());
+
+		open(cell(table, row, CONTACT));
+		setValue(fields(dialogForm()).get(NOTE), "discarded note");
+		press(dialogActions().get(1));
+		assertRowEdited(table, row);
+		table.getDiscardRowCommand().executeCommand(_context);
+		assertNotEdited(table);
+		assertEquals("contact note", _contact.tValueByName(NOTE));
+
+		row = single(table.session().currentRows());
+		open(cell(table, row, CONTACT));
+		assertEquals("The discarded change is gone.", "contact note",
+			fieldModel(fields(dialogForm()).get(NOTE)).getValue());
+		setValue(fields(dialogForm()).get(NOTE), "new contact note");
+		press(dialogActions().get(1));
+		assertRowEdited(table, row);
+		assertEquals("contact note", _contact.tValueByName(NOTE));
+
+		table.getSaveRowCommand().executeCommand(_context);
+		assertNotEdited(table);
+		assertEquals("new contact note", _contact.tValueByName(NOTE));
+	}
+
+	/**
+	 * In a table editing its rows one by one, a dialog that changes only an attribute of an
+	 * existing part - the row holds the same parts - starts the edit of the row: saving the row
+	 * stores the part.
+	 */
+	public void testPartOnlyChangeOfRowByRowTableSaved() {
+		RowSetTableControl table = rowByRowTable();
+		TLObject row = single(table.session().currentRows());
+
+		open(cell(table, row, PARTS));
+		renameSingleRow(find(dialogForm(), RowSetTableControl.class), "renamed part");
+		press(dialogActions().get(1));
+		assertRowEdited(table, row);
+		assertEquals("part", _part.tValueByName(NAME));
+
+		table.getSaveRowCommand().executeCommand(_context);
+		assertNotEdited(table);
+		assertEquals("renamed part", _part.tValueByName(NAME));
+	}
+
+	/**
+	 * Discarding the row drops the change of the part a dialog made.
+	 */
+	public void testPartOnlyChangeOfRowByRowTableDiscarded() {
+		RowSetTableControl table = rowByRowTable();
+		TLObject row = single(table.session().currentRows());
+
+		open(cell(table, row, PARTS));
+		renameSingleRow(find(dialogForm(), RowSetTableControl.class), "renamed part");
+		press(dialogActions().get(1));
+		assertRowEdited(table, row);
+
+		table.getDiscardRowCommand().executeCommand(_context);
+		assertNotEdited(table);
+		assertEquals("part", _part.tValueByName(NAME));
+		assertEquals("part", cell(table, single(table.session().currentRows()), PARTS).getPreviewText());
+	}
+
+	/**
+	 * The dialog of a composition without field view, changing only an attribute of an existing
+	 * part, starts the edit of the row as well; saving stores the part, discarding drops the
+	 * change.
+	 */
+	public void testPartOnlyChangeOfRowByRowTableInCompositionDialog() {
+		RowSetTableControl table = rowByRowTable();
+		TLObject row = single(table.session().currentRows());
+
+		open(cell(table, row, PLAIN_PARTS));
+		renameSingleRow(compositionDialogTable(), "discarded");
+		press(dialogActions().get(1));
+		assertRowEdited(table, row);
+		table.getDiscardRowCommand().executeCommand(_context);
+		assertNotEdited(table);
+		assertEquals("plain part", _plainPart.tValueByName(NAME));
+
+		row = single(table.session().currentRows());
+		open(cell(table, row, PLAIN_PARTS));
+		renameSingleRow(compositionDialogTable(), "renamed plain part");
+		press(dialogActions().get(1));
+		assertRowEdited(table, row);
+		table.getSaveRowCommand().executeCommand(_context);
+		assertNotEdited(table);
+		assertEquals("renamed plain part", _plainPart.tValueByName(NAME));
+	}
+
+	/**
+	 * A change made only within a part of a part, in the dialog of a part opened from the dialog of
+	 * the row, starts the edit of the row and is stored with it.
+	 */
+	public void testPartOfPartOnlyChangeOfRowByRowTable() {
+		RowSetTableControl table = rowByRowTable();
+		TLObject row = single(table.session().currentRows());
+
+		open(cell(table, row, PLAIN_PARTS));
+		RowSetTableControl plainParts = compositionDialogTable();
+		open(cell(plainParts, single(plainParts.session().currentRows()), SUB_PARTS));
+		renameSingleRow(compositionDialogTable(), "renamed sub part");
+		press(dialogActions().get(1));
+		assertEquals("The dialog of the row stays open.", 1, _dialogs._open.size());
+		press(dialogActions().get(1));
+		assertRowEdited(table, row);
+
+		table.getSaveRowCommand().executeCommand(_context);
+		assertNotEdited(table);
+		assertEquals("renamed sub part", _subPart.tValueByName(NAME));
+	}
+
+	/**
+	 * A table of the owners editing its rows one by one, locking a row with the lock handler a
+	 * table has by default.
+	 */
+	private RowSetTableControl rowByRowTable() {
+		RowSetBinding binding = new QueryRowSetBinding(() -> List.of(_owner), ownerType(), List.of(),
+			RowSetBinding.RemoveMode.NONE);
+		LockHandler lockHandler =
+			LockHandlerOptions.createLockHandler(TypedConfiguration.newConfigItem(TableElement.Config.class));
+		RowSetTableControl table = RowSetTableControl.forTable(_context, lockHandler, binding, List.of(),
+			RowEditPolicy.ALL);
+		table.init();
+		_controls.add(table);
+		return table;
+	}
+
+	/**
+	 * Asserts that the given row is the edited row of the given table: it holds unsaved changes,
+	 * the commands saving and discarding it can be executed, and its object is locked.
+	 */
+	private void assertRowEdited(RowSetTableControl table, TLObject row) {
+		assertTrue("The dialog is closed.", _dialogs._open.isEmpty());
+		assertSame("OK starts the edit of the row.", row, table.getRowEdit().editedRow());
+		assertTrue(table.getRowEdit().isDirty());
+		assertTrue(table.getSaveRowCommand().isExecutable());
+		assertTrue(table.getDiscardRowCommand().isExecutable());
+		TestFormLocking.assertLocked(_owner);
+	}
+
+	private void assertNotEdited(RowSetTableControl table) {
+		assertNull(table.getRowEdit().editedRow());
+		assertFalse(table.getSaveRowCommand().isExecutable());
+		TestFormLocking.assertNotLocked(_owner);
+	}
+
+	/**
+	 * The table of the parts in the top dialog of a composition without field view.
+	 */
+	private RowSetTableControl compositionDialogTable() {
+		RowSetTableControl result = find(_dialogs._open.peek(), RowSetTableControl.class);
+		assertNotNull("The dialog shows the table of the parts.", result);
+		return result;
+	}
+
+	/**
+	 * Enters a new name into the only row of the given table, as its cell does.
+	 */
+	private static void renameSingleRow(RowSetTableControl table, String name) {
+		single(table.session().currentRows()).tUpdateByName(NAME, name);
+	}
+
+	/**
+	 * A composition without field view is edited in the table of its parts, as before.
+	 */
+	public void testCompositionWithoutFieldView() throws Exception {
+		RowSetTableControl table = editOwners();
+		TLObject row = single(table.session().currentRows());
+
+		open(cell(table, row, PLAIN_PARTS));
+		assertNull("No view, no form in the dialog.", find(_dialogs._open.peek(), FormControl.class));
+		assertNotNull("The table of the parts.", find(_dialogs._open.peek(), RowSetTableControl.class));
+		press(dialogActions().get(0));
+	}
+
+	/**
+	 * A cell of an attribute with field view that cannot be changed on the row opens the view
+	 * displaying the row only.
+	 */
+	public void testReadOnlyCellOfEditedRow() throws Exception {
+		RowSetTableControl table = editOwners();
+		TLObject row = single(table.session().currentRows());
+
+		ReactCompactFieldControl cell = cell(table, row, FIXED);
+		assertNotNull(cell);
+		assertFalse(cell.getFieldModel().isEditable());
+
+		open(cell);
+		assertViewMode(dialogForm(), FIXED);
+	}
+
+	/**
+	 * A table displaying an object shows the value of an attribute with a field view by a preview
+	 * and a button opening the view, which displays the object only. Without the object owning the
+	 * value, the value is displayed as any other.
+	 */
+	public void testDisplayCell() {
+		ColumnType type = ColumnType.of(ownerType().getPartOrFail(NOTE));
+		ReactCompactFieldControl cell = displayCell(type, _owner);
+		assertNotNull(cell);
+		assertFalse(cell.getFieldModel().isEditable());
+		assertEquals("old note", cell.getPreviewText());
+
+		open(cell);
+		assertViewMode(dialogForm(), NOTE);
+
+		assertNull("Without its owner, the value is displayed only.", displayCell(type, null));
+	}
+
+	/**
+	 * A field with <code>readonly</code> shows the view displaying the values only, while the form
+	 * is edited; without it, the view edits the values.
+	 */
+	public void testReadOnlyFieldShowsViewOnly() throws Exception {
+		_input.set(_owner);
+		FormControl readOnly = display(field(NOTE, " readonly='true'"));
+		readOnly.executeCommand(FormControl.CMD_EDIT, Map.of());
+		assertTrue(readOnly.isEditMode());
+		assertEditable(readOnly, false, NOTE, NAME);
+		readOnly.executeCommand(FormControl.CMD_CANCEL, Map.of());
+
+		FormControl editable = display(field(NOTE, ""));
+		editable.executeCommand(FormControl.CMD_EDIT, Map.of());
+		assertEditable(editable, true, NOTE, NAME);
+		editable.executeCommand(FormControl.CMD_CANCEL, Map.of());
+	}
+
+	/**
+	 * An attribute that is read-only by its visibility shows its view displaying the values only,
+	 * while the form is edited.
+	 */
+	public void testReadOnlyAttributeShowsViewOnly() throws Exception {
+		_input.set(_owner);
+		FormControl form = display(field(FIXED, ""));
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		assertTrue(form.isEditMode());
+		assertEditable(form, false, FIXED, NAME);
+		form.executeCommand(FormControl.CMD_CANCEL, Map.of());
+	}
+
+	/**
+	 * A composition table in a view displayed only shows the rows without editing them.
+	 */
+	public void testReadOnlyCompositionView() throws Exception {
+		_input.set(_owner);
+		FormControl form = display(field(PARTS, " readonly='true'"));
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		assertTrue(form.isEditMode());
+
+		RowSetTableControl parts = find(form, RowSetTableControl.class);
+		assertNotNull(parts);
+		assertNull("The rows are displayed, not edited.", parts.session());
+		form.executeCommand(FormControl.CMD_CANCEL, Map.of());
+	}
+
+	private void assertViewMode(FormControl dialogForm, String attribute) {
+		assertFalse("The view displays the row only.", dialogForm.isEditMode());
+		assertEditable(dialogForm, false, attribute, NAME);
+		assertEquals("A read-only dialog only offers to close it.", 1, dialogActions().size());
+		press(dialogActions().get(0));
+		assertTrue(_dialogs._open.isEmpty());
+	}
+
+	private static void assertEditable(ReactControl control, boolean editable, String... attributes) {
+		Map<String, ReactFormFieldChromeControl> fields = fields(control);
+		assertEquals(List.of(attributes), List.copyOf(fields.keySet()));
+		for (String attribute : attributes) {
+			assertEquals("Editable: " + attribute, editable, fieldModel(fields.get(attribute)).isEditable());
+		}
+	}
+
+	/**
+	 * Displays the form of the holder with the table of its owners and enters edit mode.
+	 */
+	private RowSetTableControl editOwners() throws ConfigurationException {
+		_input.set(_holder);
+		FormControl form = display(OWNERS_TABLE);
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		assertTrue(form.isEditMode());
+		return find(form, RowSetTableControl.class);
+	}
+
+	/**
+	 * The compact field of the cell of the given column of the given row, as displaying the cell
+	 * builds it; {@code null} if the cell is no compact field.
+	 */
+	private ReactCompactFieldControl cell(RowSetTableControl table, TLObject rowObject, String column) {
+		TableView<TLObject> view = table.getTableControl().getView();
+		for (Row<TLObject> row : view.rows(0, view.rowCount())) {
+			if (row.key() == rowObject) {
+				return compactField(view.cell(row, column));
+			}
+		}
+		throw new AssertionError("No row " + rowObject);
+	}
+
+	private ReactCompactFieldControl displayCell(ColumnType type, TLObject owner) {
+		Object value = _owner.tValue(type.part());
+		return compactField(ColumnProviderService.displayContent(type, owner, value));
+	}
+
+	private ReactCompactFieldControl compactField(CellContent content) {
+		if (!(content instanceof CellContent.Raw raw) || !(raw.payload() instanceof CellControlFactory factory)) {
+			return null;
+		}
+		ReactControl control = factory.create(_context);
+		_controls.add(control);
+		return find(control, ReactCompactFieldControl.class);
+	}
+
+	/**
+	 * The form shown in the top dialog.
+	 */
+	private FormControl dialogForm() {
+		assertFalse("A dialog is open", _dialogs._open.isEmpty());
+		FormControl result = find(_dialogs._open.peek(), FormControl.class);
+		assertNotNull("The dialog shows the view in a form.", result);
+		return result;
+	}
+
+	private static void open(ReactCompactFieldControl cell) {
+		assertNotNull(cell);
+		press(find(cell, ReactButtonControl.class));
+	}
+
+	private static void press(ReactButtonControl button) {
+		button.executeCommand(CLICK, Map.of());
+	}
+
+	/**
+	 * The buttons of the top dialog itself, without the ones of its content.
+	 */
+	private List<ReactButtonControl> dialogActions() {
+		assertFalse("A dialog is open", _dialogs._open.isEmpty());
+		List<ReactButtonControl> result = new ArrayList<>();
+		collectActions(_dialogs._open.peek(), result);
+		return result;
+	}
+
+	private static void collectActions(ReactControl control, List<ReactButtonControl> result) {
+		if (control instanceof FormControl || control instanceof RowSetTableControl
+			|| control instanceof TableViewControl) {
+			return;
+		}
+		if (control instanceof ReactButtonControl button) {
+			result.add(button);
+			return;
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			collectActions(child, result);
+		}
+	}
+
+	private static String field(String attribute, String moreAttributes) {
+		return "<form input='" + INPUT + "'><field attribute='" + attribute + "'" + moreAttributes + "/></form>";
+	}
+
+	private FormControl display(String xml) throws ConfigurationException {
+		FormControl result = (FormControl) formElement(xml).createControl(_context);
+		_controls.add(result);
+		result.attach();
+		return result;
+	}
+
+	/**
+	 * The fields shown inside the given control by the names of their attributes.
+	 */
+	private static Map<String, ReactFormFieldChromeControl> fields(ReactControl control) {
+		Map<String, ReactFormFieldChromeControl> result = new LinkedHashMap<>();
+		collectFields(control, result);
+		return result;
+	}
+
+	private static void collectFields(ReactControl control, Map<String, ReactFormFieldChromeControl> result) {
+		if (control instanceof ReactFormFieldChromeControl field) {
+			if (field.isVisible()) {
+				result.put(field.scriptingName(), field);
+			}
+			return;
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			collectFields(child, result);
+		}
+	}
+
+	private static AbstractFieldModel fieldModel(ReactFormFieldChromeControl field) {
+		assertNotNull("Field exists.", field);
+		return (AbstractFieldModel) ((ReactFormFieldControl) field.getField()).getFieldModel();
+	}
+
+	/**
+	 * Enters the given value into the input of the given field, as the user does.
+	 */
+	private static void setValue(ReactFormFieldChromeControl field, Object value) {
+		fieldModel(field).setValue(value);
+	}
+
+	private static <T extends ReactControl> T find(ReactControl control, Class<T> type) {
+		if (type.isInstance(control)) {
+			return type.cast(control);
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			T result = find(child, type);
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
+	}
+
+	private static <T> T single(List<T> list) {
+		assertEquals(1, list.size());
+		return list.get(0);
+	}
+
+	private static FormElement formElement(String xml) throws ConfigurationException {
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestFieldViewCell.class);
+		ConfigurationReader reader = new ConfigurationReader(context,
+			Collections.singletonMap(FORM, TypedConfiguration.getConfigurationDescriptor(FormElement.Config.class)));
+		reader.setSource(CharacterContents.newContent(xml));
+		FormElement.Config config = (FormElement.Config) reader.read();
+		context.checkErrors();
+		FormElement result = (FormElement) context.getInstance(config);
+		context.checkErrors();
+		return result;
+	}
+
+	private static TLClass ownerType() {
+		return (TLClass) TLModelUtil.findType(model(), fieldViewType(OWNER));
+	}
+
+	private static String fieldViewType(String name) {
+		return FIELD_VIEW_MODULE + TLModelUtil.QUALIFIED_NAME_SEPARATOR + name;
+	}
+
+	/**
+	 * A {@link DialogManager} holding a stack of open dialogs.
+	 */
+	private static final class RecordingDialogManager implements DialogManager {
+
+		final Deque<ReactControl> _open = new ArrayDeque<>();
+
+		@Override
+		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
+				DialogResultHandler<Void> handler) {
+			_open.push(child);
+			return null;
+		}
+
+		@Override
+		public void closeTopDialog(DialogResult<Void> result) {
+			_open.pop();
+		}
+
+		@Override
+		public void closeDialogsAbove(DialogHandle dialog) {
+			// Not used.
+		}
+
+		@Override
+		public List<StateHandler> dirtyHandlers() {
+			return List.of();
+		}
+
+		@Override
+		public void closeAllDialogs(DialogResult<Void> result) {
+			throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
+		}
+	}
+
+	/**
+	 * The test suite, starting the services building the fields, the cells and the dialogs.
+	 */
+	public static Test suite() {
+		return suiteWith(TestFieldViewCell.class, TypeIndex.Module.INSTANCE,
+			ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE,
+			LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE, LockService.Module.INSTANCE,
+			ColumnProviderService.Module.INSTANCE);
+	}
+
+}

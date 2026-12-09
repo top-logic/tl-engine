@@ -29,10 +29,12 @@ import com.top_logic.model.annotate.ModeSelector;
  * </p>
  *
  * <p>
- * A control created for a form ({@link #AbstractCompositionControl(ReactContext, FormControl,
+ * A control created for a form ({@link #AbstractCompositionControl(ReactContext, FormModel,
  * RowSetBinding, String)}) edits rows of the form object and owns its sessions: it implements
  * {@link FormModelListener} to react to form state changes and starts a session whenever the form
- * enters edit mode, ending it when the form leaves edit mode or the control is disposed. A control
+ * enters edit mode, ending it when the form leaves edit mode or the control is disposed. Over a
+ * {@link ViewOnlyFormModel}, the control displays the rows of the form object without editing
+ * them. A control
  * created for a table editing its rows itself ({@link #AbstractCompositionControl(ReactContext,
  * RowSetOwner, RowSetBinding, String)}) owns its sessions as well, without a form: its session
  * runs for as long as the control lives. A control
@@ -76,6 +78,12 @@ import com.top_logic.model.annotate.ModeSelector;
  * </p>
  */
 public abstract class AbstractCompositionControl extends ReactControl implements FormModelListener {
+
+	/**
+	 * The model of the form whose object holds the rows, {@code null} for a table editing its rows
+	 * itself.
+	 */
+	private final FormModel _formModel;
 
 	/** The form the rows are edited in, {@code null} for a table editing its rows itself. */
 	private final FormControl _formControl;
@@ -137,23 +145,25 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	 *
 	 * @param context
 	 *        The React context for ID allocation and SSE registration.
-	 * @param formControl
-	 *        The parent form control managing the editing lifecycle.
+	 * @param formModel
+	 *        The model of the form whose object holds the rows: the {@link FormControl} managing the
+	 *        editing lifecycle, or a {@link ViewOnlyFormModel} displaying the rows only.
 	 * @param binding
 	 *        The row-set semantics (row objects, create types, remove mode, commit).
 	 * @param reactModule
 	 *        The React module rendering this control.
 	 */
-	public AbstractCompositionControl(ReactContext context, FormControl formControl,
+	public AbstractCompositionControl(ReactContext context, FormModel formModel,
 			RowSetBinding binding, String reactModule) {
 		super(context, null, reactModule);
-		_formControl = formControl;
+		_formModel = formModel;
+		_formControl = formModel.getFormControl();
 		_tableOwner = null;
 		_binding = binding;
 		_ownsSession = true;
-		_modeTracker = new AttributeModeTracker(formControl, this::onModeDependencyChanged);
+		_modeTracker = new AttributeModeTracker(_formControl, this::onModeDependencyChanged);
 
-		formControl.addFormModelListener(this);
+		formModel.addFormModelListener(this);
 	}
 
 	/**
@@ -177,6 +187,7 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	public AbstractCompositionControl(ReactContext context, RowSetOwner owner, RowSetBinding binding,
 			String reactModule) {
 		super(context, null, reactModule);
+		_formModel = null;
 		_formControl = null;
 		_tableOwner = owner;
 		_binding = binding;
@@ -190,16 +201,17 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	 *
 	 * @param context
 	 *        The React context for ID allocation and SSE registration.
-	 * @param formControl
-	 *        The parent form control managing the editing lifecycle.
+	 * @param formModel
+	 *        The model of the form whose object holds the rows, see
+	 *        {@link #AbstractCompositionControl(ReactContext, FormModel, RowSetBinding, String)}.
 	 * @param compositionAttributeName
 	 *        The name of the reference attribute on the parent object holding the rows.
 	 * @param reactModule
 	 *        The React module rendering this control.
 	 */
-	public AbstractCompositionControl(ReactContext context, FormControl formControl,
+	public AbstractCompositionControl(ReactContext context, FormModel formModel,
 			String compositionAttributeName, String reactModule) {
-		this(context, formControl, new AttributeRowSetBinding(compositionAttributeName), reactModule);
+		this(context, formModel, new AttributeRowSetBinding(compositionAttributeName), reactModule);
 	}
 
 	/**
@@ -220,6 +232,7 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	public AbstractCompositionControl(ReactContext context, RowSetEditSession session, String reactModule) {
 		super(context, null, reactModule);
 		_formControl = session.owner().form();
+		_formModel = _formControl;
 		_tableOwner = null;
 		_binding = session.binding();
 		_ownsSession = false;
@@ -256,12 +269,12 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 			startSession(true);
 			return;
 		}
-		TLObject currentObject = _formControl.getCurrentObject();
+		TLObject currentObject = _formModel.getCurrentObject();
 		if (!_binding.resolve(currentObject)) {
 			buildContent(List.of(), false);
 			return;
 		}
-		display(currentObject, _formControl.isEditMode());
+		display(currentObject, _formModel.isEditMode());
 	}
 
 	/**
@@ -298,7 +311,7 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 		if (!_ownsSession) {
 			return _session.owner().object();
 		}
-		return _formControl == null ? null : _formControl.getCurrentObject();
+		return _formModel == null ? null : _formModel.getCurrentObject();
 	}
 
 	/**
@@ -464,7 +477,7 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 			return true;
 		}
 		AttributeMode mode =
-			_modeTracker.computeMode(_formControl.getCurrentObject(), _formControl.isEditMode(), false);
+			_modeTracker.computeMode(_formModel.getCurrentObject(), _formModel.isEditMode(), false);
 		updateHidden(!mode.visible());
 		return mode.editable();
 	}
@@ -699,8 +712,8 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 
 	@Override
 	protected void onCleanup() {
-		if (_ownsSession && _formControl != null) {
-			_formControl.removeFormModelListener(this);
+		if (_ownsSession && _formModel != null) {
+			_formModel.removeFormModelListener(this);
 			_modeTracker.detach();
 		}
 		endSession();

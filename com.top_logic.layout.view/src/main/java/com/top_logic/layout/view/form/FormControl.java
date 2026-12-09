@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.base.locking.handler.LockHandler;
@@ -82,6 +83,14 @@ import com.top_logic.util.Resources;
  * listeners do not run when the edit session starts, when an attribute's change is discarded, or
  * while the form stores its changes.
  * </p>
+ *
+ * <p>
+ * A form may edit on top of the {@link EditLevel} its object is edited in, see
+ * {@link #setParentLevel(EditLevel)}: the form displaying the {@link TLFieldView} of an attribute
+ * of a table row in a dialog, whose object is the buffer of the row. Its edit session holds its
+ * changes on a level of its own, and storing it confirms that level into the level of the row
+ * instead of writing anything to the knowledge base.
+ * </p>
  */
 public class FormControl extends ReactControl implements FormModel, ModelListener, StateHandler {
 
@@ -112,6 +121,12 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	private TLObject _currentObject;
 
 	private TLObjectOverlay _overlay;
+
+	/** See {@link #setParentLevel(EditLevel)}. */
+	private EditLevel _parentLevel;
+
+	/** The level holding {@link #_overlay}, {@code null} for a form stored on its own. */
+	private EditLevel _level;
 
 	private boolean _editMode;
 
@@ -270,6 +285,39 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 	 */
 	public TLObjectOverlay getOverlay() {
 		return _overlay;
+	}
+
+	/**
+	 * Makes this form edit on top of the level its object is edited in.
+	 *
+	 * <p>
+	 * The object of the form is then a buffer of the given level - the buffer of a row of a table,
+	 * say. An edit session buffers the object on a {@link EditLevel#nested() nested} level, the
+	 * {@link #editLevel()} of the form, which buffers the rows of the composition tables in the form
+	 * as well (see {@link RowSetOwner#level()}). Storing the edit session - {@link #executeApply()},
+	 * {@link #executeSave()}, {@link #executeStoreState()} - validates it and
+	 * {@link EditLevel#commit(TLObjectOverlay, Collection) confirms} that level into the given one,
+	 * with the {@link FormParticipant#levelBuffers() buffers its participants edit along}: nothing is
+	 * written to the knowledge base, no lock is acquired, and the write rights are checked when the
+	 * root level is stored. Cancelling drops the level.
+	 * </p>
+	 *
+	 * @param parentLevel
+	 *        The level the object of the form is edited in, {@code null} for a form that stores its
+	 *        object itself.
+	 */
+	public void setParentLevel(EditLevel parentLevel) {
+		_parentLevel = parentLevel;
+	}
+
+	/**
+	 * The level holding the {@link #getOverlay() overlay} of an edit session of a form editing on
+	 * top of the {@link #setParentLevel(EditLevel) level of its object}.
+	 *
+	 * @return {@code null} outside edit mode and for a form that stores its object itself.
+	 */
+	public EditLevel editLevel() {
+		return _level;
 	}
 
 	/**
@@ -864,8 +912,9 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		}
 
 		// Acquire lock first -- if this fails, no overlay is created. A transient object (e.g. the
-		// draft of a create dialog) is invisible to other sessions and needs no lock.
-		if (!_currentObject.tTransient()) {
+		// draft of a create dialog) is invisible to other sessions and needs no lock, nor does an
+		// object edited on top of another level, whose edit holds the lock.
+		if (!_currentObject.tTransient() && _parentLevel == null) {
 			try {
 				_lockHandler.acquireLock(_currentObject);
 			} catch (TopLogicException ex) {
@@ -1115,9 +1164,36 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			return null;
 		}
 
+		if (_level != null) {
+			return commitLevel(afterStore);
+		}
+
 		checkWriteRights();
 
 		return storeOverlay(afterStore);
+	}
+
+	/**
+	 * Stores the edit session of a form editing on top of the {@link #setParentLevel(EditLevel)
+	 * level of its object}: confirms the level of the session into that level.
+	 *
+	 * @return The buffer of the parent level that took the changes.
+	 */
+	private TLObject commitLevel(AfterStore afterStore) {
+		List<TLObjectOverlay> along = new ArrayList<>();
+		for (FormParticipant participant : _participants) {
+			along.addAll(participant.levelBuffers());
+		}
+		TLObject result = _level.commit(_overlay, along);
+		switch (afterStore) {
+			case FRESH_SESSION:
+				setupEditSession();
+				break;
+			case LEAVE_EDIT_MODE:
+				exitEditMode();
+				break;
+		}
+		return result;
 	}
 
 	private TLObject storeOverlay(AfterStore afterStore) {
@@ -1242,6 +1318,43 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 			throw new IllegalStateException("The form stores nothing.");
 		}
 		_activeStore.join(tx, true);
+	}
+
+	/**
+	 * Stores the changes of a buffer edited along with the object of the form, for a participant
+	 * during {@link FormParticipant#applyState()}.
+	 *
+	 * <p>
+	 * A new (transient) object receives the changes and becomes persistent with the object that
+	 * makes it so. A persistent one is stored through the {@link #bufferSave() save of the form} in
+	 * a transaction of its own that {@link #joinStore(Transaction) joins} the store of the form; the
+	 * buffer keeps the changes until the outermost transaction is committed.
+	 * </p>
+	 *
+	 * @param buffer
+	 *        The buffer to store; one without changes stores nothing.
+	 */
+	public void storeAlong(TLObjectOverlay buffer) {
+		if (!buffer.isDirty()) {
+			return;
+		}
+		TLObject base = buffer.getBase();
+		if (base.tTransient()) {
+			buffer.apply();
+			return;
+		}
+		Transaction tx = base.tKnowledgeBase().beginTransaction(
+			I18NConstants.UPDATED__MODEL.fill(MetaLabelProvider.INSTANCE.getLabel(base)));
+		try {
+			bufferSave().store(buffer);
+			tx.afterCommit(changes -> buffer.reset());
+			// Also a form over a transient object, which stores in no transaction of its own,
+			// continues its edit session when this one is committed.
+			joinStore(tx);
+			tx.commit();
+		} finally {
+			tx.rollback();
+		}
 	}
 
 	/**
@@ -1439,7 +1552,13 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 
 		stopObservingOverlay();
 		_uncommittedStore = null;
-		_overlay = TLObjectOverlay.newOverlay(_currentObject);
+		if (_parentLevel != null) {
+			_level = _parentLevel.nested();
+			_overlay = (TLObjectOverlay) _level.buffer(_currentObject);
+		} else {
+			_level = null;
+			_overlay = TLObjectOverlay.newOverlay(_currentObject);
+		}
 		_overlay.addValueChangeListener(_overlayListener);
 
 		// Participants announce a changed validity themselves, once they have applied the new
@@ -1623,6 +1742,7 @@ public class FormControl extends ReactControl implements FormModel, ModelListene
 		}
 		stopObservingOverlay();
 		_overlay = null;
+		_level = null;
 		_editMode = false;
 		// What the session stored in an open transaction is no unsaved input of the form anymore.
 		_uncommittedStore = null;

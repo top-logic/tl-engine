@@ -1656,6 +1656,13 @@
 						>
 							<group-with-name name="user"/>
 						</rule>
+						<rule id="TravelPlansOfUsers"
+							inherit="true"
+							meta-element="demo.react:TravelPlan"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
 						<rule id="ConstraintTestTypesOfUsers"
 							inherit="true"
 							meta-element="test.constraints:ConstraintTestType"

@@ -51,6 +51,50 @@
 								<field-view view="test/field-view/note.view.xml"/>
 							</annotations>
 						</property>
+						<property name="fixed"
+							type="tl.core:String"
+						>
+							<annotations>
+								<visibility value="read-only"/>
+								<field-view view="test/field-view/fixed.view.xml"/>
+							</annotations>
+						</property>
+						<reference name="plainParts"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						/>
+						<reference name="contact"
+							kind="forwards"
+							type="Other"
+						>
+							<annotations>
+								<field-view view="test/field-view/contact.view.xml"/>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+
+				<class name="Holder">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="owners"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Owner"
+						/>
 					</attributes>
 				</class>
 
@@ -65,6 +109,13 @@
 						<property name="name"
 							mandatory="true"
 							type="tl.core:String"
+						/>
+						<reference name="subParts"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Part"
 						/>
 					</attributes>
 				</class>

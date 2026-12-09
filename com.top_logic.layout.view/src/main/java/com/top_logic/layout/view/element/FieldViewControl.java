@@ -18,9 +18,11 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.form.AttributeModeTracker;
+import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
 import com.top_logic.layout.view.form.TLFieldView;
+import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.util.Resources;
@@ -51,7 +53,10 @@ import com.top_logic.util.Resources;
  * The embedded view follows the display mode of the attribute (see {@link AttributeModeTracker}):
  * for an attribute that is hidden statically or that the user may not read, nothing is built; for
  * an attribute hidden by a dynamic mode, the view is hidden. The content of the view follows the
- * edit mode of the form; its fields follow the display modes of their own attributes.
+ * edit mode of the form; its fields follow the display modes of their own attributes. An attribute
+ * that cannot be edited while the form is edited - read-only by its mode, not writable by the
+ * current user, or shown read-only by the place of use - shows its view over a
+ * {@link ViewOnlyFormModel}: the content displays the values the form holds without editing them.
  * </p>
  */
 public class FieldViewControl extends ReactContentSwapControl implements FormModelListener {
@@ -90,6 +95,8 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 
 	private final String _viewCssClass;
 
+	private final boolean _readOnly;
+
 	private final AttributeModeTracker _modeTracker;
 
 	/** The kind of the shown content, {@code null} before the first. */
@@ -100,6 +107,9 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 
 	/** The view file shown, {@code null} if no view is shown. */
 	private String _shownView;
+
+	/** Whether the shown view is built over a {@link ViewOnlyFormModel}. */
+	private boolean _shownViewOnly;
 
 	/**
 	 * Creates a {@link FieldViewControl}.
@@ -121,9 +131,11 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	 *        Whether the frame spans all columns of the surrounding form grid.
 	 * @param viewCssClass
 	 *        The CSS class of the frame, or of the bare view, {@code null} for none.
+	 * @param readOnly
+	 *        Whether the view displays the values only, also while the form is edited.
 	 */
 	public FieldViewControl(ViewContext context, FormModel formModel, String attribute, UIElement defaultContent,
-			boolean frame, ResKey label, boolean fullLine, String viewCssClass) {
+			boolean frame, ResKey label, boolean fullLine, String viewCssClass, boolean readOnly) {
 		super(context);
 		_formModel = formModel;
 		_attribute = attribute;
@@ -132,7 +144,8 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 		_label = label;
 		_fullLine = fullLine;
 		_viewCssClass = viewCssClass;
-		_modeTracker = new AttributeModeTracker(formModel.getFormControl(), this::applyVisibility);
+		_readOnly = readOnly;
+		_modeTracker = new AttributeModeTracker(formModel.getFormControl(), this::update);
 		formModel.addFormModelListener(this);
 		addCleanupAction(this::dispose);
 		update();
@@ -159,6 +172,38 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 		return false;
 	}
 
+	/**
+	 * The given context marked as the inside of the view of the {@link TLFieldView} of the given
+	 * attribute of the object of the given form, see
+	 * {@link #isInsideFieldView(ViewContext, FormModel, String)}.
+	 *
+	 * @param context
+	 *        The context the content of the view is built in, sharing the given form.
+	 * @param formModel
+	 *        The form the content of the view is built for.
+	 * @param attribute
+	 *        The name of the attribute.
+	 */
+	public static ViewContext markInsideFieldView(ViewContext context, FormModel formModel, String attribute) {
+		return context.withScope(Embedding.class,
+			new Embedding(formModel, attribute, context.getScope(Embedding.class)));
+	}
+
+	/**
+	 * Builds the control of the view a {@link TLFieldView} names, without frame.
+	 *
+	 * @param context
+	 *        The context to build the view in, {@link #markInsideFieldView(ViewContext, FormModel,
+	 *        String) marked} as the inside of the view.
+	 * @param view
+	 *        The view file.
+	 * @param fullLine
+	 *        Whether the view spans all columns of the form grid it stands in.
+	 */
+	public static ReactControl createView(ViewContext context, ViewRef view, boolean fullLine) {
+		return viewControl(context, ReferenceElement.of(view), fullLine);
+	}
+
 	private void dispose() {
 		_formModel.removeFormModelListener(this);
 		_modeTracker.detach();
@@ -180,6 +225,8 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 		TLFieldView fieldView = part == null ? null : part.getAnnotation(TLFieldView.class);
 		if (fieldView == null) {
 			_modeTracker.detach();
+			// The default content follows the mode of the attribute itself.
+			setHidden(false);
 			if (_shownKind != Kind.DEFAULT) {
 				show(Kind.DEFAULT, null, null, List.of(_defaultContent), getViewContext().childContext(FIELD_VIEW_SEGMENT));
 			}
@@ -196,14 +243,23 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 		}
 
 		_modeTracker.attach(part);
+		boolean editMode = _formModel.isEditMode();
+		AttributeMode mode = _modeTracker.computeMode(object, editMode, _readOnly);
 		ViewRef view = fieldView.getView();
 		String viewPath = view.fullPath();
-		if (_shownKind != Kind.VIEW || _shownPart != part || !viewPath.equals(_shownView)) {
-			ViewContext viewContext = getViewContext().childContext(FIELD_VIEW_SEGMENT).withScope(Embedding.class,
-				new Embedding(_formModel, _attribute, getViewContext().getScope(Embedding.class)));
+		boolean sameView = _shownKind == Kind.VIEW && _shownPart == part && viewPath.equals(_shownView);
+		// Outside edit mode, the content displays the values anyway: whether it may edit them is
+		// decided when the form is edited.
+		boolean viewOnly = editMode ? !mode.editable() : sameView ? _shownViewOnly : _readOnly;
+		if (!sameView || viewOnly != _shownViewOnly) {
+			FormModel contentModel = viewOnly ? new ViewOnlyFormModel(_formModel) : _formModel;
+			ViewContext viewContext = markInsideFieldView(getViewContext().childContext(FIELD_VIEW_SEGMENT),
+				contentModel, _attribute);
+			viewContext.setFormModel(contentModel);
+			_shownViewOnly = viewOnly;
 			show(Kind.VIEW, part, viewPath, List.of(viewElement(view, part)), viewContext);
 		}
-		applyVisibility();
+		setHidden(!mode.visible());
 	}
 
 	private void show(Kind kind, TLStructuredTypePart part, String view, List<UIElement> content,
@@ -252,18 +308,6 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 			unit.setFullLine(fullLine);
 		}
 		return result;
-	}
-
-	/**
-	 * Hides the shown view while the display mode of the attribute hides it.
-	 */
-	private void applyVisibility() {
-		if (isDisposed() || _shownKind != Kind.VIEW || _modeTracker.getPart() == null) {
-			return;
-		}
-		boolean visible =
-			_modeTracker.computeMode(_formModel.getCurrentObject(), _formModel.isEditMode(), false).visible();
-		setHidden(!visible);
 	}
 
 	/**

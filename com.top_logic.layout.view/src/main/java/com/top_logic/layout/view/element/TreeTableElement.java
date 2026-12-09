@@ -40,7 +40,7 @@ import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
-import com.top_logic.layout.view.form.FormControl;
+import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.QueryRowSetBinding;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetBinding;
@@ -461,7 +461,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 	 */
 	private IReactControl createEditableControl(ViewContext context, List<ViewChannel> inputChannels,
 			RowTree tree) {
-		FormControl formControl = rowEditForm(context);
+		FormModel formModel = rowEditForm(context);
 
 		RowTypes types = types(ChannelInputs.arguments(inputChannels));
 		List<TLStructuredType> rowTypes = resolveRowTypes(types, tree.topLevelObjects());
@@ -473,7 +473,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 			rowType instanceof TLClass rowClass ? rowClass : null, List.of(),
 			onRemove == null ? RowSetBinding.RemoveMode.NONE : onRemove);
 
-		RowSetTableControl control = createRowEditControl(context, formControl, binding, types, rowTypes,
+		RowSetTableControl control = createRowEditControl(context, formModel, binding, types, rowTypes,
 			inputChannels, _rowClass.bind(inputChannels), _rowRole.bind(inputChannels), GroupSpec.NONE);
 		InputRoles roles = inputRoles(context, inputChannels);
 		TreeRowArrangement arrangement = new TreeRowArrangement(tree,
@@ -485,7 +485,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		}
 		control.init();
 
-		contributeRowCommands(context, formControl, binding, control, createsRows);
+		contributeRowCommands(context, formModel, binding, control, createsRows);
 		contributeExportCommand(context, control, () -> control.getTableControl().getView(),
 			control::getExportRenderers, inputChannels);
 

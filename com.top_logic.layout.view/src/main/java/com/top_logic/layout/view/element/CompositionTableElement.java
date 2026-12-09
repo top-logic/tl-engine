@@ -28,6 +28,7 @@ import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetTableControl;
+import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ColumnsConfig;
@@ -191,15 +192,15 @@ public class CompositionTableElement implements UIElement {
 				"CompositionTableElement must be nested inside a FormElement. No FormModel found in ViewContext.");
 		}
 
-		if (!(formModel instanceof FormControl formControl)) {
-			// The rows are those of the form's own object.
+		if (!(formModel instanceof FormControl) && !(formModel instanceof ViewOnlyFormModel)) {
+			// The rows edited are those of the form's own object.
 			throw new IllegalStateException(
 				"CompositionTableElement must be nested directly inside a FormElement, not inside the fields of a referenced object.");
 		}
 
 		String attribute = _config.getAttribute();
 		RowSetTableControl control = new RowSetTableControl(
-			context, formControl, new AttributeRowSetBinding(attribute), _columns, RowEditPolicy.ALL);
+			context, formModel, new AttributeRowSetBinding(attribute), _columns, RowEditPolicy.ALL);
 		control.setFallbackTitle(attribute);
 		// Where the place of use names the attribute, the table does not name it again.
 		control.setTitled(!FieldViewControl.isInsideFieldView(context, formModel, attribute));

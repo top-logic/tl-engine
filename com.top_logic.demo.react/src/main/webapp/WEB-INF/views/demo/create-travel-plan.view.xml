@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Dialog creating a travel plan of the field view demo. The opening command creates a transient plan
+	and binds it to the model channel. The form shows the name and the trips in a composition table
+	with the columns of the form editing a plan: the cells of the stops and the travelers open the views
+	of these attributes, so a plan is created with its trips, their stops and their travelers.
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="selection"/>
+	</channels>
+	<window width="900px">
+		<title>
+			<en>New travel plan</en>
+			<de>Neuer Reiseplan</de>
+		</title>
+		<form
+			initial-edit-mode="true"
+			input="model"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<field attribute="name"/>
+			<composition-table attribute="trips">
+				<columns>
+					<column attribute="name"/>
+					<column
+						attribute="stops"
+						width="280"
+					/>
+					<column
+						attribute="travelers"
+						width="220"
+					/>
+				</columns>
+			</composition-table>
+			<commands>
+				<generic-command
+					inputs="model"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Create</en>
+						<de>Anlegen</de>
+					</label>
+					<store-form-state/>
+					<persist-transient>
+						<with-result>
+							<write-channel name="selection"/>
+							<close-dialog/>
+						</with-result>
+					</persist-transient>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand">
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

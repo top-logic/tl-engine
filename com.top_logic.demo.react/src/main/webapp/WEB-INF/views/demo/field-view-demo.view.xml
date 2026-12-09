@@ -11,8 +11,11 @@
 	<type-fields/>: the field of each annotated attribute embeds its view, framed by a group titled
 	with the label of the attribute. The lower panel is the page's own frame: its form embeds the view
 	of the stops with <field attribute="stops" frame="false"/>, bare. Both forms edit and save the trip
-	with their own commands. Trips are created with the dialog demo/create-trip.view.xml, which uses
-	<type-fields/> as well, and deleted with the command of the list.
+	with their own commands. Beside the stops, it shows the travelers with <field attribute="travelers"
+	readonly="true"/>: their view displays the travelers only, also while the form is edited. Trips are
+	created with the dialog demo/create-trip.view.xml, which uses <type-fields/> as well, and deleted
+	with the command of the list. The page "Field views in tables" shows the views of these attributes
+	opened from table cells.
 -->
 <view>
 	<channels>
@@ -124,8 +127,8 @@
 								<inset>
 									<text>
 										<label>
-											<en>This panel is the page's own frame: its form embeds the view of the stops with &lt;field attribute="stops" frame="false"/&gt;, without the group.</en>
-											<de>Dieses Panel ist der eigene Rahmen der Seite: sein Formular bettet die View der Stationen mit &lt;field attribute="stops" frame="false"/&gt; ein, ohne die Gruppe.</de>
+											<en>This panel is the page's own frame: its form embeds the view of the stops with &lt;field attribute="stops" frame="false"/&gt;, without the group. The travelers are shown with &lt;field attribute="travelers" readonly="true"/&gt;: their view displays them only, also while the form is edited.</en>
+											<de>Dieses Panel ist der eigene Rahmen der Seite: sein Formular bettet die View der Stationen mit &lt;field attribute="stops" frame="false"/&gt; ein, ohne die Gruppe. Die Reisenden werden mit &lt;field attribute="travelers" readonly="true"/&gt; gezeigt: ihre View zeigt sie nur an, auch während das Formular bearbeitet wird.</de>
 										</label>
 									</text>
 								</inset>
@@ -136,6 +139,10 @@
 									<field
 										attribute="stops"
 										frame="false"
+									/>
+									<field
+										attribute="travelers"
+										readonly="true"
 									/>
 								</form>
 							</panel>

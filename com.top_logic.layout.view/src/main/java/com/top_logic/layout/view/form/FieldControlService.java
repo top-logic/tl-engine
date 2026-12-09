@@ -60,6 +60,7 @@ import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.form.AttributeSelectFieldModel.OptionSource;
+import com.top_logic.layout.view.element.FieldViewEditing;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.mig.html.HTMLFormatter;
@@ -1322,6 +1323,13 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * </p>
 	 *
 	 * <p>
+	 * The value of an attribute with a {@link TLFieldView} is shown by a preview with a button
+	 * opening the view of the attribute over the object owning the value, which displays it without
+	 * editing it, see {@link FieldViewEditing#createDisplayControl(ReactContext, TLStructuredTypePart,
+	 * TLObject, Object)}. Without an owner, the value is displayed as any other.
+	 * </p>
+	 *
+	 * <p>
 	 * A value of an unknown type is displayed by its label, the one thing every value has.
 	 * </p>
 	 *
@@ -1371,6 +1379,10 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		TLStructuredTypePart part = columnType.part();
 		boolean multiple = columnType.multiple();
 		if (part != null) {
+			if (owner instanceof TLObject object && FieldViewEditing.fieldView(part) != null) {
+				// The view of the attribute displays the object holding the value, in a dialog.
+				return FieldViewEditing.createDisplayControl(context, part, object, value);
+			}
 			if (displaysPartsAsSelection(part)) {
 				// The parts of a composition are viewed in a dialog, with their own attributes.
 				return CompositionEditing.createDisplayControl(context, part, value);

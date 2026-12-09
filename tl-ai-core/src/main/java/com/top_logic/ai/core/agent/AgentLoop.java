@@ -22,6 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
@@ -69,8 +71,6 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.InteractionRecorder;
 import com.top_logic.ai.core.execution.RunFailure;
 import com.top_logic.ai.core.limits.BoundedWorkerPool;
-import com.top_logic.ai.core.limits.CapacityConfig;
-import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.memory.ByteBasedTokenEstimator;
 import com.top_logic.ai.core.memory.CompactionResult;
 import com.top_logic.ai.core.memory.CompactionStrategy;
@@ -1729,12 +1729,9 @@ public class AgentLoop {
 		return null;
 	}
 
-	/** Name of the threads the tool calls of parallel batches run on. */
-	private static final String TOOL_WORKER_THREAD_NAME = "agent-tool-worker";
-
 	/**
-	 * Shared worker pool for concurrent READ-tool batches, over all runs of this node, bounded by
-	 * {@link RunLimitSettings#toolWorkers()}. A call beyond the ceiling waits for a free worker.
+	 * The worker pool for concurrent READ-tool batches, which belongs to the running
+	 * {@link AgentRuntimeService}.
 	 *
 	 * <p>
 	 * A batch started on one of the pool's own workers - a tool of a parallel batch that runs an
@@ -1742,10 +1739,39 @@ public class AgentLoop {
 	 * other ({@link BoundedWorkerPool#submitNested(Callable)}): otherwise every worker of a bounded
 	 * pool could wait for calls that no free worker is left to start.
 	 * </p>
+	 *
+	 * @return The pool, <code>null</code> while the {@link AgentRuntimeService} is not running: a
+	 *         batch then runs on the calling thread, one call after the other in call order.
 	 */
-	private static final BoundedWorkerPool TOOL_WORKERS = new BoundedWorkerPool(AgentLoop.class,
-		"Parallel tool calls", "a call", CapacityConfig.TOOL_WORKERS, n -> TOOL_WORKER_THREAD_NAME,
-		RunLimitSettings::toolWorkers, () -> BoundedWorkerPool.UNBOUNDED_QUEUE);
+	private static BoundedWorkerPool toolWorkers() {
+		AgentRuntimeService runtime = AgentRuntimeService.getInstance();
+		return runtime == null ? null : runtime.toolWorkers();
+	}
+
+	/** The error of a call that arrives while the workers of the batches are shut down. */
+	static final String SHUTTING_DOWN = "Not executed: the application is shutting down.";
+
+	/**
+	 * Starts a call of a concurrent batch.
+	 *
+	 * @param workers
+	 *        The pool to run the call on, <code>null</code> to run it at once on the calling thread.
+	 * @return The result of the call. A call the pool refuses, because its service is shutting
+	 *         down, results in a tool error.
+	 */
+	static Future<ToolResultMessage> startBatchCall(BoundedWorkerPool workers, ToolCall call,
+			Callable<ToolResultMessage> job) {
+		if (workers == null) {
+			FutureTask<ToolResultMessage> inline = new FutureTask<>(job);
+			inline.run();
+			return inline;
+		}
+		try {
+			return workers.submitNested(job);
+		} catch (RejectedExecutionException ex) {
+			return CompletableFuture.completedFuture(errorResult(call, SHUTTING_DOWN));
+		}
+	}
 
 	private void executeConcurrent(List<ToolCall> batch, ToolContext context,
 			Conversation conversation, AgentEventListener listener, String runId, int turn) {
@@ -1756,6 +1782,7 @@ public class AgentLoop {
 		SubSessionContext userSession = ThreadContextManager.getSubSession();
 
 		List<Future<ToolResultMessage>> futures = new ArrayList<>();
+		BoundedWorkerPool workers = toolWorkers();
 
 		for (ToolCall tc : batch) {
 			// Duplicate detection runs on the loop thread, in call order, before dispatch —
@@ -1774,7 +1801,7 @@ public class AgentLoop {
 			// Submitted directly to the pool (not via CompletableFuture.supplyAsync) so the
 			// returned Future is backed by FutureTask: its cancel(false) takes a job that has not
 			// started off the queue, so it never runs.
-			futures.add(TOOL_WORKERS.submitNested(() -> inWorkerContext(userSession, job)));
+			futures.add(startBatchCall(workers, tc, () -> inWorkerContext(userSession, job)));
 		}
 
 		List<ToolResultMessage> results = collectBatchResults(batch, futures, context);

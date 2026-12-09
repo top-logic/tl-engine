@@ -55,11 +55,6 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-model-search-react</artifactId>
     </dependency>
-    <!-- The side pane reads the body of an HTML document it shows. -->
-    <dependency>
-      <groupId>org.jsoup</groupId>
-      <artifactId>jsoup</artifactId>
-    </dependency>
 
     <!-- Tests -->
     <dependency>

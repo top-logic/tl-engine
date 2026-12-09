@@ -5,22 +5,14 @@
  */
 package com.top_logic.ai.chat.view;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Element;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
@@ -28,7 +20,6 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.chartjs.ChartElement;
@@ -49,8 +40,6 @@ import com.top_logic.layout.view.element.FieldElement;
 import com.top_logic.layout.view.element.FormElement;
 import com.top_logic.layout.view.element.FormLayoutOptions;
 import com.top_logic.layout.view.element.GroupElement;
-import com.top_logic.layout.view.element.HtmlDisplay;
-import com.top_logic.layout.view.element.HtmlElement;
 import com.top_logic.layout.view.element.TableElement;
 import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.ColumnDeclaration;
@@ -90,11 +79,9 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * <b>What the model says about a form.</b> A composition and a computed list of objects are each a
- * table below the fields ({@link PaneLayouts#isTable}). Two annotations of the model change a form,
+ * table below the fields ({@link PaneLayouts#isTable}). One annotation of the model changes a form,
  * and nothing else does: such a table annotated {@code <collapsed/>} ({@link CollapsedDisplay}) is
- * shown in a group of its own, closed, and a binary attribute whose value is an HTML document is
- * shown below its field - read in place, in the pane's typography, and still downloadable from the
- * field.
+ * shown in a group of its own, closed.
  * </p>
  *
  * <p>
@@ -144,12 +131,6 @@ final class PresentationPane {
 
 	/** The step's own channel holding the object a form shows. */
 	private static final String OBJECT = "chatPaneObject";
-
-	/** The prefix of the step's own channels holding an HTML document a form shows. */
-	private static final String DOCUMENT = "chatPaneDocument";
-
-	/** The content type of a binary value the pane shows as a document. */
-	private static final String HTML_TYPE = "text/html";
 
 	/** The class of a composition's table in a group that already names the composition. */
 	private static final String GROUPED_TABLE = "tl-chat-pane__grouped-table";
@@ -455,7 +436,6 @@ final class PresentationPane {
 		ViewChannel shown = new DefaultViewChannel(OBJECT);
 		shown.set(object);
 		ViewContext context = stepContext(id).withLocalChannel(OBJECT, shown);
-		int documents = 0;
 
 		FormElement.Config form = TypedConfiguration.newConfigItem(FormElement.Config.class);
 		set(form, FormElement.Config.INPUT, new ChannelRef(OBJECT));
@@ -470,20 +450,6 @@ final class PresentationPane {
 				FieldElement.Config field = TypedConfiguration.newConfigItem(FieldElement.Config.class);
 				set(field, FieldElement.Config.ATTRIBUTE, part.getName());
 				fields.add(field);
-				String html = htmlDocument(object, part);
-				if (html != null) {
-					// A document is read, not downloaded first: its content is shown below its
-					// field, which keeps the download, in the pane's own typography - so it
-					// follows the theme and scrolls with the pane rather than in a frame of its own.
-					String channel = DOCUMENT + documents++;
-					ViewChannel document = new DefaultViewChannel(channel);
-					document.set(html);
-					context = context.withLocalChannel(channel, document);
-					HtmlElement.Config view = TypedConfiguration.newConfigItem(HtmlElement.Config.class);
-					set(view, HtmlElement.Config.INPUT, new ChannelRef(channel));
-					set(view, HtmlElement.Config.DISPLAY, HtmlDisplay.INLINE);
-					fields.add(view);
-				}
 			}
 		}
 		// The fields first, the parts below them: a composition is a table of its own.
@@ -523,52 +489,6 @@ final class PresentationPane {
 		set(group, GroupElement.Config.COLLAPSED, Boolean.TRUE);
 		set(group, GroupElement.Config.CHILDREN, List.of(table));
 		return group;
-	}
-
-	/**
-	 * The content of a binary attribute's value when it is an HTML document - the inside of its
-	 * {@code <body>}, which the pane shows in place; {@code null} for every other attribute and value.
-	 *
-	 * <p>
-	 * Only the body: the document's own styles would apply to the whole page, and the pane gives the
-	 * content its own typography. What the content may contain is decided where it is shown, by the
-	 * application's HTML safety check.
-	 * </p>
-	 */
-	static String htmlDocument(TLObject object, TLStructuredTypePart part) {
-		Object value = object.tValue(part);
-		if (!(value instanceof BinaryDataSource binary)) {
-			return null;
-		}
-		String type = binary.getContentType();
-		if (type == null || !type.toLowerCase(Locale.ROOT).startsWith(HTML_TYPE)) {
-			return null;
-		}
-		try (InputStream in = binary.toData().getStream()) {
-			return inPlace(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-		} catch (IOException ex) {
-			Logger.error("Cannot read the HTML document of " + part.getName() + ".", ex, PresentationPane.class);
-			return null;
-		}
-	}
-
-	/**
-	 * What the pane shows of an HTML document: its body.
-	 *
-	 * <p>
-	 * The language the document declares on its {@code <html>} element goes with the body, on an
-	 * element around it: the pane hyphenates a long word, and a browser hyphenates by the language
-	 * an element is in. Without it, the body would be in the language of the page.
-	 * </p>
-	 */
-	static String inPlace(String document) {
-		Document parsed = Jsoup.parse(document);
-		Element body = parsed.body();
-		String lang = parsed.selectFirst("html").attr("lang").strip();
-		if (lang.isEmpty()) {
-			return body.html();
-		}
-		return new Element("div").attr("lang", lang).html(body.html()).outerHtml();
 	}
 
 	private Step table(Object value, List<TLObject> rows, String title) {

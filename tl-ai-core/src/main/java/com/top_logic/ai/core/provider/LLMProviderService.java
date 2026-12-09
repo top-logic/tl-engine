@@ -204,7 +204,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * <a href="https://models.dev">models.dev</a> catalog bundled with the application and loads
 	 * the current catalog in the background after its start. Models not found in the catalog
 	 * (e.g. locally hosted models) can be defined manually in the
-	 * {@link #getModelOverrides() model overrides}. The resolved metadata is not part of this
+	 * {@link #getModelOverrides() own model data}. The resolved metadata is not part of this
 	 * configuration.
 	 * </p>
 	 *
@@ -251,22 +251,27 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		boolean getFetchRemoteCatalog();
 
 		/**
-		 * Manually defined model metadata for models not in the remote catalog.
+		 * The data you enter yourself for models: limits, capabilities and prices.
 		 *
 		 * <p>
-		 * Use this for local models or <code>OpenAI</code>-compatible endpoints whose models are not listed
-		 * on models.dev. Entries here take precedence over catalog entries with the same name.
+		 * Enter own data for a model the catalog does not know, e.g. a model of a local server or
+		 * of a gateway. Without data, such a model is used with default values: a context window of
+		 * 128,000 tokens, a maximum output of 16,384 tokens, with tool calls and temperature,
+		 * without reasoning, and without a price.
 		 * </p>
 		 *
 		 * <p>
-		 * An entry may also give a model its prices, in US dollars per million tokens. A model
-		 * without a price costs nothing in a money budget.
+		 * The data sets the limits of a run on the model, and the prices are needed for money
+		 * budgets: a run on a model without a price costs nothing there. The limits and the
+		 * capabilities of an entry replace those of the catalog for the same model. The prices of
+		 * the catalog stay, unless the entry names an input or an output price. Remove the entry to
+		 * use the data of the catalog again.
 		 * </p>
 		 *
 		 * @see #MODEL_OVERRIDES
 		 */
 		@Name(MODEL_OVERRIDES)
-		@Label("Model overrides")
+		@Label("Own model data")
 		@EntryTag("model")
 		@Key(NamedConfigMandatory.NAME_ATTRIBUTE)
 		Map<String, ModelCatalogEntry.OverrideConfig> getModelOverrides();

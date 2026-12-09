@@ -52,10 +52,10 @@ public record ResolvedModel(ModelInfo info, Origin origin) {
 		REMOTE,
 
 		/**
-		 * An entry of the {@link LLMProviderService.ModelCatalogConfig#getModelOverrides() model
-		 * overrides}, which takes precedence over a catalog entry of the same model.
+		 * An entry of the {@link LLMProviderService.ModelCatalogConfig#getModelOverrides() own model
+		 * data}, which takes precedence over a catalog entry of the same model.
 		 */
-		@Label("Model override")
+		@Label("Own data")
 		OVERRIDE;
 	}
 }

@@ -25,7 +25,7 @@ Die Tabelle hat eine Zeile je konfiguriertem Modell, gruppiert nach Anbieter. Di
 | Spalte | Bedeutung |
 |--------|---------|
 | *Modell* | Der Name des Modells. |
-| *Herkunft* | Woher die Metadaten stammen: *Mitgelieferter Katalog*, *Remote-Katalog* oder *Modellüberschreibung*. |
+| *Herkunft* | Woher die Metadaten stammen: *Mitgelieferter Katalog*, *Remote-Katalog* oder *Eigene Daten*. |
 | *Kontextfenster*, *Max. Ausgabe* | Wie viele Tokens das Modell höchstens liest und wie viele es in einer Antwort höchstens schreibt. |
 | *Eingabe $/M*, *Ausgabe $/M* | US-Dollar pro Million Eingabe- bzw. Ausgabe-Tokens. |
 | *Cache-Lesen $/M*, *Cache-Schreiben $/M* | US-Dollar pro Million Tokens, die aus dem Prompt-Cache gelesen bzw. in ihn geschrieben werden. |
@@ -34,4 +34,4 @@ Die Tabelle hat eine Zeile je konfiguriertem Modell, gruppiert nach Anbieter. Di
 
 Eine Zeile mit leerer *Herkunft* ist ein Modell, das der Katalog nicht beschreibt. Es funktioniert trotzdem; die Anwendung kennt nur keine Grenzen und keine Preise dafür.
 
-Eine *Modellüberschreibung* ist ein Eintrag in der Konfiguration des LLM-Anbieterdienstes; sie hat Vorrang vor dem Katalogeintrag desselben Modells. Überschreibungen bearbeiten Sie dort, siehe [Dienste](doc:admin/system/services), nicht in dieser Tabelle.
+*Eigene Daten* sind ein Eintrag der eigenen Modelldaten in der Konfiguration des LLM-Anbieterdienstes; er hat Vorrang vor dem Katalogeintrag desselben Modells. Die eigenen Modelldaten bearbeiten Sie dort, siehe [Dienste](doc:admin/system/services), nicht in dieser Tabelle.

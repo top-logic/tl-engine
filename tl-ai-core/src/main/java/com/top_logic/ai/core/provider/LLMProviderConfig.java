@@ -109,7 +109,7 @@ public interface LLMProviderConfig {
 		 * <p>
 		 * Leave the field empty if the catalog does not list the models, e.g. for a local model
 		 * server. The application then knows no context size, abilities and prices of these models:
-		 * enter them under Model catalog &gt; Model overrides.
+		 * enter them under Model catalog &gt; Own model data.
 		 * </p>
 		 */
 		@Name(CATALOG_PROVIDER_ID)

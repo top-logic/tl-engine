@@ -20,7 +20,7 @@ import com.top_logic.ai.core.provider.LLMProviderService;
 
 /**
  * Configuration of the model metadata an administrator gives the {@link LLMProviderService} in
- * addition to the catalog: the {@link OverrideConfig model overrides} and their
+ * addition to the catalog: the {@link OverrideConfig own model data} and its
  * {@link PriceProperties prices}.
  *
  * @see LLMProviderService.ModelCatalogConfig#getModelOverrides()
@@ -109,20 +109,22 @@ public class ModelCatalogEntry {
 	}
 
 	/**
-	 * Editable model metadata for manually configured models (e.g. local or <code>OpenAI</code>-compatible
-	 * endpoints) that are not in the remote catalog.
+	 * The data an administrator enters for one model: its limits, its capabilities and its prices.
 	 *
 	 * <p>
-	 * An override takes precedence over the catalog entry of the same model.
+	 * Own data is needed for a model the catalog does not know, e.g. a model of a local server or
+	 * of a gateway. The limits and the capabilities entered here replace those of the catalog for
+	 * the same model.
 	 * </p>
 	 *
 	 * <p>
-	 * <b>Prices.</b> A local model has no price in the catalog and so costs nothing in a money
-	 * budget. The price properties give it one, in US dollars per million tokens like the catalog.
-	 * An override that sets an input or an output price replaces the catalog's prices of that model;
-	 * one that sets neither keeps them.
+	 * <b>Prices.</b> A model without a price costs nothing in a money budget. The prices are
+	 * entered in US dollars per million tokens, like those of the catalog. An entry with an input
+	 * or an output price replaces the prices of the catalog for that model, an entry with neither
+	 * keeps them.
 	 * </p>
 	 */
+	@Label("Own model data")
 	@DisplayOrder({
 		OverrideConfig.CONTEXT_WINDOW,
 		OverrideConfig.MAX_OUTPUT,
@@ -166,47 +168,83 @@ public class ModelCatalogEntry {
 		String getName();
 
 		/**
-		 * Maximum input context window size in tokens.
+		 * How many tokens the model takes in one request: the instructions, the tool descriptions
+		 * and the conversation together.
+		 *
+		 * <p>
+		 * A run uses this limit to decide when it shortens the conversation. Enter the value that
+		 * the documentation of the model or of your model server names. The agent service can set
+		 * another value for a single agent.
+		 * </p>
 		 *
 		 * @see #CONTEXT_WINDOW
 		 */
 		@Name(CONTEXT_WINDOW)
+		@Label("Context window (tokens)")
 		@IntDefault(128_000)
 		int getContextWindow();
 
 		/**
-		 * Maximum output tokens per response.
+		 * How many tokens the model returns in one answer at most.
+		 *
+		 * <p>
+		 * An answer that would be longer is cut off at this limit. Enter the value that the
+		 * documentation of the model or of your model server names. The agent service can set
+		 * another value for a single agent.
+		 * </p>
 		 *
 		 * @see #MAX_OUTPUT
 		 */
 		@Name(MAX_OUTPUT)
+		@Label("Maximum output (tokens)")
 		@IntDefault(16_384)
 		int getMaxOutput();
 
 		/**
-		 * Whether the model supports extended thinking / chain-of-thought reasoning.
+		 * Whether the model can think before it answers (reasoning).
+		 *
+		 * <p>
+		 * Switched off, a run does not ask the model for a reasoning effort: the reasoning effort
+		 * set for an agent is not used for this model. Switch it on for a model that supports
+		 * reasoning, if you want to set the reasoning effort of its agents.
+		 * </p>
 		 *
 		 * @see #REASONING
 		 */
 		@Name(REASONING)
+		@Label("Supports reasoning")
 		@BooleanDefault(false)
 		boolean getReasoning();
 
 		/**
-		 * Whether the model supports tool/function calling.
+		 * Whether the model can call tools.
+		 *
+		 * <p>
+		 * Switched off, an agent that has tools cannot run on this model: the configuration form
+		 * reports the model at the agent, and a run of such an agent fails. Switch it off for a
+		 * model that only writes text.
+		 * </p>
 		 *
 		 * @see #TOOL_CALL
 		 */
 		@Name(TOOL_CALL)
+		@Label("Supports tool calls")
 		@BooleanDefault(true)
 		boolean getToolCall();
 
 		/**
-		 * Whether the model supports the temperature sampling parameter.
+		 * Whether the model takes the sampling options temperature and top-p.
+		 *
+		 * <p>
+		 * Switched off, a run leaves both options out of its requests to this model, and the form
+		 * of an agent does not offer them. Switch it off for a model that rejects a request with
+		 * these options.
+		 * </p>
 		 *
 		 * @see #TEMPERATURE
 		 */
 		@Name(TEMPERATURE)
+		@Label("Supports temperature")
 		@BooleanDefault(true)
 		boolean getTemperature();
 

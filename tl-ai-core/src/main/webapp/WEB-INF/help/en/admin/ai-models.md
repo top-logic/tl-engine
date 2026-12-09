@@ -33,7 +33,7 @@ the rows down. The columns:
 | Column | Meaning |
 |--------|---------|
 | *Model* | The name of the model. |
-| *Origin* | Where the metadata comes from: *Bundled catalog*, *Remote catalog* or *Model override*. |
+| *Origin* | Where the metadata comes from: *Bundled catalog*, *Remote catalog* or *Own data*. |
 | *Context window*, *Max. output* | How many tokens the model reads at most, and writes at most in one answer. |
 | *Input $/M*, *Output $/M* | US dollars per million input and output tokens. |
 | *Cache read $/M*, *Cache write $/M* | US dollars per million tokens read from or written to the prompt cache. |
@@ -43,6 +43,6 @@ the rows down. The columns:
 A row with an empty *Origin* is a model the catalog does not describe. It still works; the
 application just knows no limits and no prices for it.
 
-A *Model override* is an entry in the configuration of the LLM provider service; it wins over the
-catalog entry of the same model. Overrides are edited there, see the
+*Own data* is an entry of the own model data in the configuration of the LLM provider service; it
+wins over the catalog entry of the same model. The own model data is edited there, see the
 [services](doc:admin/system/services), not in this table.

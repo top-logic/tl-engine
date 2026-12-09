@@ -102,7 +102,7 @@ public interface BudgetConfig extends ConfigPart {
 	 * The money a run cost is computed per model request, as its tokens times the prices of the
 	 * model that answered - input, output, reasoning, cache read and cache write each at its own
 	 * price - and is recorded on the run. The prices come from the model catalog; a model without a
-	 * price there, a local model for example, costs nothing unless its model override in the LLM
+	 * price there, a local model for example, costs nothing unless its own model data in the LLM
 	 * providers names one. Like the token budget, it needs run recording to be on.
 	 * </p>
 	 *

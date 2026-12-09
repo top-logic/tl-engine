@@ -22,6 +22,12 @@ public class TestDocumentPolicy extends TestCase {
 		assertEquals(ReactServlet.DOCUMENT_POLICY, ReactServlet.contentSecurityPolicy("image/svg+xml"));
 	}
 
+	public void testXmlDocumentsGetThePolicy() {
+		assertEquals(ReactServlet.DOCUMENT_POLICY, ReactServlet.contentSecurityPolicy("text/xml"));
+		assertEquals(ReactServlet.DOCUMENT_POLICY, ReactServlet.contentSecurityPolicy("application/xml; charset=UTF-8"));
+		assertEquals(ReactServlet.DOCUMENT_POLICY, ReactServlet.contentSecurityPolicy("application/rss+xml"));
+	}
+
 	public void testOtherFilesGetNone() {
 		assertNull(ReactServlet.contentSecurityPolicy("application/pdf"));
 		assertNull(ReactServlet.contentSecurityPolicy("image/png"));

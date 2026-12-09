@@ -360,7 +360,8 @@ public class ReactServlet extends TopLogicServlet {
 	/**
 	 * The Content-Security-Policy a response of the data endpoint with the given content type is
 	 * sent with: {@link #DOCUMENT_POLICY} for a type the browser displays as a document that loads
-	 * further resources (HTML, XHTML, SVG), none for any other type.
+	 * further resources (HTML, and every XML type: an XML document may hold XHTML script, an SVG
+	 * image is XML too), none for any other type.
 	 */
 	public static String contentSecurityPolicy(String contentType) {
 		if (contentType == null) {
@@ -369,11 +370,11 @@ public class ReactServlet extends TopLogicServlet {
 		String mimeType = contentType.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
 		switch (mimeType) {
 			case "text/html":
-			case "application/xhtml+xml":
-			case "image/svg+xml":
+			case "text/xml":
+			case "application/xml":
 				return DOCUMENT_POLICY;
 			default:
-				return null;
+				return mimeType.endsWith("+xml") ? DOCUMENT_POLICY : null;
 		}
 	}
 

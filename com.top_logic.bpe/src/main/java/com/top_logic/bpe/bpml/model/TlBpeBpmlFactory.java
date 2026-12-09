@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2025 (c) Business Operation Systems GmbH <info@top-logic.com>
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
  * 
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
@@ -751,6 +751,13 @@ public class TlBpeBpmlFactory extends com.top_logic.element.meta.kbbased.Abstrac
 	 */
 	public static com.top_logic.model.TLClass getManualTaskType() {
 		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_BPE_BPML_MODULE).getType(ManualTask.MANUAL_TASK_TYPE);
+	}
+
+	/**
+	 * Lookup {@link ManualTask#ACTOR_ROLES_ATTR} of {@link ManualTask}.
+	 */
+	public static com.top_logic.model.TLReference getActorRolesManualTaskAttr() {
+		return (com.top_logic.model.TLReference) getManualTaskType().getPart(ManualTask.ACTOR_ROLES_ATTR);
 	}
 
 	/**

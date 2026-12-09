@@ -1066,6 +1066,96 @@ had in its revision.
   forward direction are not kept in the security storage. They are computed when access is checked
   and kept for the current interaction only.
 
+### Security storage of the role rules
+
+The `StorageAccessManager` keeps the roles that role rules and direct assignments give on current
+objects in the security storage (table `SECURITY_STORAGE`, one row per group, object, role and
+reason). The reason of a row from a role rule is the *number* of the rule.
+
+- **Stable numbers.** A rule receives its number when it is loaded for the first time, keyed by the
+  rule's id (the `id` of its definition, combined with the role and source role). It keeps the
+  number across restarts and changes of its definition. The numbers are stored in the global
+  database property `roleRules.numbers` (table `TL_PROPERTIES`), together with a hash of the
+  definition each rule's rows were computed from. All cluster nodes share this state. A new rule's
+  number is stored together with the rule's rows. The number of a removed rule becomes free once
+  the rows of the rule are deleted. The reason column holds at most
+  32768 numbers; a load that needs a number when all are taken fails with an error in the log
+  naming the rule, and the rules loaded before stay in use.
+- **Recomputing changed rules.** When the rules are loaded (at startup, after a refresh request of
+  a contributor), the loaded rules are compared with the stored hashes. The rows of a new rule and
+  of a rule whose definition changed are computed for all objects of its type, the rows of a rule
+  that no longer exists are deleted. Inheritance rules deriving their role from the role of such a
+  rule are computed again, too. The rows of all other rules stay untouched. The new rules, these
+  changes and the new hashes take effect in one commit of the knowledge base, which also increments
+  the *generation* of the storage (global property `roleRules.generation`). Commits of the
+  knowledge base run one after the other across all cluster nodes, so a commit before it updates
+  the rows with the former rules, a commit after it with the new rules.
+- **Cluster.** Every commit compares the stored generation with the generation of the rules its
+  node has loaded, before it computes its changes of the storage. If another node has changed the
+  generation, the commit first loads the rules (configured and contributed) and continues with
+  them; it recomputes nothing if their definitions match the stored hashes. If they differ, the
+  commit brings the storage in line with the rules of its own node as described above. This is the
+  normal case for a node whose rules are not yet in line with the storage (during the startup) and
+  whose transaction changes the data of contributed rules; if instead the node had the rules of the
+  former generation, the nodes run different rule definitions, which is logged as a warning naming
+  the rules. Rules loaded in a commit that fails are replaced by the rules loaded before. A node that has loaded new
+  rules also announces this to the other nodes, which load the rules in the background unless they
+  already have the current generation; this keeps the rules of idle nodes current, the rows of the
+  storage do not depend on it.
+- **Complete rebuild.** The storage is rebuilt completely when `reset-on-init` is set, when the
+  storage is marked dirty (e.g. by the migration processor `<invalidate-security-storage>`), when
+  the stored numbers are not consistent with the storage (the first startup of a database whose
+  storage holds no numbered rows, an interrupted rebuild, a change of the engine changing the rows
+  unchanged rules produce), and on the administration function that rebuilds the storage
+  (`securityStorageRebuild()`). The role parent rules are not part of the storage: the rows of the
+  role parents are combined when access is checked, so changing them requires no rebuild. An
+  inheritance rule reads the roles of its source objects without the role parents, and a role
+  parent with history mode `anchored` gives roles only to historic versions, which are not stored.
+- **Rebuild at the end of the startup.** A rebuild required during the startup (e.g. on a new
+  database) runs at its end, after the startup hooks, with the rules loaded at that time; a load
+  requested concurrently runs before it or brings the rebuilt storage in line afterwards. Commits
+  and loads before the rebuild compute no entries of changed rules and report nothing.
+- **Upgrade.** A database without the property `roleRules.numbers` gets a complete rebuild at the
+  first startup. The properties `roleRules.version` and `security-parents.version` are deleted
+  when the numbers are stored for the first time.
+
+#### Contributed role rules
+
+A module whose role rules are derived from data (e.g. from definitions stored in the knowledge
+base) contributes them through a `RoleRuleContributor` registered at the access manager. It
+delivers ordinary role rule definitions (`RoleRuleConfig`), which are resolved, numbered and stored
+like the configured ones:
+
+```xml
+<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+	<instance>
+		<role-rule-contributors>
+			<contributor class="my.module.MyRoleRuleContributor"/>
+		</role-rule-contributors>
+	</instance>
+</config>
+```
+
+The process engine (`tl-bpe`) gives the actors of a workflow step their roles on the process object
+this way, see the section "Step security" of its article `bpe/task-execution`.
+
+- The id of a contributed rule must not be used by another rule. A rule with a duplicate id, an
+  unknown role or another problem is reported in the log and left out; the other rules are used.
+  A problem in a configured rule leaves all rules unchanged instead.
+- After its rules changed and the change is committed, the contributor calls
+  `ElementAccessManager.refreshRoleRules()`. The node then loads the rules again in a background
+  thread and recomputes the changed rules as described above; the other nodes follow as described
+  under *Cluster*. `ElementAccessManager.reloadRoleRules()` loads the rules synchronously on the
+  current node.
+- A contributor is also asked within a commit, when the commit loads the rules of a new
+  generation. It may then read the knowledge base, which is up to date with all earlier commits,
+  but must not start a transaction or commit of its own.
+- The contributor is asked when the access manager starts, i.e. after the knowledge base and the
+  model service. A contributor depending on a service started later delivers no rules at that
+  point and requests a refresh once its rules are available.
+- A load replaces the rules as a whole: a request running concurrently sees either the rules
+  before or the rules after the load. Loads on one node run one after the other.
+
 ## Where the files are
 
 - Framework and module defaults: `WEB-INF/conf/*.config.xml` of the modules (for example
@@ -1112,7 +1202,9 @@ editor writes it as the difference to the base.
 ## Checking that the definition is complete: the coverage check
 
 `SecurityCoverageCheck` (module `com.top_logic.element`) analyses every non-abstract class of every
-module not listed in its `excluded-modules` and reports, per type:
+module not listed in its `excluded-modules` and reports, per type, the findings below. With
+`log-findings` (the default), it writes them to the log at the end of the startup, after the startup
+hooks, so that role rules contributed for data a startup hook creates are taken into account:
 
 | Finding | Meaning | Fix |
 |---|---|---|

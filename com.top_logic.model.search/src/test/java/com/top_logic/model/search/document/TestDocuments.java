@@ -165,6 +165,53 @@ public class TestDocuments extends AbstractSearchExpressionTest {
 		assertTrue(text, text.contains("→ open"));
 	}
 
+	public void testPdfPrintsNoSoftHyphen() throws Exception {
+		TLObject page = newObject(PAGE, "Hyphens");
+		set(page, "format", "html");
+		set(page, "body", "<p>Veran&shy;stal\u00adtungen</p>");
+
+		String text = pdfText(bytes(pdf(page)));
+		assertTrue(text, text.contains("Veranstaltungen"));
+	}
+
+	public void testPdfDrawsSvgImageWithPercentAndPlusInItsText() throws Exception {
+		String chart = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 40'>"
+			+ "<rect width='120' height='40' fill='%23c0392b'/><text x='130' y='25'>Share 50 % +3</text></svg>";
+		TLObject page = newObject(PAGE, "Chart");
+		set(page, "format", "html");
+		set(page, "body", "<p>Chart</p><img alt=\"Chart\" src=\"data:image/svg+xml;utf8," + chart + "\">");
+
+		String text = pdfText(bytes(pdf(page)));
+		assertTrue("The text of the drawn chart is in the PDF: " + text, text.contains("Share 50 % +3"));
+	}
+
+	public void testPdfLaysOutSectionsAsBlocks() throws Exception {
+		TLObject page = newObject(PAGE, "Sections");
+		set(page, "format", "html");
+		set(page, "body", "<section>One</section><section style=\"page-break-before:always\">Two</section>");
+
+		assertEquals("A section starts a new page only as a block.", 2, pages(bytes(pdf(page))));
+	}
+
+	public void testPdfGivesSvgImageOfFullWidthTheHeightOfItsAspectRatio() throws Exception {
+		String square = "<img style=\"width:100%\" alt=\"Square\" src=\"data:image/svg+xml;utf8,"
+			+ "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10'/></svg>\">";
+		TLObject page = newObject(PAGE, "Squares");
+		set(page, "format", "html");
+		set(page, "body", square + square);
+
+		assertEquals("Two squares of the width of the page need two pages.", 2, pages(bytes(pdf(page))));
+	}
+
+	private static int pages(byte[] pdf) throws IOException {
+		PdfReader reader = new PdfReader(pdf);
+		try {
+			return reader.getNumberOfPages();
+		} finally {
+			reader.close();
+		}
+	}
+
 	private static boolean landscape(byte[] pdf) throws IOException {
 		PdfReader reader = new PdfReader(pdf);
 		try {

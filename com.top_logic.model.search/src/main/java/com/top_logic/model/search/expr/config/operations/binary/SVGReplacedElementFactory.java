@@ -11,10 +11,10 @@ import java.awt.print.PageFormat;
 import java.awt.print.Paper;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.regex.Pattern;
 
 import javax.xml.parsers.ParserConfigurationException;
 
@@ -55,6 +55,9 @@ import com.top_logic.mig.html.HTMLConstants;
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 public class SVGReplacedElementFactory implements ReplacedElementFactory {
+
+	/** A {@code %} that is not followed by the two hex digits of an escape sequence. */
+	private static final Pattern LONE_PERCENT = Pattern.compile("%(?![0-9A-Fa-f]{2})");
 
 	private final boolean _offline;
 
@@ -113,12 +116,14 @@ public class SVGReplacedElementFactory implements ReplacedElementFactory {
 				}
 
 				double[] viewBox = viewBox(svg.getDocumentElement());
-				if (viewBox != null) {
-					if (width < 0) {
+				if (viewBox != null && viewBox[0] > 0 && viewBox[1] > 0) {
+					if (width < 0 && height < 0) {
 						width = (int) Math.round(viewBox[0]);
-					}
-					if (height < 0) {
 						height = (int) Math.round(viewBox[1]);
+					} else if (height < 0) {
+						height = (int) Math.round(width * viewBox[1] / viewBox[0]);
+					} else if (width < 0) {
+						width = (int) Math.round(height * viewBox[0] / viewBox[1]);
 					}
 				}
 
@@ -146,7 +151,8 @@ public class SVGReplacedElementFactory implements ReplacedElementFactory {
 	 * A replaced element needs a size in CSS pixels. An {@code img} that gives none leaves the size
 	 * of an SVG to the document itself, which states it as the extent of its {@code viewBox} — a
 	 * relative {@code width} and {@code height} such as {@code 100%} describe how the document
-	 * fills the space it is given, not how much it asks for.
+	 * fills the space it is given, not how much it asks for. An {@code img} that gives only its
+	 * width, e.g. {@code width: 100%}, gets the height of the same aspect ratio, as in a browser.
 	 * </p>
 	 *
 	 * @return The width and height of the {@code viewBox}, or <code>null</code> if the given root
@@ -204,14 +210,23 @@ public class SVGReplacedElementFactory implements ReplacedElementFactory {
 		} else {
 			String mediaType = header;
 
-			// Handle non-base64 data URI (URL-encoded)
-			try {
-				String decoded = URLDecoder.decode(data, "UTF-8");
-				return BinaryDataFactory.createBinaryData(decoded.getBytes(StandardCharsets.UTF_8), mediaType);
-			} catch (UnsupportedEncodingException e) {
-				throw new RuntimeException("Failed to decode SVG data URI", e);
-			}
+			String decoded = URLDecoder.decode(literalPlusAndPercent(data), StandardCharsets.UTF_8);
+			return BinaryDataFactory.createBinaryData(decoded.getBytes(StandardCharsets.UTF_8), mediaType);
 		}
+	}
+
+	/**
+	 * The given data of a {@code data:} URI with each {@code +} and each {@code %} that starts no
+	 * escape sequence escaped, so that {@link URLDecoder} keeps them as they are.
+	 *
+	 * <p>
+	 * A data URI decodes only {@code %} escapes. A browser shows an SVG whose text reads
+	 * {@code 50 %} or {@code +3}, where {@link URLDecoder} would refuse the {@code %} and make the
+	 * {@code +} a space.
+	 * </p>
+	 */
+	private static String literalPlusAndPercent(String data) {
+		return LONE_PERCENT.matcher(data.replace("+", "%2B")).replaceAll("%25");
 	}
 
 	@Override

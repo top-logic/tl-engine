@@ -12,6 +12,8 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Entities;
+import org.jsoup.nodes.TextNode;
+import org.jsoup.select.NodeTraversor;
 
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.ConfigurationException;
@@ -67,8 +69,13 @@ public final class DocumentPages {
 		+ "h1,h2,h3{page-break-after:avoid}}";
 
 	/**
-	 * The style every page gets for its PDF, before its own style: a table fits the width of the
-	 * paper.
+	 * The style every page gets for its PDF, before its own style: the sectioning elements of HTML5
+	 * are blocks, and a table fits the width of the paper.
+	 *
+	 * <p>
+	 * The renderer knows the elements of XHTML 1 only and would lay out a <code>header</code> or a
+	 * <code>section</code> as inline text, without its background and its page breaks.
+	 * </p>
 	 *
 	 * <p>
 	 * The columns take the widths their content asks for within the width of the page, in a smaller
@@ -77,7 +84,9 @@ public final class DocumentPages {
 	 * the right edge of the paper.
 	 * </p>
 	 */
-	private static final String PRINT_STYLE = "@media print{table{width:100%;font-size:9pt}"
+	private static final String PRINT_STYLE = "@media print{"
+		+ "article,aside,details,figcaption,figure,footer,header,hgroup,main,nav,section,summary{display:block}"
+		+ "table{width:100%;font-size:9pt}"
 		+ "table th,table td{word-wrap:break-word;padding:3px 4px}}";
 
 	/**
@@ -92,6 +101,8 @@ public final class DocumentPages {
 	 */
 	private static final String PRINT_FONT_STYLE = "@media print{body{font-family:"
 		+ PdfFile.UNICODE_FONT_FAMILY + "}b,strong,th,h1,h2,h3,h4,h5,h6{font-weight:600}}";
+
+	private static final String SOFT_HYPHEN = "\u00ad";
 
 	/** The characters a file name must not contain. */
 	private static final String NOT_IN_FILE_NAME = "[\\\\/:*?\"<>|\\p{Cntrl}]";
@@ -124,11 +135,12 @@ public final class DocumentPages {
 	}
 
 	/**
-	 * The given HTML as the well-formed XHTML the PDF conversion reads, without scripts and with
-	 * the {@link #PRINT_STYLE} and the {@link #PRINT_FONT_STYLE}.
+	 * The given HTML as the well-formed XHTML the PDF conversion reads, without scripts and soft
+	 * hyphens and with the {@link #PRINT_STYLE} and the {@link #PRINT_FONT_STYLE}.
 	 */
 	private static String xhtml(Document document) {
 		document.select("script").remove();
+		removeSoftHyphens(document);
 		document.head().prependElement("style").text(PRINT_STYLE);
 		document.head().appendElement("style").text(PRINT_FONT_STYLE);
 		document.outputSettings()
@@ -137,6 +149,22 @@ public final class DocumentPages {
 			.charset(StandardCharsets.UTF_8)
 			.prettyPrint(false);
 		return document.html();
+	}
+
+	/**
+	 * Removes the soft hyphens from the text of the given document.
+	 *
+	 * <p>
+	 * A soft hyphen marks where a browser may break a word. The PDF renderer never breaks a word
+	 * there but prints the hyphen wherever it stands, in the middle of a line.
+	 * </p>
+	 */
+	private static void removeSoftHyphens(Document document) {
+		NodeTraversor.traverse((node, depth) -> {
+			if (node instanceof TextNode text && text.getWholeText().indexOf(SOFT_HYPHEN) >= 0) {
+				text.text(text.getWholeText().replace(SOFT_HYPHEN, ""));
+			}
+		}, document);
 	}
 
 	/**

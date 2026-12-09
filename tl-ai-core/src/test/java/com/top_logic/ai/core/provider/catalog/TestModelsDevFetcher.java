@@ -626,6 +626,44 @@ public class TestModelsDevFetcher extends TestCase {
 			requested));
 	}
 
+	/**
+	 * Reading the whole catalog answers every model of every provider under the key the catalog
+	 * lists it with, and leaves out an entry without context window as a requested read does.
+	 */
+	public void testReadAllListsEveryModelOfEveryProvider() throws IOException {
+		String json = """
+			{
+			  "anthropic": {
+			    "id": "anthropic",
+			    "models": {
+			      "claude-a": {"id": "claude-a", "limit": {"context": 1000, "output": 100}},
+			      "claude-unusable": {"id": "claude-unusable"}
+			    }
+			  },
+			  "google-vertex": {
+			    "models": {
+			      "claude-b@default": {"id": "claude-b@default", "limit": {"context": 2000, "output": 200}}
+			    }
+			  }
+			}
+			""";
+
+		List<CatalogModel> models = ModelsDevFetcher.readAll(stream(json), ResolvedModel.Origin.REMOTE);
+
+		assertEquals(2, models.size());
+		CatalogModel first = models.get(0);
+		assertEquals("anthropic", first.provider());
+		assertEquals("claude-a", first.key());
+		assertEquals("claude-a", first.modelName());
+		assertEquals(1000, first.model().info().limits().contextWindow());
+		assertEquals(ResolvedModel.Origin.REMOTE, first.model().origin());
+		CatalogModel second = models.get(1);
+		assertEquals("google-vertex", second.provider());
+		assertEquals("claude-b@default", second.key());
+		assertEquals("A provider is configured with the name without the default version.", "claude-b",
+			second.modelName());
+	}
+
 	private static InputStream stream(String json) {
 		return new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8));
 	}

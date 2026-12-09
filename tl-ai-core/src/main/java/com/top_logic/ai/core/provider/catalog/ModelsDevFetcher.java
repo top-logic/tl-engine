@@ -5,9 +5,11 @@
  */
 package com.top_logic.ai.core.provider.catalog;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -60,7 +62,8 @@ import de.haumacher.msgbuf.server.io.ReaderAdapter;
  *
  * <p>
  * The catalog is read as a stream: providers and models that were not requested are skipped while
- * reading, so the catalog as a whole is never held in memory.
+ * reading, so the catalog as a whole is never held in memory. Only {@link #readAll(InputStream,
+ * ResolvedModel.Origin)} builds every entry, for a display of the whole catalog.
  * </p>
  */
 public final class ModelsDevFetcher {
@@ -115,6 +118,21 @@ public final class ModelsDevFetcher {
 	 */
 	public static Map<String, ModelInfo> fetch(String catalogUrl, Map<String, Set<String>> requestedModels,
 			Duration deadline) throws IOException, InterruptedException {
+		return fetch(catalogUrl, requestedModels, deadline, null);
+	}
+
+	/**
+	 * Fetches model metadata from the given catalog URL and hands the answer on as it was received.
+	 *
+	 * @param bodyCopy
+	 *        Receives the bytes of the catalog while they are read, so that the caller can read the
+	 *        whole catalog later with {@link #readAll(InputStream, ResolvedModel.Origin)} without
+	 *        another request. Not closed. <code>null</code> to keep no copy.
+	 *
+	 * @see #fetch(String, Map, Duration)
+	 */
+	public static Map<String, ModelInfo> fetch(String catalogUrl, Map<String, Set<String>> requestedModels,
+			Duration deadline, OutputStream bodyCopy) throws IOException, InterruptedException {
 		long end = System.nanoTime() + deadline.toNanos();
 		HttpRequest request;
 		try {
@@ -147,18 +165,21 @@ public final class ModelsDevFetcher {
 			if (response.statusCode() != 200) {
 				throw new IOException("HTTP " + response.statusCode());
 			}
-			return readBody(body, requestedModels, deadline, end - System.nanoTime());
+			return readBody(body, bodyCopy, requestedModels, deadline, end - System.nanoTime());
 		}
 	}
 
 	/**
 	 * Parses the body of a catalog answer, closing it when the deadline passes.
 	 *
+	 * @param bodyCopy
+	 *        Receives the bytes of the body, or <code>null</code>.
 	 * @param remainingNanos
 	 *        The time left until the deadline of the whole fetch.
 	 */
-	private static Map<String, ModelInfo> readBody(InputStream body, Map<String, Set<String>> requestedModels,
-			Duration deadline, long remainingNanos) throws IOException, InterruptedException {
+	private static Map<String, ModelInfo> readBody(InputStream body, OutputStream bodyCopy,
+			Map<String, Set<String>> requestedModels, Duration deadline, long remainingNanos)
+			throws IOException, InterruptedException {
 		AtomicBoolean expired = new AtomicBoolean();
 		CompletableFuture<Void> closer = CompletableFuture.runAsync(() -> {
 			expired.set(true);
@@ -172,7 +193,12 @@ public final class ModelsDevFetcher {
 		}, CompletableFuture.delayedExecutor(Math.max(0, remainingNanos), TimeUnit.NANOSECONDS));
 		Map<String, ModelInfo> result = new HashMap<>();
 		try {
-			parse(new ReaderAdapter(new InputStreamReader(body, StandardCharsets.UTF_8)), requestedModels, result);
+			InputStream in = bodyCopy == null ? body : new CopiedInput(body, bodyCopy);
+			parse(new ReaderAdapter(new InputStreamReader(in, StandardCharsets.UTF_8)), requestedModels, result);
+			if (bodyCopy != null) {
+				// The parser stops at the end of the catalog object: what follows completes the copy.
+				in.transferTo(OutputStream.nullOutputStream());
+			}
 			return result;
 		} catch (IOException | RuntimeException ex) {
 			if (expired.get()) {
@@ -219,6 +245,76 @@ public final class ModelsDevFetcher {
 				ModelsDevFetcher.class);
 			return Map.of();
 		}
+	}
+
+	/**
+	 * Loads every model of the bundled snapshot resource.
+	 *
+	 * <p>
+	 * A snapshot that cannot be read is reported as error and results in an empty list, as in
+	 * {@link #loadSnapshot(Map)}.
+	 * </p>
+	 *
+	 * @return The models of all providers of the snapshot, in its order, with the origin
+	 *         {@link ResolvedModel.Origin#BUNDLED}.
+	 */
+	public static List<CatalogModel> loadWholeSnapshot() {
+		try (InputStream in = ModelsDevFetcher.class.getResourceAsStream(SNAPSHOT_RESOURCE)) {
+			if (in == null) {
+				Logger.error("Bundled models.dev snapshot not found on classpath.", ModelsDevFetcher.class);
+				return List.of();
+			}
+			return readAll(in, ResolvedModel.Origin.BUNDLED);
+		} catch (IOException | RuntimeException ex) {
+			Logger.error("Failed to read the bundled models.dev snapshot: " + ex.getMessage(), ex,
+				ModelsDevFetcher.class);
+			return List.of();
+		}
+	}
+
+	/**
+	 * Reads every model of the given catalog.
+	 *
+	 * <p>
+	 * An entry without ID or without context window is left out, as it is for a requested model.
+	 * </p>
+	 *
+	 * @param in
+	 *        The UTF-8 encoded models.dev JSON catalog. The stream is not closed.
+	 * @param origin
+	 *        The catalog the stream comes from, the origin of the entries read.
+	 * @return The models of all providers, in the order of the catalog.
+	 * @throws IOException
+	 *         If the stream cannot be read.
+	 * @throws RuntimeException
+	 *         If the stream is no catalog.
+	 */
+	public static List<CatalogModel> readAll(InputStream in, ResolvedModel.Origin origin) throws IOException {
+		List<CatalogModel> result = new ArrayList<>();
+		JsonReader reader = new JsonReader(new ReaderAdapter(new InputStreamReader(in, StandardCharsets.UTF_8)));
+		reader.beginObject();
+		while (reader.hasNext()) {
+			String providerId = reader.nextName();
+			reader.beginObject();
+			while (reader.hasNext()) {
+				if ("models".equals(reader.nextName())) {
+					reader.beginObject();
+					while (reader.hasNext()) {
+						String modelKey = reader.nextName();
+						ModelInfo info = parseModelEntry(reader);
+						if (info != null) {
+							result.add(new CatalogModel(providerId, modelKey, new ResolvedModel(info, origin)));
+						}
+					}
+					reader.endObject();
+				} else {
+					reader.skipValue();
+				}
+			}
+			reader.endObject();
+		}
+		reader.endObject();
+		return result;
 	}
 
 	/**
@@ -718,5 +814,41 @@ public final class ModelsDevFetcher {
 		}
 		reader.endArray();
 		return items;
+	}
+
+	/**
+	 * A stream handing every byte read from it on to a copy.
+	 */
+	private static final class CopiedInput extends FilterInputStream {
+
+		private final OutputStream _copy;
+
+		CopiedInput(InputStream in, OutputStream copy) {
+			super(in);
+			_copy = copy;
+		}
+
+		@Override
+		public int read() throws IOException {
+			int result = super.read();
+			if (result >= 0) {
+				_copy.write(result);
+			}
+			return result;
+		}
+
+		@Override
+		public int read(byte[] buffer, int offset, int length) throws IOException {
+			int count = super.read(buffer, offset, length);
+			if (count > 0) {
+				_copy.write(buffer, offset, count);
+			}
+			return count;
+		}
+
+		@Override
+		public boolean markSupported() {
+			return false;
+		}
 	}
 }

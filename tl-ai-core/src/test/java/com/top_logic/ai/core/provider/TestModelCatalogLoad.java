@@ -36,6 +36,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
+import com.top_logic.ai.core.provider.catalog.CatalogModel;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
 import com.top_logic.ai.core.provider.catalog.ModelCatalogEntry;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
@@ -184,6 +185,52 @@ public class TestModelCatalogLoad extends TestCase {
 		assertNull(status.failure());
 		assertFalse("The remote catalog is installed after the bundled one.",
 			status.installedAt().isBefore(bundledStatus.installedAt()));
+	}
+
+	/**
+	 * The whole catalog is the loaded one once it has arrived, and the bundled one before.
+	 */
+	public void testWholeCatalogIsTheLoadedOne() throws InterruptedException {
+		_service = start(url("/catalog.json"), false);
+		List<CatalogModel> bundled = _service.wholeCatalog();
+		assertTrue("Models of the bundled catalog: " + bundled.size(), bundled.size() > 1);
+		assertEquals(ResolvedModel.Origin.BUNDLED, bundled.get(0).model().origin());
+		_service.shutDown();
+
+		_service = start(url("/catalog.json"), true);
+		awaitState(CatalogStatus.State.LOADED);
+
+		List<CatalogModel> loaded = _service.wholeCatalog();
+		assertEquals(1, loaded.size());
+		assertEquals("anthropic", loaded.get(0).provider());
+		assertEquals(MODEL, loaded.get(0).key());
+		assertEquals(ResolvedModel.Origin.REMOTE, loaded.get(0).model().origin());
+		assertEquals(REMOTE_CONTEXT, loaded.get(0).model().info().limits().contextWindow());
+		assertEquals("Reading the whole catalog sends no request.", 1, _requests.get());
+	}
+
+	/**
+	 * Own model data given to the running service applies over the loaded catalog and leaves the
+	 * state of the catalog as it is; without it, the model uses the loaded catalog again.
+	 */
+	public void testOwnModelDataAppliesOverTheLoadedCatalog() throws InterruptedException {
+		_service = start(url("/catalog.json"), true);
+		awaitState(CatalogStatus.State.LOADED);
+		CatalogStatus loaded = _service.catalogStatus();
+		ModelCatalogEntry.OverrideConfig own = TypedConfiguration.newConfigItem(ModelCatalogEntry.OverrideConfig.class);
+		own.setName(MODEL);
+		set(own, ModelCatalogEntry.OverrideConfig.CONTEXT_WINDOW, OVERRIDE_CONTEXT);
+
+		_service.useModelOverrides(Map.of(MODEL, own));
+
+		assertEquals(ResolvedModel.Origin.OVERRIDE, _service.getCatalogEntry(MODEL).origin());
+		assertEquals(OVERRIDE_CONTEXT, _service.getModel(MODEL).limits().contextWindow());
+		assertEquals(loaded, _service.catalogStatus());
+
+		_service.useModelOverrides(Map.of());
+
+		assertEquals(ResolvedModel.Origin.REMOTE, _service.getCatalogEntry(MODEL).origin());
+		assertEquals(REMOTE_CONTEXT, _service.getModel(MODEL).limits().contextWindow());
 	}
 
 	/**

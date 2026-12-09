@@ -267,25 +267,39 @@ public class ModelCatalogEntry {
 	/**
 	 * Converts an {@link OverrideConfig} into a {@link ModelInfo} record.
 	 *
+	 * <p>
+	 * The limits and the three capabilities the override names replace those of the catalog. What
+	 * an override cannot name stays as the catalog says it: whether the model takes attachments and
+	 * structured output, its modalities, the field of its interleaved reasoning, its family, its
+	 * dates and its status. Otherwise a changed limit would e.g. stop a model from reading images.
+	 * </p>
+	 *
 	 * @param config
 	 *        The override.
 	 * @param catalog
 	 *        What the catalog says about the same model, or {@code null} when it does not list it.
-	 *        Only its prices are read: an override that names no price keeps them.
+	 *        Its prices are kept by an override that names no price.
 	 */
 	public static ModelInfo overrideToModelInfo(OverrideConfig config, ModelInfo catalog) {
 		ModelInfo.ModelCost cost = priceOf(config);
 		if (cost == null && catalog != null) {
 			cost = catalog.cost();
 		}
+		ModelInfo.ModelCapabilities listed = catalog == null ? null : catalog.capabilities();
 		return new ModelInfo(
 			config.getName(),
-			null,
+			catalog == null ? null : catalog.family(),
 			new ModelInfo.ModelLimits(config.getContextWindow(), config.getMaxOutput(), 0),
 			new ModelInfo.ModelCapabilities(
 				config.getReasoning(), config.getToolCall(), config.getTemperature(),
-				false, false, null, null),
-			cost, null, false, null);
+				listed != null && listed.attachment(),
+				listed != null && listed.structuredOutput(),
+				listed == null ? null : listed.modalities(),
+				listed == null ? null : listed.interleaved()),
+			cost,
+			catalog == null ? null : catalog.dates(),
+			catalog != null && catalog.openWeights(),
+			catalog == null ? null : catalog.status());
 	}
 
 	/**

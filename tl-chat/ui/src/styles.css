@@ -633,15 +633,18 @@
   padding: 1rem;
 }
 
-/* A document view is a panel that fills: its frame scrolls the document, the step only gives the height. */
+/*
+ * A document view is a panel whose frame scrolls the document; the step only gives the height. The
+ * view is a deck without a box of its own (`display: contents`), so the panel is the step's child for
+ * layout. The step is a one-cell grid like a bounded region (`tl-region`): it stretches the panel to
+ * its height whether or not the panel has reported filling yet.
+ */
 .tl-chat-presentation .pane-step.is-document {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   padding: 0;
-}
-
-.tl-chat-presentation .pane-step.is-document > * {
-  flex: 1 1 auto;
-  min-height: 0;
 }
 
 /*

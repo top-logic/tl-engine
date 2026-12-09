@@ -41,6 +41,7 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.Ref;
@@ -59,6 +60,7 @@ import com.top_logic.layout.configedit.ConfigControlService;
 import com.top_logic.layout.configedit.ConfigEditorControl;
 import com.top_logic.layout.configedit.ConfigFieldIndex;
 import com.top_logic.layout.configedit.ConfigFieldModel;
+import com.top_logic.layout.configedit.ConfigValidation;
 import com.top_logic.layout.configedit.ConfigItemValue;
 import com.top_logic.layout.configedit.ConfigListEditorControl;
 import com.top_logic.layout.configedit.FieldCollectionValue;
@@ -511,6 +513,79 @@ public class TestConfigEditorControl extends TestCase {
 		@Name(ITEMS)
 		@Key(KeyedHandlerConfig.ENTRY_KEY)
 		java.util.List<KeyedHandlerConfig> getItems();
+	}
+
+	/**
+	 * A source whose default implementation {@link NamedSource} needs a name.
+	 */
+	@ImplementationClassDefault(NamedSource.class)
+	public interface Source {
+		// Marker interface.
+	}
+
+	/** Configuration of a {@link Source}. */
+	public interface SourceConfig extends PolymorphicConfiguration<Source> {
+		// Marker interface.
+	}
+
+	/** Configuration of a {@link NamedSource}. */
+	public interface NamedSourceConfig extends SourceConfig {
+
+		/** Property name for {@link #getName()}. */
+		String NAME = "name";
+
+		/** Property name for {@link #getNote()}. */
+		String NOTE = "note";
+
+		@Name(NAME)
+		@Mandatory
+		String getName();
+
+		@Name(NOTE)
+		String getNote();
+	}
+
+	/** The default {@link Source}: not complete without a name. */
+	public static class NamedSource implements Source {
+		/** Creates a {@link NamedSource} from configuration. */
+		public NamedSource(InstantiationContext context, NamedSourceConfig config) {
+			// No state required for the test.
+		}
+	}
+
+	/** A {@link Source} that is complete without input. */
+	public static class PlainSource implements Source {
+		/** Creates a {@link PlainSource} from configuration. */
+		public PlainSource(InstantiationContext context, SourceConfig config) {
+			// No state required for the test.
+		}
+	}
+
+	/** Test config with properties that have a default implementation. */
+	public interface DefaultImplementationConfig extends ConfigurationItem {
+
+		/** Property name for {@link #getSource()}. */
+		String SOURCE = "source";
+
+		/** Property name for {@link #getRequiredSource()}. */
+		String REQUIRED_SOURCE = "required-source";
+
+		/** Property name for {@link #getHandler()}. */
+		String HANDLER = "handler";
+
+		/** An optional property whose default implementation needs a value. */
+		@Name(SOURCE)
+		SourceConfig getSource();
+
+		/** A mandatory property whose default implementation needs a value. */
+		@Name(REQUIRED_SOURCE)
+		@Mandatory
+		SourceConfig getRequiredSource();
+
+		/** An optional property whose default implementation is complete without input. */
+		@Name(HANDLER)
+		@ImplementationClassDefault(HandlerA.class)
+		HandlerConfig getHandler();
 	}
 
 	/** Test config with a polymorphic ITEM property and a polymorphic ARRAY property. */
@@ -2808,6 +2883,140 @@ public class TestConfigEditorControl extends TestCase {
 		PolymorphicItemControl polyControl = findPolymorphicControl(editor);
 		assertNotNull("Should have PolymorphicItemControl", polyControl);
 		assertNull("Should have no nested editor for null value", polyControl.getNestedEditor());
+	}
+
+	/**
+	 * An optional property without value shows its default implementation, if this needs a value:
+	 * the user enters the value without choosing a type. The property has no value as long as
+	 * nothing is entered, so that a form saved untouched stores nothing.
+	 */
+	public void testDefaultImplementationIsProposedButNotStored() {
+		DefaultImplementationConfig config = TypedConfiguration.newConfigItem(DefaultImplementationConfig.class);
+
+		PolymorphicItemControl control = polymorphicControl(config, DefaultImplementationConfig.SOURCE, true, null);
+
+		assertEquals(PolymorphicOptions.keyFor(NamedSource.class), control.getTypeModel().getValue());
+		assertNotNull("The editor of the default implementation is displayed.", control.getNestedEditor());
+		assertNull("The proposal is not the value of the property.", config.getSource());
+	}
+
+	/**
+	 * A proposal becomes the value of the property when something is entered into it, also into a
+	 * property that is not mandatory: the input must not get lost, and a missing mandatory value is
+	 * then reported by the check of the form. The property has no value again when the input is
+	 * removed.
+	 */
+	public void testProposalIsStoredWhileSomethingIsEntered() {
+		DefaultImplementationConfig config = TypedConfiguration.newConfigItem(DefaultImplementationConfig.class);
+		List<ConfigFieldModel> fields = new ArrayList<>();
+		ConfigFieldIndex index = new ConfigFieldIndex();
+		index.observeFields(fields::add);
+		List<Object> valuesSeenByTheForm = new ArrayList<>();
+
+		polymorphicControl(config, DefaultImplementationConfig.SOURCE, true, index);
+		ConfigFieldModel name = field(fields, NamedSourceConfig.NAME);
+		ConfigFieldModel note = field(fields, NamedSourceConfig.NOTE);
+		name.addListener(new FieldModelListener() {
+			@Override
+			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+				valuesSeenByTheForm.add(config.getSource());
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel source, boolean editable) {
+				// Not tested.
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel source) {
+				// Not tested.
+			}
+		});
+
+		name.setValue("key");
+		assertNotNull(config.getSource());
+		assertEquals("key", ((NamedSourceConfig) config.getSource()).getName());
+
+		name.setValue("");
+		assertNull("Nothing is entered any longer.", config.getSource());
+
+		assertNotNull("A listener of the field sees the property with the proposal.", valuesSeenByTheForm.get(0));
+		assertNull("A listener of the field sees the property without the proposal.", valuesSeenByTheForm.get(1));
+
+		note.setValue("only a note");
+		assertNotNull("An input into an optional property is kept.", config.getSource());
+		assertTrue("The missing name is reported.", hasMissingValue(config));
+	}
+
+	/**
+	 * Choosing another type replaces the proposal.
+	 */
+	public void testAnotherTypeReplacesProposal() {
+		DefaultImplementationConfig config = TypedConfiguration.newConfigItem(DefaultImplementationConfig.class);
+		PolymorphicItemControl control = polymorphicControl(config, DefaultImplementationConfig.SOURCE, true, null);
+
+		control.getTypeModel().setValue(PolymorphicOptions.keyFor(PlainSource.class));
+
+		assertNotNull(config.getSource());
+		assertEquals(PlainSource.class, config.getSource().getImplementationClass());
+	}
+
+	/**
+	 * Nothing is proposed where the proposal could not be told apart from a value, or where it has
+	 * no use: for a default implementation that is complete without input, for a mandatory
+	 * property, and in a form that accepts no input.
+	 */
+	public void testNoProposalWithoutNeed() {
+		DefaultImplementationConfig config = TypedConfiguration.newConfigItem(DefaultImplementationConfig.class);
+
+		assertNull("A complete default implementation.",
+			polymorphicControl(config, DefaultImplementationConfig.HANDLER, true, null).getNestedEditor());
+		assertNull("A mandatory property.",
+			polymorphicControl(config, DefaultImplementationConfig.REQUIRED_SOURCE, true, null).getNestedEditor());
+		assertNull("A form that accepts no input.",
+			polymorphicControl(config, DefaultImplementationConfig.SOURCE, false, null).getNestedEditor());
+	}
+
+	/**
+	 * A property with a value shows the value, not a proposal.
+	 */
+	public void testValueIsNotReplacedByProposal() throws ConfigurationException {
+		DefaultImplementationConfig config = TypedConfiguration.newConfigItem(DefaultImplementationConfig.class);
+		PropertyDescriptor property = config.descriptor().getProperty(DefaultImplementationConfig.SOURCE);
+		ConfigurationItem plain = TypedConfiguration.createConfigItemForImplementationClass(PlainSource.class);
+		config.update(property, plain);
+
+		PolymorphicItemControl control = polymorphicControl(config, DefaultImplementationConfig.SOURCE, true, null);
+
+		assertEquals(PolymorphicOptions.keyFor(PlainSource.class), control.getTypeModel().getValue());
+		assertSame(plain, config.getSource());
+	}
+
+	private PolymorphicItemControl polymorphicControl(ConfigurationItem config, String propertyName,
+			boolean editable, ConfigFieldIndex index) {
+		Set<PropertyDescriptor> others = new java.util.HashSet<>(config.descriptor().getProperties());
+		others.remove(config.descriptor().getProperty(propertyName));
+		TestableConfigEditorControl editor =
+			new TestableConfigEditorControl(createTestContext(), config, others, false, index, editable);
+		return findPolymorphicControl(editor);
+	}
+
+	private static ConfigFieldModel field(List<ConfigFieldModel> fields, String propertyName) {
+		for (ConfigFieldModel field : fields) {
+			if (field.getProperty().getPropertyName().equals(propertyName)) {
+				return field;
+			}
+		}
+		throw new AssertionError("No field for property: " + propertyName);
+	}
+
+	private static boolean hasMissingValue(ConfigurationItem config) {
+		for (ConfigValidation.Violation violation : ConfigValidation.check(config).violations()) {
+			if (violation.missing() && violation.property().getPropertyName().equals(NamedSourceConfig.NAME)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

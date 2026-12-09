@@ -12,6 +12,8 @@ import java.util.Set;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.AbstractResourceProvider;
 import com.top_logic.layout.ResourceProvider;
@@ -115,6 +117,40 @@ public class PolymorphicOptions {
 	 */
 	private static Object defaultOf(Iterable<?> options) {
 		return options instanceof OptionModel<?> model ? model.getDefaultValue() : null;
+	}
+
+	/**
+	 * The option of the implementation a value of the given property has, if its configuration
+	 * names no implementation class.
+	 *
+	 * <p>
+	 * This is the implementation declared with an {@link ImplementationClassDefault} annotation at
+	 * the property, or at the {@link PropertyDescriptor#getInstanceType() instance type} of the
+	 * property.
+	 * </p>
+	 *
+	 * @param choices
+	 *        The options of the property.
+	 * @param property
+	 *        The property.
+	 * @return The option, {@code null} if the property declares no such implementation, or if the
+	 *         implementation is none of the options.
+	 */
+	public static Object defaultImplementation(Choices choices, PropertyDescriptor property) {
+		ImplementationClassDefault annotation =
+			ConfigPropertyOptions.customizations().getAnnotation(property, ImplementationClassDefault.class);
+		if (annotation == null) {
+			annotation = TypedConfigUtil.instanceTypeImplementationClassDefault(property);
+		}
+		if (annotation == null) {
+			return null;
+		}
+		for (Object option : choices.options()) {
+			if (typeOf(option) == annotation.value()) {
+				return option;
+			}
+		}
+		return null;
 	}
 
 	/**

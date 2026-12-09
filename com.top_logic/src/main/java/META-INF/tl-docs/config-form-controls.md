@@ -1,5 +1,5 @@
 ---
-description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, and when it offers TL-Script (@NoScriptImplementation).
+description: Read before choosing or changing the input control of a configuration property in a configuration form (classic EditorFactory or React ConfigControlService) - the meaning annotations @MultiLine, @CommonMark, @Code with CodeLanguage, @Html, @Inline and @OptionLabels with their meta-annotation @ControlAnnotation, @Options, the <annotation-controls> and <type-controls> / <providers> maps, the SPIs AnnotationControlProvider and ConfigAnnotationControlProvider, and defining a meaning annotation of your own (e.g. @ApplicationRelativeURL), how the type selector of a PolymorphicConfiguration property labels its options, when it offers TL-Script (@NoScriptImplementation) and when it shows the default implementation (@ImplementationClassDefault) without a choice.
 order: 50
 ---
 
@@ -105,6 +105,30 @@ the implementation classes the property accepts.
 
 The classic UI labels an implementation class with its label followed by the class name
 (`ClassLabelProvider`).
+
+### Default implementation shown without a choice
+
+A property can show the form of one implementation before the user chooses a type. This is the
+case if all of the following is true:
+
+- The property is optional and has no value.
+- The property, or the interface it configures, declares a default implementation with
+  `@ImplementationClassDefault` (the implementation of an element without `class` attribute).
+- The default implementation is not complete without input: it has a `@Mandatory` property.
+
+The type selector then names the default implementation and the fields of this implementation are
+displayed. The property still has no value. It gets the value when the user enters something into
+one of the fields, and it has no value again when the user removes all input. A form that is saved
+without input therefore stores no value for the property. The user can choose another type at any
+time.
+
+Example: the API key of an LLM provider is a `SecretSource`, whose default implementation
+`NamedSecretSource` needs the name of a secret. The form shows the field for the name at once. A
+provider saved with an empty name is stored without `api-key`.
+
+A default implementation that is complete without input is not shown this way, because an untouched
+form could not be told apart from a value that is set. A mandatory property is not shown this way
+either: the user creates its value with the type selector.
 
 ## Contributing or overriding a mapping
 

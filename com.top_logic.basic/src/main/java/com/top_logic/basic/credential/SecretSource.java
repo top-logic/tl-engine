@@ -85,9 +85,11 @@ import com.top_logic.basic.util.ResKey;
  * <p>
  * Writing such a configuration back produces the element without <code>class</code> for a
  * {@link NamedSecretSource} and the element with <code>class</code> for all other sources. The
- * service editor preselects the {@link NamedSecretSource} for a new mandatory secret, since it
- * keeps the secret out of the configuration files. A property may choose another default with an
- * {@link ImplementationClassDefault} annotation of its own.
+ * configuration form of the React UI shows the {@link NamedSecretSource} for an optional secret
+ * that has no value, since it keeps the secret out of the configuration files: the user enters
+ * the name of the secret without choosing a type, and no source is stored as long as the name is
+ * empty. A property may choose another default with an {@link ImplementationClassDefault}
+ * annotation of its own.
  * </p>
  *
  * @see Format

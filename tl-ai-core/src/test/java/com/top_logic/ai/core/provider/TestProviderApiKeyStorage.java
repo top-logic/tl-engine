@@ -19,19 +19,28 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
+import com.top_logic.ai.core.provider.bedrock.BedrockConverseProviderConfig;
 import com.top_logic.ai.core.provider.mistral.MistralProviderConfig;
+import com.top_logic.ai.core.provider.openai.AzureOpenAIProviderConfig;
+import com.top_logic.ai.core.provider.openai.OpenAICompatibleProviderConfig;
+import com.top_logic.ai.core.provider.openai.OpenAIProviderConfig;
+import com.top_logic.ai.core.provider.vertex.VertexProviderConfig;
+import com.top_logic.ai.core.provider.xai.XAIProviderConfig;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.module.ManagedClass;
+import com.top_logic.layout.configedit.PolymorphicOptions;
 import com.top_logic.util.autoconf.InAppServiceConfigStore;
 
 /**
@@ -56,6 +65,9 @@ public class TestProviderApiKeyStorage extends TestCase {
 
 	/** The provider whose key is in {@link #VARIABLE}. */
 	private static final String ANTHROPIC = "anthropic";
+
+	/** The provider that has no API key. */
+	private static final String WITHOUT_KEY = "without-key";
 
 	/** The provider whose key is in {@link #UNSET_VARIABLE}. */
 	private static final String MISTRAL = "mistral";
@@ -92,6 +104,43 @@ public class TestProviderApiKeyStorage extends TestCase {
 				</config>
 			</services>
 		</application>""";
+
+	/**
+	 * A stored configuration with a provider that has no API key.
+	 */
+	private static final String STORED_WITHOUT_API_KEY = """
+		<?xml version="1.0" encoding="utf-8" ?>
+
+		<application config:interface="com.top_logic.basic.config.ApplicationConfig$Config"
+			xmlns:config="http://www.top-logic.com/ns/config/6.0"
+		>
+			<services>
+				<config service-class="com.top_logic.ai.core.provider.LLMProviderService"
+					config:override="true"
+				>
+					<instance class="com.top_logic.ai.core.provider.LLMProviderService">
+						<providers>
+							<provider class="com.top_logic.ai.core.provider.openai.OpenAIProviderConfig"
+								models="gpt-4o"
+								name="without-key"
+							/>
+						</providers>
+						<model-catalog/>
+					</instance>
+				</config>
+			</services>
+		</application>""";
+
+	/** The configurations of the providers that have an API key. */
+	private static final List<Class<? extends LLMProviderConfig.Config>> PROVIDERS_WITH_API_KEY = List.of(
+		AnthropicProviderConfig.Config.class,
+		AzureOpenAIProviderConfig.Config.class,
+		BedrockConverseProviderConfig.Config.class,
+		MistralProviderConfig.Config.class,
+		OpenAICompatibleProviderConfig.Config.class,
+		OpenAIProviderConfig.Config.class,
+		VertexProviderConfig.Config.class,
+		XAIProviderConfig.Config.class);
 
 	private File _file;
 
@@ -137,6 +186,40 @@ public class TestProviderApiKeyStorage extends TestCase {
 			(AnthropicProviderConfig.Config) service(config).getProviders().get(ANTHROPIC);
 		assertEquals(API_KEY, secretSource(provider.getApiKey()).getSecret());
 		assertEquals(VARIABLE, ((NamedSecretSource.Config) provider.getApiKey()).getName());
+	}
+
+	/**
+	 * A provider without API key is stored without one and is read again. The configuration form
+	 * relies on this: it shows the secret by name for the API key of a provider and stores nothing
+	 * as long as no name is entered.
+	 */
+	public void testProviderWithoutApiKeyRoundTrip() throws IOException, ConfigurationException {
+		FileUtilities.writeStringToFile(STORED_WITHOUT_API_KEY, _file, StringServices.UTF8);
+
+		String written = storeEffective(_file, LLMProviderService.class);
+
+		assertFalse(written, written.contains(OpenAIProviderConfig.Config.API_KEY));
+		ApplicationConfig.Config effective =
+			InAppServiceConfigStore.readOnto(InAppServiceConfigStore.readBase(_file), _file);
+		OpenAIProviderConfig.Config provider =
+			(OpenAIProviderConfig.Config) service(effective).getProviders().get(WITHOUT_KEY);
+		assertNull(provider.getApiKey());
+	}
+
+	/**
+	 * The API key of every provider is optional and its default implementation is the secret by
+	 * name: the configuration form of a provider shows the name of the secret without a choice of
+	 * the type.
+	 */
+	public void testFormShowsSecretByNameForApiKey() {
+		for (Class<? extends LLMProviderConfig.Config> type : PROVIDERS_WITH_API_KEY) {
+			LLMProviderConfig.Config provider = TypedConfiguration.newConfigItem(type);
+			PropertyDescriptor apiKey = provider.descriptor().getProperty(OpenAIProviderConfig.Config.API_KEY);
+
+			assertFalse(type.getName(), apiKey.isMandatory());
+			Object shown = PolymorphicOptions.defaultImplementation(PolymorphicOptions.compute(provider, apiKey), apiKey);
+			assertEquals(type.getName(), NamedSecretSource.class.getName(), PolymorphicOptions.keyFor(shown));
+		}
 	}
 
 	/**

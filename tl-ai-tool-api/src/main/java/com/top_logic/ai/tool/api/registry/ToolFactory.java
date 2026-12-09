@@ -8,6 +8,7 @@ package com.top_logic.ai.tool.api.registry;
 import java.util.List;
 
 import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 
 /**
  * Factory for creating {@link Tool} instances.
@@ -17,7 +18,14 @@ import com.top_logic.ai.tool.api.Tool;
  * factory can create multiple tools, and the tools are identified by their names within the
  * factory's namespace.
  * </p>
+ *
+ * <p>
+ * A factory is implemented in Java only: a script cannot create the {@link Tool} objects that
+ * {@link #createTools()} hands over. Tools written in TL-Script are entries of a factory for script
+ * tools instead.
+ * </p>
  */
+@NoScriptImplementation
 public interface ToolFactory {
 
 	/**

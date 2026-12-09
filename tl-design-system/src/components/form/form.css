@@ -287,6 +287,14 @@
   display: none;
 }
 
+/* Unter einer Überschrift mit Trennlinie ist der Inhalt eine Stufe eingerückt. So ist zu sehen, wo die Gruppe
+   endet, auch wenn ihr Inhalt und ihre Nachbarn gleich aussehen (die umrandeten Einträge einer Liste, danach
+   eine umrandete Gruppe). Eine umrandete Gruppe rückt ihren Inhalt schon mit ihrem Innenabstand ein; die Stufe
+   ist dieselbe, damit geschachtelte Gruppen ein Raster bilden. */
+.tl-form-group--separator > .tl-form-group__header + .tl-form-group__body {
+  padding-inline-start: var(--tl-space-md);
+}
+
 /* --- Layout und Feldliste ---------------------------------------------------------- */
 
 .tl-form-layout {

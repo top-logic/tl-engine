@@ -152,7 +152,7 @@ Klassen:
 | `tl-form-field__marker` | die Marke des kompakten Felds, ein Icon-Knopf auf der oberen Ecke am Ende; auf reinen Finger-Geräten ohne vergrößerte Trefffläche (`within 0`): jede größere läge über der Eingabe oder dem, was über dem Feld steht |
 | `tl-form-field__messages` | das Popover der Marke mit je einem `tl-form-field__message` |
 | `tl-form-group` | Wurzel der Gruppe; `--separator`, `--outlined`, `--full` |
-| `tl-form-group__header`, `__title`, `__actions`, `__body` | Kopfzeile (darin der Einklappknopf `tl-toggle`), Überschrift, Knöpfe, Körper; die Felder stehen unmittelbar im Körper, Gruppe und Körper sind Subgrids und behalten die Spalten des Layouts |
+| `tl-form-group__header`, `__title`, `__actions`, `__body` | Kopfzeile (darin der Einklappknopf `tl-toggle`), Überschrift, Knöpfe, Körper; die Felder stehen unmittelbar im Körper, Gruppe und Körper sind Subgrids und behalten die Spalten des Layouts; unter der Kopfzeile einer Gruppe mit Trennlinie (`--separator`) ist der Körper eine Stufe eingerückt |
 | `tl-form-layout` | das Raster; `--fill` für ein Formular mit füllender Region; Element `__empty` |
 | `tl-field-list` | die Feldliste; Elemente `__title`, `__fields`, `__item` |
 

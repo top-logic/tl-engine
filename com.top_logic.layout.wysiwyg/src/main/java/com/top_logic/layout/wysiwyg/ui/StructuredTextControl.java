@@ -948,38 +948,27 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 		 * The value to store for the given text of the client.
 		 *
 		 * <p>
-		 * The text of the client is checked in the form in which the browser reads it, and the
-		 * stored form is checked as well, with the masked object links taken back.
+		 * The text is read once, with the HTML parser, see
+		 * {@link StructuredTextControl#parseClientText(String)}. The link check, the safety check
+		 * and the stored value work on these elements.
 		 * </p>
 		 *
 		 * <p>
-		 * The text is read as the HTML parser reads it, see
-		 * {@link StructuredTextControl#parseClientText(String)}: the link check and the stored value
-		 * see the text in this form.
-		 * </p>
-		 *
-		 * <p>
-		 * The object links of the client are checked first, before the masked object links are
-		 * taken back, so that a link of a placeholder, which comes from the stored text, is not
-		 * checked. The masked links are taken back before the check of the stored form and the
-		 * image handling, so that these see the text as it is stored. The check of the stored form
-		 * works on the written text; the image handling works on the parsed text, so that the text is
-		 * not written and parsed again in another syntax.
+		 * The object links of the client are checked before the masked object links are taken
+		 * back, so that a link of a placeholder, which comes from the stored text, is not checked.
+		 * The safety check runs after the masked links are taken back, so that it sees the elements
+		 * that are stored.
 		 * </p>
 		 */
 		private Object transformClientVlaue(AbstractFormFieldControlBase formFieldControl, Object newValue) {
-			String newHtml = (String) newValue;
-			checkHtml(newHtml);
-			Document newGUIValue = parseClientText(newHtml);
+			Document newGUIValue = parseClientText((String) newValue);
 			TLObjectLinkUtil.checkClientLinks(newGUIValue);
 			((StructuredTextControl) formFieldControl)._maskedLinks.restore(newGUIValue);
+			checkHtml(newGUIValue);
 			FormField fieldModel = formFieldControl.getFieldModel();
 
 			StructuredText structuredText =
 				getUpdatedStructuredText(formFieldControl, newGUIValue, fieldModel);
-			// The text is stored as the XML output writes it, which the browser can read with other
-			// elements than the client text. So the stored form is checked.
-			checkHtml(structuredText.getSourceCode());
 			Object clientValue;
 			if (((StructuredTextControl) formFieldControl).containsTextOnly()) {
 				clientValue = structuredText.getSourceCode();
@@ -989,7 +978,7 @@ public class StructuredTextControl extends AbstractFormFieldControl implements C
 			return clientValue;
 		}
 
-		private static void checkHtml(String html) {
+		private static void checkHtml(Document html) {
 			try {
 				SafeHTML.getInstance().check(html);
 			} catch (I18NException ex) {

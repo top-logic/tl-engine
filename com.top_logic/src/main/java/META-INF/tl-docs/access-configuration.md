@@ -168,7 +168,8 @@ instead of replacing them.
   see [Operations](#operations-which-operations-apply-to-a-type). The operation `Discover` is
   implied by every other right on the object or one of its attributes, so it is rarely granted on
   its own; see [the Discover specification](doc:access-discover-spec).
-- `roles` is a comma separated list of role names (`InitialRolesManager` declares roles).
+- `roles` is a comma separated list of role names (`InitialRolesManager` declares roles, see
+  [describing a role](#describing-a-role)).
 - `<grant>` adds roles, `<revoke>` takes them away again, in the order the rules appear. A
   `<revoke>` with `roles` removes these roles and leaves the operation restricted to the remaining
   ones (possibly none). A `<revoke>` without `roles` drops the operation's entry: on a `<class>` or
@@ -290,6 +291,8 @@ that **applies** to a type may be granted on it:
 - The declarations of all configuration layers are appended, like the grants.
 - The operation must be a command group of the `CommandGroupRegistry` and needs labels
   `commandGroup.<Name>` and `commandGroup.<Name>.tooltip` in a resource bundle of the application.
+  The tooltip is one sentence telling an administrator what a role granted the operation may do:
+  the administration shows it at the operation.
 - A type with an access parent may declare operations, too (it has no grants of its own for the
   delegated operations): a custom operation on such a type, if delegated, is checked as the same
   operation on the parent, so it must apply to the parent type as well, unless it is implied by an
@@ -879,6 +882,41 @@ Roles on an object come from three sources, all collected by `ElementAccessManag
   role the user holds on the object the path leads to; a rule of type `reference` derives it from
   a relation to a group.
 
+### Describing a role
+
+A role is declared by its name in the `<roles>` of the `InitialRolesManager`. What the role is for
+and where it is held is told by its description, a text in every language of the application given
+in the declaration of the role (`RoleConfig.getDescription()`):
+
+```xml
+<config service-class="com.top_logic.base.services.InitialRolesManager">
+	<instance>
+		<roles>
+			<role name="myapp.Operator">
+				<description>
+					<en>Operates the application: opens the administration and calls the functions reading its configuration. The members of the group "operators" hold this role on the security root.</en>
+					<de>Betreibt die Anwendung: öffnet die Administration und ruft die Funktionen auf, die ihre Konfiguration lesen. Die Mitglieder der Gruppe "operators" haben diese Rolle auf der Sicherheitswurzel.</de>
+				</description>
+			</role>
+		</roles>
+	</instance>
+</config>
+```
+
+The description of a role is the value of its attribute `tl.accounts:Role#description`, an
+internationalized text (`tl.model.i18n:I18NString`), and nothing else: `InitialRolesManager` writes
+the declared description into it when it creates the role, and an administrator edits it per
+language in *Administration → Access control → Roles* from then on. A role that already exists
+keeps its description when the application starts
+(`InitialRolesManager.replacesDescriptionOfExistingRole`).
+
+The administration shows the description as the tooltip of the role wherever a role is displayed
+(`BoundedRole.getDescription()`, the tooltip of `BoundedRoleResourceProvider`), in the language of
+the user; `BoundedRole.getDescriptionKey()` delivers the text in all languages.
+`TestRoleDescriptions` of `com.top_logic` fails for a declared role whose declaration lacks the
+description in one of the languages; an application runs it from its test suite with a class whose
+`suite()` method returns `TestRoleDescriptions.suite(<that class>)`.
+
 ### Roles held on the security root
 
 The security root is never a role parent implicitly: an object whose type has no role parent rule
@@ -1091,7 +1129,9 @@ module not listed in its `excluded-modules` and reports, per type:
 The places checking an operation are reported to the check by the `OperationUseProvider`s of its
 `operation-uses`: `com.top_logic.layout.view` contributes the `OperationUseIndex`, which scans the
 `*.view.xml` files (`<access-control>`, the `<access>` of commands, `<form edit-operation>`) and the
-privileged scripts of the configured TL-Script functions (see the section "Administration of
+privileged scripts of the configured TL-Script functions, and lists the [TL-Script functions
+requiring an operation](doc:access-script-functions) as places checking it on the security root
+(see the section "Administration of
 grants" of the article `view-layer/access-control` of that module). A place
 naming the type it checks is checked against that type and its concrete specializations; a type
 delegating to an access parent, restricted to operations or not, is not checked for applicability

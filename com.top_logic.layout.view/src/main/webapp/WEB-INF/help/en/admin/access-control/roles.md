@@ -14,7 +14,9 @@ The page *Roles* lists all roles by name. Select one to see it on the right:
 
 - *Name* - the name of the role.
 - *System* - a system role is created and maintained by the application itself.
-- *Description* - what the role is meant for. Future you will appreciate it.
+- *Description* - what the role is meant for and where it is held, one text per language of the
+  application. It is shown as the tooltip of the role wherever the role is displayed, in the
+  language of the user. Future you will appreciate it.
 
 Press *Edit* to change the role, *Save* to store the change.
 

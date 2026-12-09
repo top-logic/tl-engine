@@ -245,8 +245,8 @@
 			access definition on purpose.
 			
 			The objects of the change log are transient and therefore not checked; a user reaches
-			them only through changeLog(), which is reserved to administrators in a secured
-			evaluation, or as copies restricted by changeSetRestrict().
+			them only through changeLog(), which requires the operation Administration on the
+			security root in a secured evaluation, or as copies restricted by changeSetRestrict().
 		-->
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance class="com.top_logic.model.security.SecurityConfigurationService">

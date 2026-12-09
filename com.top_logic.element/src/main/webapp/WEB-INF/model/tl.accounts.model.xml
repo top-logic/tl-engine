@@ -708,7 +708,7 @@
 						<field
 							attribute="description"
 							fullQualifiedName="tl.accounts:Role#description"
-							type="tl.core:String"
+							type="tl.model.i18n:I18NString"
 						/>
 					</form>
 				</form-definition>
@@ -730,7 +730,7 @@
 					</annotations>
 				</property>
 				<property name="description"
-					type="tl.core:String"
+					type="tl.model.i18n:I18NString"
 				>
 					<annotations>
 						<delete-protected/>

@@ -37,6 +37,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.SelectField;
+import com.top_logic.layout.form.model.SelectFieldModel;
 import com.top_logic.layout.form.values.DerivedProperty;
 import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.edit.IdentityOptionMapping;
@@ -566,9 +567,52 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * </p>
 	 */
 	private ReactControl createSelect(ReactContext context, ConfigSelectFieldModel selectModel) {
-		LabelProvider labels = selectLabels(selectModel.getFormModel(), selectModel.getProperty());
+		return createSelect(context, selectModel, selectModel.getFormModel(), selectModel.getProperty());
+	}
+
+	/**
+	 * The control choosing among the options of the given property, for a selection that is not the
+	 * value of the property in one item.
+	 *
+	 * @param selectModel
+	 *        The selection with its options, see
+	 *        {@link #valueOptions(ConfigurationItem, PropertyDescriptor, ConfigurationItem)}.
+	 * @param formModel
+	 *        The root of the configuration under edit.
+	 * @param property
+	 *        The property whose option labels are displayed.
+	 */
+	ReactControl createSelect(ReactContext context, SelectFieldModel selectModel, ConfigurationItem formModel,
+			PropertyDescriptor property) {
+		LabelProvider labels = selectLabels(formModel, property);
 		return new ReactDropdownSelectControl(context, selectModel, labels,
 			LabelComparator.newCachingInstance(labels), false);
+	}
+
+	/**
+	 * The values offered for the given property, if it is edited by selecting among the values it
+	 * stores.
+	 *
+	 * @param config
+	 *        The item holding the property; an option function may depend on its other values.
+	 * @param property
+	 *        The property to choose values for.
+	 * @param formModel
+	 *        The root of the configuration under edit.
+	 * @return The options, or {@code null} if the property is not
+	 *         {@link #isSelect(PropertyDescriptor, DerivedProperty) edited by selecting}, or if its
+	 *         options differ from the values it stores (see {@link OptionMapping}).
+	 */
+	List<?> valueOptions(ConfigurationItem config, PropertyDescriptor property, ConfigurationItem formModel) {
+		if (property.kind() != PropertyKind.PLAIN && property.kind() != PropertyKind.REF) {
+			return null;
+		}
+		DerivedProperty<? extends Iterable<?>> optionProvider =
+			ConfigPropertyOptions.optionProvider(formModel, property);
+		if (!isSelect(property, optionProvider) || optionMapping(optionProvider) != IdentityOptionMapping.INSTANCE) {
+			return null;
+		}
+		return selectOptions(config, property, optionProvider);
 	}
 
 	/**
@@ -905,7 +949,7 @@ public class ConfigControlService extends ConfiguredManagedClass<ConfigControlSe
 	 * reading of the priority this class's own JavaDoc already states for a single value.
 	 * </p>
 	 */
-	private static boolean isMultiple(PropertyDescriptor property) {
+	static boolean isMultiple(PropertyDescriptor property) {
 		return Collection.class.isAssignableFrom(property.getType());
 	}
 

@@ -39,6 +39,7 @@ import com.top_logic.layout.form.values.edit.Labels;
 import com.top_logic.layout.form.values.edit.ScriptImplementationLabels;
 import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
+import com.top_logic.layout.form.values.edit.annotation.EntriesAsSelection;
 import com.top_logic.layout.form.values.edit.annotation.Inline;
 import com.top_logic.layout.form.values.edit.annotation.PropertyGroup;
 import com.top_logic.layout.form.values.edit.annotation.RenderWholeLine;
@@ -95,6 +96,12 @@ import com.top_logic.util.Resources;
  * the mapped provider creates for it, see
  * {@link ConfigControlService#createStructureControl(ReactContext, ConfigStructure)}. The property
  * is displayed as described above if no provider creates a control.
+ * </p>
+ *
+ * <p>
+ * A LIST property annotated with {@link EntriesAsSelection} is displayed without entries: each
+ * property of the entry type is one field in which the values of all entries are chosen, see
+ * {@link ConfigEntrySelection}.
  * </p>
  *
  * <p>
@@ -362,8 +369,12 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 
 			if (isStructured(config, property)) {
 				// A provider mapped to an annotation of the property may display it in its own way.
-				ReactControl custom = ConfigControlService.getInstance().createStructureControl(context,
-					structure(config, property, groupEditable && !property.isInstanceValued()));
+				ConfigStructure structure =
+					structure(config, property, groupEditable && !property.isInstanceValued());
+				ReactControl custom = ConfigControlService.getInstance().createStructureControl(context, structure);
+				if (custom == null) {
+					custom = ConfigEntrySelection.createControl(context, structure);
+				}
 				if (custom != null) {
 					place.accept(custom);
 					followMode(config, property, custom, null);

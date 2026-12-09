@@ -154,12 +154,23 @@ public final class ConfigStructure {
 	 *        Whether the field takes the whole row of the form.
 	 */
 	public ReactFormFieldChromeControl createField(ReactContext context, ReactControl input, boolean wholeLine) {
-		ReactFormFieldChromeControl chrome = new ReactFormFieldChromeControl(context, _label,
-			_property.isMandatory(), false, null, null, null, wholeLine, true, input);
-		if (_tooltip != null && !_tooltip.isEmpty()) {
-			chrome.setTooltip(_tooltip, _label, true);
-		}
-		return chrome;
+		return field(context, _label, _tooltip, _property.isMandatory(), input, wholeLine);
+	}
+
+	/**
+	 * Displays the given input as a field of the items the property holds: with the label and the
+	 * help of the given property of these items.
+	 *
+	 * @param itemProperty
+	 *        The property of the items whose label and help the field shows.
+	 * @param input
+	 *        The control displaying and editing the values.
+	 * @param wholeLine
+	 *        Whether the field takes the whole row of the form.
+	 */
+	public ReactFormFieldChromeControl createItemField(ReactContext context, PropertyDescriptor itemProperty,
+			ReactControl input, boolean wholeLine) {
+		return field(context, label(itemProperty), tooltip(itemProperty), false, input, wholeLine);
 	}
 
 	/**
@@ -191,9 +202,8 @@ public final class ConfigStructure {
 			PropertyDescriptor property) {
 		ConfigListEditorControl listEditor = new ConfigListEditorControl(context, collection,
 			PolymorphicOptions.Choices.NONE, _index, _editable, _formModel);
-		String label = Labels.propertyLabel(property, false);
-		String tooltip = Resources.getInstance().getString(property.labelKey(null).tooltip(), null);
-		return ConfigEditorControl.collectionGroup(context, listEditor, header(context, label, tooltip));
+		return ConfigEditorControl.collectionGroup(context, listEditor,
+			header(context, label(property), tooltip(property)));
 	}
 
 	/**
@@ -210,6 +220,24 @@ public final class ConfigStructure {
 		if (_index != null) {
 			_index.reportChange();
 		}
+	}
+
+	private static String label(PropertyDescriptor property) {
+		return Labels.propertyLabel(property, false);
+	}
+
+	private static String tooltip(PropertyDescriptor property) {
+		return Resources.getInstance().getString(property.labelKey(null).tooltip(), null);
+	}
+
+	private static ReactFormFieldChromeControl field(ReactContext context, String label, String tooltip,
+			boolean mandatory, ReactControl input, boolean wholeLine) {
+		ReactFormFieldChromeControl chrome = new ReactFormFieldChromeControl(context, label, mandatory, false,
+			null, null, null, wholeLine, true, input);
+		if (tooltip != null && !tooltip.isEmpty()) {
+			chrome.setTooltip(tooltip, label, true);
+		}
+		return chrome;
 	}
 
 	private static ReactTextControl header(ReactContext context, String label, String tooltip) {

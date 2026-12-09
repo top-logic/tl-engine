@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Adds the annotation fulltext-relevant (Ticket #30712) to the model elements that declare it, so
+	that the model baseline of an existing database matches the model, also when the automatic
+	model upgrade is disabled. An annotation replaces an existing one of the same kind; a model
+	element that does not exist is skipped.
+
+	The model modules tl.reporting (tl-reporting-common) and LoginMessages
+	(tl-addons-loginmessages-core) belong to modules without a migration module of their own; their
+	annotations are added here, in a migration module both depend on.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30712_fulltext_relevant"
+		module="tl-element"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30740_internationalize_role_description"
+			module="tl-element"
+		/>
+	</dependencies>
+	<processors>
+		<add-annotations name="tl.core">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.model">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.model:TLObject#tType">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.accounts">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.accounts:Person">
+			<annotations>
+				<fulltext-relevant value="true"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="SecurityStructure">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="mandatorStructure">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.search">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.units">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.reporting">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="LoginMessages">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</add-annotations>
+	</processors>
+</migration>

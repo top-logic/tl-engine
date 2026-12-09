@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Adds the annotation fulltext-relevant (Ticket #30712) to the model elements that declare it, so
+	that the model baseline of an existing database matches the model, also when the automatic
+	model upgrade is disabled. An annotation replaces an existing one of the same kind; a model
+	element that does not exist is skipped.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30712_fulltext_relevant"
+		module="tl-bpe"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30740_internationalize_role_description"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30513_full_text_annotations"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_27442_Update_lucene_version_to_8_11_2"
+			module="tl-search-lucene"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-bpe"
+		/>
+	</dependencies>
+	<processors>
+		<add-annotations name="tl.bpe.bpml">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.bpe.execution:Token">
+			<annotations>
+				<fulltext-relevant value="false"/>
+			</annotations>
+		</add-annotations>
+	</processors>
+</migration>

@@ -243,7 +243,9 @@ instead of building them again:
 - `createEditor(context, item, hiddenProperties)`: the form of an item of the property.
 - `createCollectionGroup(context, collection, property)`: the group of a collection with its
   "add" button, e.g. over a `ConfigCollectionValue` or over a `ConfigCollection` that treats its
-  entries in its own way.
+  entries in its own way. A `ConfigCollectionValue` created with a setup function hands each new
+  entry to that function before the user fills it in, e.g. to derive values of the entry from the
+  key the user gives it.
 
 A provider that changes the configuration without one of these parts calls
 `ConfigStructure.reportChange()`, so that the form knows that it holds a change. A provider that

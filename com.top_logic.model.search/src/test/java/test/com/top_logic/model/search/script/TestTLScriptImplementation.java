@@ -41,6 +41,9 @@ import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.config.format.JavaTypeFormat;
 import com.top_logic.basic.config.json.JsonConfigurationReader;
 import com.top_logic.basic.config.json.JsonConfigurationWriter;
+import com.top_logic.basic.credential.ClientTLSConfig;
+import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.func.IFunction1;
 import com.top_logic.basic.func.IFunction2;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -306,6 +309,31 @@ public class TestTLScriptImplementation extends AbstractSearchExpressionTest {
 		for (String property : Arrays.asList(A.FILTER, A.MAPPING, A.INT_FUN, A.FUN1, A.FUN2, A.LEGACY)) {
 			assertTrue(property, ScriptImplementations.acceptsScript(descriptor.getProperty(property)));
 		}
+	}
+
+	/**
+	 * Client TLS, credentials and secrets are implemented in Java only: no property of these
+	 * types offers TL-Script, wherever it is declared.
+	 */
+	public void testCredentialTypesAcceptNoScript() {
+		assertFalse(ScriptImplementations.acceptsScript(
+			TypedConfiguration.getConfigurationDescriptor(ClientTLSConfig.class).getProperty(ClientTLSConfig.TLS)));
+
+		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(CredentialProperties.class);
+		for (PropertyDescriptor property : descriptor.getProperties()) {
+			if (property.kind() == PropertyKind.ITEM) {
+				assertFalse(property.getPropertyName(), ScriptImplementations.acceptsScript(property));
+			}
+		}
+	}
+
+	/**
+	 * Properties of the types a script cannot implement.
+	 */
+	public interface CredentialProperties extends ConfigurationItem {
+		PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
+
+		PolymorphicConfiguration<? extends SecretSource> getSecret();
 	}
 
 	public void testAttributeScripts() throws ConfigurationException {

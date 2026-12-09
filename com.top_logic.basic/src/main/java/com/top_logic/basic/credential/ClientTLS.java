@@ -7,6 +7,8 @@ package com.top_logic.basic.credential;
 
 import javax.net.ssl.SSLContext;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
+
 /**
  * Client TLS of the connections to an external service: the client certificate the client
  * presents, and the certificates the server is checked against.
@@ -35,6 +37,7 @@ import javax.net.ssl.SSLContext;
  * {@link HttpClients#newBuilder(ClientTLS)}.
  * </p>
  */
+@NoScriptImplementation
 public interface ClientTLS {
 
 	/**

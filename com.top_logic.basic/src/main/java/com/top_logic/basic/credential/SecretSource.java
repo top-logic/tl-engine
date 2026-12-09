@@ -11,6 +11,7 @@ import java.security.MessageDigest;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 
@@ -92,6 +93,7 @@ import com.top_logic.basic.util.ResKey;
  * @see Format
  */
 @ImplementationClassDefault(NamedSecretSource.class)
+@NoScriptImplementation
 public interface SecretSource {
 
 	/**

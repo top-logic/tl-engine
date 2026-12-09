@@ -55,9 +55,10 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  *
  * <p>
  * This class is the option that a configuration editor offers for implementing a property in
- * TL-Script, see {@link com.top_logic.layout.form.values.ScriptImplOptionMapping}. Its label is a
- * resource of the module's resource bundle <code>modelSearchMessages</code>, since the class is
- * instantiated through a factory method, not a configuration constructor.
+ * TL-Script, see {@link com.top_logic.layout.form.values.ScriptImplOptionMapping}. Its label and
+ * the tooltip explaining the option are resources of the module's resource bundle
+ * <code>modelSearchMessages</code>, since the class is instantiated through a factory method, not a
+ * configuration constructor.
  * </p>
  *
  * @see TLScriptImplementationProvider

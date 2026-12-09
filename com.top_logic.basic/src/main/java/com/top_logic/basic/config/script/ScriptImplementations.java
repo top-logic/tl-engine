@@ -128,10 +128,32 @@ public final class ScriptImplementations {
 	 * @param property
 	 *        The property to check, may be <code>null</code>.
 	 * @return Whether the {@link #getProvider() provider} {@link ScriptImplementationProvider#supports(PropertyDescriptor)
-	 *         supports} the given property.
+	 *         supports} the given property, and the interface the property implements is not
+	 *         {@link #isJavaOnly(Class) implemented in Java only}.
 	 */
 	public static boolean acceptsScript(PropertyDescriptor property) {
 		return property instanceof PropertyDescriptorImpl && ((PropertyDescriptorImpl) property).acceptsScript();
+	}
+
+	/**
+	 * Whether the given interface is implemented in Java only, so that a property implementing it
+	 * accepts no script.
+	 *
+	 * @param implementedInterface
+	 *        The {@link PropertyDescriptor#getInstanceType() instance type} of a property.
+	 * @return Whether the given interface, or one of the interfaces it extends, is marked with
+	 *         {@link NoScriptImplementation}.
+	 */
+	public static boolean isJavaOnly(Class<?> implementedInterface) {
+		if (implementedInterface.isAnnotationPresent(NoScriptImplementation.class)) {
+			return true;
+		}
+		for (Class<?> extended : implementedInterface.getInterfaces()) {
+			if (isJavaOnly(extended)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

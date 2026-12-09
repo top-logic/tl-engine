@@ -1111,7 +1111,7 @@ public abstract class PropertyDescriptorImpl
 			return;
 		}
 		Class<?> instanceType = getInstanceType();
-		if (instanceType == null || !instanceType.isInterface()) {
+		if (instanceType == null || !instanceType.isInterface() || ScriptImplementations.isJavaOnly(instanceType)) {
 			return;
 		}
 		ScriptImplementationProvider provider = ScriptImplementations.getProvider();

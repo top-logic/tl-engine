@@ -64,7 +64,8 @@ public interface ScriptImplementationProvider {
 	 * <p>
 	 * The given property is a {@link PropertyKind#ITEM} property without an explicit format, whose
 	 * {@link PropertyDescriptor#getType() type} is a {@link PolymorphicConfiguration} and whose
-	 * {@link PropertyDescriptor#getInstanceType() instance type} is an interface. The provider
+	 * {@link PropertyDescriptor#getInstanceType() instance type} is an interface that is not
+	 * {@link NoScriptImplementation implemented in Java only}. The provider
 	 * decides based on the property type: each script configuration it creates for the property
 	 * must be an instance of the property type. A provider therefore supports the plain
 	 * {@link PolymorphicConfiguration} and only those sub interfaces its script configurations

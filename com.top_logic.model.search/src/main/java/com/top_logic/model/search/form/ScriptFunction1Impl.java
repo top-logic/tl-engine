@@ -24,8 +24,14 @@ import com.top_logic.model.search.script.ScriptImplementation;
 import com.top_logic.model.search.script.WithImplementedType;
 
 /**
- * {@link Function1} which executes a configured {@link Expr}.
- * 
+ * An implementation written as a TL-Script expression. This option is for developers who know
+ * TL-Script.
+ *
+ * <p>
+ * The {@link Expr expression} takes the argument of the function and computes its result.
+ * </p>
+ *
+ * @see Function1
  * @see ScriptFunction1
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>

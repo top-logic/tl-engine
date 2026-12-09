@@ -9,6 +9,7 @@ import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 
@@ -58,6 +59,7 @@ import com.top_logic.basic.util.ResKey;
  * {@link #create(InstantiationContext, String, PolymorphicConfiguration, PolymorphicConfiguration, String, String)}.
  * </p>
  */
+@NoScriptImplementation
 public interface CredentialProvider {
 
 	/**

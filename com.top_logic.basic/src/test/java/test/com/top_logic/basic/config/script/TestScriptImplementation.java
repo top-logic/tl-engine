@@ -40,6 +40,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.json.JsonConfigurationReader;
 import com.top_logic.basic.config.json.JsonConfigurationWriter;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.config.script.ScriptImplementationProvider;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -126,6 +127,36 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 
 		@ImplementationClassDefault(JavaFun.class)
 		PolymorphicConfiguration<? extends Fun> getWithDefault();
+	}
+
+	/**
+	 * Interface that is implemented in Java only, although the {@link StubProvider} supports it.
+	 */
+	@NoScriptImplementation
+	public interface JavaOnlyFun {
+		Object call(Object arg);
+	}
+
+	/**
+	 * Interface extending one that is implemented in Java only.
+	 */
+	public interface SpecialJavaOnlyFun extends JavaOnlyFun {
+		// No annotation of its own.
+	}
+
+	/**
+	 * Properties implementing an interface that is implemented in Java only.
+	 */
+	public interface WithJavaOnly extends ConfigurationItem {
+		String JAVA_ONLY = "java-only";
+
+		String SPECIAL = "special";
+
+		@Name(JAVA_ONLY)
+		PolymorphicConfiguration<? extends JavaOnlyFun> getJavaOnly();
+
+		@Name(SPECIAL)
+		PolymorphicConfiguration<? extends SpecialJavaOnlyFun> getSpecial();
 	}
 
 	/**
@@ -310,6 +341,23 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		assertNull("Unsupported property type.", getProperty(A.class, "other").getValueProvider());
 		assertNull("No text form for interfaces with more than one method.",
 			getProperty(A.class, "two").getValueProvider());
+	}
+
+	/**
+	 * A property of an interface marked {@link NoScriptImplementation}, or of an interface
+	 * extending it, accepts no script, although the provider supports the property.
+	 */
+	public void testJavaOnlyInterfaceAcceptsNoScript() throws ConfigurationException {
+		for (String name : List.of(WithJavaOnly.JAVA_ONLY, WithJavaOnly.SPECIAL)) {
+			PropertyDescriptor property = getProperty(WithJavaOnly.class, name);
+			assertTrue("The provider alone would accept the property.", new StubProvider().supports(property));
+
+			assertFalse(name, ScriptImplementations.acceptsScript(property));
+			assertNull("No text form: " + name, property.getValueProvider());
+			assertNull("No script to start editing with: " + name, ScriptImplementations.createScriptConfig(property));
+		}
+		assertIllegalXml("Script text for a Java-only interface.", "<WithJavaOnly java-only='x -> 42'/>",
+			Pattern.compile("x -> 42"), WithJavaOnly.class);
 	}
 
 	public void testCreateScriptConfig() throws ConfigurationException {

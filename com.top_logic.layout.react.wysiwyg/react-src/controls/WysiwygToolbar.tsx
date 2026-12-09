@@ -263,7 +263,7 @@ const ChoiceEntry: React.FC<ChoiceEntryProps> = ({ label, icon, checked, onSelec
 interface ChoiceMenuProps {
   editor: Editor;
 
-  /** The name of the trigger. */
+  /** The name of the trigger, followed by the checked alternative if one is checked. */
   label: string;
 
   /** The icon of the trigger: the one of the alternative at the cursor. */
@@ -287,6 +287,8 @@ interface ChoiceMenuProps {
  * back into the text.
  */
 const ChoiceMenu: React.FC<ChoiceMenuProps> = ({ editor, label, icon, choices, radio }) => {
+  // The trigger names the alternative in force, as its icon shows it.
+  const checkedLabel = choices.find(choice => choice.checked)?.label;
   const MenuTrigger = usePart('MenuTrigger');
   const defaults = useButtonDefaults();
   const [open, setOpen] = useState(false);
@@ -311,7 +313,7 @@ const ChoiceMenu: React.FC<ChoiceMenuProps> = ({ editor, label, icon, choices, r
         ref={setAnchor}
         appearance={defaults.appearance ?? 'ghost'}
         expanded={open}
-        label={label}
+        label={checkedLabel === undefined ? label : label + ': ' + checkedLabel}
         icon={icon}
         small
         onMouseDown={keepFocus}

@@ -37,11 +37,13 @@ import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.search.configured.ConfiguredScript;
 import com.top_logic.model.search.configured.ConfiguredTLScriptFunctions;
 import com.top_logic.model.search.configured.PrivilegedScript;
+import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
 /**
- * Index of the places of the application checking an operation: the {@code .view.xml} files and
- * the configured TL-Script functions.
+ * Index of the places of the application checking an operation: the {@code .view.xml} files, the
+ * configured TL-Script functions and the TL-Script functions requiring an operation of their caller.
  *
  * <p>
  * In the views, these are
@@ -64,6 +66,10 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * <p>
  * In the configured TL-Script functions, every {@code <privileged-script>} ({@link PrivilegedScript})
  * with its {@code command-group}; the type of its security object is not declared.
+ * </p>
+ * <p>
+ * Among the TL-Script functions, every function {@link SearchBuilder#getRequiredOperations()
+ * requiring an operation}, checked on the security root.
  * </p>
  *
  * <p>
@@ -153,6 +159,9 @@ public class OperationUseIndex implements OperationUseProvider {
 	public synchronized List<OperationUse> getOperationUses() {
 		List<OperationUse> result = new ArrayList<>(viewUses());
 		result.addAll(scriptUses());
+		if (SearchBuilder.Module.INSTANCE.isActive()) {
+			result.addAll(functionUses(SearchBuilder.getInstance().getRequiredOperations()));
+		}
 		return result;
 	}
 
@@ -362,6 +371,22 @@ public class OperationUseIndex implements OperationUseProvider {
 				result.add(OperationUse.onUnknown(Kind.SCRIPT, privileged.getCommandGroup().id(),
 					SCRIPTS_SOURCE + FUNCTION_SEPARATOR + privileged.getName() + FUNCTION_SUFFIX));
 			}
+		}
+		return result;
+	}
+
+	/**
+	 * The uses of the given TL-Script functions requiring an operation of their caller.
+	 *
+	 * @param requiredOperations
+	 *        The required operations by the names of the functions, see
+	 *        {@link SearchBuilder#getRequiredOperations()}.
+	 */
+	public static List<OperationUse> functionUses(Map<String, ? extends BoundCommandGroup> requiredOperations) {
+		List<OperationUse> result = new ArrayList<>();
+		for (Map.Entry<String, ? extends BoundCommandGroup> function : requiredOperations.entrySet()) {
+			result.add(OperationUse.onRoot(Kind.SCRIPT, function.getValue().getID(),
+				SCRIPTS_SOURCE + FUNCTION_SEPARATOR + function.getKey() + FUNCTION_SUFFIX));
 		}
 		return result;
 	}

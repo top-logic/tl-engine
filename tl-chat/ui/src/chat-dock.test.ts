@@ -129,7 +129,7 @@ describe('the rendered dock', () => {
     expect(html).toContain('aria-expanded="false"')
     expect(html).toContain('aria-controls="dock-test-panel"')
     expect(html).toContain('aria-label="Open Albert"')
-    expect(html).toContain('class="bi bi-stars"')
+    expect(html).toContain('data-image="css:bi bi-stars"')
   })
 
   /**

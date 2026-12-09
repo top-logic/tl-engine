@@ -81,7 +81,8 @@ public class ViewFunctions extends TLScriptFunctions {
 	 * <p>
 	 * The view consists of a <code>&lt;fields&gt;</code> grid with a <code>&lt;field&gt;</code> for
 	 * each attribute of the type, including the inherited ones; attributes hidden by the model get
-	 * no field. It is the content of a form
+	 * no field, and so do the attributes declared by the type <code>without</code> and its
+	 * generalizations, if given. It is the content of a form
 	 * whose type is known only at runtime: embedded with a <code>&lt;dynamic-view&gt;</code> into a
 	 * <code>&lt;form&gt;</code>, its fields edit the object of that form.
 	 * </p>
@@ -92,17 +93,25 @@ public class ViewFunctions extends TLScriptFunctions {
 	 * &lt;/form&gt;
 	 * </pre>
 	 *
+	 * <p>
+	 * A form of the data an application adds to a framework type leaves out the attributes of the
+	 * framework type: <code>viewFields($draft.type(), without: `my.module:FrameworkBase`)</code>.
+	 * </p>
+	 *
 	 * @param type
 	 *        The type whose attributes are edited.
+	 * @param without
+	 *        A generalization of the type whose attributes, and those of its generalizations, get
+	 *        no field; <code>null</code> for a field of each attribute.
 	 * @return The view configuration.
 	 */
 	@Label("Fields of a type")
 	@SideEffectFree
-	public static ViewElement.Config fields(@Mandatory TLClass type) {
+	public static ViewElement.Config fields(@Mandatory TLClass type, TLClass without) {
 		TagWriter out = new TagWriter();
 		out.beginTag(VIEW);
 		out.beginTag(FieldsElement.Config.TAG_NAME);
-		FieldElement.writeFields(out, type);
+		FieldElement.writeFields(out, type, without);
 		out.endTag(FieldsElement.Config.TAG_NAME);
 		out.endTag(VIEW);
 		return parse(out.toString());

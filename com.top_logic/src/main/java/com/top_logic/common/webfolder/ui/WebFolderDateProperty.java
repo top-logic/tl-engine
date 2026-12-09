@@ -5,14 +5,13 @@
  */
 package com.top_logic.common.webfolder.ui;
 
-import java.util.Date;
 
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.PropertyAccessor;
 import com.top_logic.layout.ValidObjectPropertyAccessor;
 
 /**
- * {@link PropertyAccessor} for the {@link Wrapper#getLastModified()} property.
+ * {@link PropertyAccessor} for the {@link Wrapper#tLastModificationDate()} property.
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -31,7 +30,7 @@ public class WebFolderDateProperty extends ValidObjectPropertyAccessor<Object> {
 	protected Object getValidValue(Object anObject) {
 		{
 			if (anObject instanceof Wrapper) {
-				return new Date(((Wrapper) anObject).getLastModified());
+				return ((Wrapper) anObject).tLastModificationDate();
 			}
 			else {
 				return null;

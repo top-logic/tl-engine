@@ -20,6 +20,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.base.accesscontrol.LoginCredentials;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
+import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.base.security.password.PasswordValidator.ValidationResult;
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.InteractionContext;
@@ -38,12 +39,17 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.security.selfservice.I18NConstants;
 import com.top_logic.security.selfservice.invitation.InvitationLink;
 import com.top_logic.security.selfservice.invitation.InvitationModule;
+import com.top_logic.security.selfservice.invitation.script.InvitationFunctions;
 import com.top_logic.security.selfservice.model.Invitation;
 import com.top_logic.security.selfservice.model.InvitationState;
 import com.top_logic.security.selfservice.model.TlSecuritySelfserviceFactory;
+import com.top_logic.tool.boundsec.BoundHelper;
+import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -56,6 +62,9 @@ public class TestInvitationLifecycle extends BasicTestCase {
 
 	/** The variable defining the public address of the application, {@link AliasManager#HOST}. */
 	private static final String HOST_VARIABLE = "tl_host";
+
+	/** Script answering the account that has taken the address it is called with. */
+	private static final String EXISTING_ACCOUNT = "email -> " + InvitationFunctions.EXISTING_ACCOUNT + "($email)";
 
 	private final List<Invitation> _invitations = new ArrayList<>();
 
@@ -347,6 +356,44 @@ public class TestInvitationLifecycle extends BasicTestCase {
 	}
 
 	/**
+	 * The TL-Script function answering the account of an address answers only an account the current
+	 * user may see in a script evaluated with the access rights of the current user, and every
+	 * account in a script evaluated without access checks.
+	 */
+	public void testExistingAccountFunctionFiltersUndiscoverable() throws Exception {
+		String email = "inv.hidden@example.com";
+		Person account = accountWithEMail("invHidden", email);
+		Person caller = accountWithEMail("invCaller", null);
+
+		TLContextManager.inPersonContext(caller, () -> {
+			assertNull(SecuredCalls.call(EXISTING_ACCOUNT, email));
+			assertSame(account, SecuredCalls.callUnsecured(EXISTING_ACCOUNT, email));
+			assertNull(SecuredCalls.callUnsecured(EXISTING_ACCOUNT, "inv.unused@example.com"));
+		});
+
+		SecuredCalls.assignRole(account, caller, SecuredCalls.ACCOUNT_READER_ROLE);
+		TLContextManager.inPersonContext(caller, () -> {
+			assertSame(account, SecuredCalls.call(EXISTING_ACCOUNT, email));
+			assertSame(account, SecuredCalls.callUnsecured(EXISTING_ACCOUNT, email));
+		});
+	}
+
+	/**
+	 * The constraint of the address of an invitation refuses a taken address also for an inviting
+	 * user who may not see the account that has taken it.
+	 */
+	public void testInviteAddressOfUnseenAccountRefused() throws Exception {
+		String email = "inv.unseen@example.com";
+		accountWithEMail("invUnseen", email);
+		Person inviter = accountWithEMail("invInviter", null);
+
+		TLContextManager.inPersonContext(inviter, () -> {
+			assertNull(SecuredCalls.call(EXISTING_ACCOUNT, email));
+			assertRefused(com.top_logic.util.model.I18NConstants.CONSTRAINTS_VIOLATED, () -> invite(email));
+		});
+	}
+
+	/**
 	 * An account getting the address of an open invitation as e-mail address after the invitation
 	 * was created, e.g. by a directory synchronization, prevents accepting the invitation, which
 	 * changes nothing.
@@ -494,6 +541,10 @@ public class TestInvitationLifecycle extends BasicTestCase {
 				PersonManager.Module.INSTANCE,
 				TLSecurityDeviceManager.Module.INSTANCE,
 				SearchBuilder.Module.INSTANCE,
+				AccessManager.Module.INSTANCE,
+				InitialRolesManager.Module.INSTANCE,
+				SecurityConfigurationService.Module.INSTANCE,
+				BoundHelper.Module.INSTANCE,
 				InvitationModule.Module.INSTANCE));
 	}
 

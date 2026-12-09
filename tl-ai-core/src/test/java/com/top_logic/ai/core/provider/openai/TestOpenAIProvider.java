@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import junit.framework.TestCase;
 
 import com.top_logic.ai.tool.api.ToolSchema;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -35,6 +36,12 @@ import com.top_logic.ai.core.provider.StreamHandler;
  */
 public class TestOpenAIProvider extends TestCase {
 
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
+
 	/** */
 	public void testSimpleMessage() throws Exception {
 		String apiKey = getApiKey();
@@ -43,7 +50,7 @@ public class TestOpenAIProvider extends TestCase {
 			return;
 		}
 
-		OpenAIResponsesProvider provider = new OpenAIResponsesProvider(FixedCredentials.bearer(apiKey));
+		OpenAIResponsesProvider provider = TestResources.closeAfterTest(new OpenAIResponsesProvider(FixedCredentials.bearer(apiKey)));
 
 		UserMessage userMsg = new UserMessage(
 			UUID.randomUUID().toString(),
@@ -107,7 +114,7 @@ public class TestOpenAIProvider extends TestCase {
 			return;
 		}
 
-		OpenAIResponsesProvider provider = new OpenAIResponsesProvider(FixedCredentials.bearer(apiKey));
+		OpenAIResponsesProvider provider = TestResources.closeAfterTest(new OpenAIResponsesProvider(FixedCredentials.bearer(apiKey)));
 
 		UserMessage userMsg = new UserMessage(
 			UUID.randomUUID().toString(),
@@ -158,7 +165,7 @@ public class TestOpenAIProvider extends TestCase {
 
 	/** */
 	public void testToolArgumentsFromOutputItemDone() throws Exception {
-		OpenAIResponsesProvider provider = new OpenAIResponsesProvider(FixedCredentials.NONE);
+		OpenAIResponsesProvider provider = TestResources.closeAfterTest(new OpenAIResponsesProvider(FixedCredentials.NONE));
 
 		String sse = ""
 			+ "event: message\n"
@@ -203,7 +210,7 @@ public class TestOpenAIProvider extends TestCase {
 			return;
 		}
 
-		OpenAIResponsesProvider provider = new OpenAIResponsesProvider(FixedCredentials.bearer(apiKey));
+		OpenAIResponsesProvider provider = TestResources.closeAfterTest(new OpenAIResponsesProvider(FixedCredentials.bearer(apiKey)));
 
 		UserMessage userMsg = new UserMessage(
 			UUID.randomUUID().toString(),

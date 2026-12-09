@@ -173,11 +173,7 @@
 					type="tl.core:Boolean"
 				>
 					<annotations>
-						<dynamic-visibility>
-							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-								function="obj -> {type = $obj.get(`tl.devtools:NewAttribute#type`); unsupported = $type != null &amp;&amp; $type.instanceOf(`tl.model:TLPrimitive`) &amp;&amp; $type.get(`tl.model:TLModelPart#annotations`).filter(a -> $a['$tag'] == 'supports-multiple' &amp;&amp; $a['value']).isEmpty(); if($unsupported &amp;&amp; !$obj.get(`tl.devtools:NewAttribute#multiple`), 'disabled', 'default')}"
-							/>
-						</dynamic-visibility>
+						<dynamic-visibility mode-selector="obj -> {type = $obj.get(`tl.devtools:NewAttribute#type`); unsupported = $type != null &amp;&amp; $type.instanceOf(`tl.model:TLPrimitive`) &amp;&amp; $type.get(`tl.model:TLModelPart#annotations`).filter(a -> $a['$tag'] == 'supports-multiple' &amp;&amp; $a['value']).isEmpty(); if($unsupported &amp;&amp; !$obj.get(`tl.devtools:NewAttribute#multiple`), 'disabled', 'default')}"/>
 					</annotations>
 				</property>
 				<!--
@@ -193,11 +189,7 @@
 						<default-value>
 							<classifier value="normal"/>
 						</default-value>
-						<dynamic-visibility>
-							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-								function="obj -> {type = $obj.get(`tl.devtools:NewAttribute#type`); kind = $obj.get(`tl.devtools:NewAttribute#referenceKind`); if(($type != null &amp;&amp; $type.instanceOf(`tl.model:TLClass`)) || ($kind != null &amp;&amp; $kind != `tl.devtools:ReferenceKind#normal`), 'default', 'hidden')}"
-							/>
-						</dynamic-visibility>
+						<dynamic-visibility mode-selector="obj -> {type = $obj.get(`tl.devtools:NewAttribute#type`); kind = $obj.get(`tl.devtools:NewAttribute#referenceKind`); if(($type != null &amp;&amp; $type.instanceOf(`tl.model:TLClass`)) || ($kind != null &amp;&amp; $kind != `tl.devtools:ReferenceKind#normal`), 'default', 'hidden')}"/>
 					</annotations>
 				</reference>
 				<!--
@@ -209,11 +201,7 @@
 					type="tl.core:String"
 				>
 					<annotations>
-						<dynamic-visibility>
-							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
-								function="obj -> {type = $obj.get(`tl.devtools:NewAttribute#type`); opposite = $obj.get(`tl.devtools:NewAttribute#opposite`); if(($type != null &amp;&amp; $type.instanceOf(`tl.model:TLClass`)) || !$opposite.isEmpty(), 'default', 'hidden')}"
-							/>
-						</dynamic-visibility>
+						<dynamic-visibility mode-selector="obj -> {type = $obj.get(`tl.devtools:NewAttribute#type`); opposite = $obj.get(`tl.devtools:NewAttribute#opposite`); if(($type != null &amp;&amp; $type.instanceOf(`tl.model:TLClass`)) || !$opposite.isEmpty(), 'default', 'hidden')}"/>
 					</annotations>
 				</property>
 			</attributes>

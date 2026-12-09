@@ -5,9 +5,12 @@
 		<!--
 			Process data of the demo workflow "Urlaubsantrag" (WEB-INF/workflow/LeaveRequest.bpmn.xml):
 			a running process of the workflow is a leave request, entered in the creation form of the
-			start dialog, which checks the mandatory name, first and last day. A request is rejected
-			with a rejection, the additional data of the flow "ablehnen" entered when the approver
-			chooses it.
+			start dialog, which checks the mandatory name, first and last day and approver. The
+			requester is the account entering the request, the approver the account reviewing it: the
+			actor rules of the lanes "Antragsteller" and "Genehmiger" yield them. Both are stored
+			references, so the role rules the process engine derives from the actor rules follow them.
+			A request is rejected with a rejection, the additional data of the flow "ablehnen" entered
+			when the approver chooses it.
 		-->
 		<module name="demo.process">
 			<class name="LeaveRequest">
@@ -17,8 +20,9 @@
 				<annotations>
 					<main-properties properties="name, from, to"/>
 					<label>
-						<label-provider class="com.top_logic.model.search.providers.LabelProviderByExpression"
-							label="request -> { name = $request.get(`demo.process:LeaveRequest#name`); from = $request.get(`demo.process:LeaveRequest#from`); to = $request.get(`demo.process:LeaveRequest#to`); format = dateFormat(&quot;dd.MM.yyyy&quot;); if($name == null, #(&quot;Urlaubsantrag&quot;@de, &quot;Leave request&quot;@en), $name + if($from == null, &quot;&quot;, &quot;: &quot; + $format.format($from) + if($to == null, &quot;&quot;, &quot; – &quot; + $format.format($to)))); }"
+						<label-provider
+							get-label="request -> { name = $request.get(`demo.process:LeaveRequest#name`); from = $request.get(`demo.process:LeaveRequest#from`); to = $request.get(`demo.process:LeaveRequest#to`); format = dateFormat(&quot;dd.MM.yyyy&quot;); if($name == null, #(&quot;Urlaubsantrag&quot;@de, &quot;Leave request&quot;@en), $name + if($from == null, &quot;&quot;, &quot;: &quot; + $format.format($from) + if($to == null, &quot;&quot;, &quot; – &quot; + $format.format($to)))); }"
+							without-security="true"
 						/>
 					</label>
 				</annotations>
@@ -38,6 +42,23 @@
 					<property name="reason"
 						type="tl.core:Text"
 					/>
+					<reference name="requester"
+						kind="forwards"
+						mandatory="true"
+						type="tl.accounts:Person"
+					>
+						<annotations>
+							<default-value>
+								<default-by-expression value="context -> currentUser()"/>
+							</default-value>
+							<visibility value="read-only"/>
+						</annotations>
+					</reference>
+					<reference name="approver"
+						kind="forwards"
+						mandatory="true"
+						type="tl.accounts:Person"
+					/>
 					<reference name="rejection"
 						composite="true"
 						kind="forwards"
@@ -52,8 +73,9 @@
 			<class name="Rejection">
 				<annotations>
 					<label>
-						<label-provider class="com.top_logic.model.search.providers.LabelProviderByExpression"
-							label="rejection -> $rejection.get(`demo.process:Rejection#reason`)"
+						<label-provider
+							get-label="rejection -> $rejection.get(`demo.process:Rejection#reason`)"
+							without-security="true"
 						/>
 					</label>
 				</annotations>

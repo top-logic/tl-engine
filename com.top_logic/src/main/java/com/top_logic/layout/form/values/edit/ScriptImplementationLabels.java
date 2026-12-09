@@ -8,6 +8,7 @@ package com.top_logic.layout.form.values.edit;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import com.top_logic.basic.config.ConfigUtil;
@@ -41,8 +42,9 @@ import com.top_logic.util.Resources;
  * <li>Every other method property is labelled and documented like its method, falling back to
  * the label and documentation of the property itself.</li>
  * <li>The tooltip of a script ends with the signature of the implemented method: each argument
- * with its name, its type (with the type arguments of the owner resolved) and its documentation,
- * and the result type with its documentation. The tooltip of a value property ends with the
+ * the script receives (see {@link MethodProperty#getScriptParameters(Method)}) with its name, its
+ * type (with the type arguments of the owner resolved) and its documentation, and the result type
+ * with its documentation. The tooltip of a value property ends with the
  * documentation of the result.</li>
  * </ul>
  *
@@ -146,8 +148,10 @@ public final class ScriptImplementationLabels {
 	 *        instance type} resolve the types of the method.
 	 * @param method
 	 *        The implemented method.
-	 * @return A list of the arguments with their {@link #argumentName(Method, int) names}, types and
-	 *         documentation, and the result type with its documentation.
+	 * @return A list of the arguments passed to a script (see
+	 *         {@link MethodProperty#getScriptParameters(Method)}) with their
+	 *         {@link #argumentName(Method, int) names}, types and documentation, and the result
+	 *         type with its documentation.
 	 */
 	public static String signature(PropertyDescriptor owner, Method method) {
 		Type context = owner == null ? null
@@ -156,9 +160,11 @@ public final class ScriptImplementationLabels {
 		StringBuilder out = new StringBuilder();
 		Parameter[] parameters = method.getParameters();
 		Type[] parameterTypes = method.getGenericParameterTypes();
-		if (parameters.length > 0) {
+		List<Integer> scriptParameters = MethodProperty.getScriptParameters(method);
+		if (!scriptParameters.isEmpty()) {
 			out.append(section(I18NConstants.SCRIPT_ARGUMENTS)).append("</p><ul>");
-			for (int n = 0; n < parameters.length; n++) {
+			for (Integer scriptParameter : scriptParameters) {
+				int n = scriptParameter.intValue();
 				out.append("<li><code>").append(TagUtil.encodeXML(argumentName(method, n))).append("</code>: ");
 				out.append("<code>").append(TagUtil.encodeXML(typeName(context, parameterTypes[n]))).append("</code>");
 				if (parameters[n].isNamePresent()) {
@@ -177,18 +183,39 @@ public final class ScriptImplementationLabels {
 	}
 
 	/**
-	 * The name of the argument with the given index of the given method.
+	 * The name of the script argument for the parameter with the given index of the given method.
 	 *
+	 * @param method
+	 *        The implemented method.
+	 * @param index
+	 *        The index of a parameter that is passed to a script, see
+	 *        {@link MethodProperty#getScriptParameters(Method)}.
 	 * @return The name of the parameter, if it is known (the class was compiled with parameter
-	 *         names) and consists of ASCII letters, digits and underscores only; otherwise
-	 *         {@link #ARGUMENT_PREFIX} followed by the number of the argument, starting at 1.
+	 *         names) and consists of ASCII letters, digits and underscores only; otherwise the
+	 *         {@link #genericArgumentName(Method, int) generic name} of the argument.
 	 */
 	public static String argumentName(Method method, int index) {
 		Parameter parameter = method.getParameters()[index];
 		if (parameter.isNamePresent() && PLAIN_NAME.matcher(parameter.getName()).matches()) {
 			return parameter.getName();
 		}
-		return ARGUMENT_PREFIX + (index + 1);
+		return genericArgumentName(method, index);
+	}
+
+	/**
+	 * The name of a script argument whose parameter name is not known or cannot be used.
+	 *
+	 * @param method
+	 *        The implemented method.
+	 * @param index
+	 *        The index of a parameter that is passed to a script, see
+	 *        {@link MethodProperty#getScriptParameters(Method)}.
+	 * @return {@link #ARGUMENT_PREFIX} followed by the position of the argument among the arguments
+	 *         the script receives, starting at 1.
+	 */
+	public static String genericArgumentName(Method method, int index) {
+		int position = MethodProperty.getScriptParameters(method).indexOf(Integer.valueOf(index));
+		return ARGUMENT_PREFIX + ((position < 0 ? index : position) + 1);
 	}
 
 	private static final Pattern PLAIN_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");

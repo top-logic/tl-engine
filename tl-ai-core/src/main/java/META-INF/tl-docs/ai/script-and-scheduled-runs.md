@@ -123,7 +123,7 @@ HeadlessChatRun.start(
 	.thenAccept(outcome -> report(outcome));
 ```
 
-- `account` is a `Person`. The run acts as this account with security checks on, on a worker of the chat runs, whatever the calling thread acts as.
+- `account` is a `Person`. The run acts as this account with security checks on, on a worker of the chat runs, from any calling thread - a thread without an interaction, a system context, or a job that works for a window, also the window of another user (a `JobRunner` job of `<start-job>`). It belongs to no window: it runs in a session of its own with the account's language and time zone, and its tools reach no window, not even the one its job works for.
 - `options` names the agent, model and the object the run is about (`ChatRunOptions#subject()`); `null` for the defaults.
 - `SessionRecord` asks for a chat session of the account with that title and, optionally, a subject of the session; `null` records none. A session that cannot be created or activated is a `TopLogicException`, and nothing is sent.
 - The last argument is the application's listener of the run's approvals and questions, `null` for none. See [the application's own way to the person](#the-applications-own-way-to-the-person).
@@ -132,7 +132,7 @@ HeadlessChatRun.start(
 - The token stays in effect after the run has ended: cancelling it then stops the background subagents the run started and that still work, and their open approvals and questions end as `CANCELLED`. This applies to every run without a window, with or without a listener. Only a run with a `SessionRecord` has background subagents. An application whose timer cancels the token stops the timer after the end if the subagents should go on. Pass `CancellationToken.UNCANCELLABLE` for a run nobody stops.
 - `HeadlessChatRun.run(request, cancel)` is the same for a caller that has to wait, such as the scheduled task: it blocks until the stage is complete and returns the outcome. An interrupt of the calling thread and the cancellation of its `CancelScope` stop the run as the token does and return `STOPPED`, without cancelling the token.
 
-A `TaskProgressTracker` stands in for the browser window (approval mode, session, conversation state), and `ChatProcessor.sendMessage` is the entry point, so the conversation memory and the recording of a chat run apply to a headless one as well. The `HeadlessChatOutcome` says how the run ended:
+A `TaskProgressTracker` stands in for the browser window (approval mode, session, conversation state), and `ChatProcessor.sendMessage` is the entry point, called without a window sub-session, so the conversation memory and the recording of a chat run apply to a headless one as well. Every chat run, in a window or not, acts as the account its tracker serves (`TaskProgressTracker#getAccount()`), never as the person of the sub-session it is derived from; in a window that account is the window's user. A tracker that serves no account refuses the send. The `HeadlessChatOutcome` says how the run ended:
 
 | `status` | when |
 |--|--|

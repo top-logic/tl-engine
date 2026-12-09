@@ -72,7 +72,7 @@ public class TestDocumentFullText extends AbstractDocumentTest {
 	private Document createDocumentWithContent() {
 		Document document = getOrCreateChildDocument(DOCUMENT_NAME);
 		byte[] text = ("The " + CONTENT_WORD + " was a large flying reptile.").getBytes(StandardCharsets.UTF_8);
-		KnowledgeBase kb = document.getKnowledgeBase();
+		KnowledgeBase kb = document.tKnowledgeBase();
 		try (Transaction tx = kb.beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 			assertTrue(document.update(BinaryDataFactory.createBinaryData(text, "text/plain", DOCUMENT_NAME)));
 			tx.commit();

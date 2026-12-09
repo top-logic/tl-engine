@@ -42,6 +42,10 @@ public interface Accessor<T> {
 	/**
 	 * Set the given property of the given object to the given value.
 	 * 
+	 * <p>
+	 * By default, the property cannot be updated.
+	 * </p>
+	 * 
 	 * @param object
 	 *     The object to access.
 	 * @param property
@@ -49,5 +53,7 @@ public interface Accessor<T> {
 	 * @param value
 	 *     The new value to set the given property to.
 	 */
-	public void setValue(T object, String property, Object value);
+	default void setValue(T object, String property, Object value) {
+		throw new UnsupportedOperationException("Property '" + property + "' can not be updated, no setter defined.");
+	}
 }

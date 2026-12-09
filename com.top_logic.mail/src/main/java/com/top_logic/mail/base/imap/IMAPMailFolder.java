@@ -77,13 +77,13 @@ public class IMAPMailFolder extends AbstractContainerWrapper implements MailFold
 
 	@Override
 	public Collection<? extends TLObject> getContent() {
-		return resolveWrappers(CONTENT);
+		return resolveWrappers(this, CONTENT);
 	}
 
     @Override
 	protected String toStringValues() {
 		String result = super.toStringValues();
-		result += ", DSN: " + this.getDSN();
+		result += ", DSN: " + tGetDataString(KOAttributes.PHYSICAL_RESOURCE);
 
         return result;
     }

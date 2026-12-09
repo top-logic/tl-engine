@@ -23,6 +23,15 @@
 							roles="PersonalProfile"
 						/>
 					</class>
+					<!--
+						The contact of an account decides which roles the user holds, where role rules
+						navigate through contacts: writing is denied for all, so that the owner of an
+						account cannot take over the contact of another user. Only administrators, who
+						bypass the check, write it.
+					-->
+					<part name="tl.accounts:Person#contact">
+						<grant operation="Write"/>
+					</part>
 				</security-config>
 			</instance>
 		</config>

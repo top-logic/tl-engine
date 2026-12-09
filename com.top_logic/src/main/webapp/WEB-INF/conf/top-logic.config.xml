@@ -816,8 +816,18 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance class="com.top_logic.base.services.InitialRolesManager">
 				<roles>
-					<role name="navigation"/>
-					<role name="selection"/>
+					<role name="navigation">
+						<description>
+							<en>The navigation role is a technical role designed to be recursively inherited from an element to all its parent elements within a tree structure. This ensures that if a user has permission to navigate to an element, they can do so step by step, starting from the root of the tree.</en>
+							<de>Die Navigationsrolle ist eine technische Rolle die dafür gemacht ist,  in einer Baumstruktur von einem Element rekursiv auf alle Elternelemente vererbt zu werden. So kann sichergestellt werden, dass der Nutzer wenn er das Recht hat zu einem Element zu  navigieren er dies schrittweise von der Baumwurzel her kann.</de>
+						</description>
+					</role>
+					<role name="selection">
+						<description>
+							<en>The selection role is a technical role designed to be assigned to elements that users should be able to select. A user who is assigned the selection role on an object should also be assigned the navigation role on that object.</en>
+							<de>Die Selektionsrolle ist eine technische Rolle die dafür gemacht ist,  auf Elemente vererbt zu werden die der Nutzer selektieren können soll. Ein Nutzer der die Selektionsrolle auf einem Objekt bekommt, sollte auch die Navigationsrolle auf diesem Objekt bekommen.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

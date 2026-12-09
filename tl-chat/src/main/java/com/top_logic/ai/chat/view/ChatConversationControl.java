@@ -582,7 +582,7 @@ public class ChatConversationControl extends ChatControl {
 			// The first message creates a subject of this type.
 			subjectType = _subjectFactory.type();
 		} else {
-			return BackendFeatures.INTERNAL;
+			return ConversationBackendService.internalFeatures();
 		}
 		try {
 			return ConversationBackendService.featuresFor(subjectType);
@@ -591,7 +591,7 @@ public class ChatConversationControl extends ChatControl {
 			// chat must not break on it.
 			Logger.warn("Could not ask what a conversation about a " + TLModelUtil.qualifiedName(subjectType)
 				+ " offers.", ex, ChatConversationControl.class);
-			return BackendFeatures.INTERNAL;
+			return ConversationBackendService.internalFeatures();
 		}
 	}
 

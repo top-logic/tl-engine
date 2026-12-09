@@ -5,6 +5,7 @@
  */
 package com.top_logic.model.annotate;
 
+import com.top_logic.basic.config.script.ScriptHidden;
 import com.top_logic.knowledge.service.AfterCommitAction;
 import com.top_logic.knowledge.service.CommitActions;
 import com.top_logic.model.TLObject;
@@ -53,8 +54,11 @@ public interface TLChangeHandler {
 	 *        The value in the transaction being committed.
 	 * @param commitActions
 	 *        Registration of actions to execute after the commit.
+	 * 
+	 * @implNote A TL-Script implementing this method receives the object, the attribute, the old
+	 *           value and the new value, but not the commit actions.
 	 */
 	void changed(TLObject object, TLStructuredTypePart attribute, Object oldValue, Object newValue,
-			CommitActions commitActions);
+			@ScriptHidden CommitActions commitActions);
 
 }

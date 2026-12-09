@@ -52,6 +52,11 @@
 		<derived-channel name="accountName"
 			expr="currentUser()"
 		/>
+
+		<!-- The login name, shown under the name in the head of the menu. -->
+		<derived-channel name="accountLogin"
+			expr="currentUser().get(`tl.accounts:Person#name`)"
+		/>
 	</channels>
 
 	<!--
@@ -120,10 +125,13 @@
 			<!--
 				The children are the trigger, the commands are the entries.
 				
-				Leaving the session is the first group, everything about the account that stays
-				logged in follows after a separator.
+				The head names who is logged in. The preferences come first, then what the account
+				offers, and leaving the session closes the menu.
 			-->
-			<menu id="account-menu">
+			<menu id="account-menu"
+				identity-login="accountLogin"
+				identity-name="accountName"
+			>
 				<avatar input="accountName"/>
 				<text
 					css-class="tl-button__label"
@@ -133,9 +141,9 @@
 
 				<commands>
 					<!--
-						Leaving comes first. It is the one entry a user looks for rather than browses
-						to, and the only one whose position should never depend on what a module
-						contributed below it.
+						Leaving comes last. Declared as a command of the menu it stays behind every group,
+						also behind the ones a module contributes without a position, and it is not the
+						entry the keyboard lands on when the menu opens.
 					-->
 					<logout-command image="css:bi bi-box-arrow-right">
 						<label>
@@ -181,27 +189,21 @@
 								</with-result>
 							</execute-script>
 						</generic-command>
+					</group>
 
+					<group id="about">
 						<!--
-							Where the user begins. One entry for both directions: invoked on the page
-							that is already the start page it clears the choice.
+							What the application is: its version and the licenses of the application and its
+							libraries. The last group, right above leaving the session.
 						-->
-						<generic-command image="css:bi bi-pin-angle">
-							<label>
-								<en>Start on this page</en>
-								<de>Auf dieser Seite beginnen</de>
-							</label>
-							<remember-start-page/>
-						</generic-command>
-
-						<!-- Puts the presentation back the way it looks to somebody who has never used the application. -->
-						<generic-command image="css:bi bi-arrow-counterclockwise">
-							<label>
-								<en>Reset personal settings</en>
-								<de>Persönliche Einstellungen zurücksetzen</de>
-							</label>
-							<confirm expr="#('Discard the theme, column widths and everything else you have adjusted?'@en, 'Das Theme, die Spaltenbreiten und alles weitere Angepasste verwerfen?'@de)"/>
-							<reset-personal-configuration/>
+						<generic-command name="about"
+							image="css:bi bi-info-circle"
+						>
+							<label key="class.com.top_logic.layout.view.version.I18NConstants.ABOUT__APPLICATION/[tl.title]"/>
+							<open-dialog
+								close-on-backdrop="true"
+								dialog-view="about.view.xml"
+							/>
 						</generic-command>
 					</group>
 				</groups>
@@ -233,23 +235,13 @@
 						<density-commands/>
 						<table-view-commands/>
 					</page>
-
 					<!--
-						What the application is, last after a separator: a group placed among the
-						sources, since the groups precede them.
+						Where the user begins, a switch that is on while this page is the one they start
+						on: running it remembers the page or forgets it again. Outside a <page> and
+						without a heading, it stands in the first level between the preferences and
+						the entries of the account.
 					-->
-					<command-group>
-						<!-- What the application is: its version and the licenses of the application and its libraries. -->
-						<generic-command name="about"
-							image="css:bi bi-info-circle"
-						>
-							<label key="class.com.top_logic.layout.view.version.I18NConstants.ABOUT__APPLICATION/[tl.title]"/>
-							<open-dialog
-								close-on-backdrop="true"
-								dialog-view="about.view.xml"
-							/>
-						</generic-command>
-					</command-group>
+					<start-page-commands/>
 				</command-sources>
 			</menu>
 		</default>

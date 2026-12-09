@@ -77,6 +77,12 @@ public final class HeadlessChatRun {
 	 * Sends the request's message as its account and returns at once.
 	 *
 	 * <p>
+	 * The run acts as the account, with security checks on, from any calling thread - also from a
+	 * job that works for the window of another user - and belongs to no window: it runs in a
+	 * session of its own with the account's language and time zone, and its tools reach no window.
+	 * </p>
+	 *
+	 * <p>
 	 * The returned stage is completed with how the run ended, after the run's chat state was
 	 * released. What the caller attaches to it runs on the queue that calls the request's listener,
 	 * in a system context, after every call the listener got before the run ended; attached to a
@@ -184,7 +190,7 @@ public final class HeadlessChatRun {
 				subagents = HeadlessSubagents.watch(registry, account, tracker.getActiveSessionId(), listener);
 			}
 
-			// No window: the worker takes the account from the tracker, not from this thread.
+			// No window: the run belongs to none, also when the calling thread works for one.
 			SendResult sent = ChatProcessor.sendMessage(tracker, null, account.getName(), request.message(), null,
 				request.options());
 			if (sent.isBusy()) {

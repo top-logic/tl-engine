@@ -21,9 +21,59 @@
 			/>
 		</config>
 
-		<!-- The registration mails are recorded by test.com.top_logic.security.selfservice.invitation.RecordedMails. -->
+		<!--
+			Roles reading and changing the invitations and registrations, assigned on the security root by the tests,
+			and roles reading or deleting an account, assigned on the account itself.
+		-->
+		<config service-class="com.top_logic.base.services.InitialRolesManager">
+			<instance>
+				<roles>
+					<role name="test.selfservice.Reader"/>
+					<role name="test.selfservice.Writer"/>
+					<role name="test.selfservice.AccountReader"/>
+					<role name="test.selfservice.AccountDeleter"/>
+				</roles>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<module name="tl.security.selfservice">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="test.selfservice.Reader, test.selfservice.Writer"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="test.selfservice.Writer"
+						/>
+					</module>
+					<class name="tl.accounts:Person">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="test.selfservice.AccountReader"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="test.selfservice.AccountDeleter"
+						/>
+					</class>
+				</security-config>
+			</instance>
+		</config>
+
+		<!--
+			The mails are recorded by test.com.top_logic.security.selfservice.invitation.RecordedMails. The
+			invitation mail is recorded by the function requiring the operation "ExternalCommunication",
+			like a function sending a mail.
+		-->
 		<config service-class="com.top_logic.security.selfservice.invitation.InvitationModule">
 			<instance>
+				<invitation-mail><![CDATA[invitation -> applicationName -> link -> subject -> body -> testSelfServiceExternalMail("invitation", $invitation.get(`tl.security.selfservice:Invitation#email`), $link, $subject.fill($applicationName).localize())]]></invitation-mail>
 				<self-registration>
 					<registration-mail><![CDATA[email -> applicationName -> code -> subject -> body -> testSelfServiceMail("registration", $email, $code, $subject.fill($applicationName).localize())]]></registration-mail>
 					<registration-exists-mail><![CDATA[email -> applicationName -> subject -> body -> testSelfServiceMail("registrationExists", $email, null, $subject.fill($applicationName).localize())]]></registration-exists-mail>

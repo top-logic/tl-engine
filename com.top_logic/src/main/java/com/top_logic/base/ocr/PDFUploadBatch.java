@@ -115,8 +115,7 @@ public abstract class PDFUploadBatch extends BatchImpl {
      */
     protected void ocrDocument(Document aDocument) throws Exception {
 
-        String language = (String) aDocument
-                .getValue(DCMetaData.LANGUAGE);
+        String language = (String) aDocument.tValueByName(DCMetaData.LANGUAGE);
 
         File tmpIn  = null;
         File tmpOut = null;
@@ -169,7 +168,7 @@ public abstract class PDFUploadBatch extends BatchImpl {
 					finally {
 					    input.close();
 					}
-                    if (!aDocument.getKnowledgeBase().commit()) {
+                    if (!aDocument.tKnowledgeBase().commit()) {
                         Logger.error("Failed commit document " + aDocument, this);
                     }
                     else {

@@ -469,6 +469,7 @@
 							<field attribute="defaultFlow"/>
 							<field attribute="automatic"/>
 							<field attribute="canEdit"/>
+							<field attribute="actorRoles"/>
 							<field attribute="action"/>
 							<field attribute="defaultOperation"/>
 							<field attribute="edgeFormType"/>

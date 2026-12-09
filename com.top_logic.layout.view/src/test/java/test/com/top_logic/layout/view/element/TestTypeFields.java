@@ -54,7 +54,7 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
- * Tests the fields generated for the type of an object: {@link ViewFunctions#fields(TLClass)} and
+ * Tests the fields generated for the type of an object: {@link ViewFunctions#fields(TLClass, TLClass)} and
  * the element {@link TypeFieldsElement <code>&lt;type-fields/&gt;</code>} with the annotation
  * {@link TLFormView <code>&lt;form-view&gt;</code>}.
  *
@@ -76,6 +76,8 @@ import com.top_logic.model.util.TLModelUtil;
 public class TestTypeFields extends AbstractModelAccessTest {
 
 	private static final String TYPE_FIELDS_MODULE = "TestViewTypeFields";
+
+	private static final String BASE = "Base";
 
 	private static final String SUB = "Sub";
 
@@ -137,20 +139,33 @@ public class TestTypeFields extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * {@link ViewFunctions#fields(TLClass)} writes a field for each attribute of the type, the
+	 * {@link ViewFunctions#fields(TLClass, TLClass)} writes a field for each attribute of the type, the
 	 * inherited ones first, each type's attributes in declaration order, and none for an attribute
 	 * the model hides.
 	 */
 	public void testViewFieldsIncludesInheritedAttributes() {
-		ViewElement.Config view = ViewFunctions.fields(typeFieldsType(SUB));
+		ViewElement.Config view = ViewFunctions.fields(typeFieldsType(SUB), null);
 
+		assertEquals("The inherited attributes first in declaration order, then the own ones, the hidden one left out.",
+			List.of(NAME, REMARK, EXTRA), fieldAttributes(view));
+	}
+
+	/**
+	 * {@link ViewFunctions#fields(TLClass, TLClass)} with a generalization to leave out writes no
+	 * field for the attributes that generalization declares.
+	 */
+	public void testViewFieldsWithoutGeneralization() {
+		ViewElement.Config view = ViewFunctions.fields(typeFieldsType(SUB), typeFieldsType(BASE));
+
+		assertEquals("Only the attribute the type declares itself.", List.of(EXTRA), fieldAttributes(view));
+	}
+
+	private static List<String> fieldAttributes(ViewElement.Config view) {
 		FieldsElement.Config grid = (FieldsElement.Config) view.getContent();
-		List<String> attributes = grid.getChildren().stream()
+		return grid.getChildren().stream()
 			.map(FieldElement.Config.class::cast)
 			.map(FieldElement.Config::getAttribute)
 			.toList();
-		assertEquals("The inherited attributes first in declaration order, then the own ones, the hidden one left out.",
-			List.of(NAME, REMARK, EXTRA), attributes);
 	}
 
 	/**

@@ -1,5 +1,5 @@
 ---
-description: Read before editing the agent tool access policy in the running application - the service editor of AiToolAccessService (selection lists for groups, roles and tools) and the Agent security view of the administration with its tabs Tool catalog, Policy (the matrices Agents / Models / MCP servers / Capabilities, row states, ✓ / ✕ cells, Single tools, Group assignments, Apply writes WEB-INF/autoconf and needs a service restart) and Effective permissions.
+description: Read before editing the agent tool access policy in the running application - the service editor of AiToolAccessService, named AI access rights (the form of the React UI with the group Tools, the sections For all users / Per role / For runs without a user, Allowed and Forbidden as selections, the closed Tool groups; selection lists for groups, roles and tools) and the Agent security view of the administration with its tabs Tool catalog, Policy (the matrices Agents / Models / MCP servers / Capabilities, row states, ✓ / ✕ cells, Single tools, Group assignments, Apply writes WEB-INF/autoconf and needs a service restart) and Effective permissions.
 order: 82
 ---
 
@@ -9,7 +9,28 @@ The [tool access policy](doc:ai/security/tool-access-configuration) is configura
 
 ## The service editor
 
-*Administration → Development → Service Editor → AiToolAccessService* renders the stored format directly. The names a policy refers to are **selection lists**, not text fields:
+The service editor names the service *AI access rights* (`AiToolAccessService`). Its two forms show the same labels and help texts and store the same format.
+
+### The form of the React UI
+
+The form in *Administration > System > Services* does not follow the stored format one to one. It displays the policy in the order an administrator works in (`@DisplayOrder` on `ToolAccessPolicy`):
+
+| In the form | Stored as |
+|---|---|
+| Group *Tools* (`ToolAccessPolicy.ToolsGroup`, see [groups of properties](doc:config-form-controls#groups-of-properties)): *For all users* | `<baseline>` |
+| Group *Tools*: *Per role* | `<tool-access>` with one `<role>` for each role |
+| Group *Tools*: *For runs without a user*, with the switch *Everything the user may use* | `<background-allowlist>`, `all` |
+| *Agents*, *Models*, *MCP servers*, each with *Without a named role* and *Per role* | `<agent-access>`, `<model-access>`, `<mcp-access>`, each with `default` and its `<role>` entries |
+| *Tool groups*, closed when the form is opened (`@DisplayMinimized`) | `<tool-groups>` |
+
+- *Allowed* and *Forbidden* are selections, not lists of entries (`@EntriesAsSelection`, see [a list edited as a selection](doc:config-form-controls#a-list-edited-as-a-selection)). For tools they are the two fields *Groups* and *Single tools*, for agents, models and MCP servers one field each. A changed selection is stored as one `<grant group="...">` for each group and one `<grant tools="...">` with all tools. A list that is not changed keeps its entries as they were written.
+- *For all users* and *For runs without a user* are sections that exist or do not exist. A section that is not created does not mean the same as a section in which nothing is chosen (see `<baseline>` and `<background-allowlist>` in the [reference](doc:ai/security/administration)). The help text of each section says what applies while it is not created.
+- A single tool is listed with its qualified name, followed by its group in parentheses (`ToolNameResources`).
+- *Tool groups* needs an entry only to put a tool into a group that names no group itself, to move a tool into another group, or to name and describe a group.
+
+### The classic service editor
+
+*Administration → Development → Service Editor → AI access rights* renders the stored format directly, with one entry for each `<grant>` and `<deny>`. The names a policy refers to are **selection lists**, not text fields:
 
 | Field | In the editor |
 |---|---|
@@ -17,6 +38,8 @@ The [tool access policy](doc:ai/security/tool-access-configuration) is configura
 | `<tool-groups><group name="...">` | the same list |
 | `<role name="...">` | the roles of the application |
 | `<grant tools="...">`, `<tool-groups><group tools="...">` | the registered tools, several selectable at once, each with the tool's own description as its tooltip |
+
+### The options of both forms
 
 The group list holds every group the framework ships, every group a registered tool declares, and every group the policy in effect already defines - so an application's own group is selectable as soon as one of its tools declares it. A group that is in none of the three is the case the boot warning calls out, and it is nearly always a typo. The role and tool lists work the same way: what the application has, plus whatever the policy already names - so a policy can mention a role an aspect creates only when it is switched on, or a tool of an MCP server that is offline right now, without an open-and-save dropping the entry. What is written to the file is the technical name throughout; the labels exist only in the editor.
 

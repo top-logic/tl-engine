@@ -28,6 +28,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
@@ -79,16 +80,18 @@ import com.top_logic.tool.boundsec.wrap.BoundedRole;
  */
 
 /**
- * Decides which security roles may use which agent tools.
+ * What the AI agents of this application may do for a user: the tools they may use, and the agents,
+ * models and MCP servers a user may choose.
  *
  * <p>
- * Always applied. A role that is not configured here may use no tool; an application that configures
- * nothing leaves its agents able to read the model and the data, and to change nothing.
+ * These rights always apply. If nothing is set here, an agent may read the model and the data of the
+ * application and change nothing.
  * </p>
  *
  * @see RoleToolAccess
  * @see ToolAuthorization
  */
+@Label("AI access rights")
 @ServiceDependencies({
 	PersistencyLayer.Module.class,
 	// Roles must exist before the policy naming them is validated - the same dependency

@@ -5,6 +5,10 @@
  */
 package com.top_logic.ai.core.security;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.util.List;
 import java.util.Map;
 
@@ -17,21 +21,32 @@ import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
+import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
+import com.top_logic.layout.form.values.edit.annotation.EntriesAsSelection;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.form.values.edit.annotation.PropertyGroup;
 
 /*
  * Every JavaDoc comment in this file - the class comments included - is exported to
  * META-INF/messages_en.properties by the build's doclet and shown as the label and tooltip of the
  * corresponding field in the service editor. Its audience is therefore an administrator configuring
- * the application, not a developer reading the source: short sentences saying what a setting does and
- * what happens when it is left out, no Java identifiers, no design rationale. That rationale is
- * valuable, so it lives in comments like this one, which the doclet does not export.
+ * the application in that form, not a developer reading the source: short sentences saying what a
+ * setting does and what applies when it is not set, no Java identifiers, no words of the XML format,
+ * no design rationale. That rationale is valuable, so it lives in comments like this one, which the
+ * doclet does not export.
+ *
+ * The form does not follow the stored format one to one: the properties stand in the order of the
+ * DisplayOrder annotation, the three properties that decide about tools form the group "Tools", the
+ * lists of grants and denies are edited as selections (EntriesAsSelection), and the tool groups are
+ * closed when the form is opened (DisplayMinimized). None of this changes what is written.
  *
  * The policy an administrator writes, in full:
  *
@@ -76,17 +91,26 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
  */
 
 /**
- * Which security roles may use which agent tools.
+ * The access rights for the AI agents of the application: the tools an agent may use for a user, and
+ * the agents, models and MCP servers a user may choose.
  *
  * <p>
- * Nothing is allowed that is not granted here: a role that is not listed may use no tool at all, and
- * so may a user who holds no listed role. This is always applied - there is no setting that switches
- * it off. An application that lists nothing leaves its agents with the read-only capabilities below.
+ * A tool that is allowed nowhere cannot be used. These rights always apply. If nothing is set, an
+ * agent may read the model and the data of the application and change nothing.
  * </p>
  *
  * @see RoleToolAccess
  * @see ToolGroups
  */
+@DisplayOrder({
+	ToolAccessPolicy.BASELINE,
+	ToolAccessPolicy.TOOL_ACCESS,
+	ToolAccessPolicy.BACKGROUND_ALLOWLIST,
+	ToolAccessPolicy.AGENT_ACCESS,
+	ToolAccessPolicy.MODEL_ACCESS,
+	ToolAccessPolicy.MCP_ACCESS,
+	ToolAccessPolicy.TOOL_GROUPS,
+})
 public interface ToolAccessPolicy extends ConfigurationItem {
 
 	/**
@@ -139,40 +163,80 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	String MCP_ACCESS = "mcp-access";
 
 	/**
-	 * The capability groups: their label and description, and the tools assigned to a group when the
-	 * tool does not state its own.
+	 * The tools that an agent may use when it works for a user.
 	 *
 	 * <p>
-	 * Assigning tools is needed for tools that appear only while the application runs: those of a
-	 * connected MCP server, and TL-Script tools. Such a tool is usable by nobody until it is listed
-	 * here, and an entry here also overrides the group a tool states itself.
+	 * A user gets what is allowed for all users, and in addition what each role of the user allows. A
+	 * tool that is allowed nowhere cannot be used. Every agent may talk to the user and list its own
+	 * tools, unless a role forbids it.
+	 * </p>
+	 *
+	 * <p>
+	 * An administrator may use every tool. Which data a tool reads and changes is decided by the
+	 * rights of the user on the data.
+	 * </p>
+	 */
+	/*
+	 * What every agent may do without a grant is RoleToolAccess.IMPLICIT_BASELINE, the tool groups
+	 * "interaction" and "introspection". The limit for runs without a user binds an administrator too,
+	 * which the help text of that section says.
+	 */
+	@PropertyGroup
+	@Label("Tools")
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	@interface ToolsGroup {
+		// Pure marker.
+	}
+
+	/**
+	 * A tool group collects tools that are allowed or forbidden together.
+	 *
+	 * <p>
+	 * Most tools name their group themselves. Add or change a group only to put a tool into it that
+	 * names no group itself (a tool of an MCP server, a TL-Script tool), to move a tool into another
+	 * group, or to name and describe a group.
+	 * </p>
+	 *
+	 * <p>
+	 * A tool without group can be used by nobody, unless it is allowed as a single tool.
 	 * </p>
 	 */
 	@Name(TOOL_GROUPS)
 	@Key(GroupMembership.NAME_ATTRIBUTE)
 	@EntryTag("group")
+	@DisplayMinimized
 	Map<String, GroupMembership> getToolGroups();
 
 	/**
-	 * The roles, and what each of them may use.
+	 * What the users with a role may use in addition to what is allowed for all users, and what they
+	 * may not use.
 	 *
 	 * <p>
-	 * A role that is not listed here may use no tool. An empty list therefore leaves every user with
-	 * nothing but what {@link #getBaseline()} grants.
+	 * A user with several roles may use what one of them allows. What one of them forbids, the user
+	 * may not use, also if it is allowed elsewhere. A role that is not named here adds nothing.
+	 * </p>
+	 *
+	 * <p>
+	 * If a role is named here, the section {@link #getBackgroundAllowlist()} must exist. Without it,
+	 * this service does not start.
 	 * </p>
 	 */
 	@Name(TOOL_ACCESS)
 	@Key(RoleAccess.NAME_ATTRIBUTE)
 	@EntryTag("role")
+	@ToolsGroup
+	@Label("Per role")
 	Map<String, RoleAccess> getToolAccess();
 
 	/**
-	 * Capabilities every logged-in user gets in addition to the ones their roles grant.
+	 * What every user may use, whatever the roles of the user are.
 	 *
 	 * <p>
-	 * Conversing with the user and reporting the agent's own toolset need no entry - both are granted
-	 * anyway. Write nothing and everyone may also read the model and the business data. Write this
-	 * element empty to grant nothing further.
+	 * As long as this section is not created, every user may read the model and the data of the
+	 * application (the tool groups "Read the model" and "Read data"). If the section is created,
+	 * exactly what is chosen in it applies. A section in which nothing is chosen allows no tool for
+	 * all users.
 	 * </p>
 	 *
 	 * @see RoleToolAccess#DEFAULT_BASELINE
@@ -209,6 +273,8 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 */
 	@Name(BASELINE)
 	@Nullable
+	@ToolsGroup
+	@Label("For all users")
 	Baseline getBaseline();
 
 	/**
@@ -217,11 +283,10 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	void setBaseline(Baseline value);
 
 	/**
-	 * The capabilities granted to every user, whatever their roles.
+	 * What every user may use, whatever the roles of the user are.
 	 *
 	 * <p>
-	 * An entry without any capability is legal and grants nothing - which is how an application says
-	 * that no capability at all is given to everyone.
+	 * If nothing is chosen, no tool is allowed for all users.
 	 * </p>
 	 */
 	interface Baseline extends ConfigurationItem {
@@ -234,21 +299,28 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String GRANTS = "grants";
 
 		/**
-		 * The capabilities and single tools every user may use.
+		 * The tool groups and single tools that every user may use.
 		 */
 		@Name(GRANTS)
 		@EntryTag("grant")
 		@DefaultContainer
+		@EntriesAsSelection
+		@Label("Allowed")
 		List<Grant> getGrants();
 	}
 
 	/**
-	 * What an agent run the application starts without a person may use: a scheduled or
-	 * asynchronous run, a detached subagent.
+	 * The limit for a run that no person watches: a scheduled run, a run in the background, or a
+	 * subagent that works on its own.
 	 *
 	 * <p>
-	 * The acting user's roles apply on top. An application that lists any role above and leaves this
-	 * out does not start. A client over MCP or A2A is bounded by its credential instead.
+	 * Nobody can confirm a tool call of such a run. Therefore the run may use a tool only if this
+	 * section allows it and the user for whom the run works may use it. Administrators are limited
+	 * too.
+	 * </p>
+	 *
+	 * <p>
+	 * Without this section, such a run may only talk to the user and list its tools.
 	 * </p>
 	 *
 	 * @see BackgroundAllowlist
@@ -262,6 +334,8 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 */
 	@Name(BACKGROUND_ALLOWLIST)
 	@Nullable
+	@ToolsGroup
+	@Label("For runs without a user")
 	BackgroundAllowlist getBackgroundAllowlist();
 
 	/**
@@ -270,54 +344,59 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	void setBackgroundAllowlist(BackgroundAllowlist value);
 
 	/**
-	 * Which security roles may run which agents.
+	 * Which agents a user may use.
 	 *
 	 * <p>
-	 * Everybody may run every agent until a role is named here. As soon as one of a user's roles is
-	 * named, that user may run exactly the agents their named roles permit - see {@link AgentAccess}.
+	 * As long as no role is named, every user may use every agent. The users with a named role may
+	 * use exactly the agents that their named roles allow. Administrators may always use every agent.
 	 * </p>
 	 *
 	 * @see AgentAccess
 	 */
 	@Name(AGENT_ACCESS)
 	@ItemDefault
+	@Label("Agents")
 	AgentAccess getAgentAccess();
 
 	/**
-	 * Which security roles may choose which language models for a single request.
+	 * Which language models a user may choose for a single request.
 	 *
 	 * <p>
-	 * Nobody chooses a model until this says so: by default a request runs on the model the agent is
-	 * assigned, whatever a client asks for - see {@link ModelAccess}.
+	 * A request runs on the model of its agent. This section decides which other models a user may
+	 * choose instead. As long as nothing is set here, no user can choose another model.
+	 * Administrators may always choose every model.
 	 * </p>
 	 *
 	 * @see ModelAccess
 	 */
 	@Name(MODEL_ACCESS)
 	@ItemDefault
+	@Label("Models")
 	ModelAccess getModelAccess();
 
 	/**
-	 * Which security roles may attach which MCP servers to a single request.
+	 * Which MCP servers a user may add to a single request.
 	 *
 	 * <p>
-	 * Nobody attaches a server until this says so: by default a request reaches the servers the agent
-	 * itself declares and no others - see {@link McpAccess}.
+	 * A request reaches the MCP servers of its agent. This section decides which other servers a
+	 * user may add. As long as nothing is set here, no user can add another server. Administrators
+	 * may always add every server.
 	 * </p>
 	 *
 	 * @see McpAccess
 	 */
 	@Name(MCP_ACCESS)
 	@ItemDefault
+	@Label("MCP servers")
 	McpAccess getMcpAccess();
 
 	/**
-	 * The upper limit for agent runs that have nobody to confirm a tool call.
+	 * What a run without a user may use at most.
 	 *
 	 * <p>
-	 * Either a list of capabilities, or {@link #isAll()} to accept such runs with no limit of their
-	 * own. An entry without any capability is the strictest choice: those runs then reach nothing
-	 * beyond conversing with the user and reporting the agent's own toolset.
+	 * If nothing is chosen and the switch is off, such a run may only talk to the user and list its
+	 * tools. This is the strictest setting. A client that connects over MCP or A2A is not limited by
+	 * this section, but by its access token.
 	 * </p>
 	 */
 	interface BackgroundAllowlist extends ConfigurationItem {
@@ -337,14 +416,16 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String GRANTS = "grants";
 
 		/**
-		 * Lets a run whose tool calls nobody approves use everything the acting user's roles allow.
+		 * A run without a user may use everything that the user may use for whom it works. The
+		 * selection under {@link #getGrants()} is then ignored.
 		 *
 		 * <p>
-		 * Switch this on only if you deliberately want such runs without a limit of their own. It gives
-		 * up the only safeguard that stands in for the confirmation nobody is there to give.
+		 * Switch this on only if such runs must have no limit of their own. Nobody confirms the tool
+		 * calls of such a run, and this limit is the only protection that replaces the confirmation.
 		 * </p>
 		 */
 		@Name(ALL)
+		@Label("Everything the user may use")
 		boolean isAll();
 
 		/**
@@ -353,25 +434,28 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		void setAll(boolean value);
 
 		/**
-		 * The capabilities and single tools that a run whose tool calls nobody approves may use.
+		 * The tool groups and single tools that a run without a user may use, if the user for whom it
+		 * works may use them too.
 		 *
 		 * <p>
-		 * Ignored when {@link #isAll()} is switched on.
+		 * Ignored if {@link #isAll()} is switched on.
 		 * </p>
 		 */
 		@Name(GRANTS)
 		@EntryTag("grant")
 		@DefaultContainer
+		@EntriesAsSelection
+		@Label("Allowed")
 		List<Grant> getGrants();
 	}
 
 	/**
-	 * One capability group: how it is shown to people, and the tools belonging to it.
+	 * A tool group: its name and description for people, and the tools that are put into it in
+	 * addition.
 	 *
 	 * <p>
-	 * The label and the description are what an administrator reads when granting the group, and what
-	 * a person reads when choosing what a connected application may use. Tools are listed here only
-	 * when they do not state this group themselves.
+	 * An administrator reads the name and the description when allowing the group. A person reads
+	 * them when choosing what a connected application may use.
 	 * </p>
 	 */
 	/*
@@ -411,7 +495,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String PRESELECTED = "preselected";
 
 		/**
-		 * The capability group the tools listed here belong to.
+		 * The tool group that these settings apply to.
 		 *
 		 * @implNote Redeclared from {@link NamedConfigMandatory} only to carry the option
 		 *           annotations; the property itself is inherited. The editor then offers the known
@@ -426,11 +510,14 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String getName();
 
 		/**
-		 * The tools belonging to this group, by their qualified name.
+		 * The tools that are put into this group in addition to the tools that name this group
+		 * themselves.
 		 *
 		 * <p>
-		 * Pick every tool that belongs here. A tool that is not listed keeps the group it declares
-		 * itself, and has none at all if it declares none.
+		 * Choose a tool here only if it names no group itself (a tool of a connected MCP server, a
+		 * TL-Script tool), or to move it from the group it names itself into this group. A tool that
+		 * is not chosen keeps the group that it names itself. The name of a tool in the list is
+		 * followed by the group it is in at present.
 		 * </p>
 		 *
 		 * @see AllToolNames
@@ -447,10 +534,10 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		void setTools(List<String> value);
 
 		/**
-		 * The name of this group in front of a person, in the person's language.
+		 * The name of this group for people, in the language of the user.
 		 *
 		 * <p>
-		 * Without it, the group is shown under its technical name.
+		 * Without it, the group is displayed with its technical name.
 		 * </p>
 		 */
 		@Name(LABEL)
@@ -463,10 +550,12 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		void setLabel(ResKey value);
 
 		/**
-		 * One sentence saying what granting this group lets an agent or a connected application do.
+		 * One sentence that says what an agent or a connected application can do if this group is
+		 * allowed.
 		 *
 		 * <p>
-		 * Name what the group allows, not how it is built, and say "privileged" where the group is one.
+		 * Say what the group allows, not how it is built. Start with "Privileged" if the group gives
+		 * far-reaching rights.
 		 * </p>
 		 */
 		@Name(DESCRIPTION)
@@ -479,11 +568,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		void setDescription(ResKey value);
 
 		/**
-		 * Whether this group is ticked in advance when a person chooses what a connected application
+		 * Whether this group is selected already when a person chooses what a connected application
 		 * may use.
 		 *
 		 * <p>
-		 * Switch this on only for groups that read and change nothing outside the application.
+		 * Switch this on only for groups that read nothing and change nothing outside the application.
 		 * </p>
 		 */
 		@Name(PRESELECTED)
@@ -496,7 +585,8 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	}
 
 	/**
-	 * What one security role may and may not use.
+	 * What the users with one role may use in addition to what is allowed for all users, and what
+	 * they may not use.
 	 */
 	interface RoleAccess extends NamedConfigMandatory {
 
@@ -515,7 +605,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String DENIES = "denies";
 
 		/**
-		 * The security role this entry is about.
+		 * The role that these settings apply to.
 		 *
 		 * @implNote Redeclared from {@link NamedConfigMandatory} only to carry the option
 		 *           annotation; the property itself is inherited. The editor then offers the roles
@@ -529,28 +619,35 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String getName();
 
 		/**
-		 * The capabilities and single tools this role may use.
+		 * The tool groups and single tools that the users with this role may use, in addition to what
+		 * is allowed for all users.
 		 */
 		@Name(GRANTS)
 		@EntryTag("grant")
+		@EntriesAsSelection
+		@Label("Allowed")
 		List<Grant> getGrants();
 
 		/**
-		 * The capabilities and single tools this role may never use.
+		 * The tool groups and single tools that the users with this role may not use.
 		 *
 		 * <p>
-		 * A refusal here always wins - over what this role is granted, and over what every other role
-		 * of the same user grants.
+		 * This always wins: over what this role allows, over what another role of the same user
+		 * allows, and over what is allowed for all users.
 		 * </p>
 		 */
 		@Name(DENIES)
 		@EntryTag("deny")
+		@EntriesAsSelection
+		@Label("Forbidden")
 		List<Grant> getDenies();
 	}
 
 	/**
-	 * One entry of a list of permissions or refusals: either a whole capability group, or named
-	 * single tools.
+	 * A choice of tools: whole tool groups, or single tools.
+	 *
+	 * @implNote One stored entry names either one tool group or single tools, never both and never
+	 *           nothing, see {@link AiToolAccessService#underspecifiedEntries(ToolAccessPolicy)}.
 	 */
 	interface Grant extends ConfigurationItem {
 
@@ -569,20 +666,20 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String TOOLS = "tools";
 
 		/**
-		 * The capability group this entry refers to.
-		 *
-		 * <p>
-		 * Leave this empty if the entry names single tools instead.
-		 * </p>
+		 * Whole tool groups. A group stands for all tools that are in it, also for a tool that is put
+		 * into the group later.
 		 *
 		 * @see ToolGroups
 		 * @see AllToolGroups
 		 */
 		/*
 		 * The editor offers the known groups and explains each of them, while the stored value stays
-		 * the technical group name, so a hand-written policy parses unchanged.
+		 * the technical group name, so a hand-written policy parses unchanged. One entry holds one
+		 * group; the label is in the plural because the form edits the list of entries as one selection
+		 * of groups (EntriesAsSelection).
 		 */
 		@Name(GROUP)
+		@Label("Groups")
 		@Options(fun = AllToolGroups.class)
 		@OptionLabels(ToolGroupResources.class)
 		String getGroup();
@@ -593,12 +690,8 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		void setGroup(String value);
 
 		/**
-		 * The single tools this entry refers to, by their qualified name.
-		 *
-		 * <p>
-		 * Pick one or several. Leave this empty if the entry names a capability group instead: an
-		 * entry says either a group or tools, never both.
-		 * </p>
+		 * Single tools, where a whole tool group is too much. The name of a tool in the list is
+		 * followed by the group it is in.
 		 *
 		 * @see AllToolNames
 		 */
@@ -606,6 +699,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		@Format(CommaSeparatedStrings.class)
 		@Options(fun = AllToolNames.class)
 		@OptionLabels(ToolNameResources.class)
+		@Label("Single tools")
 		List<String> getTools();
 
 		/**
@@ -662,12 +756,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 */
 
 	/**
-	 * Which security roles may run which agents.
+	 * Which agents a user may use.
 	 *
 	 * <p>
-	 * Name no role and everybody may run every agent. Name a role and its holders may run exactly the
-	 * agents it permits - a role entry that permits none lets its holders run no agent at all.
-	 * Administrators are never restricted.
+	 * As long as no role is named, every user may use every agent. The users with a named role may
+	 * use exactly the agents that their named roles allow. Administrators may always use every agent.
 	 * </p>
 	 */
 	interface AgentAccess extends ConfigurationItem {
@@ -687,10 +780,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String ROLES = "roles";
 
 		/**
-		 * What a user may run whose roles are not named below.
+		 * Which agents a user may use who has none of the roles named under {@link #getRoles()}.
 		 */
 		@Name(DEFAULT)
 		@FormattedDefault("all")
+		@Label("Without a named role")
 		AgentDefault getDefault();
 
 		/**
@@ -699,24 +793,32 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		void setDefault(AgentDefault value);
 
 		/**
-		 * The roles, and which agents each of them may run.
+		 * The roles with a rule of their own.
+		 *
+		 * <p>
+		 * A user with a role that is named here may use exactly the agents that the named roles of
+		 * the user allow. {@link #getDefault()} does not apply to this user. A user with several
+		 * named roles may use everything that one of them allows. What one of them forbids, the user
+		 * may not use.
+		 * </p>
 		 */
 		@Name(ROLES)
 		@Key(AgentRoleAccess.NAME_ATTRIBUTE)
 		@EntryTag("role")
 		@DefaultContainer
+		@Label("Per role")
 		Map<String, AgentRoleAccess> getRoles();
 	}
 
 	/**
-	 * What a user may run who holds no role this section names.
+	 * Which agents a user may use who has no role with a rule of its own.
 	 */
 	enum AgentDefault implements ExternallyNamed {
 
 		/** Every agent of the application. */
 		ALL("all"),
 
-		/** No agent at all. Only the roles named below may run anything. */
+		/** No agent. Only the users with a named role may use an agent. */
 		NONE("none");
 
 		private final String _externalName;
@@ -732,7 +834,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	}
 
 	/**
-	 * Which agents one security role may and may not run.
+	 * Which agents the users with one role may use, and which they may not use.
 	 */
 	interface AgentRoleAccess extends NamedConfigMandatory {
 
@@ -751,7 +853,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String DENIES = "denies";
 
 		/**
-		 * The security role this entry is about.
+		 * The role that these settings apply to.
 		 *
 		 * @implNote Redeclared from {@link NamedConfigMandatory} only to carry the option
 		 *           annotation; the property itself is inherited.
@@ -763,31 +865,34 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String getName();
 
 		/**
-		 * The agents this role may run.
+		 * The agents that the users with this role may use.
 		 *
 		 * <p>
-		 * Leave this empty to let the role run no agent at all.
+		 * If nothing is chosen, this role allows no agent.
 		 * </p>
 		 */
 		@Name(GRANTS)
 		@EntryTag("grant")
+		@EntriesAsSelection
+		@Label("Allowed")
 		List<AgentGrant> getGrants();
 
 		/**
-		 * The agents this role may never run.
+		 * The agents that the users with this role may not use.
 		 *
 		 * <p>
-		 * A refusal here always wins - over what this role is permitted, and over what every other role
-		 * of the same user permits.
+		 * This always wins, also over what another role of the same user allows.
 		 * </p>
 		 */
 		@Name(DENIES)
 		@EntryTag("deny")
+		@EntriesAsSelection
+		@Label("Forbidden")
 		List<AgentGrant> getDenies();
 	}
 
 	/**
-	 * One entry of a list of permissions or refusals: the agents it names.
+	 * A choice of agents.
 	 */
 	interface AgentGrant extends ConfigurationItem {
 
@@ -799,7 +904,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String AGENTS = "agents";
 
 		/**
-		 * The agents this entry refers to, by name.
+		 * The agents, by name.
 		 *
 		 * @see AllAgentNames
 		 */
@@ -815,11 +920,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	}
 
 	/**
-	 * Which security roles may choose which language model for a single request.
+	 * Which language models a user may choose for a single request.
 	 *
 	 * <p>
-	 * Name no role and every request runs on the model its agent is assigned. Name a role and its
-	 * holders may additionally choose the models it permits. Administrators are never restricted.
+	 * A request runs on the model of its agent. This section decides which other models a user may
+	 * choose instead. Administrators may always choose every model.
 	 * </p>
 	 */
 	interface ModelAccess extends ConfigurationItem {
@@ -839,10 +944,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String ROLES = "roles";
 
 		/**
-		 * What a user may choose whose roles are not named below.
+		 * Which models a user may choose who has none of the roles named under {@link #getRoles()}.
 		 */
 		@Name(DEFAULT)
 		@FormattedDefault("assigned")
+		@Label("Without a named role")
 		ModelDefault getDefault();
 
 		/**
@@ -851,27 +957,41 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		void setDefault(ModelDefault value);
 
 		/**
-		 * The roles, and which models each of them may choose.
+		 * The roles with a rule of their own.
+		 *
+		 * <p>
+		 * A user with a role that is named here may choose the models that the named roles of the
+		 * user allow, in addition to the model of the agent. {@link #getDefault()} does not apply to
+		 * this user. A user with several named roles may choose everything that one of them allows.
+		 * What one of them forbids, the user may not use.
+		 * </p>
 		 */
 		@Name(ROLES)
 		@Key(ModelRoleAccess.NAME_ATTRIBUTE)
 		@EntryTag("role")
 		@DefaultContainer
+		@Label("Per role")
 		Map<String, ModelRoleAccess> getRoles();
 	}
 
 	/**
-	 * What a user may choose who holds no role this section names.
+	 * Which models a user may choose who has no role with a rule of its own.
+	 */
+	/*
+	 * NONE and ASSIGNED accept the same requests: the model an agent is assigned is not a choice and is
+	 * accepted under every setting (rule 3 of RoleAccessPolicy). They differ in what a client is
+	 * offered, see RoleAccessPolicy.offersAgentChoice().
 	 */
 	enum ModelDefault implements ExternallyNamed {
 
-		/** Only the model the agent of the request is assigned. The choice is not offered. */
+		/** A request runs on the model of its agent. The user is offered this model and no other. */
+		@Label("Only the model of the agent")
 		ASSIGNED("assigned"),
 
-		/** Every model the application has configured. */
+		/** Every model that is configured in the application. */
 		ALL("all"),
 
-		/** Nothing, not even the agent's own model - which stops every request that names a model. */
+		/** No model is offered to the user. A request still runs on the model of its agent. */
 		NONE("none");
 
 		private final String _externalName;
@@ -887,7 +1007,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	}
 
 	/**
-	 * Which models one security role may and may not choose.
+	 * Which models the users with one role may choose, and which they may not use.
 	 */
 	interface ModelRoleAccess extends NamedConfigMandatory {
 
@@ -906,7 +1026,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String DENIES = "denies";
 
 		/**
-		 * The security role this entry is about.
+		 * The role that these settings apply to.
 		 *
 		 * @implNote Redeclared from {@link NamedConfigMandatory} only to carry the option
 		 *           annotation; the property itself is inherited.
@@ -918,32 +1038,35 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String getName();
 
 		/**
-		 * The models this role may choose.
+		 * The models that the users with this role may choose, in addition to the model of the agent.
 		 *
 		 * <p>
-		 * The model an agent is assigned is always usable; this is about choosing another one for a
-		 * single request. Leave this empty to take that choice away from the role.
+		 * If nothing is chosen, this role allows no other model.
 		 * </p>
 		 */
 		@Name(GRANTS)
 		@EntryTag("grant")
+		@EntriesAsSelection
+		@Label("Allowed")
 		List<ModelGrant> getGrants();
 
 		/**
-		 * The models this role may never choose.
+		 * The models that the users with this role may not use.
 		 *
 		 * <p>
-		 * A refusal here always wins - over what this role is permitted, and over what every other role
-		 * of the same user permits.
+		 * This always wins, also over what another role of the same user allows. If the model of an
+		 * agent is forbidden, the users with this role cannot use this agent.
 		 * </p>
 		 */
 		@Name(DENIES)
 		@EntryTag("deny")
+		@EntriesAsSelection
+		@Label("Forbidden")
 		List<ModelGrant> getDenies();
 	}
 
 	/**
-	 * One entry of a list of permissions or refusals: the models it names.
+	 * A choice of models.
 	 */
 	interface ModelGrant extends ConfigurationItem {
 
@@ -955,7 +1078,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String MODELS = "models";
 
 		/**
-		 * The models this entry refers to, by name.
+		 * The models, by name.
 		 *
 		 * @see AllModelNames
 		 */
@@ -971,12 +1094,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	}
 
 	/**
-	 * Which security roles may attach which MCP servers to a single request.
+	 * Which MCP servers a user may add to a single request.
 	 *
 	 * <p>
-	 * Name no role and every request reaches the servers its agent declares and no others. Name a role
-	 * and its holders may additionally attach the servers it permits. Administrators are never
-	 * restricted.
+	 * A request reaches the MCP servers of its agent. This section decides which other servers a
+	 * user may add. Administrators may always add every server.
 	 * </p>
 	 */
 	interface McpAccess extends ConfigurationItem {
@@ -996,10 +1118,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String ROLES = "roles";
 
 		/**
-		 * What a user may attach whose roles are not named below.
+		 * Which MCP servers a user may add who has none of the roles named under {@link #getRoles()}.
 		 */
 		@Name(DEFAULT)
 		@FormattedDefault("agent")
+		@Label("Without a named role")
 		McpDefault getDefault();
 
 		/**
@@ -1008,27 +1131,41 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		void setDefault(McpDefault value);
 
 		/**
-		 * The roles, and which MCP servers each of them may attach.
+		 * The roles with a rule of their own.
+		 *
+		 * <p>
+		 * A user with a role that is named here may add the MCP servers that the named roles of the
+		 * user allow, in addition to the servers of the agent. {@link #getDefault()} does not apply to
+		 * this user. A user with several named roles may add everything that one of them allows. What
+		 * one of them forbids, the user may not use.
+		 * </p>
 		 */
 		@Name(ROLES)
 		@Key(McpRoleAccess.NAME_ATTRIBUTE)
 		@EntryTag("role")
 		@DefaultContainer
+		@Label("Per role")
 		Map<String, McpRoleAccess> getRoles();
 	}
 
 	/**
-	 * What a user may attach who holds no role this section names.
+	 * Which MCP servers a user may add who has no role with a rule of its own.
+	 */
+	/*
+	 * NONE and AGENT accept the same requests: a server an agent declares is not a choice and is
+	 * reached under every setting (rule 3 of RoleAccessPolicy). They differ in what a client is
+	 * offered, see RoleAccessPolicy.offersAgentChoice().
 	 */
 	enum McpDefault implements ExternallyNamed {
 
-		/** Only the servers the agent of the request declares itself. The choice is not offered. */
+		/** A request reaches the MCP servers of its agent. The user is offered these and no others. */
+		@Label("Only the servers of the agent")
 		AGENT("agent"),
 
-		/** Every server the application has configured. */
+		/** Every MCP server that is configured in the application. */
 		ALL("all"),
 
-		/** No server at all, not even the ones the agent declares. */
+		/** No server is offered to the user. A request still reaches the MCP servers of its agent. */
 		NONE("none");
 
 		private final String _externalName;
@@ -1044,7 +1181,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	}
 
 	/**
-	 * Which MCP servers one security role may and may not attach.
+	 * Which MCP servers the users with one role may add, and which they may not use.
 	 */
 	interface McpRoleAccess extends NamedConfigMandatory {
 
@@ -1063,7 +1200,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String DENIES = "denies";
 
 		/**
-		 * The security role this entry is about.
+		 * The role that these settings apply to.
 		 *
 		 * @implNote Redeclared from {@link NamedConfigMandatory} only to carry the option
 		 *           annotation; the property itself is inherited.
@@ -1075,32 +1212,36 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String getName();
 
 		/**
-		 * The MCP servers this role may attach.
+		 * The MCP servers that the users with this role may add, in addition to the servers of the
+		 * agent.
 		 *
 		 * <p>
-		 * Leave this empty to let the role attach no server at all - not even the ones the agent
-		 * declares itself.
+		 * If nothing is chosen, this role allows no other server.
 		 * </p>
 		 */
 		@Name(GRANTS)
 		@EntryTag("grant")
+		@EntriesAsSelection
+		@Label("Allowed")
 		List<McpGrant> getGrants();
 
 		/**
-		 * The MCP servers this role may never attach.
+		 * The MCP servers that the users with this role may not use.
 		 *
 		 * <p>
-		 * A refusal here always wins - over what this role is permitted, over what every other role of
-		 * the same user permits, and over the servers the agent declares itself.
+		 * This always wins, also over what another role of the same user allows. If a server of an
+		 * agent is forbidden, the users with this role cannot use this agent.
 		 * </p>
 		 */
 		@Name(DENIES)
 		@EntryTag("deny")
+		@EntriesAsSelection
+		@Label("Forbidden")
 		List<McpGrant> getDenies();
 	}
 
 	/**
-	 * One entry of a list of permissions or refusals: the MCP servers it names.
+	 * A choice of MCP servers.
 	 */
 	interface McpGrant extends ConfigurationItem {
 
@@ -1112,7 +1253,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String SERVERS = "servers";
 
 		/**
-		 * The MCP servers this entry refers to, by name.
+		 * The MCP servers, by name.
 		 *
 		 * @see AllMcpServerNames
 		 */

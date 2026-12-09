@@ -6,7 +6,7 @@
 		return true;
 	}
 	
-	function onUnload() {
+	function onPageHide() {
 		opener.winOnUnloadWindow(window);
 		return true;
 	}
@@ -14,7 +14,7 @@
 </head>
 
 
-<body id="c1" onload="return onLoad();" onunload="return onUnload();">
+<body id="c1" onload="return onLoad();" onpagehide="return onPageHide();">
 	<h1>Window content</h1>
 </body>
 </html>

@@ -7,6 +7,7 @@
 	<arguments
 		defaultColumns="name"
 		showDetailOpener="true"
+		showPopOut="true"
 		type="DemoTypes:DemoTypes.All"
 	>
 		<name key="dynamic.0cdfb198-d435-469b-9f03-3a219220f703">

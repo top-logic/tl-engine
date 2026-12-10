@@ -48,6 +48,7 @@ import com.top_logic.basic.config.json.JsonConfigurationWriter;
 import com.top_logic.basic.config.json.JsonUtilities;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.io.FileUtilities;
+import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.ByteArrayStream;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.json.JSON.ParseException;
@@ -479,6 +480,9 @@ public class OpenAPIExporter {
 		switch (format) {
 			case OBJECT:
 				result.setMediaType(JsonUtilities.JSON_CONTENT_TYPE);
+				break;
+			case BINARY:
+				result.setMediaType(BinaryData.CONTENT_TYPE_OCTET_STREAM);
 				break;
 			default:
 				result.setMediaType("text/plain; charset=utf-8");

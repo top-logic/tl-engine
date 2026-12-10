@@ -6,25 +6,26 @@
 package com.top_logic.ai.chat.api;
 
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 
 import junit.framework.TestCase;
 
 import com.top_logic.ai.chat.api.messages.InteractionOptionDto;
 import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
+import com.top_logic.ai.core.agent.approval.InteractionOption;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 
 /**
- * Verifies that {@link DtoMapper#toUserInteractionEvent(UserInteractionRequest)} extracts the
- * choice options regardless of whether the model emitted them as a JSON array of bare strings
- * ({@code ["A","B"]}) or as a JSON array of objects ({@code [{"label":"A"}]}).
+ * Verifies that the options {@link InteractionOption#parseAll(String)} reads reach the
+ * {@link DtoMapper#toUserInteractionEvent(UserInteractionRequest) event} regardless of whether the
+ * model emitted them as a JSON array of bare strings ({@code ["A","B"]}) or as a JSON array of
+ * objects ({@code [{"label":"A"}]}).
  */
 public class TestInteractionOptions extends TestCase {
 
 	private static UserInteractionRequest choiceRequest(String options) {
 		return new UserInteractionRequest(
 			"interaction-test-1", "Shall I proceed with updating the tool?", "Approve", "choice",
-			options, false, 0L, new CompletableFuture<>());
+			InteractionOption.parseAll(options), false, 0L, null);
 	}
 
 	/**
@@ -62,5 +63,16 @@ public class TestInteractionOptions extends TestCase {
 		assertEquals(2, options.size());
 		assertEquals("Approve", options.get(0).getLabel());
 		assertEquals("Revise", options.get(1).getLabel());
+	}
+
+	/** Malformed JSON keeps the options read before the defect. */
+	public void testMalformedOptionsKeepWhatWasRead() {
+		UserInteractionEvent event = DtoMapper.toUserInteractionEvent(
+			choiceRequest("[\"Approve\", {\"label\":\"Revise\"}, {\"label\":"));
+
+		List<InteractionOptionDto> options = event.getOptions();
+		assertEquals(2, options.size());
+		assertEquals("Revise", options.get(1).getLabel());
+		assertTrue(DtoMapper.toUserInteractionEvent(choiceRequest("not json")).getOptions().isEmpty());
 	}
 }

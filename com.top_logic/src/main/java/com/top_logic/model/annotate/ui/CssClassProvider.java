@@ -5,6 +5,7 @@
  */
 package com.top_logic.model.annotate.ui;
 
+import com.top_logic.basic.config.script.ScriptConversion;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 
@@ -24,7 +25,12 @@ public interface CssClassProvider {
 	 * @param value
 	 *        The value to classify.
 	 * @return The CSS class to use for displaying the given value.
+	 *
+	 * @implNote The result of a script implementing this method is converted by
+	 *           {@link ToCssClass}: <code>null</code> or an empty value is no CSS class, the
+	 *           members of a collection are joined by a space.
 	 */
+	@ScriptConversion(ToCssClass.class)
 	String getCssClass(TLObject model, TLStructuredTypePart attribute, Object value);
 
 }

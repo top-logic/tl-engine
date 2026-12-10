@@ -33,7 +33,12 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="AccessTokenOwner"/>
+					<role name="AccessTokenOwner">
+						<description>
+							<en>The owner of an access token. The role is derived per token from its owner and grants read access to that one token; nobody holds it globally.</en>
+							<de>Der Eigentümer eines Zugriffstokens. Die Rolle wird je Token aus dessen Eigentümer abgeleitet und erlaubt den Lesezugriff auf genau dieses Token; global hält sie niemand.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>
@@ -54,8 +59,34 @@
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance class="com.top_logic.model.security.SecurityConfigurationService">
 				<security-config>
+					<!--
+						The attributes of an account that decide who the user is and what the user may
+						do: writing is denied for all, so that the owner of an account (role
+						PersonalProfile) cannot change them. Only administrators, who bypass the check,
+						write them. The reference to the contact is locked in com.top_logic.contact.
+					-->
 					<part name="tl.accounts:Person#admin">
-						<!-- Deny writing for all. -->
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.accounts:Person#name">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.accounts:Person#authDeviceID">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.accounts:Person#locked">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.accounts:Person#restrictedUser">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.accounts:Person#mfaRequirement">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.accounts:Person#representativeGroup">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.accounts:Person#unusedNotified">
 						<grant operation="Write"/>
 					</part>
 					<!-- See the role AccessTokenOwner above. -->

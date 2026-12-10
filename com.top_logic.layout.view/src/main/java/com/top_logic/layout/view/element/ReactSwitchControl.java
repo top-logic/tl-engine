@@ -9,11 +9,9 @@ import java.util.List;
 import java.util.Set;
 
 import com.top_logic.basic.listener.Registration;
-import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.ContainerElement;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.SwitchElement.SwitchCase;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
@@ -36,25 +34,14 @@ import com.top_logic.model.listen.ModelScope;
  * </p>
  *
  * <p>
- * Unlike a caching deck, the previously shown content is <em>disposed</em> on a case change rather
- * than kept alive. This keeps the enclosing scope free of a hidden case's contributions (e.g. a
- * form's edit/save/cancel commands), which a cached-but-detached case would otherwise leave behind
- * as duplicate toolbar buttons. Within a single case, the content is bound to its own channels and
- * updates itself - the switch does not rebuild while the matching case stays the same, unless it
- * is configured to rebuild for every new input value.
- * </p>
- *
- * <p>
- * The React component {@code TLDeckPane} renders the single {@code activeChild}. While the chosen
- * content is empty - no case matches and there is no {@code <default>} - the switch is
- * {@link #setHidden(boolean) hidden}, so that it takes no place in its container.
+ * The previously shown content is disposed on a case change, see {@link ReactContentSwapControl}.
+ * Within a single case, the content is bound to its own channels and updates itself - the switch
+ * does not rebuild while the matching case stays the same, unless it is configured to rebuild for
+ * every new input value. While no case matches and there is no {@code <default>}, the switch is
+ * hidden.
  * </p>
  */
-public class ReactSwitchControl extends ReactControl {
-
-	private static final String REACT_MODULE = "TLDeckPane";
-
-	private static final String ACTIVE_CHILD = "activeChild";
+public class ReactSwitchControl extends ReactContentSwapControl {
 
 	/**
 	 * Segment by which the content of a case extends the {@link ViewContext#getPersonalizationKey()
@@ -67,8 +54,6 @@ public class ReactSwitchControl extends ReactControl {
 	 */
 	private static final String DEFAULT_SEGMENT = "default";
 
-	private final ViewContext _context;
-
 	private final ViewChannel _input;
 
 	private final List<SwitchCase> _cases;
@@ -79,14 +64,10 @@ public class ReactSwitchControl extends ReactControl {
 
 	private final boolean _rebuild;
 
-	private ReactControl _current;
-
-	/** The input value the {@link #_current} content was built for. */
+	/** The input value the shown content was built for. */
 	private Object _shownValue;
 
 	private int _activeIndex = -1;
-
-	private boolean _disposed;
 
 	/**
 	 * Creates a new {@link ReactSwitchControl}.
@@ -108,9 +89,8 @@ public class ReactSwitchControl extends ReactControl {
 	 */
 	ReactSwitchControl(ViewContext context, ViewChannel input, List<SwitchCase> cases,
 			List<UIElement> defaultContent, Set<TLStructuredType> observedTypes, boolean rebuild) {
-		super(context, null, REACT_MODULE);
+		super(context);
 		_rebuild = rebuild;
-		_context = context;
 		_input = input;
 		_cases = cases;
 		_default = defaultContent;
@@ -119,43 +99,26 @@ public class ReactSwitchControl extends ReactControl {
 		Registration inputRegistration = _input.addListener((sender, oldValue, newValue) -> renderActive());
 		addCleanupAction(inputRegistration::dispose);
 
-		addAttachListener(() -> _inputObserver.attach(_context.getModelScope()));
+		addAttachListener(() -> _inputObserver.attach(getViewContext().getModelScope()));
 		addDetachListener(_inputObserver::detach);
 
 		renderActive();
 	}
 
 	private void renderActive() {
-		if (_disposed) {
+		if (isDisposed()) {
 			return;
 		}
 		Object value = _input.get();
 		int index = selectIndex(value);
-		if (index == _activeIndex && _current != null && !(_rebuild && value != _shownValue)) {
+		if (index == _activeIndex && hasContent() && !(_rebuild && value != _shownValue)) {
 			// The matching case is unchanged; its content is bound to the channel and updates itself.
 			return;
 		}
 		_activeIndex = index;
 		_shownValue = value;
 
-		List<UIElement> content = content(index);
-		ReactControl built = buildContent(index, content);
-		ReactControl old = _current;
-		_current = built;
-
-		Object token = beginUpdate();
-		putState(ACTIVE_CHILD, built);
-		// With nothing to show, the switch takes no place among its siblings - no gap of the
-		// enclosing container on either side of it.
-		setHidden(content.isEmpty());
-		commitUpdate(token);
-
-		if (isAttached()) {
-			built.attach();
-		}
-		if (old != null && old != built) {
-			ContentControls.retire(old);
-		}
+		showContent(content(index), contentContext(index), index < _cases.size() ? _cases.get(index)._id() : null);
 	}
 
 	private int selectIndex(Object value) {
@@ -172,8 +135,8 @@ public class ReactSwitchControl extends ReactControl {
 	}
 
 	/**
-	 * Builds the content of the case at the given index, or of the default branch for the index
-	 * after the last case.
+	 * The context the content of the case at the given index is built in, or that of the default
+	 * branch for the index after the last case.
 	 *
 	 * <p>
 	 * The {@link ViewContext#getPersonalizationKey() personalization key} of the content names the
@@ -181,19 +144,12 @@ public class ReactSwitchControl extends ReactControl {
 	 * stateful elements in two cases keep apart personalizations.
 	 * </p>
 	 */
-	private ReactControl buildContent(int index, List<UIElement> elements) {
+	private ViewContext contentContext(int index) {
 		String caseSegment = index < _cases.size()
 			? ContainerElement.childSegment(_cases.get(index)._id(), index)
 			: DEFAULT_SEGMENT;
-		ViewContext childContext = _context.childContext(SWITCH_SEGMENT).childContext(caseSegment)
+		return getViewContext().childContext(SWITCH_SEGMENT).childContext(caseSegment)
 			.withChildSlotPath(String.valueOf(index));
-		return ViewUnitControl.create(childContext, ctx -> ContentControls.toControl(elements, ctx));
-	}
-
-	@Override
-	protected void onCleanup() {
-		_disposed = true;
-		super.onCleanup();
 	}
 
 }

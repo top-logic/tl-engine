@@ -32,6 +32,12 @@
 		securityObject="${securityObject}"
 		structure="${structure}"
 	>
+		<typeOptions class="com.top_logic.element.layout.create.CombinedCreateTypeOptions">
+			<option class="com.top_logic.element.layout.create.StructureChildTypeOptions"/>
+			<option class="com.top_logic.model.search.providers.CreateTypeOptionsByExpression"
+				possible-types="parent -> demoCType($parent)"
+			/>
+		</typeOptions>
 		<createForms>
 			<form type="DemoTypes:A">
 				<formDefinition>
@@ -91,7 +97,7 @@
 						<de>Verantwortlichen zum Admin machen</de>
 					</resourceKey>
 					<executability>
-						<rule-by-expression decision="model -> if($model.instanceOf(`DemoTypes:DemoTypes.A`), $model.get(`DemoTypes:DemoTypes.A#responsible`) != null &amp;&amp; canCall(makeResponsibleAdmin($model)), false)"/>
+						<rule is-executable="model -> if($model.instanceOf(`DemoTypes:DemoTypes.A`), $model.get(`DemoTypes:DemoTypes.A#responsible`) != null &amp;&amp; canCall(makeResponsibleAdmin($model)), false)"/>
 					</executability>
 				</button>
 				<reference command-id="addToClipboard"/>

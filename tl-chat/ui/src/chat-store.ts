@@ -97,6 +97,7 @@ import {
   type ConnectionState,
   type ContextComposition,
   type DraftAttachment,
+  type InteractionEnd,
   type MessageFeedback,
   type ModelOption,
   type NoticeTone,
@@ -156,13 +157,29 @@ function parseToolInput(argsJson: string | undefined): unknown {
 }
 
 /**
- * The decision an approval card shows for an answer another window gave, or `null` when the answer
- * is not an approval decision at all - a question's answer is the user's own text.
+ * How an approval card ends for the outcome of an `interaction_resolved` frame, or `null` for the
+ * end of a question (`RESOLVED`), which no approval card shows.
  */
 function approvalOutcome(raw: string | undefined): ApprovalOutcome | null {
-  if (raw === 'APPROVED' || raw === 'APPROVED_FOR_SESSION' || raw === 'TIMED_OUT') return raw
-  if (raw?.startsWith('REJECTED')) return 'REJECTED'
-  return null
+  switch (raw) {
+    case 'APPROVED':
+    case 'APPROVED_FOR_SESSION':
+    case 'REJECTED':
+    case 'TIMED_OUT':
+    case 'CANCELLED':
+      return raw
+    default:
+      return null
+  }
+}
+
+/**
+ * How a question ends for the outcome of an `interaction_resolved` frame. An outcome the client
+ * does not know still ends the question, as answered: the frame says it is over, and "waiting"
+ * would be wrong for good.
+ */
+function interactionEnd(raw: string | undefined): InteractionEnd {
+  return raw === 'TIMED_OUT' || raw === 'CANCELLED' ? raw : 'RESOLVED'
 }
 
 function parseTraceMode(value: unknown): TraceMode {
@@ -766,6 +783,9 @@ export class ChatStore {
   /** How many files are on their way to the server now. */
   private attaching = 0
 
+  /** The sizes of the files on their way to the server now, together. */
+  private attachingSize = 0
+
   /** Settles once the files on their way to the server have arrived. */
   private uploads: Promise<void> = Promise.resolve()
 
@@ -972,6 +992,12 @@ export class ChatStore {
   }
 
   getState = (): ChatState => this.snapshot
+
+  /**
+   * The chat the latest choice of this window leads to: the one being opened, or else the one on
+   * screen; `null` for a new conversation.
+   */
+  chosenSession = (): string | null => this.opening?.sessionId ?? this.state.sessionId
 
   /**
    * Joins an element: `listener` hears every change, `command`, `dataUrl` and `upload` are how the
@@ -1226,7 +1252,8 @@ export class ChatStore {
   private quiesce(): void {
     if (!this.live) return
     this.live = false
-    this.composerApi = null
+    // The composer is left to `bindComposer`: a composer that goes unbinds itself, and an element
+    // built in the same commit as the one that left has bound its own before this runs.
     if (CHATS.get(this.chatId) === this) CHATS.delete(this.chatId)
     if (BUILDING.get(this.chatId) === this) BUILDING.delete(this.chatId)
     for (const effect of this.effects) {
@@ -1346,7 +1373,7 @@ export class ChatStore {
           // A frame naming a session other than the open one is a run this conversation has since
           // moved away from - see `eventBelongsToChat`. While a chat is being opened, that chat is
           // the open one: its run's frames are the ones that matter, and the old chat's are not.
-          if (!eventBelongsToChat(name, event.data, this.opening?.sessionId ?? this.state.sessionId)) return
+          if (!eventBelongsToChat(name, event.data, this.chosenSession())) return
           fn(event)
         })
 
@@ -1506,11 +1533,9 @@ export class ChatStore {
         }>(e.data, {})
         if (!data.approvalRequestId) return
         if (this.state.autoApprove) {
-          void respond(this.command, {
-            requestId: data.approvalRequestId,
-            response: 'APPROVED',
-            toolName: data.toolName,
-          }).catch(() => undefined)
+          void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
+            () => undefined,
+          )
           return
         }
         this.dispatch({
@@ -1534,17 +1559,21 @@ export class ChatStore {
         })
       })
       on('interaction_resolved', (e) => {
-        // Another window of this account answered something this one may be showing. The window
-        // whose run it is hears the same news as `approval_resolved` from the run itself; this
-        // frame is what reaches a window that only listed the request (a second tab, a reloaded
-        // page). Both message kinds are addressed by the same id, so one of the two takes effect.
+        // An approval or question of a run of this account ended: answered in any window or on
+        // another way, timed out or stopped. Every window of the account hears it, the run's own
+        // too, which may also hear `approval_resolved` from the run; the first report closes the
+        // card. Both message kinds are addressed by the same id, so one of the two takes effect.
         const data = frameData<{ requestId?: string; outcome?: string }>(e.data, {})
         if (!data.requestId) return
         const outcome = approvalOutcome(data.outcome)
         if (outcome) {
           this.dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: data.requestId, outcome })
         }
-        this.dispatch({ type: 'RESOLVE_INTERACTION', requestId: data.requestId })
+        this.dispatch({
+          type: 'RESOLVE_INTERACTION',
+          requestId: data.requestId,
+          end: interactionEnd(data.outcome),
+        })
       })
       on('user_interaction', (e) => {
         const data = frameData<{
@@ -1618,11 +1647,9 @@ export class ChatStore {
           case 'approval_required':
             if (!data.approvalRequestId) break
             if (this.state.autoApprove) {
-              void respond(this.command, {
-                requestId: data.approvalRequestId,
-                response: 'APPROVED',
-                toolName: data.toolName,
-              }).catch(() => undefined)
+              void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
+                () => undefined,
+              )
               break
             }
             this.dispatch({
@@ -2181,9 +2208,9 @@ export class ChatStore {
       showNotice: this.showNotice,
 
       selectSession: async (id: string) => {
-        // The chat the latest choice leads to: the one being opened, or else the one on screen.
-        // Asking for it again must not start a second opening, which could only land late (#577).
-        if (id === (this.opening?.sessionId ?? this.state.sessionId)) return
+        // Asking for the chat the latest choice leads to again must not start a second opening,
+        // which could only land late (#577).
+        if (id === this.chosenSession()) return
         const choice = ++this.choice
         this.assistantId = null
         this.runId = null
@@ -2374,17 +2401,25 @@ export class ChatStore {
 
       attach: async (files: File[]) => {
         const labels = this.labels
+        const attached = this.state.draftAttachments
         const { usable, problems } = selectAttachments(
           files,
-          this.state.draftAttachments.length + this.attaching,
+          {
+            count: attached.length + this.attaching,
+            size: attached.reduce((sum, file) => sum + file.size, 0) + this.attachingSize,
+          },
+          this.state.features.attachments,
           labels,
         )
         if (usable.length > 0) {
+          const size = usable.reduce((sum, file) => sum + file.size, 0)
           this.attaching += usable.length
+          this.attachingSize += size
           const upload = uploadAttachments(this.upload, usable, this.state.sessionId)
             .catch(() => [labels.attachFailed])
             .finally(() => {
               this.attaching -= usable.length
+              this.attachingSize -= size
             })
           // A send waits for what is on its way, so the file goes with the message it was meant for.
           const before = this.uploads
@@ -2422,11 +2457,9 @@ export class ChatStore {
         if (!next) return
         for (const message of this.state.messages) {
           if (message.type !== 'approval_request' || message.outcome !== 'pending') continue
-          void respond(this.command, {
-            requestId: message.approvalRequestId,
-            response: 'APPROVED',
-            toolName: message.toolName,
-          }).catch(() => undefined)
+          void respond(this.command, { requestId: message.approvalRequestId, response: 'APPROVED' }).catch(
+            () => undefined,
+          )
           this.dispatch({
             type: 'RESOLVE_APPROVAL',
             approvalRequestId: message.approvalRequestId,
@@ -2587,6 +2620,13 @@ export interface ChatHandle {
   actions: ChatActions
   /** This chat's run snapshot - what the context ring beside its composer reads. */
   runs: RunStore
+  /** See {@link ChatStore.chosenSession}: read when asked, so asking re-renders nothing. */
+  chosenSession(): string | null
+  /**
+   * The state of the chat as it stands now, which may be ahead of {@link chat}: an effect that runs
+   * in the commit of a render sees what the store did since that render.
+   */
+  currentState(): ChatState
 }
 
 /**
@@ -2620,5 +2660,11 @@ export function useChat(chatId: string, boot: ChatBootstrap): ChatHandle {
   useEffect(() => store.takeLists(boot.capabilities, boot.sessions), [store, boot.capabilities, boot.sessions])
   useEffect(() => store.takeAttachments(boot.draftAttachments), [store, boot.draftAttachments])
   useEffect(() => store.takeSubjectFeatures(boot.subjectFeatures), [store, boot.subjectFeatures])
-  return { chat, actions: store.actions, runs: store.runs }
+  return {
+    chat,
+    actions: store.actions,
+    runs: store.runs,
+    chosenSession: store.chosenSession,
+    currentState: store.getState,
+  }
 }

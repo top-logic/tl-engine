@@ -89,7 +89,8 @@ Chip an die Wurzel (WCAG 2.4.3; derselbe Helfer wie bei der Filterkapsel der Tab
 | Knöpfe im Feld: Löschen und Pfeil | am Ende der Wurzel, `--tl-space-2xs` vom Rand (Innenabstand am Ende der Wurzel); beim Zeigen `--tl-surface-interactive-strong`, beim Drücken `--tl-surface-interactive-active` statt der Ghost-Stufen, die auf `surface-field` hell nicht zu sehen sind (`docs/skalen.md` „Knöpfe im Feld zeigen eine Stufe kräftiger“). Nicht am deaktivierten Knopf und nicht in der Wurzel mit `aria-disabled="true"` |
 | Entfernen im Wert-Chip | liegt auf der Pille, nicht auf dem Feld: beim Zeigen **und** beim Drücken `--tl-surface-interactive-active` — die einzige Stufe, die sich auf allen 14 Pillenflächen abhebt (die neutrale Pille ist selbst `--tl-surface-interactive-strong`). Keine kräftigere Drücken-Stufe. Nicht am deaktivierten Knopf |
 | Pfeil | Quadrat `--tl-size-control-sm`, Ecke `--tl-radius-sm`, das Icon mittig; Übergang der Fläche `--tl-duration-fast`, `--tl-easing-standard`. Er bleibt `aria-hidden` und ohne Fokus; der Klick trifft die Wurzel |
-| Ziehgriff, Pfeil | `--tl-icon-secondary` |
+| Ziehgriff, Pfeil, Icon eines Vorschlags | `--tl-icon-secondary` |
+| Beschreibung eines Vorschlags | `--tl-text-secondary` |
 | Ziehgriff im Wert-Chip | Der Chip-Griff ist ein Knopf (`useListReorder`, Alt + Pfeil links/rechts): `tl-button--icon --sm --ghost` und derselbe Kreis wie das Entfernen (Durchmesser, `--tl-radius-round`, Zeigen und Drücken `--tl-surface-interactive-active`); am Anfang der Pille trägt der Chip dieselbe Lücke `--tl-space-2xs` / 2 als Innenabstand wie am Ende |
 | Gezogen, Einfügemarke | aus `drag.css` (`drag.contract.md`); `tl-select__values` trägt `data-tl-axis="horizontal"`, die Marke steht links oder rechts |
 | Popup | aus `tl-popover` (`popover.contract.md`): Fläche, Schatten, Ebene, Ecke, Rand, Innenabstand, Text; `tl-select__popup` setzt nur Spalte und Höhe |
@@ -152,6 +153,10 @@ Klassen:
 | `tl-select__list` | die Liste, `role="listbox"` |
 | `tl-select__option` | eine Option, `role="option"` |
 | `tl-select__option-check` | der Haken der gewählten Option einer Einfachauswahl, am Zeilenende (`ThemeIcon` `ICON_CONFIRM` in `tl-icon-sm`) |
+| `tl-select__option-icon` | das Icon eines Vorschlags des Teils `Listbox` vor der Beschriftung, in `tl-icon-sm` mit `aria-hidden="true"`; in `--tl-icon-secondary`. Fehlt ohne Icon |
+| `tl-select__option-text` | an einem Vorschlag mit Beschreibung: `span` um `tl-select__option-label` und `tl-select__option-description`, die untereinander stehen, `--tl-space-2xs` darüber und darunter |
+| `tl-select__option-label` | die Beschriftung eines Vorschlags mit Beschreibung; sie bricht um. Ohne Beschreibung steht die Beschriftung als Text in der Option |
+| `tl-select__option-description` | die zweite Zeile eines Vorschlags unter der Beschriftung, mit `tl-type-label`, `aria-hidden="true"` und einer `id`, auf die `aria-describedby` der Option zeigt: sie beschreibt die Option und gehört nicht zu ihrem Namen. In `--tl-text-secondary`, bricht um, höchstens `--tl-size-popover-content-max` breit |
 | `tl-status` | Laden, keine Treffer, Ladefehler |
 
 Symbole (Pfeil, Löschen, Entfernen, Suche, Ziehgriff) sind `ThemeIcon` in `tl-icon-sm`. Das Control

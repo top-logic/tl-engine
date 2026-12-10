@@ -72,6 +72,15 @@ function winUnlockWindow(windowRef) {
 	windowInfo.lock.release("external");
 }
 
+/**
+ * Callback of an external window, called from the pagehide event listener of 
+ * its page when the page is left (the window is closed or reloaded).
+ * 
+ * <p>
+ * Starts an observer that reports the window as closed to the server as soon 
+ * as the window reference is closed.
+ * </p>
+ */
 function winOnUnloadWindow(windowRef) {
 	var name = windowRef.name;
 	var windowInfo = winAllWindows[name];
@@ -222,7 +231,7 @@ function winConnectWindow(name, url, width, height, hasLocation, hasStatus, isRe
 	} else if (BAL.isIE()) {
 		// Re-attaching a window after an opener reload seems to be impossible in IE. 
 		// Communication from the window to its reloaded opener is blocked by some 
-		// security constraints. Therefore, prevent onunload callback, close the 
+		// security constraints. Therefore, prevent pagehide callback, close the 
 		// window, and inform the server about closing the window.
 		_winReopenWindow(windowInfo);
 	} else {
@@ -316,7 +325,7 @@ function winFocusWindow(name) {
  * <p>
  * A window closed by the user is otherwise only detected by the observer thread 
  * started in winOnUnloadWindow(), which reports the close with a delay or not at 
- * all, if the unload callback of the closed window does not complete. The AJAX 
+ * all, if the pagehide callback of the closed window does not complete. The AJAX 
  * service calls this function before each sequenced request and reports the 
  * returned windows as closed within that request (see 
  * services.ajax.WINDOW_CLOSE_COMMAND), so that the server knows about the closed 

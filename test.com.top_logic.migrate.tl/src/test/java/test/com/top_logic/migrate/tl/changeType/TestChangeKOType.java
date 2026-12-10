@@ -75,8 +75,8 @@ public class TestChangeKOType extends AbstractDBKnowledgeBaseMigrationTest {
 		Transaction tx1 = begin();
 		BObj moved = BObj.newBObj("moved");
 		// Need these attribute for migration.
-		moved.setValue(KnowledgeBaseMigrationTestScenario.T_C1_NAME, "flex1");
-		moved.setValue(KnowledgeBaseMigrationTestScenario.T_C2_NAME, 44);
+		moved.tSetData(KnowledgeBaseMigrationTestScenario.T_C1_NAME, "flex1");
+		moved.tSetData(KnowledgeBaseMigrationTestScenario.T_C2_NAME, 44);
 
 		BObj notMovedDoesNotMatch = BObj.newBObj("notMoved");
 		notMovedDoesNotMatch.setA2("newA2");
@@ -113,11 +113,11 @@ public class TestChangeKOType extends AbstractDBKnowledgeBaseMigrationTest {
 		Transaction tx1 = begin();
 		BObj moved = BObj.newBObj("moved");
 		// Need this attribute for migration.
-		moved.setValue(KnowledgeBaseMigrationTestScenario.T_C2_NAME, 44);
+		moved.tSetData(KnowledgeBaseMigrationTestScenario.T_C2_NAME, 44);
 		commit(tx1);
 
 		Transaction tx2 = begin();
-		moved.setValue(KnowledgeBaseMigrationTestScenario.T_C2_NAME, 56);
+		moved.tSetData(KnowledgeBaseMigrationTestScenario.T_C2_NAME, 56);
 		commit(tx2);
 
 		migrateBtoC(_matcher);
@@ -133,7 +133,7 @@ public class TestChangeKOType extends AbstractDBKnowledgeBaseMigrationTest {
 		Transaction tx1 = begin();
 		BObj moved = BObj.newBObj("moved");
 		// Need this attribute for migration.
-		moved.setValue(KnowledgeBaseMigrationTestScenario.T_C2_NAME, 44);
+		moved.tSetData(KnowledgeBaseMigrationTestScenario.T_C2_NAME, 44);
 		// fetch here because object is deleted later and access is not possible.
 		TLID movedName = moved.tHandle().getObjectName();
 		commit(tx1);
@@ -154,7 +154,7 @@ public class TestChangeKOType extends AbstractDBKnowledgeBaseMigrationTest {
 		Transaction tx1 = begin();
 		BObj movedWrapper = BObj.newBObj("moved");
 		// Need this attribute for migration.
-		movedWrapper.setValue(KnowledgeBaseMigrationTestScenario.T_C2_NAME, 44);
+		movedWrapper.tSetData(KnowledgeBaseMigrationTestScenario.T_C2_NAME, 44);
 		KnowledgeObject moved = movedWrapper.tHandle();
 		KnowledgeObject someC = newC("someC");
 		KnowledgeAssociation newAB = newAB(moved, someC);

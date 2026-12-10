@@ -12,7 +12,6 @@ import com.top_logic.basic.ConfigurationEncryption;
 import com.top_logic.basic.InvalidEncryptedValueException;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
-import com.top_logic.basic.config.EncodingConfigurationValueProvider;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.TagName;
@@ -31,9 +30,8 @@ import com.top_logic.basic.util.ResKey;
  * </p>
  *
  * <p>
- * The variable holds the plain secret. A value with the prefix
- * {@link EncodingConfigurationValueProvider#UNENCRYPTED_PREFIX}, as written for an alias read into
- * an encrypted configuration property, is accepted as well; the prefix is stripped. A value in the
+ * The variable holds the plain secret. A value with the prefix {@value #UNENCRYPTED_PREFIX} is
+ * accepted as well; the prefix is stripped. A value in the
  * authenticated encrypted format with the prefix {@link ConfigurationEncryption#AUTHENTICATED_PREFIX}
  * is decrypted, with a warning in the log, since the encryption only obscures the secret. A value
  * in the old unauthenticated encrypted format cannot be told apart from a plain value and is read
@@ -63,6 +61,11 @@ public class EnvironmentSecretStore extends AbstractSecretStore<EnvironmentSecre
 		String TAG_NAME = "env-store";
 
 	}
+
+	/**
+	 * Prefix of a variable value holding the plain secret. The prefix is stripped.
+	 */
+	public static final String UNENCRYPTED_PREFIX = "unencrypted:";
 
 	/**
 	 * Names of the variables with an encrypted value already reported in the log.
@@ -95,7 +98,7 @@ public class EnvironmentSecretStore extends AbstractSecretStore<EnvironmentSecre
 	 * The secret held by the system property or environment variable with the given name.
 	 *
 	 * <p>
-	 * The prefix {@link EncodingConfigurationValueProvider#UNENCRYPTED_PREFIX} is stripped. A value
+	 * The prefix {@link #UNENCRYPTED_PREFIX} is stripped. A value
 	 * in the authenticated encrypted format (see {@link ConfigurationEncryption#isAuthenticated(String)})
 	 * is decrypted, with a warning in the log once per variable. Any other value is the plain
 	 * secret, also a value in the unauthenticated encrypted format without prefix, which cannot be
@@ -112,8 +115,8 @@ public class EnvironmentSecretStore extends AbstractSecretStore<EnvironmentSecre
 		if (value == null) {
 			return null;
 		}
-		if (value.startsWith(EncodingConfigurationValueProvider.UNENCRYPTED_PREFIX)) {
-			value = value.substring(EncodingConfigurationValueProvider.UNENCRYPTED_PREFIX.length());
+		if (value.startsWith(UNENCRYPTED_PREFIX)) {
+			value = value.substring(UNENCRYPTED_PREFIX.length());
 		} else if (ConfigurationEncryption.isAuthenticated(value)) {
 			value = decrypt(name, value);
 		}

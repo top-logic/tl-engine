@@ -70,6 +70,8 @@ public class EnableMultiFactorAuthenticationDialog extends AbstractTemplateDialo
 
 	private Command _continuation;
 
+	private LoginDeadline _deadline = LoginDeadline.NONE;
+
 	/**
 	 * Creates a new {@link EnableMultiFactorAuthenticationDialog}.
 	 */
@@ -109,6 +111,23 @@ public class EnableMultiFactorAuthenticationDialog extends AbstractTemplateDialo
 		_account = account;
 		_continuation = continuation;
 		_mfaSecret = newSecret();
+	}
+
+	/**
+	 * Sets the time by which the login this dialog sets the second factor up for must be completed.
+	 *
+	 * <p>
+	 * A set-up confirmed after the deadline is refused with
+	 * {@link I18NConstants#ERROR_LOGIN_EXPIRED}, and the dialog closes, so that the user logs in
+	 * anew. The {@link CheckOTPDialog} confirming the set-up has the same deadline. Without a
+	 * deadline - when a user logged in sets the second factor up - the dialog does not expire.
+	 * </p>
+	 *
+	 * @return This dialog, for opening it.
+	 */
+	public EnableMultiFactorAuthenticationDialog setDeadline(LoginDeadline deadline) {
+		_deadline = deadline;
+		return this;
 	}
 
 	@Override
@@ -159,6 +178,7 @@ public class EnableMultiFactorAuthenticationDialog extends AbstractTemplateDialo
 	@Override
 	public Command getApplyClosure() {
 		return checkContextCommand()
+			.andThen(ctx -> _deadline.check(ctx, getDiscardClosure(), _account))
 			.andThen(this::updateMFA);
 	}
 
@@ -174,7 +194,7 @@ public class EnableMultiFactorAuthenticationDialog extends AbstractTemplateDialo
 		Command continuation = updatePassword
 			.andThen(getDiscardClosure())
 			.andThen(_continuation);
-		return new CheckOTPDialog(continuation, _account, _mfaSecret).open(context);
+		return new CheckOTPDialog(continuation, _account, _mfaSecret).setDeadline(_deadline).open(context);
 	}
 
 	@Override
@@ -187,7 +207,8 @@ public class EnableMultiFactorAuthenticationDialog extends AbstractTemplateDialo
 	 * required for his account.
 	 * 
 	 * <p>
-	 * After confirming the setup process starts.
+	 * After confirming the setup process starts. The user is in the middle of a login: the set-up
+	 * must be completed by the given deadline, see {@link #setDeadline(LoginDeadline)}.
 	 * </p>
 	 * 
 	 * @param user
@@ -198,13 +219,17 @@ public class EnableMultiFactorAuthenticationDialog extends AbstractTemplateDialo
 	 * @param afterMFAEnabled
 	 *        Command that is executed when the user has set up the MFA process successful. After
 	 *        this command is executes, the <code>continuation</code> command is executed.
+	 * @param deadline
+	 *        The time by which the login of the user must be completed, e.g.
+	 *        {@link LoginDeadline#secondFactor()} at the time the user has authenticated itself.
 	 */
 	public static HandlerResult informMFARequired(DisplayContext context, Person user, Command continuation,
-			Command afterMFAEnabled) {
+			Command afterMFAEnabled, LoginDeadline deadline) {
 		Command[] closeMessageCommand = new Command[1];
 		Command enableMFAAuthentication = ctx -> {
 			Command closeMessageAfterMFAEnabled = afterMFAEnabled.andThen(closeMessageCommand[0]);
-			return new EnableMultiFactorAuthenticationDialog(user, closeMessageAfterMFAEnabled).open(ctx);
+			return new EnableMultiFactorAuthenticationDialog(user, closeMessageAfterMFAEnabled)
+				.setDeadline(deadline).open(ctx);
 		};
 		DialogWindowControl dialog = MessageBox.newBuilder(MessageType.CONFIRM)
 			.message(I18NConstants.MFA_REQUIRED_MESSAGE)
@@ -222,14 +247,25 @@ public class EnableMultiFactorAuthenticationDialog extends AbstractTemplateDialo
 	/**
 	 * Service method to open a dialog to inform the user that multi-factor authentication is
 	 * optional for his account and allows the user to start the setup process.
-	 * 
+	 *
+	 * <p>
+	 * The user is in the middle of a login: a set-up started here must be completed by the given
+	 * deadline, see {@link #setDeadline(LoginDeadline)}.
+	 * </p>
+	 *
 	 * @param user
 	 *        The user for which MFA is required.
 	 * @param continuation
 	 *        Command that is executed either when the user does not start the MFA set up process or
-	 *        when MFA was set up successful.
+	 *        when MFA was set up successful. Without a set-up it also runs after the deadline: a
+	 *        continuation that completes the login {@link LoginDeadline#check(DisplayContext, Command, Person)
+	 *        checks} the deadline first.
+	 * @param deadline
+	 *        The time by which the login of the user must be completed, e.g.
+	 *        {@link LoginDeadline#secondFactor()} at the time the user has authenticated itself.
 	 */
-	public static HandlerResult informMFAOptional(DisplayContext context, Person user, Command continuation) {
+	public static HandlerResult informMFAOptional(DisplayContext context, Person user, Command continuation,
+			LoginDeadline deadline) {
 		/* Strange construction: The continuation must be executed in each case, also when the user
 		 * closed the message box by clicking in the background. Therefore it must be wrapped as
 		 * close listener at the dialog. Moreover the continuation must *not* be executed when the
@@ -242,7 +278,8 @@ public class EnableMultiFactorAuthenticationDialog extends AbstractTemplateDialo
 			.buttons(
 				MessageBox.button(ButtonType.CANCEL, cancelCommand),
 				MessageBox.button(ButtonType.OK, ctx -> {
-					return new EnableMultiFactorAuthenticationDialog(user, closeMessageCommand[0]).open(ctx);
+					return new EnableMultiFactorAuthenticationDialog(user, closeMessageCommand[0])
+						.setDeadline(deadline).open(ctx);
 				}))
 			.implicitClose(false)
 			.toDialog();

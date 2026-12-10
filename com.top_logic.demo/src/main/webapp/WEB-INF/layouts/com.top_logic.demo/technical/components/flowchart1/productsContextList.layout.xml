@@ -17,9 +17,7 @@
 			supportsElement="true"
 		/>
 		<preview class="com.top_logic.model.search.tiles.ModelBasedTilePreview">
-			<label class="com.top_logic.model.search.tiles.DynamicTilePreviewText"
-				text="x -> $x"
-			/>
+			<label>x -&gt; $x</label>
 			<content-preview class="com.top_logic.model.search.form.GalleryPreview"
 				gallery-attribute="image"
 				icon="css:fa-solid fa-shapes"

@@ -6,7 +6,8 @@
    Split ist eine schmale Leiste: jedes Panel darin zeigt nur seinen um 90° gedrehten Titel und seinen Knopf zum
    Wiederherstellen — auch die Panels eines darin eingeklappten Splits, die so Teile einer Leiste werden. Reicht die
    Breite des waagrechten Splits nicht für die Mindestbreiten seiner Flächen, stehen sie untereinander
-   (data-tl-state~="stacked"). */
+   (data-tl-state~="stacked"); ein Split in einer solchen Fläche stellt seine Flächen ebenfalls untereinander
+   (data-tl-state~="stacked flowing"). */
 
 .tl-split {
   display: flex;
@@ -21,21 +22,32 @@
 
 /* Zu schmal für die Mindestbreiten der Flächen nebeneinander (TLSplitPanel misst die eigene Breite): die Flächen
    stehen untereinander, jede in voller Breite, der Split scrollt senkrecht von Fläche zu Fläche; Griffe gibt es dann
-   keine. Eine Fläche ist so hoch wie ihr Inhalt. Ein füllender Inhalt (tl-fill) hat keine eigene Höhe: seine Fläche
-   ist genau so hoch wie der sichtbare Bereich des Splits — in der scrollenden Spalte bezieht sich 100 % auf dessen
-   Höhe. Die Füllklasse sitzt am Wurzelelement des Inhalts, dem direkten Kind der Fläche; ein Deck (tl-deck, ohne
-   eigene Box) trägt sie, solange das Kind, das es zeigt, füllt. */
-.tl-split--horizontal[data-tl-state~="stacked"] {
+   keine. Seine Flächen sind Fließbereiche (FlowRegion der Bridge): ihr ganzer Inhalt steht in dieser einen scrollenden
+   Spalte. Ein Split darin, gleich welcher Richtung und wie tief, stellt seine Flächen ebenfalls untereinander
+   (data-tl-state~="stacked flowing"): er füllt nicht, ist so hoch wie seine Flächen und scrollt nicht selbst. Eine
+   Fläche ist so hoch wie ihr Inhalt. Ein füllender Inhalt (tl-fill) hat keine eigene Höhe: seine Fläche ist genau so
+   hoch wie der sichtbare Bereich des scrollenden Splits — in der scrollenden Spalte bezieht sich 100 % auf dessen Höhe,
+   in einem Split darin setzt TLSplitPanel die gemessene Höhe an die Fläche. Die Füllklasse sitzt am Wurzelelement des
+   Inhalts, dem direkten Kind der Fläche; ein Deck (tl-deck, ohne eigene Box) trägt sie, solange das Kind, das es
+   zeigt, füllt. */
+.tl-split[data-tl-state~="stacked"] {
   flex-direction: column;
+}
+
+.tl-split[data-tl-state~="stacked"]:not([data-tl-state~="flowing"]) {
   overflow-x: hidden;
   overflow-y: auto;
 }
 
-.tl-split--horizontal[data-tl-state~="stacked"] > .tl-split__pane {
+.tl-split[data-tl-state~="flowing"] {
+  height: auto;
+}
+
+.tl-split[data-tl-state~="stacked"] > .tl-split__pane {
   flex: 0 0 auto;
 }
 
-.tl-split--horizontal[data-tl-state~="stacked"] > .tl-split__pane:has(> .tl-fill) {
+.tl-split[data-tl-state~="stacked"] > .tl-split__pane:has(> .tl-fill) {
   flex: 0 0 100%;
 }
 

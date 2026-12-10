@@ -7,15 +7,13 @@ package com.top_logic.layout.formeditor.parts.template;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.form.implementation.FormEditorContext;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.Args;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * {@link VariableDefinition} that computes the variable's value through a <i>TL-Script</i>
@@ -38,16 +36,35 @@ public class ValueComputation extends AbstractVariableDefinition<ValueComputatio
 		String FUNCTION = "function";
 
 		/**
-		 * Function taking the currently rendered object as single argument and computing a value.
-		 * The value computed can be accessed from the template through the variable with the given
-		 * {@link #getName()}.
+		 * Function computing the value of the variable from the currently rendered object.
+		 * 
+		 * <p>
+		 * The value computed can be accessed from the template through the variable with the
+		 * given {@link #getName()}.
+		 * </p>
 		 */
 		@Name(FUNCTION)
 		@Mandatory
-		Expr getFunction();
+		PolymorphicConfiguration<? extends ValueFunction> getFunction();
+
+		/**
+		 * Computation of the value of a template variable.
+		 */
+		interface ValueFunction {
+
+			/**
+			 * The value of the template variable.
+			 *
+			 * @param model
+			 *        The currently rendered object.
+			 * @return The value that is rendered when expanding the template variable.
+			 */
+			Object compute(Object model);
+
+		}
 	}
 
-	private QueryExecutor _function;
+	private final Config.ValueFunction _function;
 
 	/**
 	 * Creates a {@link ValueComputation} from configuration.
@@ -61,11 +78,11 @@ public class ValueComputation extends AbstractVariableDefinition<ValueComputatio
 	public ValueComputation(InstantiationContext context, Config config) {
 		super(context, config);
 
-		_function = QueryExecutor.compile(config.getFunction());
+		_function = context.getInstance(config.getFunction());
 	}
 
 	@Override
 	public Object eval(LayoutComponent component, FormEditorContext editorContext, Object model) {
-		return _function.executeWith(Args.some(model));
+		return _function.compute(model);
 	}
 }

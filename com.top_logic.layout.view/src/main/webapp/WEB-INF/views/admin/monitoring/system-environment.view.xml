@@ -6,7 +6,7 @@
 	referenced by class= rather than a reusable <tag>. A <full-page> hosts it: the enclosing tab
 	already labels the view, so no panel title is rendered and the table fills the whole area.
 -->
-<view>
+<view help="admin/monitoring/system-environment">
 	<full-page>
 		<child id="table"
 			class="com.top_logic.layout.view.admin.monitor.SystemEnvironmentTable"

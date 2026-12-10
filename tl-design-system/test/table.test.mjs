@@ -163,7 +163,8 @@ test('der Kopf scrollt waagerecht ohne eigenen Balken (Hendrik 12.10.)', () => {
 // --- UI-Durchgang 1, Task 4: Tabelle mit Tiefe (Spec §1) ---------------------------------------------------------
 
 test('Tiefe: die Tabelle steht auf einer abgesetzten Fläche mit Rundung und Rand, ohne Schatten', () => {
-  const d = declarationsOf(css, '.tl-table:not(.tl-fill)') ?? '';
+  // Weder die füllende Tabelle noch die im Fließbereich (#30650), die statt zu füllen so hoch wie ihre Zeilen ist.
+  const d = declarationsOf(css, '.tl-table:not(.tl-fill, [data-tl-state~="flowing"])') ?? '';
   assert.match(d, /background:\s*var\(--tl-surface-layer\)/);
   assert.match(d, /border-radius:\s*var\(--tl-radius-md\)/);
   assert.match(d, /border:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);

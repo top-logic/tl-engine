@@ -2,7 +2,9 @@
 
 <view>
 	<channels>
-		<channel name="selectedObject"/>
+		<channel name="selectedObject"
+			type="test.constraints:ConstraintTestType"
+		/>
 		<channel name="normalizedValue"/>
 	</channels>
 	<split-panel
@@ -66,9 +68,6 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
 							<confirm expr="if($selectedObject != null, #(&quot;Delete the selected object?&quot;@en, &quot;Das ausgewählte Objekt löschen?&quot;@de), null)"/>
 							<delete-object/>
 							<write-channel name="selectedObject"
@@ -124,7 +123,7 @@
 							</label>
 							<annotations>
 								<value-normalizer>
-									<normalize-by-expression function="value -> obj -> $value.trim()"/>
+									<normalizer normalize="obj -> attribute -> value -> $value.trim()"/>
 								</value-normalizer>
 							</annotations>
 						</value-input>

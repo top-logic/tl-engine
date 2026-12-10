@@ -43,7 +43,7 @@ import com.top_logic.basic.util.ResKey;
  * </p>
  *
  * @see #getWritableStore()
- * @see WritableSecretStore#canStore(String)
+ * @see WritableSecretStore#storeProblem(String)
  */
 @Label("Several secret stores")
 public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Config> {
@@ -97,8 +97,8 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 	 * one, with the {@link Config#getPrefix() prefix} of this store put in front of each name.
 	 *
 	 * <p>
-	 * {@link WritableSecretStore#canStore(String)} of the result answers <code>false</code> for a
-	 * name one of the stores in front of the writable store holds.
+	 * {@link WritableSecretStore#storeProblem(String)} of the result reports a name one of the
+	 * stores in front of the writable store holds.
 	 * </p>
 	 */
 	@Override
@@ -162,18 +162,18 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 		}
 
 		/**
-		 * Whether no store in front of the writable store holds the name and the writable store
-		 * can store it.
+		 * {@link I18NConstants#ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME}, if a store in front of
+		 * the writable store holds the name, otherwise the reason of the writable store.
 		 */
 		@Override
-		public boolean canStore(String name) {
+		public ResKey storeProblem(String name) {
 			String key = key(name);
 			for (SecretStore store : _preceding) {
 				if (holds(store, key)) {
-					return false;
+					return I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME.fill(name);
 				}
 			}
-			return _inner.canStore(key);
+			return _inner.storeProblem(key);
 		}
 
 		private boolean holds(SecretStore store, String key) {

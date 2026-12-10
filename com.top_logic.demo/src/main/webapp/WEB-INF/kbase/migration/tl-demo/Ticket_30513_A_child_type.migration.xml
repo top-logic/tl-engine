@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Every DemoTypes:A holds its own local types, created by its LocalTypesInitializer. The model upgrade
+	creates the reference DemoTypes:A#childType; the startup action fills it for the existing objects
+	with the class "C" defined in their scope.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30513_A_child_type"
+		module="tl-demo"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30513_remove_local_type_definitions"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_invitation_states_and_registration"
+			module="tl-security-selfservice"
+		/>
+		<dependency name="Ticket_30419_instance_resolvers_and_admin_visibility"
+			module="tl-layout-formeditor"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="X05_Ticket_26702_fix_spelling_of_attachment"
+			module="tl-mail"
+		/>
+		<dependency name="Ticket_27442_Update_lucene_version_to_8_11_2"
+			module="tl-search-lucene"
+		/>
+		<dependency name="Ticket_30419_process_execution_label"
+			module="tl-bpe"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30419_tl_bpe_app_migration_module"
+			module="tl-bpe-app"
+		/>
+		<dependency name="Ticket_28604_changelog"
+			module="tl-doc"
+		/>
+		<dependency name="Ticket_30079_Remove_comments"
+			module="tl-demo"
+		/>
+	</dependencies>
+	<added-dependencies>
+		<module name="tl-bpe-app"/>
+		<module name="tl-security-auth-pac4j"/>
+		<module name="tl-security-selfservice"/>
+	</added-dependencies>
+	<processors/>
+	<migration>
+		<type-mapping class=""/>
+	</migration>
+	<post-processors/>
+	<startup-actions>
+		<migration-script>
+			<script><![CDATA[
+				all(`tl.model:TLClass`)
+					.filter(t -> $t.get(`tl.model:TLClass#name`) == "C" && $t.get(`tl.model:TLClass#scope`).instanceOf(`DemoTypes:A`))
+					.filter(t -> $t.get(`tl.model:TLClass#scope`).get(`DemoTypes:A#childType`) == null)
+					.foreach(t -> $t.get(`tl.model:TLClass#scope`).set(`DemoTypes:A#childType`, $t))
+			]]></script>
+		</migration-script>
+	</startup-actions>
+</migration>

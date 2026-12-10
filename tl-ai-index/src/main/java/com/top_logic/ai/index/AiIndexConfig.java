@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.index;
 
+import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.basic.config.ConfigurationItem;
@@ -16,7 +17,6 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.ai.index.config.ChunkingConfig;
 import com.top_logic.ai.index.config.IndexedTypeConfig;
 import com.top_logic.ai.index.embed.Embedder;
@@ -99,8 +99,8 @@ public interface AiIndexConfig extends ConfigurationItem {
 	List<IndexedTypeConfig> getTypes();
 
 	/**
-	 * TL-Script without arguments answering every scope object a reader may search in, e.g.
-	 * {@code all(`my:Project`)}.
+	 * Computation of every scope object a reader may search in, e.g. the TL-Script
+	 * {@code all(`my:Project`)}, see {@link ScopeCandidates}.
 	 *
 	 * <p>
 	 * Runs in the reader's own interaction for each search, and the result is filtered again by the
@@ -114,7 +114,30 @@ public interface AiIndexConfig extends ConfigurationItem {
 	 */
 	@Name(READABLE_SCOPES)
 	@Nullable
-	Expr getReadableScopes();
+	PolymorphicConfiguration<? extends ScopeCandidates> getReadableScopes();
+
+	/**
+	 * The computation of the scope objects a reader may search in.
+	 *
+	 * @see AiIndexConfig#getReadableScopes()
+	 */
+	interface ScopeCandidates {
+
+		/**
+		 * Computes the candidates of the scope objects the reader of the current interaction may
+		 * search in.
+		 *
+		 * <p>
+		 * Runs in the reader's own interaction without access checks; the result is filtered by the
+		 * reader's read rights afterwards.
+		 * </p>
+		 *
+		 * @return The scope objects; nested collections are flattened, values that are no objects
+		 *         are ignored.
+		 */
+		Collection<?> candidates();
+
+	}
 
 	/**
 	 * The lowest cosine between the query and a chunk that finds the chunk by meaning.

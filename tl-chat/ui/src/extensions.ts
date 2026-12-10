@@ -63,6 +63,7 @@ export type CitationRender = (
 export interface MessageAction {
   id: string
   label: string
-  icon?: ReactNode
+  /** The icon, an encoded theme image (`css:bi bi-…`); without one the button shows its label. */
+  icon?: string
   action: (message: ChatMessage) => void
 }

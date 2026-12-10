@@ -277,10 +277,10 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 		 * result.
 		 *
 		 * <p>
-		 * One argument, the value the implementation answered; the expression states the short form
-		 * of it, for example <code>rows -&gt; $rows.size() + " invoices"</code>. Compaction keeps this
-		 * instead of the full result, so a long answer stops costing what it cost when it was fresh.
-		 * Unset keeps the beginning of the result, as before.
+		 * A function of one argument, the value the implementation answered, that states the short
+		 * form of it, for example <code>rows -&gt; $rows.size() + " invoices"</code>, see
+		 * {@link Summary}. Compaction keeps this instead of the full result, so a long answer stops
+		 * costing what it cost when it was fresh. Unset keeps the beginning of the result, as before.
 		 * </p>
 		 *
 		 * <p>
@@ -290,7 +290,25 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 		 */
 		@Name(SUMMARY)
 		@Nullable
-		Expr getSummary();
+		PolymorphicConfiguration<? extends Summary> getSummary();
+
+		/**
+		 * The short form of the result of a script tool, kept when the conversation is compacted.
+		 *
+		 * @see ScriptToolConfig#getSummary()
+		 */
+		interface Summary {
+
+			/**
+			 * Computes the short form of the given result.
+			 *
+			 * @param result
+			 *        The value the implementation of the tool answered.
+			 * @return What compaction keeps in place of the result, disclosed as the result is.
+			 */
+			Object summarize(Object result);
+
+		}
 
 		/**
 		 * What a call of this tool changes, in the words the revision log records it with, computed
@@ -332,7 +350,7 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 				QueryExecutor.compile(withParameters(parameters, toolConfig.getImplementation()));
 
 			String llmDescription = ToolDescriptions.englishPlainText(toolConfig.getDescription());
-			Expr summary = toolConfig.getSummary();
+			ScriptToolConfig.Summary summary = context.getInstance(toolConfig.getSummary());
 			Expr commitMessage = toolConfig.getCommitMessage();
 
 			_tools.add(new ScriptToolExecutor(
@@ -342,7 +360,7 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 				executor,
 				toolConfig.getMode(),
 				toolConfig.isConcurrencySafe(),
-				summary == null ? null : QueryExecutor.compile(summary),
+				summary,
 				toolConfig.getTruncationHint(),
 				commitMessage == null ? null : QueryExecutor.compile(withParameters(parameters, commitMessage)),
 				toolConfig.getLabel()));

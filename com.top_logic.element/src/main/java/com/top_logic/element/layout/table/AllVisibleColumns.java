@@ -9,6 +9,8 @@ import java.util.Collection;
 import java.util.Collections;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.StringServices;
+import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.element.config.annotation.TLVisibleColumns;
 import com.top_logic.layout.form.declarative.DeclarativeFormBuilder;
@@ -31,16 +33,26 @@ public class AllVisibleColumns extends Function0<Collection<ColumnOption>> {
 
 	/**
 	 * Creates a {@link AllVisibleColumns}.
+	 *
+	 * <p>
+	 * The type is read from the form model, where it is a {@link TypeRef} naming one. A form model
+	 * that is not - a configuration displayed apart from the type it belongs to - names no type,
+	 * and no options are offered.
+	 * </p>
 	 */
 	@CalledByReflection
 	public AllVisibleColumns(DeclarativeFormOptions options) {
-		TypeRef typeReference = (TypeRef) options.get(DeclarativeFormBuilder.FORM_MODEL);
+		ConfigurationItem formModel = options.get(DeclarativeFormBuilder.FORM_MODEL);
+		String typeSpec = formModel instanceof TypeRef typeRef ? typeRef.getTypeSpec() : null;
 
-		_ref = TLModelPartRef.ref(typeReference.getTypeSpec());
+		_ref = StringServices.isEmpty(typeSpec) ? null : TLModelPartRef.ref(typeSpec);
 	}
 
 	@Override
 	public Collection<ColumnOption> apply() {
+		if (_ref == null) {
+			return Collections.emptyList();
+		}
 		return AllColumnOptions.INSTANCE.apply(Collections.singleton(_ref));
 	}
 

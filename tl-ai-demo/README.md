@@ -29,11 +29,16 @@ without it, the vector index is disabled and the application starts anyway. The 
 [AI](../tl-ai-core/src/main/java/META-INF/tl-docs/ai/index.md) describes the variables of the models
 and how an application changes the providers.
 
-The first start creates the H2 database under `tmp/` and prints the initial password of the `root`
-account to the console:
+The first start creates the H2 database under `tmp/` and logs the generated initial password of the
+`root` account once, as a framed message of level `INFO` at the end of the start messages (the log is
+the console when starting with `mvn`):
 
 ```
-***  Initial password for 'root': ….…  ***
+*************************************************
+***                                           ***
+***  Initial password for 'root': <password>  ***
+***                                           ***
+*************************************************
 ```
 
 ## What you see
@@ -213,7 +218,7 @@ Runs** (German UI: *KI-Agenten → Läufe*): select the run and open the group *
 ## Web research
 
 Ask Albert to research a topic on the web ("Vergleiche die Wärmepumpen-Förderung in Deutschland,
-Österreich und Dänemark"). It loads `TL_deepResearch`, shows a plan, starts research workers that
+Österreich und Dänemark"). It loads `tl-deep-research`, shows a plan, starts research workers that
 search and read the web, and answers with one report whose statements link to the pages the
 workers read (developer article `ai/deep-research`).
 

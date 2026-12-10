@@ -11,7 +11,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import com.top_logic.ai.mcp.server.authentication.McpCallerContext;
+import com.top_logic.ai.mcp.server.authentication.McpCaller;
+import com.top_logic.ai.mcp.server.publication.McpResourceContents;
+import com.top_logic.ai.mcp.server.publication.McpResourceTemplateDefinition;
 import com.top_logic.ai.mcp.server.UriPattern;
 import com.top_logic.ai.mcp.server.util.JsonResponseBuilder;
 import com.top_logic.common.json.gstream.JsonWriter;
@@ -24,10 +26,6 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.resources.TLTypePartResourceProvider;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.ModelService;
-
-import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.server.McpSyncServerExchange;
-import io.modelcontextprotocol.spec.McpSchema;
 
 /**
  * MCP resource that provides the list of parts (properties and references) within a specific
@@ -85,63 +83,51 @@ public class TypePartsResource {
 	private static final String MIME_TYPE = JsonResponseBuilder.JSON_MIME_TYPE;
 
 	/**
-	 * Creates the MCP resource template specification for listing type parts.
+	 * The MCP resource template definition for listing type parts.
 	 *
 	 * <p>
 	 * This creates a resource template that can handle requests for any structured type's parts by
 	 * extracting the module and type names from the URI.
 	 * </p>
 	 *
-	 * @return The resource template specification that can be registered with the MCP server.
+	 * @return The definition to publish.
 	 */
-	public static McpServerFeatures.SyncResourceTemplateSpecification createSpecification() {
-		McpSchema.ResourceTemplate template = McpSchema.ResourceTemplate.builder(URI_TEMPLATE, NAME_TEMPLATE)
-			.description(DESCRIPTION)
-			.mimeType(MIME_TYPE)
-			.build();
-
-		return new McpServerFeatures.SyncResourceTemplateSpecification(
-			template,
-			TypePartsResource::handleReadRequest
-		);
+	public static McpResourceTemplateDefinition definition() {
+		return new McpResourceTemplateDefinition(URI_TEMPLATE, NAME_TEMPLATE, null, DESCRIPTION, MIME_TYPE, TypePartsResource::read);
 	}
 
 	/**
 	 * Handles requests to read a type's parts resource.
 	 *
 	 * <p>
-	 * Establishes the calling account's TopLogic context and delegates to {@link #readTypeParts(McpSchema.ReadResourceRequest)}.
+	 * Establishes the calling account's TopLogic context and delegates to {@link #readTypeParts(String)}.
 	 * </p>
 	 *
-	 * @param exchange
-	 *        The MCP server exchange for interacting with the client.
-	 * @param request
-	 *        The read resource request containing the URI with the module and type names.
+	 * @param caller
+	 *        The account the request was authenticated as.
+	 * @param uri
+	 *        The URI of the resource, with the module and type names.
 	 * @return The resource content with the list of parts in the type.
 	 */
-	private static McpSchema.ReadResourceResult handleReadRequest(
-			McpSyncServerExchange exchange,
-			McpSchema.ReadResourceRequest request) {
-
+	private static List<McpResourceContents> read(McpCaller caller, String uri) {
 		// Read as the account this request was authenticated as, so that model access rights
 		// apply. The system interaction this used to open is the engine's super-user bypass.
-		return McpCallerContext.inCallerContext(() -> readTypeParts(request));
+		return McpCaller.require(caller).inContext(() -> readTypeParts(uri));
 	}
 
 	/**
 	 * Reads the list of parts from a specific TopLogic type.
 	 *
 	 * <p>
-	 * This method must be called within a TopLogic thread context (see {@link #handleReadRequest}).
+	 * This method must be called within a TopLogic thread context (see {@link #read}).
 	 * </p>
 	 *
-	 * @param request
-	 *        The read resource request containing the URI with the module and type names.
+	 * @param uri
+	 *        The URI of the resource, with the module and type names.
 	 * @return The resource content with the list of parts as JSON.
 	 */
-	private static McpSchema.ReadResourceResult readTypeParts(McpSchema.ReadResourceRequest request) {
+	private static List<McpResourceContents> readTypeParts(String uri) {
 		// Extract module name and type name from URI
-		String uri = request.uri();
 		Map<String, String> parameters = URI_PATTERN.extractParameters(uri);
 		String moduleName = parameters.get(PARAM_MODULE_NAME);
 		String typeName = parameters.get(PARAM_TYPE_NAME);
@@ -219,11 +205,9 @@ public class TypePartsResource {
 			throw new RuntimeException("Failed to generate JSON: " + ex.getMessage(), ex);
 		}
 
-		McpSchema.TextResourceContents contents = McpSchema.TextResourceContents.builder(request.uri(), buffer.toString())
-			.mimeType(MIME_TYPE)
-			.build();
+		McpResourceContents contents = McpResourceContents.text(uri, MIME_TYPE, buffer.toString());
 
-		return McpSchema.ReadResourceResult.builder(List.of(contents)).build();
+		return List.of(contents);
 	}
 
 }

@@ -7,7 +7,6 @@ package com.top_logic.model.search.providers;
 
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -15,9 +14,7 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.model.TLClassifier;
-import com.top_logic.model.annotate.ui.AnnotationValueColorProvider;
-import com.top_logic.model.annotate.ui.TLColor;
+import com.top_logic.model.annotate.ui.ToValueColor;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.annotate.ui.ValueColorProvider;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -25,9 +22,14 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * {@link ValueColorProvider} that can be implemented with a <i>TL-Script</i> expression.
+ *
+ * @deprecated Configure the color provider with a TL-Script directly, e.g.
+ *             <code>&lt;dynamic-color color-provider="object -&gt; ..."/&gt;</code>, see
+ *             {@link com.top_logic.model.search.script.ScriptImplementation}. The result of the
+ *             script is converted by {@link ToValueColor}.
  */
+@Deprecated
 @Label("Color via TL-Script")
-@InApp
 public class ColorByExpression extends AbstractConfiguredInstance<ColorByExpression.Config>
 		implements ValueColorProvider {
 
@@ -80,19 +82,11 @@ public class ColorByExpression extends AbstractConfiguredInstance<ColorByExpress
 
 	/**
 	 * Evaluates the configured {@link Config#getColor() color expression} with the given object and
-	 * resolves its result: a {@link TLClassifier} is colored by its {@link TLColor} annotation, a
-	 * string names a {@link ValueColor role} by its external name, anything else has no color.
+	 * converts its result with {@link ToValueColor}.
 	 */
 	@Override
 	public ValueColor colorOf(Object value) {
-		Object result = _colorExpr.execute(value);
-		if (result instanceof TLClassifier) {
-			return AnnotationValueColorProvider.INSTANCE.colorOf(result);
-		}
-		if (result instanceof String name) {
-			return ValueColor.byExternalName(name);
-		}
-		return null;
+		return ToValueColor.INSTANCE.fromScript(_colorExpr.execute(value));
 	}
 
 }

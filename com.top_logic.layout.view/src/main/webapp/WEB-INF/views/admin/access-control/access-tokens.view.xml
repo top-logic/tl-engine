@@ -5,7 +5,7 @@
 	a token leaked or an account must lose the access of its clients at once; the hint column is
 	what a token found in a file or a log is matched against.
 -->
-<view>
+<view help="admin/access-control/access-tokens">
 	<channels>
 		<channel name="selectedToken"/>
 	</channels>

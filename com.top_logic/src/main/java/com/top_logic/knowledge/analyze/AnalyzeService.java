@@ -7,6 +7,7 @@ package com.top_logic.knowledge.analyze;
 
 import java.util.Collection;
 
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.KnowledgeBase;
 
@@ -71,7 +72,7 @@ public interface AnalyzeService {
      * @throws AnalyzeException in case of an error
      * @throws UnsupportedOperationException in case operation is not supported
      */
-    public Collection<? extends KnowledgeObjectResult> findSimilarRanked(KnowledgeObject document)
+    public Collection<? extends KnowledgeObjectResult> findSimilarRanked(KnowledgeItem document)
         throws AnalyzeException, UnsupportedOperationException;
         
 
@@ -88,7 +89,7 @@ public interface AnalyzeService {
      * @throws AnalyzeException in case of an error
      * @throws UnsupportedOperationException in case operation is not supported
      */
-    public Collection<String> extractKeywords(KnowledgeObject document)
+    public Collection<String> extractKeywords(KnowledgeItem document)
         throws AnalyzeException, UnsupportedOperationException;
 
 }

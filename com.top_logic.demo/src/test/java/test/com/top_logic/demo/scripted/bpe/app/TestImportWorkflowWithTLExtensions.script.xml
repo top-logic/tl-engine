@@ -358,13 +358,24 @@
 			user-id="root"
 		>
 			<actual-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.form.FieldRawValueNaming$Name">
-				<model config:interface="com.top_logic.layout.form.FuzzyFormMemberNaming$Name"
-					label="Zustand"
-				>
-					<component config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+				<model config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+					<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
 						name="tl-bpe-modeler/editor/workflowAdminView.layout.xml#tlBpeModelerEditorProperties"
 						tab-path="Administration > Development > Prozess Editor"
 					/>
+					<path>
+						<labeled-member label="Bedingung"/>
+						<named-member name="config"/>
+						<labeled-member label="Bedingungen"/>
+						<named-member name="content"/>
+						<named-member name="element1"/>
+						<named-member name="item"/>
+						<labeled-member label="Bedingung"/>
+						<named-member name="outerContainer"/>
+						<named-member name="contentContainer"/>
+						<named-member name="content"/>
+						<labeled-member label="Bedingung"/>
+					</path>
 				</model>
 			</actual-value>
 			<expected-value config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringNaming$Name"

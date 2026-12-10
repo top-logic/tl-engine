@@ -410,16 +410,26 @@ checks whether a view of the React UI can show the object.
 
 ### R12 - secured and unsecured script kinds
 
-Whether a script is evaluated secured is decided by its kind, not by the script itself:
+Whether a script of one of the following kinds is evaluated secured is decided by its kind, not by
+the script itself:
 
 | Unsecured (on behalf of the system) | Secured (on behalf of the user) |
 |---|---|
 | derived attributes (`AttributeByExpression`, `AttributeValueLocatorByExpression`) | option lists (`OptionsByExpression`, `TreeOptionsByExpression`, `DefaultSelectionProviderByExpression`, `CreateTypeOptionsByExpression`) |
-| constraints, including uniqueness checks (`ConstraintCheckByExpression`, `DeleteConstraintByExpression`), object initializers (`<object-initializers>`, `InitializerByExpression`), change and lifecycle handlers (`ChangeHandlerByExpression`, `LifecycleHandlerByExpression`) | default values (`DefaultByExpression`) |
-| **labels** (`LabelProviderByExpression`, the label script of `LabelByExpression`), the header labels of dynamic table columns (`column-label` of `<dynamic-columns>`, `columnLabel` of `DynamicColumnProviderByExpression`, `dynamicColumnLabel` of `ComputedColumnProviderByExpression`) | executability (`ExecutabilityByExpression`) |
-| role rules and access parents (`PathByExpression`, `ScriptAccessParent`, `SecurityObjectByExpression`) | process initialisation (`ProcessInitializerByExpression`) |
+| constraints, including uniqueness checks (a script implementing `ConstraintCheck`, `ConstraintCheckByExpression`, `DeleteConstraintByExpression`), object initializers (`<object-initializers>`, `InitializerByExpression`), change and lifecycle handlers (`ChangeHandlerByExpression`, `LifecycleHandlerByExpression`) | default values (`DefaultByExpression`) |
+| **labels** (`LabelProviderByExpression`, the label script of `LabelByExpression`), the header labels of dynamic table columns (`column-label` of `<dynamic-columns>`, `columnLabel` of `DynamicColumnProviderByExpression`, `dynamicColumnLabel` of `ComputedColumnProviderByExpression`) | executability (a script implementing `ExecutabilityRule`, `ExecutabilityByExpression`) |
+| role rules and access parents (`PathByExpression`, `ScriptAccessParent`, `SecurityObjectByExpression`, a script implementing `SecurityObjectProvider`) | process initialisation (`ProcessInitializerByExpression`) |
 | lock strategies (`LockStrategyByExpression`) | scripts in layouts and views, commands, the script console |
 | BPE execution, scheduled tasks (`ScriptTask`), migration scripts, message consumers | tooltips and titles (`TooltipProviderByExpression`, `TitleByExpression`, the tooltip script of `LabelByExpression`) |
+
+A script configured directly at a configuration property that expects an implementation of a Java
+interface (a filter, a `LabelProvider`, an `AttributeValueLocator`, a script function, described in
+the article `tl-script-properties` of the module `tl-model-search`) has no kind of its own. It is
+evaluated secured, unless its configuration sets `without-security="true"`: then all scripts of that
+implementation are evaluated unsecured and their results are not filtered. A script taking the place
+of one of the unsecured kinds above sets the option, e.g. a label provider
+(`<label-provider without-security="true" get-label="x -> ..."/>`) or the locator of a derived
+value.
 
 A called function - built-in or configured (`ConfiguredTLScriptFunctions`) - has no setting of its
 own: it takes over the setting of the calling script.
@@ -429,7 +439,8 @@ command group once and runs unsecured, see [privileged TL-Script functions](doc:
 Rules for the individual kinds:
 
 - **Labels are computed unsecured.** By R1 the label belongs to `Discover`; a secured label script
-  reading `A#name` would deliver an empty label for a user holding only `Discover` on `A`.
+  reading `A#name` would deliver an empty label for a user holding only `Discover` on `A`. A label
+  provider configured as a script directly at its property therefore sets `without-security="true"`.
 
   The header label of a dynamic table column is a label as well and is computed unsecured like a
   `LabelProviderByExpression`: the `column-label` of `<dynamic-columns>`, the `columnLabel` of

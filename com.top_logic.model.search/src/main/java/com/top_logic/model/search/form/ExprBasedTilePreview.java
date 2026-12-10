@@ -5,34 +5,27 @@
  */
 package com.top_logic.model.search.form;
 
-import java.text.ParseException;
-
 import com.top_logic.base.services.simpleajax.HTMLFragment;
-import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.layout.ModelSpec;
-import com.top_logic.layout.Renderer;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.channel.linking.impl.ChannelLinking;
 import com.top_logic.layout.channel.linking.impl.DirectLinking;
-import com.top_logic.layout.form.format.ThemeImageFormat;
-import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.mig.html.layout.tiles.component.ComponentTile;
 import com.top_logic.mig.html.layout.tiles.component.LabelBasedPreview;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.util.error.TopLogicException;
 
 /**
- * {@link LabelBasedPreview} whose label, description, and image are computed by some configured
- * {@link Expr expressions}.
+ * {@link LabelBasedPreview} whose label, description, and image are computed from the model of
+ * the preview by configured functions.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -80,55 +73,75 @@ public class ExprBasedTilePreview extends LabelBasedPreview<ExprBasedTilePreview
 		ModelSpec getModel();
 
 		/**
-		 * {@link Expr} computing the label of the preview.
-		 * 
-		 * <p>
-		 * The expression is expected to accept one input element, the model returned by
-		 * {@link #getModel()}. It is expected that the {@link Expr} returns an Object, that can be
-		 * displayed as textual value, e.g. a {@link ResKey} or plain string.
-		 * </p>
+		 * The label of the preview.
 		 */
 		@Mandatory
 		@Name(LABEL)
-		Expr getLabel();
+		PolymorphicConfiguration<? extends PreviewText> getLabel();
 
 		/**
-		 * {@link Expr} computing the description of the preview.
-		 * 
-		 * <p>
-		 * The expression is expected to accept one input element, the model returned by
-		 * {@link #getModel()}. It is expected that the {@link Expr} returns an Object, that can be
-		 * displayed as textual value, e.g. a {@link ResKey} or plain string.
-		 * </p>
+		 * The description of the preview.
 		 *
-		 * @return May be <code>null</code>. In this case no description is rendered.
+		 * <p>
+		 * When nothing is configured, no description is rendered.
+		 * </p>
 		 */
 		@Name(DESCRIPTION)
-		Expr getDescription();
+		PolymorphicConfiguration<? extends PreviewText> getDescription();
 
 		/**
-		 * {@link Expr} computing the icon of the preview.
-		 * 
-		 * <p>
-		 * The expression is expected to accept one input element, the model returned by
-		 * {@link #getModel()}. It is expected that the {@link Expr} returns either a
-		 * {@link ThemeImage} or the source for an image, e.g. "css:fas fa-bug".
-		 * </p>
+		 * The icon of the preview.
 		 *
-		 * @return May be <code>null</code>. In this case no image is rendered.
+		 * <p>
+		 * When nothing is configured, no image is rendered.
+		 * </p>
 		 */
 		@Name(IMAGE)
-		Expr getImage();
+		PolymorphicConfiguration<? extends PreviewImage> getImage();
+
+		/**
+		 * Computation of a text displayed in an {@link ExprBasedTilePreview}.
+		 */
+		interface PreviewText {
+
+			/**
+			 * The text to display.
+			 *
+			 * @param model
+			 *        The {@link Config#getModel() model} of the preview.
+			 * @return The text to display, or <code>null</code> to display nothing.
+			 */
+			String getText(Object model);
+
+		}
+
+		/**
+		 * Computation of the icon of an {@link ExprBasedTilePreview}.
+		 */
+		interface PreviewImage {
+
+			/**
+			 * The icon of the preview.
+			 *
+			 * @param model
+			 *        The {@link Config#getModel() model} of the preview.
+			 * @return The icon to display, or <code>null</code> to display no icon. A TL-Script may
+			 *         return the encoded form of an image, e.g. <code>css:fas fa-bug</code>, or an
+			 *         object whose icon is displayed.
+			 */
+			ThemeImage getImage(Object model);
+
+		}
 
 	}
 
-	private QueryExecutor _description;
+	private final Config.PreviewText _description;
 
-	private QueryExecutor _image;
+	private final Config.PreviewImage _image;
 
-	private QueryExecutor _label;
+	private final Config.PreviewText _label;
 
-	private ChannelLinking _model;
+	private final ChannelLinking _model;
 
 	/**
 	 * Create a {@link ExprBasedTilePreview}.
@@ -141,25 +154,14 @@ public class ExprBasedTilePreview extends LabelBasedPreview<ExprBasedTilePreview
 	public ExprBasedTilePreview(InstantiationContext context, Config config) {
 		super(context, config);
 		_model = context.getInstance(config.getModel());
-		_label = QueryExecutor.compile(config.getLabel());
-		_image = compileOptional(config.getImage());
-		_description = compileOptional(config.getDescription());
-	}
-
-	private static QueryExecutor compileOptional(Expr expr) {
-		if (expr == null) {
-			return null;
-		}
-		return QueryExecutor.compile(expr);
+		_label = context.getInstance(config.getLabel());
+		_image = context.getInstance(config.getImage());
+		_description = context.getInstance(config.getDescription());
 	}
 
 	@Override
 	protected HTMLFragment labelContent(ComponentTile tile) {
-		Object description = _label.execute(model(tile));
-		if (description != null) {
-			return rendered(description);
-		}
-		return Fragments.empty();
+		return text(_label, tile);
 	}
 
 	@Override
@@ -167,23 +169,10 @@ public class ExprBasedTilePreview extends LabelBasedPreview<ExprBasedTilePreview
 		if (_image == null) {
 			return null;
 		}
-		Object image = CollectionUtil.getSingleValueFrom(_image.execute(model(tile)));
-		if (image == null) {
-			return null;
-		}
-		if (image instanceof ThemeImage) {
-			return (ThemeImage) image;
-		} else if (image instanceof CharSequence) {
-			try {
-				return (ThemeImage) ThemeImageFormat.INSTANCE.parseObject(image.toString());
-			} catch (ParseException ex) {
-				InfoService.showError(I18NConstants.ERROR_INVALID_IMAGE_DEFINITION__SOURCE__POSITION
-					.fill(image.toString(), ex.getErrorOffset()));
-				markPreviewWithError();
-				return null;
-			}
-		} else {
-			InfoService.showError(I18NConstants.ERROR_NO_IMAGE__OBJ.fill(image));
+		try {
+			return _image.getImage(model(tile));
+		} catch (TopLogicException ex) {
+			InfoService.showError(ex.getErrorKey());
 			markPreviewWithError();
 			return null;
 		}
@@ -191,10 +180,14 @@ public class ExprBasedTilePreview extends LabelBasedPreview<ExprBasedTilePreview
 
 	@Override
 	protected HTMLFragment descriptionContent(ComponentTile tile) {
-		if (_description != null) {
-			Object description = _description.execute(model(tile));
-			if (description != null) {
-				return rendered(description);
+		return text(_description, tile);
+	}
+
+	private HTMLFragment text(Config.PreviewText text, ComponentTile tile) {
+		if (text != null) {
+			String content = text.getText(model(tile));
+			if (content != null) {
+				return Fragments.text(content);
 			}
 		}
 		return Fragments.empty();
@@ -202,14 +195,6 @@ public class ExprBasedTilePreview extends LabelBasedPreview<ExprBasedTilePreview
 
 	private Object model(ComponentTile tile) {
 		return ChannelLinking.eval(tile.getTileComponent(), _model);
-	}
-
-	private static <T> HTMLFragment rendered(T obj) {
-		return Fragments.rendered(renderer(obj), obj);
-	}
-
-	private static <T> Renderer<? super T> renderer(T obj) {
-		return LabelProviderService.getInstance().getRenderer(obj);
 	}
 
 }

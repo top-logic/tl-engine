@@ -39,7 +39,6 @@ import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLScope;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.factory.TLFactory;
@@ -71,11 +70,6 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
 		buildInitialValues(createValues, tableType, type);
 		TLObject result = kb.createObject(kb.getHistoryManager().getContextBranch(), id, tableType, createValues);
 		if (result != null) {
-			if (result instanceof TLScope) {
-				MetaElementFactory typeFactory = MetaElementFactory.getInstance();
-				typeFactory.setupLocalScope(getModule(), (TLScope) result, type.getName());
-			}
-
 			TLFactory.setupDefaultValues(context, result, type);
 		}
 
@@ -135,8 +129,7 @@ public abstract class AbstractWrapperResolver extends ModelFactory {
 		if (StringServices.isEmpty(elementName)) {
             throw new IllegalArgumentException("Given type is null or empty (in createNewWrapper)");
         }      
-		MetaElementFactory typeFactory = MetaElementFactory.getInstance();
-		return typeFactory.findType(null, getModuleName(), elementName);
+		return MetaElementFactory.getInstance().getGlobalMetaElement(getModuleName(), elementName);
 	}
 
     /**

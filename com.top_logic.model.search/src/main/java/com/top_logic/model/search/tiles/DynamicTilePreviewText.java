@@ -6,24 +6,26 @@
 package com.top_logic.model.search.tiles;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.layout.Renderer;
-import com.top_logic.layout.basic.fragments.Fragments;
-import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.layout.basic.fragments.ToFragment;
 
 /**
  * {@link TilePreviewPartProvider.Text} computing the text using an {@link Expr} from the model.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
+ *
+ * @deprecated Configure the text with a TL-Script directly, e.g.
+ *             <code>&lt;label&gt;model -&gt; ...&lt;/label&gt;</code>, see
+ *             {@link com.top_logic.model.search.script.ScriptImplementation}. The result of the
+ *             script is converted by {@link ToFragment}.
  */
-@InApp
+@Deprecated
 public class DynamicTilePreviewText extends AbstractConfiguredInstance<DynamicTilePreviewText.Config>
 		implements TilePreviewPartProvider.Text {
 
@@ -65,19 +67,7 @@ public class DynamicTilePreviewText extends AbstractConfiguredInstance<DynamicTi
 
 	@Override
 	public HTMLFragment createPreviewPart(Object model) {
-		Object text = _text.execute(model);
-		if (text != null) {
-			return rendered(text);
-		}
-		return Fragments.empty();
-	}
-
-	private static <T> HTMLFragment rendered(T obj) {
-		return Fragments.rendered(renderer(obj), obj);
-	}
-
-	private static <T> Renderer<? super T> renderer(T obj) {
-		return LabelProviderService.getInstance().getRenderer(obj);
+		return ToFragment.INSTANCE.fromScript(_text.execute(model));
 	}
 }
 

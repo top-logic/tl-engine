@@ -56,8 +56,10 @@ const TOGGLE_VALUE = 'on';
 const MuiButtonAdapter: React.FC<ButtonPartProps> = (props) => {
   const {
     id, ref, href, target: _target, label, image, display, appearance, danger: dangerTone, small, active, checked, radio,
-    disabled, tabIndex, tooltip: _tooltip, badge, className, onClick, onMouseDown, onPointerDown, onKeyDown, ...attributes
+    disabled, busy, tabIndex, tooltip: _tooltip, badge, className, onClick: press, onMouseDown, onPointerDown, onKeyDown, ...attributes
   } = props;
+  // A busy button keeps the focus: it is not disabled, its press is dropped.
+  const onClick = busy ? undefined : press;
   const badgeAfterLabel = badge && <StateBadge badge={badge} alone={false} />;
   // The icon of a button showing its icon alone, with the badge over its corner: the element around the part
   // places it.

@@ -14,7 +14,7 @@
 	or an entry the field rejected - a script that does not parse - is put on its field and keeps
 	the dialog open; while such a problem is on display, Save is disabled (config-form-valid).
 -->
-<view>
+<view help="admin/access-control/coverage">
 	<channels>
 		<channel name="rule"/>
 		<channel name="pending"/>

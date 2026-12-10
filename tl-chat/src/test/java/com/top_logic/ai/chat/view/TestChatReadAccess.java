@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.chat.view;
 
+import java.util.List;
 import java.util.Map;
 
 import junit.framework.Test;
@@ -21,12 +22,14 @@ import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
 import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.base.accesscontrol.Login;
@@ -62,6 +65,19 @@ public class TestChatReadAccess extends BasicTestCase {
 	private static final String READER_ROLE = "TestChatReader";
 
 	private static final String WINDOW = "readAccessWindow";
+
+	/** The title of a subject that is in use. */
+	private static final String ACTIVE = "Aktiv";
+
+	/** The title of a subject that is archived: a chat about it is read-only. */
+	private static final String ARCHIVED = "Archiviert";
+
+	/**
+	 * A {@code writable} function making a chat read-only whose subject is {@link #ARCHIVED}.
+	 */
+	private static final String WRITABLE_UNLESS_ARCHIVED = ChatConversationElement.Config.WRITABLE
+		+ "='s -> $s.get(`tl.ai.execution:AgentSession#subject`).get(`tl.ai.execution:AgentSession#title`) != \""
+		+ ARCHIVED + "\"'";
 
 	/** The accounts and the chat, made once: no test here changes the chat but in its metadata. */
 	private static Person anna;
@@ -242,15 +258,124 @@ public class TestChatReadAccess extends BasicTestCase {
 	}
 
 	/**
+	 * A commit changing what the {@code writable} function reads of the chat's subject decides the
+	 * conversation's read-only state again, without the chat being opened again; resetting it makes
+	 * the chat writable again.
+	 */
+	public void testArchivingTheSubjectMakesTheOpenChatReadOnly() throws Exception {
+		TLObject subject = newChat(ACTIVE + " " + getName());
+		TLObject chat = chatAbout(subject);
+		ChatCommandDriver driver = driver();
+		ChatCommandDriver.Conversation conversation = driver.conversation(anna, WRITABLE_UNLESS_ARCHIVED, "");
+		try {
+			open(driver, conversation, chat);
+			assertEquals(Boolean.FALSE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+
+			conversation.clearWritten();
+			ChatHistoryService.updateTitle(subject, ARCHIVED);
+			driver.deliverCommits();
+			assertEquals("Archiving the subject makes the open chat read-only.", List.of(Boolean.TRUE),
+				conversation.written(ChatConversationControl.STATE_READ_ONLY));
+
+			conversation.clearWritten();
+			ChatHistoryService.updateTitle(subject, ACTIVE);
+			driver.deliverCommits();
+			assertEquals("Reactivating the subject makes the chat writable again.", List.of(Boolean.FALSE),
+				conversation.written(ChatConversationControl.STATE_READ_ONLY));
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/**
+	 * A commit changing an object the decision did not read sends no read-only state.
+	 */
+	public void testAnUnrelatedCommitSendsNoReadOnlyState() throws Exception {
+		TLObject subject = newChat(ACTIVE + " " + getName());
+		TLObject chat = chatAbout(subject);
+		TLObject unrelated = newChat("Unbeteiligt " + getName());
+		ChatCommandDriver driver = driver();
+		ChatCommandDriver.Conversation conversation = driver.conversation(anna, WRITABLE_UNLESS_ARCHIVED, "");
+		try {
+			open(driver, conversation, chat);
+
+			conversation.clearWritten();
+			ChatHistoryService.updateTitle(unrelated, ARCHIVED);
+			driver.deliverCommits();
+			assertEquals(List.of(), conversation.written(ChatConversationControl.STATE_READ_ONLY));
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/**
+	 * After another chat is opened, the subject of the chat shown before decides nothing any more.
+	 */
+	public void testTheSubjectOfAChatNoLongerShownDecidesNothing() throws Exception {
+		TLObject subject = newChat(ACTIVE + " " + getName());
+		TLObject chat = chatAbout(subject);
+		ChatCommandDriver driver = driver();
+		ChatCommandDriver.Conversation conversation = driver.conversation(anna, WRITABLE_UNLESS_ARCHIVED, "");
+		try {
+			open(driver, conversation, chat);
+			open(driver, conversation, annasChat);
+			assertEquals(Boolean.FALSE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+
+			conversation.clearWritten();
+			ChatHistoryService.updateTitle(subject, ARCHIVED);
+			driver.deliverCommits();
+			assertEquals(List.of(), conversation.written(ChatConversationControl.STATE_READ_ONLY));
+			assertEquals(Boolean.FALSE, conversation.state(ChatConversationControl.STATE_READ_ONLY));
+		} finally {
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/**
+	 * A new chat of {@link #anna} with the given title, committed and visible to the test.
+	 */
+	private static TLObject newChat(String title) {
+		TLObject chat = ChatHistoryService.createSession(title, anna);
+		HistoryUtils.updateSessionRevision();
+		return chat;
+	}
+
+	/**
+	 * A chat of {@link #anna} about the given subject, committed.
+	 */
+	private static TLObject chatAbout(TLObject subject) {
+		TLObject chat = newChat("Chat über " + ChatHistoryService.getTitle(subject));
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			((AgentSession) chat).setSubject(subject);
+			tx.commit();
+		}
+		HistoryUtils.updateSessionRevision();
+		return chat;
+	}
+
+	/**
 	 * Opens {@link #annasChat} in the conversation as the browser does: the pick, then the report of
 	 * what it shows.
 	 */
 	private static Map<String, Object> open(ChatCommandDriver driver, ChatCommandDriver.Conversation conversation) {
+		return open(driver, conversation, annasChat);
+	}
+
+	/**
+	 * Opens the given chat in the conversation as the browser does: the pick, then the report of
+	 * what it shows.
+	 */
+	private static Map<String, Object> open(ChatCommandDriver driver, ChatCommandDriver.Conversation conversation,
+			TLObject chat) {
+		String id = ChatSessionIds.idOf(chat);
 		Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SELECT_SESSION,
-			Map.of(ChatControl.ARG_SESSION_ID, id()));
+			Map.of(ChatControl.ARG_SESSION_ID, id));
 		if (Boolean.TRUE.equals(reply.get(SessionOpenReply.OPENED__PROP))) {
 			driver.command(conversation, ChatConversationControl.CMD_PUBLISH_SESSION,
-				Map.of(ChatConversationControl.ARG_PUBLISHED_ID, id()));
+				Map.of(ChatConversationControl.ARG_PUBLISHED_ID, id));
 		}
 		return reply;
 	}
@@ -289,6 +414,7 @@ public class TestChatReadAccess extends BasicTestCase {
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
-				Login.Module.INSTANCE));
+				Login.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

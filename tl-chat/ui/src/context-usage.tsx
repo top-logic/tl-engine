@@ -1,10 +1,11 @@
-import { React } from 'tl-react-bridge'
+import { React, tooltipProps, usePart, usePopupTrigger } from 'tl-react-bridge'
 import type { bundle } from './i18n'
 import { effortLabel, modelLabel } from './models'
+import { ChatPopup } from './popup'
 import { runStore, type RunStore } from './store'
 import { answerTokens, type ContextComposition, type RunSnapshot } from './types'
 
-const { useEffect, useRef, useState, useSyncExternalStore } = React
+const { useState, useSyncExternalStore } = React
 
 type Labels = ReturnType<typeof bundle>
 
@@ -167,27 +168,13 @@ export const ContextUsage = React.memo(function ContextUsage({
 }) {
   const snapshot = useSyncExternalStore(runs.subscribe, runs.get, runs.get)
   const [open, setOpen] = useState(false)
-  const wrap = useRef<HTMLDivElement>(null)
+  const [gauge, setGauge] = useState<HTMLButtonElement | null>(null)
+  const trigger = usePopupTrigger(open, setOpen, 'dialog')
+  const MenuTrigger = usePart('MenuTrigger')
   const reading = readContext(snapshot)
   const tone = reading.ratio > 0.9 ? 'ember' : reading.ratio > 0.7 ? 'warn' : 'ok'
   const circumference = 2 * Math.PI * RADIUS
   const prefix = reading.estimated ? '~' : ''
-
-  useEffect(() => {
-    if (!open) return
-    const onDoc = (event: MouseEvent) => {
-      if (!wrap.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onDoc)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDoc)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
 
   // Nothing measured, nothing estimated: an empty ring beside the send button reads as a spinner
   // that never finishes. The gauge appears with the first turn, which is when it has something to
@@ -197,17 +184,17 @@ export const ContextUsage = React.memo(function ContextUsage({
   const label = `${prefix}${formatTokens(reading.used)} / ${formatTokens(reading.window)} ${labels.tokens}`
 
   return (
-    <div className="context-wrap" ref={wrap}>
-      <button
-        type="button"
-        className={`context-gauge tone-${tone}${open ? ' is-open' : ''}`}
-        aria-expanded={open}
-        aria-haspopup="dialog"
+    <div className="context-wrap">
+      <MenuTrigger
+        ref={setGauge}
+        appearance="ghost"
+        expanded={trigger.expanded}
+        haspopup={trigger.haspopup}
         aria-label={`${labels.contextUsage}: ${label}`}
-        title={label}
-        onClick={() => setOpen((value) => !value)}
+        {...tooltipProps(label)}
+        onClick={trigger.onClick}
       >
-        <svg viewBox="0 0 32 32" aria-hidden="true">
+        <svg viewBox="0 0 32 32" aria-hidden="true" className={`context-gauge tone-${tone}`}>
           <circle className="gauge-track" cx="16" cy="16" r={RADIUS} />
           <circle
             className="gauge-arc"
@@ -218,10 +205,17 @@ export const ContextUsage = React.memo(function ContextUsage({
             transform="rotate(-90 16 16)"
           />
         </svg>
-      </button>
-      {open ? (
+      </MenuTrigger>
+      <ChatPopup
+        open={open}
+        anchor={gauge}
+        placement="top-end"
+        onClose={() => setOpen(false)}
+        label={labels.contextUsage}
+        className="context-popover"
+      >
         <ContextPopover reading={reading} model={snapshot.model} effort={snapshot.effort} labels={labels} />
-      ) : null}
+      </ChatPopup>
     </div>
   )
 })
@@ -241,7 +235,7 @@ function ContextPopover({
   // What the turn actually ran with: the model, and the effort when one is in force.
   const modelLine = model ? (effort ? `${modelLabel(model)} · ${effortLabel(effort, labels)}` : modelLabel(model)) : ''
   return (
-    <div className="context-popover" role="dialog" aria-label={labels.contextUsage}>
+    <>
       <div className="context-popover-head">
         <strong>{labels.contextUsage}</strong>
         <span>
@@ -292,6 +286,6 @@ function ContextPopover({
       <p className="context-note">
         {reading.estimated ? labels.contextEstimated : labels.contextMeasured}
       </p>
-    </div>
+    </>
   )
 }

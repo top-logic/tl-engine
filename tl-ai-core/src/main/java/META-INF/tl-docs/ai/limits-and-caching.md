@@ -71,7 +71,7 @@ With a budget that one call spends, the second call is refused. For example in `
 
 ### The chat pool
 
-`ChatRunExecutor` (`tl-chat`) is the pool the chat's runs execute on, a `BoundedWorkerPool`, and the configuration decides which pool it builds:
+`ChatRunExecutor` (`tl-chat`) is the pool the chat's runs execute on, a `BoundedWorkerPool`, and the configuration decides which pool it builds. The pool belongs to the service `ChatThreads` (active with `tl-chat`), which also owns the workers writing the conversations' frames to the browser windows and ends both when the application stops; a send or a stream arriving while the service is not running is refused like a send that finds no room:
 
 | `chat-workers` | `chat-queue` | The pool |
 |---|---|---|
@@ -87,6 +87,8 @@ A ceiling makes a send **wait**, because somebody who asked a question wants the
 ### The tool pool
 
 A model may ask for several reading tool calls in one answer. `AgentLoop` runs such a batch in parallel (`executeConcurrent`), every call on a thread `agent-tool-worker` of one pool shared by all runs of the node. `tool-workers` bounds that pool; a call beyond the ceiling **waits** in a queue of no fixed length and is never refused, because the run needs every result of its batch. The results are added to the conversation in the order of the batch, however the calls were scheduled, and a call cancelled before it started never runs.
+
+**The pool belongs to `AgentRuntimeService`.** Its shutdown ends the workers; a call arriving during the shutdown gets a tool error. While the service is not running, a batch runs on the calling thread, one call after the other in call order.
 
 **Nested batches run on the caller's thread.** A tool of a parallel batch may itself run an agent loop - a delegation, a subagent it waits for - whose model asks for a parallel batch again. Submitted to the same bounded pool, its calls could wait for workers that are all busy waiting for such calls. So a batch started on a worker of the pool runs its calls one after the other on that worker (`BoundedWorkerPool.submitNested`); the pool marks its own threads, it does not go by the thread name. Without a ceiling the nested batch runs in parallel.
 

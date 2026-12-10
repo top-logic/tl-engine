@@ -15,9 +15,8 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.SingleArgMethodBuilder;
-import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.model.security.DeleteRight;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
-import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -80,8 +79,8 @@ public class DeleteObject extends GenericMethodWithSecurity implements WithFlatM
 	 *        Whether the current user must hold the {@link SimpleBoundCommandGroup#DELETE delete}
 	 *        right on each deleted object. A refusal is reported before anything is deleted.
 	 * @throws TopLogicException
-	 *         With {@link I18NConstants#DELETE_PERMISSION_DENIED__OBJECT}, when the user may not
-	 *         delete one of the objects.
+	 *         If the user may not delete one of the objects, see
+	 *         {@link DeleteRight#checkDeletePermission(TLObject)}.
 	 */
 	public static void delete(Object value, boolean withSecurity) {
 		if (value instanceof Collection<?> collection) {
@@ -93,7 +92,7 @@ public class DeleteObject extends GenericMethodWithSecurity implements WithFlatM
 
 	private static void delete(TLObject obj, boolean withSecurity) {
 		if (withSecurity) {
-			checkDeletePermission(obj);
+			DeleteRight.checkDeletePermission(obj);
 		}
 		obj.tDelete();
 	}
@@ -104,31 +103,9 @@ public class DeleteObject extends GenericMethodWithSecurity implements WithFlatM
 			.map(TLObject.class::cast)
 			.toList();
 		if (withSecurity) {
-			objects.forEach(DeleteObject::checkDeletePermission);
+			objects.forEach(DeleteRight::checkDeletePermission);
 		}
 		KBUtils.deleteAll(objects);
-	}
-
-	/**
-	 * Checks that the current user may delete the given object.
-	 *
-	 * @throws TopLogicException
-	 *         With {@link I18NConstants#DELETE_PERMISSION_DENIED__OBJECT}, when the user may not
-	 *         delete it.
-	 */
-	public static void checkDeletePermission(TLObject obj) {
-		if (!mayDelete(obj)) {
-			throw new TopLogicException(I18NConstants.DELETE_PERMISSION_DENIED__OBJECT.fill(obj));
-		}
-	}
-
-	/**
-	 * Whether the current user may delete the given object, see
-	 * {@link #checkDeletePermission(TLObject)}.
-	 */
-	public static boolean mayDelete(TLObject obj) {
-		return ModelAccessRights.getInstance().isAllowed(TLContext.currentUser(), obj,
-			SimpleBoundCommandGroup.DELETE);
 	}
 
 	/**

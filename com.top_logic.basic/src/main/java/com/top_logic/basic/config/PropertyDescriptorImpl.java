@@ -65,6 +65,7 @@ import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.format.BuiltInFormats;
 import com.top_logic.basic.config.xml.AbstractListBinding;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.basic.config.script.ScriptImplementationFormat;
 import com.top_logic.basic.config.script.ScriptImplementationProvider;
 import com.top_logic.basic.config.script.ScriptImplementations;
@@ -201,8 +202,6 @@ public abstract class PropertyDescriptorImpl
 
 	private AlgorithmSpec _algorithmSpec;
 
-	private boolean _encrypted;
-
 	private List<?> _allowedValues;
 
 	private boolean _localExplicitDefault;
@@ -254,7 +253,6 @@ public abstract class PropertyDescriptorImpl
 		Object inheritedSubConfigurations = null;
 		Object inheritedElementDescriptor = null;
 		PropertyDescriptorImpl firstSuperProperty = firstSuperProperty();
-		boolean inheritedEncryption = firstSuperProperty.isEncrypted();
 		
 		for (int n = 0, cnt = getSuperProperties().length; n < cnt; n++) {
 			PropertyDescriptorImpl inheritedProperty = getSuperProperties()[n];
@@ -280,19 +278,6 @@ public abstract class PropertyDescriptorImpl
 							+ firstSuperProperty.getDescriptor().getConfigurationInterface() + "' and '"
 							+ inheritedProperty.getDescriptor().getConfigurationInterface() + "': '"
 							+ firstSuperProperty.isOrdered() + "' vs. '" + inheritedProperty.isOrdered() + "'.");
-				}
-				if (inheritedEncryption != inheritedProperty.isEncrypted()) {
-					StringBuilder encryptionMismatch = new StringBuilder();
-					encryptionMismatch.append("Encryption attribute mismatch of inherited property '");
-					encryptionMismatch.append(firstSuperProperty);
-					encryptionMismatch.append("' and '");
-					encryptionMismatch.append(inheritedProperty);
-					encryptionMismatch.append("': ");
-					encryptionMismatch.append(firstSuperProperty.isEncrypted() ? "encypted" : "non-encrypted");
-					encryptionMismatch.append(" vs. ");
-					encryptionMismatch.append(inheritedProperty.isEncrypted() ? "encrypted" : "non-encrypted");
-					encryptionMismatch.append(".");
-					error(protocol, encryptionMismatch.toString());
 				}
 			}
 			
@@ -419,7 +404,6 @@ public abstract class PropertyDescriptorImpl
 		if (inheritedElementDescriptor != MISMATCH) {
 			_elementDescriptor = (ConfigurationDescriptorImpl) inheritedElementDescriptor;
 		}
-		setEncryped(inheritedEncryption);
 	}
 
 	protected Class<?> initInheritedElementType(PropertyDescriptorImpl inheritedProperty) {
@@ -971,11 +955,12 @@ public abstract class PropertyDescriptorImpl
 	 * <p>
 	 * A {@link ScriptImplementationFormat} is bound to the property it was created for and is
 	 * therefore not inherited. An overriding property decides on its own, whether it
-	 * {@link #acceptsScript() accepts scripts}.
+	 * {@link #acceptsScript() accepts scripts}. The own format of a collection that accepts scripts
+	 * as elements is inherited.
 	 * </p>
 	 */
 	private ConfigurationValueProvider<?> getInheritableValueProvider() {
-		return _acceptsScript ? null : valueProvider;
+		return valueProvider instanceof ScriptImplementationFormat ? null : valueProvider;
 	}
 
 	/**
@@ -1053,13 +1038,6 @@ public abstract class PropertyDescriptorImpl
 		}
 
 		initKind(protocol);
-		if (isEncrypted()) {
-			if (getValueProvider() != null) {
-				setValueProvider(EncodingConfigurationValueProvider.ensureEncodedConfigurationValue(getValueProvider()));
-			} else {
-				error(protocol, "Encryption can only be used for properties with a value provider.");
-			}
-		}
 		initScriptImplementation();
 		_nullable = new NullableAspect(this, protocol);
 		initAllowedValues(protocol);
@@ -1124,18 +1102,56 @@ public abstract class PropertyDescriptorImpl
 	/**
 	 * Decides whether this property {@link #acceptsScript() accepts scripts} and creates the
 	 * {@link ScriptImplementationFormat} of a property implementing a functional interface.
+	 *
+	 * <p>
+	 * A property accepts scripts, if its values (the entries of a {@link PropertyKind#LIST} or
+	 * {@link PropertyKind#ARRAY} property) are {@link PolymorphicConfiguration}s of an interface,
+	 * or are {@link #isInstanceValued() instances} of an interface created from a
+	 * {@link PolymorphicConfiguration}. The text form is offered for a single valued property
+	 * only, the entries of a collection are given as elements: a collection with a text format of
+	 * its own (a short form for some of its values) keeps that format and accepts scripts as
+	 * elements. A single valued property with a format of its own accepts no script. A property of
+	 * an interface
+	 * annotated {@link NoScriptImplementation} (or of a sub interface of it) accepts no script, nor
+	 * does a property that is annotated itself.
+	 * </p>
 	 */
 	private void initScriptImplementation() {
 		_acceptsScript = false;
-		if (kind() != PropertyKind.ITEM || getValueProvider() != null || getValueBinding() != null
-			|| isInstanceValued()) {
+		if (getValueBinding() != null) {
 			return;
 		}
-		if (!PolymorphicConfiguration.class.isAssignableFrom(getType())) {
-			return;
+		switch (kind()) {
+			case ITEM:
+				if (getValueProvider() != null) {
+					// The text form of the property is defined by its own format.
+					return;
+				}
+				break;
+			case LIST:
+			case ARRAY:
+				if (getKeyPropertyConfigurationName() != null) {
+					// A script configuration has no key.
+					return;
+				}
+				break;
+			default:
+				return;
 		}
 		Class<?> instanceType = getInstanceType();
 		if (instanceType == null || !instanceType.isInterface()) {
+			return;
+		}
+		if (getAnnotation(NoScriptImplementation.class) != null
+			|| !ScriptImplementations.isScriptImplementable(instanceType)) {
+			return;
+		}
+		if (isInstanceValued()) {
+			if (ConfiguredInstance.class.isAssignableFrom(instanceType)) {
+				// The instance is created from a specific configuration type.
+				return;
+			}
+		} else if (!PolymorphicConfiguration.class.isAssignableFrom(getElementType())) {
 			return;
 		}
 		ScriptImplementationProvider provider = ScriptImplementations.getProvider();
@@ -1143,7 +1159,7 @@ public abstract class PropertyDescriptorImpl
 			return;
 		}
 		_acceptsScript = true;
-		if (JavaTypeUtil.getAbstractMethods(instanceType).size() == 1) {
+		if (kind() == PropertyKind.ITEM && JavaTypeUtil.getAbstractMethods(instanceType).size() == 1) {
 			setValueProvider(new ScriptImplementationFormat(this, provider));
 		}
 	}
@@ -2498,15 +2514,6 @@ public abstract class PropertyDescriptorImpl
 	@Override
 	public ConfigurationAccess getConfigurationAccess() {
 		return isInstanceValued() ? InstanceAccess.INSTANCE : DirectConfigurationAccess.INSTANCE;
-	}
-
-	void setEncryped(boolean encryped) {
-		_encrypted = encryped;
-	}
-
-	@Override
-	public boolean isEncrypted() {
-		return _encrypted || getValueProvider() instanceof EncodingConfigurationValueProvider;
 	}
 
 	/**

@@ -11,7 +11,7 @@
 	runs, the dialog stays open and shows its progress; once it has completed, the number of indexed
 	objects is notified and the dialog closes.
 -->
-<view>
+<view help="admin/system/services">
 	<channels>
 		<channel name="model"/>
 		<channel name="job"/>

@@ -45,7 +45,6 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyKind;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.config.annotation.Encrypted;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.ListBinding;
@@ -76,7 +75,6 @@ import com.top_logic.layout.form.FormContainer;
 import com.top_logic.layout.form.FormField;
 import com.top_logic.layout.form.FormHandler;
 import com.top_logic.layout.form.FormMember;
-import com.top_logic.layout.form.control.PasswordInputControlProvider;
 import com.top_logic.layout.form.model.AbstractFormContainer;
 import com.top_logic.layout.form.model.BooleanField;
 import com.top_logic.layout.form.model.FieldMode;
@@ -197,8 +195,7 @@ public class EditorFactory implements AnnotationCustomizations {
 		 * <p>
 		 * A control chosen here takes precedence over {@link #getTypeControls()} and over the
 		 * control of the editor that creates the field, also one chosen with a
-		 * {@link PropertyEditor} annotation. Only an {@link Encrypted} property is never displayed
-		 * with a control chosen here: it always gets the password input.
+		 * {@link PropertyEditor} annotation.
 		 * </p>
 		 */
 		@Name(ANNOTATION_CONTROLS)
@@ -222,8 +219,7 @@ public class EditorFactory implements AnnotationCustomizations {
 		 * An entry here is used for a property that has no control chosen by
 		 * {@link #getAnnotationControls()}. It also applies to a property whose field is created by
 		 * an editor chosen with a {@link PropertyEditor} annotation: the editor creates the field,
-		 * the entry chooses the control displaying it. An {@link Encrypted} property always gets
-		 * the password input instead.
+		 * the entry chooses the control displaying it.
 		 * </p>
 		 */
 		@Name(TYPE_CONTROLS)
@@ -900,8 +896,6 @@ public class EditorFactory implements AnnotationCustomizations {
 	 * The control is chosen by the first of:
 	 * </p>
 	 * <ol>
-	 * <li>the password input for an {@link Encrypted} property, ahead of every configured control,
-	 * so that no configuration can display a secret in the clear,</li>
 	 * <li>the first entry of {@link Config#getAnnotationControls()} whose annotation the property
 	 * carries and that chooses a control,</li>
 	 * <li>the entry of {@link Config#getTypeControls()} for the property type, also if the field
@@ -921,10 +915,6 @@ public class EditorFactory implements AnnotationCustomizations {
 	 *         choose one, and the editor's built-in control is used.
 	 */
 	public ControlProvider resolveControlProvider(PropertyDescriptor property) {
-		if (getAnnotation(property, Encrypted.class) != null) {
-			return PasswordInputControlProvider.INSTANCE;
-		}
-
 		for (Map.Entry<Class<? extends Annotation>, AnnotationControlProvider<?>> entry : _controls.byAnnotation()) {
 			ControlProvider result =
 				fromAnnotation(property, entry.getKey(), entry.getValue());

@@ -7,9 +7,6 @@ package com.top_logic.layout.view.admin.system;
 
 import java.util.List;
 
-import com.top_logic.base.security.util.CryptSupport;
-import com.top_logic.basic.ConfigurationEncryption;
-import com.top_logic.basic.InvalidEncryptedValueException;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.credential.SecretReference;
@@ -18,7 +15,8 @@ import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.label.I18NClassNameProvider;
-import com.top_logic.model.search.expr.config.operations.AdminOnly;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
@@ -37,26 +35,22 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
- * {@link #encrypt(String, EncryptionFormat)} and {@link #decrypt(String, EncryptionFormat)} convert
- * a value given by the administrator from and to one of the {@link #formats() forms} in which a
- * configuration accepts an encrypted value. They never write the value to the log.
- * </p>
- *
- * <p>
  * {@link #store(SecretReference, String)} and {@link #remove(SecretReference)} write and remove
  * the secret of a reference that gives the secret by its name, through the
- * {@link SecretStoreService}, where it {@link #storable(SecretReference) can be stored}. The
- * secret is neither returned nor logged nor put into a message.
+ * {@link SecretStoreService}, where it {@link #storable(SecretReference) can be stored};
+ * {@link #storeProblem(SecretReference)} and {@link #removeProblem(SecretReference)} tell why
+ * not. The secret is neither returned nor logged nor put into a message.
  * </p>
  *
  * @implNote Every public static method here is a TL-Script function named by the
  *           {@link ScriptPrefix} of this class followed by the capitalized method name, so
  *           {@link #references()} is called <code>secretReferences</code>. The functions read the
- *           configuration of the services, which only an administrator may inspect from a script
- *           entered interactively.
+ *           configuration of the services, which requires the operation
+ *           {@link FunctionOperations#ADMINISTRATION} in a script evaluated with the access rights
+ *           of the current user.
  */
 @ScriptPrefix(SecretFunctions.PREFIX)
-@AdminOnly
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class SecretFunctions extends TLScriptFunctions {
 
 	/** Prefix all function names of this class start with. */
@@ -205,48 +199,86 @@ public class SecretFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * Why the given secret cannot be written from the application, so that the service referring
+	 * to it receives the written value.
+	 *
+	 * @param reference
+	 *        The reference to the secret.
+	 * @return The reason, <code>null</code> if the reference gives the secret by its
+	 *         {@link SecretReference#getSecretName() name} and the {@link SecretStoreService} can
+	 *         store a secret of this name.
+	 *
+	 * @see #store(SecretReference, String)
+	 * @see SecretStoreService#storeSecretProblem(String)
+	 */
+	@Label("Why a secret cannot be written")
+	@SideEffectFree
+	public static ResKey storeProblem(SecretReference reference) {
+		String name = reference == null ? null : reference.getSecretName();
+		if (name == null) {
+			return I18NConstants.ERROR_SECRET_NOT_NAMED;
+		}
+		return SecretStoreService.storeSecretProblem(name);
+	}
+
+	/**
+	 * Why the given secret cannot be removed from the application.
+	 *
+	 * <p>
+	 * A secret that cannot be {@link #storeProblem(SecretReference) written} cannot be removed
+	 * either. A secret that can be written is removable only while the writable store holds it.
+	 * </p>
+	 *
+	 * @param reference
+	 *        The reference to the secret.
+	 * @return The reason, <code>null</code> if {@link #remove(SecretReference)} removes the secret
+	 *         the service referring to it receives.
+	 *
+	 * @see #remove(SecretReference)
+	 * @see SecretStoreService#canRemoveSecret(String)
+	 */
+	@Label("Why a secret cannot be removed")
+	@SideEffectFree
+	public static ResKey removeProblem(SecretReference reference) {
+		ResKey storeProblem = storeProblem(reference);
+		if (storeProblem != null) {
+			return storeProblem;
+		}
+		if (!SecretStoreService.canRemoveSecret(reference.getSecretName())) {
+			return I18NConstants.ERROR_SECRET_NOT_IN_WRITABLE_STORE;
+		}
+		return null;
+	}
+
+	/**
 	 * Whether the given secret can be written from the application, so that the service referring
 	 * to it receives the written value.
 	 *
 	 * @param reference
 	 *        The reference to the secret.
-	 * @return Whether the reference gives the secret by its {@link SecretReference#getSecretName()
-	 *         name} and the {@link SecretStoreService} can store a secret of this name,
-	 *         <code>false</code> without a reference.
+	 * @return Whether there is no reason against writing the secret.
 	 *
-	 * @see SecretStoreService#canStoreSecret(String)
+	 * @see #storeProblem(SecretReference)
 	 */
 	@Label("Whether a secret can be written")
 	@SideEffectFree
 	public static boolean storable(SecretReference reference) {
-		if (reference == null) {
-			return false;
-		}
-		String name = reference.getSecretName();
-		return name != null && SecretStoreService.Module.INSTANCE.isActive()
-			&& SecretStoreService.canStoreSecret(name);
+		return storeProblem(reference) == null;
 	}
 
 	/**
-	 * Whether the given secret can be removed from the application: it can be
-	 * {@link #storable(SecretReference) written}, and the writable store holds it.
+	 * Whether the given secret can be removed from the application.
 	 *
 	 * @param reference
 	 *        The reference to the secret.
-	 * @return Whether {@link #remove(SecretReference)} removes the secret the service referring to
-	 *         it receives, <code>false</code> without a reference.
+	 * @return Whether there is no reason against removing the secret.
 	 *
-	 * @see SecretStoreService#canRemoveSecret(String)
+	 * @see #removeProblem(SecretReference)
 	 */
 	@Label("Whether a secret can be removed")
 	@SideEffectFree
 	public static boolean removable(SecretReference reference) {
-		if (reference == null) {
-			return false;
-		}
-		String name = reference.getSecretName();
-		return name != null && SecretStoreService.Module.INSTANCE.isActive()
-			&& SecretStoreService.canRemoveSecret(name);
+		return removeProblem(reference) == null;
 	}
 
 	/**
@@ -304,121 +336,6 @@ public class SecretFunctions extends TLScriptFunctions {
 			throw new TopLogicException(I18NConstants.ERROR_SECRET_NOT_NAMED);
 		}
 		return name;
-	}
-
-	/**
-	 * The forms in which a configuration accepts an encrypted value.
-	 *
-	 * @return All {@link EncryptionFormat}s, the recommended one first.
-	 */
-	@Label("Encryption formats")
-	public static List<EncryptionFormat> formats() {
-		return List.of(EncryptionFormat.values());
-	}
-
-	/**
-	 * Encrypts the given value in the given format.
-	 *
-	 * @param value
-	 *        The plain value.
-	 * @param format
-	 *        The form the configuration accepts the value in.
-	 * @return The encrypted value, as it is written into the configuration.
-	 *
-	 * @see #decrypt(String, EncryptionFormat)
-	 */
-	@Label("Encrypt a value")
-	public static String encrypt(String value, EncryptionFormat format) {
-		if (StringServices.isEmpty(value)) {
-			throw new TopLogicException(I18NConstants.ERROR_NO_VALUE);
-		}
-		switch (checkFormat(format)) {
-			case CONFIGURATION:
-				return ConfigurationEncryption.encrypt(value);
-			case CRYPT_SUPPORT:
-				return cryptSupport().encodeString(value);
-		}
-		throw new IllegalArgumentException("No such format: " + format);
-	}
-
-	/**
-	 * Decrypts the given value encrypted in the given format.
-	 *
-	 * @param value
-	 *        The encrypted value as written in the configuration. White space around it is
-	 *        ignored.
-	 * @param format
-	 *        The form the value is encrypted in. A value encrypted by the
-	 *        {@link EncryptionFormat#CONFIGURATION configuration encryption} is also read in the
-	 *        format without the {@link ConfigurationEncryption#AUTHENTICATED_PREFIX prefix}
-	 *        marking it.
-	 * @return The plain value.
-	 *
-	 * @throws TopLogicException
-	 *         If the value is not encrypted in the given format. The message does not reveal the
-	 *         value.
-	 *
-	 * @see #encrypt(String, EncryptionFormat)
-	 */
-	@Label("Decrypt a value")
-	public static String decrypt(String value, EncryptionFormat format) {
-		String encrypted = value == null ? "" : value.strip();
-		if (encrypted.isEmpty()) {
-			throw new TopLogicException(I18NConstants.ERROR_NO_VALUE);
-		}
-		switch (checkFormat(format)) {
-			case CONFIGURATION:
-				try {
-					return ConfigurationEncryption.decrypt(encrypted);
-				} catch (InvalidEncryptedValueException ex) {
-					throw notEncrypted(format);
-				}
-			case CRYPT_SUPPORT:
-				return decodeCryptSupport(encrypted, format);
-		}
-		throw new IllegalArgumentException("No such format: " + format);
-	}
-
-	/**
-	 * Decodes a value encoded by {@link CryptSupport}.
-	 *
-	 * <p>
-	 * The encoding has no integrity check of its own and decodes almost any hexadecimal text to
-	 * some text. Since it is deterministic, a value is accepted only if encoding its decoded text
-	 * gives the value again.
-	 * </p>
-	 */
-	private static String decodeCryptSupport(String encrypted, EncryptionFormat format) {
-		CryptSupport cryptSupport = cryptSupport();
-		String decoded;
-		try {
-			decoded = cryptSupport.decodeString(encrypted);
-		} catch (RuntimeException ex) {
-			// The cause is dropped, its message may contain the given value.
-			throw notEncrypted(format);
-		}
-		if (StringServices.isEmpty(decoded) || !encrypted.equalsIgnoreCase(cryptSupport.encodeString(decoded))) {
-			throw notEncrypted(format);
-		}
-		return decoded;
-	}
-
-	private static TopLogicException notEncrypted(EncryptionFormat format) {
-		return new TopLogicException(I18NConstants.ERROR_NOT_ENCRYPTED__FORMAT.fill(ResKey.forEnum(format)));
-	}
-
-	private static EncryptionFormat checkFormat(EncryptionFormat format) {
-		if (format == null) {
-			throw new TopLogicException(I18NConstants.ERROR_NO_ENCRYPTION_FORMAT);
-		}
-		return format;
-	}
-
-	private static CryptSupport cryptSupport() {
-		if (!CryptSupport.Module.INSTANCE.isActive()) {
-			throw new TopLogicException(I18NConstants.ERROR_NO_CRYPT_SUPPORT);
-		}
-		return CryptSupport.getInstance();
 	}
 
 	private static String text(ResKey key) {

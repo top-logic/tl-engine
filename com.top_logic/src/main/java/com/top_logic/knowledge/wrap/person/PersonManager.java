@@ -5,6 +5,7 @@
  */
 package com.top_logic.knowledge.wrap.person;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import com.top_logic.base.locking.LockService;
@@ -134,6 +135,23 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 	}
 
 	/**
+	 * Name of the system property or environment variable that, when set, lets the start of this
+	 * service give the {@link #getSuperUserName() super user} a fresh password.
+	 */
+	public static final String RESET_PASSWORD_VARIABLE = "tl_reset_password";
+
+	/**
+	 * Name of the system property or environment variable holding the password to set for the
+	 * {@link #getSuperUserName() super user}, instead of generating one.
+	 */
+	public static final String INITIAL_PASSWORD_VARIABLE = "tl_initial_password";
+
+	/**
+	 * @see #takeInitialPasswordNotice()
+	 */
+	private String _initialPasswordNotice;
+
+	/**
 	 * Creates a {@link PersonManager} from configuration.
 	 * 
 	 * @param context
@@ -181,6 +199,29 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 	 */
 	public boolean isAnonymous(Person account) {
 		return account != null && Person.normalizeName(getAnonymousUserName()).equals(account.getName());
+	}
+
+	/**
+	 * The language the given account has as its own, as opposed to the language of the request
+	 * the account uses the application with.
+	 *
+	 * <p>
+	 * The anonymous account has no own language: it is shared by every visitor who has not logged
+	 * in, so its stored language is the default it was created with and not a choice of any of
+	 * them. Any other account has an own language if its {@link Person#getLanguage() language} is
+	 * set; the result is then its {@link Person#getLocale() locale}, the language combined with
+	 * the country of the account.
+	 * </p>
+	 *
+	 * @param account
+	 *        The account to get the language of.
+	 * @return The own language of the account, or <code>null</code> if it has none.
+	 */
+	public Locale getAccountLocale(Person account) {
+		if (isAnonymous(account) || account.getLanguage() == null) {
+			return null;
+		}
+		return account.getLocale();
 	}
 
 	private String getAnonymousUserName() {
@@ -316,7 +357,7 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 			}
 		} else {
 			boolean passwordReset =
-				Environment.getSystemPropertyOrEnvironmentVariable("tl_reset_password", null) != null;
+				Environment.getSystemPropertyOrEnvironmentVariable(RESET_PASSWORD_VARIABLE, null) != null;
 			if (passwordReset) {
 				try (Transaction tx = kb().beginTransaction(I18NConstants.RESETTING_ROOT_PASSWORD)) {
 					setupRootPassword(existingAccount, loginName);
@@ -334,17 +375,40 @@ public class PersonManager extends KBBasedManagedClass<PersonManager.Config> {
 			return;
 		}
 		String initialPassword =
-			Environment.getSystemPropertyOrEnvironmentVariable("tl_initial_password", null);
+			Environment.getSystemPropertyOrEnvironmentVariable(INITIAL_PASSWORD_VARIABLE, null);
 
 		if (initialPassword == null) {
 			initialPassword = SecureRandomService.getInstance().getRandomString();
-			Logger.info("Initial password for '" + loginName + "': " + initialPassword, PersonManager.class);
+			synchronized (this) {
+				_initialPasswordNotice = "Initial password for '" + loginName + "': " + initialPassword;
+			}
 		} else {
 			Logger.info("Initial password for '" + loginName + "' set up from environment variable.",
 				PersonManager.class);
 		}
 
 		device.setPassword(root, initialPassword.toCharArray());
+	}
+
+	/**
+	 * Hands out the notice about the password generated for the {@link #getSuperUserName() super
+	 * user}.
+	 *
+	 * <p>
+	 * A notice exists after this service has generated a password, because the account was created
+	 * or {@link #RESET_PASSWORD_VARIABLE} requested a password reset while
+	 * {@link #INITIAL_PASSWORD_VARIABLE} was not set. The notice names the login name and the
+	 * password in plain text. It is handed out exactly once, so that the password is announced in
+	 * a single place.
+	 * </p>
+	 *
+	 * @return The notice to announce, <code>null</code> if no password was generated or the notice
+	 *         has been taken before.
+	 */
+	public synchronized String takeInitialPasswordNotice() {
+		String notice = _initialPasswordNotice;
+		_initialPasswordNotice = null;
+		return notice;
 	}
 
 	private void internalStartUp() {

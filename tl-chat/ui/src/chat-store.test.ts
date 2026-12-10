@@ -583,6 +583,15 @@ describe('the host\'s context prefix', () => {
  * wait on the server.
  */
 describe('sending', () => {
+  /** The policy a chat control publishes for images and PDF. */
+  const IMAGES_AND_PDF = {
+    accept: 'image/png,image/jpeg,application/pdf',
+    types: ['image/png', 'image/jpeg', 'application/pdf'],
+    maxFiles: 5,
+    maxFileSize: 10 * 1024 * 1024,
+    maxMessageSize: 50 * 1024 * 1024,
+  }
+
   /** A labelled stand-in for a picked file. */
   function file(name: string, type: string, size = 4): File {
     return new File([new Uint8Array(size)], name, { type })
@@ -726,6 +735,8 @@ describe('sending', () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
 
+    store.takeSubjectFeatures({ attachments: IMAGES_AND_PDF })
+
     const refused = await store.actions.attach([
       file('eins.png', 'image/png'),
       file('zwei.png', 'image/png'),
@@ -733,7 +744,9 @@ describe('sending', () => {
     ])
 
     expect(uploads.map((files) => files.map((f) => f.name))).toEqual([['eins.png', 'zwei.png']])
-    expect(refused).toBe(`notiz.txt: ${bundle('de').onlyImagesAndPdf} · zwei.png: zu viele`)
+    expect(refused).toBe(
+      `notiz.txt: ${bundle('de').typeNotAllowed('image/png, image/jpeg, application/pdf')} · zwei.png: zu viele`,
+    )
 
     await settle()
     release()
@@ -770,6 +783,39 @@ describe('sending', () => {
     expect(store.getState().draftAttachments).toEqual([])
 
     await settle()
+    release()
+  })
+
+  it('checks the files of a new chat against the policy of the subject features, counting what is attached', async () => {
+    answerUploads(async () => ({ success: true, [FIELD_REASON]: [] }))
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
+    store.takeSubjectFeatures({
+      attachments: { ...IMAGES_AND_PDF, maxFiles: 3, maxFileSize: 100, maxMessageSize: 150 },
+    })
+    store.takeAttachments({ '': [{ id: 'f1', fileName: 'a.pdf', mimeType: 'application/pdf', size: 90 }] })
+
+    const refused = await store.actions.attach([
+      file('gross.png', 'image/png', 101),
+      file('passt.png', 'image/png', 50),
+      file('zuviel.png', 'image/png', 20),
+    ])
+
+    const labels = bundle('de')
+    expect(uploads.map((files) => files.map((f) => f.name))).toEqual([['passt.png']])
+    expect(refused).toBe(
+      `gross.png: ${labels.largerThan('100 B')} · zuviel.png: ${labels.messageLargerThan('150 B')}`,
+    )
+    release()
+  })
+
+  it('leaves the decision to the server while no policy is known', async () => {
+    answerUploads(async () => ({ success: true, [FIELD_REASON]: [] }))
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL, tlUpload)
+
+    expect(await store.actions.attach([file('notiz.txt', 'text/plain')])).toBe('')
+    expect(uploads.map((files) => files.map((f) => f.name))).toEqual([['notiz.txt']])
     release()
   })
 
@@ -1805,9 +1851,9 @@ describe('recovering a run on boot', () => {
       header: 'Rechnungen',
       interactionType: 'choice',
       multiSelect: true,
-      answered: false,
       options: [{ label: 'RE-1' }, { label: 'RE-2', description: 'Vom Montag' }],
     })
+    expect(cards[0].type === 'interaction_request' ? cards[0].end : 'missing').toBeUndefined()
 
     release()
   })
@@ -1996,13 +2042,73 @@ describe('recovering a run on boot', () => {
       .messages.find((m) => m.type === 'approval_request' && m.approvalRequestId === 'r7')
     expect(shown).toBeDefined()
 
-    streams[0].emit('interaction_resolved', { requestId: 'r7', outcome: 'REJECTED:Zu teuer.' })
+    streams[0].emit('interaction_resolved', { requestId: 'r7', outcome: 'REJECTED' })
     await settle()
 
     const card = store
       .getState()
       .messages.find((m) => m.type === 'approval_request' && m.approvalRequestId === 'r7')
     expect(card && card.type === 'approval_request' ? card.outcome : 'missing').toBe('REJECTED')
+
+    release()
+  })
+
+  /**
+   * The run's own window hears the end twice: from the store (`interaction_resolved`) and from the
+   * run (`approval_resolved`). The first report closes the card, the second changes nothing.
+   */
+  it('keeps the first end of an approval reported twice', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    streams[0].emit('approval_required', { approvalRequestId: 'r9', toolName: 'writeInvoice', argsJson: '{}' })
+    await settle()
+
+    streams[0].emit('interaction_resolved', { requestId: 'r9', outcome: 'CANCELLED' })
+    await settle()
+    const closed = store.getState().messages
+    streams[0].emit('approval_resolved', { approvalRequestId: 'r9', outcome: 'TIMED_OUT' })
+    await settle()
+
+    const card = store
+      .getState()
+      .messages.find((m) => m.type === 'approval_request' && m.approvalRequestId === 'r9')
+    expect(card && card.type === 'approval_request' ? card.outcome : 'missing').toBe('CANCELLED')
+    expect(store.getState().messages).toBe(closed)
+
+    release()
+  })
+
+  /**
+   * A question's card closes on every end the store reports and keeps how it ended; an end the
+   * client does not know counts as answered. The end of a question is no approval.
+   */
+  it('closes a question on its answer, its timeout and its stop', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    for (const [requestId, outcome] of [
+      ['q-answered', 'RESOLVED'],
+      ['q-late', 'TIMED_OUT'],
+      ['q-stopped', 'CANCELLED'],
+      ['q-unknown', 'SOMETHING_NEW'],
+    ]) {
+      streams[0].emit('user_interaction', { requestId, question: 'Welche Region?', type: 'text' })
+      await settle()
+      streams[0].emit('interaction_resolved', { requestId, outcome })
+    }
+    await settle()
+
+    const questions = store.getState().messages.filter((m) => m.type === 'interaction_request')
+    expect(questions.map((m) => (m.type === 'interaction_request' ? m.end : 'missing'))).toEqual([
+      'RESOLVED',
+      'TIMED_OUT',
+      'CANCELLED',
+      'RESOLVED',
+    ])
+    expect(store.getState().messages.some((m) => m.type === 'approval_request')).toBe(false)
 
     release()
   })
@@ -3366,7 +3472,7 @@ describe('the features of a new conversation', () => {
     modelPicker: false,
     effortPicker: false,
     mcpPicker: false,
-    attachments: true,
+    attachments: { accept: 'text/csv', types: ['text/csv'], maxFiles: 2, maxFileSize: 1024, maxMessageSize: 2048 },
     approvals: false,
   }
 

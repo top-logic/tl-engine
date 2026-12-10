@@ -1,329 +1,159 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	The document viewer of the React UI: the table on the left lists the documents, the pane on the
-	right previews the selected one. The preview has one panel per kind of document - a picture in
-	the image element (<image>), a PDF in the PDF viewer (<pdf>), an HTML file as a document of its
-	own (<html display="document">) - chosen by a <switch> on the content type of the document that
-	stands directly in the split pane, so the panel shown spans the whole pane. Without a selected
-	document, a preview panel with a hint stands there instead. The preview needs at least 560 pixels
-	beside the list; in a narrower window the list stands above the preview, and the preview is as
-	high as the visible area of the split. Above its viewer, each document panel
-	shows the file of the selected document in a read-only binary field
-	(<value-input type="tl.core:Binary">) with a download link. The toolbar of the list uploads
-	further documents and deletes the selected one; the button under the hint above the list
-	(<button> with an upload command as action) uploads documents as well. An uploaded file becomes a
-	document named after the file and is selected right away.
-	The panels of the list, of the properties and of the preview can be maximized over the content
-	area beside the sidebar (maximizable="true"); list and properties can be minimized to their
-	title bars (minimizable="true"), which shrinks their pane.
+	The document viewer of the React UI. Its content - the list of the documents
+	(demo/pdf-demo/documents.view.xml), the properties of the selected one
+	(demo/pdf-demo/properties.view.xml) and its preview (demo/pdf-demo/preview.view.xml) - is
+	written once, in views of its own, which this view includes with <view-ref> and connects through
+	the "document" channel. A <display-switch> arranges them differently for a wide and for a narrow
+	window:
 	
-	Below the list, the properties panel edits the selected document in a <form>. In edit mode, the
-	form's own upload command "Replace file" puts a picked file into the file field of the form
-	(<read-form-object> results in the object the form edits); Save stores it together with the
-	other input, Cancel drops it. The file of the seeded document "Document Viewer" cannot be
-	replaced: the disabled button names the reason as its tooltip.
+	- In a wide window (<regular>), the list stands on the left with the properties below it, and the
+	preview spans the right. The preview needs at least 560 pixels beside the list. The panels of the
+	list, of the properties and of the preview can be maximized over the content area beside the
+	sidebar (maximizable="true"); list and properties can be minimized to their title bars
+	(minimizable="true"), which shrinks their pane. The list uploads documents, the properties edit
+	and delete the selected one.
 	
-	Every viewer reads the "data" channel, which is derived from the "document" channel the
-	<switch> switches on. They therefore change within the same notification - the viewer being
-	replaced sees the new document value before its container replaces it.
+	- In a narrow window (<compact>), a <tile-stack> shows the list alone. Selecting a document opens
+	its frame: the frame "document" follows the "document" channel (follow="document"), so it is put
+	on the path as soon as the list writes a document into the channel, and leaving it through the
+	breadcrumb empties the channel again - and so does deleting the document in its properties, which
+	leads back to the list. The frame shows a dashboard with a tile for the properties and one for
+	the preview, each pushing a frame of its own. The list inside the stack writes the
+	"document" channel through the binding of the stack, under the name of its own channel
+	"selection". The frames "properties" and "preview" take the document from the frame below as a
+	path parameter, so the address names it once: .../document/<id>/preview. The breadcrumb stands
+	inset above the stack rather than in the app bar, because the document viewer is an entry point
+	of its own as well, displayed without the app shell.
+	
+	The selected document and the drill-down path are channels of this view, so the arrangement
+	shown after the window changes its width shows the same document.
 -->
 <view>
 	<channels>
-		<channel name="document"/>
-		<derived-channel name="data"
-			expr="$document.get(`demo.documents:Document#data`)"
-			inputs="document"
+		<channel name="document"
+			type="demo.documents:Document"
 		/>
-		<channel name="documentEditMode"/>
-		<derived-channel name="editedDocument"
-			expr="if($editing == true, $document, null)"
-			inputs="document, documentEditMode as editing"
-		/>
-		<derived-channel name="name"
-			expr="$document.get(`demo.documents:Document#name`)"
-			inputs="document"
-		/>
+		<channel name="navPath"/>
 	</channels>
-	<split-panel
-		orientation="horizontal"
-		resizable="true"
-	>
-		<panes>
-			<pane
-				min-size="220"
-				size="30"
-				unit="%"
+	<display-switch>
+		<regular>
+			<split-panel
+				orientation="horizontal"
+				resizable="true"
 			>
-				<split-panel
-					orientation="vertical"
-					resizable="true"
-				>
-					<panes>
-						<pane
-							size="65"
-							unit="%"
+				<panes>
+					<pane
+						min-size="220"
+						size="30"
+						unit="%"
+					>
+						<split-panel
+							orientation="vertical"
+							resizable="true"
 						>
-							<panel
-								maximizable="true"
-								minimizable="true"
-							>
-								<title>
-									<en>Documents</en>
-									<de>Dokumente</de>
-								</title>
-								<commands>
-									<upload-command
-										accept="image/*,.pdf,.html,text/html"
-										image="css:bi bi-upload"
-										multiple="true"
-										placement="TOOLBAR"
-									>
-										<label>
-											<en>Upload</en>
-											<de>Hochladen</de>
-										</label>
-										<access>
-											<create type="demo.documents:Document"/>
-										</access>
-										<with-transaction>
-											<commitMessage>
-												<en>Uploaded document {0}.</en>
-												<de>Dokument {0} hochgeladen.</de>
-											</commitMessage>
-											<execute-script function="{ doc = new(`demo.documents:Document`); $doc.set(`demo.documents:Document#name`, label($file)); $doc.set(`demo.documents:Document#data`, $file); $doc; }"/>
-											<with-result>
-												<write-channel name="document"/>
-											</with-result>
-										</with-transaction>
-									</upload-command>
-									<generic-command
-										image="css:bi bi-trash"
-										inputs="document"
-										placement="TOOLBAR"
-									>
-										<label>
-											<en>Delete</en>
-											<de>Löschen</de>
-										</label>
-										<executability>
-											<null-input-disabled/>
-										</executability>
-										<delete-object/>
-										<write-channel name="document"
-											clear="true"
-										/>
-									</generic-command>
-								</commands>
-								<inset>
-									<text>
-										<label>
-											<en>Upload a picture, a PDF file or an HTML file to add it to the list. The document selected here is shown in the preview beside it.</en>
-											<de>Laden Sie ein Bild, eine PDF-Datei oder eine HTML-Datei hoch, um sie der Liste hinzuzufügen. Das hier gewählte Dokument wird in der Vorschau daneben angezeigt.</de>
-										</label>
-									</text>
-									<button>
-										<action class="com.top_logic.layout.view.command.UploadCommand"
-											accept="image/*,.pdf,.html,text/html"
-											image="css:bi bi-upload"
-											multiple="true"
-										>
-											<label>
-												<en>Choose file...</en>
-												<de>Datei wählen...</de>
-											</label>
-											<access>
-												<create type="demo.documents:Document"/>
-											</access>
-											<with-transaction>
-												<commitMessage>
-													<en>Uploaded document {0}.</en>
-													<de>Dokument {0} hochgeladen.</de>
-												</commitMessage>
-												<execute-script function="{ doc = new(`demo.documents:Document`); $doc.set(`demo.documents:Document#name`, label($file)); $doc.set(`demo.documents:Document#data`, $file); $doc; }"/>
-												<with-result>
-													<write-channel name="document"/>
-												</with-result>
-											</with-transaction>
-										</action>
-									</button>
-								</inset>
-								<table
-									observed-types="demo.documents:Document"
-									selection="document"
-									types="demo.documents:Document"
+							<panes>
+								<pane
+									size="65"
+									unit="%"
 								>
-									<columns>
-										<column attribute="name"/>
-									</columns>
-									<rows>all(`demo.documents:Document`)</rows>
-								</table>
-							</panel>
-						</pane>
-						<pane
-							size="35"
-							unit="%"
+									<view-ref view="demo/pdf-demo/documents.view.xml">
+										<bind
+											channel="selection"
+											to="document"
+										/>
+									</view-ref>
+								</pane>
+								<pane
+									size="35"
+									unit="%"
+								>
+									<view-ref view="demo/pdf-demo/properties.view.xml">
+										<bind
+											channel="document"
+											to="document"
+										/>
+									</view-ref>
+								</pane>
+							</panes>
+						</split-panel>
+					</pane>
+					<pane
+						min-size="560"
+						size="70"
+						unit="%"
+					>
+						<view-ref view="demo/pdf-demo/preview.view.xml">
+							<bind
+								channel="document"
+								to="document"
+							/>
+						</view-ref>
+					</pane>
+				</panes>
+			</split-panel>
+		</regular>
+		<compact>
+			<stack>
+				<inset>
+					<tile-breadcrumb path="navPath">
+						<home-label>
+							<en>Documents</en>
+							<de>Dokumente</de>
+						</home-label>
+					</tile-breadcrumb>
+				</inset>
+				<tile-stack
+					initial="demo/pdf-demo/documents.view.xml"
+					path="navPath"
+				>
+					<bindings>
+						<bind
+							channel="selection"
+							to="document"
+						/>
+					</bindings>
+					<frame id="document"
+						follow="document"
+						route="document/:document"
+						view="demo/pdf-demo/document.view.xml"
+					>
+						<param name="document"
+							expr="objectId($document)"
+							reverse="$value.objectResolve(`demo.documents:Document`)"
+						/>
+						<label class="com.top_logic.layout.view.tiles.ScriptedTileLabel"
+							expr="$document.get(`demo.documents:Document#name`)"
+							inputs="document"
+						/>
+						<frame id="properties"
+							route="properties"
+							view="demo/pdf-demo/properties.view.xml"
 						>
-							<panel
-								maximizable="true"
-								minimizable="true"
-							>
-								<title>
+							<param name="document"/>
+							<label class="com.top_logic.layout.view.tiles.StaticTileLabel">
+								<value>
 									<en>Properties</en>
 									<de>Eigenschaften</de>
-								</title>
-								<form
-									editMode="documentEditMode"
-									input="document"
-								>
-									<field attribute="name"/>
-									<field
-										attribute="data"
-										readonly="true"
-									/>
-									<commands>
-										<upload-command
-											accept="image/*,.pdf,.html,text/html"
-											image="css:bi bi-arrow-repeat"
-											inputs="editedDocument as document"
-											multiple="false"
-											placement="TOOLBAR"
-										>
-											<label>
-												<en>Replace file</en>
-												<de>Datei ersetzen</de>
-											</label>
-											<executability>
-												<null-input-hidden/>
-												<disabled-if expr="if($document.get(`demo.documents:Document#name`) == 'Document Viewer', #('The document &quot;Document Viewer&quot; ships with the demo and keeps its file.'@en, 'Das Dokument &quot;Document Viewer&quot; gehört zur Demo und behält seine Datei.'@de), null)"/>
-											</executability>
-											<read-form-object>
-												<with-result>
-													<execute-script function="{ $result.set(`demo.documents:Document#data`, $file); $result; }"/>
-												</with-result>
-											</read-form-object>
-										</upload-command>
-									</commands>
-								</form>
-							</panel>
-						</pane>
-					</panes>
-				</split-panel>
-			</pane>
-			<pane
-				min-size="560"
-				size="70"
-				unit="%"
-			>
-				<switch input="document">
-					<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('image/')">
-						<panel maximizable="true">
-							<title>
-								<en>Picture</en>
-								<de>Bild</de>
-							</title>
-							<title-content>
-								<text input="name"/>
-							</title-content>
-							<inset>
-								<fields>
-									<value-input
-										readonly="true"
-										type="tl.core:Binary"
-										value="data"
-									>
-										<label>
-											<en>File</en>
-											<de>Datei</de>
-										</label>
-									</value-input>
-								</fields>
-							</inset>
-							<image input="data">
-								<alt>
-									<en>The selected picture.</en>
-									<de>Das gewählte Bild.</de>
-								</alt>
-							</image>
-						</panel>
-					</case>
-					<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('application/pdf')">
-						<panel maximizable="true">
-							<title>
-								<en>PDF document</en>
-								<de>PDF-Dokument</de>
-							</title>
-							<title-content>
-								<text input="name"/>
-							</title-content>
-							<inset>
-								<fields>
-									<value-input
-										readonly="true"
-										type="tl.core:Binary"
-										value="data"
-									>
-										<label>
-											<en>File</en>
-											<de>Datei</de>
-										</label>
-									</value-input>
-								</fields>
-							</inset>
-							<pdf input="data"/>
-						</panel>
-					</case>
-					<case test="$document != null &amp;&amp; binaryContentType($document.get(`demo.documents:Document#data`)).stringStartsWith('text/html')">
-						<panel maximizable="true">
-							<title>
-								<en>HTML document</en>
-								<de>HTML-Dokument</de>
-							</title>
-							<title-content>
-								<text input="name"/>
-							</title-content>
-							<inset>
-								<fields>
-									<value-input
-										readonly="true"
-										type="tl.core:Binary"
-										value="data"
-									>
-										<label>
-											<en>File</en>
-											<de>Datei</de>
-										</label>
-									</value-input>
-								</fields>
-							</inset>
-							<html
-								display="document"
-								input="data"
-								print="true"
-							/>
-						</panel>
-					</case>
-					<default>
-						<panel maximizable="true">
-							<title>
-								<en>Preview</en>
-								<de>Vorschau</de>
-							</title>
-							<title-content>
-								<text input="name"/>
-							</title-content>
-							<inset>
-								<text>
-									<label>
-										<en>Select a document in the table; pictures are shown inline, PDF files in the PDF viewer, HTML files as a document of their own.</en>
-										<de>Wählen Sie ein Dokument in der Tabelle; Bilder werden direkt angezeigt, PDF-Dateien im PDF-Viewer, HTML-Dateien als eigenständiges Dokument.</de>
-									</label>
-								</text>
-							</inset>
-						</panel>
-					</default>
-				</switch>
-			</pane>
-		</panes>
-	</split-panel>
+								</value>
+							</label>
+						</frame>
+						<frame id="preview"
+							route="preview"
+							view="demo/pdf-demo/preview.view.xml"
+						>
+							<param name="document"/>
+							<label class="com.top_logic.layout.view.tiles.StaticTileLabel">
+								<value>
+									<en>Preview</en>
+									<de>Vorschau</de>
+								</value>
+							</label>
+						</frame>
+					</frame>
+				</tile-stack>
+			</stack>
+		</compact>
+	</display-switch>
 </view>

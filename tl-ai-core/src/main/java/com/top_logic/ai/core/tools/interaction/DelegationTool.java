@@ -45,6 +45,7 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.session.ConversationLogListener;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 
 /**
  * A tool that delegates work to another agent by spawning an isolated {@link AgentLoop}.
@@ -226,7 +227,7 @@ public class DelegationTool implements Tool {
 				parentExecution == null || !AgentExecutionStore.Module.INSTANCE.isActive() ? null
 					: AgentExecutionStore.getInstance().sessionOf(parentExecution);
 			RunRecording recording = RunRecording.open(_targetAgentName, parentSession, parentExecution,
-				childContext.executionHandle(), (Supplier<String>) null, childListener);
+				childContext.executionHandle(), (Supplier<List<PersistedTurn>>) null, childListener);
 
 			AgentResult result;
 			try {

@@ -89,15 +89,20 @@ public final class ConversationLogSerializer {
 	 * Serializes the given turns to JSON in the same format as {@link #toJson(ConversationLog)}.
 	 *
 	 * <p>
-	 * Used to persist a single run's slice of a longer conversation, e.g. as the transcript of
-	 * one agent execution.
+	 * Used to hand a single run's slice of a longer conversation on as text.
 	 * </p>
 	 */
 	public static String toJson(List<Turn> turns) {
+		return dtosToJson(toDtos(turns));
+	}
+
+	/**
+	 * Serializes the given persisted turns, e.g. the turns a run recorded, to JSON in the same
+	 * format as {@link #toJson(ConversationLog)}.
+	 */
+	public static String dtosToJson(List<PersistedTurn> turns) {
 		PersistedConversationV2 dto = PersistedConversationV2.create();
-		for (Turn turn : turns) {
-			dto.addTurn(toTurnDto(turn));
-		}
+		dto.setTurns(turns);
 		StringW buffer = new StringW();
 		try (JsonWriter json = new JsonWriter(buffer)) {
 			dto.writeTo(json);
@@ -108,51 +113,45 @@ public final class ConversationLogSerializer {
 	}
 
 	/**
-	 * The given transcript with one assistant part replaced by a newer form of it.
+	 * The persisted form of the given turns, as a run's {@link com.top_logic.ai.core.execution.model.Turn}
+	 * objects record them.
+	 */
+	public static List<PersistedTurn> toDtos(List<Turn> turns) {
+		List<PersistedTurn> result = new ArrayList<>(turns.size());
+		for (Turn turn : turns) {
+			result.add(toTurnDto(turn));
+		}
+		return result;
+	}
+
+	/**
+	 * Replaces one assistant part of the given turn by a newer form of it.
 	 *
 	 * <p>
-	 * For a part that changes after the run that recorded it has written its transcript - a
-	 * background subagent ends long after the lead's turn did. The part is found by its
-	 * {@link Part#id() id}; everything else is written back as it was read.
+	 * For a part that changes after the run that recorded it has written its turns - a background
+	 * subagent ends long after the lead's turn did. The part is found by its {@link Part#id() id};
+	 * everything else of the turn stays as it is.
 	 * </p>
 	 *
-	 * @param transcript
-	 *        A run's serialized turns, as {@link #toJson(List)} writes them.
+	 * @param turn
+	 *        The turn to change.
 	 * @param part
 	 *        The part's new form.
-	 * @return The rewritten transcript, or <code>null</code> when the transcript holds no part with
-	 *         that id - a checkpoint written before the part was recorded.
-	 * @throws IOException
-	 *         When the transcript cannot be read.
+	 * @return Whether the turn held a part with that id.
 	 */
-	public static String replacePart(String transcript, Part part) throws IOException {
-		if (transcript == null || transcript.isEmpty()) {
-			return null;
-		}
-		PersistedConversationV2 conversation =
-			PersistedConversationV2.readPersistedConversationV2(new JsonReader(new StringR(transcript)));
+	public static boolean replacePart(PersistedTurn turn, Part part) {
+		List<PersistedPart> parts = new ArrayList<>(turn.getAssistantParts());
 		boolean replaced = false;
-		for (PersistedTurn turn : conversation.getTurns()) {
-			List<PersistedPart> parts = new ArrayList<>(turn.getAssistantParts());
-			for (int i = 0; i < parts.size(); i++) {
-				if (part.id().equals(fromPartDto(parts.get(i)).id())) {
-					parts.set(i, toPartDto(part));
-					replaced = true;
-				}
-			}
-			if (replaced) {
-				turn.setAssistantParts(parts);
-				break;
+		for (int i = 0; i < parts.size(); i++) {
+			if (part.id().equals(fromPartDto(parts.get(i)).id())) {
+				parts.set(i, toPartDto(part));
+				replaced = true;
 			}
 		}
-		if (!replaced) {
-			return null;
+		if (replaced) {
+			turn.setAssistantParts(parts);
 		}
-		StringW buffer = new StringW();
-		try (JsonWriter json = new JsonWriter(buffer)) {
-			conversation.writeTo(json);
-		}
-		return buffer.toString();
+		return replaced;
 	}
 
 	/** Deserializes a conversation log from JSON. */
@@ -167,8 +166,15 @@ public final class ConversationLogSerializer {
 		} catch (IOException ex) {
 			throw new RuntimeException("Failed to deserialize conversation log", ex);
 		}
+		return fromDtos(dto.getTurns());
+	}
+
+	/**
+	 * The conversation log the given persisted turns describe, e.g. the turns a run recorded.
+	 */
+	public static ConversationLog fromDtos(List<PersistedTurn> turns) {
 		ConversationLog log = new ConversationLog();
-		for (PersistedTurn turnDto : dto.getTurns()) {
+		for (PersistedTurn turnDto : turns) {
 			// The turn began when it began, not when it was read back (#568). A transcript that
 			// carries no start - none written by this class - falls back to now, as before. It keeps
 			// its ID, by which the run that ended with it is found again.

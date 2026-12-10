@@ -32,13 +32,12 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
-import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
+import com.top_logic.ai.core.execution.model.Turn;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 
 import de.haumacher.msgbuf.io.StringR;
-import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonReader;
-import de.haumacher.msgbuf.json.JsonWriter;
 
 /**
  * Chat-side access to persistent {@link AgentSession} objects (kind CHAT).
@@ -242,21 +241,14 @@ public class ChatHistoryService {
 		Map<String, RecordedRun> result = new HashMap<>();
 		try {
 			for (AgentExecution execution : store().executionsOf((AgentSession) session)) {
-				String transcript = execution.getTranscript();
-				if (execution.getParentExecution() != null || transcript == null || transcript.isEmpty()) {
+				if (execution.getParentExecution() != null) {
 					continue;
 				}
-				try {
-					List<PersistedTurn> turns = PersistedConversationV2
-						.readPersistedConversationV2(new JsonReader(new StringR(transcript))).getTurns();
-					if (!turns.isEmpty()) {
-						Double cost = execution.getCost();
-						result.put(turns.get(turns.size() - 1).getId(), new RecordedRun(execution.getStartedAt(),
-							execution.getEndedAt(), cost == null ? null : new Money(cost.doubleValue(), Money.USD)));
-					}
-				} catch (IOException | RuntimeException ex) {
-					Logger.warn("Skipping unreadable transcript of run " + execution.getRunId()
-						+ ": " + ex.getMessage(), ChatHistoryService.class);
+				List<Turn> turns = store().turnsOf(execution);
+				if (!turns.isEmpty()) {
+					Double cost = execution.getCost();
+					result.put(turns.get(turns.size() - 1).getTurnId(), new RecordedRun(execution.getStartedAt(),
+						execution.getEndedAt(), cost == null ? null : new Money(cost.doubleValue(), Money.USD)));
 				}
 			}
 		} catch (RuntimeException ex) {
@@ -268,46 +260,29 @@ public class ChatHistoryService {
 
 	/**
 	 * Loads the session's full conversation as a single {@code PersistedConversationV2} JSON
-	 * blob, merged from the per-execution transcripts in run order.
+	 * blob, merged from the recorded turns of its runs in run order.
 	 *
 	 * @return the merged conversation JSON, or null if the session has no recorded turns.
 	 */
 	public static String loadConversationJson(TLObject session) {
 		try {
-			PersistedConversationV2 merged = PersistedConversationV2.create();
+			List<PersistedTurn> merged = new ArrayList<>();
 			for (AgentExecution execution : store().executionsOf((AgentSession) session)) {
 				// Only top-level runs belong to the main chat stream. Sub-agent runs are recorded
-				// as child executions (parentExecution set) with their own transcript; merging
-				// them here would splice a sub-agent's internal turns inline into the chat. They
-				// are surfaced separately via the background-tasks panel (execution transcript
+				// as child executions (parentExecution set) with turns of their own; merging them
+				// here would splice a sub-agent's internal turns inline into the chat. They are
+				// surfaced separately via the background-tasks panel (execution transcript
 				// endpoint).
 				if (execution.getParentExecution() != null) {
 					continue;
 				}
-				String transcript = execution.getTranscript();
-				if (transcript == null || transcript.isEmpty()) {
-					continue;
-				}
-				try {
-					PersistedConversationV2 part = PersistedConversationV2
-						.readPersistedConversationV2(new JsonReader(new StringR(transcript)));
-					for (PersistedTurn turn : part.getTurns()) {
-						merged.addTurn(turn);
-					}
-				} catch (IOException | RuntimeException ex) {
-					Logger.warn("Skipping unreadable transcript of run " + execution.getRunId()
-						+ ": " + ex.getMessage(), ChatHistoryService.class);
-				}
+				merged.addAll(store().readTurns(execution));
 			}
-			if (merged.getTurns().isEmpty()) {
+			if (merged.isEmpty()) {
 				return null;
 			}
-			StringW buffer = new StringW();
-			try (JsonWriter json = new JsonWriter(buffer)) {
-				merged.writeTo(json);
-			}
-			return buffer.toString();
-		} catch (IOException | RuntimeException ex) {
+			return ConversationLogSerializer.dtosToJson(merged);
+		} catch (RuntimeException ex) {
 			Logger.error("Failed to load conversation: " + ex.getMessage(), ex, ChatHistoryService.class);
 			return null;
 		}

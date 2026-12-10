@@ -28,8 +28,11 @@ import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.element.model.migration.model.UpdateTLAnnotations;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -44,13 +47,16 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * Tests the migration {@value #VERSION}: it deletes the recorded sessions with everything recorded
- * under them, and keeps what outlives a conversation.
+ * under them, keeps what outlives a conversation, and sets the definition of the derived transcript
+ * to the one the model ships.
  */
 public class TestDeleteRecordedSessions extends BasicTestCase {
 
 	private static final String MODULE = "tl-ai-core";
 
 	private static final String VERSION = "Ticket_30801_turn_objects";
+
+	private static final String TRANSCRIPT_HTML = "tl.ai.execution:AgentExecution#transcriptHtml";
 
 	/**
 	 * After the migration there is no session, run, turn, question or task; a memory that came out
@@ -91,12 +97,47 @@ public class TestDeleteRecordedSessions extends BasicTestCase {
 		assertTrue(memory.tValid());
 	}
 
-	/** Runs the post-processors of the migration, in a transaction, as the migration does. */
-	private static BufferingProtocol runPostProcessors() throws Exception {
+	/**
+	 * The migration sets the definition of the derived attribute {@code transcriptHtml} to the one
+	 * the model ships, so that an application without the automatic model upgrade renders the turns
+	 * instead of reading the dropped attribute {@code transcript}.
+	 */
+	public void testTranscriptHtmlIsUpdatedToTheShippedDefinition() throws Exception {
+		MigrationConfig migration = readMigration();
+		UpdateTLAnnotations.Config update = migration.getProcessors().stream()
+			.filter(UpdateTLAnnotations.Config.class::isInstance)
+			.map(UpdateTLAnnotations.Config.class::cast)
+			.filter(config -> TRANSCRIPT_HTML.equals(config.getName()))
+			.findFirst()
+			.orElse(null);
+		assertNotNull("The migration updates the definition of " + TRANSCRIPT_HTML + ".", update);
+
+		TLStorage migrated = update.getAnnotation(TLStorage.class);
+		TLStorage shipped = TlAiExecutionFactory.getTranscriptHtmlAgentExecutionAttr().getAnnotation(TLStorage.class);
+		assertNotNull(migrated);
+		assertNotNull(shipped);
+		assertEquals("The migration writes the definition the model ships (whitespace aside).",
+			normalized(TypedConfiguration.toString(shipped)), normalized(TypedConfiguration.toString(migrated)));
+		assertFalse("The definition reads no dropped attribute.",
+			TypedConfiguration.toString(migrated).contains("AgentExecution#transcript`"));
+	}
+
+	private static String normalized(String xml) {
+		return xml.replaceAll("\\s+", " ").trim();
+	}
+
+	private static MigrationConfig readMigration() {
 		BufferingProtocol log = new BufferingProtocol();
 		MigrationConfig migration = MigrationUtil.readMigration(log, MODULE, VERSION + MigrationUtil.MIGRATION_FILE_SUFFIX);
 		log.checkErrors();
 		assertNotNull("The migration must exist: " + VERSION, migration);
+		return migration;
+	}
+
+	/** Runs the post-processors of the migration, in a transaction, as the migration does. */
+	private static BufferingProtocol runPostProcessors() throws Exception {
+		BufferingProtocol log = new BufferingProtocol();
+		MigrationConfig migration = readMigration();
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		try (Transaction tx = kb.beginTransaction()) {
 			for (PolymorphicConfiguration<? extends MigrationPostProcessor> config : migration.getPostProcessors()) {

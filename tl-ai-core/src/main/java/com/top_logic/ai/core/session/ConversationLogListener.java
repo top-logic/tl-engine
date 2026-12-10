@@ -920,7 +920,7 @@ public class ConversationLogListener implements AgentEventListener {
 	 * <p>
 	 * Its part says {@code RUNNING} from now on, in the turn that started it and in the recorded
 	 * transcript of that turn's run - once that run has written it, see
-	 * {@link AgentExecutionStore#replaceTranscriptPart(AgentExecution, Part)} - so that a reloaded card
+	 * {@link AgentExecutionStore#replaceTurnPart(AgentExecution, Part)} - so that a reloaded card
 	 * shows it at work rather than waiting. The part is written before the event is sent, so a window
 	 * that is told and reads the conversation back finds it. A subagent that started at once is left
 	 * as it is and announced no second time: its start already said it runs.
@@ -1060,7 +1060,7 @@ public class ConversationLogListener implements AgentEventListener {
 	private static void replaceSubagentPart(SubagentPlace place, Part.SubagentPart replacement) {
 		place.turn().updatePart(place.partId(), replacement);
 		if (place.leadExecution() != null && AgentExecutionStore.Module.INSTANCE.isActive()) {
-			AgentExecutionStore.getInstance().replaceTranscriptPart(place.leadExecution(), replacement);
+			AgentExecutionStore.getInstance().replaceTurnPart(place.leadExecution(), replacement);
 		}
 	}
 

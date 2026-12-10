@@ -348,11 +348,8 @@
 							</storage-algorithm>
 						</annotations>
 					</property>
-					<property name="transcript"
-						type="tl.core:Text"
-					/>
 					<!--
-						The transcript rendered as HTML, for the "Transkript" group of the agent
+						The run's turns rendered as HTML, for the "Transkript" group of the agent
 						activity monitor.
 
 						Derived attribute rather than a form element: a macro attribute needs nothing
@@ -360,10 +357,11 @@
 						element would pull tl-layout-formeditor into every application that uses
 						tl-ai-core. As a side effect the rendering is reusable outside that one view.
 
-						Two facts the panel states rather than hides: the transcript is written when a
-						run finishes (AgentExecutionStore.finishExecution), so a running or a crashed
-						run has none; and the column allows 10 MB, so a blob beyond maxChars is
-						reported by its size instead of being parsed in the rendering thread.
+						The turns are the run's Turn objects. A running run shows the turns of its
+						last checkpoint (AgentExecutionStore.checkpointTurns), which it writes when it
+						starts and whenever it waits for a person. The content of a turn allows 10 MB,
+						so a turn whose content exceeds maxChars is reported by its size instead of
+						being parsed in the rendering thread.
 					-->
 					<property name="transcriptHtml"
 						type="tl.model.search:Macro"
@@ -373,7 +371,8 @@
 								<macro>
 									<expr><![CDATA[
 										e -> {
-											raw = $e.get(`tl.ai.execution:AgentExecution#transcript`);
+											rows = $e.referers(`tl.ai.execution:Turn#execution`)
+												.sort(comparator(r -> $r.get(`tl.ai.execution:Turn#turnNumber`)));
 											maxChars = 500000;
 											time = dateFormat("HH:mm:ss");
 											stamp = ms -> ifElse(isEmpty($ms), "", $time.format($ms.toDate()));
@@ -532,19 +531,23 @@
 												}}};
 											};
 
-											turn = t -> {
-												usage = $t['usage'];
+											turn = r -> {
+												raw = $r.get(`tl.ai.execution:Turn#content`);
+												t = isEmpty($raw) || length($raw) > $maxChars ? null : parseJson($raw);
+												started = $r.get(`tl.ai.execution:Turn#startedAt`);
+												input = $r.get(`tl.ai.execution:Turn#inputTokens`);
+												output = $r.get(`tl.ai.execution:Turn#outputTokens`);
 												// What the host stated about this turn. Shown with the turn and not with the
 												// user's parts, because it is not the user's text: it travels beside it.
-												context = $t['turnContext'];
+												context = isEmpty($t) ? null : $t['turnContext'];
 												{{{
 													<details class="aiTrTurn" open="open">
 														<summary>
-															<span class="aiTrTurnNo">{#('Turn {0}'@en, 'Turn {0}'@de).fill($t['turnNumber'])}</span>
-															<span class="aiTrTime">{$stamp($t['timestamp'])}</span>
-															<span class="aiTrTime">{$t['model']}</span>
-															{ isEmpty($usage) ? "" : {{{
-																<span class="aiTrTime">{$usage['inputTokens'] + $usage['outputTokens']} Token</span>
+															<span class="aiTrTurnNo">{#('Turn {0}'@en, 'Turn {0}'@de).fill($r.get(`tl.ai.execution:Turn#turnNumber`))}</span>
+															<span class="aiTrTime">{ifElse(isEmpty($started), "", $time.format($started))}</span>
+															<span class="aiTrTime">{$r.get(`tl.ai.execution:Turn#model`)}</span>
+															{ isEmpty($input) && isEmpty($output) ? "" : {{{
+																<span class="aiTrTime">{ifElse(isEmpty($input), 0, $input) + ifElse(isEmpty($output), 0, $output)} Token</span>
 															}}} }
 														</summary>
 														{ isEmpty($context) ? "" : {{{
@@ -555,25 +558,25 @@
 																<pre class="aiTrCode">{$context}</pre>
 															</div>
 														}}} }
-														{foreach($t['userParts'], p -> {{{ <div class="aiTrUser">{$part($p)}</div> }}})}
-														{foreach($t['assistantParts'], p -> $part($p))}
+														{ isEmpty($raw) || !isEmpty($t) ? "" : {{{
+															<div class="aiTrNote aiTrWarn">{#('The content of this turn is {0} characters long and is not rendered here.'@en, 'Der Inhalt dieses Turns ist {0} Zeichen lang und wird hier nicht dargestellt.'@de).fill(length($raw))}</div>
+														}}} }
+														{ isEmpty($t) ? "" : {{{
+															{foreach($t['userParts'], p -> {{{ <div class="aiTrUser">{$part($p)}</div> }}})}
+															{foreach($t['assistantParts'], p -> $part($p))}
+														}}} }
 													</details>
 												}}};
 											};
 
-											isEmpty($raw) ? {{{
-												<div class="aiTrNote">{#('No transcript. It is written when the run finishes, so a running or a crashed run has none.'@en, 'Kein Transkript. Es wird beim Abschluss des Laufs geschrieben - ein laufender oder abgestürzter Lauf hat keines.'@de)}</div>
-											}}} : (length($raw) > $maxChars ? {{{
-												<div class="aiTrNote aiTrWarn">{#('The transcript is {0} characters long and is not rendered here. The raw value is in the group below.'@en, 'Das Transkript ist {0} Zeichen lang und wird hier nicht dargestellt. Der Rohwert steht in der Gruppe darunter.'@de).fill(length($raw))}</div>
-											}}} : {
-												turns = parseJson($raw)['turns'];
-												{{{
-													<div class="aiTr">
-														<div class="aiTrNote">{#('Recorded turns: {0}'@en, 'Aufgezeichnete Turns: {0}'@de).fill($turns.size())}</div>
-														{foreach($turns, t -> $turn($t))}
-													</div>
-												}}};
-											});
+											isEmpty($rows) ? {{{
+												<div class="aiTrNote">{#('No turns recorded. A run records its turns when it starts, whenever it waits for a person, and when it finishes.'@en, 'Keine Turns aufgezeichnet. Ein Lauf zeichnet seine Turns auf, wenn er beginnt, wenn er auf eine Person wartet und wenn er endet.'@de)}</div>
+											}}} : {{{
+												<div class="aiTr">
+													<div class="aiTrNote">{#('Recorded turns: {0}'@en, 'Aufgezeichnete Turns: {0}'@de).fill($rows.size())}</div>
+													{foreach($rows, r -> $turn($r))}
+												</div>
+											}}};
 										}
 									]]></expr>
 								</macro>

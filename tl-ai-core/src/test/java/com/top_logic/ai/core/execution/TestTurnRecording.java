@@ -6,6 +6,9 @@
 package com.top_logic.ai.core.execution;
 
 import java.io.IOException;
+import java.io.StringWriter;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -20,11 +23,17 @@ import test.com.top_logic.knowledge.KBSetup;
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonWriter;
 
+import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.TurnRating;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.Turn;
+import com.top_logic.ai.core.message.TokenUsage;
+import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.Part;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.messages.PersistedPart;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.session.persist.messages.ReadSourceDto;
@@ -32,8 +41,15 @@ import com.top_logic.ai.core.session.persist.messages.TextPartDto;
 import com.top_logic.ai.core.session.persist.messages.TokenUsageDto;
 import com.top_logic.ai.core.session.persist.messages.ToolCallPartDto;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
+import com.top_logic.ai.tool.api.ReadSource;
+import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.layout.basic.DummyDisplayContext;
+import com.top_logic.layout.provider.LabelProviderService;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
+import com.top_logic.model.search.persistency.attribute.macro.ui.MacroDisplayControl;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -83,6 +99,73 @@ public class TestTurnRecording extends BasicTestCase {
 
 		List<PersistedTurn> read = store.readTurns(run);
 		assertEquals(json(turns), json(read));
+	}
+
+	/**
+	 * A conversation of several turns - with tool calls, a failed call, a subagent, a turn context
+	 * and the sources the run read - that a run writes when it ends is read back unchanged as its
+	 * conversation log.
+	 */
+	public void testConversationLogIsReadBackUnchanged() throws IOException {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentExecution run = newRun(store, "turns-log-roundtrip");
+		Instant start = Instant.parse("2026-09-30T08:00:00Z");
+		ConversationLog log = new ConversationLog();
+
+		com.top_logic.ai.core.session.Turn first = log.startTurn("log-1", start);
+		first.setModel(MODEL);
+		first.setProvider(PROVIDER);
+		first.setTurnContext("Today is Wednesday.");
+		first.setUserParts(List.of(new Part.TextPart("q-1", start, "Which offers are open?")));
+		first.addAssistantPart(new Part.ThinkingPart("th-1", start.plusSeconds(1), "Look them up first.", null));
+		first.addAssistantPart(Part.ToolCallPart.started("call-1", start.plusSeconds(2), "search", "{\"q\":\"open\"}",
+			ToolMode.READ).completed("3 offers", Duration.ofMillis(40)));
+		first.addAssistantPart(Part.ToolCallPart.started("call-2", start.plusSeconds(3), "fetch", "{}",
+			ToolMode.READ).failed("Not reachable.", Duration.ofMillis(12)));
+		first.addAssistantPart(new Part.TextPart("a-1", start.plusSeconds(4), "Three offers are open."));
+		first.setSources(List.of(new ReadSource("web", "src-1", "Offers", "https://example.com/offers",
+			"The open offers.", "", start.plusSeconds(2))));
+		first.addUsage(new TokenUsage(100, 20, 5, 30, 7));
+		log.completeTurn();
+
+		com.top_logic.ai.core.session.Turn second = log.startTurn("log-2", start.plusSeconds(60));
+		second.setModel(MODEL);
+		second.setProvider(PROVIDER);
+		second.setUserParts(List.of(new Part.TextPart("q-2", start.plusSeconds(60), "Check them in the background.")));
+		second.addAssistantPart(new Part.SubagentPart("sa-part", start.plusSeconds(61), "sa-1", "worker",
+			"Check the offers", "call-3", "run-sa-1", Part.SubagentStatus.DONE, "All valid."));
+		second.addAssistantPart(new Part.TextPart("a-2", start.plusSeconds(62), "All three are valid."));
+		second.addUsage(new TokenUsage(200, 40, 0, 0, 0));
+		log.completeTurn();
+
+		com.top_logic.ai.core.session.Turn third = log.startTurn("log-3", start.plusSeconds(120));
+		third.setUserParts(List.of(new Part.TextPart("q-3", start.plusSeconds(120), "Thanks.")));
+		third.addAssistantPart(new Part.TextPart("a-3", start.plusSeconds(121), "You are welcome."));
+		log.completeTurn();
+
+		store.finishExecution(run, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, TokenUsage.EMPTY,
+			ConversationLogSerializer.toDtos(log.turns()), "You are welcome.");
+		run = reread(run);
+
+		assertEquals(3, store.turnsOf(run).size());
+		ConversationLog read = ConversationLogSerializer.fromDtos(store.readTurns(run));
+		assertEquals(ConversationLogSerializer.toJson(log), ConversationLogSerializer.toJson(read));
+
+		String html = transcriptHtml(run);
+		assertFalse("The rendering fails nowhere: " + html, html.contains("errorFragmentContainer"));
+		assertTrue("The rendered transcript shows the turns: " + html,
+			html.contains("Three offers are open.") && html.contains("Check them in the background.")
+				&& html.contains("Today is Wednesday.") && html.contains("search"));
+	}
+
+	/** The derived attribute {@code transcriptHtml} of the given run, as the agent activity monitor shows it. */
+	private static String transcriptHtml(AgentExecution run) throws IOException {
+		SearchExpression macro = (SearchExpression) run.tValueByName(AgentExecution.TRANSCRIPT_HTML_ATTR);
+		StringWriter buffer = new StringWriter();
+		try (TagWriter out = new TagWriter(buffer)) {
+			MacroDisplayControl.writeEvaluatedMacro(DummyDisplayContext.newInstance(), out, run, macro);
+		}
+		return buffer.toString();
 	}
 
 	/**
@@ -256,6 +339,7 @@ public class TestTurnRecording extends BasicTestCase {
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestTurnRecording.class),
 				ModelService.Module.INSTANCE,
+				LabelProviderService.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE));
 	}
 }

@@ -606,13 +606,6 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
-	 * Lookup {@link AgentExecution#TRANSCRIPT_ATTR} of {@link AgentExecution}.
-	 */
-	public static com.top_logic.model.TLProperty getTranscriptAgentExecutionAttr() {
-		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.TRANSCRIPT_ATTR);
-	}
-
-	/**
 	 * Lookup {@link AgentExecution#TRANSCRIPT_HTML_ATTR} of {@link AgentExecution}.
 	 */
 	public static com.top_logic.model.TLProperty getTranscriptHtmlAgentExecutionAttr() {

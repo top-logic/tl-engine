@@ -28,11 +28,6 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
-import de.haumacher.msgbuf.io.StringR;
-import de.haumacher.msgbuf.io.StringW;
-import de.haumacher.msgbuf.json.JsonReader;
-import de.haumacher.msgbuf.json.JsonWriter;
-
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
@@ -67,7 +62,6 @@ import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.InterruptedTranscript;
-import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.model.ModelService;
@@ -425,7 +419,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 						execution.setStopReason(StopReason.ERROR.name());
 						execution.setErrorMessage(ORPHANED_RUN_ERROR);
 						execution.setEndedAt(now);
-						closeInterruptedTranscript(execution);
+						closeInterruptedTurns(execution);
 						count++;
 					}
 					tx.commit();
@@ -446,35 +440,43 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
-	 * Rewrites the checkpointed transcript of a swept run as a turn that ended (#598).
+	 * Rewrites the checkpointed turns of a swept run as turns that ended (#598).
 	 *
 	 * <p>
 	 * The checkpoint is what the chat shows of the run - the user's message and everything the
 	 * agent did before the process ended - but it was written while the run was still waiting or
-	 * working. See {@link InterruptedTranscript}. A transcript that cannot be read is left as it is:
-	 * the row is still failed, and a damaged transcript is no reason to lose the rest of the sweep.
+	 * working. See {@link InterruptedTranscript}. Turns of which one cannot be read are left as they
+	 * are: the row is still failed, and a damaged turn is no reason to lose the rest of the sweep.
+	 * Runs inside the caller's transaction.
 	 * </p>
 	 */
-	private static void closeInterruptedTranscript(AgentExecution execution) {
-		String transcript = execution.getTranscript();
-		if (transcript == null || transcript.isEmpty()) {
+	private void closeInterruptedTurns(AgentExecution execution) {
+		List<Turn> rows = turnsOf(execution);
+		if (rows.isEmpty()) {
 			return;
 		}
 		try {
-			execution.setTranscript(InterruptedTranscript.close(transcript));
+			List<PersistedTurn> turns = new ArrayList<>(rows.size());
+			for (Turn row : rows) {
+				turns.add(TurnRecords.read(row));
+			}
+			InterruptedTranscript.close(turns);
+			for (int i = 0; i < rows.size(); i++) {
+				TurnRecords.apply(rows.get(i), turns.get(i));
+			}
 		} catch (IOException | RuntimeException ex) {
-			Logger.warn("Could not close the transcript of interrupted run " + execution.getRunId()
+			Logger.warn("Could not close the turns of interrupted run " + execution.getRunId()
 				+ ": " + ex.getMessage(), ex, AgentExecutionStore.class);
 		}
 	}
 
 	/**
-	 * Writes what a running run has recorded so far, so that a process ending in the middle of it
-	 * does not take the turn with it (#598).
+	 * Writes the turns a running run has recorded so far, so that a process ending in the middle of
+	 * it does not take the turn with it (#598).
 	 *
 	 * <p>
-	 * The final transcript is written by
-	 * {@link #finishExecution(AgentExecution, ExecutionStatus, StopReason, String, TokenUsage, String, String)
+	 * The final turns are written by
+	 * {@link #finishExecution(AgentExecution, ExecutionStatus, StopReason, String, TokenUsage, List, String)
 	 * finishExecution}, which a run cut off by a restart never reaches - and the one moment a run is
 	 * most likely to be cut off is while it waits for a person, which can take the rest of the
 	 * day. Without a checkpoint the conversation came back from a restart without the user's own
@@ -485,22 +487,22 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * Does not wait: the agent thread calls this at every message boundary and must not be slowed
 	 * by a commit. The write is queued on the writer thread, behind whatever the run wrote before
 	 * and ahead of its {@code finishExecution}, so a checkpoint can never overwrite the final
-	 * transcript; a row that has ended anyway (the sweep, a second finish) is left alone. The
-	 * {@code transcript} supplier is asked on the writer thread, when the write is carried out, so
-	 * that a caller can coalesce: while one checkpoint is queued, a further boundary need not queue
+	 * turns; a row that has ended anyway (the sweep, a second finish) is left alone. The
+	 * {@code turns} supplier is asked on the writer thread, when the write is carried out, so that a
+	 * caller can coalesce: while one checkpoint is queued, a further boundary need not queue
 	 * another, the queued one will write the later state. Best-effort: a failure is logged and the
 	 * run goes on.
 	 * </p>
 	 *
 	 * @param execution
 	 *        The running execution.
-	 * @param transcript
-	 *        The run's transcript at the moment the write is carried out; returning
+	 * @param turns
+	 *        All turns of the run at the moment the write is carried out; returning
 	 *        <code>null</code> writes nothing.
 	 * @return Whether the write was queued; {@code false} when the store is not running, in which
-	 *         case {@code transcript} is never asked.
+	 *         case {@code turns} is never asked.
 	 */
-	public boolean checkpointTranscript(AgentExecution execution, Supplier<String> transcript) {
+	public boolean checkpointTurns(AgentExecution execution, Supplier<List<PersistedTurn>> turns) {
 		ThreadPoolExecutor writer = _writer;
 		if (writer == null) {
 			return false;
@@ -508,16 +510,17 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		try {
 			writer.execute(() -> ThreadContext.inSystemContext(AgentExecutionStore.class, () -> {
 				try {
-					String json = transcript.get();
-					if (json == null || execution.getEndedAt() != null) {
+					List<PersistedTurn> current = turns.get();
+					if (current == null || execution.getEndedAt() != null) {
 						return;
 					}
 					try (Transaction tx = beginTx("Checkpoint agent execution " + execution.getRunId())) {
-						execution.setTranscript(json);
-						tx.commit();
+						if (syncTurns(execution, current)) {
+							tx.commit();
+						}
 					}
 				} catch (RuntimeException ex) {
-					Logger.warn("Failed to checkpoint the transcript of agent run " + execution.getRunId()
+					Logger.warn("Failed to checkpoint the turns of agent run " + execution.getRunId()
 						+ ": " + ex.getMessage(), ex, AgentExecutionStore.class);
 				}
 			}));
@@ -529,59 +532,62 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
-	 * Writes a part of a run's transcript anew, after that run has written it.
+	 * Writes a part of a run's turns anew, after that run has written them.
 	 *
 	 * <p>
 	 * A background subagent ends long after the lead's turn that started it, and the lead's run
-	 * writes its transcript when it ends, holding the subagent's part as it was then: running. The
-	 * part's end has to reach the database as well, or every window that reads the conversation from
-	 * there - another window of the account, the same window once it has dropped the chat from its
-	 * cache - shows the subagent at work for ever. Waits for the commit, so that whoever is told
-	 * about the end next reads it from the database.
+	 * writes its turns when it ends, holding the subagent's part as it was then: running. The part's
+	 * end has to reach the database as well, or every window that reads the conversation from there -
+	 * another window of the account, the same window once it has dropped the chat from its cache -
+	 * shows the subagent at work for ever. Waits for the commit, so that whoever is told about the
+	 * end next reads it from the database.
 	 * </p>
 	 *
 	 * <p>
-	 * A run that has not ended yet is left alone, without reading its transcript: its final
-	 * transcript is taken from the conversation when it is written, behind this on the writer thread,
-	 * so it carries the part's current form anyway. Rewriting its checkpoint would parse and store
-	 * the lead's whole transcript once per status change of every subagent it waits for - the lead of
-	 * a research run waits for all of them. Should the process end before the run does, the startup
-	 * sweep closes the checkpoint as interrupted, and a subagent part still at work in it with it
-	 * ({@link InterruptedTranscript}). A transcript that does not hold the part is left alone too.
+	 * A run that has not ended yet is left alone, without reading its turns: its final turns are
+	 * taken from the conversation when they are written, behind this on the writer thread, so they
+	 * carry the part's current form anyway. Rewriting its checkpoint would parse and store the
+	 * lead's turns once per status change of every subagent it waits for - the lead of a research run
+	 * waits for all of them. Should the process end before the run does, the startup sweep closes the
+	 * checkpoint as interrupted, and a subagent part still at work in it with it
+	 * ({@link InterruptedTranscript}). Turns that do not hold the part are left alone too.
 	 * Best-effort: a failure is logged.
 	 * </p>
 	 *
 	 * @param execution
-	 *        The run whose transcript holds the part.
+	 *        The run whose turns hold the part.
 	 * @param part
 	 *        The part's new form; matched by its id.
 	 */
-	public void replaceTranscriptPart(AgentExecution execution, Part part) {
+	public void replaceTurnPart(AgentExecution execution, Part part) {
 		try {
 			write(() -> {
 				if (execution.getEndedAt() == null) {
 					return null;
 				}
-				String transcript = execution.getTranscript();
-				String rewritten;
-				try {
-					rewritten = ConversationLogSerializer.replacePart(transcript, part);
-				} catch (IOException ex) {
-					Logger.warn("Cannot update part " + part.id() + " in the unreadable transcript of run "
-						+ execution.getRunId() + ": " + ex.getMessage(), AgentExecutionStore.class);
-					return null;
-				}
-				if (rewritten == null) {
-					return null;
-				}
-				try (Transaction tx = beginTx("Update transcript of agent execution " + execution.getRunId())) {
-					execution.setTranscript(rewritten);
-					tx.commit();
+				for (Turn row : turnsOf(execution)) {
+					PersistedTurn turn;
+					try {
+						turn = TurnRecords.read(row);
+					} catch (IOException ex) {
+						Logger.warn("Cannot look for part " + part.id() + " in the unreadable turn "
+							+ row.getTurnId() + " of run " + execution.getRunId() + ": " + ex.getMessage(),
+							AgentExecutionStore.class);
+						continue;
+					}
+					if (!ConversationLogSerializer.replacePart(turn, part)) {
+						continue;
+					}
+					try (Transaction tx = beginTx("Update turn of agent execution " + execution.getRunId())) {
+						TurnRecords.apply(row, turn);
+						tx.commit();
+					}
+					break;
 				}
 				return null;
 			});
 		} catch (RuntimeException ex) {
-			Logger.warn("Failed to update part " + part.id() + " in the transcript of run "
+			Logger.warn("Failed to update part " + part.id() + " in the turns of run "
 				+ execution.getRunId() + ": " + ex.getMessage(), ex, AgentExecutionStore.class);
 		}
 	}
@@ -990,7 +996,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * <p>
 	 * Written when a run fails over to another model (Gitea #344), so that the model column of the
 	 * run monitor names what produced the answer rather than what was configured. Which models the
-	 * run passed over, and why, is in its transcript.
+	 * run passed over, and why, is in its turns.
 	 * </p>
 	 *
 	 * @param model
@@ -1013,11 +1019,11 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * Records the terminal state of an agent-loop invocation without a final answer.
 	 *
 	 * @see #finishExecution(AgentExecution, ExecutionStatus, StopReason, String, TokenUsage,
-	 *      String, String)
+	 *      List, String)
 	 */
 	public void finishExecution(AgentExecution execution, ExecutionStatus status,
-			StopReason stopReason, String errorMessage, TokenUsage usage, String transcript) {
-		finishExecution(execution, status, stopReason, errorMessage, usage, transcript, null);
+			StopReason stopReason, String errorMessage, TokenUsage usage, List<PersistedTurn> turns) {
+		finishExecution(execution, status, stopReason, errorMessage, usage, turns, null);
 	}
 
 	/**
@@ -1032,8 +1038,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @param usage
 	 *        Total token usage of this run (excluding child executions); may be
 	 *        <code>null</code>.
-	 * @param transcript
-	 *        The serialized per-run conversation-log transcript; may be <code>null</code>.
+	 * @param turns
+	 *        All turns of this run, written as its {@link Turn} objects; <code>null</code> leaves the
+	 *        recorded turns as they are.
 	 * @param response
 	 *        The agent's final answer text (the same value the synchronous entry points return);
 	 *        may be <code>null</code> when the run produced no answer (e.g. it failed).
@@ -1044,37 +1051,38 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * </p>
 	 */
 	public void finishExecution(AgentExecution execution, ExecutionStatus status,
-			StopReason stopReason, String errorMessage, TokenUsage usage, String transcript,
+			StopReason stopReason, String errorMessage, TokenUsage usage, List<PersistedTurn> turns,
 			String response) {
-		finishExecutionWithLatestTranscript(execution, status, stopReason, errorMessage, usage, null,
-			() -> transcript, response);
+		finishExecutionWithLatestTurns(execution, status, stopReason, errorMessage, usage, null,
+			() -> turns, response);
 	}
 
 	/**
-	 * Records the terminal state of an agent-loop invocation, with the transcript taken when it is
+	 * Records the terminal state of an agent-loop invocation, with the turns taken when they are
 	 * written.
 	 *
 	 * <p>
 	 * A part of the run can change after the loop returned - a background subagent the run started
-	 * ends - and {@link #replaceTranscriptPart(AgentExecution, Part)}
-	 * writes that change into the transcript this has written. Taking the transcript only on the
-	 * writer thread closes the gap in between: a change made before this write is in the transcript,
-	 * a change made after it is written on top of it.
+	 * ends - and {@link #replaceTurnPart(AgentExecution, Part)} writes that change into the turns
+	 * this has written. Taking the turns only on the writer thread closes the gap in between: a
+	 * change made before this write is in the turns, a change made after it is written on top of
+	 * them.
 	 * </p>
 	 *
 	 * @param cost
 	 *        What this run cost (excluding child executions), in the currency it was recorded in;
 	 *        may be <code>null</code> when nobody computed a cost, which leaves the row's cost
 	 *        empty.
-	 * @param transcript
-	 *        The run's transcript, asked on the writer thread; may answer <code>null</code>.
+	 * @param turns
+	 *        All turns of the run, asked on the writer thread; may answer <code>null</code>, which
+	 *        leaves the recorded turns as they are.
 	 *
-	 * @see #finishExecution(AgentExecution, ExecutionStatus, StopReason, String, TokenUsage, String,
+	 * @see #finishExecution(AgentExecution, ExecutionStatus, StopReason, String, TokenUsage, List,
 	 *      String)
 	 */
-	public void finishExecutionWithLatestTranscript(AgentExecution execution, ExecutionStatus status,
+	public void finishExecutionWithLatestTurns(AgentExecution execution, ExecutionStatus status,
 			StopReason stopReason, String errorMessage, TokenUsage usage, Money cost,
-			Supplier<String> transcript, String response) {
+			Supplier<List<PersistedTurn>> turns, String response) {
 		write(() -> {
 		try (Transaction tx = beginTx("Finish agent execution " + execution.getRunId())) {
 			cancelPendingInteractions(execution);
@@ -1091,7 +1099,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			if (cost != null) {
 				execution.setCost(Double.valueOf(usd(cost, execution.getRunId())));
 			}
-			execution.setTranscript(transcript.get());
+			List<PersistedTurn> finalTurns = turns.get();
+			if (finalTurns != null) {
+				syncTurns(execution, finalTurns);
+			}
 			execution.setResponse(response);
 			execution.setEndedAt(new Date());
 			AgentSession session = execution.getSession();
@@ -1424,8 +1435,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 					continue;
 				}
 				List<Turn> rows = turnsOf(execution);
-				List<PersistedTurn> transcriptTurns = transcriptTurns(execution);
-				int count = !rows.isEmpty() ? rows.size() : (transcriptTurns == null ? 0 : transcriptTurns.size());
+				int count = rows.size();
 				if (count == 0) {
 					continue;
 				}
@@ -1439,11 +1449,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 					doomed.add(execution);
 					continue;
 				}
-				for (Turn row : rows.subList(Math.min(keepHere, rows.size()), rows.size())) {
+				for (Turn row : rows.subList(keepHere, count)) {
 					row.tDelete();
-				}
-				if (transcriptTurns != null && transcriptTurns.size() > keepHere) {
-					execution.setTranscript(writeTurns(transcriptTurns.subList(0, keepHere)));
 				}
 			}
 			if (!doomed.isEmpty()) {
@@ -1456,22 +1463,6 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			return Integer.valueOf(removed);
 		}
 		}).intValue();
-	}
-
-	/** The turns of the run's transcript; <code>null</code> when it has none or it cannot be read. */
-	private static List<PersistedTurn> transcriptTurns(AgentExecution execution) {
-		String transcript = execution.getTranscript();
-		if (transcript == null || transcript.isEmpty()) {
-			return null;
-		}
-		try {
-			return PersistedConversationV2
-				.readPersistedConversationV2(new JsonReader(new StringR(transcript))).getTurns();
-		} catch (IOException | RuntimeException ex) {
-			Logger.warn("Skipping unreadable transcript of run " + execution.getRunId()
-				+ " while truncating: " + ex.getMessage(), AgentExecutionStore.class);
-			return null;
-		}
 	}
 
 	/** Deletes runs together with everything recorded under them. */
@@ -1492,20 +1483,6 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		for (AgentExecution execution : family) {
 			execution.tDelete();
 		}
-	}
-
-	private static String writeTurns(List<PersistedTurn> turns) {
-		PersistedConversationV2 kept = PersistedConversationV2.create();
-		for (PersistedTurn turn : turns) {
-			kept.addTurn(turn);
-		}
-		StringW buffer = new StringW();
-		try (JsonWriter json = new JsonWriter(buffer)) {
-			kept.writeTo(json);
-		} catch (IOException ex) {
-			throw new RuntimeException("Cannot serialize the kept turns.", ex);
-		}
-		return buffer.toString();
 	}
 
 	/**

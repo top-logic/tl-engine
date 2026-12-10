@@ -225,15 +225,6 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	String THINKING_TOKENS_ATTR = "thinkingTokens";
 
 	/**
-	 * Part <code>transcript</code> of <code>AgentExecution</code>
-	 * 
-	 * <p>
-	 * Declared as <code>tl.core:Text</code> in configuration.
-	 * </p>
-	 */
-	String TRANSCRIPT_ATTR = "transcript";
-
-	/**
 	 * Part <code>transcriptHtml</code> of <code>AgentExecution</code>
 	 * 
 	 * <p>
@@ -546,20 +537,6 @@ public interface AgentExecutionBase extends com.top_logic.model.TLObject {
 	 */
 	default void setThinkingTokens(Long newValue) {
 		tUpdateByName(THINKING_TOKENS_ATTR, newValue);
-	}
-
-	/**
-	 * Getter for part {@link #TRANSCRIPT_ATTR}.
-	 */
-	default String getTranscript() {
-		return (String) tValueByName(TRANSCRIPT_ATTR);
-	}
-
-	/**
-	 * Setter for part {@link #TRANSCRIPT_ATTR}.
-	 */
-	default void setTranscript(String newValue) {
-		tUpdateByName(TRANSCRIPT_ATTR, newValue);
 	}
 
 	/**

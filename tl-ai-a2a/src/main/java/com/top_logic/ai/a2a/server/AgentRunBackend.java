@@ -505,7 +505,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 
 	/**
 	 * Picks up a context this application served before it restarted: its session, its subject and
-	 * the conversation, replayed from the transcripts of its runs.
+	 * the conversation, replayed from the turns of its runs.
 	 */
 	private void restore(AgentExecutionStore store, Person person, Context context) {
 		context._restoreChecked = true;
@@ -515,16 +515,16 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 				continue;
 			}
 			for (AgentExecution execution : store.executionsOf(session)) {
-				String transcript = execution.getTranscript();
-				// A sub-agent's run has a transcript of its own, which is not this conversation.
-				if (execution.getParentExecution() == null && transcript != null && !transcript.isBlank()) {
-					try {
-						ConversationLogReplay.rebuildMemory(ConversationLogSerializer.fromJson(transcript),
-							context._conversation);
-					} catch (RuntimeException ex) {
-						Logger.warn("Skipped an unreadable transcript of A2A context " + context._contextId + ": "
-							+ ex.getMessage(), ex, AgentRunBackend.class);
-					}
+				// A sub-agent's run has turns of its own, which are not this conversation.
+				if (execution.getParentExecution() != null) {
+					continue;
+				}
+				try {
+					ConversationLogReplay.rebuildMemory(
+						ConversationLogSerializer.fromDtos(store.readTurns(execution)), context._conversation);
+				} catch (RuntimeException ex) {
+					Logger.warn("Skipped the unreadable turns of a run of A2A context " + context._contextId + ": "
+						+ ex.getMessage(), ex, AgentRunBackend.class);
 				}
 			}
 			context._metadata = a2a;

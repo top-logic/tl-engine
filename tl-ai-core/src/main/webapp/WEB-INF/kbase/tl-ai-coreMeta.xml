@@ -186,13 +186,6 @@
 			att_type="Long"
 			mandatory="false"
 		/>
-		<mo_attribute
-			att_name="transcript"
-			att_type="String"
-			db_size="10000000"
-			db_type="clob"
-			mandatory="false"
-		/>
 	</metaobject>
 
 	<metaobject

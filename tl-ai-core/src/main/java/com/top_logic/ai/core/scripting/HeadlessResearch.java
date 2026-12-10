@@ -255,7 +255,7 @@ public final class HeadlessResearch {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentExecution execution = store.beginExecution(session, UUID.randomUUID().toString(), LEAD, null, null, null);
 		store.finishExecution(execution, ExecutionStatus.REJECTED, stopReason, reason, null,
-			ConversationLogSerializer.toJson(log), reason);
+			ConversationLogSerializer.toDtos(log.turns()), reason);
 	}
 
 	/** Records a run that failed before the agent loop could record it, so the handle reports it. */

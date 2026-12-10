@@ -5,7 +5,7 @@
 	
 	- incoming: one row per served context, the AgentSession (kind BACKGROUND) whose metadata holds
 	the "a2a" object AgentRunBackend writes - its tasks with their history and the runId of each;
-	- outgoing: the calls of askAgent, replyAgent and getAgentTask in the recorded transcripts of
+	- outgoing: the calls of askAgent, replyAgent and getAgentTask in the recorded turns of
 	the local runs, one row per remote context id their answers name. The client's own book of
 	remote conversations (ContextBook) lives in memory only.
 	
@@ -204,20 +204,19 @@
 		text = $saidBlock.regexSearch($answer).regexGroup(1).firstElement();
 		(isEmpty($text) ? $answer : $text).trim();
 	};
-	calls = all(`tl.ai.execution:AgentExecution`)
-		.filter(e -> {
-			raw = $e.get(`tl.ai.execution:AgentExecution#transcript`);
+	calls = all(`tl.ai.execution:Turn`)
+		.filter(t -> {
+			raw = $t.get(`tl.ai.execution:Turn#content`);
 			!isEmpty($raw) && $tools.regexSearch($raw).size() > 0;
 		})
-		.flatMap(e -> parseJson($e.get(`tl.ai.execution:AgentExecution#transcript`))["turns"]
-			.flatMap(t -> $t["assistantParts"])
+		.flatMap(t -> parseJson($t.get(`tl.ai.execution:Turn#content`))["assistantParts"]
 			.filter(p -> $p["type"] == "tool_call" && $tools.regexSearch(toString($p["toolCallData"]["toolName"])).size() > 0)
 			.map(p -> {
 			answer = toString($p["toolCallData"]["result"]);
 			args = $p["toolCallData"]["argsJson"];
 			millis = $p["timestamp"];
 			{
-				"run": $e,
+				"run": $t.get(`tl.ai.execution:Turn#execution`),
 				"time": toDate($millis),
 				"end": toDate($millis + (isEmpty($p["toolCallData"]["durationMs"]) ? 0 : $p["toolCallData"]["durationMs"])),
 				"message": isEmpty($args) ? null : parseJson($args)["message"],
@@ -446,10 +445,12 @@
 										</computed-column>
 									</columns>
 									<rows><![CDATA[{
-	raw = isEmpty($task["run"]) ? null : $task["run"].get(`tl.ai.execution:AgentExecution#transcript`);
+	turns = isEmpty($task["run"]) ? list() : $task["run"].referers(`tl.ai.execution:Turn#execution`)
+		.sort(comparator(t -> $t.get(`tl.ai.execution:Turn#turnNumber`)));
 	cut = s -> isEmpty($s) ? $s : (length($s) > 1000 ? subString($s, 0, 1000) + "…" : $s);
-	isEmpty($raw) ? list() : parseJson($raw)["turns"]
-		.flatMap(turn -> $turn["assistantParts"])
+	$turns
+		.filter(turn -> !isEmpty($turn.get(`tl.ai.execution:Turn#content`)))
+		.flatMap(turn -> parseJson($turn.get(`tl.ai.execution:Turn#content`))["assistantParts"])
 		.filter(p -> $p["type"] == "tool_call")
 		.map(p -> {
 			call = $p["toolCallData"];

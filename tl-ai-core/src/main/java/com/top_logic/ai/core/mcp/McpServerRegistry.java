@@ -27,7 +27,6 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -35,8 +34,10 @@ import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.Positive;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -147,6 +148,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		@Name(TRANSPORT)
 		@ImplementationClassDefault(HttpMcpTransport.class)
 		@ItemDefault(HttpMcpTransport.class)
+		@NonNullable
 		PolymorphicConfiguration<? extends McpTransportConfig> getTransport();
 
 		/**

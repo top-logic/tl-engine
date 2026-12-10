@@ -7,7 +7,7 @@ order: 65
 
 ## MCP client
 
-`McpServerRegistry` (package `com.top_logic.ai.core.mcp`, a service of `tl-ai-core`) manages the connections to external MCP servers over stdio or HTTP. `McpTool` wraps a remote tool under the sanitized name `mcp__{server}__{tool}`; an agent definition references MCP servers by name, and their tools become part of the agent's frozen tool base. Which servers a role may reach is decided by `<mcp-access>` ([run access](doc:ai/security/run-access)).
+`McpServerRegistry` (package `com.top_logic.ai.core.mcp`, a service of `tl-ai-core`) manages the connections to external MCP servers over stdio or HTTP. The service editor offers only HTTP, so a new server needs no transport type; a stdio server starts a program on the application server and is declared in a configuration file only. `McpTool` wraps a remote tool under the sanitized name `mcp__{server}__{tool}`; an agent definition references MCP servers by name, and their tools become part of the agent's frozen tool base. Which servers a role may reach is decided by `<mcp-access>` ([run access](doc:ai/security/run-access)).
 
 A server can run in the context of the person: each person signs in with their own account, and each request carries the sign-in of the person the agent works for ([sign-in of each person](doc:ai/mcp-sign-in)).
 

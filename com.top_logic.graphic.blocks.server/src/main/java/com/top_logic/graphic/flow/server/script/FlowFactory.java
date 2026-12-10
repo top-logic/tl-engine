@@ -940,7 +940,14 @@ public class FlowFactory extends TLScriptFunctions {
 	 * @param direction
 	 *        The layout direction.
 	 * @param compact
-	 *        Whether a compact layout is preferred.
+	 *        Whether subtrees move up into free space next to preceding subtrees. Without
+	 *        {@code compact}, the subtree of a child starts below the complete subtree of the
+	 *        preceding sibling. With {@code compact}, the subtree of a child is placed at the topmost
+	 *        position where none of its nodes and lines conflicts with the subtrees of the preceding
+	 *        siblings, e.g. directly below a sibling next to the deeper descendants of that sibling.
+	 *        The order of the children and the configured gaps are kept. The space a subtree can
+	 *        move into can be enlarged by a {@code columnOffset} on the connection to a preceding
+	 *        sibling.
 	 * @param parentAlign
 	 *        Factor to determine the placement of the parent node relative to it's children. With a
 	 *        value of zero the center of the parent node is placed at the same Y coordinate as the
@@ -1057,7 +1064,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        Number of columns by which the subtree of the child starts further out than without
 	 *        the offset. The child and its descendants move this many columns outwards in the
 	 *        column raster of the tree, the connection line from the parent is extended
-	 *        accordingly. In a compact tree (see {@code compact} of the tree layout), the
+	 *        accordingly. In a compact tree (see the parameter {@code compact} of the tree), the
 	 *        following sibling subtrees move up into the columns that become free next to the
 	 *        moved subtree, which reduces the height of the tree; without {@code compact} the
 	 *        subtree is moved without saving height. If the parent arranges its children in a

@@ -13,17 +13,38 @@
 		<dependency name="Ticket_29715_binary_attribute_values"
 			module="tl-element"
 		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
 		<dependency name="Ticket_30419_changelog_storage_algorithms"
 			module="tl-model-search"
 		/>
-		<dependency name="Ticket_27736_Upgrade_layout"
-			module="tl-monitoring"
+		<dependency name="Ticket_30039_delete_password_reset_input"
+			module="tl-layout-view"
 		/>
 		<dependency name="Ticket_30084_direct_script_annotations"
 			module="tl-contact"
 		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
 		<dependency name="Ticket_29715_binary_inline"
 			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_27442_Update_lucene_version_to_8_11_2"
+			module="tl-search-lucene"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-bpe"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-security-selfservice"
+		/>
+		<dependency name="Ticket_30419_tl_security_passkey_migration_module"
+			module="tl-security-passkey"
+		/>
+		<dependency name="Ticket_30367_remove_agent_access_tokens"
+			module="tl-layout-view-agent"
 		/>
 		<dependency name="Ticket_30084_direct_script_annotations"
 			module="tl-demo-react"

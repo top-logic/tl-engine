@@ -61,6 +61,20 @@ public interface ApprovalCallback {
 	}
 
 	/**
+	 * Whether the person of the run sees the run in a chat window, which can show more than an
+	 * approval: a card that asks the person to sign in at an MCP server.
+	 *
+	 * <p>
+	 * <code>false</code> by default. A run of a script, of the scheduler or of an endpoint of the
+	 * application has no window, also when its approvals are answered somewhere: a token must never
+	 * be typed into a card that a calling agent or another program reads.
+	 * </p>
+	 */
+	default boolean hasChat() {
+		return false;
+	}
+
+	/**
 	 * An approval that is registered and may already have been answered.
 	 *
 	 * @see ApprovalCallback#open(ApprovalRequest)

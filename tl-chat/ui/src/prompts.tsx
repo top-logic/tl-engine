@@ -1,12 +1,21 @@
 import { React, isCompositionKey, usePart } from 'tl-react-bridge'
-import type { InteractionAnswer } from './api'
+import { SIGN_IN_CANCELLED, type InteractionAnswer, type SignInOutcome, type SignInStart } from './api'
 import type { bundle } from './i18n'
 import type { ChatAction } from './reducer'
 import { DisclosureHead } from './disclosure-head'
 import { ToolId } from './tool-id'
-import type { ApprovalOutcome, ApprovalRequest, Asker, InteractionRequest } from './types'
+import {
+  SIGN_IN_METHOD_OAUTH,
+  SIGN_IN_METHOD_TOKEN,
+  type ApprovalOutcome,
+  type ApprovalRequest,
+  type Asker,
+  type InteractionEnd,
+  type InteractionRequest,
+  type SignInPrompt,
+} from './types'
 
-const { useEffect, useState } = React
+const { useEffect, useId, useRef, useState } = React
 
 type Labels = ReturnType<typeof bundle>
 
@@ -16,6 +25,8 @@ export function PromptStack({
   approvals,
   questions,
   onRespond,
+  onSignIn,
+  onStartSignIn,
   labels,
   dispatch,
 }: {
@@ -23,6 +34,10 @@ export function PromptStack({
   questions: InteractionRequest[]
   /** Answers a card; throws when the answer did not reach the server. */
   onRespond: (answer: InteractionAnswer) => Promise<void>
+  /** Signs in for a sign-in card with the token entered; throws when the command did not reach the server. */
+  onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
+  /** Starts the sign-in at the page of the service for a sign-in card; throws when the command did not reach the server. */
+  onStartSignIn: (requestId: string) => Promise<SignInStart>
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
@@ -32,9 +47,22 @@ export function PromptStack({
       {approvals.map((item) => (
         <ApprovalCard key={item.id} item={item} onRespond={onRespond} labels={labels} dispatch={dispatch} />
       ))}
-      {questions.map((item) => (
-        <QuestionCard key={item.id} item={item} onRespond={onRespond} labels={labels} dispatch={dispatch} />
-      ))}
+      {questions.map((item) =>
+        item.interactionType === 'sign_in' && item.signIn ? (
+          <SignInCard
+            key={item.id}
+            item={item}
+            signIn={item.signIn}
+            onRespond={onRespond}
+            onSignIn={onSignIn}
+            onStartSignIn={onStartSignIn}
+            labels={labels}
+            dispatch={dispatch}
+          />
+        ) : (
+          <QuestionCard key={item.id} item={item} onRespond={onRespond} labels={labels} dispatch={dispatch} />
+        ),
+      )}
     </div>
   )
 }
@@ -540,5 +568,284 @@ function QuestionCard({
         />
       )}
     </OverlayCard>
+  )
+}
+
+/**
+ * Asks the user to sign in at a service an agent wants to use for them.
+ *
+ * The server answers the card (`interaction_resolved`) once the sign-in is stored, with a token
+ * from the dialog or after the return from the page of the service. The token goes to the server
+ * in one command and nowhere else. Cancelling answers the card like a question.
+ */
+function SignInCard({
+  item,
+  signIn,
+  onRespond,
+  onSignIn,
+  onStartSignIn,
+  labels,
+  dispatch,
+}: {
+  item: InteractionRequest
+  signIn: SignInPrompt
+  onRespond: (answer: InteractionAnswer) => Promise<void>
+  onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
+  onStartSignIn: (requestId: string) => Promise<SignInStart>
+  labels: Labels
+  dispatch: React.Dispatch<ChatAction>
+}) {
+  const [entering, setEntering] = useState(false)
+  const Button = usePart('Button')
+  const [starting, setStarting] = useState(false)
+  const [opened, setOpened] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const resolve = (end: InteractionEnd) => dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId, end })
+  const cancel = async () => {
+    setEntering(false)
+    await onRespond({ requestId: item.requestId, response: SIGN_IN_CANCELLED })
+    resolve('CANCELLED')
+  }
+
+  /**
+   * Opens the page of the service in a window of its own.
+   *
+   * A browser opens a window only in answer to the user's click, and the address comes from the
+   * server later. So the window is opened blank inside the click and gets the address once the
+   * server answered. The address holds the state of the login: it goes into that window only, not
+   * into this page.
+   */
+  const openServicePage = async () => {
+    if (starting) return
+    const page = window.open('', '_blank')
+    if (!page) {
+      setOpened(false)
+      setProblem(labels.signInPopupBlocked)
+      return
+    }
+    setStarting(true)
+    setProblem(null)
+    let start: SignInStart
+    try {
+      start = await onStartSignIn(item.requestId)
+    } catch {
+      start = { kind: 'failed', reason: '' }
+    }
+    setStarting(false)
+    if (start.kind === 'started' && isWebAddress(start.url)) {
+      // The page of the service must not reach back into this window.
+      page.opener = null
+      page.location.href = start.url
+      // The person signs in there: put it in front of this page.
+      page.focus()
+      setOpened(true)
+      return
+    }
+    page.close()
+    if (start.kind === 'gone') {
+      resolve('CANCELLED')
+      return
+    }
+    setOpened(false)
+    setProblem((start.kind === 'failed' && start.reason) || labels.signInStartFailed)
+  }
+  return (
+    <>
+      <OverlayCard
+        kind={labels.signInKind}
+        title={labels.signInRequest(signIn.agent, signIn.label)}
+        labels={labels}
+        countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
+        footer={
+          <>
+            <Button label={labels.cancel} display="label-only" appearance="ghost" onClick={() => void cancel()} />
+            {/* One button per way of signing in; a card for a way this page does not know offers none. */}
+            {signIn.method === SIGN_IN_METHOD_TOKEN ? (
+              <Button
+                label={labels.signInAction}
+                display="label-only"
+                appearance="primary"
+                onClick={() => setEntering(true)}
+              />
+            ) : signIn.method === SIGN_IN_METHOD_OAUTH ? (
+              <Button
+                label={labels.signInAction}
+                display="label-only"
+                appearance="primary"
+                disabled={starting}
+                onClick={() => void openServicePage()}
+              />
+            ) : null}
+          </>
+        }
+      >
+        <AskedBy asker={item.askedBy} labels={labels} />
+        {signIn.hint ? <p className="prompt-card-body">{signIn.hint}</p> : null}
+        {opened ? (
+          <p className="prompt-card-body" role="status">
+            {labels.signInOpened(signIn.label)}
+          </p>
+        ) : null}
+        {problem ? (
+          <p className="sign-in-problem" role="alert">
+            {problem}
+          </p>
+        ) : null}
+      </OverlayCard>
+      {entering ? (
+        <TokenDialog
+          signIn={signIn}
+          labels={labels}
+          onSubmit={(token) => onSignIn(item.requestId, token)}
+          onDone={(end) => {
+            setEntering(false)
+            resolve(end)
+          }}
+          onClose={() => setEntering(false)}
+        />
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * Whether the address is one of a web page. Only such an address is opened: another scheme, e.g.
+ * `javascript:`, would run in the blank window, which belongs to this page until it navigates.
+ */
+function isWebAddress(url: string): boolean {
+  try {
+    const { protocol } = new URL(url)
+    return protocol === 'https:' || protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The dialog in which the user enters the token for a service, in the browser's modal dialog.
+ *
+ * A refused token, and a request that ended before the token arrived, keep the dialog open with
+ * the reason: nothing was stored. The field is not controlled, so the token is neither in a state
+ * of the component nor written into the page as a `value` attribute.
+ */
+function TokenDialog({
+  signIn,
+  labels,
+  onSubmit,
+  onDone,
+  onClose,
+}: {
+  signIn: SignInPrompt
+  labels: Labels
+  onSubmit: (token: string) => Promise<SignInOutcome>
+  /** The card has ended: the user signed in, or closed the dialog of a request that has ended. */
+  onDone: (end: InteractionEnd) => void
+  onClose: () => void
+}) {
+  const Button = usePart('Button')
+  const dialog = useRef<HTMLDialogElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const titleId = useId()
+  const [filled, setFilled] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<'rejected' | 'failed' | 'gone' | null>(null)
+  const ended = problem === 'gone'
+  // No run waits for a request that has ended, so closing the dialog answers its card too.
+  const close = ended ? () => onDone('CANCELLED') : onClose
+
+  useEffect(() => {
+    const el = dialog.current
+    if (!el) return undefined
+    if (typeof el.showModal === 'function') {
+      if (!el.open) el.showModal()
+    } else {
+      el.setAttribute('open', '')
+    }
+    return () => {
+      if (typeof el.close === 'function' && el.open) el.close()
+    }
+  }, [])
+
+  const submit = async () => {
+    const value = field.current?.value.trim() ?? ''
+    if (!value || busy) return
+    setBusy(true)
+    setProblem(null)
+    let outcome: SignInOutcome
+    try {
+      outcome = await onSubmit(value)
+    } catch {
+      outcome = 'failed'
+    }
+    setBusy(false)
+    if (outcome === 'rejected' || outcome === 'failed') {
+      setProblem(outcome)
+      return
+    }
+    if (field.current) field.current.value = ''
+    if (outcome === 'gone') {
+      setFilled(false)
+      setProblem(outcome)
+      return
+    }
+    onDone('RESOLVED')
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className="sign-in-dialog"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        // Escape: closed by the component, not by the browser, so the state follows.
+        event.preventDefault()
+        close()
+      }}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        <h3 id={titleId} className="sign-in-title">
+          {labels.signInDialogTitle(signIn.label)}
+        </h3>
+        {signIn.hint ? <p className="prompt-card-body">{signIn.hint}</p> : null}
+        <label className="sign-in-field">
+          <span>{labels.signInToken}</span>
+          <input
+            className="prompt-input"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            ref={field}
+            disabled={ended}
+            aria-invalid={problem === 'rejected'}
+            onChange={(event) => setFilled(event.target.value.trim() !== '')}
+            autoFocus
+          />
+        </label>
+        {problem ? (
+          <p className="sign-in-problem" role="alert">
+            {problem === 'rejected'
+              ? labels.signInRejected
+              : problem === 'gone'
+                ? labels.signInGone
+                : labels.signInFailed}
+          </p>
+        ) : null}
+        <footer className="prompt-card-footer">
+          <Button label={ended ? labels.dismiss : labels.cancel} display="label-only" appearance="ghost" onClick={close} />
+          <Button
+            label={labels.signInAction}
+            display="label-only"
+            appearance="primary"
+            disabled={!filled || busy || ended}
+            onClick={() => void submit()}
+          />
+        </footer>
+      </form>
+    </dialog>
   )
 }

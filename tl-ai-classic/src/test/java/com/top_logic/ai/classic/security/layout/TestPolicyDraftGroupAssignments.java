@@ -77,6 +77,22 @@ public class TestPolicyDraftGroupAssignments extends TestCase {
 		assertNotNull(draft.config().getToolGroups().get(ToolGroups.DATA_READ).getLabel());
 	}
 
+	/** Removing the tools of a group keeps the MCP servers whose tools belong to it. */
+	public void testRemovingAnAssignmentKeepsTheServers() {
+		GroupMembership entry = TypedConfiguration.newConfigItem(GroupMembership.class);
+		entry.setName(ToolGroups.DATA_READ);
+		entry.setServers(List.of("docs"));
+		PolicyDraft draft = draft(entry);
+		draft.setAssignedTools(ToolGroups.DATA_READ, List.of(TOOL));
+
+		draft.removeAssignment(ToolGroups.DATA_READ);
+
+		GroupMembership kept = draft.config().getToolGroups().get(ToolGroups.DATA_READ);
+		assertNotNull("The entry still assigns the tools of its server.", kept);
+		assertEquals(List.of(), kept.getTools());
+		assertEquals(List.of("docs"), kept.getServers());
+	}
+
 	/** An entry that only assigned tools disappears with its tools. */
 	public void testRemovingAPlainAssignmentDropsTheEntry() {
 		PolicyDraft draft = draft();

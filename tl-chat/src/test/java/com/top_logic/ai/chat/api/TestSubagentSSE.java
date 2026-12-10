@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.api;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import junit.framework.TestCase;
 
@@ -147,7 +148,7 @@ public class TestSubagentSSE extends TestCase {
 	}
 
 	private static ChatSSEHandler frames(List<String> sink) {
-		return new ChatSSEHandler(null, null, null, null, null, "test") {
+		return new ChatSSEHandler(null, null, null, null, null, "test", Locale.ENGLISH) {
 			@Override
 			void sendEvent(String eventType, String data) {
 				sink.add(eventType + " " + data);

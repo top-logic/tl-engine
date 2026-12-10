@@ -7,6 +7,8 @@ package com.top_logic.ai.core.mcp;
 
 import java.net.http.HttpClient;
 
+import com.top_logic.basic.config.script.NoScriptImplementation;
+
 import io.modelcontextprotocol.spec.McpClientTransport;
 
 /**
@@ -15,6 +17,7 @@ import io.modelcontextprotocol.spec.McpClientTransport;
  * @see StdioMcpTransport
  * @see HttpMcpTransport
  */
+@NoScriptImplementation
 public interface McpTransportConfig {
 
 	/**

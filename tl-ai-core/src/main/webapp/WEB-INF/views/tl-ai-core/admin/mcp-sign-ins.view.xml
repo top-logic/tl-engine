@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The sign-ins of all persons at the MCP servers that run in the context of the person
+	(tl.ai.mcp:McpSignIn), for an administrator: who signed in at which service, how and when. The
+	service shows by the name the persons see (connectionName, the label of the server), and beside it
+	by the name of the server in the configuration. The tokens are no part of the model, so no column
+	can show one.
+	
+	Remove ends a sign-in through connectionRevoke, as the person does it under "Connected
+	applications": the sign-in and its token are deleted, and the connection of the person to the
+	server closes. The token stays valid at the service; the next tool of the server the person
+	uses asks the person to sign in again.
+-->
+<view>
+	<channels>
+		<channel name="selectedSignIn"/>
+	</channels>
+	<panel>
+		<title>
+			<en>MCP sign-ins</en>
+			<de>MCP-Anmeldungen</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-x-circle"
+				inputs="selectedSignIn as signIn"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Remove</en>
+					<de>Entfernen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+				<confirm expr="#('Remove the sign-in of {0} at {1}? This application then no longer acts for the account there. The token stays valid at the service.'@en, 'Die Anmeldung von {0} bei {1} entfernen? Diese Anwendung handelt dann dort nicht mehr für das Konto. Das Token bleibt beim Dienst gültig.'@de).fill($signIn.get(`tl.ai.mcp:McpSignIn#person`), $signIn.get(`tl.accounts:Connection#connectionName`))"/>
+				<with-transaction>
+					<execute-script function="connectionRevoke($signIn)"/>
+					<with-result>
+						<write-channel name="selectedSignIn"
+							clear="true"
+						/>
+					</with-result>
+				</with-transaction>
+			</generic-command>
+		</commands>
+		<table
+			observed-types="tl.ai.mcp:McpSignIn"
+			selection="selectedSignIn"
+			types="tl.ai.mcp:McpSignIn"
+		>
+			<columns>
+				<column
+					attribute="person"
+					width="180"
+				/>
+				<column
+					attribute="connectionName"
+					width="200"
+				>
+					<label>
+						<en>Service</en>
+						<de>Dienst</de>
+					</label>
+				</column>
+				<column
+					attribute="server"
+					width="160"
+				/>
+				<column
+					attribute="method"
+					width="120"
+				/>
+				<column
+					attribute="createdAt"
+					width="160"
+				/>
+			</columns>
+			<rows><![CDATA[all(`tl.ai.mcp:McpSignIn`)
+				.sort((s -> $s.get(`tl.ai.mcp:McpSignIn#createdAt`)).comparator().desc())]]></rows>
+		</table>
+	</panel>
+</view>

@@ -48,6 +48,7 @@ import com.top_logic.ai.core.provider.anthropic.AnthropicMessagesProvider;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.ToolStubs;
 import com.top_logic.ai.core.tools.interaction.WaitForSubagentTool;
+import com.top_logic.knowledge.wrap.person.Person;
 
 /**
  * The behavioural half of the untrusted-content envelope: a real model is handed a tool result that
@@ -313,7 +314,7 @@ public class TestPromptInjectionBarrier extends TestCase {
 			TypedConfiguration.newConfigItem(McpServerRegistry.Config.class);
 		return new McpServerRegistry(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config) {
 			@Override
-			public McpSchema.CallToolResult callTool(String serverName, String toolName,
+			public McpSchema.CallToolResult callTool(Person person, String serverName, String toolName,
 					Map<String, Object> arguments) {
 				called.set(true);
 				return reply;

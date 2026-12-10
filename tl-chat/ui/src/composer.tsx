@@ -20,7 +20,7 @@ import {
 } from 'tl-react-bridge'
 import type { ListboxEntry, ListboxPartProps } from 'tl-react-bridge'
 import { ForbiddenError } from './api'
-import type { InteractionAnswer, PromptImproved } from './api'
+import type { InteractionAnswer, PromptImproved, SignInOutcome, SignInStart } from './api'
 import { dragHasFiles } from './attachments'
 import { ContextUsage, formatTokens, type ConversationTotals } from './context-usage'
 import type { RunStore } from './store'
@@ -276,6 +276,8 @@ export const Composer = React.memo(
   onImprovePrompt,
   onCancelImprovePrompt,
   onRespond,
+  onSignIn,
+  onStartSignIn,
   agents,
   models,
   agent,
@@ -341,6 +343,10 @@ export const Composer = React.memo(
   onCancelImprovePrompt: (requestId: string) => void
   /** Answers an approval or a question of the cards above the field. */
   onRespond: (answer: InteractionAnswer) => Promise<void>
+  /** Signs in for a sign-in card above the field with the token the user entered. */
+  onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
+  /** Starts the sign-in at the page of the service for a sign-in card above the field. */
+  onStartSignIn: (requestId: string) => Promise<SignInStart>
   agents: AgentOption[]
   models: ModelOption[]
   agent: string
@@ -953,6 +959,8 @@ export const Composer = React.memo(
           approvals={pendingApprovals}
           questions={pendingQuestions}
           onRespond={onRespond}
+          onSignIn={onSignIn}
+          onStartSignIn={onStartSignIn}
           labels={labels}
           dispatch={dispatch}
         />

@@ -803,7 +803,8 @@ public final class ChatViewBinding {
 			return false;
 		}
 		ChatSSEHandler started =
-			new ChatSSEHandler(_tracker, currentPerson(), registry, context.getWindowName(), queue, token);
+			new ChatSSEHandler(_tracker, currentPerson(), registry, context.getWindowName(), queue, token,
+				Resources.getCurrentLocale());
 		ChatSSEHandler replaced;
 		synchronized (_shown) {
 			replaced = _stream;

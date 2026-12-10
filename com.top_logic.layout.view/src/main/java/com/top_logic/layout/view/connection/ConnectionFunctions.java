@@ -11,6 +11,7 @@ import java.util.List;
 
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig;
 import com.top_logic.element.connection.Connection;
@@ -23,7 +24,7 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * TL-Script functions behind the list of the applications connected to an account
- * ({@link Connection}): what each was granted, and revoking one.
+ * ({@link Connection}): what each was granted, what revoking it means, and revoking one.
  *
  * <p>
  * They check the acting account here rather than in the view: a command's input is whatever a
@@ -67,7 +68,28 @@ public class ConnectionFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Revokes a connected application: the client is refused from then on.
+	 * What revoking the given connection means for the person, the sentence the question before the
+	 * revoke ends with.
+	 *
+	 * <p>
+	 * Example: <code>connectionRevokeConsequence($connection)</code>
+	 * </p>
+	 *
+	 * @param connection
+	 *        A <code>tl.accounts:Connection</code>, or a collection holding exactly one.
+	 * @return The sentence of the kind of the connection; <code>null</code> for anything else.
+	 *
+	 * @see Connection#revokeConsequence()
+	 */
+	@Label("Consequence of revoking a connection")
+	@SideEffectFree
+	public static ResKey revokeConsequence(Object connection) {
+		Connection resolved = connection(connection);
+		return resolved == null ? null : resolved.revokeConsequence();
+	}
+
+	/**
+	 * Revokes a connected application, as {@link #revokeConsequence(Object)} tells the person.
 	 *
 	 * <p>
 	 * The owner revokes their own connections, an administrator any.

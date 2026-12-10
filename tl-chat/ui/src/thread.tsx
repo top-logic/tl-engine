@@ -774,17 +774,19 @@ function TraceEvent({
           </div>
         </TraceEntry>
       )
-    case 'interaction_request':
+    case 'interaction_request': {
+      const kind = item.interactionType === 'sign_in' ? labels.signInKind : labels.question
       return (
         <TraceEntry
           labels={labels}
-          title={labels.question}
+          title={kind}
           meta={interactionEndText(item.end, labels)}
           preview={interactionPreview(item)}
         >
-          <TraceBlock label={labels.question} text={item.question} labels={labels} />
+          <TraceBlock label={kind} text={item.question} labels={labels} />
         </TraceEntry>
       )
+    }
     case 'approval_request':
       return (
         <TraceEntry

@@ -123,6 +123,30 @@ public class TestToolGroupPresentation extends TestCase {
 			AllToolNames.union(List.of("registry.aTool"), policy));
 	}
 
+	/** The MCP servers of a {@code <tool-groups>} entry are a choice of the configured servers, several at once. */
+	public void testGroupMembershipServersAreAChoice() {
+		PropertyDescriptor property = property(GroupMembership.class, GroupMembership.SERVERS);
+
+		assertTrue(Collection.class.isAssignableFrom(property.getType()));
+		Options options = property.getAnnotation(Options.class);
+		assertNotNull("The servers of a group must offer options.", options);
+		assertEquals(AllMcpServerNames.class, options.fun());
+	}
+
+	/**
+	 * A server a group already names stays selectable when the application no longer configures
+	 * it, so that an open-and-save of the editor does not drop it.
+	 */
+	public void testServerOfAGroupStaysAmongTheOptions() {
+		ToolAccessPolicy policy = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
+		GroupMembership egress = TypedConfiguration.newConfigItem(GroupMembership.class);
+		egress.setName(ToolGroups.EGRESS);
+		egress.setServers(List.of("removed"));
+		policy.getToolGroups().put(egress.getName(), egress);
+
+		assertEquals(List.of("configured", "removed"), AllMcpServerNames.union(List.of("configured"), policy));
+	}
+
 	/** A tool nobody registered keeps its name and explains nothing it cannot. */
 	public void testUnregisteredToolKeepsItsName() {
 		ToolNameResources resources = new ToolNameResources();

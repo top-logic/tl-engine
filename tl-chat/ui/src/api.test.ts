@@ -1,6 +1,26 @@
 import { describe, expect, it } from 'vitest'
 
-import { dataKey, DATA_SESSION, DATA_SUBAGENT, readRunState, turnsJsonToMessages } from './api'
+import type { CommandResponse } from 'tl-react-bridge'
+import {
+  ARG_REQUEST_ID,
+  ARG_TOKEN,
+  CMD_SIGN_IN,
+  CMD_START_SIGN_IN,
+  dataKey,
+  DATA_SESSION,
+  DATA_SUBAGENT,
+  FIELD_REASON,
+  FIELD_STATUS,
+  FIELD_URL,
+  readRunState,
+  signIn,
+  startSignIn,
+  STATUS_ERROR,
+  STATUS_IGNORED,
+  STATUS_OK,
+  STATUS_REJECTED,
+  turnsJsonToMessages,
+} from './api'
 
 /**
  * What a re-opened chat makes of the recorded turns.
@@ -188,6 +208,27 @@ describe('the run state of a chat', () => {
     expect(state.interactions[0]).toMatchObject({ askedBySubagentId: 'sa-1', askedByAgent: 'writer' })
   })
 
+  /** A recovered sign-in card shows what the live one did: the service, the agent and the hint. */
+  it('keeps what a waiting sign-in shows', () => {
+    const state = readRunState({
+      interactions: [
+        {
+          requestId: 'r2',
+          type: 'sign_in',
+          signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche' },
+        },
+      ],
+    })
+
+    expect(state.interactions[0].signIn).toEqual({
+      server: 'gitea',
+      label: 'Gitea',
+      method: 'token',
+      hint: 'Settings',
+      agent: 'Recherche',
+    })
+  })
+
   /** A subagent's job ends DONE whatever stopped it; a stop at a limit reads as such (#786). */
   it('reads a subagent stopped at a limit as such', () => {
     const state = readRunState({ subagents: [{ subagentId: 'sa-1', status: 'DONE', stopReason: 'MAX_TURNS' }] })
@@ -202,3 +243,73 @@ describe('dataKey', () => {
     expect(dataKey(DATA_SUBAGENT, 'sa-1', 'run 2')).toBe('subagent/sa-1/run%202')
   })
 })
+
+/**
+ * Signing in at a service with a token. The server names the service from the waiting request, so
+ * the command carries the request and the token and nothing else.
+ */
+describe('signing in at a service', () => {
+  function server(status: string | undefined, calls: { name: string; args?: Record<string, unknown> }[] = []) {
+    return async (name: string, args?: Record<string, unknown>): Promise<CommandResponse | undefined> => {
+      calls.push({ name, args })
+      return status === undefined ? undefined : { success: true, [FIELD_STATUS]: status }
+    }
+  }
+
+  it('sends only the request and the token', async () => {
+    const calls: { name: string; args?: Record<string, unknown> }[] = []
+
+    await signIn(server(STATUS_OK, calls), 'interaction-7', 'tok-1')
+
+    expect(calls).toEqual([{ name: CMD_SIGN_IN, args: { [ARG_REQUEST_ID]: 'interaction-7', [ARG_TOKEN]: 'tok-1' } }])
+  })
+
+  it('tells a refused token from a service that could not be asked and from a request nobody waits for', async () => {
+    await expect(signIn(server(STATUS_OK), 'r', 't')).resolves.toBe('signed_in')
+    await expect(signIn(server(STATUS_REJECTED), 'r', 't')).resolves.toBe('rejected')
+    await expect(signIn(server(STATUS_ERROR), 'r', 't')).resolves.toBe('failed')
+    await expect(signIn(server(STATUS_IGNORED), 'r', 't')).resolves.toBe('gone')
+  })
+
+  it('fails when the command did not reach the server', async () => {
+    await expect(signIn(server(undefined), 'r', 't')).rejects.toThrow()
+  })
+})
+
+/**
+ * Starting a sign-in at the page of a service (OAuth). The server names the service from the waiting
+ * request and answers the address of the page.
+ */
+describe('starting a sign-in at the page of a service', () => {
+  function server(reply: Record<string, unknown> | undefined, calls: { name: string; args?: Record<string, unknown> }[] = []) {
+    return async (name: string, args?: Record<string, unknown>): Promise<CommandResponse | undefined> => {
+      calls.push({ name, args })
+      return reply === undefined ? undefined : { success: true, ...reply }
+    }
+  }
+
+  it('sends only the request', async () => {
+    const calls: { name: string; args?: Record<string, unknown> }[] = []
+
+    await startSignIn(server({ [FIELD_STATUS]: STATUS_OK, [FIELD_URL]: 'https://git.example.org/authorize' }, calls), 'interaction-8')
+
+    expect(calls).toEqual([{ name: CMD_START_SIGN_IN, args: { [ARG_REQUEST_ID]: 'interaction-8' } }])
+  })
+
+  it('answers the page, the reason of a failure, or that nobody waits', async () => {
+    await expect(
+      startSignIn(server({ [FIELD_STATUS]: STATUS_OK, [FIELD_URL]: 'https://git.example.org/authorize?state=s' }), 'r'),
+    ).resolves.toEqual({ kind: 'started', url: 'https://git.example.org/authorize?state=s' })
+    await expect(
+      startSignIn(server({ [FIELD_STATUS]: STATUS_ERROR, [FIELD_REASON]: 'Der Dienst ist nicht erreichbar.' }), 'r'),
+    ).resolves.toEqual({ kind: 'failed', reason: 'Der Dienst ist nicht erreichbar.' })
+    await expect(startSignIn(server({ [FIELD_STATUS]: STATUS_IGNORED }), 'r')).resolves.toEqual({ kind: 'gone' })
+  })
+
+  it('fails when the command did not reach the server or named no page', async () => {
+    await expect(startSignIn(server(undefined), 'r')).rejects.toThrow()
+    await expect(startSignIn(server({ [FIELD_STATUS]: STATUS_OK }), 'r')).rejects.toThrow()
+    await expect(startSignIn(server({ [FIELD_STATUS]: 'forbidden' }), 'r')).rejects.toThrow()
+  })
+})
+

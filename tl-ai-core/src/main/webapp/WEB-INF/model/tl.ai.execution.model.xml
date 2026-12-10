@@ -30,6 +30,7 @@
 				<classifier name="APPROVAL"/>
 				<classifier name="QUESTION"/>
 				<classifier name="CHOICE"/>
+				<classifier name="SIGN_IN"/>
 			</enum>
 
 			<!--

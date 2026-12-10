@@ -1053,6 +1053,17 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        An optional dashes array for rendering the edge. Default is to use a solid stroke.
 	 * @param decorations
 	 *        Additional decorations to place on the edge.
+	 * @param columnOffset
+	 *        Number of columns by which the subtree of the child starts further out than without
+	 *        the offset. The child and its descendants move this many columns outwards in the
+	 *        column raster of the tree, the connection line from the parent is extended
+	 *        accordingly. In a compact tree (see {@code compact} of the tree layout), the
+	 *        following sibling subtrees move up into the columns that become free next to the
+	 *        moved subtree, which reduces the height of the tree; without {@code compact} the
+	 *        subtree is moved without saving height. If the parent arranges its children in a
+	 *        row-wise sub-grid, the child keeps its cell in the sub-grid, and its descendants
+	 *        start this many columns further out to the right of the sub-grid. A value of 0
+	 *        places the child in the column directly next to its parent.
 	 * 
 	 * @return the new connection.
 	 */
@@ -1063,7 +1074,8 @@ public class FlowFactory extends TLScriptFunctions {
 		Double thickness,
 		String strokeStyle,
 		List<Double> dashes, 
-		List<? extends EdgeDecoration> decorations
+		List<? extends EdgeDecoration> decorations,
+		@IntDefault(0) int columnOffset
 	) {
 		if (parent == null) {
 			return null;
@@ -1077,7 +1089,8 @@ public class FlowFactory extends TLScriptFunctions {
 			.setThickness(thickness)
 			.setStrokeStyle(strokeStyle)
 			.setDashes(dashes)
-			.setDecorations(decorations);
+			.setDecorations(decorations)
+			.setColumnOffset(columnOffset);
 	}
 
 	private static TreeConnector asConnector(Object node) {

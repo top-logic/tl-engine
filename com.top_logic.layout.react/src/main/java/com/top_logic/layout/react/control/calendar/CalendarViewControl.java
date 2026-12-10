@@ -631,29 +631,27 @@ public class CalendarViewControl extends ReactControl {
 
 	@ReactCommandHandler(CMD_MOVE_EVENT)
 	void handleMoveEvent(Map<String, Object> args) {
-		if (!_editable) {
-			return;
-		}
 		CalendarEvent event = _eventsById.get(args.get(ARG_EVENT_ID));
 		Long start = asLong(args.get(ARG_START));
 		Long end = asLong(args.get(ARG_END));
-		if (event != null && event.isMovable() && start != null && end != null) {
+		if (_editable && event != null && event.isMovable() && start != null && end != null) {
 			_model.moveEvent(event, new Date(start.longValue()), new Date(end.longValue()));
-			rebuild();
 		}
+		// Also for a move not carried out: the client shows the event at its new time until it
+		// receives the events.
+		rebuild();
 	}
 
 	@ReactCommandHandler(CMD_RESIZE_EVENT)
 	void handleResizeEvent(Map<String, Object> args) {
-		if (!_editable) {
-			return;
-		}
 		CalendarEvent event = _eventsById.get(args.get(ARG_EVENT_ID));
 		Long end = asLong(args.get(ARG_END));
-		if (event != null && event.isResizable() && end != null) {
+		if (_editable && event != null && event.isResizable() && end != null) {
 			_model.resizeEvent(event, new Date(end.longValue()));
-			rebuild();
 		}
+		// Also for a change not carried out: the client shows the event at its new end until it
+		// receives the events.
+		rebuild();
 	}
 
 	@ReactCommandHandler(CMD_CREATE_SLOT)

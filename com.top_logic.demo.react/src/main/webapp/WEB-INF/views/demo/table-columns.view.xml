@@ -12,7 +12,9 @@
 	groups ordered by a comparator the grouping column declares, "Row order" groups by a column
 	declared with sortable="false", whose groups follow the order of the rows.
 	"Editable column" edits a computed column through its update function. "Cell options" chooses
-	the value of computed reference columns from options computed per row. "Edited in place" edits
+	the value of computed reference columns from options computed per row. "Transfer values" sets
+	the value of a cell in the same column of the selected rows, skipping the rows that do not accept
+	it. "Edited in place" edits
 	the due dates of the milestones right in the table, each entered date written at once. "Edited
 	row by row" edits the milestones in a table without a form, each row saved on its own.
 	"Default columns" shows what a table displays when it declares no columns: the main properties
@@ -611,6 +613,65 @@
 			$y.get(`Contacts:PersonContact#name`)));
 }]]></options>
 								</dynamic-columns>
+							</columns>
+							<rows><![CDATA[all(`tl.demo.projectManagement:Ticket`)]]></rows>
+						</table>
+					</form>
+				</panel>
+			</tab>
+			<tab id="transfer-values"
+				icon="css:bi bi-copy"
+			>
+				<label>
+					<en>Transfer values</en>
+					<de>Werte übertragen</de>
+				</label>
+				<panel>
+					<title>
+						<en>Setting the value of a cell in the selected rows</en>
+						<de>Den Wert einer Zelle in die ausgewählten Zeilen setzen</de>
+					</title>
+					<!--
+						The tickets are edited in the table: "Edit" makes every row editable, the add command
+						creates a ticket, "Delete selected" deletes the selected tickets, and "Save" stores
+						the changes.
+						
+						While the form is edited, the toggle "Transfer values" switches the table into a mode
+						in which several rows can be selected and every editable cell carries a button that
+						sets the value of the cell in the same column of the selected rows. The number column
+						is read-only, so its cells have no button. The milestone of a ticket is chosen from the
+						milestones of its project: a milestone transferred to a ticket of another project is
+						not among its options, and the cell is skipped. The message after a transfer says how
+						many cells were set and how many skipped. The watchers column transfers several
+						accounts at once.
+					-->
+					<form input="editAnchor">
+						<table
+							create-type="tl.demo.projectManagement:Ticket"
+							observed-types="tl.demo.projectManagement:Ticket,tl.demo.projectManagement:Milestone"
+							on-remove="DELETE"
+							personalization-key="table-columns-transfer-values"
+							row-edit="ALL"
+							types="tl.demo.projectManagement:Ticket"
+						>
+							<columns>
+								<column attribute="number"/>
+								<column
+									attribute="title"
+									sort="ASC"
+								/>
+								<computed-column name="project"
+									type="tl.demo.projectManagement:ProjectScope"
+								>
+									<label>
+										<en>Project</en>
+										<de>Projekt</de>
+									</label>
+									<value><![CDATA[$row.container()]]></value>
+								</computed-column>
+								<column attribute="milestone"/>
+								<column attribute="assignee"/>
+								<column attribute="watchers"/>
 							</columns>
 							<rows><![CDATA[all(`tl.demo.projectManagement:Ticket`)]]></rows>
 						</table>

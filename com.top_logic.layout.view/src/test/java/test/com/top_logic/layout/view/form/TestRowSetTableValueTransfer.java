@@ -108,6 +108,9 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 
 	private static final String NOTE = "note";
 
+	/** An attribute that is read-only on an entry that is {@link #DONE}. */
+	private static final String REMARK = "remark";
+
 	/** The computed column writing the {@link #NOTE} through its update function. */
 	private static final String COMPUTED = "c";
 
@@ -502,6 +505,39 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 		assertNull(clientRow(table, _first).get(ROW_TRANSFER_CELLS));
 	}
 
+	/**
+	 * (k) An edit in a row that changes which of its cells can be edited - by the condition of a
+	 * column, the dynamic mode of an attribute or the row condition - tells the client at once which cells of the row transfer
+	 * their value; a filter tells it at once how many selected rows remain targets.
+	 */
+	public void testTransferFollowsEditAndFilter() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "SINGLE");
+		assertTrue(form.enterEditMode());
+		switchOn(table);
+		assertFalse(((List<?>) clientRow(table, _other).get(ROW_TRANSFER_CELLS)).contains(NOTE));
+
+		interaction(() -> edited(table, _other).tUpdateByName(GROUP, GROUP_A));
+		assertTrue("The column condition admits the row now.",
+			((List<?>) clientRow(table, _other).get(ROW_TRANSFER_CELLS)).contains(NOTE));
+
+		assertTrue(((List<?>) clientRow(table, _second).get(ROW_TRANSFER_CELLS)).contains(REMARK));
+		interaction(() -> cellModel(table, _second, DONE).setValue(Boolean.TRUE));
+		assertFalse("The dynamic mode of the attribute makes it read-only now.",
+			((List<?>) clientRow(table, _second).get(ROW_TRANSFER_CELLS)).contains(REMARK));
+
+		interaction(() -> cellModel(table, _first, NAME).setValue(FIXED));
+		assertNull("The row condition refuses the row now.", clientRow(table, _first).get(ROW_TRANSFER_CELLS));
+
+		select(table, _second, _third);
+		assertEquals(2, ((Number) clientState(table).get(TRANSFER_TARGETS)).intValue());
+		interaction(() -> table.getTableControl().search("third"));
+		assertEquals("The filter hides a target.", 1,
+			((Number) clientState(table).get(TRANSFER_TARGETS)).intValue());
+		interaction(() -> table.getTableControl().search(""));
+		assertEquals(2, ((Number) clientState(table).get(TRANSFER_TARGETS)).intValue());
+	}
+
 	/** The state the table pushed to the client for the row of the given entry. */
 	private static Map<?, ?> clientRow(RowSetTableControl table, TLObject entry) {
 		TableView<TLObject> view = table.getTableControl().getView();
@@ -616,6 +652,7 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 			+ "<column attribute='" + NOTE + "'>"
 			+ "<can-update>$row.get(" + entry + GROUP + "`) != '" + GROUP_B + "'</can-update>"
 			+ "</column>"
+			+ "<column attribute='" + REMARK + "'/>"
 			+ "<computed-column name='" + COMPUTED + "' type='tl.core:String'"
 			+ " value=\"$row.get(" + entry + NOTE + "`)\" update=\"$row.set(" + entry + NOTE + "`, $value)\"/>"
 			+ "</columns></table>");

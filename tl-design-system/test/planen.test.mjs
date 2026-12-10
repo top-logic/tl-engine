@@ -82,6 +82,14 @@ test('calendar: das Anlegen-Feld ist nicht blass', () => {
   assert.match(kalenderRegel('.tl-calendar__event[data-tl-state~="preview"]:has(.tl-calendar__create)'), /opacity:\s*1\b/);
 });
 
+test('calendar: das Anlegen-Feld bricht um und wächst, der Titel im Zeitraster bricht um', () => {
+  const feld = kalenderRegel('.tl-calendar__event .tl-calendar__create');
+  assert.match(feld, /field-sizing:\s*content/);
+  assert.match(feld, /max-block-size:\s*100%/);
+  assert.match(feld, /resize:\s*none/);
+  assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event-title'), /white-space:\s*normal/);
+});
+
 test('calendar: heute überall derselbe Kreis', () => {
   for (const sel of ['.tl-calendar__day-head[aria-current="date"] .tl-calendar__day-number',
     '.tl-calendar__day[aria-current="date"] .tl-calendar__day-number',

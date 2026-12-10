@@ -453,7 +453,7 @@ const CreateStub: React.FC<{
     settled.current = true;
     end();
   };
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   useStandaloneKeyboardScope(true, {
     ESCAPE: () => {
       settle(onDiscard);
@@ -473,9 +473,11 @@ const CreateStub: React.FC<{
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => e.stopPropagation()}
     >
-      <input
+      {/* A text area: a long title wraps in the box of the event instead of scrolling out of it. */}
+      <textarea
         ref={inputRef}
         className="tl-field tl-calendar__create tl-type-label"
+        rows={1}
         autoFocus
         placeholder={placeholder}
         aria-label={placeholder}
@@ -491,6 +493,8 @@ const CreateStub: React.FC<{
           e.stopPropagation();
           // The Enter that ends a composition is the input method's: the title is not finished yet.
           if (e.key === 'Enter' && !isCompositionKey(e.nativeEvent)) {
+            // The title is one line: Enter commits it, it never adds a line break.
+            e.preventDefault();
             const title = e.currentTarget.value;
             settle(() => onCommit(title));
           }
@@ -565,6 +569,9 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
   const allDayListRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<TimeDrag | null>(null);
   const dragRef = useRef<TimeDrag | null>(null);
+  // The event a click of the pointer gesture just selected; its click event, if it reaches the
+  // event at all, selects nothing a second time.
+  const clickedRef = useRef<string | null>(null);
   dragRef.current = drag;
 
   const [tick, setTick] = useState(Date.now());
@@ -620,11 +627,19 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
         }
       },
 
-      onEnd: () => {
+      onEnd: (_, dragged) => {
         const d = dragRef.current;
         dragRef.current = null;
         setDrag(null);
         if (!d) {
+          return;
+        }
+        if (!dragged && d.mode !== 'create') {
+          // A click on the event: it selects it here, since the capture on the grid aims the
+          // browser's click at the grid, not at the event.
+          clickedRef.current = d.id;
+          setTimeout(() => { clickedRef.current = null; });
+          send('selectEvent', { eventId: d.id });
           return;
         }
         if (d.mode === 'move') {
@@ -861,6 +876,12 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
                             width: `calc(${widthPct}% - 2px)`,
                           })}
                           {...optionProps(ctx, p.ev, timedRoving.tabIndexOf(timedOffsets[di] + k))}
+                          onClick={() => {
+                            // Selected already by the pointer gesture it ends (see beginDrag).
+                            if (clickedRef.current !== p.ev.id) {
+                              send('selectEvent', { eventId: p.ev.id });
+                            }
+                          }}
                           onPointerDown={(e) => startMove(e, p.ev, day)}
                         >
                           <span className="tl-calendar__event-time tl-type-label">{timeRange(locale, p.ev)}</span>

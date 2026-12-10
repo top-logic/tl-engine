@@ -1475,6 +1475,45 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     expect(sentOf(sent, CMD_SELECT_EVENT)).toEqual([[CMD_SELECT_EVENT, { eventId: 'planning' }]]);
   });
 
+  it('selects a timed event by a press and release on it, though the browser aims the click at the grid', async () => {
+    // As in the browser: the press captures the pointer to the grid, so the release - and the click
+    // the browser makes of it - goes to the grid, not to the event pressed.
+    const proto = HTMLElement.prototype as HTMLElement & Record<string, unknown>;
+    const { setPointerCapture, releasePointerCapture, hasPointerCapture } = proto;
+    let captured: Element | null = null;
+    Object.assign(proto, {
+      setPointerCapture(this: Element) { captured = this; },
+      releasePointerCapture() { captured = null; },
+      hasPointerCapture(this: Element) { return captured === this; },
+    });
+    const pointer = (type: string, target: Element) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 5, clientY: 5 });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      target.dispatchEvent(event);
+    };
+    try {
+      const sent = mountAdapter(TLCalendar, calendar('WEEK', WEEK));
+      await settle();
+
+      pointer('pointerdown', optionOf('Daily'));
+      expect(captured).toBe(root().querySelector('.tl-calendar__columns'));
+      pointer('pointerup', captured!);
+      await settle();
+
+      expect(sentOf(sent, CMD_SELECT_EVENT)).toEqual([[CMD_SELECT_EVENT, { eventId: 'daily' }]]);
+
+      // A browser that still aims the click at the event - right after the release, as it does -
+      // selects it no second time.
+      pointer('pointerdown', optionOf('Daily'));
+      pointer('pointerup', captured!);
+      fireEvent.click(optionOf('Daily'));
+      await settle();
+      expect(sentOf(sent, CMD_SELECT_EVENT)).toHaveLength(2);
+    } finally {
+      Object.assign(proto, { setPointerCapture, releasePointerCapture, hasPointerCapture });
+    }
+  });
+
   it('lists the events of the whole day in a list box of their own, named by their title and all day', async () => {
     mountAdapter(TLCalendar, calendar('WEEK', WEEK));
     await settle();
@@ -1788,8 +1827,8 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await userEvent.click(allDayCell(0));
       await settle();
 
-      const field = document.activeElement as HTMLInputElement;
-      expect(field.tagName).toBe('INPUT');
+      const field = document.activeElement as HTMLTextAreaElement;
+      expect(field.tagName).toBe('TEXTAREA');
       expect(field.classList).toContain('tl-field');
       expect(field.classList).toContain('tl-calendar__create');
       expect(field.getAttribute('aria-label')).toBe('js.calendar.newEventTitle');
@@ -1811,7 +1850,7 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await userEvent.click(allDayCell(0));
       await settle();
       await userEvent.keyboard('Neu');
-      const field = document.activeElement as HTMLInputElement;
+      const field = document.activeElement as HTMLTextAreaElement;
 
       await userEvent.click(field.parentElement!);
       await settle();

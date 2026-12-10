@@ -5,7 +5,9 @@
  */
 package com.top_logic.layout.react.control.calendar;
 
-import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
@@ -479,14 +481,14 @@ public class CalendarViewControl extends ReactControl {
 	private String title(long rangeStart, long rangeEnd) {
 		switch (_granularity) {
 			case DAY:
-				return format("EEEE, d MMMM yyyy", rangeStart);
+				return format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL), rangeStart);
 			case WORK_WEEK: {
 				// Only the working days are displayed as columns, so the title must not span the
 				// non-working days that are left out.
 				List<Integer> offsets = workWeekOffsets(rangeStart);
 				if (offsets.isEmpty()) {
 					// Every weekday is configured as non-working: no column is displayed.
-					return format("d MMM yyyy", rangeStart);
+					return format("yMMMd", rangeStart);
 				}
 				return weekTitle(rangeStart, offsets.get(0).intValue(),
 					offsets.get(offsets.size() - 1).intValue());
@@ -496,9 +498,9 @@ public class CalendarViewControl extends ReactControl {
 				return weekTitle(rangeStart, 0, 6);
 			case MONTH:
 				// The anchor's month, not the grid start (which may lie in the previous month).
-				return format("MMMM yyyy", _anchor.getTime());
+				return format("yMMMM", _anchor.getTime());
 			case YEAR:
-				return format("yyyy", rangeStart);
+				return format("y", rangeStart);
 		}
 		throw new IllegalStateException("Unhandled granularity: " + _granularity);
 	}
@@ -540,13 +542,25 @@ public class CalendarViewControl extends ReactControl {
 		cal.add(Calendar.DAY_OF_MONTH, firstOffset);
 		long first = cal.getTimeInMillis();
 		cal.add(Calendar.DAY_OF_MONTH, lastOffset - firstOffset);
-		return format("d MMM", first) + " – " + format("d MMM yyyy", cal.getTimeInMillis());
+		return format("MMMd", first) + " – " + format("yMMMd", cal.getTimeInMillis());
 	}
 
-	private String format(String pattern, long millis) {
-		SimpleDateFormat format = CalendarUtil.newSimpleDateFormat(pattern, _locale);
-		format.setTimeZone(_timeZone);
-		return format.format(new Date(millis));
+	/**
+	 * Formats a point in time in the form the locale of the calendar writes the given fields in.
+	 *
+	 * @param skeleton
+	 *        The fields to write, as for {@link DateTimeFormatter#ofLocalizedPattern(String)}, e.g.
+	 *        {@code yMMMd}: the order, the separators and the punctuation (e.g. the period after the
+	 *        day in German) come from the locale.
+	 * @param millis
+	 *        The point in time.
+	 */
+	private String format(String skeleton, long millis) {
+		return format(DateTimeFormatter.ofLocalizedPattern(skeleton), millis);
+	}
+
+	private String format(DateTimeFormatter format, long millis) {
+		return format.withLocale(_locale).format(Instant.ofEpochMilli(millis).atZone(_timeZone.toZoneId()));
 	}
 
 	// Command handlers.

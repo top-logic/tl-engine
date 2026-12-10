@@ -56,7 +56,7 @@ Verschieben, Länge ändern und Anlegen sind Zeiger-Bedienung, nicht Tastatur (S
 | Tageskopf, Tageszahl im Monat, Titel und Tag des Mini-Monats | `button`, Name: das volle Datum (Intl, `locale`) bzw. der Monat |
 | „+n weitere“ | `button`, Name: der sichtbare Text, dann „, “ und das volle Datum (der Name beginnt mit dem, was zu sehen ist) |
 | Heute | `aria-current="date"` am Tageskopf, an der Tageszelle des Monats, am Tag des Mini-Monats |
-| Anlegen-Feld | `input` mit `tl-field` und `tl-calendar__create` im Platzhalter-Termin; hat nach dem Öffnen den Fokus |
+| Anlegen-Feld | `textarea` mit `tl-field` und `tl-calendar__create` im Platzhalter-Termin; hat nach dem Öffnen den Fokus; ein langer Titel bricht um, Enter legt an statt umzubrechen |
 
 ## Klassen
 

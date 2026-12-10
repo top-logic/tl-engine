@@ -255,6 +255,13 @@
 
 .tl-calendar__column .tl-calendar__event[hidden] { display: none; }
 
+/* Im Zeitraster bricht der Titel um, solange der Termin hoch genug ist; was darunter nicht mehr passt, schneidet der
+   Termin ab. Die Uhrzeit bleibt eine Zeile. */
+.tl-calendar__column .tl-calendar__event-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .tl-calendar__overlay .tl-calendar__event {
   align-self: center;
   pointer-events: auto;
@@ -313,11 +320,16 @@
   cursor: ns-resize;
 }
 
-/* Das Feld beim Anlegen (input.tl-field): randlos auf der Fläche des Platzhalters wie der Zelleditor der Tabelle. */
+/* Das Feld beim Anlegen (textarea.tl-field): randlos auf der Fläche des Platzhalters wie der Zelleditor der Tabelle. Ein
+   langer Titel bricht um, statt seitlich aus dem Feld zu laufen; das Feld wächst mit ihm bis zur Höhe des Platzhalters. */
 .tl-calendar__event .tl-calendar__create {
   inline-size: 100%;
   min-width: 0;
   min-height: 0;
+  max-block-size: 100%;
+  field-sizing: content;
+  resize: none;
+  overflow-wrap: anywhere;
   padding: 0;
   border: 0;
   border-radius: 0;

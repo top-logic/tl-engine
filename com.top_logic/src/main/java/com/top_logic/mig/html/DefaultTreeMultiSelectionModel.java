@@ -283,8 +283,27 @@ public class DefaultTreeMultiSelectionModel<T> extends AbstractRestrainedSelecti
 	 * Selects all nodes reachable from the given node that are accepted by the subtree filter.
 	 */
 	private void selectSubtree(T obj) {
-		List<StateChange<T>> changes = new ArrayList<>();
-		collectSubtreeSelection(obj, changes);
+		List<T> nodes = reachableNodes(obj, _subtreeStop);
+
+		// Compute the new states bottom-up, children are listed after their parents.
+		int cnt = nodes.size();
+		@SuppressWarnings("unchecked")
+		StateChange<T>[] changes = new StateChange[cnt];
+		Set<T> counting = new HashSet<>();
+		for (int n = cnt - 1; n >= 0; n--) {
+			T node = nodes.get(n);
+			boolean hasCountingDescendants = !stops(node) && hasChildIn(node, counting);
+			boolean counts = counts(node);
+			NodeSelectionState before = getNodeSelectionState(node);
+			boolean selected = before.isSelected() || counts;
+			NodeSelectionState after = NodeSelectionState.valueOf(selected,
+				hasCountingDescendants ? DescendantState.ALL : withoutCountingDescendants(selected));
+			changes[n] = new StateChange<>(node, before, after);
+
+			if (counts || hasCountingDescendants) {
+				counting.add(node);
+			}
+		}
 
 		for (StateChange<T> change : changes) {
 			if (change.before() != change.after()) {
@@ -294,42 +313,71 @@ public class DefaultTreeMultiSelectionModel<T> extends AbstractRestrainedSelecti
 		}
 
 		// Clean up redundant state.
-		for (int n = 1, cnt = changes.size(); n < cnt; n++) {
-			normalize(changes.get(n).node());
+		for (int n = 1; n < cnt; n++) {
+			normalize(changes[n].node());
 		}
 
-		StateChange<T> top = changes.get(0);
+		StateChange<T> top = changes[0];
 		updateAncestors(obj, top.before(), top.after());
 	}
 
-	/**
-	 * Computes the states of all nodes reachable from the given node after selecting its subtree.
-	 *
-	 * @param changes
-	 *        The list to add the changes to, parents before their children.
-	 * @return Whether the given node counts for the {@link TreeSelectionModel.DescendantState} of
-	 *         its parent.
-	 */
-	private boolean collectSubtreeSelection(T node, List<StateChange<T>> changes) {
-		int index = changes.size();
-		changes.add(null);
-
-		boolean hasCountingDescendants = false;
-		if (!stops(node)) {
-			Iterator<? extends T> it = getTreeModel().getChildIterator(node);
-			while (it.hasNext()) {
-				hasCountingDescendants |= collectSubtreeSelection(it.next(), changes);
+	private boolean hasChildIn(T node, Set<T> nodes) {
+		Iterator<? extends T> it = getTreeModel().getChildIterator(node);
+		while (it.hasNext()) {
+			if (nodes.contains(it.next())) {
+				return true;
 			}
 		}
+		return false;
+	}
 
-		boolean counts = counts(node);
-		NodeSelectionState before = getNodeSelectionState(node);
-		boolean selected = before.isSelected() || counts;
-		NodeSelectionState after = NodeSelectionState.valueOf(selected,
-			hasCountingDescendants ? DescendantState.ALL : withoutCountingDescendants(selected));
-		changes.set(index, new StateChange<>(node, before, after));
+	@Override
+	public void setSelectedSubtree(T obj, boolean select, Filter<? super T> filter, Filter<? super T> stop) {
+		Object update = startBulkUpdate();
+		try {
+			for (T node : reachableNodes(obj, stop)) {
+				if (filter.accept(node)) {
+					setSelected(node, select);
+				}
+			}
+		} finally {
+			completeBulkUpdate(update);
+		}
+	}
 
-		return counts || hasCountingDescendants;
+	/**
+	 * The given node and all its descendants that are reachable without descending into the
+	 * children of a stop node.
+	 * 
+	 * @param stop
+	 *        Filter accepting the stop nodes, <code>null</code> for no stop nodes.
+	 * @return The reachable nodes, parents before their children.
+	 */
+	private List<T> reachableNodes(T obj, Filter<? super T> stop) {
+		List<T> result = new ArrayList<>();
+		addReachableNodes(result, obj, stop);
+		return result;
+	}
+
+	private void addReachableNodes(List<T> result, T node, Filter<? super T> stop) {
+		result.add(node);
+		if (stop != null && stop.accept(node)) {
+			return;
+		}
+		Iterator<? extends T> it = getTreeModel().getChildIterator(node);
+		while (it.hasNext()) {
+			addReachableNodes(result, it.next(), stop);
+		}
+	}
+
+	@Override
+	public Filter<? super T> getSubtreeSelectionFilter() {
+		return _subtreeFilter == null ? FilterFactory.trueFilter() : _subtreeFilter;
+	}
+
+	@Override
+	public Filter<? super T> getSubtreeSelectionStop() {
+		return _subtreeStop == null ? FilterFactory.falseFilter() : _subtreeStop;
 	}
 
 	/**

@@ -102,14 +102,14 @@ import com.top_logic.table.SelectionMode;
  * </pre>
  *
  * <p>
- * With rows, e.g. one per category of the tickets:
+ * With rows, e.g. one per category of the tickets, the usual categories also while no ticket has
+ * them, so that a ticket can be dropped into their cells:
  * </p>
  *
  * <pre>
  * &lt;data-grid ...
- *   rows="all(`demo.tickets:Ticket`).map(t -&gt; $t.get(`demo.tickets:Ticket#category`)).filter(c -&gt; $c != null).toSet().sort()"
+ *   rows="concat(['Bug', 'Feature', 'Question'], all(`demo.tickets:Ticket`).map(t -&gt; $t.get(`demo.tickets:Ticket#category`))).filter(c -&gt; $c != null).toSet().sort()"
  *   row="$element.get(`demo.tickets:Ticket#category`)"
- *   hide-empty-columns="true"
  * &gt;
  * </pre>
  *
@@ -385,12 +385,22 @@ public class DataGridElement implements UIElement {
 
 		/**
 		 * Whether a row without any card is left out.
+		 *
+		 * <p>
+		 * A left-out row has no cell to drop into, so no object can be dropped into a row as long
+		 * as it is empty.
+		 * </p>
 		 */
 		@Name(HIDE_EMPTY_ROWS)
 		boolean getHideEmptyRows();
 
 		/**
 		 * Whether a column without any card is left out.
+		 *
+		 * <p>
+		 * A left-out column has no cell to drop into, so no object can be dropped into a column as long
+		 * as it is empty.
+		 * </p>
 		 */
 		@Name(HIDE_EMPTY_COLUMNS)
 		boolean getHideEmptyColumns();

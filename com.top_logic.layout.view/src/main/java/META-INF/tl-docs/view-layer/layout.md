@@ -290,16 +290,17 @@ The demo is `com.top_logic.demo.react`'s `WEB-INF/views/demo/repeater-demo.view.
 
 `<data-grid>` (`DataGridElement`, control `ReactDataGridControl`, client `TLDataGrid`) distributes computed objects into columns of cards. Over its `inputs`, which these two scripts see as variables named after the channels (or by their `as` names), `columns` computes the column values (the classifiers of an enumeration - `all(\`my:Status\`)` - or arbitrary objects), `items` the objects, whose order is their order within a column, and `column` maps an object - `$element`, renamed by `element-as` - to its column value; an object whose column value is none of the columns is not shown. The header shows `column-label` (computed from the column value `$column`, renamed by `column-as`; the label of the column value by default) and the number of cards. These scripts see the inputs as well (see [which names a script sees](doc:view-layer/channels#which-names-a-script-sees)). A grid without rows is a Kanban board: one list of cards per column.
 
-**Rows (swimlanes).** `rows` computes the row values the same way `columns` computes the column values, and `row` maps an object (`$element`) to its row value; the grid then has a cell for every row and column, and an object is shown in the cell of its row and column - an object whose row value is none of the rows is not shown. `rows` and `row` are given together, one of them alone is a configuration error. The row header shows `row-label` (computed from the row value `$row`, renamed by `row-as`; the label of the row value by default) and the number of cards of the row; the column headers stand once above all rows and count the cards of their column over all rows. `hide-empty-rows="true"` leaves out the rows without any card, `hide-empty-columns="true"` the columns without any card (in a grid without rows, the columns without a card). The rows of tickets by their category, a free-text attribute, are the occurring categories:
+**Rows (swimlanes).** `rows` computes the row values the same way `columns` computes the column values, and `row` maps an object (`$element`) to its row value; the grid then has a cell for every row and column, and an object is shown in the cell of its row and column - an object whose row value is none of the rows is not shown. `rows` and `row` are given together, one of them alone is a configuration error. The row header shows `row-label` (computed from the row value `$row`, renamed by `row-as`; the label of the row value by default) and the number of cards of the row; the column headers stand once above all rows and count the cards of their column over all rows. `hide-empty-rows="true"` leaves out the rows without any card, `hide-empty-columns="true"` the columns without any card (in a grid without rows, the columns without a card).
+
+A row or column the grid does not show - one `rows` / `columns` does not compute, or an empty one left out - has no cell to drop into. In a grid whose drops set the row and column value of an object, compute the rows and columns as the values an object can take, not only the values the objects already have, and do not leave out empty ones: otherwise no object can be moved to a value no object has yet. The rows of tickets by their category, a free-text attribute, are the categories offered for new tickets plus any other category a ticket has:
 
 ```xml
 <data-grid
 	column="$element.get(`demo.tickets:Ticket#status`)"
 	columns="all(`demo.tickets:TicketStatus`)"
-	hide-empty-columns="true"
 	items="all(`demo.tickets:Ticket`)"
 	row="$element.get(`demo.tickets:Ticket#category`)"
-	rows="all(`demo.tickets:Ticket`).map(t -> $t.get(`demo.tickets:Ticket#category`)).filter(c -> $c != null).toSet().sort()"
+	rows="concat(['Bug', 'Feature', 'Question'], all(`demo.tickets:Ticket`).map(t -> $t.get(`demo.tickets:Ticket#category`))).filter(c -> $c != null).toSet().sort()"
 >
 ```
 
@@ -316,7 +317,7 @@ With `on-reorder`, the client draws an insertion line before or after the card u
 
 The shared server half of the drop protocol (wire names, resolving the dragged objects, probe verdicts, recording) is `com.top_logic.layout.react.control.dnd.DropSupport`, used by `TableViewControl` and `ReactDataGridControl` alike; the refusal hint of both clients is `react-src/controls/DropHint.tsx`.
 
-The demo is `com.top_logic.demo.react`'s `WEB-INF/views/board.view.xml` (nav item "Board"): dragging a ticket to another column sets its status, a closed ticket cannot be dropped on "Open", and `on-reorder` numbers the tickets in the `order` attribute. `WEB-INF/views/demo/swimlane-demo.view.xml` (nav item "Swimlanes") is the grid with rows: the tickets in the rows of their category and the columns of their status, empty columns left out; a ticket dropped into a cell takes the status and the category of that cell, and `on-reorder` numbers the tickets of a cell.
+The demo is `com.top_logic.demo.react`'s `WEB-INF/views/board.view.xml` (nav item "Board"): dragging a ticket to another column sets its status, a closed ticket cannot be dropped on "Open", and `on-reorder` numbers the tickets in the `order` attribute. `WEB-INF/views/demo/swimlane-demo.view.xml` (nav item "Swimlanes") is the grid with rows: the tickets in the rows of their category and the columns of their status, all statuses and the usual categories shown also while empty; a ticket dropped into a cell takes the status and the category of that cell, and `on-reorder` numbers the tickets of a cell.
 
 ## Content shown under one condition: `<visible-if>`
 

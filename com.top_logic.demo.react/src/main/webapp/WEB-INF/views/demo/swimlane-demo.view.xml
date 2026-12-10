@@ -4,11 +4,14 @@
 	Swimlane board demo, a <data-grid> with rows: the tickets in the columns of their status and the
 	rows of their category.
 	
-	The columns are the classifiers of the status enumeration, in their declaration order; columns
-	without any ticket are left out (hide-empty-columns). The rows are the categories the tickets
-	have, sorted, without the empty one - a ticket without a category is not shown. Each row header
-	shows the category and the number of its tickets, each column header the status and the number
-	of its tickets over all rows. The cards are those of the board.
+	The columns are the classifiers of the status enumeration, in their declaration order. The rows
+	are the categories a ticket can be given: the categories the sample generator uses ("Bug",
+	"Feature", "Question") and any other category a ticket has, sorted, without the empty one - a
+	ticket without a category is not shown. Neither empty rows nor empty columns are left out: a
+	ticket is moved by dropping it into a cell, so every status and every category needs its cells,
+	also while no ticket has it (no "Feature" ticket must not mean that no ticket can become one).
+	Each row header shows the category and the number of its tickets, each column header the status
+	and the number of its tickets over all rows. The cards are those of the board.
 	
 	A card dropped into a cell takes the status of the cell's column and the category of the cell's
 	row, both set in one transaction by the <drop>, which names them $column and $row. Within a
@@ -48,12 +51,11 @@
 						columns="all(`demo.tickets:TicketStatus`)"
 						element-as="ticket"
 						element-channel="ticket"
-						hide-empty-columns="true"
 						items="all(`demo.tickets:Ticket`).sort(x -> y -> { ox = $x.get(`demo.tickets:Ticket#order`); oy = $y.get(`demo.tickets:Ticket#order`); c = compare(if($ox == null, 1000000, $ox), if($oy == null, 1000000, $oy)); if($c != 0, $c, compare($x.get(`demo.tickets:Ticket#name`), $y.get(`demo.tickets:Ticket#name`))); })"
 						observed-types="demo.tickets:Ticket"
 						on-reorder="count($objects.size()).foreach(i -> $objects[$i].set(`demo.tickets:Ticket#order`, $i))"
 						row="$ticket.get(`demo.tickets:Ticket#category`)"
-						rows="all(`demo.tickets:Ticket`).map(t -> $t.get(`demo.tickets:Ticket#category`)).filter(c -> $c != null).toSet().sort()"
+						rows="concat(['Bug', 'Feature', 'Question'], all(`demo.tickets:Ticket`).map(t -> $t.get(`demo.tickets:Ticket#category`))).filter(c -> $c != null).toSet().sort()"
 						selection="selected"
 					>
 						<card>

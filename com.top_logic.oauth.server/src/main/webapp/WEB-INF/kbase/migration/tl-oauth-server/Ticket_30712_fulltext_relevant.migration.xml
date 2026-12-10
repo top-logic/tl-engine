@@ -16,7 +16,7 @@
 		<dependency name="Ticket_29492_enlarge_layout_key"
 			module="tl"
 		/>
-		<dependency name="Ticket_30740_internationalize_role_description"
+		<dependency name="Ticket_30696_access_token_secrets"
 			module="tl-element"
 		/>
 		<dependency name="Ticket_30419_changelog_storage_algorithms"
@@ -34,7 +34,7 @@
 		<dependency name="Ticket_27736_Upgrade_layout"
 			module="tl-monitoring"
 		/>
-		<dependency name="Ticket_30617_delete_agent_endpoint_grants"
+		<dependency name="Ticket_30696_oauth_secrets"
 			module="tl-oauth-server"
 		/>
 	</dependencies>

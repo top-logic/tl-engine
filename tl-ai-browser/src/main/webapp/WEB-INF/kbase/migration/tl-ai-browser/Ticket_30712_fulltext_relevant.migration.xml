@@ -19,7 +19,7 @@
 		<dependency name="Ticket_29492_enlarge_layout_key"
 			module="tl"
 		/>
-		<dependency name="Ticket_30740_internationalize_role_description"
+		<dependency name="Ticket_30696_access_token_secrets"
 			module="tl-element"
 		/>
 		<dependency name="Ticket_30419_changelog_storage_algorithms"

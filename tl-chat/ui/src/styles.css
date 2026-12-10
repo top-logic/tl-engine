@@ -2108,6 +2108,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Label and figures each keep their line; figures too long for the space beside the label move below it, aligned at the end like the rows above. */
+.context-aside {
+  flex-wrap: wrap;
+  row-gap: 0.125rem;
+}
+
+.context-aside > * {
+  white-space: nowrap;
+}
+
+.context-aside > :last-child {
+  margin-inline-start: auto;
+}
+
 .context-note {
   margin: 0.5rem 0 0;
   color: var(--text-secondary);
@@ -2784,13 +2798,16 @@
   white-space: nowrap;
 }
 
-/* What the run cost, after the line; it is never cut. */
+/* The tokens and the cost of the run, after the line; they are never cut. */
+.run-summary-tokens,
+.run-meta-tokens,
 .run-summary-cost,
 .run-meta-cost {
   flex: 0 0 auto;
   white-space: nowrap;
 }
 
+.run-summary-tokens::before,
 .run-summary-cost::before {
   content: "\00B7";
   margin-inline-end: 0.35rem;

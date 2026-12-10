@@ -30,6 +30,9 @@ public class RecordedRunDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 	/** @see #getCurrency() */
 	public static final String CURRENCY__PROP = "currency";
 
+	/** @see #getUsage() */
+	public static final String USAGE__PROP = "usage";
+
 	private String _turnId = "";
 
 	private long _startedAt = 0L;
@@ -39,6 +42,8 @@ public class RecordedRunDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 	private double _cost = 0.0d;
 
 	private String _currency = "";
+
+	private com.top_logic.ai.chat.api.messages.TokenUsageDto _usage = null;
 
 	/**
 	 * Creates a {@link RecordedRunDto} instance.
@@ -154,6 +159,38 @@ public class RecordedRunDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 		_currency = value;
 	}
 
+	/**
+	 * The tokens the run consumed; not set if the run reported no consumption.
+	 *
+	 * <p>
+	 * Given whether or not the run has a {@link #getCost()}, as the end of a live run reports it in
+	 * {@link RunCompletedEvent#getTotalUsage()}.
+	 * </p>
+	 */
+	public final com.top_logic.ai.chat.api.messages.TokenUsageDto getUsage() {
+		return _usage;
+	}
+
+	/**
+	 * @see #getUsage()
+	 */
+	public com.top_logic.ai.chat.api.messages.RecordedRunDto setUsage(com.top_logic.ai.chat.api.messages.TokenUsageDto value) {
+		internalSetUsage(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getUsage()} without chain call utility. */
+	protected final void internalSetUsage(com.top_logic.ai.chat.api.messages.TokenUsageDto value) {
+		_usage = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getUsage()} has a value.
+	 */
+	public final boolean hasUsage() {
+		return _usage != null;
+	}
+
 	@Override
 	public String jsonType() {
 		return RECORDED_RUN_DTO__TYPE;
@@ -166,7 +203,8 @@ public class RecordedRunDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			STARTED_AT__PROP, 
 			ENDED_AT__PROP, 
 			COST__PROP, 
-			CURRENCY__PROP);
+			CURRENCY__PROP, 
+			USAGE__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -196,6 +234,7 @@ public class RecordedRunDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			case ENDED_AT__PROP: return getEndedAt();
 			case COST__PROP: return getCost();
 			case CURRENCY__PROP: return getCurrency();
+			case USAGE__PROP: return getUsage();
 			default: return null;
 		}
 	}
@@ -208,6 +247,7 @@ public class RecordedRunDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			case ENDED_AT__PROP: internalSetEndedAt((long) value); break;
 			case COST__PROP: internalSetCost((double) value); break;
 			case CURRENCY__PROP: internalSetCurrency((String) value); break;
+			case USAGE__PROP: internalSetUsage((com.top_logic.ai.chat.api.messages.TokenUsageDto) value); break;
 		}
 	}
 
@@ -236,6 +276,10 @@ public class RecordedRunDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 		out.value(getCost());
 		out.name(CURRENCY__PROP);
 		out.value(getCurrency());
+		if (hasUsage()) {
+			out.name(USAGE__PROP);
+			getUsage().writeTo(out);
+		}
 	}
 
 	@Override
@@ -246,6 +290,7 @@ public class RecordedRunDto extends de.haumacher.msgbuf.data.AbstractDataObject 
 			case ENDED_AT__PROP: setEndedAt(in.nextLong()); break;
 			case COST__PROP: setCost(in.nextDouble()); break;
 			case CURRENCY__PROP: setCurrency(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case USAGE__PROP: setUsage(com.top_logic.ai.chat.api.messages.TokenUsageDto.readTokenUsageDto(in)); break;
 			default: super.readField(in, field);
 		}
 	}

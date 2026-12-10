@@ -127,6 +127,9 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	 */
 	private volatile boolean _announceResource;
 
+	/** Whether the MCP server answers requests without an access token. */
+	private volatile boolean _open;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -305,6 +308,22 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		} catch (I18NRuntimeException ex) {
 			assertEquals(I18NConstants.ERROR_NO_AUTHORIZATION_SERVER__SERVER, ex.getErrorKey().plain());
 		}
+	}
+
+	/**
+	 * A server that answers without sign-in takes none, also without a sign-in in the
+	 * configuration: the agent of each person uses it at once, and no request carries a token.
+	 */
+	public void testServerThatAnswersWithoutSignInTakesNone() throws Exception {
+		_open = true;
+		McpServerRegistry registry = startRegistry("");
+
+		assertTrue(registry.isUserContext(SERVER));
+		assertNull(registry.getSignInMethod(SERVER));
+		assertTrue(registry.isSignedIn(_anna, SERVER));
+		assertFalse(registry.needsPlaceholder(SERVER, registry.getTools(_anna, SERVER)));
+		assertEquals(ANSWERED, call(_anna));
+		assertEquals(Collections.singletonList(null), calls());
 	}
 
 	/**
@@ -844,7 +863,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	/** The MCP server: answers a request only with an access token the authorization server issued. */
 	private void handleMcp(HttpExchange exchange) throws IOException {
 		McpRequest request = FakeMcpServer.read(exchange);
-		if (!_authorization.accepts(request.authorization())) {
+		if (!_open && !_authorization.accepts(request.authorization())) {
 			exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer error=\"invalid_token\""
 				+ (_announceResource ? ", resource_metadata=\"" + resourceMetadataUrl() + "\"" : ""));
 			FakeMcpServer.reply(exchange, HttpURLConnection.HTTP_UNAUTHORIZED, null);

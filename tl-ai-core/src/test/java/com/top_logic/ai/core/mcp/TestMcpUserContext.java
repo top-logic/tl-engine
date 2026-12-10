@@ -731,17 +731,14 @@ public class TestMcpUserContext extends BasicTestCase {
 		assertEquals(1, callsWith(bearer(newToken)));
 	}
 
-	/** A server with a sign-in and credentials does not start. */
-	public void testSignInWithCredentialsIsAConfigurationError() throws Exception {
+	/** With credentials, the server is used with the account of the application, whatever the sign-in says. */
+	public void testCredentialsMakeTheServerOneForAllPersons() throws Exception {
 		String credentials = "<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>"
 			+ "<secret class='" + EnvironmentSecretSource.class.getName() + "' name='" + KEY_SECRET + "'/>"
 			+ "</credentials>";
-		try {
-			newRegistry(10, 300, SIGN_IN + credentials);
-			fail("A sign-in with credentials must not start.");
-		} catch (RuntimeException ex) {
-			assertTrue(stackTrace(ex), errorKeys(ex).contains(I18NConstants.ERROR_SIGN_IN_WITH_CREDENTIALS__URL.fill(url())));
-		}
+		McpServerRegistry registry = newRegistry(10, 300, SIGN_IN + credentials);
+		assertFalse(registry.isUserContext(SERVER));
+		assertNull(registry.getSignIn(SERVER));
 	}
 
 	/**

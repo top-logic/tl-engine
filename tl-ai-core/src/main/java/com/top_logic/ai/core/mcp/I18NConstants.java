@@ -26,19 +26,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_INVALID_URL__URL;
 
 	/**
-	 * Error when the transport of an MCP server has both a sign-in of each person and credentials
-	 * of the application.
-	 *
-	 * @en The MCP server with the URL "{0}" has both a sign-in and credentials. Remove the
-	 *     credentials for a server in the context of the person, or the sign-in for a server with
-	 *     one account for all persons.
-	 * @de Der MCP-Server mit der URL "{0}" hat sowohl eine Anmeldung als auch Zugangsdaten. Ein
-	 *     Server im Benutzerkontext braucht keine Zugangsdaten, ein Server mit einem Konto für alle
-	 *     Personen keine Anmeldung.
-	 */
-	public static ResKey1 ERROR_SIGN_IN_WITH_CREDENTIALS__URL;
-
-	/**
 	 * Error when a tool of an MCP server in the context of the person is called for a person who
 	 * is not signed in there.
 	 *

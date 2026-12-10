@@ -654,7 +654,7 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
     vi.restoreAllMocks()
   })
 
-  function oauthRequest(): InteractionRequest {
+  function oauthRequest(hint = ''): InteractionRequest {
     return {
       type: 'interaction_request',
       id: 'interaction-8',
@@ -664,16 +664,20 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
       answered: false,
       timestamp: 0,
       interactionType: 'sign_in',
-      signIn: { server: 'gitea', label: 'Gitea', method: 'oauth', hint: '', agent: 'Recherche' },
+      signIn: { server: 'gitea', label: 'Gitea', method: 'oauth', hint, agent: 'Recherche' },
     }
   }
 
   /** A window as `window.open` answers it, recording where it was sent and whether it was closed. */
   function blankWindow() {
-    return { opener: {} as unknown, location: { href: 'about:blank' }, closed: false, close() { this.closed = true } }
+    return {
+      opener: {} as unknown, location: { href: 'about:blank' }, closed: false, focused: false,
+      close() { this.closed = true },
+      focus() { this.focused = true },
+    }
   }
 
-  function mount(start: () => Promise<SignInStart>) {
+  function mount(start: () => Promise<SignInStart>, hint = '') {
     const starts: string[] = []
     const actions: ChatAction[] = []
     const answers: InteractionAnswer[] = []
@@ -683,7 +687,7 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
     root.render(
       React.createElement(PromptStack, {
         approvals: [],
-        questions: [oauthRequest()],
+        questions: [oauthRequest(hint)],
         onRespond: async (given: InteractionAnswer) => {
           answers.push(given)
         },
@@ -715,6 +719,15 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
     }
   }
 
+  it('shows the hint of the server, as for a sign-in with a token', async () => {
+    const page = mount(() => new Promise<SignInStart>(() => {}), 'Mit dem Konto der Firma anmelden.')
+    try {
+      await eventually(() => expect(page.container.textContent).toContain('Mit dem Konto der Firma anmelden.'))
+    } finally {
+      page.unmount()
+    }
+  })
+
   it('opens the window inside the click and sends it to the page once the server answered', async () => {
     const opened = blankWindow()
     let answer: (start: SignInStart) => void = () => {}
@@ -734,6 +747,8 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
 
       await eventually(() => expect(opened.location.href).toBe(PAGE))
       expect(opened.opener).toBeNull()
+      // The page of the service comes to the front, so the person need not look for it.
+      expect(opened.focused).toBe(true)
       expect(opened.closed).toBe(false)
       await eventually(() => expect(page.container.querySelector('[role="status"]')).not.toBeNull())
       expect(page.container.textContent).toContain('Gitea')

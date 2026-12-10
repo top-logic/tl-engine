@@ -36,7 +36,7 @@ public class TokenSignIn extends SignIn<TokenSignIn.Config<?>> {
 	 * Configuration options for {@link TokenSignIn}.
 	 */
 	@DisplayOrder({ Config.LABEL, Config.DESCRIPTION, Config.HINT })
-	public interface Config<I extends TokenSignIn> extends SignIn.Config<I>, TokenHintConfig {
+	public interface Config<I extends TokenSignIn> extends SignIn.Config<I> {
 		// No further options.
 	}
 

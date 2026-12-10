@@ -633,6 +633,8 @@ function SignInCard({
       // The page of the service must not reach back into this window.
       page.opener = null
       page.location.href = start.url
+      // The person signs in there: put it in front of this page.
+      page.focus()
       setOpened(true)
       return
     }
@@ -675,6 +677,7 @@ function SignInCard({
         }
       >
         <AskedBy asker={item.askedBy} labels={labels} />
+        {signIn.hint ? <p className="prompt-card-body">{signIn.hint}</p> : null}
         {opened ? (
           <p className="prompt-card-body" role="status">
             {labels.signInOpened(signIn.label)}

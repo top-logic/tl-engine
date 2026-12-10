@@ -27,8 +27,10 @@ import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
+import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.ClientTLSConfig;
@@ -63,9 +65,9 @@ import io.modelcontextprotocol.spec.McpClientTransport;
  * </p>
  *
  * <p>
- * With a {@link Config#getSignIn() sign-in} instead of credentials, the server runs in the context
- * of the person: each person signs in at the server, and each request carries the sign-in of the
- * person the agent works for.
+ * Without credentials, the server runs in the context of the person: the {@link Config#getSignIn()
+ * sign-in} decides whether and how each person signs in at the server, and each request carries the
+ * sign-in of the person the agent works for.
  * </p>
  */
 @InApp
@@ -122,7 +124,8 @@ public class HttpMcpTransport implements McpTransportConfig {
 		 *
 		 * <p>
 		 * E.g. a bearer token from an environment variable or a file, or an access token from an
-		 * OAuth2 authorization server. If not set, the requests are sent without credentials.
+		 * OAuth2 authorization server. With them, the server is used with the account of the
+		 * application for all persons, and the {@link #getSignIn() sign-in} does not apply.
 		 * </p>
 		 */
 		@Name(CREDENTIALS)
@@ -130,23 +133,24 @@ public class HttpMcpTransport implements McpTransportConfig {
 		PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
 
 		/**
-		 * How each person signs in at the MCP server, for a server in the context of the person.
+		 * How each person signs in at the MCP server.
 		 *
 		 * <p>
-		 * Then the server sees the account of the person at the service, not one account of the
+		 * The server sees the account of the person at the service, not one account of the
 		 * application: each request carries the sign-in of the person the agent works for. The
-		 * application connects to such a server only when a person needs it. A sign-in cannot be
-		 * combined with credentials.
+		 * application connects to the server only when a person needs it. Not used with
+		 * {@link #getCredentials() credentials}.
 		 * </p>
 		 *
 		 * <p>
-		 * By default the application asks the server which sign-in it expects, see
+		 * By default the application asks the server which sign-in it expects, also none, see
 		 * {@link AutomaticSignIn}.
 		 * </p>
 		 */
 		@Name(SIGN_IN)
-		@Nullable
+		@NonNullable
 		@ImplementationClassDefault(AutomaticSignIn.class)
+		@ItemDefault(AutomaticSignIn.class)
 		PolymorphicConfiguration<? extends SignIn<?>> getSignIn();
 
 		/**
@@ -167,7 +171,10 @@ public class HttpMcpTransport implements McpTransportConfig {
 
 	private final CredentialProvider _credentials;
 
-	/** The {@link Config#getSignIn() sign-in}, <code>null</code> for a server for all persons. */
+	/**
+	 * The {@link Config#getSignIn() sign-in}, <code>null</code> for a server used with the
+	 * {@link Config#getCredentials() credentials} for all persons.
+	 */
 	private final SignIn<?> _signIn;
 
 	/**
@@ -182,14 +189,19 @@ public class HttpMcpTransport implements McpTransportConfig {
 	@CalledByReflection
 	public HttpMcpTransport(InstantiationContext context, Config config) {
 		_url = checkUrl(config.getUrl());
-		if (config.getSignIn() != null && config.getCredentials() != null) {
-			throw new ConfigurationError(I18NConstants.ERROR_SIGN_IN_WITH_CREDENTIALS__URL.fill(_url));
-		}
 		_headers = config.getHeaders();
 		_credentials = CredentialProvider.create(context, _url, config.getCredentials(), null, null, null);
-		_signIn = context.getInstance(config.getSignIn());
+		_signIn = isUserContext(config) ? context.getInstance(config.getSignIn()) : null;
 		ClientTLS tls = context.getInstance(config.getTls());
 		_sslContext = tls == null ? null : tls.getSSLContext();
+	}
+
+	/**
+	 * Whether a server with the given configuration runs in the context of the person: it has no
+	 * {@link Config#getCredentials() credentials} of the application.
+	 */
+	static boolean isUserContext(Config config) {
+		return config.getCredentials() == null && config.getSignIn() != null;
 	}
 
 	/**

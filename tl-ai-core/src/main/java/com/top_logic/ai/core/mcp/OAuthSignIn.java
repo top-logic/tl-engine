@@ -123,7 +123,7 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	/**
 	 * Configuration options for {@link OAuthSignIn}.
 	 */
-	@DisplayOrder({ Config.LABEL, Config.DESCRIPTION, Config.ISSUER, Config.SCOPE, Config.CLIENT_ID,
+	@DisplayOrder({ Config.LABEL, Config.DESCRIPTION, Config.HINT, Config.ISSUER, Config.SCOPE, Config.CLIENT_ID,
 		Config.CLIENT_AUTHENTICATION })
 	public interface Config<I extends OAuthSignIn> extends SignIn.Config<I> {
 
@@ -226,8 +226,11 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	 *        configured.
 	 * @param scope
 	 *        The scope to ask for, <code>null</code> for none.
+	 * @param refused
+	 *        Whether the server refused a request without sign-in, also assumed when the server
+	 *        was not asked.
 	 */
-	record Authorization(String issuer, String scope) {
+	record Authorization(String issuer, String scope, boolean refused) {
 		// Pure data.
 	}
 
@@ -304,6 +307,7 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 		}
 		String issuer = getConfig().getIssuer();
 		String scope = getConfig().getScope();
+		boolean refused = true;
 		if (issuer == null || scope == null) {
 			McpAuthorizationDiscovery.Result discovered;
 			try {
@@ -316,7 +320,7 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 						I18NConstants.ERROR_SIGN_IN_SERVER_UNREACHABLE__SERVER.fill(server.name()), ex);
 				}
 				// The configured issuer suffices; the server is asked for the scope next time.
-				return new Authorization(issuer, scope);
+				return new Authorization(issuer, scope, true);
 			}
 			if (issuer == null) {
 				issuer = discovered.issuer();
@@ -324,8 +328,9 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 			if (scope == null) {
 				scope = discovered.scope();
 			}
+			refused = discovered.refused();
 		}
-		result = new Authorization(issuer, scope);
+		result = new Authorization(issuer, scope, refused);
 		_authorization = result;
 		return result;
 	}

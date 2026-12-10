@@ -1,5 +1,5 @@
 ---
-description: Read before connecting agents to an external MCP server at which each person signs in with their own account (an MCP server in the context of the person): the <sign-in> of HttpMcpTransport (AutomaticSignIn by default, TokenSignIn, OAuthSignIn; label, hint, description, issuer, client-id, scope, client-authentication), how the application finds the authorization server (RFC 9728) and its client (client metadata document /mcp-sign-in/client, dynamic client registration RFC 7591, configured client-id), the callback address /mcp-sign-in/callback to register at the service (McpSignInServlet, %HOST% / tl_host behind a reverse proxy, the SameSite of the session cookie), max-user-connections and user-connection-idle-seconds of McpServerRegistry, tool rights per server (<group servers="...">), the placeholder tool mcp__<server>, the sign-in card of the chat and the dialog "Sign in to service" under Connected applications, runs without a chat and run-as, how McpSignInService stores the tokens (tl.ai.mcp:McpSignIn, McpSignInSecret, key-secret), the administration section MCP sign-ins, and the limits (no revocation at the service, no step-up after 403, pending OAuth logins on one cluster node).
+description: Read before connecting agents to an external MCP server at which each person signs in with their own account (an MCP server in the context of the person): the <sign-in> of HttpMcpTransport (AutomaticSignIn by default, which also detects a server without sign-in, TokenSignIn, OAuthSignIn; label, hint, description, issuer, client-id, scope, client-authentication), how the application finds the authorization server (RFC 9728) and its client (client metadata document /mcp-sign-in/client, dynamic client registration RFC 7591, configured client-id), the callback address /mcp-sign-in/callback to register at the service (McpSignInServlet, %HOST% / tl_host behind a reverse proxy, the SameSite of the session cookie), max-user-connections and user-connection-idle-seconds of McpServerRegistry, tool rights per server (<group servers="...">), the placeholder tool mcp__<server>, the sign-in card of the chat and the dialog "Sign in to service" under Connected applications, runs without a chat and run-as, how McpSignInService stores the tokens (tl.ai.mcp:McpSignIn, McpSignInSecret, key-secret), the administration section MCP sign-ins, and the limits (no revocation at the service, no step-up after 403, pending OAuth logins on one cluster node).
 order: 66
 ---
 
@@ -17,19 +17,18 @@ that account.
 
 ## Configuration
 
-An HTTP server runs in the context of the person when its transport has a `<sign-in>`. A transport
-with `<sign-in>` and `<credentials>` together is an error at start. A stdio server has no sign-in.
+An HTTP server runs in the context of the person unless its transport has `<credentials>`. With
+`<credentials>`, all persons use the server with the account of the application, through one
+connection, and the `<sign-in>` does not apply. A stdio server has no sign-in.
 
-For a server that follows the authorization of MCP, the address is all there is to configure:
+The address is all there is to configure, also for a server that follows the authorization of MCP:
 
 ```xml
 <config service-class="com.top_logic.ai.core.mcp.McpServerRegistry">
 	<instance class="com.top_logic.ai.core.mcp.McpServerRegistry">
 		<servers>
 			<server name="gitea">
-				<transport url="https://git.example.com/mcp">
-					<sign-in/>
-				</transport>
+				<transport url="https://git.example.com/mcp"/>
 			</server>
 		</servers>
 	</instance>
@@ -40,10 +39,11 @@ The `<instance>` names the class of the registry. tl-ai-core declares the servic
 `WEB-INF/autoconf`, which the application reads after the files of `WEB-INF/conf`. Without the class,
 the file of the application has no class to configure, and the application does not start.
 
-The transport is `HttpMcpTransport` and the sign-in `AutomaticSignIn` when the configuration names no
-class. In the service editor (*Administration › System › Services*) a new server therefore asks for
-its name and its address; the sign-in *Detect automatically* makes it a server in the context of
-the person. The editor does not show the
+The transport is `HttpMcpTransport` and the sign-in `AutomaticSignIn` when the configuration names
+none. In the service editor (*Administration › System › Services*) a new server therefore asks for
+its name and its address, with the fields of the transport directly in the entry of the server and
+the sign-in *Detect automatically* already chosen. The editor offers no stdio server, which starts a
+program on the application server; a configuration file still declares one. The editor does not show the
 expert options `headers`, `tls`, `tool-timeout-seconds`, `max-user-connections` and
 `user-connection-idle-seconds`; a configuration file still sets them.
 
@@ -51,17 +51,22 @@ expert options `headers`, `tls`, `tool-timeout-seconds`, `max-user-connections` 
 |--|--|
 | `label` | The name of the service for the person: on the card in the chat and under *Connected applications*. Without it, the person sees the name of the server. |
 | `description` | What the server offers, in one sentence for the language model. With it, the model knows the server also when the server lists its tools only after a sign-in. Without it, the model knows only the name of the server. |
-| `hint` | Only for a sign-in with a token: where the person gets the token. The card in the chat and the dialog *Sign in to service* show it. |
+| `hint` | A note for the person who signs in, e.g. which account to use, or where the person gets a token. The card in the chat and the dialog *Sign in to service* show it, for every way of signing in. |
 
 ### How the sign-in is detected
 
-`AutomaticSignIn` asks the server once, when a person first needs the sign-in: it sends an
-`initialize` without credentials and reads the metadata of the server as protected resource (RFC
-9728), at the address of `resource_metadata` in the `WWW-Authenticate` challenge, else at
-`/.well-known/oauth-protected-resource` below the host. When the metadata name an authorization
-server, the sign-in is with OAuth, else with a token. A configured `issuer` means OAuth without
-asking. A server that cannot be reached is asked again at the next attempt; until then the person
-cannot sign in.
+`AutomaticSignIn` asks the server once, when the server is first used: it sends an `initialize`
+without credentials and reads the metadata of the server as protected resource (RFC 9728), at the
+address of `resource_metadata` in the `WWW-Authenticate` challenge, else at
+`/.well-known/oauth-protected-resource` below the host.
+
+- The metadata name an authorization server: the sign-in is with OAuth.
+- Else the server refused the request (HTTP 401 or 403): the sign-in is with a token.
+- Else the server takes no sign-in: the agent of each person uses the server at once, and the person
+  is never asked to sign in. The connections stay one per person.
+
+A configured `issuer` means OAuth without asking. A server that cannot be reached is asked again at
+the next attempt; until then the person is asked to sign in, and the sign-in names the problem.
 
 `TokenSignIn` and `OAuthSignIn` fix the way instead. Use `TokenSignIn` for a server that names an
 authorization server, but where the persons sign in with a personal access token.
@@ -194,9 +199,10 @@ asks the server once for its tool list without a sign-in:
   asks a server that gave no answer again after one minute at the earliest, so a silent server does
   not hold up the next agent.
 
-A later turn of the same chat gets the tools that the first turn did not have: those of a server
-that answers again, and those of a server at which the person signed in meanwhile, e.g. under
-*Connected applications*.
+A later turn of the same chat gets what the first turn did not have: the tools of a server that
+answers again, of a server at which the person signed in meanwhile, e.g. under *Connected
+applications*, and of a server the person switched on in the chat after the first turn, or its
+placeholder when it waits for the sign-in.
 
 The placeholder is offered only to a person whom the tool access policy lets use a tool of the
 server: through the group of the server (see above), or through an entry that names a tool of the
@@ -214,11 +220,12 @@ A run with a chat window shows a card: "*Agent* wants to use *service*. Please s
 (`approval-timeout-minutes` of `InteractionTimeoutService`). Only the person of the run can answer
 the card.
 
+- The card shows the `hint` of the server, if it has one.
 - **Token:** *Sign in* opens a dialog with a password field and the `hint`. The application tests the
   token at once: it opens a session at the server with the token and asks for the tool list. The
   dialog reports a refused token and stays open. A token entered after the card ended (its wait ran
   out, or the run stopped) is not stored: the dialog says so and names *Connected applications*.
-- **OAuth:** *Sign in* opens the page of the service in a window of its own. After the consent, the
+- **OAuth:** *Sign in* opens the page of the service in a window of its own, in front of the chat. After the consent, the
   service sends the browser back to the callback, which exchanges the code for the tokens. After a
   successful sign-in the window closes, and the card closes in every window of the person. Else the
   window shows the reason, and the card keeps waiting. The browser must allow the pop-up.
@@ -234,7 +241,8 @@ the application and closes the connection of the person. The command *Sign in to
 servers in the context of the person at which the person has no usable sign-in, in a dialog of its
 own that signs in the same way as the card: the person picks the server, then enters the token or
 opens the page of the service. Until a server is picked, the dialog shows only this choice; the
-`hint` shows when the server has one, the token field only for a sign-in with a token.
+`hint` shows when the server has one, the token field only for a sign-in with a token. A server that
+takes no sign-in is not offered.
 
 ### A rejected or expired sign-in
 

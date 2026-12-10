@@ -41,6 +41,9 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 		/** Configuration property name for {@link #getDescription()}. */
 		String DESCRIPTION = "description";
 
+		/** Configuration property name for {@link #getHint()}. */
+		String HINT = "hint";
+
 		/**
 		 * The name of the service in front of a person, e.g. when the chat asks the person to
 		 * sign in, and in the list of connected applications.
@@ -65,6 +68,18 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 		@Nullable
 		String getDescription();
 
+		/**
+		 * A note for the person who signs in, e.g. which account to use, or the page of the service
+		 * on which the person creates a token.
+		 *
+		 * <p>
+		 * Shown when the chat asks the person to sign in.
+		 * </p>
+		 */
+		@Name(HINT)
+		@Nullable
+		ResKey getHint();
+
 	}
 
 	/**
@@ -76,8 +91,17 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 
 	/**
 	 * How the sign-ins made this way are stored.
+	 *
+	 * @return <code>null</code> for a server that takes no sign-in, see {@link AutomaticSignIn}.
 	 */
 	public abstract McpSignInMethod getMethod();
+
+	/**
+	 * Whether a person must sign in before the agent of the person uses the server.
+	 */
+	boolean required() {
+		return getMethod() != null;
+	}
 
 	/**
 	 * The sign-in that the given server takes.
@@ -95,11 +119,10 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	}
 
 	/**
-	 * Where a person gets the token to sign in with, <code>null</code> if this sign-in takes no
-	 * token or has no hint.
+	 * The {@link Config#getHint() note} for the person who signs in, <code>null</code> for none.
 	 */
 	ResKey hint() {
-		return getConfig() instanceof TokenHintConfig config ? config.getHint() : null;
+		return getConfig().getHint();
 	}
 
 	/**

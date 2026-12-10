@@ -48,6 +48,7 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.form.values.edit.annotation.Inline;
 import com.top_logic.util.error.TopLogicException;
 
 import io.modelcontextprotocol.spec.McpSchema;
@@ -142,6 +143,10 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		/**
 		 * Transport configuration (stdio or HTTP).
 		 *
+		 * <p>
+		 * The service editor shows the fields of the transport directly in the entry of the server.
+		 * </p>
+		 *
 		 * @see StdioMcpTransport
 		 * @see HttpMcpTransport
 		 */
@@ -149,6 +154,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		@ImplementationClassDefault(HttpMcpTransport.class)
 		@ItemDefault(HttpMcpTransport.class)
 		@NonNullable
+		@Inline
 		PolymorphicConfiguration<? extends McpTransportConfig> getTransport();
 
 		/**
@@ -183,7 +189,8 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		// Such a server does not connect at startup, so creating its transport is all that happens
 		// at startup: a configuration error stops the start.
 		for (McpServerConfig serverConfig : config.getMcpServers().values()) {
-			if (serverConfig.getTransport() instanceof HttpMcpTransport.Config http && http.getSignIn() != null) {
+			if (serverConfig.getTransport() instanceof HttpMcpTransport.Config http
+				&& HttpMcpTransport.isUserContext(http)) {
 				HttpMcpTransport transport = (HttpMcpTransport) context.getInstance(serverConfig.getTransport());
 				if (transport != null) {
 					_userContextServers.put(serverConfig.getName(),
@@ -302,8 +309,8 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * For a sign-in that the server decides, the server is asked first, see {@link AutomaticSignIn}.
 	 * </p>
 	 *
-	 * @return <code>null</code> for a server that does not run in the context of the person, and
-	 *         for one that must be asked and cannot be reached.
+	 * @return <code>null</code> for a server that does not run in the context of the person, for
+	 *         one that takes no sign-in, and for one that must be asked and cannot be reached.
 	 */
 	public McpSignInMethod getSignInMethod(String serverName) {
 		SignIn<?> signIn = effectiveSignIn(serverName);
@@ -311,8 +318,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	/**
-	 * Where a person gets the token for the named server, <code>null</code> if its sign-in takes
-	 * no token or has no hint.
+	 * The note for a person who signs in at the named server, <code>null</code> for none.
 	 */
 	public ResKey getHint(String serverName) {
 		SignIn<?> signIn = effectiveSignIn(serverName);
@@ -347,8 +353,9 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	/**
-	 * Whether the given person has a usable sign-in at the named server: one is stored, and it can
-	 * be decrypted. Whether the server accepts it shows only on the next call.
+	 * Whether the given person may use the named server in the context of the person: the server
+	 * takes no sign-in, or the person has a usable one there (stored, and it can be decrypted).
+	 * Whether the server accepts it shows only on the next call.
 	 *
 	 * @return <code>false</code> also for a server that does not run in the context of the person:
 	 *         such a server has no sign-ins.
@@ -360,7 +367,23 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		if (person == null || server == null) {
 			return false;
 		}
+		if (!requiresSignIn(server)) {
+			return true;
+		}
 		return SignIn.isUsable(person, server.signInTarget());
+	}
+
+	/**
+	 * Whether a person must sign in at the given server. Also for a server that must be asked and
+	 * cannot be reached: then the person is asked to sign in, and that tells the server is gone.
+	 */
+	private static boolean requiresSignIn(McpUserContextServer server) {
+		try {
+			return server.effectiveSignIn().required();
+		} catch (I18NRuntimeException ex) {
+			// Logged where the server was asked.
+			return true;
+		}
 	}
 
 	/**

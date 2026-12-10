@@ -12,24 +12,26 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.CredentialProvider;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 
 /**
  * Sign-in in the way the server expects: with OAuth, if the server names an authorization server
- * (MCP authorization, RFC 9728), else with a token the person enters.
+ * (MCP authorization, RFC 9728), else with a token the person enters if the server refuses a
+ * request without one, else none.
  *
  * <p>
- * The application asks the server once, when a person first needs the sign-in. A configured
+ * The application asks the server once, when the server is first used. A configured
  * {@link Config#getIssuer() issuer} means OAuth without asking. The options of
- * {@link OAuthSignIn} apply to a sign-in with OAuth, the {@link Config#getHint() hint} to one with a
- * token.
+ * {@link OAuthSignIn} apply to a sign-in with OAuth. A server that answers without sign-in is used
+ * by each person without one.
+ * </p>
+ *
+ * <p>
+ * This is the sign-in of a server that names none:
  * </p>
  *
  * <pre>
- * &lt;transport url="https://mcp.example.com/mcp"&gt;
- *   &lt;sign-in/&gt;
- * &lt;/transport&gt;
+ * &lt;transport url="https://mcp.example.com/mcp"/&gt;
  * </pre>
  */
 @InApp
@@ -41,11 +43,17 @@ public class AutomaticSignIn extends OAuthSignIn {
 	 */
 	@DisplayOrder({ Config.LABEL, Config.DESCRIPTION, Config.HINT, Config.ISSUER, Config.SCOPE, Config.CLIENT_ID,
 		Config.CLIENT_AUTHENTICATION })
-	public interface Config<I extends AutomaticSignIn> extends OAuthSignIn.Config<I>, TokenHintConfig {
+	public interface Config<I extends AutomaticSignIn> extends OAuthSignIn.Config<I> {
 		// Options of both ways.
 	}
 
-	/** How the server expects a person to sign in, <code>null</code> until it was asked. */
+	/** Whether the server was asked, see {@link #_method}. */
+	private volatile boolean _asked;
+
+	/**
+	 * How the server expects a person to sign in, <code>null</code> for no sign-in. Valid once
+	 * {@link #_asked} is set.
+	 */
 	private volatile McpSignInMethod _method;
 
 	/**
@@ -58,12 +66,14 @@ public class AutomaticSignIn extends OAuthSignIn {
 
 	@Override
 	SignIn<?> effective(McpUserContextServer server) {
-		if (_method == null) {
-			McpSignInMethod method =
-				authorization(server).issuer() != null ? McpSignInMethod.OAUTH : McpSignInMethod.TOKEN;
-			Logger.info("MCP server '" + server.name() + "' takes a sign-in with " + method + ".",
-				AutomaticSignIn.class);
+		if (!_asked) {
+			Authorization authorization = authorization(server);
+			McpSignInMethod method = authorization.issuer() != null ? McpSignInMethod.OAUTH
+				: authorization.refused() ? McpSignInMethod.TOKEN : null;
+			Logger.info("MCP server '" + server.name() + "' takes "
+				+ (method == null ? "no sign-in" : "a sign-in with " + method) + ".", AutomaticSignIn.class);
 			_method = method;
+			_asked = true;
 		}
 		return this;
 	}
@@ -74,21 +84,22 @@ public class AutomaticSignIn extends OAuthSignIn {
 	 */
 	@Override
 	public McpSignInMethod getMethod() {
-		McpSignInMethod method = _method;
-		if (method == null) {
+		if (!_asked) {
 			throw new IllegalStateException("The server was not asked for its sign-in yet.");
 		}
-		return method;
-	}
-
-	@Override
-	ResKey hint() {
-		return _method == McpSignInMethod.TOKEN ? super.hint() : null;
+		return _method;
 	}
 
 	@Override
 	CredentialProvider credentials(Person person, McpUserContextServer server) {
-		return getMethod() == McpSignInMethod.TOKEN ? tokenCredentials(person, server)
+		McpSignInMethod method = getMethod();
+		if (method == null) {
+			// The server takes requests without sign-in.
+			return request -> {
+				// Nothing to add.
+			};
+		}
+		return method == McpSignInMethod.TOKEN ? tokenCredentials(person, server)
 			: super.credentials(person, server);
 	}
 

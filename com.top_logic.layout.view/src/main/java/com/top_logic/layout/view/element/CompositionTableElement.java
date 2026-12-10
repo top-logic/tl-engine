@@ -57,8 +57,7 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * </p>
  *
  * <p>
- * The same table is the field of a composition that has no view of its own, see
- * {@link #forAttribute(String)}.
+ * The same table is the field of a composition that has no view of its own.
  * </p>
  *
  * <p>
@@ -81,6 +80,8 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * attribute hides the table, an attribute that may not be edited is displayed view only while the
  * form is edited.
  * </p>
+ *
+ * @see #forAttribute(String)
  */
 @InApp
 public class CompositionTableElement implements UIElement {

@@ -68,8 +68,18 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="projectPartner"/>
-					<role name="ticketReader"/>
+					<role name="projectPartner">
+						<description>
+							<en>Partner of a project: reads and changes the project and its tickets and creates tickets. The partners of a project hold this role on the project, the members of the group "projectPartners" on the security root, where it admits the writing tools of the agents.</en>
+							<de>Partner eines Projekts: liest und ändert das Projekt und seine Tickets und erstellt Tickets. Die Partner eines Projekts haben diese Rolle auf dem Projekt, die Mitglieder der Gruppe "projectPartners" auf der Sicherheitswurzel, wo sie die schreibenden Werkzeuge der Agenten freigibt.</de>
+						</description>
+					</role>
+					<role name="ticketReader">
+						<description>
+							<en>Reads the tickets without their body text. The members of the group "ticketReaders" hold this role on every ticket and on the security root, where it admits the reading tools of the agents.</en>
+							<de>Liest die Tickets ohne ihren Beschreibungstext. Die Mitglieder der Gruppe "ticketReaders" haben diese Rolle auf jedem Ticket und auf der Sicherheitswurzel, wo sie die lesenden Werkzeuge der Agenten freigibt.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>
@@ -308,7 +318,7 @@
 			"secdemo-reporting.countVisibleTickets" is the counterpart of countTickets: a count is a
 			number by the time the read filter sees it, so what narrows it is the secured evaluation of
 			the script itself - all() delivers only the tickets the acting account may discover - and,
-			in countVisibleTickets, the filterSecurity inside the script, which also drops a ticket the
+			in countVisibleTickets, the canRead() filter inside the script, which also drops a ticket the
 			account may discover but not read. Neither tool lies about which one it is.
 		-->
 		<config service-class="com.top_logic.ai.tool.api.registry.ToolRegistryService">
@@ -333,7 +343,7 @@
 										<en>Counts the tickets the acting account may read, by filtering for the Read right inside the script before counting; a ticket the account may discover but not read is left out.</en>
 										<de>Zählt die für das ausführende Konto lesbaren Tickets, indem im Skript vor dem Zählen nach dem Leserecht gefiltert wird; ein Ticket, das das Konto sehen, aber nicht lesen darf, bleibt außen vor.</de>
 									</description>
-									<implementation>filterSecurity(all(`pm:Ticket`)).size()</implementation>
+									<implementation>all(`pm:Ticket`).filter(t -> $t.canRead()).size()</implementation>
 								</tool>
 							</tools>
 						</implementation>

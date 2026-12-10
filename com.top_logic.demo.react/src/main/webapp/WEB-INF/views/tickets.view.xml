@@ -166,7 +166,9 @@
 <view help="tickets">
 	<channels>
 		<channel name="model"/>
-		<channel name="ticket"/>
+		<channel name="ticket"
+			type="demo.tickets:Ticket"
+		/>
 		<channel name="activeFilter"/>
 		<channel name="searchTerm"/>
 		<channel name="status"/>
@@ -355,7 +357,6 @@
 									<de>Löschen</de>
 								</label>
 								<executability>
-									<null-input-disabled/>
 									<disabled-if expr="if($ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`, #('Closed tickets cannot be deleted.'@en, 'Geschlossene Tickets können nicht gelöscht werden.'@de), null)"/>
 								</executability>
 								<delete-object/>
@@ -779,8 +780,9 @@
 							<field attribute="estimate"/>
 							<field attribute="channel">
 								<input-control class="com.top_logic.layout.view.form.SelectControlProvider">
-									<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression"
-										label="key -> switch ($key) { 'email': #('Mail'@en, 'Mail'@de); 'phone': #('Call'@en, 'Anruf'@de); 'portal': #('Web'@en, 'Web'@de); default: $key; }"
+									<option-labels
+										get-label="key -> switch ($key) { 'email': #('Mail'@en, 'Mail'@de); 'phone': #('Call'@en, 'Anruf'@de); 'portal': #('Web'@en, 'Web'@de); default: $key; }"
+										without-security="true"
 									/>
 								</input-control>
 							</field>

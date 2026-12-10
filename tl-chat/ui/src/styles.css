@@ -16,25 +16,29 @@
  *
  * `<chat-conversation/>`, `<chat-dock/>`, `<presentation-pane/>` and the section elements are
  * placed by a view wherever it likes, with no common root around them, so the component tokens
- * below and the base CSS after them are scoped to each of them. Their buttons would otherwise fall
- * back to browser chrome (grey, square, bordered) and every `var(--r-1)` to nothing. One rule for
- * all of them rather than a copy per root, so a token added here reaches every element.
+ * below and the base CSS after them are scoped to each of them. A popup of the chat
+ * (`.tl-chat-popup`) stands in the body, outside every one of them, and is a root as well. Outside
+ * them every `var(--r-1)` would fall back to nothing. One rule for all of them rather than a copy per
+ * root, so a token added here reaches every element.
  */
 .tl-chat-conversation,
 .tl-chat-dock,
 .tl-chat-presentation,
 .tl-chat-section,
+.tl-chat-popup,
 .tl-chat-conversation *,
 .tl-chat-dock *,
 .tl-chat-presentation *,
-.tl-chat-section *{
+.tl-chat-section *,
+.tl-chat-popup *{
   box-sizing: border-box;
 }
 
 .tl-chat-conversation,
 .tl-chat-dock,
 .tl-chat-presentation,
-.tl-chat-section{
+.tl-chat-section,
+.tl-chat-popup{
   /* Geometry of the chat itself. */
   --chat-column: 49rem;
   --chat-conversation-min-width: 20rem;
@@ -106,67 +110,11 @@
 .tl-chat-conversation :focus-visible,
 .tl-chat-dock :focus-visible,
 .tl-chat-presentation :focus-visible,
-.tl-chat-section :focus-visible{
+.tl-chat-section :focus-visible,
+.tl-chat-popup :focus-visible{
   outline: 2px solid var(--focus, var(--button-primary));
   outline-offset: 2px;
   border-radius: var(--r-1);
-}
-
-.icon-button {
-  width: 2rem;
-  height: 2rem;
-  display: inline-grid;
-  place-items: center;
-  border-radius: var(--r-1);
-  color: var(--text-secondary);
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-.icon-button.tiny {
-  width: 1.5rem;
-  height: 1.5rem;
-}
-
-.icon-button svg {
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon-button.tiny svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-
-.icon-button:hover {
-  background: var(--layer-hover);
-  color: var(--text-primary);
-}
-
-.icon-button.is-on {
-  color: var(--button-primary);
-  background: var(--layer-selected);
-}
-
-.text-button {
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--r-1);
-  color: var(--text-secondary);
-  font-size: var(--chat-small);
-}
-
-.text-button:hover {
-  background: var(--layer-hover);
-  color: var(--text-primary);
-}
-
-.text-button.is-danger:hover {
-  color: var(--chat-danger);
-  background: var(--chat-danger-soft);
 }
 
 /* --- Session list ------------------------------------------------------ */
@@ -261,7 +209,7 @@
 /*
  * It holds the .stage (normal and .is-empty), so the conversation element only has to be the fill
  * box that lets .stage take the height its panel gives it - and carry the typography. Its tokens,
- * box-sizing, button reset and focus ring come from the shared rule at the top of this file.
+ * box-sizing and focus ring come from the shared rules at the top of this file.
  */
 .tl-chat-conversation {
   /*
@@ -356,19 +304,30 @@
    * about 27rem, which is where its composer still holds the model picker, the send button and the
    * long Enter hint on one line. Wider buys the transcript nothing: it is centred at 49rem anyway.
    */
-  --chat-dock-width: min(68.75rem, calc(100vw - 2 * var(--chat-dock-offset)));
+  --chat-dock-width: min(68.75rem, var(--chat-dock-max-width));
   /*
    * Capped rather than proportional: on a tall screen a full-height card stops reading as something
    * *over* the page and becomes a second page. The other term keeps the card clear of the window
    * frame and of the launcher below it at every viewport, so its composer is always reachable
    * without scrolling the card.
    */
-  --chat-dock-height: min(
-    50rem,
-    calc(100vh - var(--chat-dock-launcher) - var(--chat-dock-gap) - 2 * var(--chat-dock-offset))
-  );
+  --chat-dock-height: min(50rem, var(--chat-dock-max-height));
+  /*
+   * The largest card: the window less the offsets, and above the launcher. A size configured on the
+   * element (`width`, `height`) is capped by it as well; the size the user drags the card to is kept
+   * within it by the dock itself, which reads the same tokens.
+   */
+  --chat-dock-max-width: calc(100vw - 2 * var(--chat-dock-offset));
+  --chat-dock-max-height: calc(100vh - var(--chat-dock-launcher) - var(--chat-dock-gap) - 2 * var(--chat-dock-offset));
+  /*
+   * The smallest card the user can drag to: the conversation stays usable (its minimum width plus
+   * the card's border) and keeps room for its composer below a few messages.
+   */
+  --chat-dock-min-height: 20rem;
+  /* How far into the card the grips at its left and top edge reach. */
+  --chat-dock-grip: var(--tl-space-xs, 0.25rem);
   --chat-dock-offset: 1.5rem;
-  --chat-dock-launcher: 3.5rem;
+  --chat-dock-launcher: var(--tl-size-fab, 3.5rem);
   --chat-dock-gap: 0.75rem;
   --chat-dock-radius: var(--r-2);
   /*
@@ -435,6 +394,50 @@
 }
 
 /*
+ * The grips at the edges away from the launcher - the inline start edge (the left one, from right
+ * to left the right one), the top edge and the corner between them - by which the user resizes the
+ * card; the launcher holds the opposite corner in place. Inside the card, which clips what reaches
+ * out of it, and above its content.
+ */
+.tl-chat-dock__resize {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+}
+
+.tl-chat-dock__resize[data-tl-edge="w"],
+.tl-chat-dock__resize[data-tl-edge="e"] {
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--chat-dock-grip);
+  cursor: ew-resize;
+}
+
+.tl-chat-dock__resize[data-tl-edge="n"] {
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: var(--chat-dock-grip);
+  cursor: ns-resize;
+}
+
+.tl-chat-dock__resize[data-tl-edge="nw"],
+.tl-chat-dock__resize[data-tl-edge="ne"] {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 2;
+  width: calc(2 * var(--chat-dock-grip));
+  height: calc(2 * var(--chat-dock-grip));
+}
+
+.tl-chat-dock__resize[data-tl-edge="nw"] {
+  cursor: nwse-resize;
+}
+
+.tl-chat-dock__resize[data-tl-edge="ne"] {
+  cursor: nesw-resize;
+}
+
+/*
  * No `container-type` here either: what the card's width has to reach is the conversation's
  * composer and the lists beside it, and each of those measures itself - the conversation through
  * `.stage`, the list through the width its column was given. A container on the body would be a
@@ -495,33 +498,10 @@
   display: none;
 }
 
+/* The launcher is the design system's floating action button (tl-fab__main); this places its busy mark. */
 .tl-chat-dock__launcher {
   position: relative;
-  display: inline-grid;
-  place-items: center;
   flex: none;
-  width: var(--chat-dock-launcher);
-  height: var(--chat-dock-launcher);
-  border-radius: var(--r-pill);
-  background: var(--button-primary);
-  color: var(--text-on-color, #fff);
-  font-size: 1.25rem;
-  box-shadow: var(--chat-dock-shadow);
-  transition: background-color 120ms ease;
-}
-
-.tl-chat-dock__launcher:hover {
-  background: var(--button-primary-hover, var(--button-primary));
-}
-
-.tl-chat-dock__launcher svg {
-  width: 1.5rem;
-  height: 1.5rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 /* Something is running behind the closed panel. */
@@ -750,53 +730,20 @@
   gap: 0.5rem;
 }
 
-.prompt-suggestion {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-2);
-  background: var(--layer);
-  color: var(--text-primary);
-  font-size: var(--chat-small);
-  text-align: left;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.prompt-suggestion:hover {
-  background: var(--layer-hover);
-  border-color: var(--border-interactive);
-}
-
-.prompt-suggestion__icon {
-  flex: none;
-  color: var(--text-secondary);
-}
-
-.prompt-suggestion:hover .prompt-suggestion__icon {
-  color: var(--button-primary);
-}
-
 /*
- * One line, elided. The label is the short form of the question; the whole sentence is the button's
- * title and, one click later, the composer's text.
+ * One line each, elided where it does not fit. The label is the short form of the question; the
+ * whole sentence is the card's tooltip and, one click later, the composer's text.
  */
-.prompt-suggestion__label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.prompt-suggestions > * {
+  max-width: 100%;
 }
 
 /*
  * Narrow: one card per row, so a long label is read rather than elided to three words.
  */
 @container chat-stage (max-width: 26rem) {
-  .prompt-suggestion {
-    width: 100%;
+  .prompt-suggestions {
+    flex-direction: column;
   }
 }
 
@@ -1235,20 +1182,8 @@
 }
 
 .md-image-close {
-  display: block;
+  width: fit-content;
   margin: 0 0 0.5rem auto;
-  padding: 0.25rem 0.5rem;
-  border: 0;
-  border-radius: var(--r-1);
-  background: none;
-  color: var(--text-secondary, var(--text-primary));
-  font-size: 1.25rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.md-image-close:hover {
-  background: var(--layer-hover, var(--border-subtle));
 }
 
 .md hr {
@@ -1321,20 +1256,9 @@
   letter-spacing: 0.01em;
 }
 
+/* The place of the copy button, at the end of the head. */
 .code-copy {
-  padding: 0.1875rem 0.5rem;
-  border-radius: var(--r-1);
-  color: var(--text-secondary);
-  font-size: var(--chat-small);
-}
-
-.code-copy:hover {
-  background: var(--layer-hover);
-  color: var(--text-primary);
-}
-
-.code-copy.is-done {
-  color: var(--support-success, #04a38d);
+  flex: 0 0 auto;
 }
 
 .code-block pre {
@@ -1415,13 +1339,16 @@
 
 /* --- Trace -------------------------------------------------------------- */
 
+/* A head the user shows and hides content with: a click on the row toggles, like its toggle. */
+.disclosure-head {
+  cursor: pointer;
+}
+
 .trace-panel-head,
 .trace-entry-head {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  width: 100%;
-  text-align: left;
   color: var(--text-secondary);
   font-size: var(--chat-small);
 }
@@ -1452,21 +1379,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.trace-chevron {
-  display: inline-block;
-  flex: 0 0 auto;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg) translate(-0.1rem, -0.1rem);
-  transition: transform 120ms ease;
-}
-
-.trace-chevron.is-open {
-  transform: rotate(-135deg) translate(-0.15rem, -0.15rem);
-}
-
 .trace-panel-body {
   margin-top: 0.375rem;
   display: flex;
@@ -1487,10 +1399,6 @@
 
 .trace-entry-head {
   padding: 0.375rem 0.625rem;
-}
-
-.trace-entry-head:hover {
-  background: var(--layer-hover);
 }
 
 .trace-entry-body {
@@ -1533,12 +1441,6 @@
 
 .trace-more {
   margin-top: 0.25rem;
-  color: var(--chat-link);
-  font-size: 0.6875rem;
-}
-
-.trace-more:hover {
-  text-decoration: underline;
 }
 
 .error-card {
@@ -1591,16 +1493,8 @@
   word-break: break-word;
 }
 
-/* The notice's own expander, matching .trace-more rather than inventing a second look. */
 .notice-line-more {
-  display: block;
   margin-top: 0.25rem;
-  color: var(--chat-link);
-  font-size: 0.6875rem;
-}
-
-.notice-line-more:hover {
-  text-decoration: underline;
 }
 
 /*
@@ -1618,20 +1512,6 @@
   overflow-wrap: anywhere;
 }
 
-.woken-link {
-  background: none;
-  border: 0;
-  color: var(--chat-link);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
-  padding: 0;
-}
-
-.woken-link:hover {
-  text-decoration: underline;
-}
-
 .woken-question {
   color: var(--text-primary);
 }
@@ -1643,34 +1523,12 @@
   transition: outline-color 0.6s ease-out;
 }
 
+/* The design system's small floating action (tl-fab__action), centred over the end of the transcript. */
 .jump-latest {
   position: absolute;
   left: 50%;
   bottom: 0.75rem;
   transform: translateX(-50%);
-  width: 2rem;
-  height: 2rem;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border-subtle);
-  border-radius: 50%;
-  background: var(--layer-01);
-  box-shadow: var(--chat-shadow);
-  color: var(--text-primary);
-}
-
-.jump-latest svg {
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.jump-latest:hover {
-  background: var(--layer-hover);
 }
 
 /* --- Composer ----------------------------------------------------------- */
@@ -1832,9 +1690,9 @@
   flex: 0 1 auto;
 }
 
-.composer-actions .model-trigger {
+/* The trigger is as wide as its name; held to the room of its place, the name is elided. */
+.composer-actions .model-menu > * {
   max-width: 100%;
-  min-width: 2rem;
 }
 
 .composer-foot {
@@ -1893,52 +1751,6 @@
   padding: 0.125rem 0.25rem 0;
 }
 
-.attach-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  max-width: 14rem;
-  padding: 0.1875rem 0.1875rem 0.1875rem 0.4375rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-pill);
-  background: var(--layer);
-  color: var(--text-primary);
-  font-size: var(--chat-small);
-}
-
-.attach-chip svg {
-  width: 0.8125rem;
-  height: 0.8125rem;
-  flex: 0 0 0.8125rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  color: var(--text-secondary);
-}
-
-.attach-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.attach-chip button {
-  display: inline-grid;
-  place-items: center;
-  width: 1.125rem;
-  height: 1.125rem;
-  border-radius: 50%;
-  color: var(--text-secondary);
-  flex: 0 0 auto;
-}
-
-.attach-chip button:hover {
-  background: var(--layer-hover);
-  color: var(--text-primary);
-}
-
 .drop-veil {
   position: absolute;
   inset: -0.5rem 0.75rem 0.25rem;
@@ -1953,72 +1765,6 @@
   font-weight: 600;
   pointer-events: none;
   z-index: 6;
-}
-
-/* --- Chips -------------------------------------------------------------- */
-
-.overlay-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.3125rem 0.625rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-pill);
-  background: var(--layer-01);
-  box-shadow: var(--chat-shadow);
-  color: var(--text-primary);
-  font-size: var(--chat-small);
-  font-weight: 600;
-}
-
-.overlay-chip svg {
-  width: 0.875rem;
-  height: 0.875rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.overlay-chip span {
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-
-.overlay-chip:hover {
-  background: var(--layer-hover);
-}
-
-.overlay-chip.is-accent {
-  color: var(--button-primary);
-  border-color: color-mix(in srgb, var(--button-primary) 45%, transparent);
-}
-
-.overlay-chip.is-accent svg {
-  fill: currentColor;
-  stroke: none;
-}
-
-.overlay-chip.is-error {
-  color: var(--chat-danger);
-  border-color: var(--chat-danger);
-}
-
-.overlay-chip.is-muted {
-  color: var(--text-secondary);
-  font-weight: 500;
-  cursor: default;
-}
-
-.chip-spinner {
-  width: 0.75rem;
-  height: 0.75rem;
-  flex: 0 0 0.75rem;
-  border-radius: 50%;
-  border: 1.5px solid var(--border-subtle);
-  border-top-color: var(--button-primary);
-  animation: chat-spin 0.8s linear infinite;
 }
 
 /* --- Prompt cards ------------------------------------------------------- */
@@ -2047,7 +1793,7 @@
 }
 
 .prompt-card-head strong {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -2055,6 +1801,7 @@
 }
 
 .prompt-countdown {
+  margin-inline-start: auto;
   display: inline-flex;
   align-items: center;
   gap: 0.3125rem;
@@ -2148,12 +1895,6 @@
 
 .tool-args-more {
   margin-top: 0.25rem;
-  color: var(--chat-link);
-  font-size: 0.6875rem;
-}
-
-.tool-args-more:hover {
-  text-decoration: underline;
 }
 
 /* Who asks, when a background subagent does - said before the question, so it is read first. */
@@ -2173,13 +1914,10 @@
   overflow-wrap: anywhere;
 }
 
+/* The title of a collapsed card, in its head. */
 .prompt-card-bar {
-  display: block;
-  width: 100%;
-  margin-top: 0.25rem;
-  text-align: left;
-  color: var(--text-secondary);
-  font-size: var(--chat-small);
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2191,24 +1929,6 @@
   gap: 0.25rem;
 }
 
-.prompt-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.4375rem 0.5rem;
-  border-radius: var(--r-2);
-  text-align: left;
-}
-
-.prompt-option:hover {
-  background: var(--layer-hover);
-}
-
-.prompt-option.is-on {
-  background: var(--layer-selected);
-}
-
 .prompt-letter {
   width: 1.125rem;
   flex: 0 0 1.125rem;
@@ -2216,7 +1936,7 @@
   font-weight: 600;
 }
 
-.prompt-option em {
+.prompt-options em {
   display: block;
   font-style: normal;
   color: var(--text-secondary);
@@ -2252,46 +1972,6 @@
   margin-top: 0.625rem;
 }
 
-.prompt-card-footer > button {
-  white-space: nowrap;
-}
-
-/*
- * Letting a tool write is a decision, not the obvious way on, so the approval card's affirmative
- * button is outlined rather than filled (#511): an accented button is the one a reader answers
- * without looking, and the payload above it is there to be looked at. `.prompt-continue` keeps the
- * accent for the question card, where continuing really is the expected answer.
- */
-.prompt-decide {
-  padding: 0.375rem 0.75rem;
-  border: 1px solid var(--border-strong, var(--border-subtle));
-  border-radius: var(--r-pill);
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.prompt-decide:hover {
-  background: var(--layer-hover);
-  border-color: var(--border-interactive, var(--button-primary));
-}
-
-.prompt-continue {
-  padding: 0.375rem 0.75rem;
-  border-radius: var(--r-pill);
-  background: var(--button-primary);
-  color: var(--text-on-color, #fff);
-  font-weight: 600;
-}
-
-.prompt-continue:hover:not(:disabled) {
-  background: var(--button-primary-hover, var(--button-primary));
-}
-
-.prompt-continue:disabled {
-  background: var(--button-disabled);
-  color: var(--text-on-color-disabled, var(--text-disabled));
-}
-
 /* --- Menus -------------------------------------------------------------- */
 
 .plus-menu,
@@ -2300,188 +1980,17 @@
   flex: 0 0 auto;
 }
 
-.plus-trigger {
-  width: 2rem;
-  height: 2rem;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-}
-
-.plus-trigger svg {
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  transition: transform 140ms ease;
-}
-
-.plus-trigger:hover,
-.plus-trigger.is-open {
-  background: var(--layer-hover);
-}
-
-.plus-trigger.is-open svg {
-  transform: rotate(45deg);
-}
-
-.plus-popover,
-.model-popover {
-  position: absolute;
-  bottom: calc(100% + 0.5rem);
-  width: min(23rem, calc(100vw - 2.5rem));
-  max-height: min(24rem, 60vh);
-  overflow: auto;
-  background: var(--layer-01);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-3);
-  box-shadow: var(--chat-shadow);
-  padding: 0.375rem;
-  z-index: 5;
-}
-
-.plus-popover {
-  left: 0;
-}
-
-.model-popover {
-  right: 0;
-  width: min(20rem, calc(100vw - 2.5rem));
-}
-
-.plus-search {
-  display: block;
-  padding: 0.125rem 0.125rem 0.375rem;
-}
-
-.plus-search input {
-  width: 100%;
-  border: 0;
-  border-bottom: 1px solid var(--border-subtle);
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-primary);
-  padding: 0.375rem 0.375rem 0.5rem;
-  font: inherit;
-  outline: none;
-}
-
-.plus-search input:focus-visible {
-  /* An underline field: the outline of the shared focus rule would box a borderless input. */
-  outline: none;
-  border-bottom-color: var(--border-interactive, var(--button-primary));
-  border-bottom-width: 2px;
-  padding-bottom: calc(0.5rem - 1px);
-}
-
-.plus-search input::placeholder {
-  color: var(--text-placeholder, var(--text-secondary));
-}
-
-.plus-back {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  width: 100%;
-  padding: 0.375rem 0.5rem;
-  border-radius: var(--r-2);
-  color: var(--text-secondary);
-  font-weight: 600;
-  text-align: left;
-}
-
-.plus-back svg {
-  width: 0.875rem;
-  height: 0.875rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.plus-back:hover {
-  background: var(--layer-hover);
-  color: var(--text-primary);
-}
-
-.plus-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.plus-section + .plus-section {
-  margin-top: 0.25rem;
-  padding-top: 0.25rem;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.plus-heading {
-  padding: 0.5rem 0.5rem 0.25rem;
-  color: var(--text-secondary);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.plus-list + .plus-list {
-  margin-top: 0.25rem;
-  padding-top: 0.25rem;
-  border-top: 1px solid var(--border-subtle);
-}
-
 /*
- * A row is a grid: icon, label, value and chevron on the first line, the hint on the lines below,
- * from under the label to the value's end edge (#635).
- *
- * The hint is not beside the value, because then the value would decide how much room it has: a
- * longer model name or "Zusammenfassung" cut the sentence off again, and changing the value would
- * change the row's height. Under it, its width is the row's alone. And it wraps rather than ending in
- * an ellipsis: an agent's summary and a host's menu item are authored text of any length, and a
- * clamp would hide the rest of them exactly as the ellipsis did. The row's accessible description is
- * the same sentence (`aria-describedby`).
- *
- * The tracks have no gap, the items carry their own margins: a row with no value and no chevron
- * would otherwise keep two gaps at its end, and its text would stop short of the edge.
+ * The menus themselves are the menus of the UI (tl-popover tl-menu, design system). What stays the chat's is what it
+ * puts into them: the place of the search field above the entries, and its own drawings as the icons of the entries.
  */
-.plus-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: baseline;
-  width: 100%;
-  padding: 0.4375rem 0.5rem;
-  border-radius: var(--r-2);
-  text-align: left;
+.plus-search {
+  margin-block-end: var(--tl-space-xs);
 }
 
-.plus-row:hover {
-  background: var(--layer-hover);
-}
-
-.plus-row.is-selected {
-  background: var(--layer-selected);
-}
-
-.plus-ico {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: center;
-  width: 1.125rem;
-  height: 1.125rem;
-  margin-inline-end: 0.625rem;
-  display: grid;
-  place-items: center;
-  color: var(--text-secondary);
-}
-
-.plus-ico svg {
-  width: 1rem;
-  height: 1rem;
+.chat-menu-icon svg {
+  width: 1em;
+  height: 1em;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.4;
@@ -2489,152 +1998,7 @@
   stroke-linejoin: round;
 }
 
-.plus-label {
-  grid-column: 2;
-  grid-row: 1;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.plus-hint {
-  grid-column: 2 / 4;
-  grid-row: 2;
-  color: var(--text-secondary);
-  font-size: var(--chat-small);
-  line-height: 1.4;
-  /* A model's id is one word with no break in it; it may break anywhere rather than overflow. */
-  overflow-wrap: anywhere;
-}
-
-/*
- * A value is a name or a number and stays on one line. Where a long one is cut, the row's accessible
- * name still carries all of it, and the pane the row opens shows it in full.
- */
-.plus-value {
-  grid-column: 3;
-  grid-row: 1;
-  max-width: 9rem;
-  margin-inline-start: 0.625rem;
-  color: var(--text-secondary);
-  font-size: var(--chat-small);
-  font-variant-numeric: tabular-nums;
-  /* Its own line box stays inside the label's, so a value does not make its row taller. */
-  line-height: 1.2;
-  text-align: end;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.plus-more {
-  grid-column: 4;
-  grid-row: 1;
-  align-self: center;
-  margin-inline-start: 0.625rem;
-  display: grid;
-  place-items: center;
-  color: var(--text-secondary);
-}
-
-.plus-more svg {
-  width: 0.875rem;
-  height: 0.875rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.plus-empty {
-  padding: 0.75rem 0.5rem;
-  color: var(--text-secondary);
-}
-
-.model-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.1875rem;
-  max-width: 13rem;
-  height: 2rem;
-  padding: 0 0.375rem 0 0.5rem;
-  border-radius: var(--r-2);
-  color: var(--text-secondary);
-  font-size: var(--chat-small);
-  font-weight: 500;
-}
-
-.model-trigger span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.model-trigger svg {
-  width: 0.875rem;
-  height: 0.875rem;
-  flex: 0 0 0.875rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.model-trigger:hover,
-.model-trigger.is-open {
-  background: var(--layer-hover);
-  color: var(--text-primary);
-}
-
 /* --- Auto-approve switch ------------------------------------------------ */
-
-.approve-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  color: var(--text-secondary);
-  font-size: var(--chat-small);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.approve-switch:hover {
-  color: var(--text-primary);
-}
-
-.approve-switch.is-on {
-  color: var(--text-primary);
-}
-
-.approve-switch-track {
-  position: relative;
-  width: 1.75rem;
-  height: 1rem;
-  border-radius: var(--r-pill);
-  background: var(--border-subtle);
-  flex: 0 0 auto;
-  transition: background-color 120ms ease;
-}
-
-.approve-switch.is-on .approve-switch-track {
-  background: var(--button-primary);
-}
-
-.approve-switch-knob {
-  position: absolute;
-  top: 0.125rem;
-  left: 0.125rem;
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-  background: var(--layer-01);
-  transition: transform 120ms ease;
-}
-
-.approve-switch.is-on .approve-switch-knob {
-  transform: translateX(0.75rem);
-}
 
 /* --- Context usage ------------------------------------------------------ */
 
@@ -2644,15 +2008,6 @@
 }
 
 .context-gauge {
-  width: 2rem;
-  height: 2rem;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--button-primary);
-}
-
-.context-gauge svg {
   width: 1.5rem;
   height: 1.5rem;
 }
@@ -2681,22 +2036,10 @@
   stroke: var(--chat-danger);
 }
 
-.context-gauge:hover,
-.context-gauge.is-open {
-  background: var(--layer-hover);
-}
-
+/* The content of the popup of the context usage; the surface is the popover of the UI (ChatPopup). */
 .context-popover {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 0.5rem);
   width: min(23rem, calc(100vw - 2.5rem));
-  background: var(--layer-01);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-3);
-  box-shadow: var(--chat-shadow);
   padding: 0.75rem 0.875rem 0.625rem;
-  z-index: 5;
 }
 
 .context-popover-head {
@@ -2820,51 +2163,25 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Label and figures each keep their line; figures too long for the space beside the label move below it, aligned at the end like the rows above. */
+.context-aside {
+  flex-wrap: wrap;
+  row-gap: 0.125rem;
+}
+
+.context-aside > * {
+  white-space: nowrap;
+}
+
+.context-aside > :last-child {
+  margin-inline-start: auto;
+}
+
 .context-note {
   margin: 0.5rem 0 0;
   color: var(--text-secondary);
   font-size: 0.6875rem;
   line-height: 1.4;
-}
-
-/* --- Send button -------------------------------------------------------- */
-
-.send-button {
-  width: 2rem;
-  height: 2rem;
-  flex: 0 0 2rem;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--button-primary);
-  color: var(--text-on-color, #fff);
-  transition: background-color 120ms ease;
-}
-
-.send-button:hover:not(:disabled) {
-  background: var(--button-primary-hover, var(--button-primary));
-}
-
-.send-button:disabled {
-  background: var(--button-disabled);
-  color: var(--text-on-color-disabled, var(--text-disabled));
-}
-
-.send-arrow {
-  width: 1.125rem;
-  height: 1.125rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.send-stop {
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 2px;
-  background: currentColor;
 }
 
 /* --- Subagent activity -------------------------------------------------- */
@@ -2873,7 +2190,7 @@
   position: relative;
 }
 
-.working-chip .status-spinner,
+.status-spinner,
 .activity-status {
   width: 0.5rem;
   height: 0.5rem;
@@ -2882,24 +2199,15 @@
   background: var(--text-secondary);
 }
 
-.working-chip .status-spinner.is-active,
+.status-spinner.is-active,
 .activity-status.is-active {
   background: var(--button-primary);
   animation: chat-pulse 1.2s ease-in-out infinite;
 }
 
+/* The content of the panel of the subagents; the surface is the popover of the UI (ChatPopup). */
 .activity-panel {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 0.5rem);
   width: min(24rem, calc(100vw - 2.5rem));
-  max-height: min(20rem, 50vh);
-  overflow: auto;
-  background: var(--layer-01);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-3);
-  box-shadow: var(--chat-shadow);
-  z-index: 5;
 }
 
 .activity-header {
@@ -2926,10 +2234,6 @@
   align-items: flex-start;
   gap: 0;
   min-width: 0;
-}
-
-.activity-header .text-button {
-  white-space: nowrap;
 }
 
 .activity-cost {
@@ -2961,7 +2265,6 @@
 .activity-disclosure {
   flex: 1;
   min-width: 0;
-  text-align: left;
 }
 
 .activity-disclosure strong,
@@ -3036,70 +2339,15 @@
 }
 
 /*
- * What the composer gives up, in the order it gives it up.
- *
- * Measured on the stage, because that is the box the prompt field is in: the window says nothing
- * about it once a side rail or a host's panel has taken its share. These steps go together with the
- * Enter hint's, which measures its own box instead (see `.composer-hint`).
- *
- * The widths are where the German wording stops fitting, that being the longest the product ships.
- */
-
-/* The switch keeps its track, its tooltip and its accessible name; only the written label goes. */
-@container chat-stage (max-width: 19rem) {
-  .approve-switch-label {
-    display: none;
-  }
-}
-
-/*
- * The model's name would be cut mid-word. It goes, and the trigger takes the shape of the "+" it
- * now faces across the row - a round 2 rem target - so that what is left reads as the control it is
- * rather than as a stray caret. Which model is picked is still on its tooltip and its accessible
- * name, which a clipped "Cla…" did not say either.
- */
-@container chat-stage (max-width: 18rem) {
-  .model-trigger span {
-    display: none;
-  }
-
-  .model-trigger {
-    width: 2rem;
-    padding: 0;
-    justify-content: center;
-    border: 1px solid var(--border-subtle);
-    border-radius: 50%;
-  }
-}
-
-/*
  * Narrower than the controls themselves. They wrap onto a second line rather than overflow the
- * card they are in - the state a chat in a small dock or a split panel ends up in.
+ * card they are in - the state a chat in a small dock or a split panel ends up in. Measured on the
+ * stage, because that is the box the prompt field is in: the window says nothing about it once a
+ * side rail or a host's panel has taken its share.
  */
 @container chat-stage (max-width: 16rem) {
   .composer-row {
     flex-wrap: wrap;
     row-gap: 0.25rem;
-  }
-}
-
-/*
- * A phone, not a narrow chat: a popover that spans the full width and sits on the bottom edge is a
- * touch idiom, so this one keeps the viewport as its measure. `position: fixed` now resolves
- * against the stage (see the containment note there), which is what puts it over the chat rather
- * than over the application around it.
- */
-@media (max-width: 1100px) {
-  .plus-popover,
-  .model-popover,
-  .context-popover,
-  .activity-panel {
-    position: fixed;
-    left: 0.75rem;
-    right: 0.75rem;
-    bottom: 0.75rem;
-    width: auto;
-    max-height: 70vh;
   }
 }
 
@@ -3149,12 +2397,6 @@
   }
 }
 
-@keyframes chat-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @keyframes chat-sweep {
   to {
     transform: rotate(360deg);
@@ -3184,50 +2426,31 @@
 }
 
 /*
- * A citation marker: a small grey number after the sentence. Not a chip - it says where the fact
- * comes from without taking the eye off the text that carries it.
+ * The place of a citation marker: a small number raised after the sentence. Not a chip - it says
+ * where the fact comes from without taking the eye off the text that carries it. The line height
+ * keeps the raised number from making its line taller.
  */
-.cite-marker {
-  display: inline;
+.cite-slot {
   /* The space in front of the marker, which the tokenizer removed so it cannot become a line break. */
   margin-inline-start: 0.2rem;
-  padding: 0 0.1rem;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
   font-size: 0.72em;
   line-height: 1;
   vertical-align: super;
-  cursor: pointer;
 }
 
-.cite-marker:hover,
-.cite-marker:focus-visible {
-  color: var(--chat-link);
-  text-decoration: underline;
+/* The marker takes the size of its place; with a button's own type size it makes its line taller. */
+.md .cite-slot > * {
+  font-size: inherit;
+  line-height: inherit;
 }
 
-/*
- * Anchored under the chip that was clicked rather than parked at the end of the answer, which in a
- * long answer is off screen.
- */
-.cite-anchor {
-  position: absolute;
-  z-index: 3;
-  max-width: 100%;
-}
-
+/* The content of the popover of a source; the surface is the popover of the UI, at the marker. */
 .cite-popover {
   display: flex;
   flex-direction: column;
-  margin-top: 0;
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-1);
-  background: var(--layer);
-  box-shadow: var(--chat-shadow);
   width: max-content;
-  max-width: min(22rem, 100%);
+  max-width: 22rem;
 }
 
 .md-wrap {
@@ -3347,78 +2570,6 @@
 .bubble-user-edit.token-input {
   width: 100%;
   max-height: none;
-}
-
-/* The "@" picker: what the host offers, under the caret's line. */
-.mention-popover {
-  position: absolute;
-  inset-inline-start: 0;
-  bottom: calc(100% + 0.35rem);
-  z-index: 5;
-  /* Wide enough to read a source's name in, whatever the composer's column has shrunk to. */
-  width: max-content;
-  min-width: min(18rem, 90vw);
-  max-width: min(26rem, 90vw);
-  max-height: 14rem;
-  overflow: auto;
-  padding: 0.25rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-2);
-  background: var(--layer-01);
-  box-shadow: var(--chat-shadow);
-}
-
-.mention-row {
-  display: flex;
-  /* A long name wraps; the icon and the kind stay on its first line. */
-  align-items: baseline;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.35rem 0.5rem;
-  border: 0;
-  border-radius: var(--r-1);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  text-align: start;
-}
-
-.mention-row.is-active {
-  background: var(--layer-hover, color-mix(in srgb, var(--button-primary) 10%, transparent));
-}
-
-.mention-icon {
-  align-self: flex-start;
-  display: flex;
-  align-items: center;
-  height: 1lh;
-}
-
-.mention-icon svg {
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.3;
-  display: block;
-  color: var(--text-secondary);
-}
-
-.mention-label {
-  flex: 1 1 auto;
-  min-width: 0;
-  /*
-   * Wrapped, not cut off: two objects whose names differ only at the end were two identical rows
-   * (#635). The popover grows to its 26 rem before a name wraps at all.
-   */
-  overflow-wrap: anywhere;
-}
-
-.mention-hint {
-  color: var(--text-secondary);
-  font-size: var(--chat-small);
-  white-space: nowrap;
 }
 
 /* --- Citation presentation: popover, sources, run summary (Issue #408) --- */
@@ -3567,25 +2718,6 @@
   text-decoration: underline;
 }
 
-.cite-popover-open {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  align-self: start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--chat-link);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.8125rem;
-}
-
-.cite-popover-open:hover,
-.cite-popover-open:focus-visible {
-  text-decoration: underline;
-}
-
 /* The collapsed pill under an answer: how much of it rests on sources. */
 .answer-sources {
   margin: 0.5rem 0 0.25rem;
@@ -3600,24 +2732,7 @@
   border-radius: var(--r-2);
   background: var(--layer);
   color: var(--text-primary);
-  cursor: pointer;
-  font: inherit;
   font-size: 0.8125rem;
-}
-
-.answer-sources-caret,
-.run-summary-caret {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-inline-end: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(-45deg);
-  opacity: 0.7;
-}
-
-.answer-sources-caret.is-open,
-.run-summary-caret.is-open {
-  transform: rotate(45deg);
 }
 
 .sources {
@@ -3656,20 +2771,8 @@
   display: flex;
   align-items: flex-start;
   gap: 0.45rem;
-  width: 100%;
   padding: 0.25rem 0.3rem;
-  border: 0;
   border-radius: var(--r-1);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  text-align: start;
-}
-
-.source-head:hover,
-.source-head:focus-visible {
-  background: var(--layer-hover, color-mix(in srgb, var(--button-primary) 8%, transparent));
 }
 
 .source-icon svg {
@@ -3713,24 +2816,6 @@
   padding-inline-start: 1.4rem;
 }
 
-.source-marker {
-  min-width: 1.1rem;
-  padding: 0 0.2rem;
-  border: 0;
-  border-radius: var(--r-1);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.6875rem;
-}
-
-.source-marker:hover,
-.source-marker:focus-visible {
-  background: color-mix(in srgb, var(--button-primary) 14%, transparent);
-  color: var(--chat-link);
-}
-
 /* The answer a marker pointed at, briefly marked so the eye finds it after the scroll. */
 .turn-agent.is-pointed {
   animation: pointed 1.6s ease-out;
@@ -3756,17 +2841,8 @@
   align-items: center;
   gap: 0.35rem;
   max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--text-secondary);
-  cursor: pointer;
-  font: inherit;
   font-size: var(--chat-small);
-}
-
-.run-summary-head:hover {
-  color: var(--text-primary);
 }
 
 /* A running run's line can carry the model's current thought: one line, cut where the column ends. */
@@ -3777,13 +2853,16 @@
   white-space: nowrap;
 }
 
-/* What the run cost, after the line; it is never cut. */
+/* The tokens and the cost of the run, after the line; they are never cut. */
+.run-summary-tokens,
+.run-meta-tokens,
 .run-summary-cost,
 .run-meta-cost {
   flex: 0 0 auto;
   white-space: nowrap;
 }
 
+.run-summary-tokens::before,
 .run-summary-cost::before {
   content: "\00B7";
   margin-inline-end: 0.35rem;
@@ -3852,7 +2931,6 @@
   flex-direction: column;
   align-items: stretch;
   gap: 0.125rem;
-  text-align: left;
 }
 
 .subagent-card-title {
@@ -3880,12 +2958,6 @@
   color: var(--text-secondary);
 }
 
-.subagent-card-toggle {
-  flex: 0 0 auto;
-  margin-left: auto;
-  color: var(--text-secondary);
-}
-
 /* A synchronous delegation (#703): the agent waits for it, so it has no field and no stop. */
 .subagent-card-kind {
   flex: 0 0 auto;
@@ -3893,31 +2965,14 @@
   font-size: 0.6875rem;
 }
 
-.subagent-card-stop {
-  flex: 0 0 auto;
-  padding: 0.125rem 0.5rem;
-}
-
-.subagent-card-stop-icon {
-  display: none;
-}
-
 /*
- * A narrow chat keeps the agent's name: the stop shrinks to its icon (and keeps its name for a
- * reader), and the name moves under a long chip ("wartet auf dich") rather than shrinking to a letter.
+ * A narrow chat keeps the agent's name: it moves under a long chip ("wartet auf dich") rather than
+ * shrinking to a letter.
  */
 @container chat-stage (max-width: 26rem) {
-  .subagent-card-stop-icon {
-    display: inline;
-  }
-
   .subagent-card-title {
     flex-wrap: wrap;
     row-gap: 0.125rem;
-  }
-
-  .subagent-card-stop-label {
-    display: none;
   }
 }
 
@@ -3933,18 +2988,6 @@
 .subagent-chip.is-active {
   color: var(--button-primary);
   border-color: var(--button-primary);
-}
-
-/* "1 wartet auf dich" before the working chip (#776): what about the subagents needs the user. */
-.overlay-chip.is-waiting {
-  font-weight: 600;
-}
-
-.waiting-dot {
-  width: 0.4375rem;
-  height: 0.4375rem;
-  border-radius: 50%;
-  background: var(--chat-warn);
 }
 
 .subagent-card.status-waiting .subagent-chip {
@@ -4084,11 +3127,6 @@
 
 .subagent-card-input::placeholder {
   color: var(--text-placeholder, var(--text-secondary));
-}
-
-.subagent-card-compose .prompt-continue {
-  flex: 0 0 auto;
-  padding: 0.25rem 0.75rem;
 }
 
 .subagent-card-hint,

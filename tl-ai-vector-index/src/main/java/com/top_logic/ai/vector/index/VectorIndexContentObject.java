@@ -8,7 +8,7 @@ package com.top_logic.ai.vector.index;
 
 import com.top_logic.knowledge.indexing.ContentObject;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.searching.DefaultFullTextBuffer;
+import com.top_logic.knowledge.searching.FullTexts;
 import com.top_logic.knowledge.wrap.Wrapper;
 
 /**
@@ -38,9 +38,7 @@ public class VectorIndexContentObject implements ContentObject {
 
 	@Override
 	public String getContent() {
-		DefaultFullTextBuffer buffer = new DefaultFullTextBuffer();
-		this._wrapper.generateFullText(buffer);
-		return buffer.toString();
+		return FullTexts.getFullText(_wrapper);
 	}
 
 	@Override

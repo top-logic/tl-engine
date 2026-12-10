@@ -48,6 +48,7 @@ import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.objects.LifecycleAttributes;
+import com.top_logic.knowledge.objects.SourceIterator;
 import com.top_logic.knowledge.search.BranchParam;
 import com.top_logic.knowledge.search.CompiledQuery;
 import com.top_logic.knowledge.search.RangeParam;
@@ -61,6 +62,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.DBKnowledgeAssociation;
+import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
@@ -453,7 +455,8 @@ public class WrapperMetaAttributeUtil extends KBBasedManagedClass<WrapperMetaAtt
 	public static List getIncomingWrappers(TLObject dest, String koType) {
 		ArrayList result = new ArrayList();
 		for (MetaObject referenceType : getReferenceAssociationTypes()) {
-			result.addAll(((Wrapper) dest).getIncomingWrappers(referenceType.getName(), koType));
+			result.addAll(AbstractWrapper.getWrappersFromAssociations(
+				new SourceIterator((KnowledgeObject) dest.tHandle(), referenceType.getName()), koType));
 		}
 		return result;
 	}
@@ -741,7 +744,7 @@ public class WrapperMetaAttributeUtil extends KBBasedManagedClass<WrapperMetaAtt
     public static Date getNextTimeout(Wrapper aAttributed, TLStructuredTypePart aMA) {
 		Date lastTouch = AttributeOperations.getLastChangeDate(aAttributed, aMA);
         if ((lastTouch == null) && AttributeOperations.getValidityCheck(aMA).isActive()) {
-            Long theTime = (Long)aAttributed.getValue(LifecycleAttributes.CREATED);
+            Long theTime = (Long)aAttributed.tValueByName(LifecycleAttributes.CREATED);
             lastTouch = (theTime != null) ? new Date(theTime.longValue()) : null;
         }
         return AttributeOperations.getValidityCheck(aMA).getNextTimeout(lastTouch);

@@ -13,7 +13,9 @@
 <view>
 	<channels>
 		<channel name="model"/>
-		<channel name="category"/>
+		<channel name="category"
+			type="demo.calendar:AppointmentCategory"
+		/>
 		<channel name="chosenCategory"/>
 		<channel name="appointment"/>
 	</channels>
@@ -63,9 +65,6 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
 							<delete-object/>
 							<write-channel name="category"
 								clear="true"

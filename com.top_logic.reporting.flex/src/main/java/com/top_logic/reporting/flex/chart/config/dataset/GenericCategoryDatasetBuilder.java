@@ -94,7 +94,7 @@ public class GenericCategoryDatasetBuilder extends AbstractDatasetBuilder<Catego
 
 	private CategoryDataset generateCategoryDataset(ChartTree tree) {
 
-		Comparable<?>[] array = new Comparable[tree.getDepth()];
+		Object[] array = new Object[tree.getDepth()];
 
 		DefaultCategoryDataset dataset = new DefaultCategoryDataset();
 		ChartNode root = tree.getRoot();
@@ -103,10 +103,10 @@ public class GenericCategoryDatasetBuilder extends AbstractDatasetBuilder<Catego
 	}
 
 	private void parseCategoryChildren(DefaultCategoryDataset result, List<ChartNode> children, int level,
-			Comparable<?>[] keys) {
+			Object[] keys) {
 		for (int i = 0; i < children.size(); i++) {
 			ChartNode child = children.get(i);
-			Comparable<?> key = child.getKey();
+			Object key = child.getKey();
 			keys[level] = key;
 			if (child.isLeaf()) {
 
@@ -122,11 +122,11 @@ public class GenericCategoryDatasetBuilder extends AbstractDatasetBuilder<Catego
 		}
 	}
 
-	private UniqueName getColumnKey(Comparable<?>[] keys) {
+	private UniqueName getColumnKey(Object[] keys) {
 		return getKey(getConfig().getColKeyIndexes(), keys, this);
 	}
 
-	private UniqueName getRowKey(Comparable<?>[] keys) {
+	private UniqueName getRowKey(Object[] keys) {
 		return getKey(getConfig().getRowKeyIndexes(), keys, this);
 	}
 
@@ -143,7 +143,7 @@ public class GenericCategoryDatasetBuilder extends AbstractDatasetBuilder<Catego
 	 *        {@link AbstractDatasetBuilder#getUniqueName(Comparable)}
 	 * @return new {@link UniqueName} based on the keys from the indexes
 	 */
-	public static UniqueName getKey(List<String> indexes, Comparable<?>[] keys, AbstractDatasetBuilder<?> builder) {
+	public static UniqueName getKey(List<String> indexes, Object[] keys, AbstractDatasetBuilder<?> builder) {
 		assert !indexes.isEmpty();
 		int size = indexes.size();
 		if (size == 1) {
@@ -151,10 +151,10 @@ public class GenericCategoryDatasetBuilder extends AbstractDatasetBuilder<Catego
 			UniqueName res = builder.getUniqueName(keys[pos]);
 			return res;
 		}
-		List<Comparable<?>> keyList = new ArrayList<>();
+		List<Object> keyList = new ArrayList<>();
 		for (int i = 0; i < size; i++) {
 			int pos = Integer.valueOf(indexes.get(i)).intValue();
-			Comparable<?> comparable = keys[pos];
+			Object comparable = keys[pos];
 			keyList.add(comparable);
 		}
 		Tuple tuple = TupleFactory.newTuple(keyList);

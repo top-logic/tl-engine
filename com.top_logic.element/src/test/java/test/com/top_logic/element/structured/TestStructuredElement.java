@@ -215,14 +215,14 @@ public class TestStructuredElement extends BasicTestCase {
 			AttributedStructuredElementWrapper child_2 = newProject("child 2");
 			AttributedStructuredElementWrapper grandChild_1_1 = newSubproject(child_1, "grand-child 1.1");
 
-			child_1.setValue(StructuredElement.CHILDREN_ATTR, NO_CHILDREN);
+			child_1.tUpdateByName(StructuredElement.CHILDREN_ATTR, NO_CHILDREN);
 			assertTrue(grandChild_1_1.tValid());
 			assertChildren(root, list(child_1, child_2));
 			assertChildren(child_1, NO_CHILDREN);
 			assertChildren(child_2, NO_CHILDREN);
 
 			try {
-				child_2.setValue(StructuredElement.CHILDREN_ATTR, list(grandChild_1_1));
+				child_2.tUpdateByName(StructuredElement.CHILDREN_ATTR, list(grandChild_1_1));
 			} catch (IllegalStateException ex) {
 				throw new RuntimeException(KNOWN_BUG_TICKER_21418, ex);
 			}
@@ -248,7 +248,7 @@ public class TestStructuredElement extends BasicTestCase {
 			assertTrue("Test needs an abstract type.", abstractType.isAbstract());
 			try {
 				StructuredElement child = (StructuredElement) factory.createObject(abstractType, parent);
-				child.setValue("name", "genericPart");
+				child.tUpdateByName("name", "genericPart");
 				tx.commit();
 				fail("Must not be able to create element for abstract type '" + abstractType + "'.");
 			} catch (Exception ex) {
@@ -260,7 +260,7 @@ public class TestStructuredElement extends BasicTestCase {
 		try (Transaction tx = beginTransaction()) {
 			TLClass subProjectType = (TLClass) factory.getModule().getType("Subproject");
 			child = (StructuredElement) DynamicModelService.getInstance().createObject(subProjectType, parent);
-			child.setValue("name", "genericSubProject");
+			child.tUpdateByName("name", "genericSubProject");
 			parent.getChildrenModifiable().add(child);
 			tx.commit();
 		}
@@ -299,7 +299,7 @@ public class TestStructuredElement extends BasicTestCase {
 
 			String message = "Ticket #21392: A StructuredElement must have at most one parent.";
 			try {
-				child_2.setValue(StructuredElement.CHILDREN_ATTR, list(grandChild_1_1));
+				child_2.tUpdateByName(StructuredElement.CHILDREN_ATTR, list(grandChild_1_1));
 				transaction.commit();
 			} catch (KnowledgeBaseException ex) {
 				assertInstanceof("Must fail with a unique constraint violation.", ex.getCause(), SQLException.class);
@@ -376,7 +376,7 @@ public class TestStructuredElement extends BasicTestCase {
 
 	private void assertParent(StructuredElement expected, StructuredElement child) {
 		assertEquals(expected, child.getParent());
-		assertEquals(expected, child.getValue(StructuredElementWrapper.PARENT_ATTR));
+		assertEquals(expected, child.tValueByName(StructuredElementWrapper.PARENT_ATTR));
 		assertEquals(expected, child.tContainer());
 		assertEquals(StructuredElement.CHILDREN_ATTR, child.tContainerReference().getName());
 	}
@@ -385,7 +385,7 @@ public class TestStructuredElement extends BasicTestCase {
 		assertEquals(expectedChildren, parent.getChildren());
 		assertEquals(expectedChildren, parent.getChildrenModifiable());
 		assertEquals(CollectionFactory.set(expectedChildren), CollectionFactory.set(parent.getChildren()));
-		assertEquals(expectedChildren, parent.getValue(StructuredElement.CHILDREN_ATTR));
+		assertEquals(expectedChildren, parent.tValueByName(StructuredElement.CHILDREN_ATTR));
 	}
 
 	private AttributedStructuredElementWrapper newProject(String name) {
@@ -422,7 +422,7 @@ public class TestStructuredElement extends BasicTestCase {
 	}
 
 	private Transaction beginTransaction() {
-		return _projectRoot.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
+		return _projectRoot.tKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 	}
 
 	/**

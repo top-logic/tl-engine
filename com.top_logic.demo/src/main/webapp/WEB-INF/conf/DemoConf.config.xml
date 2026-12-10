@@ -145,13 +145,48 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="SecurityStructure.OwnerRole"/>
-					<role name="DemoTypes.Administrator"/>
-					<role name="DemoTypes.BAdministrator"/>
-					<role name="DemoTypes.BooleanAdministrator"/>
-					<role name="DemoTypes.StringAdministrator"/>
-					<role name="DemoTypes.DateAdministrator"/>
-					<role name="DemoTypes.Responsible"/>
+					<role name="SecurityStructure.OwnerRole">
+						<description>
+							<en>Owner of an object with an owner, e.g. a stored search: changes and publishes it. The members of the group "securityOwner" also hold this role on the security root.</en>
+							<de>Eigentümer eines Objekts mit Eigentümer, z.B. einer gespeicherten Suche: ändert und veröffentlicht es. Die Mitglieder der Gruppe "securityOwner" haben diese Rolle außerdem auf der Sicherheitswurzel.</de>
+						</description>
+					</role>
+					<role name="DemoTypes.Administrator">
+						<description>
+							<en>Administrator of the demo types: reads, edits, creates and deletes the objects of the demo types. The members of the group "demoTypeAdministrators" hold this role on the root of the demo types and on the security root.</en>
+							<de>Administrator der Demo-Typen: liest, bearbeitet, erstellt und löscht die Objekte der Demo-Typen. Die Mitglieder der Gruppe "demoTypeAdministrators" haben diese Rolle auf der Wurzel der Demo-Typen und auf der Sicherheitswurzel.</de>
+						</description>
+					</role>
+					<role name="DemoTypes.BAdministrator">
+						<description>
+							<en>Administrator of the objects of the demo type B. The members of the group "demoTypeBAdministrators" hold this role on the root of the demo types, from which only the objects of the type B inherit it.</en>
+							<de>Administrator der Objekte des Demo-Typs B. Die Mitglieder der Gruppe "demoTypeBAdministrators" haben diese Rolle auf der Wurzel der Demo-Typen, von der sie nur die Objekte des Typs B erben.</de>
+						</description>
+					</role>
+					<role name="DemoTypes.BooleanAdministrator">
+						<description>
+							<en>Reads and changes the boolean attributes with attribute rights of the objects of the demo types.</en>
+							<de>Liest und ändert die Wahrheitswert-Attribute mit Attributrechten an den Objekten der Demo-Typen.</de>
+						</description>
+					</role>
+					<role name="DemoTypes.StringAdministrator">
+						<description>
+							<en>Reads and changes the text attributes with attribute rights of the objects of the demo types.</en>
+							<de>Liest und ändert die Text-Attribute mit Attributrechten an den Objekten der Demo-Typen.</de>
+						</description>
+					</role>
+					<role name="DemoTypes.DateAdministrator">
+						<description>
+							<en>Reads and changes the date attributes with attribute rights of the objects of the demo types.</en>
+							<de>Liest und ändert die Datums-Attribute mit Attributrechten an den Objekten der Demo-Typen.</de>
+						</description>
+					</role>
+					<role name="DemoTypes.Responsible">
+						<description>
+							<en>Responsible of an object of the demo types: reads and edits the object that names the account or its contact as responsible, and its contents.</en>
+							<de>Verantwortlicher eines Objekts der Demo-Typen: liest und bearbeitet das Objekt, für das das Konto oder sein Kontakt als verantwortlich eingetragen ist, und dessen Inhalte.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>
@@ -210,18 +245,12 @@
 				<definitions>
 					<definition id="test_commandApproval_onlyActive">
 						<executability>
-							<rule-by-expression
-								decision="x -> $x.get(`test.commandApproval:StatefulElement#state`) == `test.commandApproval:OperationState#ACTIVE`"
-								show-disabled="false"
-							/>
+							<rule is-executable="x -> $x.get(`test.commandApproval:StatefulElement#state`) == `test.commandApproval:OperationState#ACTIVE`"/>
 						</executability>
 					</definition>
 					<definition id="test_commandApproval_onlyNew">
 						<executability>
-							<rule-by-expression
-								decision="x -> $x.get(`test.commandApproval:StatefulElement#state`) == `test.commandApproval:OperationState#NEW`"
-								show-disabled="false"
-							/>
+							<rule is-executable="x -> $x.get(`test.commandApproval:StatefulElement#state`) == `test.commandApproval:OperationState#NEW`"/>
 						</executability>
 					</definition>
 				</definitions>

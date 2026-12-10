@@ -24,7 +24,6 @@ import com.top_logic.basic.Protocol;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.annotation.Binding;
 import com.top_logic.basic.config.annotation.DefaultContainer;
-import com.top_logic.basic.config.annotation.Encrypted;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Id;
@@ -341,10 +340,6 @@ abstract class AbstractConfigurationDescriptor implements ConfigurationDescripto
 					configDescriptor.initIdProperty(scope, property);
 				}
 			}
-		}
-		final Encrypted encrypedAnnotation = annotations.getAnnotation(Encrypted.class);
-		if (encrypedAnnotation != null) {
-			property.setEncryped(true);
 		}
 		final InstanceFormat instantiationAnnotation = annotations.getAnnotation(InstanceFormat.class);
 		if (instantiationAnnotation != null) {

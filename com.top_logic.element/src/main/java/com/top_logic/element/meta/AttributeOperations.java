@@ -46,7 +46,6 @@ import com.top_logic.dob.meta.MORepository;
 import com.top_logic.element.boundsec.attribute.AttributeClassifierManager;
 import com.top_logic.element.boundsec.manager.ElementAccessHelper;
 import com.top_logic.element.config.annotation.FolderType;
-import com.top_logic.element.config.annotation.ScopeRef;
 import com.top_logic.element.config.annotation.TLConstraint;
 import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.element.config.annotation.TLValidityCheck;
@@ -111,7 +110,6 @@ import com.top_logic.model.annotate.RenderWholeLineAnnotation;
 import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.annotate.TLChangeHandler;
 import com.top_logic.model.annotate.TLChangeHandlers;
-import com.top_logic.model.annotate.TLFullTextRelevant;
 import com.top_logic.model.annotate.TLRange;
 import com.top_logic.model.annotate.TLSearchRange;
 import com.top_logic.model.annotate.TLSize;
@@ -1308,43 +1306,6 @@ public class AttributeOperations {
 	}
 
 	/**
-	 * The annotated {@link ScopeRef scope reference}.
-	 */
-	public static ScopeRef getScopeRef(TLType type) {
-		ScopeRef annotation = TLAnnotations.getAnnotation(type, ScopeRef.class);
-		if (annotation != null) {
-			return annotation;
-		}
-		return globalTypeRef(type.getName());
-	}
-
-	/**
-	 * The annotated scope reference.
-	 * 
-	 * @see ScopeRef
-	 */
-	public static ScopeRef getScopeRef(TLStructuredTypePart containment) {
-		ScopeRef annotation = TLAnnotations.getAnnotation(containment, ScopeRef.class);
-		if (annotation != null) {
-			return annotation;
-		}
-
-		return globalTypeRef(containment.getType().getName());
-	}
-
-	/**
-	 * Creates a {@link ScopeRef} that creates instances of the global type with the given name.
-	 *
-	 * @param createType
-	 *        The name of the type to create.
-	 */
-	public static ScopeRef globalTypeRef(String createType) {
-		ScopeRef result = TypedConfiguration.newConfigItem(ScopeRef.class);
-		result.setCreateType(createType);
-		return result;
-	}
-
-	/**
 	 * Whether the attribute contains boolean values.
 	 */
 	public static boolean isBooleanAttribute(TLStructuredTypePart attribute) {
@@ -1519,13 +1480,6 @@ public class AttributeOperations {
 	 */
 	public static ValidityCheck getValidityCheck(TLStructuredTypePart attribute) {
 		return (ValidityCheck) attribute.tGetData(ConfiguredAttributeImpl.VALIDITY_CHECK_ATTRIBUTE);
-	}
-
-	/**
-	 * @see TLFullTextRelevant
-	 */
-	public static boolean isFullTextRelevant(TLStructuredTypePart attribute) {
-		return AttributeSettings.isFullTextRelevant(attribute);
 	}
 
 	/**

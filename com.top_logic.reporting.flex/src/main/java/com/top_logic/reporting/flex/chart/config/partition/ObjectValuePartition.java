@@ -55,7 +55,7 @@ public class ObjectValuePartition implements PartitionFunction {
 		 * @param source the input-object to create a group-key for
 		 * @return the key to identify the group the input object should be part of
 		 */
-		public Comparable<?> getKey(Object source);
+		public Object getKey(Object source);
 
 		/**
 		 * Dispatched from {@link ObjectValuePartition#getCriterion()}
@@ -66,14 +66,13 @@ public class ObjectValuePartition implements PartitionFunction {
 	}
 
 	/**
-	 * Aggregator that uses the input-object as key. The input object is expected to be instanceof
-	 * {@link Comparable}.
+	 * Aggregator that uses the input-object as key.
 	 */
 	public static class InstanceAggregator implements Aggregator {
 
 		@Override
-		public Comparable<?> getKey(Object source) {
-			return (Comparable<?>) source;
+		public Object getKey(Object source) {
+			return source;
 		}
 
 		@Override
@@ -130,7 +129,7 @@ public class ObjectValuePartition implements PartitionFunction {
 		}
 
 		@Override
-		public Comparable<?> getKey(Object source) {
+		public Object getKey(Object source) {
 			Date date = (Date) source;
 			TLSubSessionContext subSession = DefaultDisplayContext.getDisplayContext().getSubSessionContext();
 			TimeZone timeZone = subSession.getCurrentTimeZone();
@@ -233,10 +232,10 @@ public class ObjectValuePartition implements PartitionFunction {
 	@Override
 	public List<Partition> createPartitions(Partition aParent) {
 		List<Partition> result = new ArrayList<>();
-		Map<Comparable<?>, Partition> map = new HashMap<>();
+		Map<Object, Partition> map = new HashMap<>();
 		for (Object obj : aParent.getObjects()) {
 			Object val = getValue(obj);
-			Comparable<?> key = getKey(val);
+			Object key = getKey(val);
 			Partition part = map.get(key);
 			if (part == null) {
 				part = new Partition(aParent, key, new ArrayList<>());
@@ -250,7 +249,7 @@ public class ObjectValuePartition implements PartitionFunction {
 		return result;
 	}
 
-	private Comparable<?> getKey(Object val) {
+	private Object getKey(Object val) {
 		return getConfig().getAggregator().getKey(val);
 	}
 

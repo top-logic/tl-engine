@@ -21,6 +21,7 @@ import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
+import com.top_logic.layout.react.personalization.PersonalValueStore;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
@@ -28,7 +29,7 @@ import com.top_logic.layout.structure.Scrolling;
 import com.top_logic.layout.view.element.SplitSizePersonalization;
 
 /**
- * Tests {@link SplitSizePersonalization} against an in-memory {@link SplitSizePersonalization.Store}.
+ * Tests {@link SplitSizePersonalization} against an in-memory {@link PersonalValueStore}.
  */
 public class TestSplitSizePersonalization extends TestCase {
 
@@ -36,7 +37,7 @@ public class TestSplitSizePersonalization extends TestCase {
 
 	private final Map<String, Object> _values = new HashMap<>();
 
-	private final SplitSizePersonalization.Store _store = new SplitSizePersonalization.Store() {
+	private final PersonalValueStore _store = new PersonalValueStore() {
 		@Override
 		public Object load(String key) {
 			return _values.get(key);

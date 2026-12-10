@@ -486,7 +486,8 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 	}
 
 	/**
-	 * Starts edit mode, unless the {@link #setEditPermission(Supplier) permission} refuses it.
+	 * Starts edit mode, unless the {@link #setEditPermission(Supplier) permission} refuses it, and
+	 * moves the keyboard focus to the first input field, so that the user types right away.
 	 */
 	private void edit() {
 		ExecutableState permission = _editPermission.get();
@@ -494,6 +495,7 @@ public class ConfigFormControl extends ReactFormLayoutControl {
 			throw CommandErrors.notExecutable(permission);
 		}
 		_model.startEditing();
+		requestFocus();
 	}
 
 	/**

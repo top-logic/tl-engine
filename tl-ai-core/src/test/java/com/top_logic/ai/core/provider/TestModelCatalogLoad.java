@@ -24,14 +24,17 @@ import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.ConfigurationOverlay;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.thread.LiveThreads;
 import com.top_logic.ai.core.provider.LLMProviderService.ModelCatalogConfig;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.ai.core.provider.catalog.CatalogStatus;
@@ -143,6 +146,24 @@ public class TestModelCatalogLoad extends TestCase {
 		long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
 		assertTrue("The fetch took " + millis + " ms.", millis < 3000);
 		assertTrue("The cancelled request must close its connection.", _slowClientGone.await(10, TimeUnit.SECONDS));
+	}
+
+	/**
+	 * The client of a fetch ends with the fetch, whether it succeeds or runs into its deadline.
+	 */
+	public void testFetchLeavesNoClient() throws Exception {
+		Set<Thread> before = LiveThreads.httpClientSelectors().live();
+		ModelsDevFetcher.fetch(url("/catalog.json"), Map.of("anthropic", Set.of(MODEL)), Duration.ofSeconds(10));
+		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the fetch", before);
+
+		try {
+			ModelsDevFetcher.fetch(url(STALLED_PATH), Map.of("anthropic", Set.of(MODEL)), Duration.ofSeconds(1));
+			fail("A body that stops arriving must not be waited for.");
+		} catch (IOException expected) {
+			// The deadline.
+		}
+
+		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the timed out fetch", before);
 	}
 
 	/**
@@ -270,8 +291,8 @@ public class TestModelCatalogLoad extends TestCase {
 		ApplicationConfig.Config application = TypedConfiguration.newConfigItem(ApplicationConfig.Config.class);
 		application.getServices().put(LLMProviderService.class,
 			InAppServiceConfigStore.newServiceEntry(LLMProviderService.class, _service.getConfig()));
-		String written = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG, application,
-			InAppServiceConfigStore.overrideTypes(false));
+		String written = InAppServiceConfigStore.toXml(InAppServiceConfigStore.APPLICATION_TAG,
+			ConfigurationOverlay.create(TypedConfiguration.newConfigItem(ApplicationConfig.Config.class), application));
 
 		assertTrue(written, written.contains(LLMProviderService.class.getName()));
 		assertFalse(written, written.contains("<model "));
@@ -390,7 +411,7 @@ public class TestModelCatalogLoad extends TestCase {
 		set(provider, PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME, AnthropicProviderConfig.class);
 		provider.setName("anthropic");
 		set(provider, LLMProviderConfig.Config.MODELS, models);
-		set(provider, AnthropicProviderConfig.Config.API_KEY, FixedCredentials.secret("test"));
+		set(provider, AnthropicProviderConfig.Config.API_KEY, FixedSecretSource.config("test"));
 		config.getProviders().put(provider.getName(), provider);
 
 		ModelCatalogConfig catalog = TypedConfiguration.newConfigItem(ModelCatalogConfig.class);

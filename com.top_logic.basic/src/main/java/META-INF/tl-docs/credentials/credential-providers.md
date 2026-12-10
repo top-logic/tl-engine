@@ -191,6 +191,7 @@ The SDK reads these as environment variables (the AKS variables also as Java sys
 - Transient answers of the endpoint (404/410 during updates, 429, 5xx) are retried `max-attempts` times (default 3), starting with `retry-delay` (default `1s`) and doubling; an unreachable endpoint is reported at once. `connect-timeout` and `request-timeout` limit each request.
 - The SDK caches the token, for the managed identity shared by all instances in the JVM, and renews it five minutes before it expires. `invalidate()` after a 401 rebuilds the SDK credential, which drops the token of the workload identity; a token of the metadata service or an App Service stays until its renewal, since these endpoints cache it themselves and never revoke it early.
 - Error messages name the endpoint, the HTTP status and the error code and description of the response, never other content. The SDK's own log messages (logger `com.microsoft.aad.msal4j`) may quote a failed response.
+- The service `AzureRuntime` of the module (active with the module, no settings) owns the HTTP clients and thread pools of the Azure SDK and ends them when the application stops. It starts directly after the `SecretStoreService`, so a service depending on the secret store can request a token or read a Key Vault secret in its own start. A request while the service is not running is refused with an error.
 
 ## Device login for developers
 
@@ -231,7 +232,7 @@ A server that accepts a short-lived token as basic authentication password, e.g.
 </credentials>
 ```
 
-- `invalidate()` of `BasicCredentials` and `HeaderCredentials` is passed on to their secret source (`SecretSource#invalidate()`), so a request rejected with 401 drops the cached token and the repeated request obtains a new one. Static sources (variable, file, literal, named secret) ignore it. A token of the Azure instance metadata service or of an App Service is the exception, as for `ManagedIdentityCredentials` itself: the Azure SDK keeps it in its cache shared by the whole JVM until shortly before it expires (see [Azure managed identity](#azure-managed-identity)).
+- `invalidate()` of `BasicCredentials` and `HeaderCredentials` is passed on to their secret source (`SecretSource#invalidate()`), so a request rejected with 401 drops the cached token and the repeated request obtains a new one. Static sources (variable, file, named secret) ignore it. A token of the Azure instance metadata service or of an App Service is the exception, as for `ManagedIdentityCredentials` itself: the Azure SDK keeps it in its cache shared by the whole JVM until shortly before it expires (see [Azure managed identity](#azure-managed-identity)).
 - Asking whether the secret is present (`SecretSource#lookup()`) answers only from the cache and never contacts the authorization server or starts a device login.
 - The [secret overview](doc:credentials/secret-stores#checking-the-secrets-of-an-installation) lists the secrets a token provider uses, e.g. its client secret, not the provider itself.
 

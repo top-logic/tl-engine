@@ -121,7 +121,7 @@
 				<!-- Lower-case hex SHA-256 of the whole token. Never shown. -->
 				<property name="secretHash"
 					mandatory="true"
-					type="tl.core:String"
+					type="tl.core:Secret"
 				>
 					<annotations>
 						<visibility value="hidden"/>
@@ -141,7 +141,7 @@
 					permission that binds to the session.
 				-->
 				<property name="sessionKey"
-					type="tl.core:String"
+					type="tl.core:Secret"
 				>
 					<annotations>
 						<visibility value="hidden"/>
@@ -706,7 +706,7 @@
 						<field
 							attribute="description"
 							fullQualifiedName="tl.accounts:Role#description"
-							type="tl.core:String"
+							type="tl.model.i18n:I18NString"
 						/>
 					</form>
 				</form-definition>
@@ -728,7 +728,7 @@
 					</annotations>
 				</property>
 				<property name="description"
-					type="tl.core:String"
+					type="tl.model.i18n:I18NString"
 				>
 					<annotations>
 						<delete-protected/>

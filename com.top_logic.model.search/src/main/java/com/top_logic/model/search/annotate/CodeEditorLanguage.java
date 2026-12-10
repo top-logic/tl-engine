@@ -42,13 +42,34 @@ public interface CodeEditorLanguage extends TLAttributeAnnotation {
 	 * </p>
 	 */
 	List<String> LANGUAGE_MODES = List.of(
-		"ace/mode/text",
-		"ace/mode/css",
-		"ace/mode/html",
-		"ace/mode/xml",
-		"ace/mode/javascript",
-		"ace/mode/json",
-		"ace/mode/markdown");
+		CodeEditorLanguage.MODE_TEXT,
+		CodeEditorLanguage.MODE_CSS,
+		CodeEditorLanguage.MODE_HTML,
+		CodeEditorLanguage.MODE_XML,
+		CodeEditorLanguage.MODE_JAVASCRIPT,
+		CodeEditorLanguage.MODE_JSON,
+		CodeEditorLanguage.MODE_MARKDOWN);
+
+	/** {@link #getValue() Language} of plain text without syntax highlighting. */
+	String MODE_TEXT = "ace/mode/text";
+
+	/** {@link #getValue() Language} of Cascading Style Sheets. */
+	String MODE_CSS = "ace/mode/css";
+
+	/** {@link #getValue() Language} of the Hypertext Markup Language. */
+	String MODE_HTML = "ace/mode/html";
+
+	/** {@link #getValue() Language} of the Extensible Markup Language. */
+	String MODE_XML = "ace/mode/xml";
+
+	/** {@link #getValue() Language} of JavaScript. */
+	String MODE_JAVASCRIPT = "ace/mode/javascript";
+
+	/** {@link #getValue() Language} of the JavaScript Object Notation. */
+	String MODE_JSON = "ace/mode/json";
+
+	/** {@link #getValue() Language} of Markdown. */
+	String MODE_MARKDOWN = "ace/mode/markdown";
 
 	/**
 	 * Option provider function for {@link CodeEditorLanguage#getValue()}.

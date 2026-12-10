@@ -33,7 +33,6 @@
 		<config service-class="com.top_logic.security.selfservice.invitation.InvitationModule">
 			<instance class="com.top_logic.security.selfservice.invitation.InvitationModule"
 				code-validity="5min"
-				password-reset-timeout="15min"
 				verification-code-size="6"
 			>
 				<invitation-text>

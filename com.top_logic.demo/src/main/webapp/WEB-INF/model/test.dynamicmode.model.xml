@@ -42,9 +42,7 @@
 								<en>Extended information</en>
 								<de>Erweiterte Angaben</de>
 							</label>
-							<dynamicVisibility class="com.top_logic.model.search.providers.ModeSelectorByExpression">
-								<function>model -&gt; $model.get(`test.dynamicmode:Acquisition#critical`) ? "DEFAULT" : "HIDDEN"</function>
-							</dynamicVisibility>
+							<dynamicVisibility>model -&gt; $model.get(`test.dynamicmode:Acquisition#critical`) ? "DEFAULT" : "HIDDEN"</dynamicVisibility>
 						</group>
 						<field
 							attribute="price"
@@ -87,11 +85,9 @@
 				>
 					<annotations>
 						<dynamic-visibility>
-							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression">
-								<function><![CDATA[obj -> 
+							<mode-selector><![CDATA[obj -> 
     $obj.get(`test.dynamicmode:Acquisition#price`) +
-    $obj.get(`test.dynamicmode:Acquisition#positions`).get(`test.dynamicmode:Position#value`).sum() >= 10000 ? "mandatory" : "hidden"]]></function>
-							</mode-selector>
+    $obj.get(`test.dynamicmode:Acquisition#positions`).get(`test.dynamicmode:Position#value`).sum() >= 10000 ? "mandatory" : "hidden"]]></mode-selector>
 						</dynamic-visibility>
 					</annotations>
 				</property>
@@ -110,9 +106,7 @@
 				>
 					<annotations>
 						<dynamic-visibility>
-							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression">
-								<function>x -&gt; $x.get(`test.dynamicmode:Acquisition#critical`) ? "mandatory" : "editable"</function>
-							</mode-selector>
+							<mode-selector>x -&gt; $x.get(`test.dynamicmode:Acquisition#critical`) ? "mandatory" : "editable"</mode-selector>
 						</dynamic-visibility>
 					</annotations>
 				</reference>
@@ -131,9 +125,7 @@
 							</query>
 						</storage-algorithm>
 						<dynamic-visibility>
-							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression">
-								<function>x -&gt; $x.get(`test.dynamicmode:Acquisition#positions`).isEmpty() ? "hidden" : "read-only"</function>
-							</mode-selector>
+							<mode-selector>x -&gt; $x.get(`test.dynamicmode:Acquisition#positions`).isEmpty() ? "hidden" : "read-only"</mode-selector>
 						</dynamic-visibility>
 					</annotations>
 				</property>
@@ -145,9 +137,7 @@
 				>
 					<annotations>
 						<dynamic-visibility>
-							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression">
-								<function>acquisition -&gt; $acquisition.get(`test.dynamicmode:Acquisition#category`) == `test.dynamicmode:Category#Investment` ? "editable" : "hidden"</function>
-							</mode-selector>
+							<mode-selector>acquisition -&gt; $acquisition.get(`test.dynamicmode:Acquisition#category`) == `test.dynamicmode:Category#Investment` ? "editable" : "hidden"</mode-selector>
 						</dynamic-visibility>
 					</annotations>
 				</reference>

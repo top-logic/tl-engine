@@ -12,10 +12,10 @@ import com.google.common.base.Objects;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.mig.html.layout.LayoutComponent;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 import com.top_logic.tool.execution.ExecutableState;
@@ -35,6 +35,12 @@ public class DelegationApprovalRule extends AbstractConfiguredApprovalRule<Deleg
 	@TagName("delegation-rule")
 	public interface Config<I extends DelegationApprovalRule> extends AbstractConfiguredApprovalRule.Config<I> {
 
+		/** Configuration name for {@link #getCommandGroup()}. */
+		String COMMAND_GROUP = "command-group";
+
+		/** Configuration name for {@link #getTransformation()}. */
+		String TRANSFORMATION = "transformation";
+
 		/**
 		 * The other {@link BoundCommandGroup} to check.
 		 * 
@@ -42,16 +48,43 @@ public class DelegationApprovalRule extends AbstractConfiguredApprovalRule<Deleg
 		 * If not given, the original group is checked.
 		 * </p>
 		 */
+		@Name(COMMAND_GROUP)
 		CommandGroupReference getCommandGroup();
 
 		/**
 		 * Function taking the target model as single argument and computing another object on which
-		 * the check should take place.
+		 * the check should take place, see {@link ModelTransformation}.
+		 *
+		 * <p>
+		 * As TL-Script a function taking the target model, e.g. <code>model -&gt; ...</code>; a
+		 * Java class implementing {@link ModelTransformation} can be given instead. If not given,
+		 * the check takes place on the target model itself.
+		 * </p>
 		 */
-		Expr getTransformation();
+		@Name(TRANSFORMATION)
+		PolymorphicConfiguration<? extends ModelTransformation> getTransformation();
+
+		/**
+		 * Computation of the object on which a {@link DelegationApprovalRule} checks the command.
+		 *
+		 * @see Config#getTransformation()
+		 */
+		interface ModelTransformation {
+
+			/**
+			 * Computes the object on which the check takes place.
+			 *
+			 * @param model
+			 *        The target model of the command.
+			 * @return The object on which the {@link Config#getCommandGroup() command group} is
+			 *         checked.
+			 */
+			Object transform(Object model);
+
+		}
 	}
 
-	private QueryExecutor _transformation;
+	private final Config.ModelTransformation _transformation;
 
 	private BoundCommandGroup _checkGroup;
 
@@ -68,14 +101,14 @@ public class DelegationApprovalRule extends AbstractConfiguredApprovalRule<Deleg
 		super(context, config);
 
 		_checkGroup = config.getCommandGroup() == null ? null : config.getCommandGroup().resolve();
-		_transformation = QueryExecutor.compileOptional(config.getTransformation());
+		_transformation = context.getInstance(config.getTransformation());
 	}
 
 	@Override
 	protected ExecutableState applyRule(LayoutComponent component, BoundCommandGroup commandGroup, String commandId,
 			Object model, Map<String, Object> arguments) {
 		BoundCommandGroup checkGroup = _checkGroup != null ? _checkGroup : commandGroup;
-		Object checkModel = _transformation == null ? model : _transformation.execute(model);
+		Object checkModel = _transformation == null ? model : _transformation.transform(model);
 
 		if (checkGroup.equals(commandGroup) && Objects.equal(checkModel, model)) {
 			// Make stack overflow less likely.

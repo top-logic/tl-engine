@@ -70,9 +70,9 @@ The demo application shows it under *List* (`demo/data-list-demo.view.xml` of
   an entry shows the label of its object.
 - `<leading name="row -> …" image="row -> …"/>` stands in front of the lines: an avatar (part
   `Avatar`) showing the picture of the row or the initials of its `name`, on the color category the
-  name maps to. `image` follows the rules of an icon expression: an icon, the text of an icon
-  resource (`css:bi bi-building`) or image data of at most 32 KB. An icon of an icon font is drawn
-  as icon instead of the avatar; a picture is drawn in the avatar.
+  name maps to. `image` computes an icon, the text of an icon resource (`css:bi bi-building`),
+  image data of at most 32 KB or an object, which stands for its icon. An icon of an icon font is
+  drawn as icon instead of the avatar; a picture is drawn in the avatar.
 - `<trailing attribute="…" | value="row -> …" display="text|badge"/>` stands after the lines:
   metadata text (`text`, the default, e.g. a date) or a badge (part `Badge`) for a count or a short
   status. An empty value - and `0` as badge - shows nothing. A number is written in the number
@@ -99,25 +99,26 @@ one, and the instance of an entry that left the list is disposed.
 </trailing>
 ```
 
-The referenced view derives the status from the row object and shows it as a pill with a tooltip
-(see [Colored values](doc:view-layer/display#colored-values)):
+The referenced view computes the status from the row object and shows it as a pill with a tooltip
+(see [Colored values](doc:view-layer/display#colored-values)). `value` computes the displayed
+value - here a classifier, drawn in its color - from the input, while the tooltip still sees the
+row object and explains the status from it:
 
 ```xml
 <view>
 	<channels>
 		<channel name="ticket"/>
-		<derived-channel name="status"
-			expr="$ticket.get(`my.module:Ticket#status`)"
-			inputs="ticket"
-		/>
 	</channels>
 	<text
 		appearance="pill"
-		input="status as s"
-		tooltip="#('Status {0}'@en, 'Status {0}'@de).fill($s)"
+		input="ticket as t"
+		tooltip="$t.get(`my.module:Ticket#statusReason`)"
+		value="$t.get(`my.module:Ticket#status`)"
 	/>
 </view>
 ```
+
+A change of the row object recomputes the text, its color and the tooltip together.
 
 - With a template, `attribute`, `value` and `display` are ignored: the template takes their place.
 - The template stands beside the button of the entry, not in it. A click on interactive content of

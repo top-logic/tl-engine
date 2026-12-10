@@ -34,7 +34,6 @@ import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
 import com.top_logic.layout.react.control.overlay.DialogManager;
-import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.table.ConfigKey;
 import com.top_logic.layout.view.ChildGroup;
@@ -58,7 +57,9 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * The close button (X) in the title bar cancels the dialog via {@link DialogManager}. Footer
+ * The close button (X) in the title bar cancels the dialog via {@link DialogManager}, as do Escape
+ * and - for a dialog closing on a backdrop click - a click on the backdrop. While the dialog holds
+ * unsaved input, the user is asked first whether to save or discard it. Footer
  * actions are declared as child elements inside the {@code <actions>} section. Toolbar commands from
  * child elements (e.g. form edit/save/cancel) are automatically rendered in the title bar.
  * </p>
@@ -210,6 +211,11 @@ public class WindowElement extends CommandScopeElement {
 	}
 
 	@Override
+	public ResKey getContentTitle() {
+		return _title;
+	}
+
+	@Override
 	public List<ChildGroup> getChildGroups() {
 		List<ChildGroup> result = new ArrayList<>(super.getChildGroups());
 		result.add(ChildGroup.elements(_actions));
@@ -219,12 +225,7 @@ public class WindowElement extends CommandScopeElement {
 	@Override
 	protected ToolbarControl createChromeControl(ViewContext context, ReactControl content,
 			ReactToolbarControl toolbar, ReactToolbarControl buttonBar) {
-		DialogManager mgr = context.getDialogManager();
-		Runnable closeHandler = () -> {
-			if (mgr != null) {
-				mgr.closeTopDialog(DialogResult.cancelled());
-			}
-		};
+		Runnable closeHandler = closeHandler(context);
 
 		String title = _title != null ? Resources.getInstance().getString(_title) : "";
 
@@ -249,7 +250,7 @@ public class WindowElement extends CommandScopeElement {
 
 		if (!_actions.isEmpty()) {
 			List<ReactControl> actionControls = _actions.stream()
-				.map(a -> (ReactControl) a.createControl(context))
+				.map(a -> (ReactControl) context.createControl(a))
 				.collect(Collectors.toList());
 			window.setActions(actionControls);
 		}
@@ -259,6 +260,20 @@ public class WindowElement extends CommandScopeElement {
 		}
 
 		return window;
+	}
+
+	/**
+	 * The action of the close button of the window: {@link DialogManager#dismissTopDialog()
+	 * dismisses} the dialog it is displayed in, as Escape and a click on the backdrop do, which asks
+	 * the user first while the dialog holds unsaved input.
+	 */
+	private static Runnable closeHandler(ViewContext context) {
+		DialogManager mgr = context.getDialogManager();
+		return () -> {
+			if (mgr != null) {
+				mgr.dismissTopDialog();
+			}
+		};
 	}
 
 	/**
@@ -284,7 +299,7 @@ public class WindowElement extends CommandScopeElement {
 			String path = titleView.getView().fullPath();
 			ViewContext titleContext = ViewBindings.embeddedContext(context, List.of());
 			ReactControl control = ViewUnitControl.create(titleContext, path,
-				ctx -> (ReactControl) ViewLoader.getOrLoadView(path).createControl(ctx));
+				ctx -> (ReactControl) ctx.createControl(ViewLoader.getOrLoadView(path)));
 			String key = titleView.getRequires();
 			if (StringServices.isEmpty(key)) {
 				controls.add(control);

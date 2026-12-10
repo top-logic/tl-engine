@@ -17,7 +17,7 @@
 	toolbar command. The three filter inputs stand in a <fields> grid side by side, all with their labels
 	above their inputs.
 -->
-<view>
+<view help="admin/monitoring/logins">
 	<channels>
 		<derived-channel name="periods">
 			<expr><![CDATA[list(#("Hour"@en, "Stunde"@de), #("Day"@en, "Tag"@de), #("Week"@en, "Woche"@de), #("Month"@en, "Monat"@de), #("Year"@en, "Jahr"@de))]]></expr>

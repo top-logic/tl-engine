@@ -123,7 +123,7 @@ public class TemplateInstances {
 		for (int i = 0; i < _content.size(); i++) {
 			ViewContext childContext =
 				instanceContext.childContext(Integer.toString(i)).withChildSlotPath(segment + "." + i);
-			IReactControl control = _content.get(i).createControl(childContext);
+			IReactControl control = childContext.createControl(_content.get(i));
 			controls.add((ReactControl) control);
 		}
 

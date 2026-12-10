@@ -10,6 +10,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
 import com.top_logic.basic.util.ResKey3;
+import com.top_logic.basic.util.ResKey4;
 import com.top_logic.layout.I18NConstantsBase;
 import com.top_logic.layout.ResPrefix;
 
@@ -26,6 +27,9 @@ public class I18NConstants extends I18NConstantsBase {
 
 	@CustomKey("tl.boundedRole.tooltip")
 	public static ResKey3 BOUNDED_ROLE_TOOLTIP;
+
+	@CustomKey("tl.boundedRole.tooltipWithDescription")
+	public static ResKey4 BOUNDED_ROLE_TOOLTIP_WITH_DESCRIPTION;
 
 	@CustomKey("tl.wrapper.tooltip")
 	public static ResKey2 WRAPPER_TOOLTIP;

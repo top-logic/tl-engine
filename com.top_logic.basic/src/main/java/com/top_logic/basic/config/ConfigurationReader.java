@@ -35,6 +35,7 @@ import com.top_logic.basic.config.DefaultConfigConstructorScheme.Factory;
 import com.top_logic.basic.config.annotation.GlobalKey;
 import com.top_logic.basic.config.script.ScriptImplementationFormat;
 import com.top_logic.basic.config.script.ScriptImplementations;
+import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.Content;
 import com.top_logic.basic.io.FileBasedBinaryContent;
@@ -358,7 +359,7 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 				String configValue = reader.getAttributeValue(n);
 				PropertyDescriptor property = descriptor.getProperty(configName);
 				if (property == null) {
-					errorNoSuchProperty(reader, descriptor, configName);
+					errorNoSuchProperty(reader, valueBuilder, configName, owningProperty);
 					continue;
 				}
 				
@@ -384,6 +385,12 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 									+ "' is an item property which must be defined in separate tag "
 									+ atLocation(reader) + ".");
 							}
+							if (!ScriptImplementations.isClassName(configValue)) {
+								String scriptExclusion = ScriptImplementations.getScriptExclusionHint(property);
+								if (scriptExclusion != null && !configValue.isBlank()) {
+									throw new ConfigurationException(scriptExclusion);
+								}
+							}
 							Class<?> implementationClass =
 								getConfiguredImplementationClass(reader, expectedDescriptor, configValue);
 							if (implementationClass == null) {
@@ -393,7 +400,8 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 								break resolveValue;
 							}
 							ConfigBuilder newConfig =
-								createBuilderForImplementationClass(reader, expectedDescriptor, implementationClass);
+								createBuilderForImplementationClass(reader, expectedDescriptor, implementationClass,
+									property);
 							ConfigurationItem contentBaseConfig =
 								getBaseConfigurationForProperty(reader, property, baseConfig);
 							if (contentBaseConfig != null) {
@@ -512,9 +520,11 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 											StringBuilder error = new StringBuilder();
 											error.append(
 												"Property '" + owningProperty.getPropertyName()
-													+ "' has no format and must therefore not be configured with a plain value '"
-													+ buffer.toString() + "' ");
+													+ "' has no format and must therefore not be configured with a plain value");
+											appendValue(error, owningProperty, buffer);
+											error.append(" ");
 											appendAtLocation(error, reader);
+											appendScriptExclusion(error, owningProperty);
 											error.append(".");
 											context.error(error.toString());
 										} else {
@@ -523,11 +533,9 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 												return (ConfigurationItem) value;
 											} catch (ConfigurationException ex) {
 												StringBuilder error = new StringBuilder();
-												error.append(
-													"For property '" + owningProperty.getPropertyName() + "' value '"
-														+ buffer.toString() + "' with invalid format ("
-														+ ex.getMessage()
-														+ ") was used ");
+												error.append("For property '" + owningProperty.getPropertyName() + "' value");
+												appendValue(error, owningProperty, buffer);
+												error.append(" with invalid format (" + ex.getMessage() + ") was used ");
 												appendAtLocation(error, reader);
 												error.append(".");
 												context.error(error.toString(), ex);
@@ -626,7 +634,7 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 						}
 					}
 
-					errorNoSuchProperty(reader, descriptor, localName);
+					errorNoSuchProperty(reader, valueBuilder, localName, owningProperty);
 
 					contentEvent = XMLStreamUtil.skipUpToMatchingEndTag(reader);
 					continue;
@@ -654,8 +662,9 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 			return valueBuilder;
 		}
 
-		private void errorNoSuchProperty(XMLStreamReader reader, ConfigurationDescriptor descriptor,
-				String propertyName) {
+		private void errorNoSuchProperty(XMLStreamReader reader, ConfigBuilder valueBuilder, String propertyName,
+				PropertyDescriptor owningProperty) {
+			ConfigurationDescriptor descriptor = valueBuilder.descriptor();
 			StringBuilder error = new StringBuilder();
 			error.append("Configuration descriptor '");
 			appendConfigInterface(error, descriptor);
@@ -665,7 +674,35 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 			error.append(Arrays.asList(descriptor.getPropertiesOrdered()).stream().map(p -> p.getPropertyName())
 				.collect(Collectors.toList()));
 			appendAtLocation(error, reader);
+			if (!hasImplementationClass(valueBuilder)) {
+				// The element may have been meant as script implementation of the property.
+				appendScriptExclusion(error, owningProperty);
+			}
 			context.error(error.toString());
+		}
+
+		private boolean hasImplementationClass(ConfigBuilder valueBuilder) {
+			PropertyDescriptor classProperty =
+				valueBuilder.descriptor().getProperty(PolymorphicConfiguration.IMPLEMENTATION_CLASS_NAME);
+			if (classProperty == null) {
+				return true;
+			}
+			Class<?> implementationClass = (Class<?>) valueBuilder.value(classProperty);
+			return implementationClass != null && !implementationClass.isInterface()
+				&& !Modifier.isAbstract(implementationClass.getModifiers());
+		}
+
+		/**
+		 * Explains that the given property accepts no script, if this is the case.
+		 *
+		 * @see ScriptImplementations#getScriptExclusionHint(PropertyDescriptor)
+		 */
+		private void appendScriptExclusion(StringBuilder error, PropertyDescriptor property) {
+			String scriptExclusion = ScriptImplementations.getScriptExclusionHint(property);
+			if (scriptExclusion != null) {
+				error.append(". ");
+				error.append(scriptExclusion);
+			}
 		}
 
 		private void appendConfigInterface(StringBuilder error, ConfigurationDescriptor descriptor) {
@@ -1314,17 +1351,30 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 				Throwable ex) {
 			StringBuilder invalidConfigError = new StringBuilder();
 			invalidConfigError.append("Invalid value");
-			// The value of an encrypted property is a secret.
-			if (!property.isEncrypted()) {
-				invalidConfigError.append(" '");
-				invalidConfigError.append(value);
-				invalidConfigError.append("'");
-			}
+			appendValue(invalidConfigError, property, value);
 			appendForProperty(invalidConfigError, property);
 			appendAtLocation(invalidConfigError, reader);
 			appendException(invalidConfigError, ex);
 			invalidConfigError.append(".");
 			return invalidConfigError.toString();
+		}
+
+		/**
+		 * Appends the given configured value of the given property in quotes, unless the property
+		 * holds a secret.
+		 */
+		private void appendValue(StringBuilder out, PropertyDescriptor property, CharSequence value) {
+			// The value of a secret property is the secret.
+			if (isSecret(property)) {
+				return;
+			}
+			out.append(" '");
+			out.append(value);
+			out.append("'");
+		}
+
+		private boolean isSecret(PropertyDescriptor property) {
+			return SecretSourceFormat.isSecretSource(property);
 		}
 
 		private ConfigurationDescriptor readElementDescriptor(PropertyDescriptor property, XMLStreamReader reader)
@@ -2215,7 +2265,8 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 						}
 						return newBuilderForDefaultImplementationClass(reader, defaultDescriptor);
 					} else {
-						return createBuilderForImplementationClass(reader, expectedDescriptor, concreteImplClassName);
+						return createBuilderForImplementationClass(reader, expectedDescriptor, concreteImplClassName,
+							owningProperty);
 					}
 				} else {
 					// Fallback to the expected descriptor.
@@ -2228,14 +2279,14 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 		}
 
 		private ConfigBuilder createBuilderForImplementationClass(XMLStreamReader reader,
-				ConfigurationDescriptor expectedDescriptor, String implementationClassName)
-				throws ConfigurationException {
+				ConfigurationDescriptor expectedDescriptor, String implementationClassName,
+				PropertyDescriptor owningProperty) throws ConfigurationException {
 			Class<?> implementationClass =
 				getConfiguredImplementationClass(reader, expectedDescriptor, implementationClassName);
 			if (implementationClass == null) {
 				throw new ConfigurationException("No implementation class set " + atLocation(reader) + ".");
 			}
-			return createBuilderForImplementationClass(reader, expectedDescriptor, implementationClass);
+			return createBuilderForImplementationClass(reader, expectedDescriptor, implementationClass, owningProperty);
 		}
 
 		/**
@@ -2287,12 +2338,12 @@ public class ConfigurationReader extends AbstractConfigurationReader {
 		}
 
 		private ConfigBuilder createBuilderForImplementationClass(XMLStreamReader reader,
-				ConfigurationDescriptor expectedDescriptor, Class<?> implementationClass)
-				throws ConfigurationException {
+				ConfigurationDescriptor expectedDescriptor, Class<?> implementationClass,
+				PropertyDescriptor owningProperty) throws ConfigurationException {
 			checkConcreteImplementationClass(reader, implementationClass);
 
-			ConfigBuilder result =
-				TypedConfiguration.createConfigBuilderForImplementationClass(implementationClass, expectedDescriptor);
+			ConfigBuilder result = TypedConfiguration.createConfigBuilderForImplementationClass(implementationClass,
+				expectedDescriptor, owningProperty);
 
 			// install implementation class as it was set explicit
 			result.update(classProperty(reader, result.descriptor()), implementationClass);

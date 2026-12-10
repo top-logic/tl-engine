@@ -267,7 +267,8 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	 *        The name of the secret.
 	 * @return <code>false</code> if an {@link Config#getOverrides() override} is configured for the
 	 *         name, if the installation has no {@link #getWritableStore() writable store}, or if
-	 *         the writable store {@link WritableSecretStore#canStore(String) cannot store} it.
+	 *         the writable store reports a {@link WritableSecretStore#storeProblem(String) reason}
+	 *         not to store it.
 	 */
 	public boolean canStore(String name) {
 		return storeProblem(name) == null;
@@ -331,9 +332,18 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	/**
 	 * The reason why the secret with the given name cannot be stored.
 	 *
-	 * @return The reason, <code>null</code> if the secret can be stored.
+	 * <p>
+	 * The reason is an {@link Config#getOverrides() override} configured for the name, a missing
+	 * {@link #getWritableStore() writable store}, or the
+	 * {@link WritableSecretStore#storeProblem(String) reason} of the writable store.
+	 * </p>
+	 *
+	 * @param name
+	 *        The name of the secret.
+	 * @return The reason, <code>null</code> if the secret {@link #canStore(String) can be
+	 *         stored}.
 	 */
-	private ResKey storeProblem(String name) {
+	public ResKey storeProblem(String name) {
 		if (_overrides.containsKey(name)) {
 			return I18NConstants.ERROR_SECRET_OVERRIDDEN__NAME.fill(name);
 		}
@@ -341,10 +351,7 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 		if (writable == null) {
 			return I18NConstants.ERROR_NO_WRITABLE_SECRET_STORE__NAME.fill(name);
 		}
-		if (!writable.canStore(name)) {
-			return I18NConstants.ERROR_SECRET_NOT_STORABLE__NAME.fill(name);
-		}
-		return null;
+		return writable.storeProblem(name);
 	}
 
 	/**
@@ -370,6 +377,23 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	 */
 	public static boolean canStoreSecret(String name) {
 		return writer().canStore(name);
+	}
+
+	/**
+	 * The reason why the started {@link SecretStoreService} cannot store the secret with the given
+	 * name.
+	 *
+	 * @param name
+	 *        The name of the secret.
+	 * @return The reason, <code>null</code> if the secret can be stored.
+	 *
+	 * @see #storeProblem(String)
+	 */
+	public static ResKey storeSecretProblem(String name) {
+		if (!Module.INSTANCE.isActive()) {
+			return I18NConstants.ERROR_WRITABLE_SECRET_STORE_NOT_STARTED;
+		}
+		return Module.INSTANCE.getImplementationInstance().storeProblem(name);
 	}
 
 	/**

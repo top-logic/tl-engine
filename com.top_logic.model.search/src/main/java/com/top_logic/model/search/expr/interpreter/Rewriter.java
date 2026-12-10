@@ -142,7 +142,10 @@ public abstract class Rewriter<A> extends DescendingVisitor<SearchExpression, A>
 	}
 
 	@Override
-	protected SearchExpression composeSource(KBQuery expr, A arg) {
+	protected SearchExpression composeSource(KBQuery expr, A arg, List<SearchExpression> filtersResult,
+			SearchExpression unrestrictedResult) {
+		expr.setFilters(filtersResult);
+		expr.setUnrestricted((KBQuery) unrestrictedResult);
 		return compose(expr, arg);
 	}
 

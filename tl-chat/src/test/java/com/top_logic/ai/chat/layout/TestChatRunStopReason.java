@@ -88,7 +88,7 @@ public class TestChatRunStopReason extends BasicTestCase {
 	/** A run that wants a second turn but may take only one stopped at its limit of turns. */
 	public void testRunAtItsTurnLimit() throws Exception {
 		ScriptedModel.install((request, turn) -> turn == 0
-			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"TL_taskManagement\"}"))
+			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"tl-task-management\"}"))
 			: List.<ContentPart> of(new TextContent("Done.")));
 
 		AIProcessingState run = runToEnd("Turn limit", TURN_LIMITED_AGENT);
@@ -102,6 +102,7 @@ public class TestChatRunStopReason extends BasicTestCase {
 		AgentSession session = (AgentSession) ChatHistoryService.createSession(title, _owner);
 		HistoryUtils.updateSessionRevision();
 		TaskProgressTracker window = new TaskProgressTracker();
+		window.claim(_owner);
 		assertTrue(window.setActiveSessionId(session.tHandle().getObjectName().toExternalForm(), _owner));
 
 		SendResult sent = ChatProcessor.sendMessage(window, TLContextManager.getSubSession(),
@@ -126,6 +127,7 @@ public class TestChatRunStopReason extends BasicTestCase {
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE));
+				AgentPolicyService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

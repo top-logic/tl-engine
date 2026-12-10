@@ -20,6 +20,7 @@ import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Name;
@@ -62,8 +63,6 @@ import com.top_logic.layout.messagebox.ProgressDialog;
 import com.top_logic.layout.messagebox.SimpleTemplateDialog;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.annotate.LabelPosition;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
@@ -247,8 +246,8 @@ public class XMLImportCommand extends AbstractCommandHandler implements WithPost
 		 * Function to invoke on the imported object after the import succeeded.
 		 * 
 		 * <p>
-		 * The function receives the imported object as first argument and the command's target
-		 * model as second argument:
+		 * A TL-Script function receives the imported object as first argument and the command's
+		 * target model as second argument, see {@link PostProcessing}:
 		 * </p>
 		 * 
 		 * <pre>
@@ -261,9 +260,11 @@ public class XMLImportCommand extends AbstractCommandHandler implements WithPost
 		 * action is required to transform the transient import result to a persistent object for
 		 * the import to have any effect.
 		 * </p>
+		 * 
+		 * @implNote The function is called through {@link PostProcessing#process(Object, Object)}.
 		 */
 		@Name(POST_PROCESSING)
-		Expr getPostProcessing();
+		PolymorphicConfiguration<? extends PostProcessing> getPostProcessing();
 
 		@FormattedDefault("theme:ICONS_IMPORT")
 		@Override
@@ -280,6 +281,27 @@ public class XMLImportCommand extends AbstractCommandHandler implements WithPost
 		@Override
 		@StringDefault("*.xml")
 		String getAcceptedTypes();
+
+		/**
+		 * Processing of the result of an {@link XMLImportCommand} after the import succeeded.
+		 *
+		 * @see Config#getPostProcessing()
+		 */
+		interface PostProcessing {
+
+			/**
+			 * Processes the result of the import within the import transaction.
+			 *
+			 * @param result
+			 *        The object created by the import.
+			 * @param model
+			 *        The target model of the command.
+			 * @return The result of the command, the object the post create actions of the
+			 *         command are applied to.
+			 */
+			Object process(Object result, Object model);
+
+		}
 
 		/**
 		 * Container for the import handler definition.
@@ -323,7 +345,7 @@ public class XMLImportCommand extends AbstractCommandHandler implements WithPost
 
 	private final boolean _logging;
 
-	private final QueryExecutor _postProcessing;
+	private final Config.PostProcessing _postProcessing;
 
 	private final List<PostCreateAction> _actions;
 
@@ -344,7 +366,7 @@ public class XMLImportCommand extends AbstractCommandHandler implements WithPost
 		_progressHeight = config.getProgressHeight();
 		_importDefinition = context.getInstance(config.getImportDefinition().getHandler());
 		_logging = config.getLogging();
-		_postProcessing = QueryExecutor.compileOptional(config.getPostProcessing());
+		_postProcessing = context.getInstance(config.getPostProcessing());
 		_actions = TypedConfiguration.getInstanceList(context, config.getPostCreateActions());
 	}
 
@@ -445,7 +467,7 @@ public class XMLImportCommand extends AbstractCommandHandler implements WithPost
 
 							if (_postProcessing != null) {
 								log.info(I18NConstants.POST_PROCESSING);
-								_result = _postProcessing.execute(_result, model);
+								_result = _postProcessing.process(_result, model);
 							}
 
 							log.info(I18NConstants.COMMITTING_CHANGES);

@@ -83,7 +83,7 @@ The [module table](doc:ai#modules) tells what each module gives.
 `tl-ai-core` has four providers: `anthropic`, `openai`, `mistral` and `xai`. A provider without a key is inactive. The application starts without a key, but Albert does not answer.
 
 1. Select the provider and the model together with the owner of the data. The data that Albert reads goes to the provider.
-2. Set the key as the named secret of the provider: `tl_anthropic_api_key`, `tl_openai_api_key`, `tl_mistral_api_key` or `tl_xai_api_key`. The default secret store reads the environment variable or system property of that name. The value is the plain key, without the prefix `unencrypted:`.
+2. Set the key as the named secret of the provider: `tl_anthropic_api_key`, `tl_openai_api_key`, `tl_mistral_api_key` or `tl_xai_api_key`. The default secret store reads the environment variable or system property of that name. The value is the plain key.
 3. Optional: set the model of the agents with `tl_ai_default_model`. Without it, Albert uses the first model of the first provider that has a key. A model that is not in the default model list of its provider also needs the variable `tl_<provider>_models`, for example `tl_openai_models`. Without it, the start logs the error "No configured provider offers the model ...". A model that two providers offer is written with its provider, for example `tl_ai_default_model="openai/gpt-5.5"` ([model references](doc:ai/providers#model-references)).
 
 ```bash
@@ -190,6 +190,8 @@ Then add `<access-control operation="AlbertChat"/>` to the `<nav-item>`. See [ac
 - `pageSelection` tells Albert what the page behind the dock has open. `<chat-channels>` publishes the channel to the pages, and each page writes its object with `<page-selection to="pageSelection">`. The Albert page states this object while its pane shows nothing.
 - A conversation in a closed dock offers Albert nothing: no channel for `present`, no page command and no facts. Albert presents tables, charts and forms in the pane that the user sees.
 - The dock hides itself while a page shows the same conversation, for example the Albert page. An open dock closes when such a page appears.
+- The user resizes the open dock at the edges away from the launcher: its side edge (the left one, in a right-to-left language the right one), its top edge and the corner between them. The smallest size keeps the conversation usable, the largest is the browser window less the dock's margins. The dock remembers the size for the account, also after a reload and in a later session, under its personalization key. In a smaller browser window it shows the remembered size limited to the window and keeps it for a larger one. A double click on an edge returns to the default size and forgets the remembered one. A compact display (a phone) has no grips.
+- `width` and `height` on the `<chat-dock>` set the default size, in pixels (`width="900px"`) or in percent of the browser window (`height="70%"`). Without them the dock takes the size of its stylesheet.
 
 **Change the page.** Do not copy the page. Write a same-path overlay `views/tl-chat/albert.view.xml` in the application and address the elements by their ids: `albert` (the `<chat>`), `chatSplit` (the `<split-panel>` inside it, with the panes `chatListPane`, `conversationPane` and `railPane`; a pane of your own beside them is added here), `chats` (the chat list), `conversation` (the `<chat-conversation>`) and `rail` (the `<side-rail>`, see [side rail](doc:view-layer/side-rail)). See [overlays](doc:view-layer/overlays).
 
@@ -363,7 +365,7 @@ Ein Auftrag ist 'offen', bis er abgerechnet ist.]]></de>
 </application>
 ```
 
-The name `application-context` marks the entry that the skill `TL_init` reads and writes. See [prompt contributors](doc:ai/environment#prompt-contributors).
+The name `application-context` marks the entry that the skill `tl-init` reads and writes. See [prompt contributors](doc:ai/environment#prompt-contributors).
 
 ## 7. Check the result
 
@@ -392,7 +394,7 @@ Use a new database. Use accounts that are no administrators: an administrator by
 | The start stops after the upgrade to 8.0.0-alpha12. | `<model-catalog>` still has `<llm-configuration>`. | Remove `<llm-configuration>`. |
 | The start stops because a model is ambiguous. | An own provider and a shipped provider have the same model. | Write `<providers config:override="true">`, or write the model with its provider, `provider/model`, as the message of the start suggests. |
 | Albert does not answer. | The provider has no key. | Set the secret of step 2. The chat names the missing secret. |
-| A key does not work as an alias value. | `api-key="%ALIAS%"` reads an encrypted value. | Use `<api-key name="..."/>` (step 2). |
+| The start stops because a property "must not hold a secret". | The key is given as value, e.g. `api-key="%ALIAS%"` or `api-key="sk-..."`. | Use `<api-key name="..."/>` (step 2). |
 | [Classic] An account that is no administrator does not see the Albert tab. | The role has no read right on the tab. | Add the profile entries of step 3 to `conf/security.xml`. |
 | A view fails with "Undefined variable". | A script in a view uses a lambda head, or `rows` of a `<data-list>` uses `$<channel>`. | In views, scripts have no lambda head. Only the row functions of `<data-list>` take their inputs as positional arguments (`session -> ...`). |
 | A view overlay stops the start with a duplicate id. | An `id` is used two times in the merged view. | Make each `id` unique in the complete view. |

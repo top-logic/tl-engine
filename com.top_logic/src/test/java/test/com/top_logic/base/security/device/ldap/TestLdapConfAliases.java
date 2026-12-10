@@ -44,13 +44,14 @@ public class TestLdapConfAliases extends TestCase {
 	}
 
 	/**
-	 * Aliases without a system property or environment variable resolve to their defaults.
+	 * Aliases without a system property or environment variable resolve to their defaults; the
+	 * installation-specific connection values have no default and resolve to the empty string.
 	 */
 	public void testDefaults() {
-		assertAlias("you@your.domain", "%LDAP_PRINCIPAL%");
-		assertAlias("DC=YourDC", "%LDAP_BASE_DN%");
+		assertAlias("", "%LDAP_PRINCIPAL%");
+		assertAlias("", "%LDAP_BASE_DN%");
 		assertAlias("(objectClass=Person)", "%LDAP_FILTER%");
-		assertAlias("CN=YourCN,DC=YourDC", "%LDAP_GROUP_1%");
+		assertAlias("", "%LDAP_GROUP_1%");
 		assertAlias("", "%LDAP_GROUP_2%");
 		assertAlias("", "%LDAP_GROUP_3%");
 		assertAlias("false", "%LDAP_ALLOW_PWD_CHANGE%");

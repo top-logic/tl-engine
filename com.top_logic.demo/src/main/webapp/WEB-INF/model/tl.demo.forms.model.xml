@@ -25,14 +25,14 @@
 				>
 					<annotations>
 						<constraints>
-							<constraint-by-expression>
-								<check><![CDATA[value -> obj -> {
+							<constraint>
+								<check><![CDATA[obj -> attribute -> {
     origName = $obj
         .get(`tl.demo.forms:DuplicateObjectInput#orig`)
         .get(`DemoTypes:A#name`);
-    $value == $origName ? #("Es darf nicht derselbe Name wie im Original verwendet werden"@de) : null;
+    $obj.get($attribute) == $origName ? #("Es darf nicht derselbe Name wie im Original verwendet werden"@de) : null;
 }]]></check>
-							</constraint-by-expression>
+							</constraint>
 						</constraints>
 					</annotations>
 				</property>

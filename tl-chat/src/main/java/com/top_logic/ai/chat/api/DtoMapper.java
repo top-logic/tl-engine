@@ -8,7 +8,6 @@ package com.top_logic.ai.chat.api;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,6 +21,7 @@ import com.top_logic.ai.chat.layout.ChatMessage;
 import com.top_logic.ai.chat.layout.ChatState;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
+import com.top_logic.ai.core.agent.approval.InteractionOption;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -32,7 +32,6 @@ import de.haumacher.msgbuf.data.DataObject;
 import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonReader;
-import de.haumacher.msgbuf.json.JsonToken;
 import de.haumacher.msgbuf.json.JsonWriter;
 
 /**
@@ -66,8 +65,8 @@ public final class DtoMapper {
 			.setMultiSelect(req.isMultiSelect())
 			.setRemainingMs(remainingMs(req.getCreatedAt(),
 				InteractionTimeoutService.questionTimeout()));
-		for (InteractionOptionDto option : parseInteractionOptions(req.getOptions())) {
-			event.addOption(option);
+		for (InteractionOption option : req.getOptions()) {
+			event.addOption(toOptionDto(option));
 		}
 		InteractionAsker asker = req.getAskedBy();
 		if (asker != null) {
@@ -90,61 +89,21 @@ public final class DtoMapper {
 	}
 
 	/**
-	 * Parses a JSON array of choice options.
-	 *
-	 * <p>
-	 * Both element shapes the model may emit are accepted: bare strings
-	 * ({@code ["Approve", "Revise"]}, the form the agent prompts instruct) and objects
-	 * ({@code [{"label":"Approve","description":"..."}]}, the form documented on the tool). A bare
-	 * string becomes the option label. Mixing the two shapes in one array is tolerated.
-	 * </p>
+	 * Converts an option of a choice question to its DTO.
 	 *
 	 * <p>
 	 * Shared by the live {@code user_interaction} frame and by the {@code run_state} frame
 	 * ({@link RunStateFrame}), which hands a reloaded page the same options: a card the user answers
 	 * must offer the same choices however it was drawn.
 	 * </p>
-	 *
-	 * @param optionsJson
-	 *        The options as the model wrote them; may be <code>null</code> or empty.
-	 * @return The parsed options, empty when there are none or the JSON is malformed.
 	 */
-	public static List<InteractionOptionDto> parseInteractionOptions(String optionsJson) {
-		if (optionsJson == null || optionsJson.isEmpty()) {
-			return Collections.emptyList();
+	public static InteractionOptionDto toOptionDto(InteractionOption option) {
+		InteractionOptionDto result = InteractionOptionDto.create();
+		if (option.label() != null) {
+			result.setLabel(option.label());
 		}
-		List<InteractionOptionDto> result = new ArrayList<>();
-		try {
-			try (JsonReader reader = new JsonReader(new StringR(optionsJson))) {
-			reader.beginArray();
-			while (reader.hasNext()) {
-				InteractionOptionDto option = InteractionOptionDto.create();
-				if (reader.peek() == JsonToken.STRING) {
-					option.setLabel(reader.nextString());
-				} else {
-					reader.beginObject();
-					while (reader.hasNext()) {
-						String name = reader.nextName();
-						switch (name) {
-							case "label":
-								option.setLabel(reader.nextString());
-								break;
-							case "description":
-								option.setDescription(reader.nextString());
-								break;
-							default:
-								reader.skipValue();
-								break;
-						}
-					}
-					reader.endObject();
-				}
-				result.add(option);
-			}
-			reader.endArray();
-			}
-		} catch (Exception ex) {
-			// Silently ignore malformed options JSON from LLM output.
+		if (option.description() != null) {
+			result.setDescription(option.description());
 		}
 		return result;
 	}
@@ -205,6 +164,25 @@ public final class DtoMapper {
 	}
 
 	/**
+	 * The given token usage as it is sent to the browser.
+	 *
+	 * @param usage
+	 *        The usage to map; may be <code>null</code>.
+	 * @return The usage DTO, <code>null</code> for a <code>null</code> usage.
+	 */
+	public static TokenUsageDto mapTokenUsage(TokenUsage usage) {
+		if (usage == null) {
+			return null;
+		}
+		return TokenUsageDto.create()
+			.setInputTokens(usage.inputTokens())
+			.setOutputTokens(usage.outputTokens())
+			.setThinkingTokens(usage.thinkingTokens())
+			.setCacheReadTokens(usage.cacheReadTokens())
+			.setCacheWriteTokens(usage.cacheWriteTokens());
+	}
+
+	/**
 	 * Serializes a chat's metadata - approved tools, token usage, approval mode, plan, skills,
 	 * ratings and effort - to JSON.
 	 *
@@ -217,13 +195,7 @@ public final class DtoMapper {
 		for (String tool : chat.approvedTools()) {
 			meta.addApprovedTool(tool);
 		}
-		TokenUsage usage = chat.cumulativeUsage();
-		meta.setCumulativeUsage(TokenUsageDto.create()
-			.setInputTokens(usage.inputTokens())
-			.setOutputTokens(usage.outputTokens())
-			.setThinkingTokens(usage.thinkingTokens())
-			.setCacheReadTokens(usage.cacheReadTokens())
-			.setCacheWriteTokens(usage.cacheWriteTokens()));
+		meta.setCumulativeUsage(mapTokenUsage(chat.cumulativeUsage()));
 		meta.setApprovalMode(chat.approvalMode().name());
 		meta.setTasksJson(chat.taskStore().toJson());
 		for (String skill : chat.loadedSkills()) {

@@ -31,8 +31,10 @@ import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.model.annotate.LabelPositionAnnotation;
+import com.top_logic.model.util.TLModelUtil;
 
 /**
  * Declarative {@link UIElement} that creates an {@link AttributeFieldControl} for a single model
@@ -204,8 +206,18 @@ public class FieldElement implements UIElement {
 	}
 
 	/**
-	 * Writes a <code>&lt;field&gt;</code> element for each attribute the given type declares
-	 * itself.
+	 * Writes a <code>&lt;field&gt;</code> element for each attribute of the given type, including
+	 * the inherited ones.
+	 *
+	 * <p>
+	 * The inherited attributes come first, starting with the root of the type hierarchy, see
+	 * {@link TLModelUtil#getAllPartsInheritedFirst(TLClass)}.
+	 * </p>
+	 *
+	 * <p>
+	 * Attributes {@link DisplayAnnotations#isHidden(com.top_logic.model.annotate.AnnotationLookup)
+	 * hidden} by the model get no field, as they get no column in a table.
+	 * </p>
 	 *
 	 * @param out
 	 *        The writer of the XML text of a view, positioned inside a form or a
@@ -214,7 +226,37 @@ public class FieldElement implements UIElement {
 	 *        The type whose attributes are edited.
 	 */
 	public static void writeFields(TagWriter out, TLClass type) {
-		for (TLStructuredTypePart part : type.getLocalParts()) {
+		writeFields(out, type, null);
+	}
+
+	/**
+	 * Writes a <code>&lt;field&gt;</code> element for each attribute of the given type, leaving
+	 * out the attributes declared by the given generalization and its own generalizations.
+	 *
+	 * <p>
+	 * An attribute is left out if the type declaring it is <code>without</code> or one of its
+	 * generalizations. An attribute declared anew by a specialization of <code>without</code>
+	 * (e.g. an override) gets a field. Otherwise as {@link #writeFields(TagWriter, TLClass)}.
+	 * </p>
+	 *
+	 * @param out
+	 *        The writer of the XML text of a view, positioned inside a form or a
+	 *        <code>&lt;fields&gt;</code> grid.
+	 * @param type
+	 *        The type whose attributes are edited.
+	 * @param without
+	 *        The type whose attributes get no field, <code>null</code> to write a field for each
+	 *        attribute.
+	 */
+	public static void writeFields(TagWriter out, TLClass type, TLClass without) {
+		for (TLStructuredTypePart part : TLModelUtil.getAllPartsInheritedFirst(type)) {
+			if (DisplayAnnotations.isHidden(part)) {
+				continue;
+			}
+			if (without != null && part.getOwner() instanceof TLClass owner
+				&& TLModelUtil.isGeneralization(owner, without)) {
+				continue;
+			}
 			out.beginBeginTag(Config.TAG_NAME);
 			out.writeAttribute(Config.ATTRIBUTE, part.getName());
 			out.endEmptyTag();

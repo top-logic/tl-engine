@@ -59,7 +59,7 @@ non-administrators again after the first start.
 
 ### 1.1 Parent POM version (mandatory)
 
-Raise `<parent><version>` to `8.0.0` (or the current `8.0.0-SNAPSHOT` while master is not released).
+Raise `<parent><version>` to `8.0.0`.
 Java 17, Jakarta Servlet 6.1 and Jetty 12.1 were already in 7.11; only patch/minor bumps of third
 party libraries happen (Jetty 12.1.10 to 12.1.13, H2 2.4 to 2.5, httpclient5 5.2 to 5.6, BouncyCastle
 1.86, log4j 2.26.1, Jackson 2.22.2). No new JVM flags are needed.

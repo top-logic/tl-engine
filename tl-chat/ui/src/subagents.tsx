@@ -1,13 +1,18 @@
-import { React } from 'tl-react-bridge'
+import { ICON_CLOSE, React, usePart, usePopupTrigger } from 'tl-react-bridge'
 import { formatTokens } from './context-usage'
+import { DisclosureHead } from './disclosure-head'
 import { formatMoney } from './money'
 import { plainText } from './plain-text'
+import { ChatPopup } from './popup'
 import type { bundle } from './i18n'
 import { isEnded, type ChatMessage, type SubagentActivity, type SubagentBudget, type SubagentLive } from './types'
 
-const { useEffect, useMemo, useState } = React
+const { useMemo, useState } = React
 
 type Labels = ReturnType<typeof bundle>
+
+/** The ID of the panel of the subagents, which the chip opening it names. */
+const PANEL_ID = 'subagent-activity-panel'
 
 /** A run's duration, as both the activity panel and a subagent's card show it. */
 export function formatDuration(ms: number): string {
@@ -103,11 +108,20 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
   /** Called when the panel opens: the list is read anew for the costs and the budget. */
   onOpen?: () => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(false)
+  const [chip, setChip] = useState<HTMLButtonElement | null>(null)
+  // Opening reads the list anew, for the costs and the budget.
+  const setOpen = (next: boolean) => {
+    if (next && !open) onOpen?.()
+    setOpenState(next)
+  }
+  const trigger = usePopupTrigger(open, setOpen, 'dialog')
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [transcripts, setTranscripts] = useState<Record<string, ChatMessage[]>>({})
   const [loadingTranscript, setLoadingTranscript] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const Button = usePart('Button')
+  const MenuTrigger = usePart('MenuTrigger')
 
   const activeCount = useMemo(
     () => subagents.filter((item) => !isEnded(item.status)).length,
@@ -122,15 +136,6 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
             : 3
     return [...subagents].sort((left, right) => rank(left) - rank(right))
   }, [subagents, waiting])
-
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [open])
 
   if (subagents.length === 0) return null
   const costs = subagentCosts(subagents, live, budget, labels, language)
@@ -161,117 +166,123 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
 
   return (
     <div className="subagent-activity">
-      <button
-        type="button"
-        className="overlay-chip working-chip"
-        aria-expanded={open}
-        aria-controls="subagent-activity-panel"
-        onClick={() =>
-          setOpen((value) => {
-            if (!value) onOpen?.()
-            return !value
-          })
-        }
+      <MenuTrigger
+        ref={setChip}
+        appearance="secondary"
+        expanded={trigger.expanded}
+        haspopup={trigger.haspopup}
+        aria-controls={open ? PANEL_ID : undefined}
+        onClick={trigger.onClick}
       >
         <span className={`status-spinner${activeCount ? ' is-active' : ''}`} aria-hidden="true" />
         {activeCount ? `${labels.working_plural} · ${activeCount}` : `${labels.tasks} · ${subagents.length}`}
         <span aria-hidden="true">{open ? '⌃' : '⌄'}</span>
-      </button>
+      </MenuTrigger>
 
       <span className="sr-only" aria-live="polite">
         {activeCount ? `${activeCount} × ${labels.working_plural}` : ''}
       </span>
 
-      {open ? (
-        <section id="subagent-activity-panel" className="activity-panel" aria-label={labels.tasks}>
-          <header className="activity-header">
-            <div className="activity-title">
-              <strong>{activeCount ? labels.working_plural : labels.tasks}</strong>
-              {costs ? <span className="activity-cost">{costs}</span> : null}
-            </div>
-            <div>
-              {activeCount ? (
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => {
-                    setError('')
-                    void onStopAll().catch(() => setError(labels.subagentsStopFailed))
-                  }}
-                >
-                  {labels.stopAll}
-                </button>
-              ) : null}
-              <button type="button" className="icon-button" aria-label={labels.closeActivity} onClick={() => setOpen(false)}>
-                ×
-              </button>
-            </div>
-          </header>
+      <ChatPopup
+        open={open}
+        anchor={chip}
+        placement="top-start"
+        onClose={() => setOpen(false)}
+        id={PANEL_ID}
+        label={labels.tasks}
+        className="activity-panel"
+      >
+        <header className="activity-header">
+          <div className="activity-title">
+            <strong>{activeCount ? labels.working_plural : labels.tasks}</strong>
+            {costs ? <span className="activity-cost">{costs}</span> : null}
+          </div>
+          <div>
+            {activeCount ? (
+              <Button
+                label={labels.stopAll}
+                display="label-only"
+                appearance="ghost"
+                onClick={() => {
+                  setError('')
+                  void onStopAll().catch(() => setError(labels.subagentsStopFailed))
+                }}
+              />
+            ) : null}
+            <Button
+              label={labels.closeActivity}
+              image={ICON_CLOSE}
+              display="icon-only"
+              appearance="ghost"
+              onClick={() => setOpen(false)}
+            />
+          </div>
+        </header>
 
-          <div className="activity-list">
-            {ordered.map((item) => {
-              const isActive = !isEnded(item.status)
-              const isExpanded = expanded.has(item.subagentId)
-              const transcript = transcripts[item.subagentId]
-              return (
-                <article className={`activity-item status-${item.status.toLocaleLowerCase()}`} key={item.subagentId}>
-                  <div className="activity-summary">
-                    <span className={`activity-status${isActive ? ' is-active' : ''}`} aria-hidden="true" />
-                    <button
-                      type="button"
-                      className="activity-disclosure"
-                      aria-expanded={isExpanded}
-                      onClick={() => toggleDetails(item.subagentId)}
-                    >
-                      <strong>{plainText(item.detail) || item.targetAgentName}</strong>
-                      <span>
-                        {item.targetAgentName}
-                        {item.durationMs ? ` · ${formatDuration(item.durationMs)}` : ''}
-                        {item.totalTokens ? ` · ${formatTokens(item.totalTokens)} ${labels.tokens}` : ''}
-                      </span>
-                    </button>
-                    {isActive ? (
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() =>
-                          void onCancel(item.subagentId, item.parentToolCallId).catch(() => setError(labels.subagentStopFailed))
-                        }
-                      >
-                        {labels.stop}
-                      </button>
+        <div className="activity-list">
+          {ordered.map((item) => {
+            const isActive = !isEnded(item.status)
+            const isExpanded = expanded.has(item.subagentId)
+            const transcript = transcripts[item.subagentId]
+            const title = plainText(item.detail) || item.targetAgentName
+            const detailId = `${PANEL_ID}-${item.subagentId}`
+            return (
+              <article className={`activity-item status-${item.status.toLocaleLowerCase()}`} key={item.subagentId}>
+                <DisclosureHead
+                  className="activity-summary"
+                  expanded={isExpanded}
+                  label={isExpanded ? labels.collapse(title) : labels.expand(title)}
+                  controls={detailId}
+                  onToggle={() => toggleDetails(item.subagentId)}
+                >
+                  <span className={`activity-status${isActive ? ' is-active' : ''}`} aria-hidden="true" />
+                  <div className="activity-disclosure">
+                    <strong>{title}</strong>
+                    <span>
+                      {item.targetAgentName}
+                      {item.durationMs ? ` · ${formatDuration(item.durationMs)}` : ''}
+                      {item.totalTokens ? ` · ${formatTokens(item.totalTokens)} ${labels.tokens}` : ''}
+                    </span>
+                  </div>
+                  {isActive ? (
+                    <Button
+                      label={labels.stop}
+                      display="label-only"
+                      appearance="ghost"
+                      onClick={() =>
+                        void onCancel(item.subagentId, item.parentToolCallId).catch(() => setError(labels.subagentStopFailed))
+                      }
+                    />
+                  ) : null}
+                </DisclosureHead>
+
+                {isExpanded ? (
+                  <div id={detailId} className="activity-detail">
+                    <p>{plainText(item.detail) || labels.noDetails}</p>
+                    {item.hasTranscript ? (
+                      <Button
+                        label={loadingTranscript === item.subagentId ? labels.loading : labels.viewTranscript}
+                        display="label-only"
+                        appearance="ghost"
+                        disabled={loadingTranscript === item.subagentId}
+                        onClick={() => void loadTranscript(item.subagentId)}
+                      />
+                    ) : null}
+                    {transcript ? (
+                      <div className="activity-transcript">
+                        {transcript.map((message) => transcriptLine(message, labels)).filter(Boolean).map((line, index) => (
+                          <p key={`${item.subagentId}-${index}`}>{line}</p>
+                        ))}
+                      </div>
                     ) : null}
                   </div>
-
-                  {isExpanded ? (
-                    <div className="activity-detail">
-                      <p>{plainText(item.detail) || labels.noDetails}</p>
-                      {item.hasTranscript ? (
-                        <button
-                          type="button"
-                          className="text-button"
-                          disabled={loadingTranscript === item.subagentId}
-                          onClick={() => void loadTranscript(item.subagentId)}
-                        >
-                          {loadingTranscript === item.subagentId ? labels.loading : labels.viewTranscript}
-                        </button>
-                      ) : null}
-                      {transcript ? (
-                        <div className="activity-transcript">
-                          {transcript.map((message) => transcriptLine(message, labels)).filter(Boolean).map((line, index) => (
-                            <p key={`${item.subagentId}-${index}`}>{line}</p>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </article>
-              )
-            })}
-          </div>
-          {error ? <p className="activity-error" role="alert">{error}</p> : null}
-        </section>
-      ) : null}
+                ) : null}
+              </article>
+            )
+          })}
+        </div>
+        {error ? <p className="activity-error" role="alert">{error}</p> : null}
+      </ChatPopup>
     </div>
   )
 })

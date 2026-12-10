@@ -77,7 +77,7 @@ Writing `<baseline><grant group="workspace"/></baseline>` gives everyone `worksp
 
 > **What the default rests on, and where that stops.** A default `data.read` is safe because the second layer - the account's model access rights - decides per object what is actually visible, and the data tools honour it: `listInstances` lists and counts only the instances the account may read; `getInstance` omits an attribute the account may not read and answers for an object it may not read at all exactly as for one that does not exist; and a TL-Script result carries no identifier and no label of an object the account may not read **that is still an object when the result is rendered**. An application that has written no `<security-config>` has denied everything, so its agent reads nothing.
 >
-> ⚠️ **A count and a label are bounded by the Discover right, not by the output filter.** ``all(`myapp:Contract`).size()`` is a **number**, so per-object filtering cannot narrow it; ``toString($contract)`` and ``"" + $contract`` are **strings** whose coercion resolves the object's label through the engine's `MetaLabelProvider`, which is not access-checked. What they disclose is bounded earlier: the script runs secured, so `all(...)` and every other object source deliver only the contracts the account may *discover* - and an account may discover an object it holds any right on, even without the Read right. **Do not encode confidential information in the names of objects**; a secret belongs in an attribute with its own `<part>` grant. Filtering *inside* the script with ``filterSecurity(all(...))`` narrows further to what the account may read. See [what labels are](doc:ai/security/data-authorization#what-labels-are).
+> ⚠️ **A count and a label are bounded by the Discover right, not by the output filter.** ``all(`myapp:Contract`).size()`` is a **number**, so per-object filtering cannot narrow it; ``toString($contract)`` and ``"" + $contract`` are **strings** whose coercion resolves the object's label through the engine's `MetaLabelProvider`, which is not access-checked. What they disclose is bounded earlier: the script runs secured, so `all(...)` and every other object source deliver only the contracts the account may *discover* - and an account may discover an object it holds any right on, even without the Read right. **Do not encode confidential information in the names of objects**; a secret belongs in an attribute with its own `<part>` grant. Filtering *inside* the script with ``all(...).filter(x -> $x.canRead())`` narrows further to what the account may read; ``filterSecurity(...)`` does not, it removes only objects the account may not discover. See [what labels are](doc:ai/security/data-authorization#what-labels-are).
 
 ## Classify tools that cannot declare their own group
 
@@ -160,7 +160,7 @@ reason=Permission denied: changing data with changeData requires the
 An agent whose whole skill was withheld says so too: the generated `### Available Skills` section of its system prompt is followed by the capabilities the acting account does *not* hold, among those the agent's own tools and its skills' tools need. Skills none of whose tools the account may use are left out of that catalog and out of `loadSkill`, and each omission is logged:
 
 ```
-INFO ... AgentFactory - Agent 'TL_SingleAgent': skill 'TL_taskManagement' is not offered
+INFO ... AgentFactory - Agent 'TL_SingleAgent': skill 'tl-task-management' is not offered
 to the current user - none of its 3 known tools is permitted; they require [workspace]
 ```
 

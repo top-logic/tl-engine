@@ -307,17 +307,7 @@ public abstract class QueryExecutor {
 	 * Creates a default rendering {@link EvalContext}.
 	 */
 	public EvalContext context(DisplayContext displayContext, TagWriter out) {
-		return context(false, displayContext, out);
-	}
-
-	/**
-	 * Creates a default rendering {@link EvalContext}.
-	 * 
-	 * @param interactive
-	 *        See {@link EvalContext#isInteractive()}.
-	 */
-	public EvalContext context(boolean interactive, DisplayContext displayContext, TagWriter out) {
-		return new EvalContext(interactive, getKnowledgeBase(), getTLModel(), displayContext, out);
+		return new EvalContext(getKnowledgeBase(), getTLModel(), displayContext, out);
 	}
 
 	/** The default {@link TLModel}. */
@@ -360,6 +350,15 @@ public abstract class QueryExecutor {
 	public final void disableSecurity() {
 		_securityEnabled = false;
 		internalDisableSecurity();
+	}
+
+	/**
+	 * Whether this executor applies the access rights of the current user.
+	 *
+	 * @see #disableSecurity()
+	 */
+	public final boolean isSecurityEnabled() {
+		return _securityEnabled;
 	}
 
 	/**

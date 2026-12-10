@@ -8,6 +8,7 @@ package com.top_logic.ai.core.provider.health;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
 
 /**
@@ -58,10 +59,10 @@ public final class ModelOptions {
 		}
 		boolean reasoning = target == null || target.capabilities().reasoning();
 		if ("anthropic".equals(catalogProviderId)) {
-			copy(options, result, "cacheTtl");
-			copy(options, result, "top_k");
+			copy(options, result, ProviderRequest.CACHE_TTL);
+			copy(options, result, ProviderRequest.TOP_K);
 			if (reasoning) {
-				copy(options, result, "thinking_effort");
+				copy(options, result, ProviderRequest.THINKING_EFFORT);
 			}
 		} else if ("openai".equals(catalogProviderId) && reasoning) {
 			copy(options, result, "reasoning_effort");

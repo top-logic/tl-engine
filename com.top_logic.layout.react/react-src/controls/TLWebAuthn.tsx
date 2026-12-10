@@ -206,9 +206,9 @@ const TLWebAuthn: React.FC<TLCellProps> = ({ controlId }) => {
       image={state.image}
       display={display}
       appearance={appearance}
-      disabled={disabled || running}
+      disabled={disabled}
+      busy={running}
       tooltip={state.tooltip ?? undefined}
-      aria-busy={running ? true : undefined}
       className={rootClassName(state)}
       onClick={start}
     />

@@ -44,13 +44,13 @@ public class TestWrapperHistoryUtils extends AbstractDBKnowledgeBaseTest {
 
 		Wrapper b1R1 = WrapperHistoryUtils.getWrapper(r1, b1);
 
-		assertEquals(b1.getValue(A1_NAME), "b1");
-		assertEquals(b1R1.getValue(A1_NAME), "b1");
+		assertEquals(b1.tGetData(A1_NAME), "b1");
+		assertEquals(b1R1.tGetData(A1_NAME), "b1");
 
 		b1.setA1("newB1");
 
-		assertEquals(b1.getValue(A1_NAME), "newB1");
-		assertEquals(b1R1.getValue(A1_NAME), "b1");
+		assertEquals(b1.tGetData(A1_NAME), "newB1");
+		assertEquals(b1R1.tGetData(A1_NAME), "b1");
 	}
 
 	/**
@@ -74,24 +74,24 @@ public class TestWrapperHistoryUtils extends AbstractDBKnowledgeBaseTest {
 		Wrapper b1R1 = this.findWrapperByName(wrappersR1, "b1");
 		Wrapper b2R1 = this.findWrapperByName(wrappersR1, "b2");
 
-		assertEquals(b1.getValue(A1_NAME), "b1");
-		assertEquals(b1R1.getValue(A1_NAME), "b1");
-		assertEquals(b2.getValue(A1_NAME), "b2");
-		assertEquals(b2R1.getValue(A1_NAME), "b2");
+		assertEquals(b1.tGetData(A1_NAME), "b1");
+		assertEquals(b1R1.tGetData(A1_NAME), "b1");
+		assertEquals(b2.tGetData(A1_NAME), "b2");
+		assertEquals(b2R1.tGetData(A1_NAME), "b2");
 
 		b1.setA1("newB1");
 		b2.setA1("newB2");
 
-		assertEquals(b1.getValue(A1_NAME), "newB1");
-		assertEquals(b1R1.getValue(A1_NAME), "b1");
+		assertEquals(b1.tGetData(A1_NAME), "newB1");
+		assertEquals(b1R1.tGetData(A1_NAME), "b1");
 
-		assertEquals(b2.getValue(A1_NAME), "newB2");
-		assertEquals(b2R1.getValue(A1_NAME), "b2");
+		assertEquals(b2.tGetData(A1_NAME), "newB2");
+		assertEquals(b2R1.tGetData(A1_NAME), "b2");
 	}
 
 	private BObj findWrapperByName(Collection<BObj> someWrappers, String aName) {
 		for (BObj theWrapper : someWrappers) {
-			if (aName.equals(theWrapper.getValue(A1_NAME))) {
+			if (aName.equals(theWrapper.tGetData(A1_NAME))) {
 				return theWrapper;
 			}
 		}

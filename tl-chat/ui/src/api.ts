@@ -3,7 +3,7 @@ import type { ChatCommand } from './chat-stream'
 import type { ConversationFeatures } from './features'
 import { argsSummary } from './plain-text'
 import { draftToText, parseDraft, referenceSummary } from './reference'
-import { keepLast, MAX_CHILD_STEPS, subagentStatus } from './types'
+import { hasTokens, keepLast, MAX_CHILD_STEPS, subagentStatus } from './types'
 import type {
   ApprovalOutcome,
   Capabilities,
@@ -655,9 +655,6 @@ export const ARG_REQUEST_ID = 'requestId'
 /** Argument: the decision or the answer. Must match `ChatControl#ARG_RESPONSE`. */
 export const ARG_RESPONSE = 'response'
 
-/** Argument: the tool an approval is about. Must match `ChatControl#ARG_TOOL_NAME`. */
-export const ARG_TOOL_NAME = 'toolName'
-
 /** Argument: why a tool call was denied. Must match `ChatControl#ARG_COMMENT`. */
 export const ARG_COMMENT = 'comment'
 
@@ -735,8 +732,6 @@ export interface InteractionAnswer {
   requestId: string
   /** `APPROVED`, `APPROVED_FOR_SESSION`, `REJECTED`, or the answer to a question. */
   response: string
-  /** The tool an approval is about; an `APPROVED_FOR_SESSION` approves it for the chat. */
-  toolName?: string
   /** Why a tool call was denied. */
   comment?: string
   /** What the user typed for a choice question, beside the options picked. */
@@ -753,7 +748,6 @@ export async function respond(command: ChatCommand, answer: InteractionAnswer): 
   const reply = await command(CMD_RESPOND, {
     [ARG_REQUEST_ID]: answer.requestId,
     [ARG_RESPONSE]: answer.response,
-    [ARG_TOOL_NAME]: answer.toolName,
     [ARG_COMMENT]: answer.comment,
     [ARG_OWN_WORDS]: answer.ownWords,
   })
@@ -991,6 +985,8 @@ function mapApprovalDecision(decision: string | undefined): ApprovalOutcome {
       return 'REJECTED'
     case 'TIMED_OUT':
       return 'TIMED_OUT'
+    case 'CANCELLED':
+      return 'CANCELLED'
     case 'INTERRUPTED':
       return 'INTERRUPTED'
     default:
@@ -1094,9 +1090,13 @@ function opensWithSubagentNews(turn: PersistedTurn): boolean {
   return first?.type === 'system' && first.systemData?.eventType === 'SUBAGENT_RESULT'
 }
 
-/** The cost fields of a recorded run, none when it reported no cost. */
-function costOf(run: RecordedRun | undefined): { cost?: number; currency?: string } {
-  return run && run.currency ? { cost: run.cost, currency: run.currency } : {}
+/** The cost and token fields of a recorded run, none of what it did not report. */
+function totalsOf(run: RecordedRun | undefined): { cost?: number; currency?: string; usage?: TokenUsage } {
+  if (!run) return {}
+  return {
+    ...(run.currency ? { cost: run.cost, currency: run.currency } : {}),
+    ...(hasTokens(run.usage) ? { usage: run.usage } : {}),
+  }
 }
 
 /** What the history knows about one recorded run, by the last turn it wrote. */
@@ -1110,6 +1110,8 @@ export interface RecordedRun {
   cost?: number
   /** Empty or absent when the run reported no cost. */
   currency?: string
+  /** The tokens the run consumed; absent when it reported no consumption. */
+  usage?: TokenUsage
 }
 
 /**
@@ -1176,7 +1178,7 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
         runId: turn.id,
         startedAt: span.startedAt,
         durationMs: span.durationMs,
-        ...costOf(run),
+        ...totalsOf(run),
         timestamp: turn.timestamp,
       })
     }
@@ -1267,7 +1269,7 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
             requestId: part.id,
             question: d.question,
             header: d.header,
-            answered: !!d.userResponse,
+            end: d.userResponse ? 'RESOLVED' : undefined,
             timestamp: part.timestamp,
             interactionType: d.interactionType,
             options: d.options?.map((label): InteractionOption => ({ label })),

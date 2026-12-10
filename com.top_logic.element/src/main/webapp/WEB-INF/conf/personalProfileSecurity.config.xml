@@ -12,7 +12,12 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="PersonalProfile"/>
+					<role name="PersonalProfile">
+						<description>
+							<en>Allows a user to view and edit their own account and contact (their own profile).</en>
+							<de>Erlaubt einem Nutzer, seinen eigenen Zugang und Kontakt (sein eigenes Profil) anzuzeigen und zu bearbeiten.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

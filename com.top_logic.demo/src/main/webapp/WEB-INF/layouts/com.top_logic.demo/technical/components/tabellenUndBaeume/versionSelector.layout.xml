@@ -10,11 +10,9 @@
 			<de>Version</de>
 		</titleKey>
 		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-			<script>
-				<expr><![CDATA[[
+			<impl><![CDATA[[
     currentRevision()
-]]]></expr>
-			</script>
+]]]></impl>
 		</model>
 		<optionBuilder class="com.top_logic.model.search.providers.ListModelByExpression"
 			elements="model ->$model"

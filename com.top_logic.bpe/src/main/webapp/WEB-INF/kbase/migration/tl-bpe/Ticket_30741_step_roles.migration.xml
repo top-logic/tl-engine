@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Creates the reference tl.bpe.bpml:ManualTask#actorRoles, the roles the actors of a workflow step
+	hold on the process while the step is active, and annotates the check of these roles to the actor
+	groups and the actor function of a lane (Ticket #30741), for databases of an application that
+	prevents the automatic model upgrade.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30741_step_roles"
+		module="tl-bpe"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30717_document_folder"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30513_full_text_annotations"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_27442_Update_lucene_version_to_8_11_2"
+			module="tl-search-lucene"
+		/>
+		<dependency name="Ticket_30711_token_start_date"
+			module="tl-bpe"
+		/>
+	</dependencies>
+	<processors>
+		<add-annotations name="tl.bpe.bpml:LaneSet#actorGroups">
+			<annotations>
+				<constraints>
+					<constraint class="com.top_logic.bpe.execution.engine.StepRolesConstraint"/>
+				</constraints>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.bpe.bpml:LaneSet#actorRule">
+			<annotations>
+				<constraints>
+					<constraint class="com.top_logic.bpe.execution.engine.StepRolesConstraint"/>
+				</constraints>
+			</annotations>
+		</add-annotations>
+		<create-reference name="tl.bpe.bpml:ManualTask#actorRoles"
+			multiple="true"
+			navigate="true"
+			type="tl.accounts:Role"
+		>
+			<annotations>
+				<bpml-extension/>
+				<sort-order value="800.2"/>
+				<constraints>
+					<constraint class="com.top_logic.bpe.execution.engine.StepRolesConstraint"/>
+				</constraints>
+				<export-binding>
+					<impl class="com.top_logic.model.search.providers.AttributeValueBindingByExpression"
+						key-attributes="name"
+						key-fun="role -> $role.get(`tl.accounts:Role#name`)"
+						reference-tag="role"
+						resolver-fun="name -> all(`tl.accounts:Role`).filter(role -> $role.get(`tl.accounts:Role#name`) == $name).firstElement()"
+					/>
+				</export-binding>
+			</annotations>
+		</create-reference>
+		<reorder-part name="tl.bpe.bpml:ManualTask#actorRoles"/>
+	</processors>
+	<post-processors/>
+</migration>

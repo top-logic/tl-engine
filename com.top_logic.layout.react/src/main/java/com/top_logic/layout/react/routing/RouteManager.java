@@ -21,6 +21,7 @@ import java.util.function.Supplier;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.util.Resources;
 
 /**
@@ -143,6 +144,16 @@ public final class RouteManager {
 
 	private long _adoptionId;
 
+	/**
+	 * The failure of a participant that registered while the URL was adopted to take up its segment
+	 * - a {@link ChannelVetoException} where unsaved changes refuse the URL -, {@code null} while
+	 * nothing failed.
+	 *
+	 * @see #register(RoutingParticipant)
+	 * @see #resolvePending()
+	 */
+	private RuntimeException _refusal;
+
 	private int _activationDepth;
 
 	private final Set<RoutingParticipant> _activatedWhileAdopting =
@@ -187,6 +198,16 @@ public final class RouteManager {
 	 * {@link #finishAdoption()}.
 	 * </p>
 	 *
+	 * <p>
+	 * A participant registering while a URL is adopted takes up its segment at once, and may refuse
+	 * it - the display holds unsaved changes the URL would leave ({@link ChannelVetoException}) - or
+	 * fail to take it up. The registration is part of attaching a display, which must not end
+	 * halfway, so the exception is recorded rather than thrown: nothing more of the URL is taken up,
+	 * and {@link #resolvePending()} reports the exception to the caller adopting the URL. A
+	 * participant registering from inside the activation of another one - a display the activation
+	 * brings in - passes the exception on to that activation, which is where the URL is taken up.
+	 * </p>
+	 *
 	 * @param participant
 	 *        The participant to register.
 	 */
@@ -228,7 +249,19 @@ public final class RouteManager {
 			// composes in the middle of that describes neither the state the client asked for nor one
 			// it should be told about. The URL the display arrives at is reported once, by
 			// finishAdoption().
-			tryResolvePending(participant);
+			if (_activationDepth > 0) {
+				tryResolvePending(participant);
+			} else {
+				try {
+					tryResolvePending(participant);
+				} catch (RuntimeException ex) {
+					// The display keeps what it shows: nothing more of the URL is taken up, neither by
+					// the rest of the display attaching nor by resolvePending().
+					_pendingUrl = null;
+					_pendingQuery = Map.of();
+					_refusal = ex;
+				}
+			}
 		} else if (!_adopting) {
 			// A participant with a route of its own where no URL is being adopted - the item a sidebar
 			// selects by default. The address bar is completed with it as a replacement rather than a
@@ -431,6 +464,7 @@ public final class RouteManager {
 		_heldUrl = "";
 		_adopting = true;
 		_adoptionId++;
+		_refusal = null;
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
 	}
@@ -466,6 +500,7 @@ public final class RouteManager {
 		_adopting = false;
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
+		_refusal = null;
 		_holding = true;
 		_heldUrl = held;
 		_lastNotifiedUrl = held;
@@ -522,12 +557,27 @@ public final class RouteManager {
 	 * rather than once for the pass, because an activation changes the display, and a participant
 	 * covered before it may be the one shown afterwards.
 	 * </p>
+	 *
+	 * <p>
+	 * A refusal or failure of a participant that registered while the URL was adopted - recorded by
+	 * {@link #register(RoutingParticipant)} - is thrown here, and nothing more is resolved.
+	 * </p>
+	 *
+	 * @throws ChannelVetoException
+	 *         If the display refuses the URL because it holds unsaved changes the URL would leave.
+	 * @throws RuntimeException
+	 *         If a participant fails to take up its segment of the URL.
 	 */
 	public void resolvePending() {
 		if (_holding) {
 			// Nothing is resolved against a display that is not the application: the held URL
 			// describes a page this display is not.
 			return;
+		}
+
+		if (_refusal != null) {
+			// Refused or failed already by a participant registering while the URL was adopted.
+			throw _refusal;
 		}
 
 		for (RoutingParticipant participant : new ArrayList<>(_participants)) {
@@ -753,6 +803,7 @@ public final class RouteManager {
 
 		_pendingUrl = null;
 		_pendingQuery = Map.of();
+		_refusal = null;
 		resetUnnamedRoutes();
 		// Reported even while a navigation is open: the client moved to the URL adopted, and the
 		// address bar has to name the display that URL arrived at.
@@ -779,14 +830,37 @@ public final class RouteManager {
 	 * Ending the adoption is what makes the user's next navigation a history entry again rather than
 	 * a replacement of the address the refusal restored.
 	 * </p>
+	 *
+	 * @see #refuseAdoption()
 	 */
 	public void cancelAdoption() {
+		endRefusedAdoption();
+		_lastNotifiedUrl = currentUrl();
+	}
+
+	/**
+	 * Ends the adoption of a URL that was refused, leaving the display as it is, and reports the URL
+	 * of the display kept as a replacement of the refused one.
+	 *
+	 * <p>
+	 * Like {@link #cancelAdoption()}, but for a caller that has no answer of its own to carry the
+	 * kept URL to the client - a page loaded for the refused URL into a display that already exists.
+	 * The client shows the refused URL, so the kept one replaces it rather than adding a history
+	 * entry, and the user's next navigation is a history entry again.
+	 * </p>
+	 */
+	public void refuseAdoption() {
+		endRefusedAdoption();
+		reportUrl(true);
+	}
+
+	private void endRefusedAdoption() {
+		_refusal = null;
 		_pendingUrl = null;
 		_pendingQuery = Map.of();
 		_adopting = false;
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
-		_lastNotifiedUrl = currentUrl();
 	}
 
 	/**
@@ -821,6 +895,50 @@ public final class RouteManager {
 		} finally {
 			_suppressNotifications = before;
 		}
+	}
+
+	/**
+	 * Performs a change of the display that no client is told about, because no page displays it.
+	 *
+	 * <p>
+	 * The page of the window was unloaded - closed, or about to be reloaded - and its tree is
+	 * detached. The participants leaving the display with it describe no navigation: the URL the
+	 * client showed stays the one recorded ({@link #shownUrl()}), which is what a reload of that page
+	 * comes back with. Reporting the empty URL the detached display composes would make the reload
+	 * look like a move to another page, and would reach the reloaded page as a correction of its
+	 * address.
+	 * </p>
+	 *
+	 * @param change
+	 *        The change, e.g. the detach of the tree.
+	 */
+	public void unreported(Runnable change) {
+		boolean before = _suppressNotifications;
+		_suppressNotifications = true;
+		try {
+			change.run();
+		} finally {
+			_suppressNotifications = before;
+		}
+	}
+
+	/**
+	 * The URL the client shows, as far as it was told or reported it.
+	 *
+	 * <p>
+	 * Unlike {@link #currentUrl()}, this does not depend on the display being attached: a page that
+	 * is reloaded has its tree detached when the old page unloads, and until the tree is rendered
+	 * again it contains no participant and composes no URL. The URL the client shows is still the
+	 * one last {@link #adoptUrl(String) adopted}, {@link #holdUrl(String) held}, reported, or
+	 * restored when an adoption was {@link #cancelAdoption() cancelled} or
+	 * {@link #refuseAdoption() refused}.
+	 * </p>
+	 *
+	 * @return The URL (without leading slash, with the page path and the query string), empty if the
+	 *         client was never told one.
+	 */
+	public String shownUrl() {
+		return _lastNotifiedUrl == null ? "" : _lastNotifiedUrl;
 	}
 
 	/**

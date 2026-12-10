@@ -423,6 +423,15 @@
 							<de>Fehler und Hinweise</de>
 						</label>
 					</nav-item>
+					<nav-item id="function-operations"
+						icon="css:bi bi-shield-lock"
+					>
+						<view-ref view="demo/function-operations-demo.view.xml"/>
+						<label>
+							<en>Functions requiring an operation</en>
+							<de>Funktionen mit erforderlicher Operation</de>
+						</label>
+					</nav-item>
 					<nav-item id="switch-demo"
 						icon="css:bi bi-signpost-split"
 					>
@@ -430,6 +439,15 @@
 						<label>
 							<en>Switch demo</en>
 							<de>Switch-Demo</de>
+						</label>
+					</nav-item>
+					<nav-item id="type-fields"
+						icon="css:bi bi-ui-checks-grid"
+					>
+						<view-ref view="demo/type-fields-demo.view.xml"/>
+						<label>
+							<en>Fields of the type</en>
+							<de>Felder des Typs</de>
 						</label>
 					</nav-item>
 					<nav-item id="repeater"
@@ -604,6 +622,17 @@
 						</label>
 					</nav-item>
 				</group>
+			</section>
+			<!--
+				The administration is opened by the operation "ManageInvitations" of this application,
+				which "Administration" implies: a member of the group "demoInviters" reaches the view
+				"Invitations" and nothing else of the administration, see the overlay
+				admin/admin.view.xml of this application.
+			-->
+			<section id="system">
+				<nav-item id="administration">
+					<access-control operation="ManageInvitations"/>
+				</nav-item>
 			</section>
 			<!--
 				An item that runs a command instead of leading to a page. Label and icon are

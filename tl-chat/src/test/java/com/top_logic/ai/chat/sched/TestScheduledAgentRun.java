@@ -18,6 +18,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ScriptedModel;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome.Status;
@@ -286,7 +287,7 @@ public class TestScheduledAgentRun extends BasicTestCase {
 	 */
 	public void testTurnLimitFails() throws Exception {
 		ScriptedModel.install((request, turn) -> turn == 0
-			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"TL_taskManagement\"}"))
+			? List.<ContentPart> of(new ToolCall("call-skill", "loadSkill", "{\"skillId\": \"tl-task-management\"}"))
 			: List.<ContentPart> of(new TextContent("Done.")));
 		ProbeTask task = task("<task %s name='Limited' agent='TestTurnLimitedAgent' run-as='" + account.getName()
 			+ "'><prompt>Work on it.</prompt></task>");
@@ -518,6 +519,7 @@ public class TestScheduledAgentRun extends BasicTestCase {
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE));
+				AgentPolicyService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

@@ -15,6 +15,7 @@
 				<class name="S">
 					<annotations>
 						<table name="StructuredElement" />
+						<implementation-binding class-name="test.com.top_logic.model.search.expr.ScopeElement" />
 					</annotations>
 					<attributes>
 						<property name="name" type="tl.core:String"/>

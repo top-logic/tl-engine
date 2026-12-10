@@ -27,6 +27,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.ServiceExtensionPoint;
 import com.top_logic.basic.module.TypedRuntimeModule;
@@ -154,6 +155,7 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 		super.startUp();
 		_model = null;
 		initScripts();
+		SearchBuilder.getInstance().checkRequiredOperations();
 	}
 
 	private void initScripts() {
@@ -403,6 +405,11 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 		@SuppressWarnings({ "unchecked", "rawtypes" })
 		private Class<ConfiguredTLScriptFunctions<?>> cast(Class implClass) {
 			return implClass;
+		}
+
+		@Override
+		public BasicRuntimeModule<?> getDefiningService() {
+			return this;
 		}
 
 		@Override

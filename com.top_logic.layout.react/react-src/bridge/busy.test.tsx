@@ -20,6 +20,9 @@ const DELAY_ATTR = 'data-busy-delay';
 /** The address the server is checked with while the page is disconnected. */
 const CHECK_URL = '/ctx/react-api/poll?windowName=v1a2b&peek=true';
 
+/** The address of the data a control serves itself, answered at once. */
+const DATA_URL = '/ctx/react-api/data?controlId=c1';
+
 /** The translations the server gives. */
 let translations: Record<string, string> = {};
 
@@ -42,6 +45,9 @@ function holdAnswers(): void {
     }
     if (url === CHECK_URL) {
       return new Promise<Response>(() => {});
+    }
+    if (url === DATA_URL) {
+      return Promise.resolve(new Response('data', { status: 200 }));
     }
     return new Promise<Response>((resolve, reject) => {
       answers.push(() => resolve(new Response('{"success":true}', { status: 200 })));
@@ -86,7 +92,19 @@ beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
+/**
+ * The listeners the test registered at the window. They are removed after the test: an overlay of a
+ * test, whose module state is reset for the next one, must not drop the input of the next test.
+ */
+let windowListeners: Array<Parameters<typeof window.addEventListener>> = [];
+
 beforeEach(() => {
+  windowListeners = [];
+  const addListener = window.addEventListener.bind(window);
+  vi.spyOn(window, 'addEventListener').mockImplementation((...args: Parameters<typeof window.addEventListener>) => {
+    windowListeners.push(args);
+    addListener(...args);
+  });
   vi.useFakeTimers();
   translations = {};
   holdAnswers();
@@ -95,6 +113,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const [type, listener, options] of windowListeners) {
+    window.removeEventListener(type, listener, options);
+  }
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -372,5 +393,140 @@ describe('the busy overlay', () => {
 
     expect(document.querySelector('.tl-busy-lock')).not.toBeNull();
     expect(document.querySelector('.tl-busy-lock__message')).toBeNull();
+  });
+});
+
+describe('the links the client follows itself', () => {
+  /** A click that reached a link appended to the page, and whether it was prevented when it got there. */
+  interface LinkClick {
+    href: string;
+    download: string;
+    defaultPrevented: boolean;
+  }
+
+  /** The clicks that reached a link appended to the page since the test began. */
+  let clicks: LinkClick[];
+
+  /**
+   * Fresh overlay with the channel it watches. A listener is registered at every link appended to the
+   * page; it records the clicks reaching it and then keeps the test page from navigating.
+   */
+  async function loadOverlay() {
+    const modules = await load();
+    const parts = await import('./parts');
+    parts.registerPart('Spinner', (props) => <span className="test-spinner" {...props} />);
+    const overlay = await import('./busy-overlay');
+    act(() => overlay.initBusyOverlay());
+    const download = await import('./download');
+    const downloadBlob = await import('./download-blob');
+    const openUrl = await import('./open-url');
+
+    clicks = [];
+    const append = document.body.appendChild.bind(document.body);
+    vi.spyOn(document.body, 'appendChild').mockImplementation(<T extends Node>(node: T): T => {
+      if (node instanceof HTMLAnchorElement) {
+        node.addEventListener('click', (event) => {
+          clicks.push({ href: node.href, download: node.download, defaultPrevented: event.defaultPrevented });
+          event.preventDefault();
+        });
+      }
+      return append(node);
+    });
+    return { ...modules, ...download, ...downloadBlob, ...openUrl };
+  }
+
+  /** Locks the page by a command taking longer than the delay. */
+  function lock(enqueueCommand: (url: string, payload: typeof PAYLOAD) => Promise<unknown>,
+      isBusyLocked: () => boolean): void {
+    void enqueueCommand(COMMAND_URL, PAYLOAD);
+    act(() => vi.advanceTimersByTime(DELAY));
+    expect(isBusyLocked()).toBe(true);
+  }
+
+  /** The blob addresses of the test page, which does not create them itself. */
+  const blobUrls = URL as unknown as Record<string, unknown>;
+
+  beforeEach(() => {
+    blobUrls.createObjectURL = vi.fn(() => 'blob:test-data');
+    blobUrls.revokeObjectURL = vi.fn();
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+    delete blobUrls.createObjectURL;
+    delete blobUrls.revokeObjectURL;
+  });
+
+  it('saves the file of a DownloadEvent while the page is locked', async () => {
+    const { enqueueCommand, isBusyLocked, handleDownload } = await loadOverlay();
+    lock(enqueueCommand, isBusyLocked);
+
+    handleDownload({ url: 'react-api/download?key=k1', fileName: 'export.zip' });
+
+    expect(clicks).toHaveLength(1);
+    expect(clicks[0].href).toContain('react-api/download?key=k1');
+    expect(clicks[0].download).toBe('export.zip');
+    expect(clicks[0].defaultPrevented).toBe(false);
+  });
+
+  it('saves the data of a control while the page is locked', async () => {
+    const { enqueueCommand, isBusyLocked, downloadBlob } = await loadOverlay();
+    lock(enqueueCommand, isBusyLocked);
+
+    expect(await downloadBlob(DATA_URL, 'data.txt')).toBe(true);
+
+    expect(clicks).toEqual([{ href: 'blob:test-data', download: 'data.txt', defaultPrevented: false }]);
+  });
+
+  it('hands an address to another application while the page is locked', async () => {
+    const { enqueueCommand, isBusyLocked, handleOpenUrl } = await loadOverlay();
+    lock(enqueueCommand, isBusyLocked);
+
+    handleOpenUrl({ url: 'mailto:someone@example.com' });
+
+    expect(clicks).toEqual([{ href: 'mailto:someone@example.com', download: '', defaultPrevented: false }]);
+  });
+
+  it('follows its links as before while the page is not locked', async () => {
+    const { isBusyLocked, handleDownload, downloadBlob, handleOpenUrl } = await loadOverlay();
+    expect(isBusyLocked()).toBe(false);
+
+    handleDownload({ url: 'react-api/download?key=k1', fileName: 'export.zip' });
+    expect(await downloadBlob(DATA_URL, 'data.txt')).toBe(true);
+    handleOpenUrl({ url: 'mailto:someone@example.com' });
+
+    expect(clicks.map(click => click.download)).toEqual(['export.zip', 'data.txt', '']);
+    expect(clicks.every(click => !click.defaultPrevented)).toBe(true);
+    expect(document.querySelector('a')).toBeNull();
+  });
+
+  it('still drops a click on a button of the page while the page is locked', async () => {
+    const { enqueueCommand, isBusyLocked } = await loadOverlay();
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    const pressed = vi.fn();
+    button.addEventListener('click', pressed);
+    lock(enqueueCommand, isBusyLocked);
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    button.dispatchEvent(click);
+
+    expect(pressed).not.toHaveBeenCalled();
+    expect(click.defaultPrevented).toBe(true);
+  });
+
+  it('still drops a click on a link of the page while the page is locked', async () => {
+    const { enqueueCommand, isBusyLocked } = await loadOverlay();
+    const link = document.createElement('a');
+    link.href = 'https://example.com/';
+    document.body.appendChild(link);
+    lock(enqueueCommand, isBusyLocked);
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+    link.click();
+
+    expect(clicks).toEqual([]);
+    expect(click.defaultPrevented).toBe(true);
   });
 });

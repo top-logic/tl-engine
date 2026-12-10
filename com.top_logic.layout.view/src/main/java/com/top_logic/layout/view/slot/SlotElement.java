@@ -123,7 +123,7 @@ public class SlotElement implements UIElement {
 		for (int i = 0; i < _empty.size(); i++) {
 			String segment = Integer.toString(i);
 			ViewContext elementContext = emptyContext.childContext(segment).withChildSlotPath(segment);
-			emptyControls.add((ReactControl) _empty.get(i).createControl(elementContext));
+			emptyControls.add((ReactControl) elementContext.createControl(_empty.get(i)));
 		}
 		SlotPlaceholderControl result = new SlotPlaceholderControl(context, _name, context.getSlotPath(),
 			context.getSlotRegistry(), emptyControls);

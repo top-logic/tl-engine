@@ -50,6 +50,7 @@ import com.top_logic.knowledge.search.RevisionQueryArguments;
 import com.top_logic.knowledge.service.db2.SimpleQuery;
 import com.top_logic.knowledge.service.event.CommitChecker;
 import com.top_logic.knowledge.service.event.ModificationListener;
+import com.top_logic.knowledge.service.event.PendingChanges;
 import com.top_logic.model.TLObject;
 
 /**
@@ -267,7 +268,49 @@ public interface KnowledgeBase extends KABasedCacheManager, ObjectNameSource {
 	 * @since TL 7.10
 	 */
 	public Transaction beginTransaction(ResKey commitMessage);
-    
+
+	/**
+	 * Opens a section of the current transaction in which recorded changes are applied again, e.g.
+	 * when reverting changes.
+	 *
+	 * <p>
+	 * The items created while the section is open get their state from the recorded changes,
+	 * including the state that was produced when they were created originally. The current
+	 * transaction remembers them and reports them as
+	 * {@link PendingChanges#isReplayed(ObjectKey) replayed} to the {@link ModificationListener}s
+	 * when it is committed. Items created outside the section are reported as created from
+	 * scratch.
+	 * </p>
+	 *
+	 * <p>
+	 * Use the section in a <code>try</code>-with-resources block:
+	 * </p>
+	 *
+	 * <pre>
+	 * try (ReplaySection replay = kb.beginReplay()) {
+	 * 	// Apply the recorded changes.
+	 * }
+	 * </pre>
+	 *
+	 * <p>
+	 * Sections may be nested. A section that is still open when the transaction is committed or
+	 * rolled back ends with it.
+	 * </p>
+	 *
+	 * <p>
+	 * A {@link KnowledgeBase} that does not inform {@link ModificationListener}s about its commits
+	 * returns {@link ReplaySection#NONE}.
+	 * </p>
+	 *
+	 * @return The opened section, to be closed when the recorded changes are applied.
+	 *
+	 * @throws IllegalStateException
+	 *         If there is no current transaction.
+	 */
+	default ReplaySection beginReplay() {
+		return ReplaySection.NONE;
+	}
+
     /**
 	 * Explicitly begin a (nested) Transaction in the {@link KnowledgeBase}.
 	 * <p>

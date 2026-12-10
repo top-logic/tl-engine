@@ -61,7 +61,7 @@ All names and props are typed: `replacePart('Checkbox', C)` accepts only a compo
 | `Skeleton` | `SkeletonPartProps` | a placeholder in the rough shape of content still loading: lines of body text (`text`, `lines`), a rectangle (`rect`, the default) or a circle (`circle`); hidden from assistive technology, the element waiting for the content carries `aria-busy`; its size comes from the element around it, or from its `style` where the site knows it | the rows of a table the server has not sent yet, a picture of known height or proportions still loading (`TLImage`) |
 | `ProgressBar` | `ProgressBarPartProps` | a determinate or indeterminate bar with an optional label naming it, or named by another element | `TLProgress`, the status of a job, the loading options of a dropdown, the loading children of a tree node |
 | `Spinner` | `SpinnerPartProps` | a turning ring: small in place of an icon, or a busy indicator of its own | the icon popup loading its icons |
-| `Listbox` | `ListboxPartProps` | a list of entries floating at an anchor element, one of them active, from which the user picks one; it never takes the focus, the element controlling it names the active entry by `aria-activedescendant` | the suggestions under a text field offering them (`TLTextInput`, see `useSuggestions` of `tl-react-bridge`) |
+| `Listbox` | `ListboxPartProps` | a list of entries floating at an anchor element, one of them active, from which the user picks one; an entry may carry an icon before its label and a description as a quiet second line, its accessible description; it never takes the focus, the element controlling it names the active entry by `aria-activedescendant` | the suggestions under a text field offering them (`TLTextInput`, see `useSuggestions` of `tl-react-bridge`), the "@" suggestions of the chat's input |
 | `CopyButton` | `CopyButtonPartProps` | a small button copying a text to the clipboard, showing a check mark for a moment after the copy and announcing it (`role="status"`), a warning and the failure label where the text cannot be copied; the copy is `useCopyToClipboard` of `tl-react-bridge`: the clipboard API in a secure context, the copy command of the document otherwise or where the API refuses | the read-only value of a preformatted multi-line text (`TLTextInput`, as `action` of `FieldValue`) |
 
 A part may draw another part through `usePart`: the `FieldValue` of a color role holds a `Chip`, a
@@ -152,8 +152,9 @@ What an adapter has to keep:
   and report a change through their callback; the new value arrives with the next render.
 - **The helpers of the button.** `buttonPartAttributes(props)` returns the attributes an
   implementation of `Button` sets (accessible name, pressed / current / checked state, role and
-  roving tabindex of a menu entry, tooltip), `buttonLinkAttributes(props)` those of the anchor of a
-  link. `MuiButtonAdapter.tsx` spreads both.
+  roving tabindex of a menu entry, tooltip, `aria-disabled` and `aria-busy` of a busy button),
+  `buttonLinkAttributes(props)` those of the anchor of a link. `MuiButtonAdapter.tsx` spreads both.
+  A `busy` button is not `disabled`: it keeps the focus, and the implementation drops its press.
 
 The MUI adapter of every part is in `com.top_logic.layout.react.mui/react-src/adapters/` with its
 test; tests mounting the TopLogic controls with the MUI parts (`checkboxes.test.tsx`,

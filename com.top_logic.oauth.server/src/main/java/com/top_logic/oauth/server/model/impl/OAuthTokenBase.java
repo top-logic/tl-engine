@@ -39,7 +39,7 @@ public interface OAuthTokenBase extends com.top_logic.model.TLObject {
 	 * Part <code>predecessorHash</code> of <code>OAuthToken</code>
 	 * 
 	 * <p>
-	 * Declared as <code>tl.core:String</code> in configuration.
+	 * Declared as <code>tl.core:Secret</code> in configuration.
 	 * </p>
 	 */
 	String PREDECESSOR_HASH_ATTR = "predecessorHash";
@@ -66,7 +66,7 @@ public interface OAuthTokenBase extends com.top_logic.model.TLObject {
 	 * Part <code>tokenHash</code> of <code>OAuthToken</code>
 	 * 
 	 * <p>
-	 * Declared as <code>tl.core:String</code> in configuration.
+	 * Declared as <code>tl.core:Secret</code> in configuration.
 	 * </p>
 	 */
 	String TOKEN_HASH_ATTR = "tokenHash";
@@ -107,14 +107,14 @@ public interface OAuthTokenBase extends com.top_logic.model.TLObject {
 	/**
 	 * Getter for part {@link #PREDECESSOR_HASH_ATTR}.
 	 */
-	default String getPredecessorHash() {
-		return (String) tValueByName(PREDECESSOR_HASH_ATTR);
+	default com.top_logic.base.security.util.Secret getPredecessorHash() {
+		return (com.top_logic.base.security.util.Secret) tValueByName(PREDECESSOR_HASH_ATTR);
 	}
 
 	/**
 	 * Setter for part {@link #PREDECESSOR_HASH_ATTR}.
 	 */
-	default void setPredecessorHash(String newValue) {
+	default void setPredecessorHash(com.top_logic.base.security.util.Secret newValue) {
 		tUpdateByName(PREDECESSOR_HASH_ATTR, newValue);
 	}
 
@@ -149,14 +149,14 @@ public interface OAuthTokenBase extends com.top_logic.model.TLObject {
 	/**
 	 * Getter for part {@link #TOKEN_HASH_ATTR}.
 	 */
-	default String getTokenHash() {
-		return (String) tValueByName(TOKEN_HASH_ATTR);
+	default com.top_logic.base.security.util.Secret getTokenHash() {
+		return (com.top_logic.base.security.util.Secret) tValueByName(TOKEN_HASH_ATTR);
 	}
 
 	/**
 	 * Setter for part {@link #TOKEN_HASH_ATTR}.
 	 */
-	default void setTokenHash(String newValue) {
+	default void setTokenHash(com.top_logic.base.security.util.Secret newValue) {
 		tUpdateByName(TOKEN_HASH_ATTR, newValue);
 	}
 

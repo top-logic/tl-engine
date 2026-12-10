@@ -4,7 +4,8 @@
 <code>response(
   statusCode: $statusCode, 
   content: $content, 
-  contentType: $contentType
+  contentType: $contentType,
+  headers: $headers
 )</code>
 </pre>
 
@@ -13,6 +14,8 @@
 <p>Creates a response object that is returned in response to an HTTP request.</p>
 
 <p>If the operation is executed within a transaction, the <code class="hljs inlineCode">statusCode</code> determines its outcome: a successful status (<code class="hljs inlineCode">2xx</code>) commits the transaction, any other status rolls it back. This ensures that no changes are persisted to the database when the response indicates a failure.</p>
+
+<p>If the content is binary data with a name, the response is sent with the header <code class="hljs inlineCode">Content-Disposition: inline; filename="&lt;name&gt;"</code>, unless the operation sets this header itself. This does not change how a browser displays the content, but a saved file carries its name. This also applies to binary data that an operation returns without <code class="hljs inlineCode">response(...)</code>.</p>
 
 <h2>Parameters</h2>
 
@@ -45,7 +48,7 @@
 				</tbody>
 			</table>
 			</td>
-			<td>Content of the response. If no content is given, the status code is interpreted as an error code and the standard response of the container is sent.</td>
+			<td>Content of the response. If no content is given and the status code is below 400, the response is sent with this status, its headers and an empty body. Without content, a status code from 400 on is interpreted as an error code and the standard response of the container is sent.</td>
 			<td>no</td>
 			<td> </td>
 		</tr>
@@ -63,6 +66,13 @@
 			</td>
 			<td>no</td>
 			<td>application/json</td>
+		</tr>
+		<tr>
+			<td>headers</td>
+			<td>Dictionary</td>
+			<td>Additional headers of the response. Maps the name of a header to a character string or a list of character strings. A list results in a header line for each value. The arguments <code class="hljs inlineCode">statusCode</code> and <code class="hljs inlineCode">contentType</code> take precedence over a header of the same name.</td>
+			<td>no</td>
+			<td> </td>
 		</tr>
 	</tbody>
 </table>
@@ -105,3 +115,24 @@
 </pre>
 
 <p> The error code <code class="hljs inlineCode">500</code> is sent with the given content.</p>
+
+<h3>Example 4</h3>
+
+<pre>
+<code>response(201, null, null, {"Location": $url});
+</code>
+</pre>
+
+<p>The request created a resource. The status <code class="hljs inlineCode">201</code> is sent with the header <code class="hljs inlineCode">Location</code> and an empty body.</p>
+
+<h3>Example 5</h3>
+
+<pre>
+<code>response(200, $zip, null, {
+  "Content-Disposition": "attachment; filename=\"export.zip\"",
+  "Cache-Control": "no-store"
+});
+</code>
+</pre>
+
+<p>The binary data in <code class="hljs inlineCode">$zip</code> is sent as download with the file name <code class="hljs inlineCode">export.zip</code> and must not be cached.</p>

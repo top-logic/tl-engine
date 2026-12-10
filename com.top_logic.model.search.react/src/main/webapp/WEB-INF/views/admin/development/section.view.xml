@@ -5,7 +5,7 @@
 	this module (see tl-model-search-react.conf.config.xml). Mirrors the structure of the built-in
 	admin sections: an inner tab-bar holding the section's pages - here, the TL-Script console.
 -->
-<view>
+<view help="admin/development">
 	<tab-bar active-tab="script-console">
 		<tabs>
 			<tab id="script-console">
@@ -13,6 +13,7 @@
 					<en>Script console</en>
 					<de>Skript-Konsole</de>
 				</label>
+				<access-control operation="Administration"/>
 				<view-ref view="admin/development/script-console.view.xml"/>
 			</tab>
 		</tabs>

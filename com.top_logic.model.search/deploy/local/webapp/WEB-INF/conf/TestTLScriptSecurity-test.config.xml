@@ -25,6 +25,9 @@
 					<role name="TestTLScriptSecurity.NameReader"/>
 					<role name="TestTLScriptSecurity.NameKeeper"/>
 					<role name="TestTLScriptSecurity.NameWriter"/>
+					<role name="TestTLScriptSecurity.FunctionAdministrator"/>
+					<role name="TestTLScriptSecurity.FunctionCommunicator"/>
+					<role name="TestTLScriptSecurity.FunctionOperator"/>
 				</roles>
 			</instance>
 		</config>
@@ -37,6 +40,9 @@
 				<group name="Inspect" type="read"/>
 				<group name="Review" type="write"/>
 				<group name="Audit" type="read"/>
+				<!-- Operations assigned to single TL-Script functions, see TestRequiresOperation. -->
+				<group name="TestFunctionOperation" type="write"/>
+				<group name="TestImpliedFunctionOperation" type="write"/>
 			</instance>
 		</config>
 
@@ -390,6 +396,27 @@
 							roles="TestTLScriptSecurity.PathWriter"
 						/>
 					</singleton>
+					<!-- The operations a TL-Script function may require (TestRequiresOperation). -->
+					<singleton name="SecurityStructure#ROOT">
+						<operations>
+							<operation name="TestFunctionOperation"/>
+							<operation name="TestImpliedFunctionOperation"
+								implied-by="Administration"
+							/>
+						</operations>
+						<grant
+							operation="TestFunctionOperation"
+							roles="TestTLScriptSecurity.FunctionOperator"
+						/>
+						<grant
+							operation="Administration"
+							roles="TestTLScriptSecurity.FunctionAdministrator"
+						/>
+						<grant
+							operation="ExternalCommunication"
+							roles="TestTLScriptSecurity.FunctionCommunicator"
+						/>
+					</singleton>
 					<singleton name="TestTLScriptSecurity#OFFICE">
 						<grant
 							operation="Read"
@@ -425,6 +452,30 @@
 							roles="TestTLScriptSecurity.NameKeeper"
 						/>
 					</class>
+					<!--
+						NameKeeper may discover a DiscoverItem and thereby read code, restricted, shared and partner, but
+						not secret (TestDiscoverAttributes).
+					-->
+					<class name="TestTLScriptSecurity:DiscoverItem"
+						discover-attributes="code,restricted,shared,partner"
+					>
+						<grant
+							inherit="true"
+							operation="Discover"
+							roles="TestTLScriptSecurity.NameKeeper"
+						/>
+					</class>
+					<!-- Withdraws the discover attribute shared (TestDiscoverAttributes). -->
+					<class name="TestTLScriptSecurity:DiscoverItemSub"
+						discover-attributes="code,restricted,partner"
+					/>
+					<!-- A discover attribute with a read grant of its own: the grant decides (TestDiscoverAttributes). -->
+					<part name="TestTLScriptSecurity:DiscoverItem#restricted">
+						<grant
+							operation="Read"
+							roles="TestTLScriptSecurity.NameReader"
+						/>
+					</part>
 					<!-- Foo overrides name: the rights apply to Foo, not to the other types sharing the definition. -->
 					<part name="TestTLScriptSecurity:Foo#name">
 						<grant

@@ -47,7 +47,7 @@ public class TestPersonNameCaseInsensitivity extends BasicTestCase {
 	public void testCreateRejectsCaseInsensitiveDuplicate() {
 		Person admin = TestPerson.createPerson("Admin");
 		try {
-			KnowledgeBase kb = admin.getKnowledgeBase();
+			KnowledgeBase kb = admin.tKnowledgeBase();
 			Transaction tx = kb.beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 			try {
 				Person.create(kb, "ADMIN", null);

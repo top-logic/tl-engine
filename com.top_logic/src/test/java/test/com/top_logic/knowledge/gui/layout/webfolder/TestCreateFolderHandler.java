@@ -73,7 +73,7 @@ public class TestCreateFolderHandler extends AbstractFolderTest {
 			assertEquals("Unexpected number of children in " + parent, numberChildrenBefore + 1,
 				numberChildrenAfterCreation);
 		} finally {
-			Transaction delSubFolderTX = subFolder.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
+			Transaction delSubFolderTX = subFolder.tKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 			assertTrue("Unable to delete folder (KO)", WebFolder.deleteRecursively(subFolder));
 			delSubFolderTX.commit();
 		}

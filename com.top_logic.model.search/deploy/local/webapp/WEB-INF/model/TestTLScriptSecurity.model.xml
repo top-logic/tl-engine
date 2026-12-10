@@ -478,6 +478,55 @@
 						/>
 					</attributes>
 				</class>
+
+				<!--
+					A Named type with attributes of its own in database columns, so that a filter on them
+					can be compiled into the database query, see TestDiscoverAttributes.
+				-->
+				<class name="DiscoverItem">
+					<annotations>
+						<table name="TLSecDiscoverItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Named"/>
+					</generalizations>
+					<attributes>
+						<property name="code"
+							type="tl.core:String"
+						/>
+						<property name="secret"
+							type="tl.core:String"
+						/>
+						<property name="restricted"
+							type="tl.core:String"
+						/>
+						<property name="shared"
+							type="tl.core:String"
+						/>
+						<reference name="partner"
+							type="DiscoverItem"
+						>
+							<annotations>
+								<storage-algorithm>
+									<foreign-key-storage
+										storage-attribute="partner"
+										storage-type="TLSecDiscoverItem"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
+
+				<!-- Withdraws the discover attribute shared of DiscoverItem, see TestDiscoverAttributes. -->
+				<class name="DiscoverItemSub">
+					<annotations>
+						<table name="TLSecDiscoverItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="DiscoverItem"/>
+					</generalizations>
+				</class>
 			</types>
 		</module>
 	</modules>

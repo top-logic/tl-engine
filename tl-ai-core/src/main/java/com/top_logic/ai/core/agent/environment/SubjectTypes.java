@@ -16,11 +16,11 @@ import java.util.function.ToIntFunction;
 
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelPartRef;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.agent.AgentFilter;
 
@@ -29,9 +29,10 @@ import com.top_logic.ai.core.agent.AgentFilter;
  * the application states about its subject.
  *
  * <p>
- * Built when the service starts, but nothing is resolved or compiled then: the service starts before
- * the model is readable. The type of an entry is resolved for each run, so that a change of the
- * model needs no restart, and each expression is compiled at its first use.
+ * Built when the service starts, but no type is resolved then: the service starts before the model
+ * is readable. The type of an entry is resolved for each run, so that a change of the model needs no
+ * restart. A TL-Script function of an entry is compiled when the model is readable, at its first
+ * use, if the service starts before the model.
  * </p>
  *
  * <h2>Several entries for one object</h2>
@@ -64,19 +65,32 @@ import com.top_logic.ai.core.agent.AgentFilter;
 public final class SubjectTypes {
 
 	/** No entries: a run learns nothing about its subject. */
-	public static final SubjectTypes NONE = new SubjectTypes(List.of());
+	public static final SubjectTypes NONE = new SubjectTypes(List.<Entry> of());
 
 	private final List<Entry> _entries;
 
 	/**
 	 * Creates {@link SubjectTypes} from their configuration.
+	 *
+	 * @param context
+	 *        The context instantiating the functions of the entries.
+	 * @param configs
+	 *        The configured entries.
 	 */
-	public SubjectTypes(List<? extends SubjectTypeConfig> configs) {
+	public SubjectTypes(InstantiationContext context, List<? extends SubjectTypeConfig> configs) {
+		this(entries(context, configs));
+	}
+
+	private SubjectTypes(List<Entry> entries) {
+		_entries = List.copyOf(entries);
+	}
+
+	private static List<Entry> entries(InstantiationContext context, List<? extends SubjectTypeConfig> configs) {
 		List<Entry> entries = new ArrayList<>(configs.size());
 		for (SubjectTypeConfig config : configs) {
-			entries.add(new Entry(config));
+			entries.add(new Entry(context, config));
 		}
-		_entries = List.copyOf(entries);
+		return entries;
 	}
 
 	/**
@@ -259,7 +273,7 @@ public final class SubjectTypes {
 	}
 
 	/**
-	 * One configured entry, its expressions compiled at first use.
+	 * One configured entry with its instantiated functions.
 	 */
 	private static final class Entry {
 
@@ -273,19 +287,26 @@ public final class SubjectTypes {
 
 		private final AtomicBoolean _reportedUnknown = new AtomicBoolean();
 
-		Entry(SubjectTypeConfig config) {
+		Entry(InstantiationContext context, SubjectTypeConfig config) {
 			_type = config.getType();
 			_agents = List.copyOf(config.getAgents());
 			List<AgentFact> facts = new ArrayList<>();
 			for (SubjectTypeConfig.Fact fact : config.getFacts()) {
-				facts.add(new AgentFact(fact.getName(), fact.getStable(), fact.getValue()));
+				SubjectTypeConfig.Fact.Value value = context.getInstance(fact.getValue());
+				if (value == null) {
+					// Reported to the context.
+					continue;
+				}
+				facts.add(new AgentFact(fact.getName(), fact.getStable(),
+					arguments -> value.value((TLObject) arguments[0])));
 			}
 			_facts = List.copyOf(facts);
 			// Evaluated as a fact is: one evaluation and one failure rule for every function of the
 			// subject.
-			Expr instructions = config.getInstructions();
+			SubjectTypeConfig.Instructions instructions = context.getInstance(config.getInstructions());
 			_instructions = instructions == null ? null
-				: new AgentFact("Instructions for " + _type.qualifiedName(), true, instructions);
+				: new AgentFact("Instructions for " + _type.qualifiedName(), true,
+					arguments -> instructions.instructions((TLObject) arguments[0]));
 		}
 
 		List<String> agents() {

@@ -147,20 +147,9 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_SECRET_NOT_NAMED;
 
 	/**
-	 * @en Choose the format of the encrypted value.
+	 * @en The writable secret storage does not hold the secret.
 	 */
-	public static ResKey ERROR_NO_ENCRYPTION_FORMAT;
-
-	/**
-	 * @en The value is not encrypted in the format "{0}". Check that the value was copied
-	 *     completely and that the format it was encrypted in is chosen.
-	 */
-	public static ResKey1 ERROR_NOT_ENCRYPTED__FORMAT;
-
-	/**
-	 * @en The encryption support service is not running.
-	 */
-	public static ResKey ERROR_NO_CRYPT_SUPPORT;
+	public static ResKey ERROR_SECRET_NOT_IN_WRITABLE_STORE;
 
 	/**
 	 * @en {0} (implicit)

@@ -340,7 +340,7 @@ public abstract class AbstractAttributeBasedPartition implements PartitionFuncti
 	 * @return the input object, in case of historic wrappers the current-version is returned, if it
 	 *         exists
 	 */
-	protected Comparable<?> getKey(Object val) {
+	protected Object getKey(Object val) {
 		if (val instanceof Wrapper) {
 			if (!WrapperHistoryUtils.isCurrent((Wrapper) val)) {
 				Wrapper wrapper = WrapperHistoryUtils.getWrapper(Revision.CURRENT, (Wrapper) val);
@@ -349,10 +349,10 @@ public abstract class AbstractAttributeBasedPartition implements PartitionFuncti
 				}
 			}
 		}
-		else if (!(val instanceof Comparable<?>)) {
+		else if (!(val instanceof TLObject) && !(val instanceof Comparable<?>)) {
 			return new LabelKeyComparable(val);
 		}
-		return (Comparable<?>) val;
+		return val;
 	}
 
 	/**
@@ -403,7 +403,7 @@ public abstract class AbstractAttributeBasedPartition implements PartitionFuncti
 	 * @param obj
 	 *        the object to add to the partition
 	 */
-	protected void addValue(Partition aParent, Map<Object, Partition> map, Comparable<?> value, TLObject obj) {
+	protected void addValue(Partition aParent, Map<Object, Partition> map, Object value, TLObject obj) {
 		Partition partition = map.get(value);
 		if (partition == null) {
 			partition = new Partition(aParent, value, new ArrayList<>());

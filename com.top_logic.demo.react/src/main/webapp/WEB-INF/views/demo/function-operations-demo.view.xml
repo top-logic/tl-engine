@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	TL-Script functions requiring an operation on the security root.
+	
+	A function reading the configuration of the application requires the operation "Administration",
+	a function reaching out of the application the operation "ExternalCommunication", when it is
+	called from a script evaluated with the access rights of the current user - as the scripts of
+	the commands of a view are. The configuration grants "Administration" to the role
+	demo.react.Administrator and "ExternalCommunication" to the role demo.react.Notifier; the members
+	of the groups "demoAdministrators" and "demoNotifiers" hold these roles on the security root.
+	
+	An application gives a single function an operation of its own: the configuration assigns
+	webResource() the operation "ReadWebResources" of this application, which is implied by
+	"Administration" and granted to the role demo.react.ResourceReader, held by the members of the
+	group "demoResourceReaders".
+	
+	Each of the four commands evaluates its call inside try(), so the refusal of the function is
+	no failure of the command: the command writes a pair of a flag and a value to its channel - the
+	result of the call, or the message of the error - and the two alerts below the button show the
+	one or the other.
+	
+	The first command calls configVariable() directly and is refused for an account without
+	"Administration". The second command calls the privileged function demoTranslationEnabled,
+	which reads the same variable for every account and answers only whether the translation is
+	enabled; its button is enabled by canCall. The third command calls sendMail() and is refused
+	for an account without "ExternalCommunication"; for an account holding it, the mail is sent, or
+	the function reports that the mail service of the application is not active. The fourth command
+	calls webResource() for the logo of this application and is refused for an account holding
+	neither "ReadWebResources" nor "Administration".
+-->
+<view>
+	<channels>
+		<channel name="directResult"/>
+		<channel name="privilegedResult"/>
+		<channel name="mailResult"/>
+		<channel name="resourceResult"/>
+	</channels>
+
+	<panel with-inset="true">
+		<title>
+			<en>Functions requiring an operation</en>
+			<de>Funktionen mit erforderlicher Operation</de>
+		</title>
+		<text>
+			<label>
+				<en>A TL-Script function that reads the configuration of the application or reaches out of it requires an operation on the security root when a script of the user interface calls it: "Administration" for reading the configuration, "External communication" for sending a message. In this application, the members of the group "demoAdministrators" hold the first and the members of the group "demoNotifiers" the second operation. An application can give a single function an operation of its own: here, reading a web resource requires "Read web resources", which the members of the group "demoResourceReaders" hold, and the administrators with them. Run the four commands as a member of one of these groups and as an account that is in none of them.</en>
+				<de>Eine TL-Script-Funktion, die die Konfiguration der Anwendung liest oder aus der Anwendung hinausreicht, erfordert eine Operation auf der Sicherheitswurzel, wenn ein Skript der Oberfläche sie aufruft: "Administration" für das Lesen der Konfiguration, "Externe Kommunikation" für das Versenden einer Nachricht. In dieser Anwendung besitzen die Mitglieder der Gruppe "demoAdministrators" die erste und die Mitglieder der Gruppe "demoNotifiers" die zweite Operation. Eine Anwendung kann einer einzelnen Funktion eine eigene Operation geben: Hier erfordert das Lesen einer Web-Ressource "Web-Ressourcen lesen", die die Mitglieder der Gruppe "demoResourceReaders" besitzen, und mit ihnen die Administratoren. Führen Sie die vier Kommandos als Mitglied einer dieser Gruppen und als Konto aus, das in keiner von ihnen ist.</de>
+			</label>
+		</text>
+
+		<text variant="heading-sm">
+			<label>
+				<en>Calling the function directly</en>
+				<de>Die Funktion direkt aufrufen</de>
+			</label>
+		</text>
+		<text>
+			<label>
+				<en>The command calls configVariable('TRANSLATION_ENABLED'). The function requires the operation "Administration": an account without it gets the refusal naming the function and the operation.</en>
+				<de>Das Kommando ruft configVariable('TRANSLATION_ENABLED') auf. Die Funktion erfordert die Operation "Administration": Ein Konto ohne diese Operation erhält die Ablehnung, die Funktion und Operation nennt.</de>
+			</label>
+		</text>
+		<stack align="start">
+			<button>
+				<action class="com.top_logic.layout.view.command.GenericViewCommand">
+					<label>
+						<en>Read configuration variable directly</en>
+						<de>Konfigurationsvariable direkt lesen</de>
+					</label>
+					<execute-script function="try([true, configVariable('TRANSLATION_ENABLED')], catch: message -> [false, $message])">
+						<with-result>
+							<write-channel name="directResult"/>
+						</with-result>
+					</execute-script>
+				</action>
+			</button>
+		</stack>
+		<alert
+			inputs="directResult"
+			message-expr="#('The configuration variable TRANSLATION_ENABLED has the value &quot;{0}&quot;.'@en, 'Die Konfigurationsvariable TRANSLATION_ENABLED hat den Wert &quot;{0}&quot;.'@de).fill($directResult[1])"
+			severity="success"
+			visible-if="if($directResult == null, false, $directResult[0])"
+		/>
+		<alert
+			inputs="directResult"
+			message-expr="$directResult[1]"
+			severity="error"
+			visible-if="if($directResult == null, false, !$directResult[0])"
+		>
+			<title>
+				<en>The call was refused</en>
+				<de>Der Aufruf wurde abgelehnt</de>
+			</title>
+		</alert>
+
+		<text variant="heading-sm">
+			<label>
+				<en>Calling a privileged function</en>
+				<de>Eine privilegierte Funktion aufrufen</de>
+			</label>
+		</text>
+		<text>
+			<label>
+				<en>The command calls the privileged function demoTranslationEnabled() of this application. It reads the same variable without a check of the operation and answers only whether the translation is enabled. Every account may call it.</en>
+				<de>Das Kommando ruft die privilegierte Funktion demoTranslationEnabled() dieser Anwendung auf. Sie liest dieselbe Variable ohne Prüfung der Operation und antwortet nur, ob die Übersetzung eingeschaltet ist. Jedes Konto darf sie aufrufen.</de>
+			</label>
+		</text>
+		<stack align="start">
+			<button>
+				<action class="com.top_logic.layout.view.command.GenericViewCommand">
+					<label>
+						<en>Read it through a privileged function</en>
+						<de>Über eine privilegierte Funktion lesen</de>
+					</label>
+					<executability>
+						<disabled-if expr="if(canCall(demoTranslationEnabled()), null, #('You may not call this function.'@en, 'Sie dürfen diese Funktion nicht aufrufen.'@de))"/>
+					</executability>
+					<execute-script function="try([true, demoTranslationEnabled()], catch: message -> [false, $message])">
+						<with-result>
+							<write-channel name="privilegedResult"/>
+						</with-result>
+					</execute-script>
+				</action>
+			</button>
+		</stack>
+		<alert
+			inputs="privilegedResult"
+			message-expr="if($privilegedResult[1], #('The automatic translation is enabled.'@en, 'Die automatische Übersetzung ist eingeschaltet.'@de), #('The automatic translation is not enabled.'@en, 'Die automatische Übersetzung ist nicht eingeschaltet.'@de))"
+			severity="success"
+			visible-if="if($privilegedResult == null, false, $privilegedResult[0])"
+		/>
+		<alert
+			inputs="privilegedResult"
+			message-expr="$privilegedResult[1]"
+			severity="error"
+			visible-if="if($privilegedResult == null, false, !$privilegedResult[0])"
+		>
+			<title>
+				<en>The call was refused</en>
+				<de>Der Aufruf wurde abgelehnt</de>
+			</title>
+		</alert>
+
+		<text variant="heading-sm">
+			<label>
+				<en>Reaching out of the application</en>
+				<de>Aus der Anwendung hinausreichen</de>
+			</label>
+		</text>
+		<text>
+			<label>
+				<en>The command calls sendMail() with a fixed text to the address notification@example.com. The function requires the operation "External communication". Sending needs a mail server: without an active mail service, an account holding the operation gets the message of the function that the service is not active.</en>
+				<de>Das Kommando ruft sendMail() mit einem festen Text an die Adresse notification@example.com auf. Die Funktion erfordert die Operation "Externe Kommunikation". Das Versenden benötigt einen Mailserver: Ohne aktiven Maildienst erhält ein Konto mit der Operation die Meldung der Funktion, dass der Dienst nicht aktiv ist.</de>
+			</label>
+		</text>
+		<stack align="start">
+			<button>
+				<action class="com.top_logic.layout.view.command.GenericViewCommand">
+					<label>
+						<en>Send a notification mail</en>
+						<de>Benachrichtigungsmail senden</de>
+					</label>
+					<execute-script function="try([true, sendMail(subject: #('Notification of the demo application'@en, 'Benachrichtigung der Demo-Anwendung'@de).localize(), to: 'notification@example.com', body: #('This mail was sent by the demo of the functions requiring an operation.'@en, 'Diese Mail wurde von der Demo der Funktionen mit erforderlicher Operation gesendet.'@de).localize())], catch: message -> [false, $message])">
+						<with-result>
+							<write-channel name="mailResult"/>
+						</with-result>
+					</execute-script>
+				</action>
+			</button>
+		</stack>
+		<alert
+			inputs="mailResult"
+			message-expr="#('The mail was sent to notification@example.com.'@en, 'Die Mail wurde an notification@example.com gesendet.'@de)"
+			severity="success"
+			visible-if="if($mailResult == null, false, $mailResult[0])"
+		/>
+		<alert
+			inputs="mailResult"
+			message-expr="$mailResult[1]"
+			severity="error"
+			visible-if="if($mailResult == null, false, !$mailResult[0])"
+		>
+			<title>
+				<en>The mail was not sent</en>
+				<de>Die Mail wurde nicht gesendet</de>
+			</title>
+		</alert>
+
+		<text variant="heading-sm">
+			<label>
+				<en>A function with an operation of its own</en>
+				<de>Eine Funktion mit eigener Operation</de>
+			</label>
+		</text>
+		<text>
+			<label>
+				<en>The command calls webResource('/images/demo-logo.svg') and shows the name and the size of the resource. The engine declares the operation "Administration" for this function; this application assigns it the operation "Read web resources" instead, which "Administration" implies. A member of the group "demoResourceReaders" may therefore call this function, but no other administrative function.</en>
+				<de>Das Kommando ruft webResource('/images/demo-logo.svg') auf und zeigt Name und Größe der Ressource. Die Engine deklariert für diese Funktion die Operation "Administration"; diese Anwendung weist ihr stattdessen die Operation "Web-Ressourcen lesen" zu, die von "Administration" impliziert wird. Ein Mitglied der Gruppe "demoResourceReaders" darf daher diese Funktion aufrufen, aber keine andere administrative Funktion.</de>
+			</label>
+		</text>
+		<stack align="start">
+			<button>
+				<action class="com.top_logic.layout.view.command.GenericViewCommand">
+					<label>
+						<en>Read a web resource</en>
+						<de>Web-Ressource lesen</de>
+					</label>
+					<execute-script function="try([true, { resource = webResource('/images/demo-logo.svg'); [label($resource), binarySize($resource)]; }], catch: message -> [false, $message])">
+						<with-result>
+							<write-channel name="resourceResult"/>
+						</with-result>
+					</execute-script>
+				</action>
+			</button>
+		</stack>
+		<alert
+			inputs="resourceResult"
+			message-expr="#('The web resource &quot;{0}&quot; has a size of {1} bytes.'@en, 'Die Web-Ressource &quot;{0}&quot; hat eine Größe von {1} Bytes.'@de).fill($resourceResult[1][0], $resourceResult[1][1])"
+			severity="success"
+			visible-if="if($resourceResult == null, false, $resourceResult[0])"
+		/>
+		<alert
+			inputs="resourceResult"
+			message-expr="$resourceResult[1]"
+			severity="error"
+			visible-if="if($resourceResult == null, false, !$resourceResult[0])"
+		>
+			<title>
+				<en>The call was refused</en>
+				<de>Der Aufruf wurde abgelehnt</de>
+			</title>
+		</alert>
+	</panel>
+</view>

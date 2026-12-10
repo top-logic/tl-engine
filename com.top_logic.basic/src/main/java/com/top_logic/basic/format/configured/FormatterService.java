@@ -32,6 +32,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.I18NCategory;
+import com.top_logic.basic.thread.ServiceThreadLocal;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 
@@ -147,9 +148,12 @@ public final class FormatterService extends ConfiguredManagedClass<FormatterServ
 
 	}
 
-	/** All instances mapped via their Locale per Thread */
-	private final ThreadLocal<ConcurrentMap<ZoneAndLocale, Formatter>> _threadInstances =
-		new ThreadLocal<>();
+	/**
+	 * The {@link Formatter}s of each thread by their {@link TimeZone} and {@link Locale}, dropped in
+	 * {@link #shutDown()}.
+	 */
+	private final ServiceThreadLocal<ConcurrentMap<ZoneAndLocale, Formatter>> _threadInstances =
+		new ServiceThreadLocal<>(ConcurrentHashMap::new);
 
 	private Map<String, FormatDefinition<?>> _formats;
 
@@ -188,10 +192,6 @@ public final class FormatterService extends ConfiguredManagedClass<FormatterServ
 	 */
 	public Formatter getThreadInstance(TimeZone timeZone, Locale locale) {
 		ConcurrentMap<ZoneAndLocale, Formatter> formatterByLocale = _threadInstances.get();
-		if (formatterByLocale == null) {
-			formatterByLocale = new ConcurrentHashMap<>();
-			_threadInstances.set(formatterByLocale);
-		}
 
 		ZoneAndLocale key = new ZoneAndLocale(timeZone, locale);
 		Formatter instance = formatterByLocale.get(key);
@@ -200,6 +200,15 @@ public final class FormatterService extends ConfiguredManagedClass<FormatterServ
 			instance = MapUtil.putIfAbsent(formatterByLocale, key, newInstance);
 		}
 		return instance;
+	}
+
+	@Override
+	protected void shutDown() {
+		try {
+			_threadInstances.clear();
+		} finally {
+			super.shutDown();
+		}
 	}
 
 	/**

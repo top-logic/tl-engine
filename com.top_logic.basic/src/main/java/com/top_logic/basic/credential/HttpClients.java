@@ -6,6 +6,9 @@
 package com.top_logic.basic.credential;
 
 import java.net.http.HttpClient;
+import java.security.NoSuchAlgorithmException;
+
+import javax.net.ssl.SSLContext;
 
 /**
  * Creation of the <code>java.net.http</code> {@link HttpClient} of a consumer of an external
@@ -58,6 +61,54 @@ public final class HttpClients {
 			trimmed = trimmed.substring(0, trimmed.length() - 3);
 		}
 		return trimmed;
+	}
+
+	/**
+	 * Creates a builder of an {@link HttpClient} that is built later, e.g. by a
+	 * {@link LazyHttpClient} with the first request, and connects with the TLS settings of this
+	 * call.
+	 *
+	 * <p>
+	 * A builder without TLS settings takes the default TLS settings of the JVM when the client is
+	 * built. This builder takes them now, so a client that is built later connects as one that is
+	 * built at once.
+	 * </p>
+	 *
+	 * @param tls
+	 *        The client TLS of the connections, <code>null</code> for the default TLS settings of
+	 *        the JVM.
+	 * @return A builder the consumer adds its further settings to.
+	 */
+	public static HttpClient.Builder newPinnedBuilder(ClientTLS tls) {
+		HttpClient.Builder builder = newBuilder(tls);
+		if (tls == null) {
+			try {
+				builder.sslContext(SSLContext.getDefault());
+			} catch (NoSuchAlgorithmException ex) {
+				// The JVM has no default TLS settings; building the client reports that.
+			}
+		}
+		return builder;
+	}
+
+	/**
+	 * Ends the given client: its running requests are aborted, and the call returns when the
+	 * threads of the client are gone.
+	 *
+	 * <p>
+	 * Called by the owner of a client when the owner itself is shut down, so that no thread of the
+	 * client outlives the application.
+	 * </p>
+	 *
+	 * @param client
+	 *        The client to end, <code>null</code> for none.
+	 */
+	public static void close(HttpClient client) {
+		if (client == null) {
+			return;
+		}
+		client.shutdownNow();
+		client.close();
 	}
 
 }

@@ -8,7 +8,6 @@ package com.top_logic.search.embed;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +31,7 @@ import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.HttpClients;
+import com.top_logic.basic.credential.LazyHttpClient;
 import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -191,7 +191,7 @@ public class OpenAiCompatibleEmbedder extends AbstractEmbedder<OpenAiCompatibleE
 		boolean getSendDimensions();
 	}
 
-	private final HttpClient _client;
+	private final LazyHttpClient _client;
 
 	private final URI _endpoint;
 
@@ -207,7 +207,16 @@ public class OpenAiCompatibleEmbedder extends AbstractEmbedder<OpenAiCompatibleE
 		_credentials = CredentialProvider.create(context, _endpoint.toString(), config.getCredentials(),
 			config.getApiKey(), CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER);
 		ClientTLS tls = context.getInstance(config.getTls());
-		_client = HttpClients.newBuilder(tls).connectTimeout(Duration.ofSeconds(30)).build();
+		// The TLS settings are those of now, the client is created with the first request.
+		_client = new LazyHttpClient(HttpClients.newPinnedBuilder(tls).connectTimeout(Duration.ofSeconds(30))::build);
+	}
+
+	/**
+	 * Ends the client of the requests to the embedding server.
+	 */
+	@Override
+	public void close() {
+		_client.close();
 	}
 
 	@Override
@@ -224,7 +233,7 @@ public class OpenAiCompatibleEmbedder extends AbstractEmbedder<OpenAiCompatibleE
 		boolean renewed = false;
 		for (int attempt = 1; attempt <= attempts; attempt++) {
 			try {
-				HttpResponse<String> response = _client.send(request(body),
+				HttpResponse<String> response = _client.get().send(request(body),
 					HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 				int status = response.statusCode();
 				if (status == 200) {

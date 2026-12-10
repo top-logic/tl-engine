@@ -54,6 +54,16 @@
 						</tooltips>
 					</chart>
 				</card>
+
+				<card>
+					<title>
+						<en>Pie Chart with Own Colors</en>
+						<de>Tortendiagramm mit eigenen Farben</de>
+					</title>
+					<chart data="{      'type': 'pie',      'data': {       'labels': list('North', 'South', 'East', 'West'),       'datasets': [{        'data': list(4, 3, 2, 1),        'backgroundColor': list('#2e7d32', '#f9a825', '#c62828', '#1565c0')       }]      },      'options': {       'maintainAspectRatio': false      }     }">
+						<inputs/>
+					</chart>
+				</card>
 			</grid>
 
 			<card>

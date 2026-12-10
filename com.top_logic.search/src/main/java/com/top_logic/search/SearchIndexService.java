@@ -98,27 +98,50 @@ public class SearchIndexService extends ConfiguredManagedClass<SearchIndexServic
 	@Override
 	protected void startUp() {
 		super.startUp();
+		try {
+			_index = startIndex();
+		} catch (RuntimeException | Error ex) {
+			// The service is not shut down after a failed start, and a restart creates a new embedder.
+			closeEmbedder();
+			throw ex;
+		}
+	}
+
+	private SearchIndex startIndex() {
 		Path root = Path.of(AliasManager.getInstance().replace(getConfig().getLocation()));
 		SearchIndex index = new SearchIndex(getConfig(), _embedder,
 			root, PersistencyLayer.getKnowledgeBase());
 		try {
 			index.start();
 		} catch (IOException | RuntimeException ex) {
-			// The service is not shut down after a failed start, and a restart creates a new embedder.
-			closeEmbedder();
 			throw new RuntimeException("Cannot open the search index in " + root + ": " + ex.getMessage(), ex);
 		}
-		_index = index;
+		return index;
 	}
 
 	@Override
 	protected void shutDown() {
-		if (_index != null) {
-			_index.stop();
-			_index = null;
+		SearchIndex index = _index;
+		_index = null;
+		// Each step runs also when one before it fails.
+		try {
+			if (index != null) {
+				stopIndex(index);
+			}
+		} finally {
+			try {
+				closeEmbedder();
+			} finally {
+				super.shutDown();
+			}
 		}
-		closeEmbedder();
-		super.shutDown();
+	}
+
+	/**
+	 * Stops the given index. Package-visible for testing.
+	 */
+	void stopIndex(SearchIndex index) {
+		index.stop();
 	}
 
 	private void closeEmbedder() {

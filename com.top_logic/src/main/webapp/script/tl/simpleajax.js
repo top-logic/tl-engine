@@ -1705,7 +1705,6 @@ services.AJAXServiceClass = function() {
 	 *            context path of the application.
 	 */
 	this.logout = function(page) {
-		services.ajax.mainLayout.document.body.onunload = function() {};
 		services.ajax.mainLayout.document.location = WebService.prototype.CONTEXT_PATH + page;
 	};	
 	

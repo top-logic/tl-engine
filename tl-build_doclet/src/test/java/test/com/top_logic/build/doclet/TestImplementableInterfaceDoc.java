@@ -101,22 +101,109 @@ public class TestImplementableInterfaceDoc extends TestCase {
 	}
 
 	/**
-	 * An interface bound by a sub-interface of the polymorphic configuration, or used as element
-	 * type of a collection or map is exported.
+	 * A list, array, or list with a format of its own whose entries are polymorphic
+	 * configurations of an interface exports the interface.
 	 */
-	public void testIndirectBinding() {
-		assertEquals("The result of Callback.", _messages.getProperty(PACKAGE + ".Callback.runCallback.return"));
-		assertEquals("The result of Listed.", _messages.getProperty(PACKAGE + ".Listed.runListed.return"));
-		assertEquals("The result of Mapped.", _messages.getProperty(PACKAGE + ".Mapped.runMapped.return"));
+	public void testMultipleValues() {
+		assertExported("Listed");
+		assertExported("ArrayEntry");
+		assertExported("FormattedListed");
 	}
 
 	/**
-	 * Interfaces with type parameters and interfaces not referenced from a configuration property
-	 * are not exported.
+	 * An instance-valued property or list exports its interface.
+	 */
+	public void testInstanceValued() {
+		assertExported("Instance");
+		assertExported("InstanceListed");
+	}
+
+	/**
+	 * A redeclared method of {@link Object} and an overloaded default method do not prevent the
+	 * export of an interface with a single abstract method.
+	 */
+	public void testObjectMethod() {
+		assertExported("WithObjectMethod");
+	}
+
+	/**
+	 * Only the methods a script implements are exported: abstract methods (also the abstract one
+	 * of overloaded methods) and default methods, but no methods of {@link Object}, no methods
+	 * hidden from scripts, no generic and no overloaded default methods.
+	 */
+	public void testImplementedMethods() {
+		assertExported("MethodRule");
+		assertEquals("Default method of MethodRule.",
+			_messages.getProperty(PACKAGE + ".MethodRule.plainDefault.tooltip"));
+
+		assertNoMethodKeys(PACKAGE + ".WithObjectMethod.equals");
+		assertNoMethodKeys(PACKAGE + ".MethodRule.hiddenDefault");
+		assertNoMethodKeys(PACKAGE + ".MethodRule.genericDefault");
+		assertNoMethodKeys(PACKAGE + ".MethodRule.overloadedDefault");
+
+		// The overloaded default method does not override the documentation of the abstract one.
+		String overloaded = PACKAGE + ".WithObjectMethod.runWithObjectMethod";
+		assertEquals("Operation of WithObjectMethod.", _messages.getProperty(overloaded + ".tooltip"));
+		assertNull(_messages.getProperty(overloaded + ".param.other.tooltip"));
+	}
+
+	private void assertNoMethodKeys(String key) {
+		for (String suffix : new String[] { "", ".tooltip", ".return", ".param.input.tooltip" }) {
+			assertNull(key + suffix, _messages.getProperty(key + suffix));
+		}
+	}
+
+	/**
+	 * Properties that accept no script at runtime do not export their interface.
+	 */
+	public void testPropertyNotScriptable() {
+		// Sub-interface of the polymorphic configuration.
+		assertNotExported("Callback");
+		// Map, list with key property.
+		assertNotExported("Mapped");
+		assertNotExported("Keyed");
+		// Format of its own: single valued, list of instances.
+		assertNotExported("Formatted");
+		assertNotExported("FormattedInstance");
+		// Value binding, derived property.
+		assertNotExported("Bound");
+		assertNotExported("DerivedValue");
+		// Property annotated to accept no script.
+		assertNotExported("PropertyExcluded");
+		// Instance of a configured instance, interface property without instance format.
+		assertNotExported("ConfiguredThing");
+		assertNotExported("Plain");
+	}
+
+	/**
+	 * Interfaces that cannot be implemented by a script are not exported.
+	 */
+	public void testInterfaceNotScriptable() {
+		assertNotExported("Excluded");
+		assertNull(_messages.getProperty(PACKAGE + ".ExcludedSub.runExcludedSub.return"));
+		assertNotExported("Overloaded");
+		assertNotExported("GenericMethod");
+	}
+
+	/**
+	 * Interfaces with type parameters, interfaces without source and interfaces not referenced
+	 * from a configuration property are not exported.
 	 */
 	public void testNotExported() {
 		assertNull(_messages.getProperty(PACKAGE + ".Generic.runGeneric"));
 		assertNull(_messages.getProperty(PACKAGE + ".Unused.runUnused"));
+	}
+
+	private void assertExported(String name) {
+		assertEquals("The result of " + name + ".",
+			_messages.getProperty(PACKAGE + "." + name + ".run" + name + ".return"));
+	}
+
+	private void assertNotExported(String name) {
+		String key = PACKAGE + "." + name + ".run" + name;
+		assertNull(key, _messages.getProperty(key));
+		assertNull(key, _messages.getProperty(key + ".tooltip"));
+		assertNull(key, _messages.getProperty(key + ".return"));
 	}
 
 	/**

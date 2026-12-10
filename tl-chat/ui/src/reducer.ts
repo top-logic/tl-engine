@@ -12,6 +12,7 @@ import type {
   NoticeKind,
   NoticeMessage,
   RunMeta,
+  TokenUsage,
   ThinkingBlock,
   ToolCall,
   ToolCallStatus,
@@ -35,7 +36,8 @@ export type ChatAction =
   | { type: 'RESUME_TEXT'; id: string }
   | { type: 'ADD_TOOL'; toolUseId: string; name: string; input: unknown; depth?: number }
   | { type: 'UPDATE_TOOL'; toolUseId: string; status: ToolCallStatus; durationMs?: number }
-  | { type: 'SET_RUN_COST'; runId: string; cost: number; currency: string }
+  /** What a run reported at its end: the tokens it consumed, and its cost when it was priced. */
+  | { type: 'SET_RUN_TOTALS'; runId: string; usage?: TokenUsage; cost?: number; currency?: string }
   | { type: 'ADD_TOOL_RESULT'; toolUseId: string; output: string; isError?: boolean }
   | { type: 'APPEND_THINKING'; delta: string }
   | { type: 'ADD_ERROR'; message: string; code?: string }
@@ -315,9 +317,15 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
           ? { ...m, durationMs: Date.now() - m.startedAt }
           : m,
       )
-    case 'SET_RUN_COST':
+    case 'SET_RUN_TOTALS':
       return messages.map((m) =>
-        m.type === 'run_meta' && m.runId === action.runId ? { ...m, cost: action.cost, currency: action.currency } : m,
+        m.type === 'run_meta' && m.runId === action.runId
+          ? {
+              ...m,
+              ...(action.usage ? { usage: action.usage } : {}),
+              ...(action.currency && action.cost !== undefined ? { cost: action.cost, currency: action.currency } : {}),
+            }
+          : m,
       )
     case 'RESUME_RUN':
       // The inverse, for a turn restored while its run is still going (#544): the transcript

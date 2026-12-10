@@ -151,16 +151,29 @@ describe('removing turns', () => {
   })
 })
 
-describe('the cost of a run', () => {
-  it('is put on the line of the run it was reported for', () => {
+describe('the totals of a run', () => {
+  it('put the cost on the line of the run it was reported for', () => {
     const messages = run([
       { type: 'START_RUN', runId: 'r1' },
       { type: 'START_RUN', runId: 'r2' },
-      { type: 'SET_RUN_COST', runId: 'r2', cost: 0.0024, currency: 'USD' },
+      { type: 'SET_RUN_TOTALS', runId: 'r2', cost: 0.0024, currency: 'USD' },
     ])
     const metas = messages.filter((m) => m.type === 'run_meta')
     expect(metas.map((m) => ('cost' in m ? m.cost : undefined))).toEqual([undefined, 0.0024])
     expect(metas.map((m) => ('currency' in m ? m.currency : undefined))).toEqual([undefined, 'USD'])
+  })
+
+  /** A run without a price still reports its tokens at its end, and they land on its line. */
+  it('put the tokens on the line of the run, with or without a cost', () => {
+    const usage = { inputTokens: 109, outputTokens: 9, thinkingTokens: 3, cacheReadTokens: 200, cacheWriteTokens: 65 }
+    const messages = run([
+      { type: 'START_RUN', runId: 'r1' },
+      { type: 'START_RUN', runId: 'r2' },
+      { type: 'SET_RUN_TOTALS', runId: 'r2', usage },
+    ])
+    const metas = messages.filter((m) => m.type === 'run_meta')
+    expect(metas.map((m) => (m.type === 'run_meta' ? m.usage : 'missing'))).toEqual([undefined, usage])
+    expect(metas.map((m) => (m.type === 'run_meta' ? m.currency : 'missing'))).toEqual([undefined, undefined])
   })
 })
 

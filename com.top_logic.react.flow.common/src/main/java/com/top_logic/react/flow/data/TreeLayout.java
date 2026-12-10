@@ -243,8 +243,10 @@ public interface TreeLayout extends com.top_logic.react.flow.data.FloatingLayout
 	 * <p>
 	 * A column consists of the nodes the layout places one below the other: the children of a
 	 * node, in a {@link #isCompact()} tree all nodes of the same depth below a common parent, and in a
-	 * sub-grid (see {@link #getChildSplitThreshold()}) each sub-column on its own. The parent of a
-	 * column is not aligned with it.
+	 * sub-grid (see {@link #getChildSplitThreshold()}) each sub-column on its own. In a row-wise
+	 * sub-grid (see {@link #isRowWise()}), the children of the sub-grid's nodes, placed one below the
+	 * other to the right of the sub-grid, form a column as well. The parent of a column is not
+	 * aligned with it.
 	 * </p>
 	 */
 	com.top_logic.react.flow.data.ColumnAlign getColumnAlign();

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The view of the travelers of a trip, named by the <field-view> among the annotations of the
+	travelers column of the table edited row by row in demo/field-view-tables.view.xml. The column
+	annotation takes precedence over the <field-view> of the attribute demo.react:Trip#travelers: the
+	cells of this column open this view, a form field of the attribute opens
+	demo/field-view/trip-travelers.view.xml.
+-->
+<view>
+	<fields>
+		<field attribute="travelers"/>
+	</fields>
+</view>

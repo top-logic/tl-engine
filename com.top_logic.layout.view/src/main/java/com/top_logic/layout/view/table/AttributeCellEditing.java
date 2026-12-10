@@ -24,6 +24,8 @@ import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.AnnotationContainer;
+import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.DynamicVisibility;
 import com.top_logic.model.annotate.ModeSelector;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
@@ -62,7 +64,9 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
  * An attribute with a {@link TLFieldView} is edited in a dialog showing its view, which edits the
  * row, see {@link FieldViewEditing}: the cell shows a preview of the value and a button opening
  * the dialog. As for a composition, the view is displayed wherever the user may read the
- * attribute, and edits the row only where the attribute can be changed.
+ * attribute, and edits the row only where the attribute can be changed. A {@link TLFieldView}
+ * among the annotations the column declares takes precedence over the one of the attribute, see
+ * {@link #AttributeCellEditing(String, boolean, AnnotationLookup)}.
  * </p>
  */
 public class AttributeCellEditing implements CellEditing {
@@ -71,8 +75,10 @@ public class AttributeCellEditing implements CellEditing {
 
 	private final boolean _required;
 
+	private final AnnotationLookup _annotations;
+
 	/**
-	 * Creates an {@link AttributeCellEditing}.
+	 * Creates an {@link AttributeCellEditing} of a column declaring no annotations of its own.
 	 *
 	 * @param attribute
 	 *        The name of the attribute holding the cell values.
@@ -80,8 +86,24 @@ public class AttributeCellEditing implements CellEditing {
 	 *        Whether every row type holding the attribute requires a value for it.
 	 */
 	public AttributeCellEditing(String attribute, boolean required) {
+		this(attribute, required, AnnotationContainer.EMPTY);
+	}
+
+	/**
+	 * Creates an {@link AttributeCellEditing}.
+	 *
+	 * @param attribute
+	 *        The name of the attribute holding the cell values.
+	 * @param required
+	 *        Whether every row type holding the attribute requires a value for it.
+	 * @param annotations
+	 *        The annotations the column declares. They take precedence over the ones of the
+	 *        attribute, which is resolved at each row.
+	 */
+	public AttributeCellEditing(String attribute, boolean required, AnnotationLookup annotations) {
 		_attribute = attribute;
 		_required = required;
+		_annotations = annotations;
 	}
 
 	@Override
@@ -132,8 +154,16 @@ public class AttributeCellEditing implements CellEditing {
 	 * Whether the value of the given attribute is edited in a dialog: the parts of a composition,
 	 * and the value of an attribute with a {@link TLFieldView}.
 	 */
-	private static boolean editsInDialog(TLStructuredTypePart part) {
-		return AttributeOptions.isComposition(part) || FieldViewEditing.fieldView(part) != null;
+	private boolean editsInDialog(TLStructuredTypePart part) {
+		return AttributeOptions.isComposition(part) || fieldView(part) != null;
+	}
+
+	/**
+	 * The {@link TLFieldView} of the cell of the given attribute: the one the column declares, the
+	 * one of the attribute otherwise; {@code null} for none.
+	 */
+	private TLFieldView fieldView(TLStructuredTypePart part) {
+		return part == null ? null : FieldViewEditing.fieldView(ColumnType.layered(_annotations, part));
 	}
 
 	@Override
@@ -168,7 +198,7 @@ public class AttributeCellEditing implements CellEditing {
 	public ReactControl createControl(ReactContext context, Object row, BoundFieldModel model) {
 		TLStructuredTypePart part = part(row);
 		ReactControl control;
-		TLFieldView fieldView = FieldViewEditing.fieldView(part);
+		TLFieldView fieldView = fieldView(part);
 		if (model instanceof DialogCellModel dialogModel && fieldView != null) {
 			control = FieldViewEditing.createControl(context, dialogModel, fieldView);
 		} else if (model instanceof DialogCellModel composition) {

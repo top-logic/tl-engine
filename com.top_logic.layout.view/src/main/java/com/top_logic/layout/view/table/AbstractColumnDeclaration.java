@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.table;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,6 +22,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
@@ -41,6 +43,7 @@ import com.top_logic.mig.html.HTMLUtil;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.AnnotatedConfig;
+import com.top_logic.model.annotate.AnnotationContainer;
 import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
 import com.top_logic.model.annotate.ui.AnnotationValueColorProvider;
@@ -104,6 +107,20 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 
 		/** Configuration name for {@link #getLabel()}. */
 		String LABEL = "label";
+
+		/**
+		 * The display annotations of the column, taking precedence over the ones of the attribute
+		 * or type holding its values, e.g. a {@link com.top_logic.layout.view.form.TLFieldView}
+		 * naming the view a cell of the column opens.
+		 *
+		 * <p>
+		 * The annotations are parts of the column in the view designer, so that a view an
+		 * annotation names is reached from the column.
+		 * </p>
+		 */
+		@Override
+		@TreeProperty
+		Collection<TLAttributeAnnotation> getAnnotations();
 
 		/** Configuration name for {@link #getFilter()}. */
 		String FILTER = "filter";
@@ -739,6 +756,14 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	 */
 	protected final ResKey label() {
 		return _label;
+	}
+
+	/**
+	 * The display annotations the declaration states, taking precedence over the ones of the
+	 * attribute or type holding the values of its columns; empty where it states none.
+	 */
+	protected final AnnotationLookup declaredAnnotations() {
+		return _annotations == null ? AnnotationContainer.EMPTY : _annotations;
 	}
 
 	@Override

@@ -1331,7 +1331,9 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * The value of an attribute with a {@link TLFieldView} is shown by a preview with a button
 	 * opening the view of the attribute over the object owning the value, which displays it without
 	 * editing it, see {@link FieldViewEditing#createDisplayControl(ReactContext, TLStructuredTypePart,
-	 * TLObject, Object)}. Without an owner, the value is displayed as any other.
+	 * TLFieldView, TLObject, Object)}. The {@link TLFieldView} is read from
+	 * {@link ColumnType#annotations()}, so one the column declares takes precedence over the one of
+	 * the attribute. Without an owner, the value is displayed as any other.
 	 * </p>
 	 *
 	 * <p>
@@ -1384,9 +1386,10 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		TLStructuredTypePart part = columnType.part();
 		boolean multiple = columnType.multiple();
 		if (part != null) {
-			if (owner instanceof TLObject object && FieldViewEditing.fieldView(part) != null) {
+			TLFieldView fieldView = FieldViewEditing.fieldView(columnType.annotations());
+			if (owner instanceof TLObject object && fieldView != null) {
 				// The view of the attribute displays the object holding the value, in a dialog.
-				return FieldViewEditing.createDisplayControl(context, part, object, value);
+				return FieldViewEditing.createDisplayControl(context, part, fieldView, object, value);
 			}
 			if (displaysPartsAsSelection(part)) {
 				// The parts of a composition are viewed in a dialog, with their own attributes.

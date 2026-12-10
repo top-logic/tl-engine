@@ -31,6 +31,7 @@ import com.top_logic.layout.view.form.TLFieldView;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.AnnotationLookup;
 
 /**
  * The edit of an attribute with a {@link TLFieldView} in a table cell: a
@@ -51,8 +52,9 @@ import com.top_logic.model.TLStructuredTypePart;
  *
  * <p>
  * Where the attribute cannot be changed on the row, and in a cell that only displays the value
- * (see {@link #createDisplayControl(ReactContext, TLStructuredTypePart, TLObject, Object)}), the
- * dialog shows the view in a form in view mode, which displays the row only.
+ * (see
+ * {@link #createDisplayControl(ReactContext, TLStructuredTypePart, TLFieldView, TLObject, Object)}),
+ * the dialog shows the view in a form in view mode, which displays the row only.
  * </p>
  *
  * <p>
@@ -87,10 +89,11 @@ public class FieldViewEditing implements ReactCompactFieldControl.Editing {
 	}
 
 	/**
-	 * The {@link TLFieldView} of the given attribute, {@code null} if it has none.
+	 * The {@link TLFieldView} among the given annotations - of an attribute, or the ones a table
+	 * column states over those of its attribute -, {@code null} if there is none.
 	 */
-	public static TLFieldView fieldView(TLStructuredTypePart part) {
-		return part == null ? null : part.getAnnotation(TLFieldView.class);
+	public static TLFieldView fieldView(AnnotationLookup annotations) {
+		return annotations == null ? null : annotations.getAnnotation(TLFieldView.class);
 	}
 
 	/**
@@ -103,7 +106,8 @@ public class FieldViewEditing implements ReactCompactFieldControl.Editing {
 	 * @param model
 	 *        The field of the cell.
 	 * @param fieldView
-	 *        The annotation of the attribute.
+	 *        The annotation naming the view: the one of the column of the cell, or the one of the
+	 *        attribute.
 	 */
 	public static ReactControl createControl(ReactContext context, DialogCellModel model, TLFieldView fieldView) {
 		TLStructuredTypePart part = model.getPart();
@@ -119,14 +123,16 @@ public class FieldViewEditing implements ReactCompactFieldControl.Editing {
 	 *        The context to create the control in.
 	 * @param part
 	 *        The attribute.
+	 * @param fieldView
+	 *        The annotation naming the view: the one of the column of the cell, or the one of the
+	 *        attribute.
 	 * @param object
 	 *        The object holding the value.
 	 * @param value
 	 *        The value of the attribute on the object.
 	 */
-	public static ReactControl createDisplayControl(ReactContext context, TLStructuredTypePart part, TLObject object,
-			Object value) {
-		TLFieldView fieldView = fieldView(part);
+	public static ReactControl createDisplayControl(ReactContext context, TLStructuredTypePart part,
+			TLFieldView fieldView, TLObject object, Object value) {
 		AbstractFieldModel model = new AbstractFieldModel(value);
 		model.setEditable(false);
 		return compactControl(context, model, part, fieldView,

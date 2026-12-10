@@ -7,6 +7,10 @@
 	the changes into the row, Cancel leaves the row as it was. A cell that only displays the value opens
 	the view displaying the trip only.
 	
+	The travelers column of "Edited row by row" names a view of its own among its annotations: its cells
+	open demo/field-view/trip-travelers-compact.view.xml, which takes precedence over the view the
+	attribute names.
+	
 	"Edited row by row" is a table of all trips without a form: each row is an edit of its own, OK in
 	the dialog starts the edit of the row, which is saved when another row is selected or with "Save
 	row". "Travel plans" edits the trips of a travel plan in a composition table of a form: OK in the
@@ -37,8 +41,8 @@
 					<inset>
 						<text>
 							<label>
-								<en>The table is in no form: each row is an edit of its own. The cells of the stops and the travelers open the views of these attributes; OK in the dialog starts the edit of the row, which is saved when another row is selected or with "Save row".</en>
-								<de>Die Tabelle steht in keinem Formular: Jede Zeile ist eine eigene Bearbeitung. Die Zellen der Stationen und der Reisenden öffnen die Views dieser Attribute; OK im Dialog beginnt die Bearbeitung der Zeile, die gespeichert wird, wenn eine andere Zeile gewählt wird, oder mit "Zeile speichern".</de>
+								<en>The table is in no form: each row is an edit of its own. The cells of the stops and the travelers open the views of these attributes; OK in the dialog starts the edit of the row, which is saved when another row is selected or with "Save row". The travelers column names a view of its own, which replaces the one of the attribute in its cells.</en>
+								<de>Die Tabelle steht in keinem Formular: Jede Zeile ist eine eigene Bearbeitung. Die Zellen der Stationen und der Reisenden öffnen die Views dieser Attribute; OK im Dialog beginnt die Bearbeitung der Zeile, die gespeichert wird, wenn eine andere Zeile gewählt wird, oder mit "Zeile speichern". Die Spalte der Reisenden nennt eine eigene View, die in ihren Zellen die des Attributs ersetzt.</de>
 							</label>
 						</text>
 					</inset>
@@ -63,7 +67,15 @@
 							<column
 								attribute="travelers"
 								width="220"
-							/>
+							>
+								<annotations>
+									<field-view
+										height="300"
+										view="demo/field-view/trip-travelers-compact.view.xml"
+										width="400"
+									/>
+								</annotations>
+							</column>
 						</columns>
 						<rows><![CDATA[all(`demo.react:Trip`)]]></rows>
 					</table>

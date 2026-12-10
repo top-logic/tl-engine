@@ -92,6 +92,7 @@ import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
+import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.GenericViewCommand;
@@ -105,6 +106,7 @@ import com.top_logic.layout.view.form.ChannelFieldBinding;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.NumberInputControlProvider;
 import com.top_logic.layout.view.form.SelectControlProvider;
+import com.top_logic.layout.view.form.TLFieldView;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
@@ -1144,6 +1146,30 @@ public class TestValueInputElement extends TestCase {
 			fail("An ordered single value must be reported.");
 		} catch (ConfigurationException | AbortExecutionException ex) {
 			// Expected: the element reports the error to its instantiation context.
+		}
+	}
+
+	/**
+	 * A {@link TLFieldView} among the annotations of an input is reported: the view of a field
+	 * view edits an object, and an input holds none. A view holding such an input is not loaded.
+	 */
+	public void testFieldViewOfAnInputIsAnError() throws Exception {
+		ViewElement.Config view = ViewLoader.parseConfig(List.of(CharacterContents.newContent(
+			"<view><" + ValueInputElement.Config.TAG_NAME + " " + ValueInputElement.Config.VALUE + "='" + PICKED
+				+ "'><annotations><" + TLFieldView.TAG_NAME + " " + TLFieldView.VIEW
+				+ "='test/field-view/note.view.xml'/></annotations></" + ValueInputElement.Config.TAG_NAME
+				+ "></view>",
+			"test-input-field-view.view.xml")));
+
+		try {
+			ViewLoader.instantiateView(view);
+			fail("A field view of an input must be reported.");
+		} catch (ConfigurationException ex) {
+			Throwable problem = ex.getCause();
+			assertTrue("The input reports a configuration error: " + problem,
+				problem instanceof ConfigurationException);
+			assertEquals(com.top_logic.layout.view.I18NConstants.ERROR_FIELD_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION,
+				((ConfigurationException) problem).getErrorKey().plain());
 		}
 	}
 

@@ -103,6 +103,7 @@ public class CompositionTableElement implements UIElement {
 		 * The column definitions for this table.
 		 */
 		@Name(COLUMNS)
+		@TreeProperty
 		ColumnsConfig getColumns();
 
 		/**

@@ -8,6 +8,7 @@ package com.top_logic.layout.view.element;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -20,6 +21,7 @@ import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
@@ -53,6 +55,7 @@ import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.select.OptionOrder;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
+import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
@@ -70,6 +73,7 @@ import com.top_logic.layout.view.form.ChannelFieldBinding;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
+import com.top_logic.layout.view.form.TLFieldView;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.model.TLClass;
@@ -78,6 +82,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.LabelPosition;
+import com.top_logic.model.annotate.TLAttributeAnnotation;
 import com.top_logic.model.annotate.TLValueCount;
 import com.top_logic.model.annotate.TLValueNormalizer;
 import com.top_logic.model.annotate.util.ValueCountConstraintCheck;
@@ -150,6 +155,11 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
+ * A {@link TLFieldView} is no annotation of an input: its view edits the object holding an
+ * attribute, and an input holds no object. A view with an input stating one cannot be loaded.
+ * </p>
+ *
+ * <p>
  * A {@link Config#getOnSubmit() submit command} turns the input into an action over the value the
  * user enters: a search field or a jump-to box runs it on Enter, an input whose value is applied at
  * once runs it on every edit the user finishes, as {@link Config#getSubmitOn() stated}. A value
@@ -194,6 +204,18 @@ public class ValueInputElement implements UIElement {
 		@Override
 		@ClassDefault(ValueInputElement.class)
 		Class<? extends UIElement> getImplementationClass();
+
+		/**
+		 * The display annotations of the value, as an attribute has them.
+		 *
+		 * <p>
+		 * The annotations are parts of the input in the view designer, as the ones of a table
+		 * column are.
+		 * </p>
+		 */
+		@Override
+		@TreeProperty
+		Collection<TLAttributeAnnotation> getAnnotations();
 
 		/** Configuration name for {@link #getValue()}. */
 		String VALUE = "value";
@@ -689,6 +711,13 @@ public class ValueInputElement implements UIElement {
 		_mandatory = config.getMandatory();
 		_valueCount =
 			_multiple ? ValueCountConstraintCheck.forAnnotation(config.getAnnotation(TLValueCount.class)) : null;
+		if (config.getAnnotation(TLFieldView.class) != null) {
+			ConfigurationException problem = new ConfigurationException(
+				I18NConstants.ERROR_FIELD_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION.fill(TLFieldView.TAG_NAME,
+					config.location()),
+				Config.ANNOTATIONS, TLFieldView.TAG_NAME);
+			context.error(problem.getMessage(), problem);
+		}
 		_annotations = config;
 		_normalizer = ValueNormalizer.annotated(config);
 		_label = config.getLabel();

@@ -282,6 +282,7 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		 * </p>
 		 */
 		@Name(COLUMNS)
+		@TreeProperty
 		ColumnsConfig getColumns();
 
 		/**

@@ -89,7 +89,8 @@ import com.top_logic.util.error.TopLogicException;
  * <code>fixed</code> and one for <code>name</code>), the composition <code>plainParts</code>
  * without annotation, and the reference <code>contact</code> to an <code>Other</code>, whose view
  * <code>test/field-view/contact.view.xml</code> shows the field <code>note</code> of the referenced
- * object.
+ * object. The view <code>test/field-view/column.view.xml</code> (a field for <code>name</code> and
+ * one for <code>plain</code>) is named by table columns over their own annotations.
  * </p>
  */
 public class TestFieldViewCell extends AbstractModelAccessTest {
@@ -118,6 +119,10 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 
 	private static final String SUB_PARTS = "subParts";
 
+	private static final String PLAIN = "plain";
+
+	private static final String REMARK = "remark";
+
 	/** The command a button is pressed with. */
 	private static final String CLICK = "click";
 
@@ -129,6 +134,18 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 		+ "'><columns><column attribute='" + NAME + "'/><column attribute='" + NOTE + "'/><column attribute='"
 		+ FIXED + "'/><column attribute='" + PARTS + "'/><column attribute='" + PLAIN_PARTS
 		+ "'/><column attribute='" + CONTACT + "'/></columns></composition-table></form>";
+
+	/** The view the columns of {@link #COLUMN_VIEW_TABLE} name among their own annotations. */
+	private static final String COLUMN_VIEW = "test/field-view/column.view.xml";
+
+	/**
+	 * A table of the owners whose columns <code>plain</code> (an attribute without field view) and
+	 * <code>note</code> (an attribute with a field view of its own) name the {@link #COLUMN_VIEW}
+	 * among their annotations, and whose column <code>remark</code> declares no annotations.
+	 */
+	private static final String COLUMN_VIEW_TABLE = "<form input='" + INPUT + "'><composition-table attribute='"
+		+ OWNERS + "'><columns>" + columnWithView(PLAIN) + columnWithView(NOTE) + "<column attribute='" + REMARK
+		+ "'/></columns></composition-table></form>";
 
 	private RecordingDialogManager _dialogs;
 
@@ -601,6 +618,73 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A <code>&lt;field-view&gt;</code> among the annotations of a column decides the view the
+	 * cells of an edited row open: over an attribute without field view, and over one with a field
+	 * view of its own. A column without annotations opens the view of its attribute.
+	 */
+	public void testColumnFieldViewOfEditedRow() throws Exception {
+		RowSetTableControl table = editTable(COLUMN_VIEW_TABLE);
+		TLObject row = single(table.session().currentRows());
+
+		ReactCompactFieldControl plain = cell(table, row, PLAIN);
+		assertNotNull("The column makes the cell of an attribute without field view open a view.", plain);
+		assertTrue(plain.getFieldModel().isEditable());
+		open(plain);
+		assertTrue(dialogForm().isEditMode());
+		assertEditable(dialogForm(), true, NAME, PLAIN);
+		press(dialogActions().get(0));
+
+		open(cell(table, row, NOTE));
+		assertEquals("The view of the column takes precedence over the one of the attribute.", List.of(NAME, PLAIN),
+			List.copyOf(fields(dialogForm()).keySet()));
+		press(dialogActions().get(0));
+
+		open(cell(table, row, REMARK));
+		assertEquals("Without annotations of its own, the column opens the view of its attribute.",
+			List.of(REMARK), List.copyOf(fields(dialogForm()).keySet()));
+		press(dialogActions().get(0));
+	}
+
+	/**
+	 * A <code>&lt;field-view&gt;</code> among the annotations of a column decides the view the
+	 * cells of a table displaying its rows open, as in an edited row.
+	 */
+	public void testColumnFieldViewOfDisplayedRow() throws Exception {
+		_input.set(_holder);
+		RowSetTableControl table = find(display(COLUMN_VIEW_TABLE), RowSetTableControl.class);
+
+		ReactCompactFieldControl plain = cell(table, _owner, PLAIN);
+		assertNotNull("The column makes the cell of an attribute without field view open a view.", plain);
+		assertFalse(plain.getFieldModel().isEditable());
+		open(plain);
+		assertColumnViewDisplayed();
+
+		open(cell(table, _owner, NOTE));
+		assertColumnViewDisplayed();
+
+		open(cell(table, _owner, REMARK));
+		assertEquals("Without annotations of its own, the column opens the view of its attribute.",
+			List.of(REMARK), List.copyOf(fields(dialogForm()).keySet()));
+		press(dialogActions().get(0));
+	}
+
+	/**
+	 * Asserts that the top dialog displays the {@link #COLUMN_VIEW} without editing it, and closes
+	 * it.
+	 */
+	private void assertColumnViewDisplayed() {
+		assertFalse("The view displays the row only.", dialogForm().isEditMode());
+		assertEditable(dialogForm(), false, NAME, PLAIN);
+		press(dialogActions().get(0));
+		assertTrue(_dialogs._open.isEmpty());
+	}
+
+	private static String columnWithView(String attribute) {
+		return "<column attribute='" + attribute + "'><annotations><field-view view='" + COLUMN_VIEW
+			+ "'/></annotations></column>";
+	}
+
+	/**
 	 * A cell of an attribute with field view that cannot be changed on the row opens the view
 	 * displaying the row only.
 	 */
@@ -700,8 +784,15 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	 * Displays the form of the holder with the table of its owners and enters edit mode.
 	 */
 	private RowSetTableControl editOwners() throws ConfigurationException {
+		return editTable(OWNERS_TABLE);
+	}
+
+	/**
+	 * Displays the form of the holder given as view source and enters edit mode.
+	 */
+	private RowSetTableControl editTable(String xml) throws ConfigurationException {
 		_input.set(_holder);
-		FormControl form = display(OWNERS_TABLE);
+		FormControl form = display(xml);
 		form.executeCommand(FormControl.CMD_EDIT, Map.of());
 		assertTrue(form.isEditMode());
 		return find(form, RowSetTableControl.class);

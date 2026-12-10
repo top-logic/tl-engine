@@ -59,7 +59,7 @@ interface Ev {
 const HOUR_HEIGHT = 44;
 
 /** An event of the time grid narrower than this share of the grid is narrow: its title keeps one line. */
-const NARROW_SHARE = 10;
+const NARROW_SHARE = 20;
 
 const SNAP_MIN = 15;
 const MS_MIN = 60000;
@@ -868,8 +868,8 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
                       const top = (p.topMin / 60) * HOUR_HEIGHT;
                       const height = ((p.botMin - p.topMin) / 60) * HOUR_HEIGHT;
                       const widthPct = 100 / p.cols;
-                      // Narrower than a tenth of the grid (in a week: two events side by side), a wrapped
-                      // title would break inside its words: it keeps one line, cut off with an ellipsis.
+                      // Narrower than a twentieth of the grid (in a week: three events side by side), a
+                      // wrapped title would break inside its words: it keeps one line, cut off with an ellipsis.
                       const narrow = p.cols * days.length > NARROW_SHARE;
                       return (
                         <div

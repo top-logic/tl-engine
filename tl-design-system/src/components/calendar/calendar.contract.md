@@ -121,7 +121,7 @@ Die Schrift setzen die Typo-Klassen im TSX; `calendar.css` setzt keine.
 | `data-tl-state~="other"` | Tag eines anderen Monats (Monat, Mini-Monat) |
 | `data-tl-state~="event"` | Tag des Mini-Monats mit Termin |
 | `data-tl-state~="preview"` | die Vorschau am Zielort und der Platzhalter beim Anlegen |
-| `data-tl-state~="narrow"` | ein Termin im Zeitraster, schmaler als ein Zehntel des Rasters: der Titel bleibt eine Zeile mit „…“ |
+| `data-tl-state~="narrow"` | ein Termin im Zeitraster, schmaler als ein Zwanzigstel des Rasters (in der Woche ab drei nebeneinander): der Titel bleibt eine Zeile mit „…“ |
 | `data-tl-state~="dragging"`, `~="drop-onto"` | der gezogene Termin bzw. die Tageszelle unter ihm im Monat; gezeichnet von `drag.css` (`drag.contract.md`) |
 | `hidden` | verbirgt den Kalender bzw. einen Teil |
 

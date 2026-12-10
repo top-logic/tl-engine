@@ -1475,23 +1475,28 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     expect(sentOf(sent, CMD_SELECT_EVENT)).toEqual([[CMD_SELECT_EVENT, { eventId: 'planning' }]]);
   });
 
-  it('keeps the title of an event narrower than a tenth of the grid on one line', async () => {
+  it('keeps the title of an event narrower than a twentieth of the grid on one line', async () => {
     const overlapping = [
       event('a', at(0, 9), at(0, 10), { title: 'Erster' }),
       event('b', at(0, 9, 30), at(0, 11), { title: 'Zweiter' }),
-      event('c', at(1, 9), at(1, 10), { title: 'Allein' }),
+      event('c', at(0, 9, 45), at(0, 11), { title: 'Dritter' }),
+      event('d', at(1, 9), at(1, 10), { title: 'Paar eins' }),
+      event('e', at(1, 9, 30), at(1, 10), { title: 'Paar zwei' }),
     ];
     mountAdapter(TLCalendar, calendar('WEEK', overlapping));
     await settle();
 
-    // Two side by side in a week of seven days: each a fourteenth of the grid.
-    expect(optionOf('Erster').getAttribute('data-tl-state')).toBe('narrow');
-    expect(optionOf('Zweiter').getAttribute('data-tl-state')).toBe('narrow');
-    expect(optionOf('Allein').getAttribute('data-tl-state')).toBeNull();
+    // Three side by side in a week of seven days: each a twenty-first of the grid.
+    for (const title of ['Erster', 'Zweiter', 'Dritter']) {
+      expect(optionOf(title).getAttribute('data-tl-state')).toBe('narrow');
+    }
+    // Two side by side: each a fourteenth, wide enough to wrap the title between its words.
+    expect(optionOf('Paar eins').getAttribute('data-tl-state')).toBeNull();
+    expect(optionOf('Paar zwei').getAttribute('data-tl-state')).toBeNull();
     cleanup();
 
-    // In a day, two side by side are each half of the grid.
-    mountAdapter(TLCalendar, calendar('DAY', overlapping.slice(0, 2)));
+    // In a day, three side by side are each a third of the grid.
+    mountAdapter(TLCalendar, calendar('DAY', overlapping.slice(0, 3)));
     await settle();
     expect(optionOf('Erster').getAttribute('data-tl-state')).toBeNull();
   });

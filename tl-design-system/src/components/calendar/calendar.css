@@ -266,7 +266,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Ein schmaler Termin (narrow: schmaler als ein Zehntel des Rasters) behält den Titel in einer Zeile mit „…“, statt ihn
+/* Ein schmaler Termin (narrow: schmaler als ein Zwanzigstel des Rasters, in der Woche ab drei nebeneinander) behält den Titel in einer Zeile mit „…“, statt ihn
    mitten im Wort umzubrechen. */
 .tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-title {
   white-space: nowrap;

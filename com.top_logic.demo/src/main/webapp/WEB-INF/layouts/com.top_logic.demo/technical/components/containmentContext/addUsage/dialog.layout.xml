@@ -24,10 +24,7 @@
 			targetComponent="com.top_logic.demo/technical/components/containmentContext/addUsage/dialog.layout.xml#Editor"
 		>
 			<executability>
-				<rule-by-expression
-					decision="thing -> $thing != null"
-					show-disabled="false"
-				/>
+				<rule is-executable="thing -> $thing != null"/>
 			</executability>
 			<resourceKey key="dynamic.ec9c87cf-7119-4ce3-9d73-abec37dc364a">
 				<en>Add usage</en>

@@ -45,8 +45,8 @@ public class AttributedWrapperComparator implements Comparator {
                 return -1;
             }
             
-            Object val1 = w1.getValue(attribute);
-            Object val2 = w2.getValue(attribute); 
+            Object val1 = w1.tValueByName(attribute);
+            Object val2 = w2.tValueByName(attribute); 
             
             return inner.compare(val1, val2);
         }

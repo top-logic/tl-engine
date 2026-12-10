@@ -458,6 +458,11 @@ public final class FilteringProxy implements AutoCloseable {
 		return _listener.getLocalPort();
 	}
 
+	/** Whether this proxy has stopped listening, see {@link #close()}. Package-visible for tests. */
+	boolean isClosed() {
+		return _listener.isClosed();
+	}
+
 	/** How many connections this proxy has refused. */
 	public long refusedCount() {
 		return _refusedCount.get();

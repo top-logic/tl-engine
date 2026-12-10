@@ -43,7 +43,7 @@ public class PublishedFlexWrapperLabelProvider implements LabelProvider {
 			{
 				Wrapper theWrapper = (Wrapper) object;
 			    Person      theUser    = TLContext.getContext().getCurrentPersonWrapper();
-			    Person      theCreator = theWrapper.getCreator();
+			    Person      theCreator = theWrapper.tCreator();
     			if (!WrapperHistoryUtils.getUnversionedIdentity(theUser).equals(WrapperHistoryUtils.getUnversionedIdentity(theCreator))) {
 					if (ThreadContext.isAdmin()) {
 						theLabel += " (" + theCreator.getFullName() + ")";

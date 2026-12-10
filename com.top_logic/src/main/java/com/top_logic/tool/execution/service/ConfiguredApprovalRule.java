@@ -13,12 +13,14 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.layout.form.values.edit.InAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.AcceptableClassifiers;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
+import com.top_logic.tool.boundsec.CommandHandler;
 import com.top_logic.tool.execution.CombinedExecutabilityRule;
 import com.top_logic.tool.execution.ExecutabilityRule;
 import com.top_logic.tool.execution.ExecutableState;
@@ -45,6 +47,7 @@ public class ConfiguredApprovalRule extends AbstractConfiguredApprovalRule<Confi
 		 * on the target model.
 		 */
 		@Name(EXECUTABILITY)
+		@EntryTag(CommandHandler.ExecutabilityConfig.RULE_TAG)
 		@Options(fun = InAppImplementations.class)
 		@AcceptableClassifiers(CommandApprovalService.APPROVAL_SERVICE_CLASSIFIER)
 		List<PolymorphicConfiguration<? extends ExecutabilityRule>> getExecutability();

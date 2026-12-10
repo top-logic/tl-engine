@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2025 (c) Business Operation Systems GmbH <info@top-logic.com>
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
  * 
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
@@ -16,6 +16,15 @@ public interface ManualTaskBase extends com.top_logic.bpe.bpml.model.Task {
 	 * Name of type <code>ManualTask</code>
 	 */
 	String MANUAL_TASK_TYPE = "ManualTask";
+
+	/**
+	 * Part <code>actorRoles</code> of <code>ManualTask</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.accounts:Role</code> in configuration.
+	 * </p>
+	 */
+	String ACTOR_ROLES_ATTR = "actorRoles";
 
 	/**
 	 * Part <code>canEdit</code> of <code>ManualTask</code>
@@ -39,6 +48,49 @@ public interface ManualTaskBase extends com.top_logic.bpe.bpml.model.Task {
 	 * Name of the table storing {@link #MANUAL_TASK_TYPE} objects.
 	 */
 	String TABLE_NAME = "BPNode";
+
+	/**
+	 * Getter for part {@link #ACTOR_ROLES_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.Set<? extends com.top_logic.tool.boundsec.wrap.BoundedRole> getActorRoles() {
+		return (java.util.Set<? extends com.top_logic.tool.boundsec.wrap.BoundedRole>) tValueByName(ACTOR_ROLES_ATTR);
+	}
+
+	/**
+	 * Live view of the {@link #ACTOR_ROLES_ATTR} part.
+	 * <p>
+	 * Changes to this {@link java.util.Collection} change directly the attribute value.
+	 * The caller has to take care of the transaction handling.
+	 * </p>
+	 */
+	default java.util.Set<com.top_logic.tool.boundsec.wrap.BoundedRole> getActorRolesModifiable() {
+		com.top_logic.model.TLStructuredTypePart attribute = tType().getPart(ACTOR_ROLES_ATTR);
+		@SuppressWarnings("unchecked")
+		java.util.Set<com.top_logic.tool.boundsec.wrap.BoundedRole> result = (java.util.Set<com.top_logic.tool.boundsec.wrap.BoundedRole>) com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil.getLiveCollection(this, attribute);
+		return result;
+	}
+
+	/**
+	 * Setter for part {@link #ACTOR_ROLES_ATTR}.
+	 */
+	default void setActorRoles(java.util.Set<com.top_logic.tool.boundsec.wrap.BoundedRole> newValue) {
+		tUpdateByName(ACTOR_ROLES_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #ACTOR_ROLES_ATTR} reference.
+	 */
+	default void addActorRole(com.top_logic.tool.boundsec.wrap.BoundedRole newValue) {
+		tAddByName(ACTOR_ROLES_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #ACTOR_ROLES_ATTR} reference.
+	 */
+	default void removeActorRole(com.top_logic.tool.boundsec.wrap.BoundedRole oldValue) {
+		tRemoveByName(ACTOR_ROLES_ATTR, oldValue);
+	}
 
 	/**
 	 * Getter for part {@link #CAN_EDIT_ATTR}.

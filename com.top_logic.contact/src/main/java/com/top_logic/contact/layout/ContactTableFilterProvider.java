@@ -27,7 +27,7 @@ public class ContactTableFilterProvider extends FirstCharacterFilterProvider {
         @Override
         public String getLabel(Object object) {
             if (object instanceof AbstractContact) {
-                return ((AbstractContact) object).getString(AbstractContact.NAME_ATTRIBUTE);
+                return (String) ((AbstractContact) object).tValueByName(AbstractContact.NAME_ATTRIBUTE);
             }
             else {
                 return String.valueOf(object);

@@ -169,3 +169,26 @@
 	flex: 1 1 auto;
 	min-width: 0;
 }
+
+/*
+ * Displays of the price of a demo object, in a table cell and in a form field alike: a line in
+ * the colour of an information along the edge the content starts at.
+ *
+ * The class is the static one the model annotates to the attribute (<css-class value="...">).
+ */
+.tlDemoPrice {
+	box-shadow: inset var(--tl-border-width-accent) 0 0 var(--tl-status-info-border);
+}
+
+/*
+ * Displays of an amount of a demo object above the limit, in a table cell and in a form field
+ * alike: the tinted surface of a warning.
+ *
+ * The class is the one the model computes for the value of the attribute (<css-class> with a
+ * <cell-class-by-expression>), so a display takes and drops it with the value, also while the
+ * value is edited. The rule names the class twice, so that it outweighs the surface a table gives
+ * its cells.
+ */
+.tlDemoAmountHigh.tlDemoAmountHigh {
+	background-color: var(--tl-status-warning-subtle);
+}

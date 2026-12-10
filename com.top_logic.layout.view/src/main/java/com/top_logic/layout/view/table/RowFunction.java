@@ -12,9 +12,9 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.model.annotate.ui.ToCssClass;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.providers.CellClassProviderByExpression;
 
 /**
  * A compiled function of a table element computing something of a row from the row's object, such
@@ -49,10 +49,10 @@ public final class RowFunction<T> {
 	 *        The configuration of the table, holding no row class function for none.
 	 * @return The compiled function, never {@code null}.
 	 *
-	 * @see CellClassProviderByExpression#toCssClass(Object)
+	 * @see ToCssClass#toCssClass(Object)
 	 */
 	public static RowFunction<String> rowClass(RowClassConfig config) {
-		return compile(config, RowClassConfig.ROW_CLASS, CellClassProviderByExpression::toCssClass);
+		return compile(config, RowClassConfig.ROW_CLASS, ToCssClass::toCssClass);
 	}
 
 	/**

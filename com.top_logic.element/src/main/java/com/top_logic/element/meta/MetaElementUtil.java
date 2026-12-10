@@ -119,7 +119,7 @@ public class MetaElementUtil {
 			if (excludeAttributeNames.contains(attributeName)) {
 				continue;
             }
-			aTarget.setValue(attributeName, aSource.getValue(attributeName));
+			aTarget.tUpdateByName(attributeName, aSource.tValueByName(attributeName));
         }
     }
 

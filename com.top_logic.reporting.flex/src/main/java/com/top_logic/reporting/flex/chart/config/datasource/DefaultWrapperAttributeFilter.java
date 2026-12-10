@@ -48,7 +48,7 @@ public class DefaultWrapperAttributeFilter implements Filter<Object> {
 
 	@Override
 	public boolean accept(Object anObject) {
-		return _inner.accept(toUnversionedKeys(((Wrapper) anObject).getValue(_name)));
+		return _inner.accept(toUnversionedKeys(((Wrapper) anObject).tValueByName(_name)));
 	}
 
 	/**

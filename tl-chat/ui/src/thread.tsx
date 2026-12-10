@@ -1,4 +1,14 @@
-import { React, isCompositionKey } from 'tl-react-bridge'
+import {
+  ICON_EDIT,
+  ICON_RATE_BAD,
+  ICON_RATE_GOOD,
+  ICON_REGENERATE,
+  ICON_SCROLL_TO_END,
+  React,
+  isCompositionKey,
+  tooltipProps,
+  usePart,
+} from 'tl-react-bridge'
 import {
   cardsForTurn,
   REVEAL_CARD_EVENT,
@@ -9,6 +19,8 @@ import {
   type SubagentCardModel,
 } from './subagent-card'
 import type { CitationRender, MessageAction } from './extensions'
+import { tokensBreakdown, tokensText } from './context-usage'
+import { DisclosureHead } from './disclosure-head'
 import { Markdown } from './markdown'
 import { formatMoney } from './money'
 import { sameFields, sameItems, sameMembers, useStable } from './use-stable'
@@ -25,6 +37,7 @@ import type {
   ChatMessage,
   Citation,
   ErrorMessage,
+  InteractionEnd,
   InteractionRequest,
   MessageFeedback,
   NoticeKind,
@@ -211,72 +224,31 @@ function overviewLine(tools: ToolCall[], labels: Labels): string {
   return skills.length ? `${body} · ${labels.skillLabel} ${skills.join(', ')}` : body
 }
 
+/** A quiet, small button of a message showing its icon alone; `checked` makes it a toggle. */
 function IconButton({
   label,
-  active,
-  hint,
+  image,
+  checked,
   onClick,
-  children,
 }: {
   label: string
-  active?: boolean
-  hint?: string
+  image?: string
+  checked?: boolean
   onClick: () => void
-  children: React.ReactNode
 }) {
+  const Button = usePart('Button')
   return (
-    <button
-      type="button"
-      className={`icon-button tiny${active ? ' is-on' : ''}`}
-      aria-label={label}
-      aria-pressed={active === undefined ? undefined : active}
-      title={hint ?? label}
+    <Button
+      label={label}
+      image={image}
+      display="icon-only"
+      appearance="ghost"
+      small
+      checked={checked}
       onClick={onClick}
-    >
-      {children}
-    </button>
+    />
   )
 }
-
-const CopyIcon = (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <rect x="5.5" y="5.5" width="8" height="9" rx="1.4" />
-    <path d="M10.5 5.5V3.8A1.3 1.3 0 0 0 9.2 2.5H3.8A1.3 1.3 0 0 0 2.5 3.8v8.4A1.3 1.3 0 0 0 3.8 13.5H5.5" />
-  </svg>
-)
-
-const CheckIcon = (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M3.5 8.6 6.4 11.5 12.5 4.8" />
-  </svg>
-)
-
-const ThumbUpIcon = (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M5.5 14V7.2l3-4.7a1.2 1.2 0 0 1 2.2.8L10.2 6h2.6a1.2 1.2 0 0 1 1.2 1.4l-.9 5A1.6 1.6 0 0 1 11.6 14z" />
-    <path d="M5.5 7.4H3.2A.7.7 0 0 0 2.5 8v5.3c0 .4.3.7.7.7h2.3" />
-  </svg>
-)
-
-const ThumbDownIcon = (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M5.5 2v6.8l3 4.7a1.2 1.2 0 0 0 2.2-.8L10.2 10h2.6a1.2 1.2 0 0 0 1.2-1.4l-.9-5A1.6 1.6 0 0 0 11.6 2z" />
-    <path d="M5.5 8.6H3.2a.7.7 0 0 1-.7-.7V2.7c0-.4.3-.7.7-.7h2.3" />
-  </svg>
-)
-
-const RetryIcon = (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M13 8a5 5 0 1 1-1.6-3.7" />
-    <path d="M13.3 2v3h-3" />
-  </svg>
-)
-
-const EditIcon = (
-  <svg viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M11.2 2.8a1.4 1.4 0 0 1 2 2L6 12l-2.8.8L4 10z" />
-  </svg>
-)
 
 /**
  * What the user wrote: their words, with every reference they inserted rendered as the same token
@@ -336,6 +308,7 @@ function UserTurn({
 }) {
   const own = withoutContextPrefix(text)
   const [draft, setDraft] = useState(own)
+  const Button = usePart('Button')
   const area = useRef<TokenInputHandle>(null)
 
   useEffect(() => {
@@ -373,12 +346,14 @@ function UserTurn({
             }}
           />
           <div className="bubble-user-edit-actions">
-            <button type="button" className="text-button" onClick={onCancelEdit}>
-              {labels.cancel}
-            </button>
-            <button type="button" className="prompt-continue" disabled={!draft.trim()} onClick={submit}>
-              {labels.send}
-            </button>
+            <Button label={labels.cancel} display="label-only" appearance="ghost" onClick={onCancelEdit} />
+            <Button
+              label={labels.send}
+              display="label-only"
+              appearance="primary"
+              disabled={!draft.trim()}
+              onClick={submit}
+            />
           </div>
         </div>
       </div>
@@ -394,9 +369,7 @@ function UserTurn({
         {edited ? <span className="bubble-user-edited">{labels.editedMarker}</span> : null}
         {onStartEdit ? (
           <span className="bubble-user-actions">
-            <IconButton label={labels.editAndSendAgain} hint={labels.editAndSendAgain} onClick={onStartEdit}>
-              {EditIcon}
-            </IconButton>
+            <IconButton label={labels.editAndSendAgain} image={ICON_EDIT} onClick={onStartEdit} />
           </span>
         ) : null}
       </div>
@@ -442,9 +415,10 @@ function AnswerFooter({
   canRate?: boolean
   showTime?: boolean
 }) {
-  const [copied, setCopied] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [draft, setDraft] = useState(note ?? '')
+  const Button = usePart('Button')
+  const CopyButton = usePart('CopyButton')
   if (!text.trim()) return null
   const hasActions =
     canCopy || canRate || Boolean(onRegenerate) || Boolean(extraActions && extraActions.length && message)
@@ -462,63 +436,44 @@ function AnswerFooter({
     <div className="answer-footer-wrap">
       <div className="answer-footer">
         {canCopy ? (
-          <IconButton
-            label={copied ? labels.copied : labels.copyAnswer}
-            hint={copied ? labels.copied : labels.copyAnswer}
-            onClick={() => {
-              void navigator.clipboard
-                .writeText(text)
-                .then(() => {
-                  setCopied(true)
-                  window.setTimeout(() => setCopied(false), 1500)
-                })
-                .catch(() => {
-                  /* the clipboard may be blocked */
-                })
-            }}
-          >
-            {copied ? CheckIcon : CopyIcon}
-          </IconButton>
+          <CopyButton
+            text={text}
+            label={labels.copyAnswer}
+            copiedLabel={labels.copied}
+            failedLabel={labels.copyFailed}
+          />
         ) : null}
         {canRate ? (
           <>
         <IconButton
           label={labels.goodAnswer}
-          hint={labels.goodAnswer}
-          active={rating === 'up'}
+          image={ICON_RATE_GOOD}
+          checked={rating === 'up'}
           onClick={() => rate('up')}
-        >
-          {ThumbUpIcon}
-        </IconButton>
+        />
         <IconButton
           label={labels.badAnswer}
-          hint={labels.badAnswer}
-          active={rating === 'down'}
+          image={ICON_RATE_BAD}
+          checked={rating === 'down'}
           onClick={() => rate('down')}
-        >
-          {ThumbDownIcon}
-        </IconButton>
+        />
           </>
         ) : null}
         {onRegenerate ? (
           <IconButton
             label={regenerating ? labels.regenerating : labels.regenerate}
-            hint={regenerating ? labels.regenerating : labels.regenerate}
+            image={ICON_REGENERATE}
             onClick={onRegenerate}
-          >
-            {RetryIcon}
-          </IconButton>
+          />
         ) : null}
         {extraActions && message
           ? extraActions.map((action) => (
               <IconButton
                 key={action.id}
                 label={action.label}
-                hint={action.label}
+                image={action.icon}
                 onClick={() => action.action(message)}
-              >
-                {action.icon ?? action.label.slice(0, 1)}
-              </IconButton>
+              />
             ))
           : null}
         {showTime ? (
@@ -542,19 +497,21 @@ function AnswerFooter({
               setNoteOpen(false)
             }}
           />
-          <button
-            type="button"
-            className="text-button"
+          <Button
+            label={labels.feedbackNoteSave}
+            display="label-only"
+            appearance="ghost"
             onClick={() => {
               onRate?.('down', draft || undefined)
               setNoteOpen(false)
             }}
-          >
-            {labels.feedbackNoteSave}
-          </button>
-          <button type="button" className="text-button" onClick={() => setNoteOpen(false)}>
-            {labels.feedbackNoteSkip}
-          </button>
+          />
+          <Button
+            label={labels.feedbackNoteSkip}
+            display="label-only"
+            appearance="ghost"
+            onClick={() => setNoteOpen(false)}
+          />
         </div>
       ) : null}
     </div>
@@ -654,23 +611,31 @@ function TraceEntry({
   preview,
   children,
   danger,
+  labels,
 }: {
   title: string
   meta?: string
   preview?: string
   children?: React.ReactNode
   danger?: boolean
+  labels: Labels
 }) {
   const [open, setOpen] = useState(false)
+  const bodyId = React.useId()
   return (
     <div className={`trace-entry${danger ? ' is-error' : ''}`}>
-      <button type="button" className="trace-entry-head" onClick={() => setOpen((value) => !value)}>
+      <DisclosureHead
+        className="trace-entry-head"
+        expanded={open}
+        label={open ? labels.collapse(title) : labels.expand(title)}
+        controls={bodyId}
+        onToggle={() => setOpen((value) => !value)}
+      >
         <span className="trace-name">{title}</span>
         {preview && !open ? <span className="trace-preview">{preview}</span> : null}
         {meta ? <span className="trace-meta">{meta}</span> : null}
-        <span className={`trace-chevron${open ? ' is-open' : ''}`} aria-hidden="true" />
-      </button>
-      {open ? <div className="trace-entry-body">{children}</div> : null}
+      </DisclosureHead>
+      {open ? <div id={bodyId} className="trace-entry-body">{children}</div> : null}
     </div>
   )
 }
@@ -706,6 +671,7 @@ function TraceBlock({
   labels: Labels
 }) {
   const [more, setMore] = useState(false)
+  const Button = usePart('Button')
   const limit = 2000
   const long = text.length > limit
   const shown = !long || more ? text : `${text.slice(0, limit)}\n…`
@@ -715,12 +681,31 @@ function TraceBlock({
       <div className="trace-block-label">{label}</div>
       <pre>{shown}</pre>
       {long ? (
-        <button type="button" className="trace-more" onClick={() => setMore((value) => !value)}>
-          {more ? labels.showLess : labels.showMore(text.length - limit)}
-        </button>
+        <div className="trace-more">
+          <Button
+            label={more ? labels.showLess : labels.showMore(text.length - limit)}
+            display="label-only"
+            appearance="link"
+            onClick={() => setMore((value) => !value)}
+          />
+        </div>
       ) : null}
     </div>
   )
+}
+
+/** How a question in the trace ended, or that it still waits. */
+function interactionEndText(end: InteractionEnd | undefined, labels: Labels): string {
+  switch (end) {
+    case 'RESOLVED':
+      return labels.answered
+    case 'TIMED_OUT':
+      return labels.timedOut
+    case 'CANCELLED':
+      return labels.stopped
+    default:
+      return labels.waiting
+  }
 }
 
 function interactionPreview(item: InteractionRequest): string {
@@ -750,7 +735,7 @@ function TraceEvent({
   switch (item.type) {
     case 'thinking':
       return (
-        <TraceEntry title={labels.thinking} preview={item.content.replace(/\s+/g, ' ').slice(0, 80)}>
+        <TraceEntry labels={labels} title={labels.thinking} preview={item.content.replace(/\s+/g, ' ').slice(0, 80)}>
           <TraceBlock label={labels.thinking} text={item.content} labels={labels} />
         </TraceEntry>
       )
@@ -758,6 +743,7 @@ function TraceEvent({
       const result = results.get(item.toolUseId)
       return (
         <TraceEntry
+          labels={labels}
           title={item.name}
           preview={toolPreview(item)}
           meta={item.status === 'running' ? labels.running : formatDuration(item.durationMs)}
@@ -779,7 +765,7 @@ function TraceEvent({
     }
     case 'assistant_text':
       return (
-        <TraceEntry title={labels.output} preview={item.text.replace(/\s+/g, ' ').slice(0, 80)}>
+        <TraceEntry labels={labels} title={labels.output} preview={item.text.replace(/\s+/g, ' ').slice(0, 80)}>
           <div className="trace-block">
             <div className="trace-block-label">{labels.output}</div>
             <div className="trace-block-md">
@@ -791,8 +777,9 @@ function TraceEvent({
     case 'interaction_request':
       return (
         <TraceEntry
+          labels={labels}
           title={labels.question}
-          meta={item.answered ? labels.answered : labels.waiting}
+          meta={interactionEndText(item.end, labels)}
           preview={interactionPreview(item)}
         >
           <TraceBlock label={labels.question} text={item.question} labels={labels} />
@@ -801,6 +788,7 @@ function TraceEvent({
     case 'approval_request':
       return (
         <TraceEntry
+          labels={labels}
           title={labels.approval}
           meta={approvalOutcomeText(item.outcome, labels)}
           preview={approvalPreview(item, labels)}
@@ -811,7 +799,7 @@ function TraceEvent({
       )
     case 'error':
       return (
-        <TraceEntry title={labels.error} danger preview={item.message.replace(/\s+/g, ' ').slice(0, 80)}>
+        <TraceEntry labels={labels} title={labels.error} danger preview={item.message.replace(/\s+/g, ' ').slice(0, 80)}>
           <TraceBlock label={labels.error} text={item.message} danger labels={labels} />
         </TraceEntry>
       )
@@ -834,21 +822,27 @@ function DetailedTrace({
   model: string
 }) {
   const [open, setOpen] = useState(false)
+  const bodyId = React.useId()
   const toolCount = events.filter((item) => item.type === 'tool_call').length
   const label = toolCount ? labels.toolsUsed(toolCount) : labels.stepsUsed(events.length)
 
   return (
     <div className="trace-panel">
-      <button type="button" className="trace-panel-head" onClick={() => setOpen((value) => !value)}>
+      <DisclosureHead
+        className="trace-panel-head"
+        expanded={open}
+        label={open ? labels.collapse(labels.trace) : labels.expand(labels.trace)}
+        controls={bodyId}
+        onToggle={() => setOpen((value) => !value)}
+      >
         <span>{labels.trace}</span>
         <span className="trace-panel-summary">{label}</span>
         {/* What the turn was actually run with, so a trace can be read without guessing. */}
         {effort ? <span className="trace-effort">{`${labels.effort}: ${effortLabel(effort, labels)}`}</span> : null}
         {model ? <span className="trace-effort">{model}</span> : null}
-        <span className={`trace-chevron${open ? ' is-open' : ''}`} aria-hidden="true" />
-      </button>
+      </DisclosureHead>
       {open ? (
-        <div className="trace-panel-body">
+        <div id={bodyId} className="trace-panel-body">
           {events.map((item) => (
             <TraceEvent key={item.id} item={item} results={results} labels={labels} />
           ))}
@@ -874,6 +868,8 @@ function RunSummary({
   stopped = false,
   startOpen = false,
   cost = '',
+  tokens = '',
+  tokensTip = '',
   writing = false,
 }: {
   events: ChatMessage[]
@@ -884,28 +880,38 @@ function RunSummary({
   startOpen?: boolean
   /** What the run cost, formatted; empty while unknown. */
   cost?: string
+  /** The tokens the run consumed, formatted; empty while unknown. */
+  tokens?: string
+  /** Every count of the run's tokens, for the tooltip of `tokens`. */
+  tokensTip?: string
   /** Whether the answer of the model request in progress is streaming its text. */
   writing?: boolean
 }) {
   const [open, setOpen] = useState(startOpen)
+  const bodyId = React.useId()
   if (events.length === 0) return null
   const steps = events.filter((item) => item.type === 'tool_call').length || events.length
   const step = busy ? currentStep(events, writing, labels) : ''
+  const line = busy ? step || labels.working : stopped ? labels.runStepsStopped(steps) : labels.runSteps(steps)
   return (
     <div className={`run-summary${open ? ' is-open' : ''}`}>
-      <button type="button" className="run-summary-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <span className={busy ? 'run-summary-label is-live' : 'run-summary-label'}>
-          {busy
-            ? step || labels.working
-            : stopped
-              ? labels.runStepsStopped(steps)
-              : labels.runSteps(steps)}
-        </span>
+      <DisclosureHead
+        className="run-summary-head"
+        expanded={open}
+        label={open ? labels.collapse(labels.trace) : labels.expand(labels.trace)}
+        controls={bodyId}
+        onToggle={() => setOpen((v) => !v)}
+      >
+        <span className={busy ? 'run-summary-label is-live' : 'run-summary-label'}>{line}</span>
+        {tokens && !busy ? (
+          <span className="run-summary-tokens" {...tooltipProps(tokensTip)}>
+            {tokens}
+          </span>
+        ) : null}
         {cost && !busy ? <span className="run-summary-cost">{cost}</span> : null}
-        <span className={`run-summary-caret${open ? ' is-open' : ''}`} aria-hidden="true" />
-      </button>
+      </DisclosureHead>
       {open ? (
-        <div className="run-summary-body">
+        <div id={bodyId} className="run-summary-body">
           {events.map((item) => (
             <TraceEvent key={item.id} item={item} results={results} labels={labels} />
           ))}
@@ -1016,6 +1022,7 @@ const NOTICE_DETAIL_CHARS = 300
 function NoticeLine({ item, language }: { item: NoticeMessage; language: Language }) {
   const labels = bundle(language)
   const [open, setOpen] = useState(false)
+  const Button = usePart('Button')
   if (item.kind === 'lead_woken' && item.woken?.length) {
     return <WokenLine woken={item.woken} labels={labels} />
   }
@@ -1032,9 +1039,14 @@ function NoticeLine({ item, language }: { item: NoticeMessage; language: Languag
         <div className="notice-line-detail">{warning ? `${labels.reason}: ${shown}` : shown}</div>
       ) : null}
       {long ? (
-        <button type="button" className="notice-line-more" onClick={() => setOpen((value) => !value)}>
-          {open ? labels.showLess : labels.showMore(detail.length - NOTICE_DETAIL_CHARS)}
-        </button>
+        <div className="notice-line-more">
+          <Button
+            label={open ? labels.showLess : labels.showMore(detail.length - NOTICE_DETAIL_CHARS)}
+            display="label-only"
+            appearance="link"
+            onClick={() => setOpen((value) => !value)}
+          />
+        </div>
       ) : null}
     </div>
   )
@@ -1048,6 +1060,7 @@ function NoticeLine({ item, language }: { item: NoticeMessage; language: Languag
  * at. A question is the subagent's own text, so it is shown as plain text, cut where the server cut it.
  */
 function WokenLine({ woken, labels }: { woken: WokenSubagent[]; labels: Labels }) {
+  const Button = usePart('Button')
   return (
     <div className="notice-line is-woken">
       <ul className="woken-list">
@@ -1055,14 +1068,13 @@ function WokenLine({ woken, labels }: { woken: WokenSubagent[]; labels: Labels }
           const name = subagentDisplayName(item)
           return (
             <li key={`${item.parentToolCallId}|${item.subagentId}`} className={`woken-${item.reason.toLowerCase()}`}>
-              <button
-                type="button"
-                className="woken-link"
+              <Button
+                label={name}
+                display="label-only"
+                appearance="link"
                 aria-label={labels.wokenShowCard(name)}
                 onClick={(event) => showSubagentCard(event.currentTarget, item)}
-              >
-                {name}
-              </button>{' '}
+              />{' '}
               {wokenReason(item, labels)}
               {item.reason === 'ASKS' && item.question ? <span className="woken-question"> {item.question}</span> : null}
             </li>
@@ -1111,7 +1123,8 @@ export function showSubagentCard(from: Element, item: Pick<WokenSubagent, 'subag
   card.scrollIntoView({ block: 'center' })
   card.classList.add('is-highlighted')
   card.ownerDocument.defaultView?.setTimeout(() => card.classList.remove('is-highlighted'), CARD_HIGHLIGHT_MS)
-  card.querySelector<HTMLElement>('.subagent-card-head')?.focus({ preventScroll: true })
+  // The toggle of the card's head is its first tab stop and names the card.
+  card.querySelector<HTMLElement>('.subagent-card-top button[aria-expanded]')?.focus({ preventScroll: true })
   return true
 }
 
@@ -1170,6 +1183,8 @@ function RunMetaLine({
   summary,
   busy,
   cost,
+  tokens,
+  tokensTip,
   labels,
 }: {
   meta: RunMeta | null
@@ -1177,17 +1192,27 @@ function RunMetaLine({
   busy: boolean
   /** What the run cost, formatted; empty while unknown. */
   cost: string
+  /** The tokens the run consumed, formatted; empty while unknown. */
+  tokens: string
+  /** Every count of the run's tokens, for the tooltip of `tokens`. */
+  tokensTip: string
   labels: Labels
 }) {
   const worked = meta?.durationMs != null ? labels.workedFor(formatDuration(meta.durationMs)) : ''
   const label = worked || (busy ? labels.working : '')
-  if (!label && !summary && !cost) return null
+  if (!label && !summary && !cost && !tokens) return null
   return (
     <div className="run-meta">
       {label ? <span className={busy && !worked ? 'is-live' : undefined}>{label}</span> : null}
       {label && summary ? <span className="run-meta-dot" aria-hidden="true" /> : null}
       {summary ? <span className="run-meta-summary">{summary}</span> : null}
-      {cost && (label || summary) ? <span className="run-meta-dot" aria-hidden="true" /> : null}
+      {tokens && (label || summary) ? <span className="run-meta-dot" aria-hidden="true" /> : null}
+      {tokens ? (
+        <span className="run-meta-tokens" {...tooltipProps(tokensTip)}>
+          {tokens}
+        </span>
+      ) : null}
+      {cost && (label || summary || tokens) ? <span className="run-meta-dot" aria-hidden="true" /> : null}
       {cost ? <span className="run-meta-cost">{cost}</span> : null}
     </div>
   )
@@ -1264,6 +1289,8 @@ const AgentRun = React.memo(function AgentRun({
   const tools = toolsOf(turn.events)
   const meta = runMetaOf(turn.events)
   const cost = runCostText(meta, language)
+  const tokens = tokensText(meta?.usage, labels)
+  const tokensTip = tokensBreakdown(meta?.usage, labels)
   const summaryLine = traceMode === 'summary' ? overviewLine(tools, labels) : ''
   // The summary line counts what the agent *did*. An error is not a step it took, and it has its
   // own card below in this mode - counted, a failed turn would claim to be "done in 1 step".
@@ -1287,10 +1314,20 @@ const AgentRun = React.memo(function AgentRun({
           busy={busy}
           stopped={notices(turn.events, 'cancelled').length + notices(turn.events, 'interrupted').length > 0}
           cost={cost}
+          tokens={tokens}
+          tokensTip={tokensTip}
           writing={Boolean(answer?.isStreaming && answer.text)}
         />
       ) : (
-        <RunMetaLine meta={meta} summary={summaryLine} busy={busy} cost={cost} labels={labels} />
+        <RunMetaLine
+          meta={meta}
+          summary={summaryLine}
+          busy={busy}
+          cost={cost}
+          tokens={tokens}
+          tokensTip={tokensTip}
+          labels={labels}
+        />
       )}
       {traceMode === 'detailed' && events.length > 0 ? (
         <DetailedTrace events={events} results={results} labels={labels} effort={effort} model={''} />
@@ -1492,6 +1529,7 @@ export const Thread = React.memo(function Thread({
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const [showJump, setShowJump] = useState(false)
+  const Button = usePart('Button')
   // Kept while no result changed, so a streamed word does not hand every turn a new map.
   const toolResults = useStable(
     useMemo(() => messages.filter((message): message is ToolResult => message.type === 'tool_result'), [messages]),
@@ -1616,11 +1654,15 @@ export const Thread = React.memo(function Thread({
         </div>
       </div>
       {showJump ? (
-        <button type="button" className="jump-latest" onClick={jumpToLatest} aria-label={labels.jumpToLatest}>
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M8 3v9M4.5 8.5 8 12l3.5-3.5" />
-          </svg>
-        </button>
+        <div className="jump-latest tl-fab__action">
+          <Button
+            label={labels.jumpToLatest}
+            image={ICON_SCROLL_TO_END}
+            display="icon-only"
+            appearance="secondary"
+            onClick={jumpToLatest}
+          />
+        </div>
       ) : null}
       <span className="sr-only" aria-live="polite">
         {busy ? labels.generating : ''}

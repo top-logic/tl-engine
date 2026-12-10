@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Model of TestRevertChangesInitializers: an item whose initializer creates a companion and sets
+	its value.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestRevertChangesInitializers">
+			<types>
+				<class name="Item">
+					<annotations>
+						<object-initializers>
+							<init-by-expression function="item -> {
+								$item.set(`TestRevertChangesInitializers:Item#companions`,
+									concat($item.get(`TestRevertChangesInitializers:Item#companions`),
+										new(`TestRevertChangesInitializers:Companion`)));
+								$item.set(`TestRevertChangesInitializers:Item#value`, 'initial');
+							}"/>
+						</object-initializers>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="value"
+							type="tl.core:String"
+						/>
+						<reference name="companions"
+							composite="true"
+							multiple="true"
+							type="Companion"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Companion"/>
+			</types>
+		</module>
+	</modules>
+</model>

@@ -218,9 +218,10 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 		 * </p>
 		 *
 		 * <p>
-		 * The function runs in the language of the invitation, or in the default language of the
-		 * application if the invitation has none, so that <code>localize()</code> writes the texts
-		 * in this language.
+		 * The function runs without access checks: the recipient is fixed by the invitation, and
+		 * the right to send it is checked by the command that sends it. It runs in the language of
+		 * the invitation, or in the default language of the application if the invitation has
+		 * none, so that <code>localize()</code> writes the texts in this language.
 		 * </p>
 		 *
 		 * @see InvitationModule#invitationLanguage(Invitation)
@@ -240,8 +241,9 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 			 * Sends the invitation mail.
 			 *
 			 * <p>
-			 * Called with access checks of the administrator sending the invitation, in the
-			 * language of the invitation.
+			 * Called without access checks, in the language of the invitation. The right to send
+			 * the invitation is checked by the command calling
+			 * {@link InvitationModule#sendInvitation(Invitation)}.
 			 * </p>
 			 *
 			 * @param invitation
@@ -950,6 +952,12 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 	 * </p>
 	 *
 	 * <p>
+	 * The mail function runs without access checks, like the functions of the other mails of this
+	 * module: the recipient is the address of the invitation, and whether the current user may
+	 * send the invitation is decided by the command calling this method.
+	 * </p>
+	 *
+	 * <p>
 	 * An expired invitation is sent again with {@link #resendInvitation(Invitation)}.
 	 * </p>
 	 *
@@ -963,8 +971,10 @@ public class InvitationModule extends KBBasedManagedClass<InvitationModule.Confi
 		checkOpen(invitation);
 		String link = invitationLink(invitation);
 		MailText text = getConfig().getInvitationText();
+		// The recipient is fixed by the invitation: the mail function runs without access checks.
 		return inLanguage(invitationLanguage(invitation),
-			() -> _invitationMail.send(invitation, applicationTitle(), link, text.getSubject(), text.getBody()));
+			() -> withoutSecurityChecks(() -> _invitationMail.send(invitation, applicationTitle(), link,
+				text.getSubject(), text.getBody())));
 	}
 
 	/**

@@ -14,9 +14,9 @@
 			<en>Processors</en>
 			<de>Bearbeiter</de>
 		</name>
-		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-			<script expr="`test.dnd.dropon#ROOT`"/>
-		</model>
+		<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking"
+			impl="`test.dnd.dropon#ROOT`"
+		/>
 		<modelBuilder class="com.top_logic.model.search.providers.TreeModelByExpression"
 			finite="true"
 			leafPredicate="false"

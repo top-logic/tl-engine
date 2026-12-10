@@ -27,6 +27,7 @@ import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.core.agent.AgentApplicationService;
@@ -182,10 +183,16 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 	/**
 	 * A first message that is refused deletes the chat it created; its files stay with the
 	 * conversation not yet created.
+	 *
+	 * <p>
+	 * The file is attached while the backend answering the subject takes it, and the message is sent
+	 * when it no longer does.
+	 * </p>
 	 */
 	public void testARefusedFirstSendKeepsTheFiles() throws Exception {
+		answerWith(BackendFeatures.INTERNAL);
+		assertNoRefusal(_driver.upload(_conversation, "neu.png", "image/png", PNG));
 		answerWith(BackendFeatures.NONE);
-		_driver.upload(_conversation, "neu.png", "image/png", PNG);
 
 		Map<String, Object> reply = send(null, "Sieh dir das an");
 
@@ -322,6 +329,7 @@ public class TestChatAttachmentsPerSession extends SecurityCheckedTestCase {
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE,
 				ConversationBackendService.Module.INSTANCE,
-				ChatWindowService.Module.INSTANCE));
+				ChatWindowService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

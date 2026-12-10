@@ -13,6 +13,7 @@ import java.util.Map;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
@@ -23,6 +24,12 @@ import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
  * Tests for Azure-OpenAI deployment-path URL construction in {@link ChatCompletionsProvider}.
  */
 public class TestAzureOpenAIUrl extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	/** Minimal subclass that exposes the protected hooks under test. */
 	static class TestableProvider extends ChatCompletionsProvider {
@@ -64,14 +71,14 @@ public class TestAzureOpenAIUrl extends TestCase {
 
 	/** */
 	public void testAzureEndpointPathEmbedsDeploymentName() {
-		TestableProvider provider = new TestableProvider("2024-10-21");
+		TestableProvider provider = TestResources.closeAfterTest(new TestableProvider("2024-10-21"));
 		String path = provider.exposedEndpointPath(makeRequest("gpt-5.1"));
 		assertEquals("/openai/deployments/gpt-5.1/chat/completions?api-version=2024-10-21", path);
 	}
 
 	/** */
 	public void testDefaultPathIsUnchanged() {
-		TestableProvider provider = new TestableProvider();
+		TestableProvider provider = TestResources.closeAfterTest(new TestableProvider());
 		String path = provider.exposedEndpointPath(makeRequest("gpt-5.1"));
 		assertEquals("/v1/chat/completions", path);
 	}

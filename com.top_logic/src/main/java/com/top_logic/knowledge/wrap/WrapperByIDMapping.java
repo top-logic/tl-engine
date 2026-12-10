@@ -7,11 +7,12 @@ package com.top_logic.knowledge.wrap;
 
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.col.Mapping;
+import com.top_logic.knowledge.service.KBUtils;
 
 /**
  * Maps persistent object IDs to their {@link Wrapper} implementations.
  * 
- * @see Wrapper#IDENTIFIER_MAPPING
+ * @see KBUtils#getWrappedObjectName(com.top_logic.model.TLObject)
  * 
  * @author <a href=mailto:Christian.Braun@top-logic.com>Christian Braun</a>
  */

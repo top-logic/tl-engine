@@ -27,7 +27,10 @@ import com.top_logic.mig.html.layout.LayoutUtils;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.tool.boundsec.CommandHandler;
+import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.commandhandlers.BookmarkService;
+import com.top_logic.tool.boundsec.commandhandlers.SetComponentModelCommand;
 
 /**
  * Test for {@link OpenTLObjectLink}.
@@ -57,6 +60,9 @@ public class TestOpenTLObjectLink extends TestControl {
 		StringField field = FormFactory.newStringField("text");
 		FormContext form = new FormContext("form", ResPrefix.forTest("form"));
 		form.addMember(field);
+		// The command jumps to the section only after the object is opened. The test has no view
+		// that the user may open the object in, so the object becomes the model of the component.
+		OpenTLObjectLink.annotateCommandId(field, type -> SetComponentModelCommand.Config.ID);
 		_control = new StructuredTextControl(field);
 		writeControl(_control);
 
@@ -97,6 +103,16 @@ public class TestOpenTLObjectLink extends TestControl {
 	 */
 	public void testPlainSection() throws Exception {
 		assertEquals(GOTO + "('chapter-1');", followLink("chapter-1"));
+	}
+
+	/**
+	 * A command that the field gives for the type needs the component that shows the link. Without
+	 * a component, the click cannot open the object, and the decision does not fail.
+	 */
+	public void testMappedCommandWithoutComponentCannotOpen() {
+		CommandHandler command = CommandHandlerFactory.getInstance().getHandler(SetComponentModelCommand.Config.ID);
+		assertNotNull(command);
+		assertFalse(OpenTLObjectLink.canOpen(command, null, TLModelUtil.findModule("tl.core")));
 	}
 
 	private void assertGotoSection(String section) throws Exception {

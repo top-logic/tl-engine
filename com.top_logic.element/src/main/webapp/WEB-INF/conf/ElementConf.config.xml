@@ -245,8 +245,8 @@
 			access definition on purpose.
 			
 			The objects of the change log are transient and therefore not checked; a user reaches
-			them only through changeLog(), which is reserved to administrators in a secured
-			evaluation, or as copies restricted by changeSetRestrict().
+			them only through changeLog(), which requires the operation Administration on the
+			security root in a secured evaluation, or as copies restricted by changeSetRestrict().
 		-->
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
 			<instance class="com.top_logic.model.security.SecurityConfigurationService">
@@ -334,6 +334,19 @@
 							<editControlProvider class="com.top_logic.element.meta.form.tag.PasswordTagProvider"/>
 						</column-info>
 						<tag-provider impl="com.top_logic.element.meta.form.tag.PasswordTagProvider"/>
+					</attribute-setting>
+
+					<attribute-setting config-name="SECRET" legacy-type-code="1">
+						<field-provider>
+							<impl class="com.top_logic.element.meta.form.fieldprovider.ValueDisplayFieldProvider"
+								renderer="com.top_logic.layout.basic.ResourceRenderer"
+							/>
+						</field-provider>
+						<tag-provider impl="com.top_logic.element.meta.form.tag.CustomInputTagProvider"/>
+						<column-info>
+							<comparator class=""/>
+							<filterProvider class=""/>
+						</column-info>
 					</attribute-setting>
 
 					<attribute-setting config-name="DATE">

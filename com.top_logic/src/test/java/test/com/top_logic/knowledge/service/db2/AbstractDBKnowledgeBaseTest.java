@@ -704,8 +704,8 @@ public abstract class AbstractDBKnowledgeBaseTest extends AbstractKnowledgeBaseT
 							continue;
 						}
 						assertEquals("Attribute '" + attr + "' on '" + wrapper1 + "' and '" + wrapper2 + "'",
-							wrapper1.getValue(attr),
-							wrapper2.getValue(attr));
+							wrapper1.tValueByName(attr),
+							wrapper2.tValueByName(attr));
 					}
 					assertEquals(wrapper1.getClass(), wrapper2.getClass());
 				}

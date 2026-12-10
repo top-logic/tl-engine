@@ -179,7 +179,6 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
         super(ko);
     }
     
-
 	/**
 	 * The {@link PersonManager#isAnonymous(Person) anonymous account} cannot be deleted: It
 	 * represents all visitors that are not logged in, and every session of such a visitor is
@@ -542,7 +541,7 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 * restricted rights due to license reasons.
 	 */
 	public Boolean isRestrictedUser() {
-		Boolean restrictedUser = getBoolean(Person.RESTRICTED_USER);
+		Boolean restrictedUser = (Boolean) tValueByName(Person.RESTRICTED_USER);
 		if (restrictedUser == null) {
 			restrictedUser = Boolean.FALSE;
 		}
@@ -557,10 +556,10 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
 	 * @return <code>true</code> iff the value of this property changed.
 	 */
 	public boolean setRestrictedUser(Boolean isRestrictedUser) {
-		Boolean currVal = getBoolean(Person.RESTRICTED_USER);
+		Boolean currVal = (Boolean) tValueByName(Person.RESTRICTED_USER);
 
 		if (!isRestrictedUser.equals(currVal)) {
-			setValue(Person.RESTRICTED_USER, isRestrictedUser);
+			tSetData(Person.RESTRICTED_USER, isRestrictedUser);
 			return true;
 		}
 		return false;

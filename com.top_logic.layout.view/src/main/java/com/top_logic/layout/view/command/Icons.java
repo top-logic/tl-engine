@@ -17,6 +17,9 @@ import com.top_logic.layout.basic.ThemeImage;
 @SuppressWarnings("javadoc")
 public class Icons extends IconsBase {
 
+	@DefaultValue("css:bi bi-pin-angle")
+	public static ThemeImage START_PAGE;
+
 	@DefaultValue("css:bi bi-circle-half")
 	public static ThemeImage THEME_FOLLOW_SYSTEM;
 

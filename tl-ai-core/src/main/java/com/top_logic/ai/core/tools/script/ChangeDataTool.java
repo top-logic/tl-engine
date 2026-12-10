@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
@@ -24,6 +25,7 @@ import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.SubSessionContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -89,7 +91,7 @@ import com.top_logic.util.TLContext;
  * {@link ReadFilter}.
  * </p>
  */
-public class ChangeDataTool {
+public class ChangeDataTool implements AutoCloseable {
 
 	/** What a refused change says it was trying to do. */
 	private static final String OPERATION = "changing data with changeData";
@@ -100,15 +102,22 @@ public class ChangeDataTool {
 	/** How many entries of a list the script returns are written out. */
 	private static final int MAX_RESULT_ENTRIES = 10;
 
+	/** What a dry run answers that is called after the tool was closed. */
+	static final String STOPPING =
+		"Not run: the application is stopping and starts no dry run. Nothing was changed.";
+
+	/** How many seconds {@link #close()} waits for the dry runs that are still running. */
+	static final long STOP_WAIT_SECONDS = 10;
+
 	/** How long a dry run waits between two looks at whether the run was cancelled. */
 	private static final long POLL_MS = 200;
 
 	/**
 	 * Where dry runs run: in an interaction of their own, which needs a thread of its own, in a
 	 * sub-session derived from the one of the run they check for, since that run's interaction stays
-	 * open while it waits.
+	 * open while it waits. The threads end with {@link #close()}.
 	 */
-	private static final ExecutorService DRY_RUNS = Executors.newCachedThreadPool(runnable -> {
+	private final ExecutorService _dryRuns = Executors.newCachedThreadPool(runnable -> {
 		Thread thread = new Thread(runnable, "changeData-dry-run");
 		thread.setDaemon(true);
 		return thread;
@@ -125,7 +134,7 @@ public class ChangeDataTool {
 	 * Creates a new {@link ChangeDataTool}.
 	 */
 	public ChangeDataTool() {
-		// stateless tool
+		// Nothing to configure.
 	}
 
 	/**
@@ -134,7 +143,31 @@ public class ChangeDataTool {
 	@SuppressWarnings("unused")
 	@CalledByReflection
 	public ChangeDataTool(InstantiationContext context, Config config) {
-		// no-op for stateless tools
+		// Nothing to configure.
+	}
+
+	/**
+	 * Ends the threads of the dry runs. Called by the factory that created this tool when the tool
+	 * registry shuts down.
+	 *
+	 * <p>
+	 * A dry run that is still running is not interrupted, since an interrupt during a file read
+	 * closes the database file of the whole application. The call waits up to
+	 * {@value #STOP_WAIT_SECONDS} seconds for it; a later call of the tool is answered with a
+	 * refusal.
+	 * </p>
+	 */
+	@Override
+	public void close() {
+		_dryRuns.shutdown();
+		try {
+			if (!_dryRuns.awaitTermination(STOP_WAIT_SECONDS, TimeUnit.SECONDS)) {
+				Logger.warn("A dry run of changeData is still running after " + STOP_WAIT_SECONDS
+					+ " seconds; its thread ends with it.", ChangeDataTool.class);
+			}
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	/**
@@ -173,7 +206,7 @@ public class ChangeDataTool {
 			return ToolResult.failure(checked.refusal());
 		}
 		if (dry) {
-			return ToolResult.of(dryRun(checked.change(), context));
+			return dryRun(checked.change(), context);
 		}
 		return ToolResult.of(change(checked.change(), context));
 	}
@@ -274,21 +307,27 @@ public class ChangeDataTool {
 	/**
 	 * Runs the change where nothing of it can stay, and answers what it would change.
 	 */
-	private static String dryRun(Change change, ToolContext context) {
+	private ToolResult dryRun(Change change, ToolContext context) {
 		if (change.outsideKnowledgeBase() != null) {
-			return "Checked, not run: the script compiles and changes data, but it calls "
+			return ToolResult.of("Checked, not run: the script compiles and changes data, but it calls "
 				+ change.outsideKnowledgeBase() + ", whose effect is not in the database and would not be"
 				+ " taken back. So the dry run did not run it, and nothing was changed. To make the change, call"
-				+ " changeData without dryRun; the user is asked to approve it.";
+				+ " changeData without dryRun; the user is asked to approve it.");
 		}
 		SubSessionContext session = ThreadContextManager.getSubSession();
 		if (session == null) {
-			return "The dry run needs the session of the user the run acts for, and this call has none."
-				+ " Nothing was changed.";
+			return ToolResult.of("The dry run needs the session of the user the run acts for, and this call has"
+				+ " none. Nothing was changed.");
 		}
 		ModelSecurity security = context.modelSecurity();
-		Future<String> future =
-			DRY_RUNS.submit(() -> ThreadContextManager.inDerivedContext(session, () -> sandbox(change, security)));
+		Future<String> future;
+		try {
+			future = _dryRuns
+				.submit(() -> ThreadContextManager.inDerivedContext(session, () -> sandbox(change, security)));
+		} catch (RejectedExecutionException ex) {
+			// The tool was closed while the call was on its way.
+			return ToolResult.failure(STOPPING);
+		}
 		// A cancelled dry run is given up, not interrupted: it works in the knowledge base, where an
 		// interrupt during a file read closes H2's database file for the whole application. Its
 		// transaction is rolled back whenever it ends.
@@ -298,7 +337,7 @@ public class ChangeDataTool {
 				throw new CancellationException("The dry run was cancelled.");
 			}
 			try {
-				return future.get(POLL_MS, TimeUnit.MILLISECONDS);
+				return ToolResult.of(future.get(POLL_MS, TimeUnit.MILLISECONDS));
 			} catch (TimeoutException ex) {
 				// Still running - look at the cancellation again.
 			} catch (InterruptedException ex) {

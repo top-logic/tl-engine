@@ -21,6 +21,7 @@ import junit.framework.TestCase;
 
 import com.sun.net.httpserver.HttpServer;
 
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.tool.api.CancellationToken;
 
 /**
@@ -36,6 +37,12 @@ import com.top_logic.ai.tool.api.CancellationToken;
  * </p>
  */
 public class TestStreamCancellation extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	/** Time budget within which a cancelled stream must return; the server holds the body ~60s. */
 	private static final long PROMPT_LIMIT_MS = 5_000;
@@ -98,7 +105,7 @@ public class TestStreamCancellation extends TestCase {
 		server.start();
 		try {
 			String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-			BlockingReadProvider provider = new BlockingReadProvider(baseUrl, AbstractStreamingProvider.defaultHttpClient());
+			BlockingReadProvider provider = TestResources.closeAfterTest(new BlockingReadProvider(baseUrl, AbstractStreamingProvider.defaultHttpClient()));
 
 			CancellationToken token = new CancellationToken();
 			StreamHandler handler = new StreamHandler() {
@@ -164,7 +171,7 @@ public class TestStreamCancellation extends TestCase {
 		server.start();
 		try {
 			String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
-			BlockingReadProvider provider = new BlockingReadProvider(baseUrl, AbstractStreamingProvider.defaultHttpClient());
+			BlockingReadProvider provider = TestResources.closeAfterTest(new BlockingReadProvider(baseUrl, AbstractStreamingProvider.defaultHttpClient()));
 			ProviderRequest request = new ProviderRequest("test-model", null, List.of(), List.of(), 100);
 			// Default handler cancellation() is UNCANCELLABLE; the call must return normally.
 			provider.stream(request, event -> { /* ignore */ });

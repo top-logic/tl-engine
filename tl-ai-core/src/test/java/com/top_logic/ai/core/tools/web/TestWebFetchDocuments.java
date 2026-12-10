@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.tools.web.FilteringProxy.Target;
 import com.top_logic.ai.core.tools.web.RecordingServer.Reply;
 
@@ -29,6 +29,12 @@ import junit.framework.TestCase;
  * </p>
  */
 public class TestWebFetchDocuments extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	/** A globally routable address, so the SSRF check has nothing to refuse. */
 	private static final byte[] PUBLIC = { 93, (byte) 184, (byte) 216, 34 };
@@ -48,7 +54,7 @@ public class TestWebFetchDocuments extends TestCase {
 		byte[] pdf = FixturePdf.of(60, page -> "Finding " + page + " of the report. " + FILLER.repeat(12));
 		try (RecordingServer origin = RecordingServer.start(target -> Reply.binary("application/pdf", pdf));
 				FilteringProxy egress = egressTo(origin)) {
-			WebFetchTool tool = new WebFetchTool(publicAnswer(), egress);
+			WebFetchTool tool = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress));
 
 			List<String> answers = readAll(tool, "http://fixture.invalid/report.pdf");
 
@@ -88,7 +94,7 @@ public class TestWebFetchDocuments extends TestCase {
 		html.append("</body></html>");
 		try (RecordingServer origin = RecordingServer.serving(html.toString());
 				FilteringProxy egress = egressTo(origin)) {
-			WebFetchTool tool = new WebFetchTool(publicAnswer(), egress);
+			WebFetchTool tool = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress));
 
 			List<String> answers = readAll(tool, "http://fixture.invalid/long");
 
@@ -104,7 +110,7 @@ public class TestWebFetchDocuments extends TestCase {
 	public void testAShortPageHasNoNote() throws Exception {
 		try (RecordingServer origin = RecordingServer.serving("<html><body><p>short page</p></body></html>");
 				FilteringProxy egress = egressTo(origin)) {
-			String answer = new WebFetchTool(publicAnswer(), egress).webFetch("http://fixture.invalid/", null);
+			String answer = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress)).webFetch("http://fixture.invalid/", null);
 
 			assertTrue(answer, answer.contains("short page"));
 			assertTrue("ends with the envelope: " + answer, answer.endsWith("</untrusted_page_content>"));
@@ -120,7 +126,7 @@ public class TestWebFetchDocuments extends TestCase {
 		try (RecordingServer origin = RecordingServer.start(
 				target -> Reply.binary("application/octet-stream", pdf));
 				FilteringProxy egress = egressTo(origin)) {
-			String answer = new WebFetchTool(publicAnswer(), egress).webFetch("http://fixture.invalid/f", null);
+			String answer = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress)).webFetch("http://fixture.invalid/f", null);
 
 			assertTrue(answer, answer.contains("Untyped page 2."));
 		}
@@ -131,7 +137,7 @@ public class TestWebFetchDocuments extends TestCase {
 		byte[] pdf = FixturePdf.of(3, page -> "");
 		try (RecordingServer origin = RecordingServer.start(target -> Reply.binary("application/pdf", pdf));
 				FilteringProxy egress = egressTo(origin)) {
-			String answer = new WebFetchTool(publicAnswer(), egress).webFetch("http://fixture.invalid/s.pdf", null);
+			String answer = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress)).webFetch("http://fixture.invalid/s.pdf", null);
 
 			assertTrue(answer, answer.startsWith("Error: the PDF has 3 pages but no text layer"));
 		}
@@ -142,7 +148,7 @@ public class TestWebFetchDocuments extends TestCase {
 		byte[] broken = "%PDF-1.7 this is not a PDF".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
 		try (RecordingServer origin = RecordingServer.start(target -> Reply.binary("application/pdf", broken));
 				FilteringProxy egress = egressTo(origin)) {
-			String answer = new WebFetchTool(publicAnswer(), egress).webFetch("http://fixture.invalid/b.pdf", null);
+			String answer = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress)).webFetch("http://fixture.invalid/b.pdf", null);
 
 			assertTrue(answer, answer.startsWith("Error: the file is not a readable PDF"));
 		}
@@ -157,7 +163,7 @@ public class TestWebFetchDocuments extends TestCase {
 			+ "</p></body></html>");
 		try (RecordingServer origin = RecordingServer.start(target -> Reply.html(live.get()));
 				FilteringProxy egress = egressTo(origin)) {
-			WebFetchTool tool = new WebFetchTool(publicAnswer(), egress);
+			WebFetchTool tool = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress));
 			int next = nextOffset(tool.webFetch("http://fixture.invalid/p", null));
 
 			live.set("<html><body><p>" + "new ".repeat(10_000) + "</p></body></html>");
@@ -182,7 +188,7 @@ public class TestWebFetchDocuments extends TestCase {
 		try (RecordingServer origin = RecordingServer.start(target -> new Reply(200, "OK",
 				List.of("Content-Type: text/plain; charset=utf-8"), body));
 				FilteringProxy egress = egressTo(origin)) {
-			WebFetchTool tool = new WebFetchTool(publicAnswer(), egress);
+			WebFetchTool tool = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress));
 			int next = nextOffset(tool.webFetch("http://fixture.invalid/long.txt", null));
 
 			tool.webFetch("http://fixture.invalid/long.txt", next);
@@ -242,7 +248,7 @@ public class TestWebFetchDocuments extends TestCase {
 
 	/** A negative offset is refused before anything is fetched. */
 	public void testANegativeOffsetIsRefused() {
-		assertEquals("Error: offset must be 0 or more.", new WebFetchTool().webFetch("https://example.com/", -1));
+		assertEquals("Error: offset must be 0 or more.", TestResources.closeAfterTest(new WebFetchTool()).webFetch("https://example.com/", -1));
 	}
 
 	/** A window ends at a paragraph end near its limit, not inside a word. */

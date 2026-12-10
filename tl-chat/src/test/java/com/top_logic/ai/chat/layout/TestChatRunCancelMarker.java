@@ -104,6 +104,7 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 		AgentSession session = (AgentSession) ChatHistoryService.createSession("Cancel marker", _owner);
 		HistoryUtils.updateSessionRevision();
 		TaskProgressTracker window = new TaskProgressTracker();
+		window.claim(_owner);
 		assertTrue(window.setActiveSessionId(session.tHandle().getObjectName().toExternalForm(), _owner));
 
 		CountDownLatch modelWorks = new CountDownLatch(1);
@@ -143,6 +144,7 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 		AgentSession session = (AgentSession) ChatHistoryService.createSession("Cancel marker, subagents", _owner);
 		HistoryUtils.updateSessionRevision();
 		TaskProgressTracker window = new TaskProgressTracker();
+		window.claim(_owner);
 		String sessionId = session.tHandle().getObjectName().toExternalForm();
 		assertTrue(window.setActiveSessionId(sessionId, _owner));
 		// Somebody watches the window, so that a turn of the lead could be started for news.
@@ -280,6 +282,7 @@ public class TestChatRunCancelMarker extends BasicTestCase {
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
-				SchedulerService.Module.INSTANCE));
+				SchedulerService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

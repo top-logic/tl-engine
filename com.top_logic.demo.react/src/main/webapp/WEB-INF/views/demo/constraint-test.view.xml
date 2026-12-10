@@ -123,7 +123,7 @@
 							</label>
 							<annotations>
 								<value-normalizer>
-									<normalize-by-expression function="value -> obj -> $value.trim()"/>
+									<normalizer normalize="obj -> attribute -> value -> $value.trim()"/>
 								</value-normalizer>
 							</annotations>
 						</value-input>

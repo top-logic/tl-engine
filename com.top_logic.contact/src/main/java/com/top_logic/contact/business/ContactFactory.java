@@ -123,7 +123,7 @@ public class ContactFactory extends AbstractWrapperResolver {
             throw new IllegalArgumentException ("Name and type must not be null.");
         }
         AbstractContact theContact = (AbstractContact)createNewWrapper(aElementType);
-        theContact.setValue(AbstractContact.NAME_ATTRIBUTE, aName);
+        theContact.tUpdateByName(AbstractContact.NAME_ATTRIBUTE, aName);
         return theContact;
     }
 

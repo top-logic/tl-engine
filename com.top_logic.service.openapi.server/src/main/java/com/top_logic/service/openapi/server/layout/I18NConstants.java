@@ -21,7 +21,8 @@ import com.top_logic.layout.ResPrefix;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * @en Unsupported body types ''{1}'' in path ''{0}''. Supported: {2}
+	 * @en Unsupported body types ''{1}'' in path ''{0}''. Supported: {2}, and any media type with a
+	 *     schema of type ''string'' in format ''binary''.
 	 */
 	public static ResKey3 UNSUPPORTED_BODY_TYPES__PATH_UNSUPPORTED_SUPPORTED;
 

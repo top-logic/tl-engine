@@ -34,7 +34,6 @@ import com.top_logic.knowledge.indexing.IndexException;
 import com.top_logic.knowledge.indexing.IndexingService;
 import com.top_logic.knowledge.objects.DCMetaData;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.objects.LifecycleAttributes;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
@@ -42,8 +41,6 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.tool.boundsec.BoundHelper;
-import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.wrap.AbstractBoundWrapper;
 import com.top_logic.util.error.TopLogicException;
 
@@ -236,7 +233,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	public Person getUpdater() {
 		final Revision updateRevision = getUpdateRevision();
-		return WrapperHistoryUtils.getWrapper(updateRevision, this).getModifier();
+		return WrapperHistoryUtils.getWrapper(updateRevision, this).tLastModifier();
 	}
 
 	/**
@@ -252,7 +249,7 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	 */
 	private Revision getUpdateRevision() {
 		final Long updateRevisionNumber = getUpdateRevisionNumber();
-		return getKnowledgeBase().getHistoryManager().getRevision(updateRevisionNumber);
+		return tKnowledgeBase().getHistoryManager().getRevision(updateRevisionNumber);
 	}
 
 	/**
@@ -461,36 +458,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
         return false;
     }
     
-    /**
-     * @see com.top_logic.knowledge.wrap.Wrapper#getValue(java.lang.String)
-     */
-    @Override
-	public Object getValue(String aKey) {
-        if ("changed".equals(aKey)) {
-            try {
-				return tGetDataLong(LifecycleAttributes.MODIFIED);
-            }
-            catch (Exception ex) {
-                Logger.error("Unable to get value for key '" + aKey + "'!", ex, this);
-
-                return (null);
-            }
-        }
-        else if ("size".equals(aKey)) {
-            try {
-				return (this.getSize());
-            }
-            catch (Exception ex) {
-                Logger.error("Unable to get value for key '" + aKey + "'!", ex, this);
-
-                return (null);
-            }
-        }
-        else {
-            return (super.getValue(aKey));
-        }
-    }
-
 	/**
 	 * Create a new Document with the specified name and no content.
 	 * 
@@ -578,17 +545,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	public long getSize() {
 		return tGetDataLongValue(SIZE);
 	}
-
-    /**
-	 * The {@link WebFolder} which contains the document is a security parent in addition to the
-	 * configured ones.
-	 * 
-	 * @see com.top_logic.tool.boundsec.wrap.BoundWrapper#getSecurityParents()
-	 */
-    @Override
-	public Collection<? extends BoundObject> getSecurityParents() {
-		return BoundHelper.withSecurityParent(super.getSecurityParents(), WebFolder.getWebFolder(this));
-    }
 
 	/**
 	 * Returns the {@link DocumentVersion} corresponding to the content of this document.

@@ -24,9 +24,7 @@
 		<modelBuilder class="com.top_logic.model.search.providers.ListModelByExpression"
 			elements="x -> $x[1].inRevision($x[0]).get(`tl.element:StructuredElementContainer#children`)"
 		/>
-		<selectionFilter class="com.top_logic.model.search.providers.ScriptedFilter">
-			<predicate>x -&gt; !$x.get(`DemoTypes:A#name`).stringEndsWith("-final")</predicate>
-		</selectionFilter>
+		<selectionFilter>x -&gt; !$x.get(`DemoTypes:A#name`).stringEndsWith("-final")</selectionFilter>
 		<buttons>
 			<button id="exportExcel"
 				class="com.top_logic.layout.table.export.ExcelExportHandler"

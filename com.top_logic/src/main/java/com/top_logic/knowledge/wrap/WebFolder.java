@@ -346,7 +346,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	}
 
 	private Document createDocument(String aName, BinaryData content) {
-		KnowledgeBase kBase = this.getKnowledgeBase();
+		KnowledgeBase kBase = this.tKnowledgeBase();
 		Document theDocument = Document.createDocument(aName, kBase);
 		this.createLinkTo(theDocument, OWNER);
 		theDocument.update(content);
@@ -403,7 +403,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
      * the new Subfolder is added as a child to the receiver
      */
 	public WebFolder createSubFolder(String aName) {
-		WebFolder subfolder = createFolder(getKnowledgeBase(), aName);
+		WebFolder subfolder = createFolder(tKnowledgeBase(), aName);
 		subfolder.setFolderType(WebFolderFactory.SUB_FOLDER);
 		createLinkTo(subfolder, OWNER);
         return subfolder;
@@ -449,7 +449,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	 * @return the foldertype
 	 */
 	public String getFolderType() {
-		return (String) this.getValue(FOLDER_TYPE);
+		return tGetDataString(FOLDER_TYPE);
 	}
 
 	private Iterator<KnowledgeAssociation> getLinksTo(TLObject child) {
@@ -462,7 +462,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 
 	private KnowledgeAssociation createLinkTo(TLObject newChild, LinkType linkType) {
 		{
-			KnowledgeBase kb = this.getKnowledgeBase();
+			KnowledgeBase kb = this.tKnowledgeBase();
 			KnowledgeObject thisKO = tHandle();
 			KnowledgeObject newChildKO = (KnowledgeObject) newChild.tHandle();
 
@@ -636,7 +636,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 		if (contents == null) {
 			return Collections.emptySet();
 		} else {
-			return contents.resolveWrappers(OWNERS);
+			return resolveWrappers(contents, OWNERS);
 		}
 	}
 
@@ -644,12 +644,12 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	 * All links that point to the {@link #getContent()} objects.
 	 */
 	protected Set<KnowledgeAssociation> getContentLinks() {
-		return resolveLinks(WebFolder.CHILDREN);
+		return resolveLinks(this, WebFolder.CHILDREN);
 	}
 
 	@Override
 	public Collection<? extends TLObject> getContent() {
-		return resolveWrappers(CHILDREN);
+		return resolveWrappers(this, CHILDREN);
 	}
 
 	/**
@@ -660,7 +660,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	 * </p>
 	 */
 	public Set<? extends TLObject> getOwnedContent() {
-		return resolveWrappers(OWNED_CONTENT);
+		return resolveWrappers(this, OWNED_CONTENT);
 	}
 
 	private static TopLogicException errorDeleteFailed(Throwable cause) {

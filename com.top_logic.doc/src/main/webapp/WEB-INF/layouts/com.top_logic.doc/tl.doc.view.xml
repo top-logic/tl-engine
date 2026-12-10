@@ -39,9 +39,9 @@
 				<dropTarget class="com.top_logic.element.layout.tree.StructuredElementTreeDropTarget"/>
 			</dropTargets>
 			<layoutInfo size="400"/>
-			<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-				<script expr="`tl.doc#ROOT`"/>
-			</model>
+			<model class="com.top_logic.layout.channel.linking.impl.ProviderLinking"
+				impl="`tl.doc#ROOT`"
+			/>
 			<modelBuilder class="com.top_logic.element.layout.structured.DefaultStructuredElementTreeModelBuilder"
 				structureName="tl.doc"
 			/>
@@ -77,11 +77,9 @@
 					clique="importButtons"
 					image="theme:ICONS_IMPORT"
 				>
-					<target class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-						<impl class="com.top_logic.model.search.providers.ModelProviderByExpression"
-							expr="`tl.doc#ROOT`"
-						/>
-					</target>
+					<target class="com.top_logic.layout.channel.linking.impl.ProviderLinking"
+						impl="`tl.doc#ROOT`"
+					/>
 				</button>
 				<button id="exportDocumentationIntoWorkspace"
 					class="com.top_logic.doc.command.ExportDocumentationIntoWorkspaceCommand"
@@ -89,11 +87,9 @@
 					executability="IDEOnly"
 					image="theme:ICONS_BUTTON_IDE_EXTRACT"
 				>
-					<target class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-						<impl class="com.top_logic.model.search.providers.ModelProviderByExpression"
-							expr="`tl.doc#ROOT`"
-						/>
-					</target>
+					<target class="com.top_logic.layout.channel.linking.impl.ProviderLinking"
+						impl="`tl.doc#ROOT`"
+					/>
 				</button>
 				<button id="importDocumentationFromWorkspace"
 					class="com.top_logic.doc.command.ImportDocumentationFromWorkspaceCommand"
@@ -117,11 +113,9 @@
 					image="theme:ICON_VALIDATE_ALL_PAGES"
 					recursive="true"
 				>
-					<target class="com.top_logic.layout.channel.linking.impl.ProviderLinking">
-						<impl class="com.top_logic.model.search.providers.ModelProviderByExpression"
-							expr="`tl.doc#ROOT`"
-						/>
-					</target>
+					<target class="com.top_logic.layout.channel.linking.impl.ProviderLinking"
+						impl="`tl.doc#ROOT`"
+					/>
 				</button>
 				${treeButtons}
 			</buttons>

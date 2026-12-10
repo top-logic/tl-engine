@@ -27,6 +27,7 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.PersistenceCategory;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
+import com.top_logic.basic.util.ResourceCleaner;
 import com.top_logic.dsa.DataAccessService;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 
@@ -45,7 +46,8 @@ import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 	ClusterManager.Module.class,
 	FlexDataManagerFactory.Module.class,
 	SchedulerService.Module.class,
-	BlobStoreService.Module.class })
+	BlobStoreService.Module.class,
+	ResourceCleaner.Module.class })
 @Label("Knowledge base factory")
 @ServiceCategory.Of(PersistenceCategory.class)
 public class KnowledgeBaseFactory extends ManagedClass {

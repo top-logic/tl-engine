@@ -38,7 +38,7 @@ public class CachedClientGenerator extends ListGeneratorAdaptor {
 		while (theSuppsIt.hasNext()) {
 			CompanyContact theCompany = (CompanyContact) theSuppsIt.next();
 			
-			Boolean isSupplierB = (Boolean) theCompany.getValue(getBooleanAttributeToCheck());
+			Boolean isSupplierB = (Boolean) theCompany.tValueByName(getBooleanAttributeToCheck());
 			boolean isSupplier = (isSupplierB == null) ? false : isSupplierB.booleanValue();
 
 			if (isSupplier) {

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Answers the question of a message. Opened from messages.view.xml.
+	
+	For a choice, type one of the options as the agent offered them. The answer field is edited on
+	the overlay of the form and never written: <read-form-object/> hands the typed answer to
+	demoMessengerRespond, which gives it to the run. The message itself is marked by the run's
+	listener when the request has ended.
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+	</channels>
+
+	<window
+		resizable="false"
+		width="480px"
+	>
+		<title>
+			<en>Answer</en>
+			<de>Antworten</de>
+		</title>
+		<form
+			initial-edit-mode="true"
+			input="model"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<field
+				attribute="text"
+				readonly="true"
+			/>
+			<field
+				attribute="options"
+				readonly="true"
+			/>
+			<field attribute="answer"/>
+			<commands>
+				<generic-command key="Enter"
+					image="css:bi bi-send"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Send</en>
+						<de>Senden</de>
+					</label>
+					<read-form-object>
+						<with-result as="edited">
+							<execute-script>
+								<inputs>
+									<input
+										as="message"
+										channel="model"
+									/>
+								</inputs>
+								<function><![CDATA[demoMessengerRespond($message, $edited.get(`demo.messenger:Message#answer`), null)]]></function>
+							</execute-script>
+						</with-result>
+					</read-form-object>
+					<close-dialog/>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action key="Escape"
+					class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

@@ -199,9 +199,9 @@ public class MailFactory {
 		Message theMessage     = aMail.getMessage();
 		boolean hasAttachments = aMail.hasAttachments();
 
-		theMail.setValue(Mail.MAIL_ID, theMailID);
-		theMail.setValue(Mail.NAME, StringServices.minimizeString(theMailName, 150, 147));
-		theMail.setValue(Mail.ATTR_SENT_DATE,  theMessage.getSentDate());
+		theMail.tSetData(Mail.MAIL_ID, theMailID);
+		theMail.tSetData(Mail.NAME, StringServices.minimizeString(theMailName, 150, 147));
+		theMail.tSetData(Mail.ATTR_SENT_DATE,  theMessage.getSentDate());
 		theMail.tSetData(Mail.MAIL_URL, getMailURL(theMessage, null));
 
 		theMail.setAddress(Mail.ATTR_FROM, theMessage.getFrom());
@@ -209,7 +209,7 @@ public class MailFactory {
 		theMail.setAddress(Mail.ATTR_CC, theMessage.getRecipients(RecipientType.CC));
 		theMail.setAddress(Mail.ATTR_BCC, theMessage.getRecipients(RecipientType.BCC));
 
-		theMail.setValue(Mail.HAS_ATTACHMENT, hasAttachments);
+		theMail.tSetData(Mail.HAS_ATTACHMENT, hasAttachments);
 		if (hasAttachments) {
 			addAttachments(theMail, theMessage, aMail.getAttachments());
         }

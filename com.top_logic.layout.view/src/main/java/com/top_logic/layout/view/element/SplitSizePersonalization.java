@@ -9,12 +9,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
+import com.top_logic.layout.react.personalization.PersonalValueStore;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 
 /**
@@ -32,8 +32,8 @@ import com.top_logic.layout.structure.OrientationAware.Orientation;
  * </p>
  *
  * <p>
- * The values are kept in a {@link Store}, by default the {@link PersonalConfiguration} of the
- * current user: under {@link #SIZES_SUFFIX}, {@link #CONFIG_SIGNATURE_SUFFIX} and
+ * The values are kept in a {@link PersonalValueStore}, by default the
+ * {@link PersonalValueStore#PERSONAL_CONFIGURATION personal configuration} of the current user: under {@link #SIZES_SUFFIX}, {@link #CONFIG_SIGNATURE_SUFFIX} and
  * {@link #COLLAPSE_SUFFIX} appended to the personalization key. Without a current user nothing is
  * stored, and the configured sizes apply.
  * </p>
@@ -54,60 +54,26 @@ public class SplitSizePersonalization {
 	/** Suffix of the key the collapse states are stored under. */
 	public static final String COLLAPSE_SUFFIX = ".collapse";
 
-	/**
-	 * Storage of JSON values by key.
-	 */
-	public interface Store {
-
-		/**
-		 * The value stored under the given key, or {@code null} if there is none.
-		 */
-		Object load(String key);
-
-		/**
-		 * Stores the given value under the given key; {@code null} removes the key.
-		 */
-		void save(String key, Object value);
-	}
-
-	/**
-	 * {@link Store} keeping the values in the {@link PersonalConfiguration} of the current user.
-	 */
-	public static final Store PERSONAL_CONFIGURATION = new Store() {
-		@Override
-		public Object load(String key) {
-			PersonalConfiguration pc = PersonalConfiguration.getPersonalConfiguration();
-			return pc == null ? null : pc.getJSONValue(key);
-		}
-
-		@Override
-		public void save(String key, Object value) {
-			PersonalConfiguration pc = PersonalConfiguration.getPersonalConfiguration();
-			if (pc != null) {
-				pc.setJSONValue(key, value);
-			}
-		}
-	};
-
 	private final String _key;
 
 	private final List<ChildConstraint> _configured;
 
 	private final String _configSignature;
 
-	private final Store _store;
+	private final PersonalValueStore _store;
 
 	private Map<Integer, Float> _sizes;
 
 	private final Map<Integer, Boolean> _collapsed;
 
 	/**
-	 * Creates a {@link SplitSizePersonalization} stored in the {@link #PERSONAL_CONFIGURATION}.
+	 * Creates a {@link SplitSizePersonalization} stored in the
+	 * {@link PersonalValueStore#PERSONAL_CONFIGURATION}.
 	 *
-	 * @see #SplitSizePersonalization(String, List, Store)
+	 * @see #SplitSizePersonalization(String, List, PersonalValueStore)
 	 */
 	public SplitSizePersonalization(String key, List<ChildConstraint> configured) {
-		this(key, configured, PERSONAL_CONFIGURATION);
+		this(key, configured, PersonalValueStore.PERSONAL_CONFIGURATION);
 	}
 
 	/**
@@ -120,7 +86,7 @@ public class SplitSizePersonalization {
 	 * @param store
 	 *        Where the values are kept.
 	 */
-	public SplitSizePersonalization(String key, List<ChildConstraint> configured, Store store) {
+	public SplitSizePersonalization(String key, List<ChildConstraint> configured, PersonalValueStore store) {
 		_key = key;
 		_configured = List.copyOf(configured);
 		_configSignature = configSignature(_configured);

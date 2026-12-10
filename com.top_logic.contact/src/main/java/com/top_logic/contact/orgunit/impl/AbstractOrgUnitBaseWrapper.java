@@ -29,32 +29,32 @@ public class AbstractOrgUnitBaseWrapper extends AbstractOrgUnitAllWrapper implem
 
 	@Override
 	public String getOrgID() {
-		return (String) getValue(ATTRIBUTE_ORG_ID);
+		return (String) tValueByName(ATTRIBUTE_ORG_ID);
 	}
 
 	@Override
 	public void setOrgID(String newValue) {
-		setValue(ATTRIBUTE_ORG_ID, newValue);
+		tUpdateByName(ATTRIBUTE_ORG_ID, newValue);
 	}
 
 	@Override
 	public Object getBoss() {
-		return getValue(ATTRIBUTE_BOSS);
+		return tValueByName(ATTRIBUTE_BOSS);
 	}
 
 	@Override
 	public void setBoss(Object newValue) {
-		setValue(ATTRIBUTE_BOSS, newValue);
+		tUpdateByName(ATTRIBUTE_BOSS, newValue);
 	}
 
 	@Override
 	public java.util.Collection getMember() {
-		return (java.util.Collection) getValue(ATTRIBUTE_MEMBER);
+		return (java.util.Collection) tValueByName(ATTRIBUTE_MEMBER);
 	}
 
 	@Override
 	public void setMember(java.util.Collection newValue) {
-		setValue(ATTRIBUTE_MEMBER, newValue);
+		tUpdateByName(ATTRIBUTE_MEMBER, newValue);
 	}
 
 }

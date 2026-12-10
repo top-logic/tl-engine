@@ -171,6 +171,7 @@ import com.top_logic.knowledge.service.KnowledgeBaseRefetch;
 import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
 import com.top_logic.knowledge.service.ReaderConfig;
 import com.top_logic.knowledge.service.RefetchTimeout;
+import com.top_logic.knowledge.service.ReplaySection;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateChain;
@@ -2864,6 +2865,15 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	public Transaction beginTransaction(ResKey commitMessage) {
     	return internalCreateDBContext().begin(false, commitMessage);
     }
+
+	@Override
+	public ReplaySection beginReplay() {
+		DBContext context = lookupDBContext();
+		if (context == null) {
+			throw new IllegalStateException("No transaction active to replay recorded changes in.");
+		}
+		return context.openReplaySection();
+	}
     
     /**
 	 * TODO #2829: Delete TL 6 deprecation

@@ -21,8 +21,10 @@ import { buttonClassName } from './buttonClassName';
 const ButtonPart: React.FC<ButtonPartProps> = (props) => {
   const {
     id, ref, href, target: _target, label, image, display, appearance, danger, small, active, checked, radio,
-    disabled, tabIndex, tooltip: _tooltip, badge, className, onClick, onMouseDown, onPointerDown, onKeyDown, ...attributes
+    disabled, busy, tabIndex, tooltip: _tooltip, badge, className, onClick: press, onMouseDown, onPointerDown, onKeyDown, ...attributes
   } = props;
+  // A busy button keeps the focus: it is not disabled, its press is dropped.
+  const onClick = busy ? undefined : press;
   const iconOnly = display === 'icon-only';
   // A button showing no icon shows its label, also in icon-only mode.
   const showLabel = !iconOnly || !image;

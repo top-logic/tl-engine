@@ -60,7 +60,7 @@ public class TestDocument extends AbstractDocumentTest {
 
 	@Override
 	protected void tearDown() throws Exception {
-		Transaction deleteTx = _testDocument.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
+		Transaction deleteTx = _testDocument.tKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 		boolean succeeded = this._folder.remove(_testDocument);
 		deleteTx.commit();
 		assertTrue("Error removing document " + _testDocument, succeeded);
@@ -100,7 +100,7 @@ public class TestDocument extends AbstractDocumentTest {
 		}
 
 
-		Transaction updateTx = _testDocument.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
+		Transaction updateTx = _testDocument.tKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 		assertFalse("Error in sending null to update method within " +
 			"document " + _testDocument, _testDocument.update((BinaryData) null));
 
@@ -151,7 +151,7 @@ public class TestDocument extends AbstractDocumentTest {
 	public void testExtraction() throws Exception {
 		_testDocument = getOrCreateChildDocument(HTML_NAME);
 
-		Transaction updateTx = _testDocument.getKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
+		Transaction updateTx = _testDocument.tKnowledgeBase().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE);
 		_testDocument.update(this.getData(HTML_FILE));
 		updateTx.commit();
 

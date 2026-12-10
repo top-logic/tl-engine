@@ -49,6 +49,7 @@ import com.top_logic.element.config.ModelConfig;
 import com.top_logic.element.config.ModuleConfig;
 import com.top_logic.element.config.ObjectTypeConfig;
 import com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil;
+import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.element.model.diff.apply.ApplyModelPatch;
 import com.top_logic.element.model.diff.compare.CreateModelPatch;
 import com.top_logic.element.model.diff.config.DiffElement;
@@ -65,6 +66,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.AnnotatedConfig;
 import com.top_logic.model.config.TLModuleAnnotation;
@@ -332,6 +334,7 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 			}
 
 			startModules(context);
+			logSystemColumnProperties(log(), getModel());
 			context.checkErrors();
 
 			tx.commit();
@@ -547,6 +550,26 @@ public class DynamicModelService extends ElementModelService implements TLFactor
 	private void startModule(InstantiationContext context, TLModule module) {
 		context.info("Starting module '" + module + "'.");
 		getFactory(module);
+	}
+
+	/**
+	 * Reports an error for each property of the given model that stores its values in a system
+	 * column, see {@link PrimitiveStorage#systemColumnError(TLStructuredTypePart)}.
+	 *
+	 * <p>
+	 * The model editors and the model upgrade refuse such a property. A model that has one from an
+	 * earlier version still loads: a value of such a property fails only when it is stored, and the
+	 * engine does not rename the property itself.
+	 * </p>
+	 */
+	static void logSystemColumnProperties(Protocol log, TLModel model) {
+		for (TLStructuredTypePart part : PrimitiveStorage.systemColumnProperties(model)) {
+			log.error("Attribute '" + TLModelUtil.qualifiedName(part)
+				+ "' stores its values in the system column '" + part.getName()
+				+ "'. Rename the attribute with a model migration and move its values with a data migration,"
+				+ " or bind the column on purpose with <primitive-storage storage-attribute=\"" + part.getName()
+				+ "\"/> (an add-annotations migration).");
+		}
 	}
 
 	/**

@@ -578,7 +578,7 @@ public class TestDBKnowledgeBaseLoad extends AbstractDBKnowledgeBaseClusterTest 
 			KnowledgeObject ko = kb.createKnowledgeObject(typeName);
 			CObj result = (CObj) ko.getWrapper();
 			result.setA1(a1);
-			result.setValue(C1_NAME, cc1);
+			result.tSetData(C1_NAME, cc1);
 			result.setF1(f1);
 			return result;
 		}

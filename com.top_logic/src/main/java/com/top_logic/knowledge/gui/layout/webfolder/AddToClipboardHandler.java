@@ -49,7 +49,7 @@ public class AddToClipboardHandler extends AbstractSystemAjaxCommand {
 
 		Wrapper object = (Wrapper) model;
 		{
-			KnowledgeBase kb = object.getKnowledgeBase();
+			KnowledgeBase kb = object.tKnowledgeBase();
 			Clipboard clipboard = Clipboard.getInstance(kb);
 			Transaction tx =
 				kb.beginTransaction(com.top_logic.common.webfolder.ui.clipboard.I18NConstants.ADDED_TO_CLIPBOARD);
@@ -137,7 +137,7 @@ public class AddToClipboardHandler extends AbstractSystemAjaxCommand {
 					return EXEC_STATE_NO_WRAPPER;
 				}
 				Wrapper wrapper = (Wrapper) model;
-				Clipboard clipboard = Clipboard.getInstance(wrapper.getKnowledgeBase());
+				Clipboard clipboard = Clipboard.getInstance(wrapper.tKnowledgeBase());
 				if (clipboard == null) {
 					return EXEC_STATE_NO_CLIP;
 				}

@@ -31,6 +31,7 @@ import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.PendingInput;
+import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.model.TLFormObjectBase;
@@ -109,12 +110,108 @@ public class AnnotationsFieldControlProvider implements ReactFieldControlProvide
 		return true;
 	}
 
+	/**
+	 * The annotations of a model element are edited in a list of their own forms, one per
+	 * annotation, which a single line has no room for.
+	 */
+	@Override
+	public boolean isLarge(FieldSpec field) {
+		return true;
+	}
+
+	/**
+	 * The annotations by the names of their kinds, separated by commas, as the editor names each
+	 * entry.
+	 */
+	@Override
+	public String previewText(FieldSpec field, Object value) {
+		StringBuilder result = new StringBuilder();
+		if (value instanceof Collection<?> annotations) {
+			for (Object annotation : annotations) {
+				if (result.length() > 0) {
+					result.append(FieldControlRegistry.PREVIEW_SEPARATOR);
+				}
+				result.append(labelOf(annotation));
+			}
+		}
+		return result.toString();
+	}
+
+	/**
+	 * The name of the kind of the given annotation, the label of its configuration interface.
+	 */
+	private static String labelOf(Object annotation) {
+		if (annotation instanceof ConfigurationItem item) {
+			return PolymorphicOptions.labelFor(item.descriptor().getConfigurationInterface());
+		}
+		return PolymorphicOptions.labelFor(annotation);
+	}
+
+	/**
+	 * The editor over the annotations of the element the field belongs to.
+	 *
+	 * <p>
+	 * The element is the object of an {@link AttributeFieldModel}, or else the
+	 * {@link FieldSpec#getOwner() owner} the field is described with: a table cell, and the dialog
+	 * of a compact cell, hold a copy of the value that knows nothing of its element. A value
+	 * displayed without any element - a script result - is shown in a container standing for no
+	 * element in particular; an option function computing the options of an annotation from its
+	 * element finds none there and offers no options, while the values are displayed all the same.
+	 * </p>
+	 */
 	@Override
 	public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
 		// The identity is the edited element: two elements that both carry no annotations produce no
 		// value change at all, yet the editor must be rebuilt - what may be added depends on the kind
 		// of element, not on what is there already.
-		return build(context, model, () -> surroundingsFor(ownerOf(model)), () -> ownerOf(model));
+		if (model instanceof AttributeFieldModel) {
+			return build(context, model, () -> surroundingsFor(ownerOf(model)), () -> ownerOf(model));
+		}
+		if (field.getOwner() instanceof TLObject owner && isAnnotatable(editedObject(owner))) {
+			TLObject element = editedObject(owner);
+			return build(context, model, () -> surroundingsFor(element), () -> element);
+		}
+		return createControl(context, model, AnnotationsFieldControlProvider::neutralContainer);
+	}
+
+	/**
+	 * Whether surroundings are known for annotations of the given object.
+	 */
+	private static boolean isAnnotatable(TLObject object) {
+		return kindOf(object.tType()) != null;
+	}
+
+	/**
+	 * The entry of {@link #CONTAINERS} for elements of the given type, {@code null} if there is
+	 * none.
+	 */
+	private static ContainerKind kindOf(TLType type) {
+		if (type != null) {
+			for (ContainerKind kind : CONTAINERS) {
+				if (kind.matches(type)) {
+					return kind;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * A configuration holding annotations of any kind, standing for no model element in particular.
+	 */
+	private static AnnotatedConfig<? extends TLAnnotation> neutralContainer() {
+		return TypedConfiguration.newConfigItem(AnyAnnotations.class);
+	}
+
+	/**
+	 * Annotations of any kind, held by no model element in particular.
+	 *
+	 * <p>
+	 * Holds the annotations of a value displayed without the model element they belong to.
+	 * </p>
+	 */
+	public interface AnyAnnotations extends AnnotatedConfig<TLAnnotation> {
+		// The annotations only.
 	}
 
 	/**
@@ -465,21 +562,15 @@ public class AnnotationsFieldControlProvider implements ReactFieldControlProvide
 	@SuppressWarnings("unchecked")
 	private static Surroundings emptySurroundingsFor(TLObject owner) {
 		TLType type = owner.tType();
-		if (type != null) {
-			for (ContainerKind kind : CONTAINERS) {
-				if (kind.matches(type)) {
-					ConfigurationItem formModel = TypedConfiguration.newConfigItem(kind.formModel());
-					if (kind.partModel() == null) {
-						return new Surroundings(formModel,
-							(AnnotatedConfig<? extends TLAnnotation>) formModel);
-					}
-					AnnotatedConfig<? extends TLAnnotation> part =
-						TypedConfiguration.newConfigItem(kind.partModel());
-					((TLStructuredTypePartFormBuilder.EditModel) formModel)
-						.setPartModel((PartModel) part);
-					return new Surroundings(formModel, part);
-				}
+		ContainerKind kind = kindOf(type);
+		if (kind != null) {
+			ConfigurationItem formModel = TypedConfiguration.newConfigItem(kind.formModel());
+			if (kind.partModel() == null) {
+				return new Surroundings(formModel, (AnnotatedConfig<? extends TLAnnotation>) formModel);
 			}
+			AnnotatedConfig<? extends TLAnnotation> part = TypedConfiguration.newConfigItem(kind.partModel());
+			((TLStructuredTypePartFormBuilder.EditModel) formModel).setPartModel((PartModel) part);
+			return new Surroundings(formModel, part);
 		}
 		throw new IllegalArgumentException("No annotation container known for " + owner
 			+ (type == null ? " (no type)" : " of type " + TLModelUtil.qualifiedName(type)));

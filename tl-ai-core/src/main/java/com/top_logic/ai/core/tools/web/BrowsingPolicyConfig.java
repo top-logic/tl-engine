@@ -11,14 +11,22 @@ import java.util.Map;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.basic.config.NamedConfigMandatory;
+import com.top_logic.basic.config.annotation.Container;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Key;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
+import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
+import com.top_logic.basic.config.container.ConfigPart;
+import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.layout.form.values.edit.annotation.OpenEntries;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.form.values.edit.annotation.TitleProperty;
 import com.top_logic.ai.core.security.AllSecurityRoles;
 
 /*
@@ -63,19 +71,24 @@ import com.top_logic.ai.core.security.AllSecurityRoles;
  */
 
 /**
- * Which origins the agents of this application may browse, per security role.
+ * Which websites the agents may open.
  *
  * <p>
- * Configure nothing and nothing changes: every origin that passes the SSRF check is reachable, as
- * before. Name a policy and its holders reach exactly the origins that policy permits.
+ * A rule set states which websites are allowed. It applies to the users with a role, or to all
+ * users without a named role. While no rule set is chosen, every website is allowed.
  * </p>
  *
- * <p>
- * This governs all three routes out of the application - the browser, {@code webFetch} and
- * {@code webSearch}. It is the ceiling, so a domain list an agent passes to {@code webSearch} can
- * only narrow it further, never widen it.
- * </p>
+ * @implNote The section binds every way out of the application: the web search, the tool for
+ *           reading a web page and the browser. It is the ceiling, so a domain list an agent
+ *           passes to a web search can only narrow it. {@link UrlSafety} is enforced independently
+ *           and cannot be configured.
  */
+@Label("Allowed websites")
+@DisplayOrder({
+	BrowsingPolicyConfig.POLICIES,
+	BrowsingPolicyConfig.ROLES,
+	BrowsingPolicyConfig.DEFAULT,
+})
 public interface BrowsingPolicyConfig extends ConfigurationItem {
 
 	/**
@@ -100,18 +113,23 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 	String ROLES = "roles";
 
 	/**
-	 * The policy that applies to a user holding none of the roles named below.
+	 * The rule set for a user who has none of the roles named under {@link #getRoles()}, and for a
+	 * run without a user.
 	 *
 	 * <p>
-	 * Leave it out and such a user browses every origin the SSRF check permits - which is what an
-	 * application that configures nothing here has always done. Name a policy to make it the floor
-	 * for everybody.
+	 * If this field is empty, every website is allowed for such a user.
 	 * </p>
+	 *
+	 * @implNote An application that configures nothing here has always let such a user open every
+	 *           public address, so the empty value keeps that.
 	 *
 	 * @see #DEFAULT
 	 */
 	@Name(DEFAULT)
 	@Nullable
+	@Label("Without a named role")
+	@Options(fun = RuleSetNames.class, args = @Ref(POLICIES))
+	@UnrestrictedIfEmpty
 	String getDefault();
 
 	/**
@@ -120,22 +138,29 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 	void setDefault(String value);
 
 	/**
-	 * The policies this application knows, each under the name a role refers to.
+	 * The rule sets of this application.
+	 *
+	 * <p>
+	 * A rule set states which websites are allowed and which are forbidden. It applies only where
+	 * it is chosen: under {@link #getRoles()} for the users with a role, or under
+	 * {@link #getDefault()} for the other users.
+	 * </p>
 	 *
 	 * @see #POLICIES
 	 */
 	@Name(POLICIES)
 	@Key(Policy.NAME_ATTRIBUTE)
 	@EntryTag("policy")
+	@Label("Rule sets")
 	Map<String, Policy> getPolicies();
 
 	/**
-	 * Which security role browses under which policy.
+	 * Which rule set applies to the users with a role.
 	 *
 	 * <p>
-	 * A user holding several of these roles is bound by <b>all</b> of their policies at once: an
-	 * origin is reachable only if every one of them permits it. Holding one more role can therefore
-	 * never widen what a user reaches.
+	 * For a user with several of the roles named here, all their rule sets apply together: a
+	 * website is allowed only if each of these rule sets allows it. One more role therefore never
+	 * allows more.
 	 * </p>
 	 *
 	 * @see #ROLES
@@ -143,17 +168,21 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 	@Name(ROLES)
 	@Key(RolePolicy.NAME_ATTRIBUTE)
 	@EntryTag("role")
+	@Label("Per role")
+	@OpenEntries
 	Map<String, RolePolicy> getRoles();
 
 	/**
-	 * Whether something is permitted or refused.
+	 * Whether the agents may open a website.
 	 */
 	enum Access implements ExternallyNamed {
 
-		/** Permitted. */
+		/** The agents may open the website. */
+		@Label("Allowed")
 		ALLOW("allow"),
 
-		/** Refused. */
+		/** The agents may not open the website. */
+		@Label("Forbidden")
 		DENY("deny");
 
 		private final String _externalName;
@@ -169,20 +198,25 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 	}
 
 	/**
-	 * Whether a file download is permitted, or left to whatever the access setting says.
+	 * Whether a file is saved that a page starts to download in the browser of an agent.
 	 */
 	enum DownloadAccess implements ExternallyNamed {
 
 		/**
-		 * Whatever the access setting next to this one says: an origin that may be browsed may
-		 * download. This is what an entry that does not mention downloads means.
+		 * A file is saved if the agents may open the website, and not saved if they may not.
+		 *
+		 * @implNote This is what an entry of a configuration file means that does not mention
+		 *           downloads.
 		 */
+		@Label("As the website itself")
 		AS_ACCESS("as-access"),
 
-		/** Permitted, as long as the origin may be reached at all. */
+		/** A file is saved, if the agents may open the website at all. */
+		@Label("Allowed")
 		ALLOW("allow"),
 
-		/** Refused: the origin may be read, but a file from it is never saved. */
+		/** No file is saved. The agents can still read the website, if they may open it. */
+		@Label("Forbidden")
 		DENY("deny");
 
 		private final String _externalName;
@@ -198,8 +232,15 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 	}
 
 	/**
-	 * One named browsing policy: what it permits by default, and the origins it treats differently.
+	 * A rule set: what applies to all websites, and the domains for which something else applies.
 	 */
+	@Label("Rule set")
+	@DisplayOrder({
+		Policy.NAME_ATTRIBUTE,
+		Policy.ACCESS,
+		Policy.DOWNLOADS,
+		Policy.ORIGINS,
+	})
 	interface Policy extends NamedConfigMandatory {
 
 		/**
@@ -224,7 +265,8 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 		String ORIGINS = "origins";
 
 		/**
-		 * The name roles refer to this policy by.
+		 * The name under which this rule set is chosen for a role or for the users without a named
+		 * role.
 		 *
 		 * @see NamedConfigMandatory#getName()
 		 */
@@ -232,17 +274,18 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 		String getName();
 
 		/**
-		 * What happens at an origin no rule below names.
+		 * Whether the agents may open a website that no exception of this rule set names.
 		 *
 		 * <p>
-		 * {@code allow} makes the rules exceptions that forbid; {@code deny} makes them the only
-		 * origins this policy reaches.
+		 * With {@link Access#ALLOW}, the exceptions name the websites that are forbidden. With
+		 * {@link Access#DENY}, the agents may open only the websites that the exceptions allow.
 		 * </p>
 		 *
 		 * @see #ACCESS
 		 */
 		@Name(ACCESS)
 		@FormattedDefault("allow")
+		@Label("All other websites")
 		Access getAccess();
 
 		/**
@@ -251,16 +294,18 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 		void setAccess(Access value);
 
 		/**
-		 * Whether a page may start a file download at an origin no rule below names.
+		 * Whether a file is saved that a page starts to download in the browser of an agent, for a
+		 * website that no exception of this rule set names.
 		 *
 		 * <p>
-		 * Left out, it follows the setting above: an origin that may be browsed may download. Set it
-		 * to refused for a policy that reads the web but never saves a file from it.
+		 * Choose {@link DownloadAccess#DENY} for a rule set whose users read the web but take no
+		 * file from it.
 		 * </p>
 		 *
 		 * @see #DOWNLOADS
 		 */
 		@Name(DOWNLOADS)
+		@Label("File downloads from all other websites")
 		DownloadAccess getDownloads();
 
 		/**
@@ -269,19 +314,32 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 		void setDownloads(DownloadAccess value);
 
 		/**
-		 * The origins this policy treats differently from the settings above.
+		 * The domains for which this rule set states something else than for all other websites.
+		 *
+		 * <p>
+		 * An exception that forbids always wins: a website that matches an exception that forbids
+		 * and an exception that allows is forbidden.
+		 * </p>
 		 *
 		 * @see #ORIGINS
 		 */
 		@Name(ORIGINS)
 		@EntryTag("origin")
 		@DefaultContainer
+		@Label("Exceptions")
 		List<OriginRule> getOrigins();
 	}
 
 	/**
-	 * What one policy says about one origin.
+	 * What a rule set states for the websites of one domain.
 	 */
+	@Label("Exception")
+	@TitleProperty(name = OriginRule.HOST)
+	@DisplayOrder({
+		OriginRule.HOST,
+		OriginRule.ACCESS,
+		OriginRule.DOWNLOADS,
+	})
 	interface OriginRule extends ConfigurationItem {
 
 		/**
@@ -306,18 +364,21 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 		String DOWNLOADS = "downloads";
 
 		/**
-		 * The host this rule is about.
+		 * The domain of the websites this exception applies to, for example
+		 * <code>docs.example.com</code> or <code>*.example.com</code>.
 		 *
 		 * <p>
-		 * {@code docs.example.com} is that host and no other. {@code *.example.com} is every
-		 * sub-domain of {@code example.com} but not {@code example.com} itself - write both entries
-		 * to cover a domain and everything under it.
+		 * A name without star applies to exactly this address, not to the addresses below it.
+		 * <code>*.example.com</code> applies to every address below <code>example.com</code>, such
+		 * as <code>www.example.com</code>, but not to <code>example.com</code> itself. Enter two
+		 * exceptions to cover both.
 		 * </p>
 		 *
 		 * @see #HOST
 		 */
 		@Name(HOST)
 		@Mandatory
+		@Label("Domain")
 		String getHost();
 
 		/**
@@ -326,7 +387,7 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 		void setHost(String value);
 
 		/**
-		 * Whether this origin may be reached at all.
+		 * Whether the agents may open the websites of this domain.
 		 *
 		 * @see #ACCESS
 		 */
@@ -340,16 +401,17 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 		void setAccess(Access value);
 
 		/**
-		 * Whether a page at this origin may start a file download.
+		 * Whether a file is saved that a page of this domain starts to download in the browser of
+		 * an agent.
 		 *
 		 * <p>
-		 * Left out, it follows the setting above: an origin this rule permits may download. An
-		 * origin this rule refuses never downloads, whatever is written here.
+		 * No file is saved from a domain that the agents may not open, whatever is chosen here.
 		 * </p>
 		 *
 		 * @see #DOWNLOADS
 		 */
 		@Name(DOWNLOADS)
+		@Label("File downloads")
 		DownloadAccess getDownloads();
 
 		/**
@@ -359,9 +421,14 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 	}
 
 	/**
-	 * Which policy one security role browses under.
+	 * The rule set that applies to the users with one role.
 	 */
-	interface RolePolicy extends NamedConfigMandatory {
+	@Label("Rule set of a role")
+	@DisplayOrder({
+		RolePolicy.NAME_ATTRIBUTE,
+		RolePolicy.POLICY,
+	})
+	interface RolePolicy extends NamedConfigMandatory, ConfigPart {
 
 		/**
 		 * Configuration property name for {@link #getPolicy()}.
@@ -371,7 +438,25 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 		String POLICY = "policy";
 
 		/**
-		 * The security role this entry is about.
+		 * Configuration property name for {@link #getBrowsing()}.
+		 *
+		 * @see #getBrowsing()
+		 */
+		String BROWSING = "browsing";
+
+		/**
+		 * The settings of the allowed websites that this entry is part of.
+		 *
+		 * @implNote Not stored. It lets {@link #getPolicy()} offer the rule sets of the
+		 *           configuration that is being edited.
+		 */
+		@Container
+		@Name(BROWSING)
+		@Hidden
+		BrowsingPolicyConfig getBrowsing();
+
+		/**
+		 * The role whose users the rule set applies to.
 		 *
 		 * @implNote Redeclared from {@link NamedConfigMandatory} only to carry the option
 		 *           annotation; the property itself is inherited.
@@ -380,15 +465,23 @@ public interface BrowsingPolicyConfig extends ConfigurationItem {
 		 */
 		@Override
 		@Options(fun = AllSecurityRoles.class)
+		@Label("Role")
 		String getName();
 
 		/**
-		 * The policy this role browses under. A name no policy above declares is a boot error.
+		 * The rule set that applies to the users with this role, one of the
+		 * {@link BrowsingPolicyConfig#getPolicies() rule sets} of this form.
+		 *
+		 * <p>
+		 * The service does not start while a role names a rule set that does not exist.
+		 * </p>
 		 *
 		 * @see #POLICY
 		 */
 		@Name(POLICY)
 		@Mandatory
+		@Label("Rule set")
+		@Options(fun = RuleSetNames.class, args = @Ref({ BROWSING, BrowsingPolicyConfig.POLICIES }))
 		String getPolicy();
 
 		/**

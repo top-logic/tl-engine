@@ -376,6 +376,16 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 PAGE_PUBLISHED__TITLE;
 
+	/**
+	 * Text of the empty field that names the rule set of the allowed websites for the users without
+	 * a named role: no rule set applies, so every website is allowed.
+	 *
+	 * @en All websites allowed
+	 * @de Alle Webseiten erlaubt
+	 * @see com.top_logic.ai.core.tools.web.UnrestrictedIfEmpty
+	 */
+	public static ResKey ALL_WEBSITES_ALLOWED;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

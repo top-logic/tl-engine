@@ -294,6 +294,9 @@
 					<annotation-control annotation="com.top_logic.ai.core.provider.ConfiguredModel">
 						<impl class="com.top_logic.ai.core.provider.ConfiguredModelControlProvider"/>
 					</annotation-control>
+					<annotation-control annotation="com.top_logic.ai.core.tools.web.UnrestrictedIfEmpty">
+						<impl class="com.top_logic.ai.core.tools.web.UnrestrictedIfEmptyControlProvider"/>
+					</annotation-control>
 				</annotation-controls>
 			</instance>
 		</config>

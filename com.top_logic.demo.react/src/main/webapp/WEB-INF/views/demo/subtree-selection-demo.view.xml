@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Subtree selection demo: a <tree-table selection-mode="multi"> selecting an assembly together with
+	its parts.
+	
+	The checkbox of a row cycles through four steps: the first click selects the row, the second its
+	subtree, the third deselects the row, the fourth everything below it. The checkbox of a row shows
+	"partially" while only a part of its subtree is selected. The checkbox in the header selects and
+	deselects the subtrees of the top-level assemblies, also below closed rows.
+	
+	Two scripts restrict what the subtree of a row is:
+	- <subtree-selection-filter> skips the assemblies marked "Excluded" ("Accessories", "Cable ties"):
+	selecting the bike with its parts leaves "Accessories" unselected, but selects the bell and the
+	lights below it.
+	- <subtree-selection-stop> ends the subtree at a "Packaged unit" ("Wheelset"): selecting the bike
+	with its parts selects the wheelset, but not the wheels and their parts. Selecting the subtree of
+	the wheelset selects the wheelset alone; below it, the subtree of a wheel is selected as anywhere
+	else.
+	
+	A row is still selected on its own by the first click on its checkbox, a click into the row or the
+	keyboard - also an excluded assembly and a part below the wheelset. Deselecting a subtree deselects
+	everything below the row.
+	
+	The table on the right shows what the selection channel holds.
+-->
+<view>
+	<channels>
+		<channel name="selected"/>
+		<!-- The selection as a list: nothing, one object or a set of them on the channel. -->
+		<derived-channel name="selectedList"
+			expr="if($selected.size() == 0, [], if($selected.size() == 1, [$selected.singleElement()], $selected))"
+			inputs="selected"
+		/>
+		<derived-channel name="selectedCount"
+			expr="#('{0} assemblies selected'@en, '{0} Baugruppen ausgewählt'@de).fill($selected.size())"
+			inputs="selected"
+		/>
+	</channels>
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				size="60"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Assemblies</en>
+						<de>Baugruppen</de>
+					</title>
+					<tree-table
+						initial-expansion-depth="2"
+						personalization-key="subtree-selection-demo"
+						selection="selected"
+						selection-mode="multi"
+						types="demo.assembly:Assembly"
+					>
+						<root>`demo.assembly:Assembly`</root>
+						<children>if($node == `demo.assembly:Assembly`, all(`demo.assembly:Assembly`).filter(a -&gt; $a.container() == null), $node.get(`demo.assembly:Assembly#parts`))</children>
+						<!-- An excluded assembly is skipped by the selection of the assembly above it. -->
+						<subtree-selection-filter>$row.get(`demo.assembly:Assembly#excluded`) != true</subtree-selection-filter>
+						<!-- The selection of an assembly with its parts does not descend into a packaged unit. -->
+						<subtree-selection-stop>$row.get(`demo.assembly:Assembly#packaged`) == true</subtree-selection-stop>
+						<columns>
+							<column attribute="name"/>
+							<column attribute="excluded"/>
+							<column attribute="packaged"/>
+						</columns>
+					</tree-table>
+				</panel>
+			</pane>
+			<pane
+				size="40"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Selection</en>
+						<de>Auswahl</de>
+					</title>
+					<inset>
+						<text input="selectedCount"/>
+					</inset>
+					<table
+						personalization-key="subtree-selection-demo-selected"
+						types="demo.assembly:Assembly"
+					>
+						<inputs>
+							<input channel="selectedList"/>
+						</inputs>
+						<rows>$selectedList</rows>
+						<columns>
+							<column attribute="name"/>
+						</columns>
+					</table>
+				</panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

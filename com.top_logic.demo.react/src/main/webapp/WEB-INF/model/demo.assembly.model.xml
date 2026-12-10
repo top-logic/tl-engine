@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="demo.assembly">
+			<class name="Assembly">
+				<annotations>
+					<main-properties properties="name"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!--
+						An excluded assembly is skipped when the assembly above it is selected with its
+						parts; it can still be selected on its own.
+					-->
+					<property name="excluded"
+						type="tl.core:Boolean"
+					/>
+					<!--
+						A packaged unit is selected as a whole when the assembly above it is selected with
+						its parts, without its own parts.
+					-->
+					<property name="packaged"
+						type="tl.core:Boolean"
+					/>
+					<reference name="parts"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Assembly"
+					/>
+				</attributes>
+			</class>
+		</module>
+	</modules>
+</model>

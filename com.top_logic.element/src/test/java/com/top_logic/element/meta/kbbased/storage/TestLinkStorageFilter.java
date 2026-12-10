@@ -51,8 +51,8 @@ public class TestLinkStorageFilter extends BasicTestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		inTransaction(() -> {
-			_folder = WebFolder.createRootFolderNoDSN(kb(), "TestLinkStorageFilter");
-			_otherFolder = WebFolder.createRootFolderNoDSN(kb(), "TestLinkStorageFilterOther");
+			_folder = WebFolder.createFolder(kb(), "TestLinkStorageFilter");
+			_otherFolder = WebFolder.createFolder(kb(), "TestLinkStorageFilterOther");
 			_document = createDocument("document.txt");
 		});
 	}

@@ -80,7 +80,7 @@ public class TestPDFUploadBatch extends BasicTestCase {
 		Document theDoc;
 		try (Transaction tx = theKB.beginTransaction()) {
 			theDoc = Document.createDocument(documentName, theKB);
-			theDoc.setValue(DCMetaData.LANGUAGE, language);
+			theDoc.tSetData(DCMetaData.LANGUAGE, language);
 			theDoc.update(BinaryDataFactory.createBinaryData(in));
 			tx.commit();
 		}

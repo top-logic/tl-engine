@@ -137,7 +137,7 @@ public abstract class PDFUploadBatch extends BatchImpl {
                     Logger.debug("uploading OCR Part(" + aDocument.getName(),
                             this);
                 }
-				try (Transaction tx = aDocument.getKnowledgeBase().beginTransaction()) {
+				try (Transaction tx = aDocument.tKnowledgeBase().beginTransaction()) {
 					aDocument.update(BinaryDataFactory.createBinaryData(tmpOut));
 					tx.commit();
 				}

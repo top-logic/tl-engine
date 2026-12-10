@@ -5,6 +5,10 @@
  */
 package com.top_logic.ai.browser;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,13 +23,17 @@ import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.EnumDefaultValue;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
+import com.top_logic.layout.form.values.edit.annotation.PropertyGroup;
 import com.top_logic.ai.core.tools.web.BrowsingPolicy;
 import com.top_logic.ai.core.tools.web.FilteringProxy;
 import com.top_logic.ai.core.tools.web.UrlSafety;
@@ -33,98 +41,138 @@ import com.top_logic.ai.core.tools.web.WebSearchTool;
 import com.top_logic.ai.core.tools.web.WebToolsService;
 
 /**
- * Service owning the pool of isolated, per-session headless Chromium browsers used by
- * {@link BrowserTool}.
+ * Gives the agents a web browser of their own, for pages that need a real browser: which websites
+ * the browser opens, whether agents may store sign-ins, and the technical limits of the browsers.
  *
- * <p>
- * It holds the configuration (per-navigation timeout, page byte/character caps, the
- * administrator-owned domain allowlist/blocklist/allow-any policy, and the concurrency bounds) and
- * owns the {@link BrowserSessionPool}. Each agent session gets its <b>own</b>
- * {@link BrowserSession} - a dedicated <code>Playwright/Browser/BrowserContext</code> with separate
- * cookies/storage - reused across the many tool calls of a run. Two concurrent sessions can never
- * see each other's cookies, pages or results.
- * </p>
+ * @implNote Service owning the pool of isolated, per-session headless Chromium browsers used by
+ *           {@link BrowserTool}.
  *
- * <p>
- * <b>Concurrency model (replaces the former single global lock).</b> Sessions run fully
- * concurrently. A {@link BrowserSessionPool} caps the number of live sessions at
- * {@link Config#getMaxConcurrentSessions()} (a memory bound, not a throughput throttle). Starting a
- * new session waits at most {@link Config#getAcquireTimeoutSeconds()} for a free slot, reclaiming
- * the least-recently-used idle session if needed; if none frees up it fails fast with
- * {@link BrowserBusyException} rather than blocking the caller thread indefinitely. Idle sessions
- * are evicted after {@link Config#getSessionIdleTimeoutSeconds()}. Every browser operation runs
- * under a hard outer deadline, so one hung page can never pin a slot.
- * </p>
+ *           <p>
+ *           It holds the configuration (per-navigation timeout, page byte/character caps, the
+ *           administrator-owned domain allowlist/blocklist/allow-any policy, and the concurrency bounds) and
+ *           owns the {@link BrowserSessionPool}. Each agent session gets its <b>own</b>
+ *           {@link BrowserSession} - a dedicated <code>Playwright/Browser/BrowserContext</code> with separate
+ *           cookies/storage - reused across the many tool calls of a run. Two concurrent sessions can never
+ *           see each other's cookies, pages or results.
+ *           </p>
  *
- * <p>
- * Security is layered and applied in a fixed order of precedence for every navigation and every
- * in-browser request (main document, redirects and sub-resources):
- * </p>
- * <ol>
- * <li><b>SSRF always wins.</b> Any request to a private, loopback, link-local or otherwise
- * internal address is refused through {@link UrlSafety}, unconditionally. No configuration can
- * relax this.</li>
- * <li><b>The blocklist always applies.</b> A top-level origin on the administrator-owned
- * {@link Config#getBlockedDomains() blocklist} is refused, in every mode.</li>
- * <li><b>Then the allowlist - unless allow-any is enabled.</b> By default the top-level origin
- * must also be on the {@link Config#getAllowedDomains() allowlist}. When
- * {@link Config#isAllowAnyDomain() allow-any} is enabled, the public-domain allowlist is
- * skipped (any public domain that is neither SSRF-blocked nor blocklisted is reachable);
- * allow-any relaxes <em>only</em> the allowlist, never SSRF or the blocklist.</li>
- * </ol>
- * <p>
- * The allowlist, blocklist and allow-any flag are policy configuration owned by the
- * administrator - not model-supplied arguments. The default (allowlist-enforced, allow-any off)
- * is safe-by-default: an empty allowlist with allow-any off refuses every navigation.
- * </p>
+ *           <p>
+ *           <b>Concurrency model (replaces the former single global lock).</b> Sessions run fully
+ *           concurrently. A {@link BrowserSessionPool} caps the number of live sessions at
+ *           {@link Config#getMaxConcurrentSessions()} (a memory bound, not a throughput throttle). Starting a
+ *           new session waits at most {@link Config#getAcquireTimeoutSeconds()} for a free slot, reclaiming
+ *           the least-recently-used idle session if needed; if none frees up it fails fast with
+ *           {@link BrowserBusyException} rather than blocking the caller thread indefinitely. Idle sessions
+ *           are evicted after {@link Config#getSessionIdleTimeoutSeconds()}. Every browser operation runs
+ *           under a hard outer deadline, so one hung page can never pin a slot.
+ *           </p>
  *
- * <p>
- * <b>Above all of this sits the browsing governance of {@link BrowsingPolicy}</b>, configured on
- * {@code WebToolsService} and resolved per security role: which origins <em>this user's</em> agent
- * may reach, and whether a page there may hand it a file. It composes with the lists above - both
- * have to permit an origin - and an application that configures none is bound by nothing extra.
- * </p>
+ *           <p>
+ *           Security is layered and applied in a fixed order of precedence for every navigation and every
+ *           in-browser request (main document, redirects and sub-resources):
+ *           </p>
+ *           <ol>
+ *           <li><b>SSRF always wins.</b> Any request to a private, loopback, link-local or otherwise
+ *           internal address is refused through {@link UrlSafety}, unconditionally. No configuration can
+ *           relax this.</li>
+ *           <li><b>The blocklist always applies.</b> A top-level origin on the administrator-owned
+ *           {@link Config#getBlockedDomains() blocklist} is refused, in every mode.</li>
+ *           <li><b>Then the allowlist - unless allow-any is enabled.</b> By default the top-level origin
+ *           must also be on the {@link Config#getAllowedDomains() allowlist}. When
+ *           {@link Config#isAllowAnyDomain() allow-any} is enabled, the public-domain allowlist is
+ *           skipped (any public domain that is neither SSRF-blocked nor blocklisted is reachable);
+ *           allow-any relaxes <em>only</em> the allowlist, never SSRF or the blocklist.</li>
+ *           </ol>
+ *           <p>
+ *           The allowlist, blocklist and allow-any flag are policy configuration owned by the
+ *           administrator - not model-supplied arguments. The default (allowlist-enforced, allow-any off)
+ *           is safe-by-default: an empty allowlist with allow-any off refuses every navigation.
+ *           </p>
  *
- * <p>
- * <b>Where the policy is enforced.</b> The authoritative layer is a {@link FilteringProxy} on the
- * loopback interface that <em>every</em> browser session is pinned to: every connection Chromium
- * makes - top-level navigation, redirect hop, sub-resource, IP-literal target - is checked there
- * before a packet leaves the machine, and the destination is DNS-pinned so a rebinding host cannot
- * slip through. The allowlist, blocklist and allow-any flag are <em>service</em> configuration,
- * identical for every session, so nothing about that half of the decision varies per session; the
- * browsing policy does vary, per role, which is why there is one proxy per <em>policy in use</em>
- * rather than one for the whole service. Inside each browser the same policy is applied again by a
- * per-context request route, plus a redirect guard and a final-URL re-validation, which is what turns
- * a refusal into the tool's clean policy message.
- * </p>
+ *           <p>
+ *           <b>Above all of this sits the browsing governance of {@link BrowsingPolicy}</b>, configured on
+ *           {@code WebToolsService} and resolved per security role: which origins <em>this user's</em> agent
+ *           may reach, and whether a page there may hand it a file. It composes with the lists above - both
+ *           have to permit an origin - and an application that configures none is bound by nothing extra.
+ *           </p>
+ *
+ *           <p>
+ *           <b>Where the policy is enforced.</b> The authoritative layer is a {@link FilteringProxy} on the
+ *           loopback interface that <em>every</em> browser session is pinned to: every connection Chromium
+ *           makes - top-level navigation, redirect hop, sub-resource, IP-literal target - is checked there
+ *           before a packet leaves the machine, and the destination is DNS-pinned so a rebinding host cannot
+ *           slip through. The allowlist, blocklist and allow-any flag are <em>service</em> configuration,
+ *           identical for every session, so nothing about that half of the decision varies per session; the
+ *           browsing policy does vary, per role, which is why there is one proxy per <em>policy in use</em>
+ *           rather than one for the whole service. Inside each browser the same policy is applied again by a
+ *           per-context request route, plus a redirect guard and a final-URL re-validation, which is what turns
+ *           a refusal into the tool's clean policy message.
+ *           </p>
  */
 @ServiceCategory.Of(AICategory.class)
 public class BrowserToolsService extends ConfiguredManagedClass<BrowserToolsService.Config<?>>
 		implements BrowserSession.DomainPolicy, FilteringProxy.RequestPolicy {
 
 	/**
-	 * Whether Chromium's OS-level sandbox is used for the browser sessions.
+	 * Which websites the browser of the agents opens: the allowed domains only or, if switched on,
+	 * all websites, but never a forbidden domain. In addition, the rule set of the user in the
+	 * section {@link WebToolsService.Config#getBrowsing()} of the {@link WebToolsService} must
+	 * allow the website.
+	 */
+	@PropertyGroup
+	@Label("Allowed websites")
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	public @interface AllowedWebsitesGroup {
+		// Pure marker.
+	}
+
+	/**
+	 * An agent that signed in at a website can store the sign-in, so that a later browser session
+	 * starts signed in. A stored sign-in is encrypted. It belongs to the user of the agent, unless
+	 * the agent stored it as shared with all users.
+	 */
+	@PropertyGroup
+	@Label("Stored sign-ins")
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	public @interface StoredSignInsGroup {
+		// Pure marker.
+	}
+
+	/**
+	 * Whether the operating system isolates the browsers of the agents from the server the
+	 * application runs on.
+	 *
+	 * @implNote Whether the OS-level sandbox of Chromium is used for the browser sessions.
 	 *
 	 * @see Config#getBrowserSandbox()
 	 */
+	@Label("Isolation of the browsers")
 	public enum SandboxMode {
 
 		/**
-		 * The default: the sandbox is used everywhere except inside a container, where the default
-		 * runtime profile prevents Chromium from setting one up.
+		 * The browsers are isolated, except inside a container, where the usual settings of a
+		 * container do not permit the isolation.
+		 *
+		 * @implNote The sandbox is used everywhere except inside a container, where the default
+		 *           runtime profile prevents Chromium from setting one up.
 		 */
+		@Label("Automatic")
 		AUTO,
 
 		/**
-		 * The sandbox is always used, containers included. Chromium refuses to start where it cannot
-		 * set one up.
+		 * The browsers are always isolated, also inside a container. Where the isolation cannot be
+		 * set up, the browsers do not start.
 		 */
+		@Label("Always")
 		ENABLED,
 
 		/**
-		 * The sandbox is never used, whatever the environment looks like. This weakens the isolation
-		 * of every browsed page.
+		 * The browsers are never isolated. A harmful web page is then separated less well from the
+		 * server. Choose this for a short test only.
 		 */
+		@Label("Never")
 		DISABLED;
 	}
 
@@ -141,6 +189,24 @@ public class BrowserToolsService extends ConfiguredManagedClass<BrowserToolsServ
 	/**
 	 * Configuration of {@link BrowserToolsService}.
 	 */
+	@DisplayOrder({
+		Config.ALLOWED_DOMAINS,
+		Config.BLOCKED_DOMAINS,
+		Config.ALLOW_ANY_DOMAINS,
+		Config.COOKIE_POOLS_ENABLED,
+		Config.MAX_CONCURRENT_SESSIONS,
+		Config.SESSION_IDLE_TIMEOUT_SECONDS,
+		Config.ACQUIRE_TIMEOUT_SECONDS,
+		Config.NAVIGATION_TIMEOUT_SECONDS,
+		Config.ACTION_TIMEOUT_SECONDS,
+		Config.NAVIGATION_SETTLE_MILLIS,
+		Config.MAX_PAGE_BYTES,
+		Config.MAX_PAGE_CHARS,
+		Config.HEADLESS,
+		Config.BROWSER_SANDBOX,
+		Config.EVADE_BOT_DETECTION,
+		Config.APPLY_ALLOWLIST_TO_ALL_REQUESTS,
+	})
 	public interface Config<I extends BrowserToolsService> extends ConfiguredManagedClass.Config<I> {
 
 		/**
@@ -256,354 +322,418 @@ public class BrowserToolsService extends ConfiguredManagedClass<BrowserToolsServ
 		String BROWSER_SANDBOX = "browser-sandbox";
 
 		/**
-		 * Timeout for a <b>page load</b> ({@code browserNavigate}, {@code browserBack}, and a
-		 * {@code browserClick} that started a navigation), in seconds.
+		 * How many seconds the browser waits until a page is loaded. After this time, opening the
+		 * page fails and the agent gets an error message. Enter a number of at least 1. The default
+		 * is 30.
 		 *
-		 * <p>
-		 * This bounds waiting for the document: how long the browser may spend reaching
-		 * {@code domcontentloaded} and then the {@code load} event on a slow site. It does
-		 * <em>not</em> bound the settle that follows a load - that is capped much more tightly by
-		 * {@link #getNavigationSettleMillis()}, because a page that never falls quiet must not cost a
-		 * page load per operation. Acting on an <em>element</em> is bounded separately and much more
-		 * tightly again by {@link #getActionTimeoutSeconds()}.
-		 * </p>
+		 * @implNote Bounds a <b>page load</b> ({@code browserNavigate}, {@code browserBack}, and a
+		 *           {@code browserClick} that started a navigation): how long the browser may spend
+		 *           reaching {@code domcontentloaded} and then the {@code load} event on a slow
+		 *           site. It does <em>not</em> bound the settle that follows a load - that is
+		 *           capped much more tightly by {@link #getNavigationSettleMillis()}, because a
+		 *           page that never falls quiet must not cost a page load per operation. Acting on
+		 *           an <em>element</em> is bounded separately and much more tightly again by
+		 *           {@link #getActionTimeoutSeconds()}.
 		 *
 		 * @see #NAVIGATION_TIMEOUT_SECONDS
 		 */
 		@Name(NAVIGATION_TIMEOUT_SECONDS)
 		@IntDefault(30)
+		@Label("Wait for a page (seconds)")
+		@Advanced
 		int getNavigationTimeoutSeconds();
 
 		/**
-		 * Timeout for acting on a single <b>element</b> - {@code browserClick} / {@code browserType},
-		 * and reading the accessibility snapshot - in seconds.
+		 * How many seconds the browser waits until an element of a page can be clicked or filled
+		 * in. After this time, the action fails and the agent is told to read the page again. Enter
+		 * a number from 1 up to the wait time for a page. The default is 8.
 		 *
-		 * <p>
-		 * Deliberately much shorter than {@link #getNavigationTimeoutSeconds() the page-load timeout},
-		 * because the two wait for entirely different things. A click waits for the element to become
-		 * <em>actionable</em> (attached, visible, stable, unobstructed, enabled); if the page has
-		 * re-rendered that element away - the classic search box whose suggestion list replaces the
-		 * control after the query is typed - no amount of further waiting can make the wait succeed, and
-		 * a page-load-sized budget just turns a dead click into a half-minute stall followed by an
-		 * opaque timeout. Bounding it to a few seconds lets the tool answer promptly with an actionable
-		 * "re-snapshot and use a fresh ref" instruction (see {@link BrowserRefNotActionableException})
-		 * while still absorbing the ordinary case of an element that needs a moment to settle.
-		 * </p>
-		 *
-		 * <p>
-		 * Raise it for a deliberately slow or heavily animated application; it is clamped to at most the
-		 * page-load timeout, since waiting longer for one element than for a whole page load is never
-		 * useful.
-		 * </p>
+		 * @implNote Bounds acting on a single <b>element</b> - {@code browserClick} /
+		 *           {@code browserType}, and reading the accessibility snapshot. Deliberately much
+		 *           shorter than {@link #getNavigationTimeoutSeconds() the page-load timeout},
+		 *           because the two wait for entirely different things. A click waits for the
+		 *           element to become <em>actionable</em> (attached, visible, stable, unobstructed,
+		 *           enabled); if the page has re-rendered that element away - the classic search
+		 *           box whose suggestion list replaces the control after the query is typed - no
+		 *           amount of further waiting can make the wait succeed, and a page-load-sized
+		 *           budget just turns a dead click into a half-minute stall followed by an opaque
+		 *           timeout. Bounding it to a few seconds lets the tool answer promptly with an
+		 *           actionable "re-snapshot and use a fresh ref" instruction (see
+		 *           {@link BrowserRefNotActionableException}) while still absorbing the ordinary
+		 *           case of an element that needs a moment to settle.
+		 *           <p>
+		 *           Raise it for a deliberately slow or heavily animated application; it is clamped
+		 *           to at most the page-load timeout, since waiting longer for one element than for
+		 *           a whole page load is never useful.
+		 *           </p>
 		 *
 		 * @see #ACTION_TIMEOUT_SECONDS
 		 */
 		@Name(ACTION_TIMEOUT_SECONDS)
 		@IntDefault(8)
+		@Label("Wait for an action on a page (seconds)")
+		@Advanced
 		int getActionTimeoutSeconds();
 
 		/**
-		 * Hard cap, in milliseconds, of the post-load <b>settle</b>: after a page-loading operation
-		 * ({@code browserNavigate}, {@code browserBack}, or a {@code browserClick} that navigated) has
-		 * seen the page load, and before the page is captured, the browser waits for the page to calm
-		 * down - and each of the three things it waits for is bounded by this one cap, separately.
+		 * How many milliseconds the browser waits at most after a page is loaded until the page no
+		 * longer changes, before the agent reads it. The agent then also sees content that appears
+		 * late, for example a cookie banner. 0 switches the wait off. The default is 1500.
 		 *
-		 * <p>
-		 * <b>Commit.</b> Only for a {@code browserClick}, and only where the page navigated itself
-		 * from a script rather than through the link that was clicked: the browser waits for the new
-		 * document to actually replace the old one before it settles anything, because until then the
-		 * page's address and its load state are still the old document's. A navigation that is begun
-		 * and never lands - a {@code 204}, a download, a handler that changes its mind - gives up
-		 * after this cap.
-		 * </p>
-		 *
-		 * <p>
-		 * <b>Network-quiet.</b> A brief chance for client-side rendering that only starts after the
-		 * load event: the wait ends as soon as the page has issued no request for Playwright's idle
-		 * window, or when this cap elapses. It is deliberately <em>not</em> bounded by
-		 * {@link #getNavigationTimeoutSeconds() the page-load timeout}: a page that polls, streams or
-		 * sends beacons - most SSO login pages, most single-page applications - never goes network-idle
-		 * at all, so a page-load-sized budget here bought nothing and cost that whole budget on every
-		 * operation.
-		 * </p>
-		 *
-		 * <p>
-		 * <b>DOM-quiet.</b> The browser then waits until the DOM goes quiet (no mutation for a short
-		 * internal debounce window, ~500 ms) and any in-flight, finite CSS animation has finished, or
-		 * until this cap elapses. This closes the common gap where a page injects a cookie-consent
-		 * banner, lazy widget or other content a beat <em>after</em> navigation returns: without the
-		 * settle the snapshot is taken too early and misses it, forcing a manual re-snapshot. A still
-		 * page goes quiet almost immediately and is delayed by at most the debounce window, so fast
-		 * pages are not meaningfully slowed; a page that never stops mutating (constant
-		 * animation/polling) is bounded by this cap.
-		 * </p>
-		 *
-		 * <p>
-		 * The three stages do not add up on any ordinary path: a click that does not navigate runs the
-		 * DOM-quiet stage alone, and an ordinary link or form-submit click has already committed by the
-		 * time the commit stage is reached. The cap is always applied well inside the per-operation
-		 * deadline, so it can never cause a hang. Set to {@code 0} to disable the settle entirely and
-		 * capture as soon as the page has loaded; the page that is then captured is still internally
-		 * consistent - address, content and element references are read in one go - it is simply
-		 * captured earlier. The settle does <em>not</em> apply to {@code browserSnapshot} (explicit re-capture),
-		 * to {@code browserType} (same-page edit), or to a {@code browserClick} that started no
-		 * navigation - that one gets the DOM-quiet wait alone, because there is no page load to wait
-		 * for.
-		 * </p>
+		 * @implNote The hard cap of the post-load <b>settle</b>: after a page-loading operation
+		 *           ({@code browserNavigate}, {@code browserBack}, or a {@code browserClick} that
+		 *           navigated) has seen the page load, and before the page is captured, the browser
+		 *           waits for the page to calm down - and each of the three things it waits for is
+		 *           bounded by this one cap, separately.
+		 *           <p>
+		 *           <b>Commit.</b> Only for a {@code browserClick}, and only where the page
+		 *           navigated itself from a script rather than through the link that was clicked:
+		 *           the browser waits for the new document to actually replace the old one before
+		 *           it settles anything, because until then the page's address and its load state
+		 *           are still the old document's. A navigation that is begun and never lands - a
+		 *           {@code 204}, a download, a handler that changes its mind - gives up after this
+		 *           cap.
+		 *           </p>
+		 *           <p>
+		 *           <b>Network-quiet.</b> A brief chance for client-side rendering that only starts
+		 *           after the load event: the wait ends as soon as the page has issued no request
+		 *           for Playwright's idle window, or when this cap elapses. It is deliberately
+		 *           <em>not</em> bounded by
+		 *           {@link #getNavigationTimeoutSeconds() the page-load timeout}: a page that
+		 *           polls, streams or sends beacons - most SSO login pages, most single-page
+		 *           applications - never goes network-idle at all, so a page-load-sized budget here
+		 *           bought nothing and cost that whole budget on every operation.
+		 *           </p>
+		 *           <p>
+		 *           <b>DOM-quiet.</b> The browser then waits until the DOM goes quiet (no mutation
+		 *           for a short internal debounce window, ~500 ms) and any in-flight, finite CSS
+		 *           animation has finished, or until this cap elapses. This closes the common gap
+		 *           where a page injects a cookie-consent banner, lazy widget or other content a
+		 *           beat <em>after</em> navigation returns: without the settle the snapshot is
+		 *           taken too early and misses it, forcing a manual re-snapshot. A still page goes
+		 *           quiet almost immediately and is delayed by at most the debounce window, so fast
+		 *           pages are not meaningfully slowed; a page that never stops mutating (constant
+		 *           animation/polling) is bounded by this cap.
+		 *           </p>
+		 *           <p>
+		 *           The three stages do not add up on any ordinary path: a click that does not
+		 *           navigate runs the DOM-quiet stage alone, and an ordinary link or form-submit
+		 *           click has already committed by the time the commit stage is reached. The cap is
+		 *           always applied well inside the per-operation deadline, so it can never cause a
+		 *           hang. With {@code 0} the page is captured as soon as it has loaded; the page
+		 *           that is then captured is still internally consistent - address, content and
+		 *           element references are read in one go - it is simply captured earlier. The
+		 *           settle does <em>not</em> apply to {@code browserSnapshot} (explicit
+		 *           re-capture), to {@code browserType} (same-page edit), or to a
+		 *           {@code browserClick} that started no navigation - that one gets the DOM-quiet
+		 *           wait alone, because there is no page load to wait for.
+		 *           </p>
 		 *
 		 * @see #NAVIGATION_SETTLE_MILLIS
 		 */
 		@Name(NAVIGATION_SETTLE_MILLIS)
 		@IntDefault(1500)
+		@Label("Wait until a page is calm (milliseconds)")
+		@Advanced
 		int getNavigationSettleMillis();
 
 		/**
-		 * Maximum number of HTML bytes read from a page before extraction stops.
+		 * How many bytes of a page the browser reads at most. Of a larger page, the agent gets the
+		 * part up to this size. Enter a number of at least 1024. The default is 5000000.
+		 *
+		 * @implNote The number of HTML bytes of a page that are converted to text; the rest of the
+		 *           document is cut off before the conversion.
 		 *
 		 * @see #MAX_PAGE_BYTES
 		 */
 		@Name(MAX_PAGE_BYTES)
 		@IntDefault(5_000_000)
+		@Label("Maximum page size (bytes)")
+		@Advanced
 		int getMaxPageBytes();
 
 		/**
-		 * Maximum number of characters of extracted text a browser tool returns.
+		 * How many characters of the text of a page an agent gets in one answer at most. A longer
+		 * text is cut off. Enter a number of at least 256. The default is 50000.
 		 *
 		 * @see #MAX_PAGE_CHARS
 		 */
 		@Name(MAX_PAGE_CHARS)
 		@IntDefault(50_000)
+		@Label("Text per answer (characters)")
+		@Advanced
 		int getMaxPageChars();
 
 		/**
-		 * Administrator-owned allowlist of domains the browser may navigate to.
+		 * The domains that an agent may open in the browser, separated by commas, for example
+		 * example.com, wikipedia.org. A domain includes its subdomains. If the list is empty, the
+		 * browser opens no page.
 		 *
-		 * <p>
-		 * A navigation is permitted only if the target host equals one of these entries or is a
-		 * sub-domain of one. If empty, the browser refuses every navigation (fail-closed). This
-		 * is policy configuration - it is not the model-supplied {@code allowedDomains} argument
-		 * of {@link WebSearchTool}.
-		 * </p>
+		 * @implNote The allowlist of the administrator: a navigation is permitted only if the
+		 *           target host equals one of these entries or is a sub-domain of one. An empty
+		 *           list refuses every navigation (fail-closed), unless {@link #isAllowAnyDomain()}
+		 *           is set. This is policy configuration - it is not the model-supplied
+		 *           {@code allowedDomains} argument of {@link WebSearchTool}.
 		 *
 		 * @see #ALLOWED_DOMAINS
 		 */
 		@Name(ALLOWED_DOMAINS)
 		@Format(CommaSeparatedStrings.class)
+		@Label("Allowed domains")
+		@AllowedWebsitesGroup
 		List<String> getAllowedDomains();
 
 		/**
-		 * Administrator-owned blocklist of domains the browser must never navigate to.
+		 * The domains that an agent may never open in the browser, separated by commas, for example
+		 * ads.example.com. A domain includes its subdomains. A forbidden domain wins over an
+		 * allowed one, and the browser loads no content from it. If the list is empty, no domain is
+		 * forbidden.
 		 *
-		 * <p>
-		 * A top-level origin is refused if its host equals one of these entries or is a sub-domain
-		 * of one (same matching as {@link #getAllowedDomains()}). The blocklist takes precedence
-		 * over the allowlist and applies in every mode, including {@link #isAllowAnyDomain()
-		 * allow-any}. It carves exceptions out of a broad allowlist (or out of allow-any). SSRF
-		 * protection is enforced independently and cannot be relaxed.
-		 * </p>
+		 * @implNote The blocklist of the administrator: a top-level origin is refused if its host
+		 *           equals one of these entries or is a sub-domain of one (same matching as
+		 *           {@link #getAllowedDomains()}). The blocklist takes precedence over the
+		 *           allowlist and applies in every mode, including
+		 *           {@link #isAllowAnyDomain() allow-any}, and to every connection of the browser,
+		 *           sub-resources included. It carves exceptions out of a broad allowlist (or out
+		 *           of allow-any). SSRF protection is enforced independently and cannot be relaxed.
 		 *
 		 * @see #BLOCKED_DOMAINS
 		 */
 		@Name(BLOCKED_DOMAINS)
 		@Format(CommaSeparatedStrings.class)
+		@Label("Forbidden domains")
+		@AllowedWebsitesGroup
 		List<String> getBlockedDomains();
 
 		/**
-		 * Whether the public-domain allowlist is disabled (allow-any-domains mode).
+		 * Switched on, the browser opens every public website, except the
+		 * {@link #getBlockedDomains()}. The list of the {@link #getAllowedDomains()} is then not
+		 * used. Switched off (the default), the browser opens the allowed domains only.
 		 *
-		 * <p>
-		 * When {@code false} (the safe default), a navigation is permitted only if the top-level
-		 * origin is on the {@link #getAllowedDomains() allowlist}. When {@code true}, the allowlist
-		 * is ignored and any public domain is reachable - <em>except</em> that SSRF protection and
-		 * the {@link #getBlockedDomains() blocklist} still apply unconditionally. Allow-any relaxes
-		 * only the public-domain allowlist, never SSRF or the blocklist.
-		 * </p>
+		 * @implNote Allow-any-domains mode: the public-domain allowlist is disabled. SSRF
+		 *           protection and the {@link #getBlockedDomains() blocklist} still apply
+		 *           unconditionally. Allow-any relaxes only the public-domain allowlist, never SSRF
+		 *           or the blocklist.
 		 *
 		 * @see #ALLOW_ANY_DOMAINS
 		 */
 		@Name(ALLOW_ANY_DOMAINS)
 		@BooleanDefault(false)
+		@Label("Allow all websites")
+		@AllowedWebsitesGroup
 		boolean isAllowAnyDomain();
 
 		/**
-		 * Whether the {@link #getAllowedDomains() allowlist} governs <b>every</b> connection the
-		 * browser makes, rather than only the top-level document origin.
+		 * Switched on, the browser also loads images, scripts and fonts from the
+		 * {@link #getAllowedDomains()} only. A page with content from other domains is then
+		 * displayed incompletely. Switched off (the default), only the address of the page is
+		 * checked. Has no effect if all websites are allowed.
 		 *
-		 * <p>
-		 * The allowlist has always been a <em>top-level-origin</em> control: an allowlisted page may
-		 * pull in sub-resources (fonts, scripts, images from a CDN) from anywhere that is neither
-		 * SSRF-blocked nor blocklisted, exactly as an ordinary browser would. {@code false} (the
-		 * default) preserves that: the filtering proxy enforces SSRF and the blocklist for every
-		 * connection, and the allowlist keeps being enforced for the top-level origin only.
-		 * </p>
-		 *
-		 * <p>
-		 * Set to {@code true} for a locked-down installation whose intent is "this browser may talk to
-		 * these domains and nothing else": the proxy then refuses <em>any</em> connection to a host
-		 * that is not on the allowlist, sub-resources included. That is strictly safer - it also stops
-		 * an allowlisted page from beaconing to a third party - but a page whose assets live on other
-		 * domains will render without them, so it is an explicit operator decision rather than the
-		 * default. It has no effect when {@link #isAllowAnyDomain() allow-any} is enabled (there is no
-		 * allowlist to apply), and it can never relax anything: SSRF and the blocklist apply to every
-		 * connection in both settings.
-		 * </p>
+		 * @implNote Whether the {@link #getAllowedDomains() allowlist} governs <b>every</b>
+		 *           connection the browser makes, rather than only the top-level document origin.
+		 *           The allowlist has always been a <em>top-level-origin</em> control: an
+		 *           allowlisted page may pull in sub-resources (fonts, scripts, images from a CDN)
+		 *           from anywhere that is neither SSRF-blocked nor blocklisted, exactly as an
+		 *           ordinary browser would. The default preserves that: the filtering proxy
+		 *           enforces SSRF and the blocklist for every connection, and the allowlist keeps
+		 *           being enforced for the top-level origin only.
+		 *           <p>
+		 *           Set it for a locked-down installation whose intent is "this browser may talk to
+		 *           these domains and nothing else": the proxy then refuses <em>any</em> connection
+		 *           to a host that is not on the allowlist, sub-resources included. That is
+		 *           strictly safer - it also stops an allowlisted page from beaconing to a third
+		 *           party - but a page whose assets live on other domains will render without them,
+		 *           so it is an explicit operator decision rather than the default. It has no
+		 *           effect when {@link #isAllowAnyDomain() allow-any} is enabled (there is no
+		 *           allowlist to apply), and it can never relax anything: SSRF and the blocklist
+		 *           apply to every connection in both settings.
+		 *           </p>
 		 *
 		 * @see #APPLY_ALLOWLIST_TO_ALL_REQUESTS
 		 */
 		@Name(APPLY_ALLOWLIST_TO_ALL_REQUESTS)
 		@BooleanDefault(false)
+		@Label("Also check loaded content")
+		@Advanced
 		boolean isApplyAllowlistToAllRequests();
 
 		/**
-		 * Whether the browser should disguise its automation fingerprint so bot-protection walls are
-		 * less likely to serve it an access-denied / challenge page (off by default).
+		 * Switched on, the browser presents itself as an ordinary desktop browser, so that websites
+		 * with a protection against automatic access deliver their pages. Switch it on only for
+		 * websites that permit the automatic access. The default is switched off.
 		 *
-		 * <p>
-		 * When {@code false} (the default) the browser behaves as an out-of-the-box headless Chromium:
-		 * no user-agent override, no extra launch argument, no fingerprint init script. When
-		 * {@code true}, each session's context is made to look like an ordinary desktop Chrome: the
-		 * {@code --disable-blink-features=AutomationControlled} launch switch is added, a realistic
-		 * desktop Chrome user-agent (and matching {@code Accept-Language}) is set, and a small init
-		 * script masks the usual automation tells ({@code navigator.webdriver}, empty
-		 * {@code navigator.plugins}, {@code navigator.languages}, missing {@code window.chrome}).
-		 * </p>
-		 *
-		 * <p>
-		 * The <b>full</b> Chromium build (Playwright channel "chromium", new headless - still
-		 * windowless) that evasion also depends on - the light {@code chrome-headless-shell} is itself
-		 * a fingerprint some bot walls suppress content for, even when the UA and
-		 * {@code navigator.webdriver} are masked - is launched for every session regardless of this
-		 * setting, because it is what allows the UDP egress of {@code WebRTC} to be turned off. See
-		 * {@code BrowserSession.buildLaunchOptions}, including the deployment prerequisite that
-		 * carries.
-		 * </p>
-		 *
-		 * <p>
-		 * <b>Caveat - authorised use only.</b> Enabling this deliberately circumvents a site's
-		 * automated-access protection and may violate that site's Terms of Service. It is an operator
-		 * opt-in for authorised targets (for example a logged-in site the operator owns or has
-		 * permission to automate), off by default, and must not be enabled to access sites where doing
-		 * so is not permitted. It does not touch SSRF, the blocklist or the allowlist, which stay
-		 * enforced unchanged.
-		 * </p>
+		 * @implNote Switched off, the browser behaves as an out-of-the-box headless Chromium: no
+		 *           user-agent override, no extra launch argument, no fingerprint init script.
+		 *           Switched on, the context of each session is made to look like an ordinary
+		 *           desktop Chrome: the {@code --disable-blink-features=AutomationControlled}
+		 *           launch switch is added, a realistic desktop Chrome user-agent (and matching
+		 *           {@code Accept-Language}) is set, and a small init script masks the usual
+		 *           automation tells ({@code navigator.webdriver}, empty {@code navigator.plugins},
+		 *           {@code navigator.languages}, missing {@code window.chrome}).
+		 *           <p>
+		 *           The <b>full</b> Chromium build (Playwright channel "chromium", new headless -
+		 *           still windowless) that evasion also depends on - the light
+		 *           {@code chrome-headless-shell} is itself a fingerprint some bot walls suppress
+		 *           content for, even when the UA and {@code navigator.webdriver} are masked - is
+		 *           launched for every session regardless of this setting, because it is what
+		 *           allows the UDP egress of {@code WebRTC} to be turned off. See
+		 *           {@code BrowserSession.buildLaunchOptions}, including the deployment
+		 *           prerequisite that carries.
+		 *           </p>
+		 *           <p>
+		 *           <b>Caveat - authorised use only.</b> Enabling this deliberately circumvents a
+		 *           site's automated-access protection and may violate that site's Terms of
+		 *           Service. It is an operator opt-in for authorised targets (for example a
+		 *           logged-in site the operator owns or has permission to automate), off by
+		 *           default, and must not be enabled to access sites where doing so is not
+		 *           permitted. It does not touch SSRF, the blocklist or the allowlist, which stay
+		 *           enforced unchanged.
+		 *           </p>
 		 *
 		 * @see #EVADE_BOT_DETECTION
 		 */
 		@Name(EVADE_BOT_DETECTION)
 		@BooleanDefault(false)
+		@Label("Bypass the bot protection of websites")
+		@Advanced
 		boolean isEvadeBotDetection();
 
 		/**
-		 * Maximum number of live browser sessions (isolated contexts) allowed at once.
+		 * How many browsers run at the same time. Each chat that uses the browser has a browser of
+		 * its own, and a browser needs 200 to 400 MB of memory. Enter a number of at least 1. The
+		 * default is 4.
 		 *
-		 * <p>
-		 * This bounds memory: each live session is its own Chromium process (roughly 200-400 MB
-		 * incl. its Playwright driver). Requests beyond the cap reclaim an idle session by LRU or,
-		 * if none is idle, fail fast with a retryable "browser busy" error. The default of 4 keeps
-		 * peak browser memory around 1 GB; raise it in line with available RAM.
-		 * </p>
+		 * @implNote The maximum number of live browser sessions (isolated contexts). This bounds
+		 *           memory: each live session is its own Chromium process (roughly 200-400 MB incl.
+		 *           its Playwright driver). Requests beyond the cap reclaim an idle session by LRU
+		 *           or, if none is idle, fail fast with a retryable "browser busy" error. The
+		 *           default of 4 keeps peak browser memory around 1 GB; raise it in line with
+		 *           available RAM.
 		 *
 		 * @see #MAX_CONCURRENT_SESSIONS
 		 */
 		@Name(MAX_CONCURRENT_SESSIONS)
 		@IntDefault(4)
+		@Label("Browsers at the same time")
+		@Advanced
 		int getMaxConcurrentSessions();
 
 		/**
-		 * How long a session may stay idle (no tool call) before it is closed and its resources
-		 * released, in seconds.
+		 * After how many seconds without use a browser is closed and its memory is released. The
+		 * next step of the agent then starts with a new, empty browser. Enter a number of at least
+		 * 5. The default is 300.
+		 *
+		 * @implNote How long a session may stay idle (no tool call) before it is closed and its
+		 *           resources released.
 		 *
 		 * @see #SESSION_IDLE_TIMEOUT_SECONDS
 		 */
 		@Name(SESSION_IDLE_TIMEOUT_SECONDS)
 		@IntDefault(300)
+		@Label("Close an unused browser after (seconds)")
+		@Advanced
 		int getSessionIdleTimeoutSeconds();
 
 		/**
-		 * How long a tool call waits for a free session slot before failing fast with a "browser
-		 * busy, retry" error, in seconds.
+		 * How many seconds an agent waits for a browser while all browsers are in use. After this
+		 * time, the agent gets the message that the browser is busy and can try again. Enter a
+		 * number of at least 1. The default is 10.
 		 *
-		 * <p>
-		 * Kept short on purpose: a bounded wait cannot exhaust the servlet thread pool the way the
-		 * former unbounded lock could.
-		 * </p>
+		 * @implNote How long a tool call waits for a free session slot before failing fast with a
+		 *           "browser busy, retry" error. Kept short on purpose: a bounded wait cannot
+		 *           exhaust the servlet thread pool the way the former unbounded lock could.
 		 *
 		 * @see #ACQUIRE_TIMEOUT_SECONDS
 		 */
 		@Name(ACQUIRE_TIMEOUT_SECONDS)
 		@IntDefault(10)
+		@Label("Wait for a free browser (seconds)")
+		@Advanced
 		int getAcquireTimeoutSeconds();
 
 		/**
-		 * Whether browser sessions are launched headless (no visible window).
+		 * Switched on (the default), the browsers run without a visible window, as a server needs
+		 * it. Switch it off only on a development computer: each browser then opens a window on the
+		 * screen of the computer the application runs on. Without a screen, the service does not
+		 * start then.
 		 *
-		 * <p>
-		 * {@code true} (the default) is the production-safe path: every session runs a windowless
-		 * Chromium, so nothing appears on the app host and no local display is required. Set to
-		 * {@code false} to launch a <b>headed</b> (visible) Chromium window on the app host's desktop
-		 * - a dev/local convenience that requires a local display and must not be used in production
-		 * or on remote/headless hosts. When headed is requested on a host with no display, the
-		 * service fails fast at startup rather than hanging on a launch that can never succeed.
-		 * </p>
+		 * @implNote Whether browser sessions are launched headless. Switched on is the
+		 *           production-safe path: every session runs a windowless Chromium, so nothing
+		 *           appears on the app host and no local display is required. Switched off launches
+		 *           a <b>headed</b> (visible) Chromium window on the desktop of the app host - a
+		 *           dev/local convenience that requires a local display and must not be used in
+		 *           production or on remote/headless hosts. When headed is requested on a host with
+		 *           no display, the service fails fast at startup rather than hanging on a launch
+		 *           that can never succeed.
 		 *
 		 * @see #HEADLESS
 		 * @see #isLocalDisplayAvailable()
 		 */
 		@Name(HEADLESS)
 		@BooleanDefault(true)
+		@Label("Start browsers without a window")
+		@Advanced
 		boolean getHeadless();
 
 		/**
-		 * Master switch for cookie pools: whether the {@code browserSaveCookies} /
-		 * {@code browserUseCookies} verbs are operative.
+		 * Switched on (the default), an agent can store the sign-in at a website under a name and
+		 * start a later browser session with it. Switched off, an agent can neither store a sign-in
+		 * nor use a stored one.
 		 *
-		 * <p>
-		 * {@code true} (the default) enables persistent, named, encrypted login pools: a session can
-		 * save its current login state into a named pool and a later session can start seeded from one
-		 * (see {@code CookiePools}). When {@code false}, both verbs refuse with a clear message
-		 * and no cookie state is captured or seeded - use this to switch the whole feature off for an
-		 * installation regardless of what the model tries. Turning it off does not affect ordinary
-		 * navigation or the per-session isolated context.
-		 * </p>
+		 * @implNote The master switch for cookie pools: whether the {@code browserSaveCookies} /
+		 *           {@code browserUseCookies} verbs are operative. Switched on enables persistent,
+		 *           named, encrypted login pools: a session can save its current login state into a
+		 *           named pool and a later session can start seeded from one (see
+		 *           {@code CookiePools}). Switched off, both verbs refuse with a clear message and
+		 *           no cookie state is captured or seeded - use this to switch the whole feature
+		 *           off for an installation regardless of what the model tries. Turning it off does
+		 *           not affect ordinary navigation or the per-session isolated context.
 		 *
 		 * @see #COOKIE_POOLS_ENABLED
 		 */
 		@Name(COOKIE_POOLS_ENABLED)
 		@BooleanDefault(true)
+		@Label("Agents may store sign-ins")
+		@StoredSignInsGroup
 		boolean isCookiePoolsEnabled();
 
 		/**
-		 * Whether the browser sessions run inside Chromium's own OS-level sandbox.
+		 * Whether the operating system isolates the browsers from the server the application runs
+		 * on, so that a harmful web page cannot reach the server. The default is
+		 * {@link SandboxMode#AUTO}: isolated everywhere except inside a container, where the
+		 * isolation usually cannot be set up.
 		 *
-		 * <p>
-		 * The sandbox is the boundary between a renderer executing <em>attacker-controlled page
-		 * JavaScript</em> and the host the application runs on: without it, a renderer exploit is
-		 * simply code running with the application's own privileges, inside the application's process
-		 * tree. It is therefore on wherever it can be, and it is not a performance knob.
-		 * </p>
-		 *
-		 * <p>
-		 * {@link SandboxMode#AUTO} (the default) keeps it on and gives it up only inside a container,
-		 * recognised by the marker files and cgroup layout a container runtime leaves behind. That is
-		 * the one environment where it cannot simply stay on: the default Docker/Podman seccomp
-		 * profile denies the {@code clone}/{@code unshare} calls Chromium's namespace sandbox needs,
-		 * so a sandboxed launch fails outright there. The right answer for a container is a runtime
-		 * profile that permits those calls (tracked as the deploy-image ticket) - until then, the
-		 * sandbox is dropped in containers and only in containers.
-		 * </p>
-		 *
-		 * <p>
-		 * {@link SandboxMode#ENABLED} and {@link SandboxMode#DISABLED} are the escape hatches:
-		 * {@code ENABLED} keeps the sandbox even in a container (correct once the image carries a
-		 * seccomp profile that allows it; the browser will fail to start if it does not), and
-		 * {@code DISABLED} gives it up unconditionally, which weakens the isolation of every browsed
-		 * page and should only ever be a temporary diagnostic.
-		 * </p>
+		 * @implNote Whether the browser sessions run inside the OS-level sandbox of Chromium. The
+		 *           sandbox is the boundary between a renderer executing <em>attacker-controlled
+		 *           page JavaScript</em> and the host the application runs on: without it, a
+		 *           renderer exploit is simply code running with the privileges of the application,
+		 *           inside the process tree of the application. It is therefore on wherever it can
+		 *           be, and it is not a performance knob.
+		 *           <p>
+		 *           {@link SandboxMode#AUTO} keeps it on and gives it up only inside a container,
+		 *           recognised by the marker files and cgroup layout a container runtime leaves
+		 *           behind. That is the one environment where it cannot simply stay on: the default
+		 *           Docker/Podman seccomp profile denies the {@code clone}/{@code unshare} calls
+		 *           the namespace sandbox of Chromium needs, so a sandboxed launch fails outright
+		 *           there. The right answer for a container is a runtime profile that permits those
+		 *           calls (tracked as the deploy-image ticket) - until then, the sandbox is dropped
+		 *           in containers and only in containers.
+		 *           </p>
+		 *           <p>
+		 *           {@link SandboxMode#ENABLED} and {@link SandboxMode#DISABLED} are the escape
+		 *           hatches: {@code ENABLED} keeps the sandbox even in a container (correct once
+		 *           the image carries a seccomp profile that allows it; the browser will fail to
+		 *           start if it does not), and {@code DISABLED} gives it up unconditionally, which
+		 *           weakens the isolation of every browsed page and should only ever be a temporary
+		 *           diagnostic.
+		 *           </p>
 		 *
 		 * @see #BROWSER_SANDBOX
 		 */
 		@Name(BROWSER_SANDBOX)
 		@ComplexDefault(AutoSandboxDefault.class)
+		@Label("Isolate the browsers from the server")
+		@Advanced
 		SandboxMode getBrowserSandbox();
 	}
 

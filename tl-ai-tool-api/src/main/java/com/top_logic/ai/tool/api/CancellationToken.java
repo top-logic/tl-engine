@@ -16,11 +16,10 @@ import com.top_logic.basic.thread.CancelScope;
  * or call {@link #checkCancelled()} to throw if cancellation was requested.
  * The agent loop calls {@link #cancel()} when the user cancels the run.</p>
  *
- * <p>Tools that <em>block</em> (rather than poll) - most importantly the human-in-the-loop
- * ask-user tool, which parks on a future until the user answers - cannot observe the flag
- * while parked. They register an {@link #onCancel(Runnable) cancellation listener} that fires
- * when {@link #cancel()} is called, so they can unblock promptly (e.g. by completing the
- * pending future) instead of hanging until a timeout.</p>
+ * <p>Tools that <em>block</em> (rather than poll) cannot observe the flag while parked. They
+ * register an {@link #onCancel(Runnable) cancellation listener} that fires when {@link #cancel()}
+ * is called, or wait through {@link #await(java.util.concurrent.Future, long, java.util.concurrent.TimeUnit)},
+ * so they can unblock promptly instead of hanging until a timeout.</p>
  *
  * <p>Cancelling never interrupts a thread at an arbitrary point: a blocking call that only an
  * interrupt can end early runs through {@link #whileBlocked(BlockingCall)}, see {@link CancelScope}

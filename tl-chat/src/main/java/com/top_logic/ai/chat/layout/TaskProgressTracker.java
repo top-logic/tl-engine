@@ -20,6 +20,7 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.WindowScope;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.approval.InteractionListener;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -68,6 +69,9 @@ public class TaskProgressTracker {
 
 	/** Whether the runs of this tracker have nobody to ask. Only a scheduled run sets it. */
 	private volatile boolean _unattended = false;
+
+	/** Told of the requests of every run of this tracker; see {@link #getInteractionListener()}. */
+	private volatile InteractionListener _interactionListener;
 
 	/** What the user's last message in this window was sent with; see {@link #getLastSend()}. */
 	private volatile ChatProcessor.LastSend _lastSend;
@@ -395,6 +399,28 @@ public class TaskProgressTracker {
 	 */
 	public void setUnattended(boolean unattended) {
 		_unattended = unattended;
+	}
+
+	/**
+	 * The listener that the store of every run of this tracker tells of its approvals and questions,
+	 * beside the chat windows of the account; <code>null</code> for none.
+	 *
+	 * <p>
+	 * Set by an entry point that brings a way to the person of its own, a run without a window
+	 * ({@link com.top_logic.ai.chat.run.HeadlessChatRun}); a browser window sets none.
+	 * </p>
+	 */
+	public InteractionListener getInteractionListener() {
+		return _interactionListener;
+	}
+
+	/**
+	 * Sets the listener of the requests of the runs started from now on.
+	 *
+	 * @see #getInteractionListener()
+	 */
+	public void setInteractionListener(InteractionListener listener) {
+		_interactionListener = listener;
 	}
 
 	/**

@@ -8,8 +8,6 @@ package com.top_logic.ai.chat.view;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -44,8 +42,10 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
@@ -76,7 +76,7 @@ public class TestChatLoginInWindow extends BasicTestCase {
 	private String _taskId;
 
 	/** How the parked agent thread's wait ended. */
-	private final AtomicReference<Throwable> _agentEnded = new AtomicReference<>();
+	private final AtomicReference<InteractionAnswer> _agentEnded = new AtomicReference<>();
 
 	@Override
 	protected void setUp() throws Exception {
@@ -141,7 +141,7 @@ public class TestChatLoginInWindow extends BasicTestCase {
 
 	/**
 	 * A run of the account before is stopped when another person takes the window over: its token
-	 * is cancelled, its approval wait ends and the approval is discarded, its frames reach none of
+	 * is cancelled, its approval wait ends and the approval with it, its frames reach none of
 	 * the new person's streams, its presentations none of the new person's channels, and the new
 	 * person's tracker holds nothing of it.
 	 */
@@ -152,9 +152,9 @@ public class TestChatLoginInWindow extends BasicTestCase {
 		AIProcessingState run = runIn(alicesTracker, chatId);
 		UserInteractionStore store = run.getUserInteractionStore();
 		String requestId = UUID.randomUUID().toString();
-		CompletableFuture<String> approval = store.registerApproval(new ApprovalRequest(requestId, "createObject",
+		store.registerApproval(new ApprovalRequest(requestId, "createObject",
 			"call-1", Map.of(), ToolMode.DATA_WRITE, "Creates a contract.", Duration.ofMinutes(30)));
-		Thread agent = waitForApproval(run, store, requestId, approval);
+		Thread agent = waitForApproval(run, store, requestId);
 		ViewChannel alicesPane = new DefaultViewChannel(PANE);
 		first.binding().allowPresenting(PANE, alicesPane);
 
@@ -166,8 +166,8 @@ public class TestChatLoginInWindow extends BasicTestCase {
 		assertTrue("Alice's run is stopped.", run.getCancellationToken().isCancelled());
 		agent.join(TimeUnit.SECONDS.toMillis(10));
 		assertFalse("The parked agent thread is woken by the stop.", agent.isAlive());
-		assertTrue(_agentEnded.get() instanceof CancellationException);
-		assertTrue("The approval is discarded.", store.getPendingApprovals().isEmpty());
+		assertEquals(InteractionState.CANCELLED, _agentEnded.get().state());
+		assertTrue("The approval has ended.", store.getPendingApprovals().isEmpty());
 
 		TaskProgressTracker bobsTracker = ChatCommandDriver.tracker(second);
 		assertNotSame(alicesTracker, bobsTracker);
@@ -223,17 +223,12 @@ public class TestChatLoginInWindow extends BasicTestCase {
 
 	/**
 	 * The run's agent thread, parked on an approval as the chat's approval callback parks it: the
-	 * run's cancellation ends the wait, and the wait discards its approval on the way out.
+	 * run's cancellation ends the wait and with it the approval.
 	 */
-	private Thread waitForApproval(AIProcessingState run, UserInteractionStore store, String requestId,
-			CompletableFuture<String> approval) {
+	private Thread waitForApproval(AIProcessingState run, UserInteractionStore store, String requestId) {
 		Thread agent = new Thread(() -> {
 			try (RunCancellationBinding.Binding binding = RunCancellationBinding.bind(run.getCancellationToken())) {
-				RunCancellationBinding.await(approval, 30, TimeUnit.SECONDS);
-			} catch (Throwable ex) {
-				_agentEnded.set(ex);
-			} finally {
-				store.discardApproval(requestId);
+				_agentEnded.set(store.await(requestId, Duration.ofSeconds(30)));
 			}
 		}, "agent-waiting-for-approval");
 		agent.setDaemon(true);

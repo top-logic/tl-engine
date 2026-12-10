@@ -119,7 +119,7 @@ public final class InterruptedTranscript {
 		for (int i = 0; i < parts.size(); i++) {
 			Part part = parts.get(i);
 			if (part instanceof Part.ApprovalPart approval && approval.decision() == null) {
-				parts.set(i, approval.resolve(Part.ApprovalDecision.INTERRUPTED, null, now));
+				parts.set(i, approval.resolve(Part.ApprovalDecision.INTERRUPTED, null, null, now));
 			} else if (part instanceof Part.ToolCallPart call
 				&& call.status() == Part.ToolCallStatus.RUNNING) {
 				parts.set(i, call.failed(INTERRUPTED_CALL, Duration.ZERO));

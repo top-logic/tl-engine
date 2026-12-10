@@ -110,7 +110,7 @@ public class TestInterruptedRunTranscript extends BasicTestCase {
 			AgentExecution row = reread(runId);
 			swept.add(RecordedTurns.of(row));
 			status.add(row.getStatus().getName());
-			return new ApprovalResult.Rejected("");
+			return new ApprovalResult.Rejected("", null);
 		};
 
 		ToolContext context = new ToolContext(developmentSecurity(), restartWhileWaiting);

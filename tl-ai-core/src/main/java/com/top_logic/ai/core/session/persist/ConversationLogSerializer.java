@@ -296,6 +296,7 @@ public final class ConversationLogSerializer {
 			data.setDecision(ap.decision() != null ? ap.decision().name() : "");
 			data.setUserComment(nullToEmpty(ap.userComment()));
 			data.setResolvedAt(ap.resolvedAt() != null ? ap.resolvedAt().toEpochMilli() : 0L);
+			data.setAnsweredVia(nullToEmpty(ap.answeredVia()));
 			dto.setApprovalData(data);
 		} else if (part instanceof Part.InteractionPart ip) {
 			dto.setType(TYPE_INTERACTION);
@@ -420,6 +421,7 @@ public final class ConversationLogSerializer {
 					data.getDecision().isEmpty() ? null
 						: Part.ApprovalDecision.valueOf(data.getDecision()),
 					emptyToNull(data.getUserComment()),
+					emptyToNull(data.getAnsweredVia()),
 					data.getResolvedAt() > 0
 						? Instant.ofEpochMilli(data.getResolvedAt()) : null);
 			}

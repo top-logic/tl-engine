@@ -240,6 +240,18 @@ message TreeLayout extends FloatingLayout {
 	 */
 	double bridgeGapY = 20;
 
+	/**
+	 * How the nodes of a tree column are aligned to each other across the column.
+	 *
+	 * <p>
+	 * A column consists of the nodes the layout places one below the other: the children of a
+	 * node, in a {@link #compact} tree all nodes of the same depth below a common parent, and in a
+	 * sub-grid (see {@link #childSplitThreshold}) each sub-column on its own. The parent of a
+	 * column is not aligned with it.
+	 * </p>
+	 */
+	ColumnAlign columnAlign;
+
 	/** Stroke style of tree connections. */
 	string strokeStyle = "black";
 	
@@ -333,6 +345,19 @@ message GraphWaypoint {
 
 	/** The Y coordinate of the waypoint. */
 	double y;
+}
+
+/** Alignment of the nodes in a column of a {@link TreeLayout}. */
+enum ColumnAlign {
+	/** All nodes of a column start at the same edge. */
+	start;
+
+	/**
+	 * The centers of the anchors of all nodes of a column lie on one line. A node without an
+	 * anchor of its own is aligned at its own center. The column is as wide as the largest
+	 * extent of its nodes before plus the largest extent after that line.
+	 */
+	anchor;
 }
 
 /** A layout direction for a structured diagram. */

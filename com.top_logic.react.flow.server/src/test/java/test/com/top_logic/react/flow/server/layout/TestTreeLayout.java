@@ -10,7 +10,10 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -26,6 +29,7 @@ import com.top_logic.react.flow.data.Align;
 import com.top_logic.react.flow.data.Alignment;
 import com.top_logic.react.flow.data.Border;
 import com.top_logic.react.flow.data.Box;
+import com.top_logic.react.flow.data.ColumnAlign;
 import com.top_logic.react.flow.operations.tree.TreeNode;
 import com.top_logic.react.flow.operations.tree.TreeRenderInfo;
 import com.top_logic.react.flow.data.Diagram;
@@ -547,11 +551,23 @@ public class TestTreeLayout extends TestCase {
 	 */
 	private void assertNoLineCrossesBox(String svg, String label) {
 		double[] bounds = boxBounds(svg, label);
-		double left = bounds[0];
-		double top = bounds[1];
-		double right = bounds[2];
-		double bottom = bounds[3];
+		for (double[] segment : lineSegments(svg)) {
+			assertFalse("Segment " + Arrays.toString(segment) + " crosses box '" + label + "' "
+				+ Arrays.toString(bounds) + ".", crosses(segment, bounds));
+		}
+	}
 
+	/**
+	 * The straight line segments {@code [x1, y1, x2, y2]} of all connection lines (buses, stubs,
+	 * connections) of the SVG markup, in tree-layout coordinates.
+	 *
+	 * <p>
+	 * Line paths consist of M/H/V commands in tree-layout coordinates; node borders are L-based
+	 * outline paths in group-local coordinates and are skipped.
+	 * </p>
+	 */
+	private static List<double[]> lineSegments(String svg) {
+		List<double[]> result = new ArrayList<>();
 		Matcher paths = Pattern.compile("d=\"([^\"]+)\"").matcher(svg);
 		while (paths.find()) {
 			String d = paths.group(1);
@@ -570,17 +586,13 @@ public class TestTreeLayout extends TestCase {
 						break;
 					case "H": {
 						double nx = Double.parseDouble(tokens[++i]);
-						assertFalse("Segment at y=" + y + " of '" + d + "' crosses box '" + label
-							+ "' (" + left + ", " + top + ", " + right + ", " + bottom + ").",
-							y > top && y < bottom && Math.min(x, nx) < right && Math.max(x, nx) > left);
+						result.add(new double[] { x, y, nx, y });
 						x = nx;
 						break;
 					}
 					case "V": {
 						double ny = Double.parseDouble(tokens[++i]);
-						assertFalse("Segment at x=" + x + " of '" + d + "' crosses box '" + label
-							+ "' (" + left + ", " + top + ", " + right + ", " + bottom + ").",
-							x > left && x < right && Math.min(y, ny) < bottom && Math.max(y, ny) > top);
+						result.add(new double[] { x, y, x, ny });
 						y = ny;
 						break;
 					}
@@ -589,6 +601,22 @@ public class TestTreeLayout extends TestCase {
 				}
 			}
 		}
+		return result;
+	}
+
+	/**
+	 * Whether the horizontal or vertical line segment {@code [x1, y1, x2, y2]} runs through the
+	 * interior of the box {@code [left, top, right, bottom]}.
+	 */
+	private static boolean crosses(double[] segment, double[] box) {
+		double minX = Math.min(segment[0], segment[2]);
+		double maxX = Math.max(segment[0], segment[2]);
+		double minY = Math.min(segment[1], segment[3]);
+		double maxY = Math.max(segment[1], segment[3]);
+		if (minY == maxY) {
+			return minY > box[1] && minY < box[3] && minX < box[2] && maxX > box[0];
+		}
+		return minX > box[0] && minX < box[2] && minY < box[3] && maxY > box[1];
 	}
 
 	/**
@@ -1401,6 +1429,384 @@ public class TestTreeLayout extends TestCase {
 			}
 		}
 		return ((Text) box).getValue();
+	}
+
+
+	/** Horizontal gap between two columns in the column alignment tests. */
+	private static final double ALIGN_GAP_X = 40;
+
+	/**
+	 * With {@link ColumnAlign#ANCHOR} the anchor centers of the children of a node lie on one
+	 * line, the column keeps its distance to the parent and to the next column, and no line
+	 * crosses a node.
+	 */
+	public void testColumnAlignAnchor() throws IOException {
+		AlignTree aligned = createAlignTree(false, ColumnAlign.ANCHOR);
+		String svg =
+			writeToFile(diagram(aligned._tree), "./target/TestTreeLayout-column-align-anchor.svg");
+
+		// (a) One line through the anchor centers, for D through the center of the node. A1 and
+		// D1 have different parents and form columns of their own.
+		assertAnchorsAligned(aligned, "A", "B", "C", "D");
+
+		// The anchors are at different positions in nodes of different widths: the nodes do
+		// not start at the same edge.
+		assertTrue(node(aligned, "A").getX() != node(aligned, "B").getX());
+
+		// (b) No overlaps, the column keeps gapX to its parent and to the next column.
+		assertNoOverlap(aligned._tree);
+		assertColumnGap(aligned, new String[] { "R" }, new String[] { "A", "B", "C", "D" });
+		assertColumnGap(aligned, new String[] { "A", "B", "C", "D" }, new String[] { "A1", "D1" });
+		assertNoLineCrossesNode(svg, aligned._tree);
+	}
+
+	/**
+	 * In a compact tree, the nodes of the same depth below a common parent are aligned at their
+	 * anchors, also across sibling subtrees.
+	 */
+	public void testColumnAlignAnchorCompact() throws IOException {
+		AlignTree aligned = createCompactAlignTree(ColumnAlign.ANCHOR);
+		String svg = writeToFile(diagram(aligned._tree),
+			"./target/TestTreeLayout-column-align-anchor-compact.svg");
+
+		// (c) The children of P and Q form one column.
+		assertAnchorsAligned(aligned, "A", "B", "C", "D");
+		assertAnchorsAligned(aligned, "P", "Q");
+		assertNoOverlap(aligned._tree);
+		assertColumnGap(aligned, new String[] { "P", "Q" }, new String[] { "A", "B", "C", "D" });
+		assertNoLineCrossesNode(svg, aligned._tree);
+
+		// The tree of the first test in compact mode.
+		AlignTree compact = createAlignTree(true, ColumnAlign.ANCHOR);
+		String compactSvg = writeToFile(diagram(compact._tree),
+			"./target/TestTreeLayout-column-align-anchor-compact-single.svg");
+		assertAnchorsAligned(compact, "A", "B", "C", "D");
+		assertAnchorsAligned(compact, "A1", "D1");
+		assertNoOverlap(compact._tree);
+		assertColumnGap(compact, new String[] { "R" }, new String[] { "A", "B", "C", "D" });
+		assertColumnGap(compact, new String[] { "A", "B", "C", "D" }, new String[] { "A1", "D1" });
+		assertNoLineCrossesNode(compactSvg, compact._tree);
+	}
+
+	/**
+	 * In a column-wise sub-grid each sub-column is aligned at the anchors of its nodes on its own.
+	 */
+	public void testColumnAlignAnchorColumnWiseGrid() throws IOException {
+		AlignTree aligned = createAlignGridTree(false, ColumnAlign.ANCHOR);
+		String svg = writeToFile(diagram(aligned._tree),
+			"./target/TestTreeLayout-column-align-anchor-grid.svg");
+
+		// (d) Sub-columns G0..G2 and G3..G5.
+		assertAnchorsAligned(aligned, "G0", "G1", "G2");
+		assertAnchorsAligned(aligned, "G3", "G4", "G5");
+		assertNoOverlap(aligned._tree);
+		assertNoLineCrossesNode(svg, aligned._tree);
+	}
+
+	/**
+	 * In a row-wise sub-grid each sub-column is aligned at the anchors of its nodes on its own;
+	 * the grandchildren placed one below the other right of the sub-grid form a column as well.
+	 */
+	public void testColumnAlignAnchorRowWiseGrid() throws IOException {
+		AlignTree aligned = createAlignGridTree(true, ColumnAlign.ANCHOR);
+		String svg = writeToFile(diagram(aligned._tree),
+			"./target/TestTreeLayout-column-align-anchor-rowwise.svg");
+
+		// (d) Two sub-columns: even and odd children.
+		assertAnchorsAligned(aligned, "G0", "G2", "G4");
+		assertAnchorsAligned(aligned, "G1", "G3", "G5");
+		assertAnchorsAligned(aligned, "G0a", "G0b", "G4a");
+		assertNoOverlap(aligned._tree);
+		assertNoLineCrossesNode(svg, aligned._tree);
+	}
+
+	/**
+	 * The parent keeps its position relative to its first and last child: it is not aligned
+	 * with the column.
+	 */
+	public void testColumnAlignAnchorParent() throws IOException {
+		for (boolean compact : new boolean[] { false, true }) {
+			AlignTree start = createAlignTree(compact, ColumnAlign.START);
+			writeToFile(diagram(start._tree), "./target/TestTreeLayout-column-align-start-" + compact + ".svg");
+			AlignTree anchor = createAlignTree(compact, ColumnAlign.ANCHOR);
+			writeToFile(diagram(anchor._tree), "./target/TestTreeLayout-column-align-anchor-" + compact + ".svg");
+
+			// (e) Same vertical relation to the first and the last child, same column start.
+			for (String child : new String[] { "A", "D" }) {
+				assertEquals(anchorMidY(node(start, "R")) - anchorMidY(node(start, child)),
+					anchorMidY(node(anchor, "R")) - anchorMidY(node(anchor, child)), 0.01);
+			}
+			assertEquals(node(start, "R").getX(), node(anchor, "R").getX(), 0.01);
+		}
+	}
+
+	/**
+	 * With {@link ColumnAlign#START} the layout is the same as without the property.
+	 */
+	public void testColumnAlignStart() throws IOException {
+		// (f) Same SVG with and without the property.
+		for (boolean compact : new boolean[] { false, true }) {
+			assertEquals(
+				writeToFile(diagram(createAlignTree(compact, null)._tree),
+					"./target/TestTreeLayout-column-align-unset-" + compact + ".svg"),
+				writeToFile(diagram(createAlignTree(compact, ColumnAlign.START)._tree),
+					"./target/TestTreeLayout-column-align-start-" + compact + ".svg"));
+		}
+		for (boolean rowWise : new boolean[] { false, true }) {
+			assertEquals(
+				writeToFile(diagram(createAlignGridTree(rowWise, null)._tree),
+					"./target/TestTreeLayout-column-align-grid-unset-" + rowWise + ".svg"),
+				writeToFile(diagram(createAlignGridTree(rowWise, ColumnAlign.START)._tree),
+					"./target/TestTreeLayout-column-align-grid-start-" + rowWise + ".svg"));
+		}
+		assertEquals(
+			writeToFile(diagram(createCompactAlignTree(null)._tree),
+				"./target/TestTreeLayout-column-align-compact-unset.svg"),
+			writeToFile(diagram(createCompactAlignTree(ColumnAlign.START)._tree),
+				"./target/TestTreeLayout-column-align-compact-start.svg"));
+		assertEquals(
+			writeToFile(diagram(createAlignOffsetTree(null)._tree),
+				"./target/TestTreeLayout-column-align-offset-unset.svg"),
+			writeToFile(diagram(createAlignOffsetTree(ColumnAlign.START)._tree),
+				"./target/TestTreeLayout-column-align-offset-start.svg"));
+
+		// With start, the nodes of a column start at the same edge.
+		AlignTree start = createAlignTree(false, ColumnAlign.START);
+		writeToFile(diagram(start._tree), "./target/TestTreeLayout-column-align-start.svg");
+		for (String label : new String[] { "B", "C", "D" }) {
+			assertEquals(node(start, "A").getX(), node(start, label).getX(), 0.01);
+		}
+	}
+
+	/**
+	 * Column alignment and a column offset in a compact tree: the child moved outwards is aligned
+	 * with the column it moves into.
+	 */
+	public void testColumnAlignAnchorColumnOffset() throws IOException {
+		AlignTree aligned = createAlignOffsetTree(ColumnAlign.ANCHOR);
+		String svg = writeToFile(diagram(aligned._tree),
+			"./target/TestTreeLayout-column-align-anchor-offset.svg");
+
+		assertAnchorsAligned(aligned, "B", "C");
+		assertAnchorsAligned(aligned, "A", "B1", "B2", "C1", "C2");
+		assertNoOverlap(aligned._tree);
+		assertNoLineCrossesNode(svg, aligned._tree);
+		assertConnectionOrder(aligned._tree);
+	}
+
+	/**
+	 * A tree layout with access to the anchors of its nodes by label.
+	 */
+	private static final class AlignTree {
+		final TreeLayout _tree;
+
+		final Map<String, Box> _anchors = new HashMap<>();
+
+		AlignTree(TreeLayout tree) {
+			_tree = tree;
+		}
+
+		TreeRenderInfo info() {
+			return (TreeRenderInfo) _tree.getRenderInfo();
+		}
+	}
+
+	/**
+	 * Content alignment within the node that places the anchor at the start ({@link Alignment#START}),
+	 * in the middle ({@link Alignment#MIDDLE}) or at the end ({@link Alignment#STOP}) of a wide
+	 * node, or {@code null} for a node without an anchor of its own.
+	 */
+	private static final Alignment[] ANCHOR_POSITIONS =
+		{ Alignment.START, Alignment.MIDDLE, Alignment.STOP, null };
+
+	/** Descriptions of different lengths for the nodes with an anchor of their own. */
+	private static final String[] ANCHOR_DESCRIPTIONS =
+		{ "Description of a medium length", "A considerably longer description of the node", "Short text",
+			null };
+
+	/**
+	 * Tree {@code R → A, B, C, D} with the anchors of {@code A}, {@code B}, {@code C} at the start,
+	 * middle and end of nodes of different widths, and {@code D} without an anchor of its own;
+	 * {@code A} and {@code D} have one child each ({@code A1}, {@code D1}).
+	 */
+	private AlignTree createAlignTree(boolean compact, ColumnAlign columnAlign) {
+		AlignTree result = new AlignTree(alignLayout(columnAlign).setCompact(compact));
+		alignNode(result, "R", -1, null);
+		String[] labels = { "A", "B", "C", "D" };
+		for (int i = 0; i < labels.length; i++) {
+			alignNode(result, labels[i], i, "R");
+		}
+		alignNode(result, "A1", 2, "A");
+		alignNode(result, "D1", 0, "D");
+		return result;
+	}
+
+	/**
+	 * Compact tree {@code R → P, Q} with {@code P → A, B} and {@code Q → C, D}, the anchors placed
+	 * as in {@link #createAlignTree(boolean, ColumnAlign)}.
+	 */
+	private AlignTree createCompactAlignTree(ColumnAlign columnAlign) {
+		AlignTree result = new AlignTree(alignLayout(columnAlign).setCompact(true));
+		alignNode(result, "R", -1, null);
+		alignNode(result, "P", 2, "R");
+		alignNode(result, "Q", 0, "R");
+		alignNode(result, "A", 0, "P");
+		alignNode(result, "B", 1, "P");
+		alignNode(result, "C", 2, "Q");
+		alignNode(result, "D", 3, "Q");
+		return result;
+	}
+
+	/**
+	 * Root with six children {@code G0..G5} in a sub-grid (column-wise: two sub-columns of three,
+	 * row-wise: two sub-columns), the anchors placed in turn at the start, middle and end of the
+	 * node, or the node without an anchor of its own. {@code G0} has two children, {@code G4}
+	 * one.
+	 */
+	private AlignTree createAlignGridTree(boolean rowWise, ColumnAlign columnAlign) {
+		AlignTree result = new AlignTree(alignLayout(columnAlign)
+			.setChildSplitThreshold(rowWise ? 2 : 3)
+			.setRowWise(rowWise)
+			.setSubGridCols(rowWise ? 2 : 0)
+			.setBridgeGapY(20));
+		alignNode(result, "Root", -1, null);
+		for (int i = 0; i < 6; i++) {
+			alignNode(result, "G" + i, i % ANCHOR_POSITIONS.length, "Root");
+		}
+		alignNode(result, "G0a", 1, "G0");
+		alignNode(result, "G0b", 3, "G0");
+		alignNode(result, "G4a", 2, "G4");
+		return result;
+	}
+
+	/**
+	 * Compact tree {@code R → A, B, C}: the connection to {@code A} has a column offset of 1,
+	 * {@code B} and {@code C} have two children each.
+	 */
+	private AlignTree createAlignOffsetTree(ColumnAlign columnAlign) {
+		AlignTree result = new AlignTree(alignLayout(columnAlign)
+			.setCompact(true)
+			.setSibblingGapY(OFFSET_SIBLING_GAP)
+			.setSubtreeGapY(OFFSET_SUBTREE_GAP));
+		alignNode(result, "R", -1, null);
+		alignNode(result, "A", 0, "R");
+		result._tree.getConnections().get(0).setColumnOffset(1);
+		alignNode(result, "B", 2, "R");
+		alignNode(result, "B1", 1, "B");
+		alignNode(result, "B2", 3, "B");
+		alignNode(result, "C", 3, "R");
+		alignNode(result, "C1", 0, "C");
+		alignNode(result, "C2", 2, "C");
+		return result;
+	}
+
+	private static TreeLayout alignLayout(ColumnAlign columnAlign) {
+		TreeLayout tree = TreeLayout.create().setGapX(ALIGN_GAP_X);
+		if (columnAlign != null) {
+			tree.setColumnAlign(columnAlign);
+		}
+		return tree;
+	}
+
+	/**
+	 * Adds a node to the tree.
+	 *
+	 * @param position
+	 *        Index into {@link #ANCHOR_POSITIONS} for the position of the anchor in the node, or
+	 *        {@code -1} for a plain node.
+	 * @param parent
+	 *        Label of the parent node, or {@code null} for a root.
+	 */
+	private void alignNode(AlignTree tree, String label, int position, String parent) {
+		Box box;
+		Box anchor;
+		if (position < 0 || ANCHOR_POSITIONS[position] == null) {
+			box = node(label);
+			anchor = box;
+		} else {
+			LabelAnchorNode described =
+				describedNode(label, ANCHOR_DESCRIPTIONS[position], ANCHOR_POSITIONS[position]);
+			box = described.box;
+			anchor = described.anchor;
+		}
+		tree._tree.addNode(box);
+		tree._anchors.put(label, anchor);
+		if (parent != null) {
+			tree._tree.addConnection(TreeConnection.create()
+				.setParent(connector(tree._anchors.get(parent)))
+				.setChild(connector(anchor)));
+		}
+	}
+
+	private static TreeNode node(AlignTree tree, String label) {
+		return tree.info().getNodeForAnchor(tree._anchors.get(label));
+	}
+
+	/**
+	 * X coordinate of the center of the node's anchor.
+	 */
+	private static double anchorCenterX(AlignTree tree, String label) {
+		Box anchor = tree._anchors.get(label);
+		return node(tree, label).getX() + anchor.getX() + 0.5 * anchor.getWidth();
+	}
+
+	private static void assertAnchorsAligned(AlignTree tree, String... labels) {
+		double expected = anchorCenterX(tree, labels[0]);
+		for (String label : labels) {
+			assertEquals("Anchor center of '" + label + "' not aligned with '" + labels[0] + "'.",
+				expected, anchorCenterX(tree, label), 0.01);
+		}
+	}
+
+	/**
+	 * Asserts that the nodes of the column {@code right} start at least the column gap right of
+	 * the nodes of the column {@code left}.
+	 */
+	private static void assertColumnGap(AlignTree tree, String[] left, String[] right) {
+		double leftEnd = Double.NEGATIVE_INFINITY;
+		for (String label : left) {
+			TreeNode node = node(tree, label);
+			leftEnd = Math.max(leftEnd, node.getX() + node.getBox().getWidth());
+		}
+		double rightStart = Double.POSITIVE_INFINITY;
+		for (String label : right) {
+			rightStart = Math.min(rightStart, node(tree, label).getX());
+		}
+		assertTrue("Column gap only " + (rightStart - leftEnd) + ".",
+			rightStart - leftEnd >= ALIGN_GAP_X - 0.01);
+	}
+
+	/**
+	 * Asserts that no connection line runs through a node box, except for the line entering or
+	 * leaving the node's own anchor.
+	 */
+	private void assertNoLineCrossesNode(String svg, TreeLayout tree) {
+		TreeRenderInfo info = (TreeRenderInfo) tree.getRenderInfo();
+		List<double[]> segments = lineSegments(svg);
+		for (TreeNode node : info.getNodes()) {
+			Box box = node.getBox();
+			double[] bounds = { node.getX(), node.getY(), node.getX() + box.getWidth(),
+				node.getY() + box.getHeight() };
+			Box anchor = node.getAnchor();
+			double anchorLeft = node.getX() + anchor.getX();
+			double anchorRight = anchorLeft + anchor.getWidth();
+			double anchorTop = node.getY() + anchor.getY();
+			double anchorBottom = anchorTop + anchor.getHeight();
+			for (double[] segment : segments) {
+				if (!crosses(segment, bounds)) {
+					continue;
+				}
+				boolean ownConnection = segment[1] == segment[3]
+					&& segment[1] >= anchorTop && segment[1] <= anchorBottom
+					&& (touches(segment, anchorLeft) || touches(segment, anchorRight));
+				assertTrue("Segment " + Arrays.toString(segment) + " crosses node " + label(node) + " "
+					+ Arrays.toString(bounds) + ".", ownConnection);
+			}
+		}
+	}
+
+	private static boolean touches(double[] segment, double x) {
+		return Math.abs(segment[0] - x) < 0.01 || Math.abs(segment[2] - x) < 0.01;
 	}
 
 }

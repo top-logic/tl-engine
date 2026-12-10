@@ -474,7 +474,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	}
 
     /**
-     * Creates a wrapper for a WebFolder with given ID.
+     * Creates a wrapper for a {@link WebFolder} with given ID.
      *
      * @param    anID    The ID of the {@link WebFolder}.
      */
@@ -501,7 +501,7 @@ public class WebFolder extends AbstractContainerWrapper implements FolderDefinit
 	 * </p>
 	 * 
 	 * @param kb
-	 *        the KnowledgeBase used to create the folder in.
+	 *        the {@link KnowledgeBase} used to create the folder in.
 	 * @param name
 	 *        The name of the new folder.
 	 */

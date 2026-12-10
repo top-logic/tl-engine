@@ -96,6 +96,7 @@ public abstract class AbstractFolderDelete extends AbstractFolderAction {
 	}
 
 
+	/** The command deleting the given content from the given folder. */
 	protected abstract Command getCommand(final Named aContent, final FolderDefinition aFolder);
 
 	/** Whether the given content is linked into the given folder. */

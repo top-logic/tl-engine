@@ -651,6 +651,8 @@ export function TLChatConversation({ controlId }: TLCellProps) {
             onImprovePrompt={actions.improvePrompt}
             onCancelImprovePrompt={actions.cancelPromptImprovement}
             onRespond={actions.respond}
+            onSignIn={actions.signIn}
+            onStartSignIn={actions.startSignIn}
             agents={chat.caps.agents}
             models={chat.offeredModels}
             agent={chat.agent}

@@ -1972,6 +1972,40 @@
   margin-top: 0.625rem;
 }
 
+/* The token for a service, entered over the page in the browser's modal dialog. */
+.sign-in-dialog {
+  width: min(28rem, 92vw);
+  padding: 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--border-radius-02, var(--r-2));
+  background: var(--layer);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-dialog, var(--chat-shadow));
+}
+
+.sign-in-dialog::backdrop {
+  background: var(--overlay, rgb(0 0 0 / 50%));
+  backdrop-filter: blur(var(--surface-blur, 0));
+}
+
+.sign-in-title {
+  margin: 0 0 0.5rem;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.sign-in-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.sign-in-problem {
+  margin: 0.5rem 0 0;
+  color: var(--chat-danger);
+  overflow-wrap: anywhere;
+}
+
 /* --- Menus -------------------------------------------------------------- */
 
 .plus-menu,

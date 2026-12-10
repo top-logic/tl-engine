@@ -25,7 +25,7 @@
 		<dependency name="Ticket_29715_binary_inline"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_30051_rename_group_users_to_user"
+		<dependency name="Ticket_30084_direct_script_annotations"
 			module="tl-demo-react"
 		/>
 	</dependencies>

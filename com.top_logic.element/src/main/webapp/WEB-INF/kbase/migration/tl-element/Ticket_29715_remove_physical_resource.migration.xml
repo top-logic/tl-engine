@@ -10,7 +10,7 @@
 		<dependency name="Ticket_29715_drop_physical_resource"
 			module="tl"
 		/>
-		<dependency name="Ticket_30513_full_text_annotations"
+		<dependency name="Ticket_30696_access_token_secrets"
 			module="tl-element"
 		/>
 	</dependencies>

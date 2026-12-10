@@ -23,14 +23,14 @@ import test.com.top_logic.knowledge.KBSetup;
 
 import com.sun.net.httpserver.HttpServer;
 
-import com.top_logic.search.embed.AbstractEmbedder;
-import com.top_logic.search.embed.OpenAiCompatibleEmbedder;
-import com.top_logic.search.lucene.IndexFixture;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.thread.LiveThreads;
+import com.top_logic.search.embed.AbstractEmbedder;
+import com.top_logic.search.embed.OpenAiCompatibleEmbedder;
+import com.top_logic.search.lucene.IndexFixture;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -50,7 +50,7 @@ public class TestSearchIndexServiceShutdown extends BasicTestCase {
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		_dir = IndexFixture.tempDir("tl-ai-index-service");
+		_dir = IndexFixture.tempDir("tl-search-service");
 		_server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		_server.createContext("/", exchange -> {
 			exchange.getRequestBody().readAllBytes();

@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
 import { ButtonDefaults } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowCells } from './tableRowFocus';
 import type { TLCellProps, TLDropZone, TLDropMarker, TLRunningDrag } from 'tl-react-bridge';
@@ -103,6 +103,8 @@ const I18N_KEYS = {
   'js.table.deleteFilter': 'Delete this filter',
   'js.table.morePresets': '+ {0} more',
   'js.table.cancelSave': 'Do not save',
+  'js.table.transferValue': 'Transfer the value to the selected rows ({0})',
+  'js.table.transferNoTargets': 'Select the rows to transfer the value to',
 };
 
 /**
@@ -286,6 +288,11 @@ interface RowState {
   groupCount?: number;
   /** Whether the row may be dragged; present while the table's rows are draggable at all. */
   draggable?: boolean;
+  /**
+   * The columns whose cells of the row transfer their value to the selected rows; present only
+   * while the table transfers values. Such a cell carries the transfer button behind its content.
+   */
+  transferCells?: string[];
 }
 
 /** The selection of a table that has no row selected, shared so that it keeps its identity. */
@@ -373,6 +380,18 @@ const CMD_COMMIT_ROW = 'commitRow';
 
 /** Command (TableViewControl.CMD_DISCARD_ROW) discarding the changes of the row of the editor Escape was pressed in. */
 const CMD_DISCARD_ROW = 'discardRow';
+
+/**
+ * Command (TableViewControl.CMD_TRANSFER_VALUE) transferring the value of a cell, named by
+ * {@link ARG_ROW_ID} and {@link ARG_COLUMN}, to the selected rows.
+ */
+const CMD_TRANSFER_VALUE = 'transferValue';
+
+/**
+ * State key (TableViewControl.TRANSFER_TARGETS) of how many selected rows the filter lets pass;
+ * present only while the table transfers values.
+ */
+const TRANSFER_TARGETS = 'transferTargets';
 
 /** State word (drag.css) of each marker drawn at a row. */
 const ROW_MARKER_STATE: Record<Exclude<TLDropMarker, 'control'>, string> = {
@@ -536,6 +555,30 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const selectedRows = (state.selectedRows as number[] | undefined) ?? NO_ROWS;
   const selectedIndexes = React.useMemo(() => new Set(selectedRows), [selectedRows]);
   const isSelected = (row: RowState) => selectedIndexes.has(row.index);
+
+  // The button behind the content of a cell transferring its value to the selected rows other than
+  // the row of the cell; a cell that does not transfer its value keeps no room for it.
+  const transferButton = (row: RowState, column: string) => {
+    if (!row.transferCells?.includes(column)) {
+      return null;
+    }
+    const targets = transferTargets - (isSelected(row) ? 1 : 0);
+    return (
+      <span className="tl-table__transfer">
+        <Button
+          label={targets > 0
+            ? i18n['js.table.transferValue'].replace('{0}', () => String(targets))
+            : i18n['js.table.transferNoTargets']}
+          image={ICON_TRANSFER}
+          display="icon-only"
+          appearance="ghost"
+          small
+          disabled={targets <= 0}
+          onClick={() => sendCommand(CMD_TRANSFER_VALUE, { [ARG_ROW_ID]: row.id, [ARG_COLUMN]: column })}
+        />
+      </span>
+    );
+  };
   const frozenColumnCount = shownCount(allColumns, columns, (state.frozenColumnCount as number) ?? 0);
   const treeMode = (state.treeMode as boolean) ?? false;
   /** The columns the rows are grouped by, outermost group level first, empty when they are not grouped. */
@@ -563,6 +606,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const rowCountSelected = (state.rowCountSelected as string) ?? '';
   const selectOnEditorFocus = (state[SELECT_ON_EDITOR_FOCUS] as boolean) ?? false;
   const rowEditKeys = (state[ROW_EDIT_KEYS] as boolean) ?? false;
+  const transferTargets = (state[TRANSFER_TARGETS] as number | undefined) ?? 0;
 
   const sortedColumnCount = React.useMemo(
     () => columns.filter((c) => c.sortPriority && c.sortPriority > 0).length,
@@ -2574,12 +2618,16 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                         <span className="tl-table__value" {...cellTooltipProps}>
                           {!!row.cells[col.name] && <TLChild control={row.cells[col.name]} />}
                         </span>
+                        {transferButton(row, col.name)}
                         {row.groupCount != null && (
                           <span className="tl-table__count tl-type-label">({row.groupCount})</span>
                         )}
                       </div>
                     ) : (
-                      !!row.cells[col.name] && <TLChild control={row.cells[col.name]} />
+                      <>
+                        {!!row.cells[col.name] && <TLChild control={row.cells[col.name]} />}
+                        {transferButton(row, col.name)}
+                      </>
                     )}
                   </div>
                 );

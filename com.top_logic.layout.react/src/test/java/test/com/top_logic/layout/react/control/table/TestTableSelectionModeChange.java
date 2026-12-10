@@ -34,14 +34,24 @@ import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
 
 /**
- * Tests {@link TableViewControl#setSelectionMode(SelectionMode)} and the command
- * {@link TableViewControl#CMD_TRANSFER_VALUE}.
+ * Tests {@link TableViewControl#setSelectionMode(SelectionMode)} and the
+ * {@link TableViewControl#setValueTransferHandler(TableViewControl.ValueTransferHandler) transfer
+ * of values}: the state telling the client which cells transfer their value and to how many rows,
+ * and the command {@link TableViewControl#CMD_TRANSFER_VALUE}.
  */
 public class TestTableSelectionModeChange extends TestCase {
 
 	private static final String COLUMN_VALUE = "value";
 
 	private static final String SELECTION_MODE = "selectionMode";
+
+	private static final String ROWS = "rows";
+
+	private static final String ROW_INDEX = "index";
+
+	private static final String ROW_TRANSFER_CELLS = "transferCells";
+
+	private static final String TRANSFER_TARGETS = "transferTargets";
 
 	private static final String A = "a";
 
@@ -113,9 +123,68 @@ public class TestTableSelectionModeChange extends TestCase {
 		_table.executeClientCommand(TableViewControl.CMD_TRANSFER_VALUE, arguments(1));
 		assertEquals(List.of(), transferred);
 
-		_table.setValueTransferHandler((row, column) -> transferred.add(row + "/" + column));
+		_table.setValueTransferHandler(new RecordingHandler(transferred, Set.of(B)));
 		_table.executeClientCommand(TableViewControl.CMD_TRANSFER_VALUE, arguments(1));
 		assertEquals(List.of(B + "/" + COLUMN_VALUE), transferred);
+	}
+
+	/**
+	 * While a handler is set, the rows name the cells offering the transfer and the table tells
+	 * how many selected rows the filter lets pass; without a handler, neither is sent.
+	 */
+	public void testTransferState() {
+		_table.setSelectionMode(SelectionMode.MULTI);
+		_table.selectRows(List.of(A, C));
+		assertNull(_table.clientState(TRANSFER_TARGETS));
+		assertFalse(rowState(1).containsKey(ROW_TRANSFER_CELLS));
+
+		_table.setValueTransferHandler(new RecordingHandler(new ArrayList<>(), Set.of(B, C)));
+		assertEquals(Integer.valueOf(2), _table.clientState(TRANSFER_TARGETS));
+		assertFalse("A offers no transfer.", rowState(0).containsKey(ROW_TRANSFER_CELLS));
+		assertEquals(List.of(COLUMN_VALUE), rowState(1).get(ROW_TRANSFER_CELLS));
+		assertEquals(List.of(COLUMN_VALUE), rowState(2).get(ROW_TRANSFER_CELLS));
+
+		_table.selectRows(List.of(C));
+		assertEquals(Integer.valueOf(1), _table.clientState(TRANSFER_TARGETS));
+
+		_table.setValueTransferHandler(null);
+		assertNull(_table.clientState(TRANSFER_TARGETS));
+		assertFalse(rowState(1).containsKey(ROW_TRANSFER_CELLS));
+	}
+
+	/** The state the table pushed to the client for the row with the given index. */
+	private Map<String, Object> rowState(int index) {
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> rows = (List<Map<String, Object>>) _table.clientState(ROWS);
+		for (Map<String, Object> rowState : rows) {
+			if (Integer.valueOf(index).equals(rowState.get(ROW_INDEX))) {
+				return rowState;
+			}
+		}
+		throw new AssertionError("No state for row " + index + ".");
+	}
+
+	/** Offers the transfer in the cells of the given rows and records the transfers. */
+	private static final class RecordingHandler implements TableViewControl.ValueTransferHandler<String> {
+
+		private final List<String> _transferred;
+
+		private final Set<String> _offering;
+
+		RecordingHandler(List<String> transferred, Set<String> offering) {
+			_transferred = transferred;
+			_offering = offering;
+		}
+
+		@Override
+		public boolean offersTransfer(String row, String column) {
+			return _offering.contains(row);
+		}
+
+		@Override
+		public void transferValue(String row, String column) {
+			_transferred.add(row + "/" + column);
+		}
 	}
 
 	private Map<String, Object> arguments(int rowIndex) {

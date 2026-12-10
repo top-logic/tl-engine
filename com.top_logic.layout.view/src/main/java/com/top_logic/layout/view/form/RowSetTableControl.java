@@ -362,6 +362,23 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	private boolean _valueTransfer;
 
 	/**
+	 * Offers the transfer of values in the cells of the table and transfers them, while values
+	 * are transferred.
+	 */
+	private final TableViewControl.ValueTransferHandler<TLObject> _valueTransferHandler =
+		new TableViewControl.ValueTransferHandler<>() {
+			@Override
+			public boolean offersTransfer(TLObject row, String column) {
+				return transferableModel(row, column) != null;
+			}
+
+			@Override
+			public void transferValue(TLObject row, String column) {
+				RowSetTableControl.this.transferValue(row, column);
+			}
+		};
+
+	/**
 	 * The keys of the rows selected when the {@link #getTransferValuesCommand() transfer of values}
 	 * was switched on, selected again when it is switched off.
 	 */
@@ -1258,7 +1275,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 				_arrangement.unbindSelection();
 				table.setSelectOnEditorFocus(false);
 				table.setSelectionMode(SelectionMode.MULTI);
-				table.setValueTransferHandler(this::transferValue);
+				table.setValueTransferHandler(_valueTransferHandler);
 			}
 		} else {
 			List<Object> before = new ArrayList<>(_selectionBeforeTransfer);
@@ -1296,15 +1313,12 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 *        The name of the column of the cell.
 	 */
 	private void transferValue(TLObject source, String column) {
+		BoundFieldModel sourceModel = transferableModel(source, column);
+		if (sourceModel == null) {
+			return;
+		}
 		RowSetEditSession session = session();
 		ColumnSetup setup = dataSetup(column);
-		if (!_valueTransfer || session == null || setup == null) {
-			return;
-		}
-		BoundFieldModel sourceModel = session.cellModel(source, setup);
-		if (!isTransferable(sourceModel)) {
-			return;
-		}
 		Object value = sourceModel.getValue();
 		int set = 0;
 		int skipped = 0;
@@ -1320,6 +1334,20 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		if (set + skipped > 0) {
 			ViewMessages.info(_context, I18NConstants.TABLE_VALUES_TRANSFERRED__SET_SKIPPED.fill(set, skipped));
 		}
+	}
+
+	/**
+	 * The field model of the given cell while values are transferred and the cell can transfer
+	 * its value, see {@link #isTransferable(BoundFieldModel)}; {@code null} otherwise.
+	 */
+	private BoundFieldModel transferableModel(TLObject row, String column) {
+		RowSetEditSession session = session();
+		ColumnSetup setup = dataSetup(column);
+		if (!_valueTransfer || session == null || setup == null) {
+			return null;
+		}
+		BoundFieldModel model = session.cellModel(row, setup);
+		return isTransferable(model) ? model : null;
 	}
 
 	/**
@@ -1669,7 +1697,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		_tableControl.selectRows(new ArrayList<>(_selectedKeys));
 		if (_valueTransfer) {
 			// The selection is decoupled from the channel while values are transferred.
-			_tableControl.setValueTransferHandler(this::transferValue);
+			_tableControl.setValueTransferHandler(_valueTransferHandler);
 		} else {
 			_arrangement.bindSelection(_tableControl, _selectionChannel);
 		}

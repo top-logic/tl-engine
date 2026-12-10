@@ -228,14 +228,27 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * Notified when the user asks to transfer the value of a cell to other rows, see
-	 * {@link TableViewControl#setValueTransferHandler(ValueTransferHandler)}.
+	 * Decides which cells offer to transfer their value to other rows, and transfers it when the
+	 * user asks for it, see {@link TableViewControl#setValueTransferHandler(ValueTransferHandler)}.
 	 *
 	 * @param <T>
 	 *        The row business object type.
 	 */
-	@FunctionalInterface
 	public interface ValueTransferHandler<T> {
+
+		/**
+		 * Whether the given cell offers to transfer its value.
+		 *
+		 * <p>
+		 * Asked for the cells of the rows sent to the client, with every push of the rows.
+		 * </p>
+		 *
+		 * @param row
+		 *        The business object of the row of the cell.
+		 * @param column
+		 *        The name of the column of the cell.
+		 */
+		boolean offersTransfer(T row, String column);
 
 		/**
 		 * The user asked to transfer the value of the given cell.
@@ -455,6 +468,29 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 */
 	private static final String ROW_CELL_ROLES = "cellRoles";
+
+	/**
+	 * Per-row state key holding the names of the columns whose cells offer to transfer their value,
+	 * see {@link ValueTransferHandler#offersTransfer(Object, String)}.
+	 *
+	 * <p>
+	 * Sent only while the table has a {@link #setValueTransferHandler(ValueTransferHandler) value
+	 * transfer handler}, and only for a row with such a cell. Evaluated with every push of the rows,
+	 * like the {@link #ROW_CSS_CLASS row class}.
+	 * </p>
+	 */
+	private static final String ROW_TRANSFER_CELLS = "transferCells";
+
+	/**
+	 * State key of the number of selected rows the filter lets pass - the rows a value is
+	 * transferred to, besides the row of the cell itself.
+	 *
+	 * <p>
+	 * Present only while the table has a {@link #setValueTransferHandler(ValueTransferHandler) value
+	 * transfer handler}; pushed whenever the selection or the filter changes.
+	 * </p>
+	 */
+	private static final String TRANSFER_TARGETS = "transferTargets";
 
 	private static final String TREE_DEPTH = "treeDepth";
 
@@ -981,14 +1017,25 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * Sets what a request of the user to transfer the value of a cell does, see
-	 * {@link #CMD_TRANSFER_VALUE}.
+	 * Sets which cells offer to transfer their value to other rows, and what a request of the user
+	 * to transfer it does, see {@link #CMD_TRANSFER_VALUE}.
+	 *
+	 * <p>
+	 * While a handler is set, the client learns which cells of a row offer the transfer
+	 * ({@link #ROW_TRANSFER_CELLS}) and how many selected rows the filter lets pass
+	 * ({@link #TRANSFER_TARGETS}). The rows are pushed again, their cell controls stay as they are.
+	 * </p>
 	 *
 	 * @param handler
 	 *        The handler to call, {@code null} for a table that transfers no values.
 	 */
 	public void setValueTransferHandler(ValueTransferHandler<R> handler) {
+		if (handler == _valueTransferHandler) {
+			return;
+		}
 		_valueTransferHandler = handler;
+		refreshSelectionCounts();
+		repaintRows();
 	}
 
 	/**
@@ -1699,6 +1746,10 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			if (rowColor != null) {
 				rowState.put(ReactValueColor.ROLE, rowColor.getExternalName());
 			}
+			List<String> transferCells = transferCells(row);
+			if (!transferCells.isEmpty()) {
+				rowState.put(ROW_TRANSFER_CELLS, transferCells);
+			}
 			rowStates.add(rowState);
 			index++;
 		}
@@ -1797,6 +1848,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		}
 		putChangedState(ROW_COUNT, rows);
 		putChangedState(ROW_COUNT_SELECTED, selected);
+		putChangedState(TRANSFER_TARGETS,
+			_valueTransferHandler == null ? null : Integer.valueOf(selectedMatching));
 	}
 
 	/**
@@ -2019,6 +2072,24 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The names of the columns whose cells of the given row offer to transfer their value, see
+	 * {@link #ROW_TRANSFER_CELLS}; empty while the table has no value transfer handler.
+	 */
+	private List<String> transferCells(Row<R> row) {
+		ValueTransferHandler<R> handler = _valueTransferHandler;
+		if (handler == null || row.kind() != RowKind.DATA) {
+			return List.of();
+		}
+		List<String> result = new ArrayList<>();
+		for (ColumnView column : _view.columns()) {
+			if (handler.offersTransfer(row.data(), column.name())) {
+				result.add(column.name());
+			}
+		}
+		return result;
 	}
 
 	private RowCells createCells(Row<R> row) {

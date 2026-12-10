@@ -25,6 +25,7 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.model.DynamicModelService;
@@ -119,6 +120,18 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 	private static final String GROUP_A = "a";
 
 	private static final String OLD_TEXT = "old";
+
+	/** State key of the rows the table pushes (TableViewControl.ROWS). */
+	private static final String ROWS = "rows";
+
+	/** Per-row state key of the position of the row (TableViewControl.ROW_INDEX). */
+	private static final String ROW_INDEX = "index";
+
+	/** Per-row state key of the cells transferring their value (TableViewControl.ROW_TRANSFER_CELLS). */
+	private static final String ROW_TRANSFER_CELLS = "transferCells";
+
+	/** State key of the number of transfer targets (TableViewControl.TRANSFER_TARGETS). */
+	private static final String TRANSFER_TARGETS = "transferTargets";
 
 	private final RecordingErrorSink _messages = new RecordingErrorSink();
 
@@ -462,6 +475,53 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 
 		assertEquals(List.of(), _messages.shown());
 		assertEquals(OLD_TEXT, edited(table, _second).tValueByName(TEXT));
+	}
+
+	/**
+	 * (j) Switched on, the client learns which cells transfer their value - the cells that can be
+	 * edited - and to how many selected rows; switched off, neither.
+	 */
+	public void testCellsOfferingTransfer() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "SINGLE");
+		assertTrue(form.enterEditMode());
+		assertNull(clientRow(table, _first).get(ROW_TRANSFER_CELLS));
+
+		switchOn(table);
+		select(table, _second, _third);
+		assertEquals(2, ((Number) clientState(table).get(TRANSFER_TARGETS)).intValue());
+		List<?> first = (List<?>) clientRow(table, _first).get(ROW_TRANSFER_CELLS);
+		assertTrue(first.containsAll(List.of(NAME, TEXT, COUNT, DUE, DONE, PHASE, TAGS, NOTE)));
+		List<?> other = (List<?>) clientRow(table, _other).get(ROW_TRANSFER_CELLS);
+		assertTrue(other.contains(TEXT));
+		assertFalse("The column refuses the row.", other.contains(NOTE));
+		assertNull("The row condition refuses the row.", clientRow(table, _fixed).get(ROW_TRANSFER_CELLS));
+
+		interaction(() -> table.getTransferValuesCommand().executeCommand(_reactContext));
+		assertNull(clientState(table).get(TRANSFER_TARGETS));
+		assertNull(clientRow(table, _first).get(ROW_TRANSFER_CELLS));
+	}
+
+	/** The state the table pushed to the client for the row of the given entry. */
+	private static Map<?, ?> clientRow(RowSetTableControl table, TLObject entry) {
+		TableView<TLObject> view = table.getTableControl().getView();
+		int index = view.rows(0, view.rowCount()).indexOf(row(table, entry));
+		for (Object rowState : (List<?>) clientState(table).get(ROWS)) {
+			if (((Map<?, ?>) rowState).get(ROW_INDEX) instanceof Number number && number.intValue() == index) {
+				return (Map<?, ?>) rowState;
+			}
+		}
+		throw new AssertionError("No state for row " + entry.tValueByName(NAME));
+	}
+
+	/** The state the table pushed to the client. */
+	private static Map<?, ?> clientState(RowSetTableControl table) {
+		String json = table.getTableControl().stateAsJSON();
+		try {
+			return (Map<?, ?>) JSON.fromString(json);
+		} catch (JSON.ParseException ex) {
+			throw new AssertionError("Not the JSON state of a control: " + json, ex);
+		}
 	}
 
 	private void switchOn(RowSetTableControl table) {

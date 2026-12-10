@@ -1246,6 +1246,11 @@ public class TestObjectEditTool extends BasicTestCase {
 	private interface GrantAll extends ModelSecurity {
 
 		@Override
+		default boolean canDiscover(TLObject obj) {
+			return canRead(obj);
+		}
+
+		@Override
 		default boolean canRead(TLObject obj) {
 			return true;
 		}

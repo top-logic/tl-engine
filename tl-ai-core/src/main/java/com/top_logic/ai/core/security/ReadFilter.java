@@ -65,16 +65,32 @@ import de.haumacher.msgbuf.json.JsonWriter;
  *
  * <h2>What it enforces</h2>
  *
+ * <p>
+ * The rules are those of the {@link ModelSecurity#canDiscover(TLObject) Discover} right, as TL-Script
+ * and the user interface apply them:
+ * </p>
+ *
  * <ul>
- * <li>An object the principal may not read contributes <b>nothing</b>: no identity, no label, no
- * attribute value. It is <em>omitted</em> from a collection rather than replaced by a placeholder,
- * because a placeholder still discloses that it exists and how many of them there are.</li>
- * <li>{@link #attributesOf(TLObject)} additionally respects <b>per-attribute</b> Read: an attribute the
- * principal may not read is left out and the object still renders.</li>
+ * <li>An object the principal may discover is disclosed with its identity - {@link #TID},
+ * {@link #TYPE} and {@link #DISPLAY} - also when the principal may not read it.</li>
+ * <li>An object the principal may not discover contributes <b>nothing</b>: no identifier, no type, no
+ * label, no attribute value. In a collection, and as the value of an attribute or of a map entry, it
+ * is replaced by the placeholder <code>{"_hidden": true}</code> (key {@link #HIDDEN}), so that the
+ * number and the order of the elements of a reference are kept. The placeholder is the same for every
+ * hidden object and says nothing about it. A collection that holds a placeholder becomes a list, so
+ * that two hidden elements of a set stay two. A map entry <em>keyed</em> by such an object is left out,
+ * since several placeholder keys would collide. {@link #visible(Object)} returns <code>null</code>
+ * for such an object at the top level, so that a caller that expects an object gets none;
+ * {@link #disclose(Object)} returns the placeholder.</li>
+ * <li>{@link #attributesOf(TLObject)} respects <b>per-attribute</b> Read: an attribute the principal
+ * may not read is left out, and the readable ones are reported also for an object the principal may
+ * discover but not read.</li>
+ * <li>A link to an object in a formatted text is masked if the principal may not discover the
+ * object.</li>
  * <li>Filtering is <b>recursive</b>: through collections, through map keys and values, through arrays
- * and through object-valued attributes, not only at the top level. The traversal deliberately mirrors
- * the engine's own {@link SearchExpression#filterSecurity(Object)}, down to returning the input
- * unchanged when nothing had to be removed.</li>
+ * and through object-valued attributes, not only at the top level. Like the engine's
+ * {@link SearchExpression#filterSecurity(Object)}, the input is returned unchanged when nothing had
+ * to be replaced.</li>
  * </ul>
  *
  * <h2>What it says about what it discloses</h2>
@@ -111,6 +127,12 @@ public final class ReadFilter {
 	/** The key an object's display label is disclosed under. */
 	public static final String DISPLAY = "_display";
 
+	/**
+	 * The key of the placeholder an object is disclosed as that the principal may not discover: the
+	 * placeholder is <code>{"_hidden": true}</code>, see {@link #disclose(Object)}.
+	 */
+	public static final String HIDDEN = "_hidden";
+
 	/** The key the shown entries of a cut list are disclosed under, see {@link #disclose(Object, int)}. */
 	public static final String ITEMS = "items";
 
@@ -119,6 +141,12 @@ public final class ReadFilter {
 
 	/** How a point in time is written that is not a day: with seconds and the zone's offset. */
 	private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssXXX");
+
+	/**
+	 * The placeholder of an object the principal may not discover, in the structure-preserving form of
+	 * {@link #visible(Object)}; disclosed as <code>{"_hidden": true}</code>.
+	 */
+	private static final Map<String, Object> PLACEHOLDER = Map.of(HIDDEN, Boolean.TRUE);
 
 	private final ModelSecurity _security;
 
@@ -170,10 +198,39 @@ public final class ReadFilter {
 	}
 
 	/**
-	 * Whether the principal may read the given object at all.
+	 * Whether the principal may discover the given object: whether its identity and its label may be
+	 * disclosed.
+	 *
+	 * @see ModelSecurity#canDiscover(TLObject)
+	 */
+	public boolean canDiscover(TLObject obj) {
+		return obj == null || _security.canDiscover(obj);
+	}
+
+	/**
+	 * Whether the principal may read the given object, for an operation that needs more than its
+	 * identity - e.g. evaluating a description of the object as a whole.
 	 */
 	public boolean canRead(TLObject obj) {
 		return obj == null || _security.canRead(obj);
+	}
+
+	/**
+	 * The subset of the given objects the principal may discover.
+	 *
+	 * <p>
+	 * Apply this <b>before</b> paginating and before reporting a total count: a count taken over the
+	 * unfiltered list discloses a cardinality the principal may not see.
+	 * </p>
+	 */
+	public <T extends TLObject> List<T> discoverable(Collection<T> objects) {
+		List<T> result = new ArrayList<>(objects.size());
+		for (T obj : objects) {
+			if (canDiscover(obj)) {
+				result.add(obj);
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -189,12 +246,16 @@ public final class ReadFilter {
 	}
 
 	/**
-	 * The given value with everything the principal may not read removed, in the shape it arrived in.
+	 * The given value with every object the principal may not discover replaced or removed, in the
+	 * shape it arrived in.
 	 *
 	 * <p>
 	 * Structure-preserving: a {@link TLObject} stays a {@link TLObject}, a {@link List} stays a list, a
-	 * {@link Map} stays a map. Use it when the value is handed on to something that renders model
-	 * objects itself, and to anything that only needs the value pruned. Use {@link #disclose(Object)} when the result has to become JSON data.
+	 * {@link Map} stays a map. An object the principal may not discover becomes the placeholder
+	 * <code>{"_hidden": true}</code> in a collection and as the value of a map entry, and
+	 * <code>null</code> at the top level; see the class comment. Use it when the value is handed on to
+	 * something that renders model objects itself, and to anything that only needs the value pruned.
+	 * Use {@link #disclose(Object)} when the result has to become JSON data.
 	 * </p>
 	 *
 	 * <p>
@@ -206,20 +267,31 @@ public final class ReadFilter {
 	 * <p>
 	 * A formatted text ({@link StructuredText}, also in several languages as
 	 * {@link I18NStructuredText}) keeps a link to an object with a copy of its label and its identity.
-	 * Each link to an object the principal may not read becomes the placeholder of a masked element,
+	 * Each link to an object the principal may not discover becomes the placeholder of a masked element,
 	 * see {@link TLObjectLinkUtil#maskLinksFor(String, java.util.function.Predicate)}.
 	 * </p>
 	 *
 	 * @param value
 	 *        Any value, including <code>null</code>.
-	 * @return The filtered value; <code>null</code> for an object the principal may not read.
+	 * @return The filtered value; <code>null</code> for an object the principal may not discover.
 	 */
 	public Object visible(Object value) {
+		if (value instanceof TLObject obj) {
+			return canDiscover(obj) ? obj : null;
+		}
+		return visibleElement(value);
+	}
+
+	/**
+	 * {@link #visible(Object)} for a value that has a place in a structure: an object the principal
+	 * may not discover becomes the {@link #PLACEHOLDER}.
+	 */
+	private Object visibleElement(Object value) {
 		if (value == null) {
 			return null;
 		}
 		if (value instanceof TLObject obj) {
-			return _security.canRead(obj) ? obj : null;
+			return canDiscover(obj) ? obj : PLACEHOLDER;
 		}
 		if (value instanceof Collection<?> collection) {
 			return visibleCollection(collection);
@@ -243,7 +315,7 @@ public final class ReadFilter {
 
 	private StructuredText visibleText(StructuredText text) {
 		String source = text.getSourceCode();
-		String masked = TLObjectLinkUtil.maskLinksFor(source, _security::canRead);
+		String masked = TLObjectLinkUtil.maskLinksFor(source, this::canDiscover);
 		return masked == source ? text : new StructuredText(masked, text.getImages());
 	}
 
@@ -263,30 +335,27 @@ public final class ReadFilter {
 		if (value.isEmpty()) {
 			return value;
 		}
-		Collection<Object> filtered = emptyLike(value);
+		List<Object> filtered = new ArrayList<>(value.size());
 		boolean changed = false;
+		boolean hidden = false;
 		for (Object element : value) {
-			Object visible = visible(element);
-			if (visible == element) {
-				// Element (recursively) readable - including an element that was null to begin with.
-				filtered.add(element);
-			} else {
-				if (visible != null) {
-					// Something inside the element was removed; the element itself stays.
-					filtered.add(visible);
-				}
-				// Otherwise: an unreadable object, omitted rather than kept as a placeholder.
+			Object visible = visibleElement(element);
+			// The element keeps its place: as itself, with something inside it filtered, or as the
+			// placeholder of an object the principal may not discover.
+			filtered.add(visible);
+			if (visible != element) {
 				changed = true;
+				hidden |= visible == PLACEHOLDER;
 			}
 		}
-		return changed ? filtered : value;
-	}
-
-	private static Collection<Object> emptyLike(Collection<?> value) {
-		if (value instanceof RandomAccess || !(value instanceof Set<?>)) {
-			return new ArrayList<>(value.size());
+		if (!changed) {
+			return value;
 		}
-		return value instanceof LinkedHashSet<?> ? new LinkedHashSet<>() : new HashSet<>();
+		if (value instanceof Set<?> && !(value instanceof RandomAccess) && !hidden) {
+			// The shape of a set is kept unless it holds placeholders, which a set would merge.
+			return value instanceof LinkedHashSet<?> ? new LinkedHashSet<>(filtered) : new HashSet<>(filtered);
+		}
+		return filtered;
 	}
 
 	private Object visibleMap(Map<?, ?> value) {
@@ -300,19 +369,14 @@ public final class ReadFilter {
 			Object key = entry.getKey();
 			Object entryValue = entry.getValue();
 			Object visibleKey = visible(key);
-			Object visibleValue = visible(entryValue);
 			if (visibleKey == null && key != null) {
-				// The entry is keyed by an object the principal may not read; the entry as a whole
-				// discloses that the object exists, so it goes.
+				// The entry is keyed by an object the principal may not discover. A placeholder key
+				// would collide with the one of the next such entry, so the entry goes.
 				changed = true;
 				continue;
 			}
-			if (visibleValue == null && entryValue != null) {
-				// Same for a value that is a single unreadable object: dropping the entry rather than
-				// mapping the key to null keeps "there is something here you may not see" unsaid.
-				changed = true;
-				continue;
-			}
+			// A value the principal may not discover keeps its entry, as the placeholder.
+			Object visibleValue = visibleElement(entryValue);
 			if (visibleKey != key || visibleValue != entryValue) {
 				changed = true;
 			}
@@ -322,15 +386,17 @@ public final class ReadFilter {
 	}
 
 	/**
-	 * The given value as JSON-compatible data, with everything the principal may not read removed.
+	 * The given value as JSON-compatible data, with every object the principal may not discover
+	 * replaced by the placeholder <code>{"_hidden": true}</code> or removed, see {@link #visible(Object)}.
 	 *
 	 * <p>
 	 * Strings and booleans stay themselves, a number with a fractional part stays itself and a whole
 	 * one becomes a whole number (TL-Script computes in {@link Double}, and {@code 2.0} is not what the
 	 * model should read for a count). A {@link Date} or {@link Calendar} becomes an ISO 8601 text, see
 	 * {@link #isoDate(Date)}. Collections and arrays become {@link List}s, maps become {@link Map}s
-	 * keyed by strings, and a readable {@link TLObject} - a classifier of an enumeration included -
-	 * becomes its identity: {@link #TID}, {@link #TYPE} and {@link #DISPLAY}. Anything else becomes its
+	 * keyed by strings, and a discoverable {@link TLObject} - a classifier of an enumeration included -
+	 * becomes its identity: {@link #TID}, {@link #TYPE} and {@link #DISPLAY}. An object the principal
+	 * may not discover becomes the placeholder, also at the top level. Anything else becomes its
 	 * {@code toString()}.
 	 * </p>
 	 *
@@ -341,12 +407,12 @@ public final class ReadFilter {
 	 *
 	 * @param value
 	 *        Any value, including <code>null</code>.
-	 * @return JSON-compatible data; <code>null</code> for an object the principal may not read.
+	 * @return JSON-compatible data.
 	 */
 	public Object disclose(Object value) {
-		// Filter first, convert second: after the filter nothing left in the graph is unreadable, so the
-		// conversion has no security decision to make and cannot get one wrong.
-		return asJsonData(visible(value));
+		// Filter first, convert second: after the filter nothing left in the graph is undiscoverable, so
+		// the conversion has no security decision to make and cannot get one wrong.
+		return asJsonData(visibleElement(value));
 	}
 
 	/**
@@ -354,8 +420,8 @@ public final class ReadFilter {
 	 * are written out.
 	 *
 	 * <p>
-	 * A list with more than <code>limit</code> readable entries becomes an object with the shown
-	 * entries under {@link #ITEMS} and the number of all readable entries under {@link #TOTAL}, so
+	 * A list with more than <code>limit</code> entries becomes an object with the shown
+	 * entries under {@link #ITEMS} and the number of all entries under {@link #TOTAL}, so
 	 * that the model knows that it reads a part only. Anything else is disclosed as by
 	 * {@link #disclose(Object)}. The total is taken after filtering - a count over the unfiltered list
 	 * would disclose a cardinality the principal may not see - and only the shown entries are put on
@@ -366,10 +432,10 @@ public final class ReadFilter {
 	 *        Any value, including <code>null</code>.
 	 * @param limit
 	 *        How many entries of a list are written out at most.
-	 * @return JSON-compatible data; <code>null</code> for an object the principal may not read.
+	 * @return JSON-compatible data.
 	 */
 	public Object disclose(Object value, int limit) {
-		Object visible = visible(value);
+		Object visible = visibleElement(value);
 		if (visible instanceof Collection<?> many && many.size() > limit) {
 			List<Object> items = new ArrayList<>(limit);
 			for (Object element : many) {
@@ -434,11 +500,11 @@ public final class ReadFilter {
 	 *
 	 * <p>
 	 * <b>Disclosure.</b> The identity is business data, so this is only ever called on an object that
-	 * has already passed {@link #canRead(TLObject)}.
+	 * has already passed {@link #canDiscover(TLObject)}.
 	 * </p>
 	 *
 	 * @param obj
-	 *        The object to name; must be one the principal may read.
+	 *        The object to name; must be one the principal may discover.
 	 * @return The JSON text; the JSON literal {@code null} for no object.
 	 */
 	public static String identityJson(TLObject obj) {
@@ -450,7 +516,7 @@ public final class ReadFilter {
 	 * {@link #DISPLAY}.
 	 *
 	 * @param obj
-	 *        The object to name; must be one the principal may read.
+	 *        The object to name; must be one the principal may discover.
 	 * @param display
 	 *        What to call the object; {@code null} for its label.
 	 * @return The JSON text; the JSON literal {@code null} for no object.
@@ -543,7 +609,7 @@ public final class ReadFilter {
 	}
 
 	/**
-	 * The identity a readable object discloses.
+	 * The identity a discoverable object discloses.
 	 *
 	 * <p>
 	 * All three fields are disclosure: the label is business data, and the identifier plus the type
@@ -596,7 +662,7 @@ public final class ReadFilter {
 	 * </p>
 	 *
 	 * @param obj
-	 *        The object shown; must be one the principal may read.
+	 *        The object shown; must be one the principal may discover.
 	 * @param aliases
 	 *        Further identifiers the model was shown for it, e.g. the one it asked by.
 	 */
@@ -612,7 +678,7 @@ public final class ReadFilter {
 	 * document body, a stored note - against which a passage the answer quotes can be checked.
 	 *
 	 * @param obj
-	 *        The object shown; must be one the principal may read.
+	 *        The object shown; must be one the principal may discover.
 	 * @param text
 	 *        What of it the model read.
 	 * @param aliases
@@ -631,18 +697,20 @@ public final class ReadFilter {
 	 * The attributes of the given object the principal may read, as JSON-compatible data.
 	 *
 	 * <p>
-	 * An attribute the principal may not read is absent from the result and the object still renders
-	 * with the rest: per-attribute Read is a finer statement than per-object Read, and collapsing the
-	 * two would either hide a readable object or disclose a hidden attribute.
+	 * Each attribute is decided by its own read right: an attribute the principal may not read is
+	 * absent from the result and the object still renders with the rest. The principal need not be
+	 * allowed to read the object as a whole - an object they may only discover reports the attributes
+	 * granted to them. A referenced object the principal may not discover is reported as the
+	 * placeholder <code>{"_hidden": true}</code>, see {@link #disclose(Object)}.
 	 * </p>
 	 *
 	 * @param obj
 	 *        The object to describe.
-	 * @return The readable attributes by name, or <code>null</code> if the principal may not read the
-	 *         object at all - in which case nothing about it may be reported, not even that it exists.
+	 * @return The readable attributes by name, or <code>null</code> if the principal may not discover
+	 *         the object - in which case nothing about it may be reported, not even that it exists.
 	 */
 	public Map<String, Object> attributesOf(TLObject obj) {
-		if (obj == null || !_security.canRead(obj)) {
+		if (obj == null || !_security.canDiscover(obj)) {
 			return null;
 		}
 		TLStructuredType type = obj.tType();

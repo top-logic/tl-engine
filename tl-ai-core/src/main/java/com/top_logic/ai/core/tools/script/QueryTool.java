@@ -81,7 +81,7 @@ public class QueryTool {
 			+ "all(`crm:Customer`).map(c -> $c.get(`crm:Customer#revenue`)).sum(). "
 			+ "The result is JSON; an object in it comes back as {\"" + ReadFilter.TID + "\": ..., \""
 			+ ReadFilter.TYPE + "\": ..., \"" + ReadFilter.DISPLAY + "\": ...} - pass its " + ReadFilter.TID
-			+ " to other tools. A list longer than " + MAX_ROWS + " entries comes back as {\"" + ReadFilter.ITEMS
+			+ " to other tools; an object you may not see is {\"" + ReadFilter.HIDDEN + "\": true}. A list longer than " + MAX_ROWS + " entries comes back as {\"" + ReadFilter.ITEMS
 			+ "\": [the first " + MAX_ROWS + "], \"" + ReadFilter.TOTAL + "\": n}. "
 			+ "The expression must not change data. To SHOW objects to the user, call present "
 			+ "with the query instead where you have it.",
@@ -105,7 +105,9 @@ public class QueryTool {
 		}
 		ReadFilter filter = ReadFilter.of(context);
 		Object visible = filter.visible(result.getResult());
-		String answer = filter.markedJson("query", visible, MAX_ROWS);
+		// Disclosed from the result itself rather than from its visible form: a single object the
+		// principal may not discover is the placeholder there, not null.
+		String answer = filter.markedJson("query", result.getResult(), MAX_ROWS);
 		if (visible instanceof Collection<?> many && many.size() > MAX_ROWS) {
 			return answer + "\nThe list is cut at " + MAX_ROWS + " of " + many.size()
 				+ " entries. Narrow the expression, aggregate it, or show the list with present.";

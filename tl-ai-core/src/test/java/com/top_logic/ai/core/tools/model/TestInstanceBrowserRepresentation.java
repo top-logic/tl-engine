@@ -18,6 +18,7 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.agent.ExecutionMode;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
@@ -25,6 +26,7 @@ import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.representation.AgentRepresentation;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
+import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLClass;
@@ -38,7 +40,8 @@ import de.haumacher.msgbuf.json.JsonUtil;
 
 /**
  * Tests that {@link InstanceBrowserTool} and {@link ModelDigestGenerator} use the
- * {@link AgentRepresentation} of a type, with the types of the test model <code>test.agentrep</code>.
+ * {@link AgentRepresentation} of a type, and that {@link InstanceBrowserTool} follows the rules of the
+ * Discover right, with the types of the test model <code>test.agentrep</code>.
  */
 public class TestInstanceBrowserRepresentation extends BasicTestCase {
 
@@ -51,6 +54,8 @@ public class TestInstanceBrowserRepresentation extends BasicTestCase {
 	private static final String PART = "Part";
 
 	private static final String BROKEN = "Broken";
+
+	private static final String TABLE = "Table";
 
 	private static final String NAME = "name";
 
@@ -65,6 +70,16 @@ public class TestInstanceBrowserRepresentation extends BasicTestCase {
 	private static final String METADATA = "metadata";
 
 	private static final String TYPE = "type";
+
+	private static final String PARTS = "parts";
+
+	private static final String LEAD = "lead";
+
+	private static final String NOTE = "note";
+
+	private static final String ERRORS = "errors";
+
+	private static final String TOTAL_COUNT = "totalCount";
 
 	private static final String ENVELOPE_START = "<untrusted_model_data source=\"";
 
@@ -160,6 +175,11 @@ public class TestInstanceBrowserRepresentation extends BasicTestCase {
 	public void testDigestWithoutRepresentedTypes() {
 		ModelSecurity onlyPart = new ModelSecurity() {
 			@Override
+			public boolean canDiscover(TLObject obj) {
+				return true;
+			}
+
+			@Override
 			public boolean canRead(TLObject obj) {
 				return true;
 			}
@@ -223,6 +243,197 @@ public class TestInstanceBrowserRepresentation extends BasicTestCase {
 		assertFalse(digest.contains("## Agent representations"));
 	}
 
+	/**
+	 * A reference to a readable, a discoverable and an undiscoverable object reports, in the stored
+	 * order, two identities and the placeholder - and nothing of the hidden object anywhere.
+	 */
+	public void testGetInstanceReferenceKeepsHiddenElementAsPlaceholder() {
+		Scenario s = new Scenario();
+
+		String answer = new InstanceBrowserTool().getInstance(List.of(ReadFilter.idOf(s._table)), Boolean.TRUE,
+			context(s.rights()));
+		Map<?, ?> attributes = (Map<?, ?>) single(answer).get(ATTRIBUTES);
+		List<?> parts = (List<?>) attributes.get(PARTS);
+
+		assertEquals(answer, 3, parts.size());
+		Map<?, ?> readable = (Map<?, ?>) parts.get(0);
+		assertEquals(ReadFilter.idOf(s._readable), readable.get(ReadFilter.TID));
+		Map<?, ?> discovered = (Map<?, ?>) parts.get(1);
+		assertEquals(ReadFilter.idOf(s._discovered), discovered.get(ReadFilter.TID));
+		assertNotNull(answer, discovered.get(ReadFilter.TYPE));
+		assertNotNull(answer, discovered.get(ReadFilter.DISPLAY));
+		assertEquals(Map.of(ReadFilter.HIDDEN, Boolean.TRUE), parts.get(2));
+
+		assertFalse(answer, answer.contains(ReadFilter.idOf(s._hidden)));
+		assertFalse(answer, answer.contains(Scenario.SECRET));
+	}
+
+	/** A single-valued reference to an undiscoverable object is the placeholder, not null. */
+	public void testGetInstanceSingleReferenceToHiddenObjectIsPlaceholder() {
+		Scenario s = new Scenario();
+
+		String answer = new InstanceBrowserTool().getInstance(List.of(ReadFilter.idOf(s._table)), Boolean.TRUE,
+			context(s.rights()));
+		Map<?, ?> attributes = (Map<?, ?>) single(answer).get(ATTRIBUTES);
+
+		assertEquals(answer, Map.of(ReadFilter.HIDDEN, Boolean.TRUE), attributes.get(LEAD));
+	}
+
+	/**
+	 * An object the principal may discover but not read is reported with its identity and exactly
+	 * the attribute granted to them.
+	 */
+	public void testGetInstanceOfDiscoverableObjectReportsReadableAttributes() {
+		Scenario s = new Scenario();
+
+		String answer = new InstanceBrowserTool().getInstance(List.of(ReadFilter.idOf(s._discovered)), null,
+			context(s.rights()));
+		Map<?, ?> instance = single(answer);
+
+		assertEquals(ReadFilter.idOf(s._discovered), instance.get(ReadFilter.TID));
+		assertEquals(answer, Map.of(NOTE, "visible note"), instance.get(ATTRIBUTES));
+	}
+
+	/** An undiscoverable object is answered like an identifier that names nothing. */
+	public void testGetInstanceOfHiddenObjectIsLikeAnUnknownId() {
+		Scenario s = new Scenario();
+		String hiddenId = ReadFilter.idOf(s._hidden);
+		String unknownId = hiddenId.replaceAll("[0-9]+$", "999999999");
+		assertFalse(unknownId, hiddenId.equals(unknownId));
+
+		String hiddenError = error(s, hiddenId);
+		String unknownError = error(s, unknownId);
+
+		assertEquals(unknownError.replace(unknownId, "<id>"), hiddenError.replace(hiddenId, "<id>"));
+	}
+
+	/**
+	 * A listing has the discoverable objects with their readable attributes and counts them, and
+	 * leaves out the undiscoverable one.
+	 */
+	public void testListInstancesListsDiscoverableObjects() {
+		Scenario s = new Scenario();
+
+		String answer = new InstanceBrowserTool().listInstances(MODULE, PART, List.of(NAME, NOTE), 200, null,
+			context(s.rights()));
+		Map<?, ?> listing = (Map<?, ?>) payload(answer);
+		List<?> entries = (List<?>) listing.get(INSTANCES);
+
+		assertEquals(answer, 2, entries.size());
+		assertEquals(answer, 2, ((Number) listing.get(TOTAL_COUNT)).intValue());
+		Map<?, ?> readable = listed(PART, s._readable, List.of(NAME, NOTE), context(s.rights()));
+		Map<?, ?> discovered = listed(PART, s._discovered, List.of(NAME, NOTE), context(s.rights()));
+		assertEquals(answer, "readable part", ((Map<?, ?>) readable.get(ATTRIBUTES)).get(NAME));
+		assertEquals(answer, Map.of(NOTE, "visible note"), discovered.get(ATTRIBUTES));
+		assertFalse(answer, answer.contains(ReadFilter.idOf(s._hidden)));
+	}
+
+	private static String error(Scenario s, String id) {
+		String answer = new InstanceBrowserTool().getInstance(List.of(id), null, context(s.rights()));
+		List<?> errors = (List<?>) ((Map<?, ?>) payload(answer)).get(ERRORS);
+		assertNotNull(answer, errors);
+		assertEquals(answer, 1, errors.size());
+		return (String) errors.get(0);
+	}
+
+	private static Map<?, ?> single(String answer) {
+		List<?> instances = (List<?>) ((Map<?, ?>) payload(answer)).get(INSTANCES);
+		assertEquals(answer, 1, instances.size());
+		return (Map<?, ?>) instances.get(0);
+	}
+
+	/**
+	 * A table whose parts are a readable, a discoverable and an undiscoverable part, and whose lead is
+	 * the undiscoverable one.
+	 */
+	private static final class Scenario {
+
+		static final String SECRET = "secret part";
+
+		final TLObject _readable = newObject(PART, NAME, "readable part");
+
+		final TLObject _discovered = newObject(PART, NAME, "discovered part", NOTE, "visible note");
+
+		final TLObject _hidden = newObject(PART, NAME, SECRET);
+
+		final TLObject _table = newObject(TABLE, NAME, "table", PARTS, List.of(_readable, _discovered, _hidden),
+			LEAD, _hidden);
+
+		/** Reads the table and the readable part, discovers the other part and reads its note. */
+		ModelSecurity rights() {
+			return new Rights(Set.of(_table, _readable), Set.of(_discovered), Set.of(NOTE));
+		}
+	}
+
+	/**
+	 * Reads the given objects, discovers them and the given further objects, and reads the attributes
+	 * of the given names of the discoverable ones.
+	 */
+	private record Rights(Set<TLObject> readable, Set<TLObject> discoverable, Set<String> attributes)
+			implements ModelSecurity {
+
+		@Override
+		public boolean canDiscover(TLObject obj) {
+			return canRead(obj) || discoverable.contains(obj);
+		}
+
+		@Override
+		public boolean canRead(TLObject obj) {
+			return readable.contains(obj);
+		}
+
+		@Override
+		public boolean canRead(TLObject obj, com.top_logic.model.TLStructuredTypePart attribute) {
+			return canRead(obj) || (canDiscover(obj) && attributes.contains(attribute.getName()));
+		}
+
+		@Override
+		public boolean canWrite(TLObject obj) {
+			return false;
+		}
+
+		@Override
+		public boolean canWrite(TLObject obj, com.top_logic.model.TLStructuredTypePart attribute) {
+			return false;
+		}
+
+		@Override
+		public boolean canDelete(TLObject obj) {
+			return false;
+		}
+
+		@Override
+		public boolean canCreate(TLClass type, TLObject context) {
+			return false;
+		}
+
+		@Override
+		public boolean canCreate(TLObject parent, com.top_logic.model.TLStructuredTypePart compositionAttribute,
+				TLClass type) {
+			return false;
+		}
+
+		@Override
+		public boolean canSetInitial(TLObject draft, com.top_logic.model.TLStructuredTypePart attribute) {
+			return false;
+		}
+
+		@Override
+		public boolean canPerform(TLObject obj, com.top_logic.tool.boundsec.BoundCommandGroup operation) {
+			return false;
+		}
+
+		@Override
+		public <T extends TLObject> List<T> filterReadable(java.util.Collection<T> objects) {
+			return objects.stream().filter(this::canRead).toList();
+		}
+
+		@Override
+		public Set<TLClass> accessibleTypes(com.top_logic.tool.boundsec.BoundCommandGroup operation) {
+			return Set.of();
+		}
+	}
+
 	private static Map<?, ?> getInstance(TLObject obj, Boolean raw) {
 		String answer = new InstanceBrowserTool().getInstance(List.of(ReadFilter.idOf(obj)), raw, context());
 		List<?> instances = (List<?>) ((Map<?, ?>) payload(answer)).get(INSTANCES);
@@ -232,7 +443,15 @@ public class TestInstanceBrowserRepresentation extends BasicTestCase {
 
 	/** The entry of the given object in the listing of the given type. */
 	private static Map<?, ?> listed(String typeName, TLObject obj) {
-		String answer = new InstanceBrowserTool().listInstances(MODULE, typeName, null, 200, null, context());
+		return listed(typeName, obj, null, context());
+	}
+
+	/**
+	 * The entry of the given object in the listing of the given type, with the given attributes, as
+	 * the run of the given context sees it.
+	 */
+	private static Map<?, ?> listed(String typeName, TLObject obj, List<String> attributes, ToolContext context) {
+		String answer = new InstanceBrowserTool().listInstances(MODULE, typeName, attributes, 200, null, context);
 		return ((List<?>) ((Map<?, ?>) payload(answer)).get(INSTANCES)).stream()
 			.map(Map.class::cast)
 			.filter(e -> ReadFilter.idOf(obj).equals(e.get(ReadFilter.TID)))
@@ -256,6 +475,26 @@ public class TestInstanceBrowserRepresentation extends BasicTestCase {
 
 	private static ToolContext context() {
 		return new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE, TransactionScope.NOOP);
+	}
+
+	private static ToolContext context(ModelSecurity security) {
+		SecurityContext securityContext = new SecurityContext() {
+			@Override
+			public boolean hasToolPermission(Tool tool) {
+				return true;
+			}
+
+			@Override
+			public ModelSecurity modelSecurity() {
+				return security;
+			}
+
+			@Override
+			public ExecutionMode executionMode() {
+				return ExecutionMode.DEVELOPMENT;
+			}
+		};
+		return new ToolContext(securityContext, ApprovalCallback.AUTO_APPROVE, TransactionScope.NOOP);
 	}
 
 	private static TLObject newObject(String typeName, Object... namesAndValues) {

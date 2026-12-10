@@ -164,10 +164,10 @@ public class TestReadFilterJson extends BasicTestCase {
 	}
 
 	/**
-	 * An object the principal may not read is left out of a dictionary - as a value and as an element
-	 * of a nested list - and is not on the reading list.
+	 * An object the principal may not discover is the placeholder in a dictionary - as a value and as
+	 * an element of a nested list - and is not on the reading list.
 	 */
-	public void testUnreadableObjectInDictionaryIsLeftOut() {
+	public void testUndiscoverableObjectInDictionaryIsAPlaceholder() {
 		TLObject visible = agent("json-visible");
 		TLObject hidden = agent("json-hidden");
 
@@ -178,7 +178,8 @@ public class TestReadFilterJson extends BasicTestCase {
 
 		Map<String, Object> expected = new LinkedHashMap<>();
 		expected.put("visible", identity(visible, AGENT_TYPE));
-		expected.put("both", List.of(identity(visible, AGENT_TYPE)));
+		expected.put("hidden", PLACEHOLDER);
+		expected.put("both", List.of(identity(visible, AGENT_TYPE), PLACEHOLDER));
 
 		String marked = hiding(hidden).markedJson("aTool", raw);
 
@@ -189,8 +190,8 @@ public class TestReadFilterJson extends BasicTestCase {
 	}
 
 	/**
-	 * A list longer than the limit is cut to its first readable entries, with the number of all
-	 * readable entries; only the shown entries are on the reading list.
+	 * A list longer than the limit is cut to its first entries, with the number of all entries - an
+	 * undiscoverable one counted as its placeholder; only the shown objects are on the reading list.
 	 */
 	public void testCutList() {
 		TLObject first = agent("json-cut-1");
@@ -200,20 +201,21 @@ public class TestReadFilterJson extends BasicTestCase {
 		ReadFilter filter = hiding(hidden);
 
 		Map<String, Object> expected = new LinkedHashMap<>();
-		expected.put(ReadFilter.ITEMS, List.of(identity(first, AGENT_TYPE), identity(second, AGENT_TYPE)));
-		expected.put(ReadFilter.TOTAL, 3);
+		expected.put(ReadFilter.ITEMS, List.of(identity(first, AGENT_TYPE), PLACEHOLDER));
+		expected.put(ReadFilter.TOTAL, 4);
 
 		List<TLObject> all = List.of(first, hidden, second, third);
 		assertEquals(expected, filter.disclose(all, 2));
 		assertTrue(filter.markedJson("aTool", all, 2).contains(ReadFilter.json(expected)));
 
 		assertRead(first);
-		assertRead(second);
+		assertNull("A hidden entry is not on the reading list.", _readingList.find(ReadFilter.idOf(hidden)));
 		assertNull("An entry cut off is not on the reading list.", _readingList.find(ReadFilter.idOf(third)));
 
 		assertEquals("A list within the limit is a plain array.",
-			List.of(identity(first, AGENT_TYPE), identity(second, AGENT_TYPE), identity(third, AGENT_TYPE)),
-			filter.disclose(all, 3));
+			List.of(identity(first, AGENT_TYPE), PLACEHOLDER, identity(second, AGENT_TYPE),
+				identity(third, AGENT_TYPE)),
+			filter.disclose(all, 4));
 	}
 
 	/** The identity embedded in a text is the identity of the JSON results, and is a read. */
@@ -252,13 +254,17 @@ public class TestReadFilterJson extends BasicTestCase {
 		}
 	}
 
-	/** A filter reading everything but the given objects. */
+	/** What an object the principal may not discover is disclosed as. */
+	private static final Map<String, Object> PLACEHOLDER = Map.of(ReadFilter.HIDDEN, Boolean.TRUE);
+
+	/** A filter reading and discovering everything but the given objects. */
 	private static ReadFilter hiding(TLObject... hidden) {
 		Set<TLObject> denied = Set.of(hidden);
 		ModelSecurity security = (ModelSecurity) Proxy.newProxyInstance(ModelSecurity.class.getClassLoader(),
 			new Class<?>[] { ModelSecurity.class },
 			(proxy, method, args) -> {
-				if (method.getName().equals("canRead") && args.length == 1) {
+				if ((method.getName().equals("canRead") || method.getName().equals("canDiscover"))
+					&& args.length == 1) {
 					return !denied.contains(args[0]);
 				}
 				if (method.getName().equals("filterReadable")) {

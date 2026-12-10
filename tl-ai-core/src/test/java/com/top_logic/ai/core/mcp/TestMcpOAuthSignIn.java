@@ -26,6 +26,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -69,6 +70,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.tools.CollectingLogListener;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.util.Resources;
@@ -308,6 +310,17 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		} catch (I18NRuntimeException ex) {
 			assertEquals(I18NConstants.ERROR_NO_AUTHORIZATION_SERVER__SERVER, ex.getErrorKey().plain());
 		}
+	}
+
+	/** The hint is shown for a sign-in with OAuth as well, also when it is given in one language only. */
+	public void testHintOfADetectedOAuthSignIn() throws Exception {
+		_announceResource = true;
+		McpServerRegistry registry = startRegistry("<sign-in><hint><de>Mit dem Konto der Firma.</de></hint></sign-in>");
+
+		assertTrue(registry.takesOAuth(SERVER));
+		ResKey hint = registry.getHint(SERVER);
+		assertNotNull(hint);
+		assertEquals("Mit dem Konto der Firma.", Resources.getInstance(Locale.GERMAN).getString(hint));
 	}
 
 	/**

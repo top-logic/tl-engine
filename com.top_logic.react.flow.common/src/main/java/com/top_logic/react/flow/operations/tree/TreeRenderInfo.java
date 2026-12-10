@@ -303,6 +303,13 @@ public class TreeRenderInfo {
 	 */
 	private final Map<TreeNode, Double> _maxDecoWidth = new HashMap<>();
 
+	/**
+	 * The incoming connection of a child node, if it has decorations.
+	 *
+	 * @see #addStub(double, TreeNode, List)
+	 */
+	private final Map<TreeNode, TreeConnection> _decorated = new HashMap<>();
+
 	private double _width;
 
 	private double _height;
@@ -458,6 +465,7 @@ public class TreeRenderInfo {
 		// step uses this to widen the entry-stub side of the column gap so a decoration drawn
 		// above the stub does not overflow into the parent or a sibling subtree.
 		_maxDecoWidth.clear();
+		_decorated.clear();
 		for (TreeConnection conn : _connections) {
 			TreeNode child = _nodeForAnchor.get(conn.getChild().getAnchor());
 			if (child == null) {
@@ -469,6 +477,9 @@ public class TreeRenderInfo {
 			}
 			if (w > 0) {
 				_maxDecoWidth.merge(child, w, Math::max);
+			}
+			if (!conn.getDecorations().isEmpty()) {
+				_decorated.put(child, conn);
 			}
 		}
 
@@ -606,7 +617,7 @@ public class TreeRenderInfo {
 				if (child.getColumnOffset() > 0) {
 					// The extended line from the parent's bus to the child crosses the columns the
 					// child skips; no sibling may be placed onto it.
-					candidate._descendants.add(stub(parentBusX, child));
+					addStub(parentBusX, child, candidate._descendants);
 				}
 				double topDy = -subtreeMinY(child);
 				double dy;
@@ -727,11 +738,36 @@ public class TreeRenderInfo {
 	}
 
 	/**
-	 * The horizontal connection line from the bus at {@code busX} to the anchor of {@code child},
-	 * as phantom rectangle {@code [x, y, w, 0]} for the obstacle lists of compact packing.
+	 * Adds the extended connection line from the bus at {@code busX} to the anchor of
+	 * {@code child} to the obstacle list of compact packing: the line as phantom rectangle
+	 * {@code [x, y, w, 0]}, and the box of the decorations drawn above it.
+	 *
+	 * <p>
+	 * The decorations are placed as
+	 * {@link TreeConnectionOperations#draw(com.top_logic.react.flow.svg.SvgWriter)} does:
+	 * centered on the middle of the line, stacked upwards from the line.
+	 * </p>
 	 */
-	private double[] stub(double busX, TreeNode child) {
-		return new double[] { busX, anchorMid(child), child.getX() - busX, 0 };
+	private void addStub(double busX, TreeNode child, List<double[]> result) {
+		result.add(new double[] { busX, anchorMid(child), child.getX() - busX, 0 });
+
+		TreeConnection connection = _decorated.get(child);
+		if (connection == null) {
+			return;
+		}
+		double width = 0;
+		double height = 0;
+		for (EdgeDecoration decoration : connection.getDecorations()) {
+			width = Math.max(width, decoration.getContent().getWidth());
+			height += decoration.getContent().getHeight();
+		}
+		TreeConnector connector = connection.getChild();
+		Box anchor = child.getAnchor();
+		double scale = connection.actualThickness() / 2;
+		double lineEndX = child.getX() + anchor.getX() - connection.inset(connector.getSymbol()) * scale;
+		double lineY = child.getY() + anchor.getY() + connector.getConnectPosition() * anchor.getHeight();
+		double midX = (busX + lineEndX) / 2;
+		result.add(new double[] { midX - width / 2, lineY - height, width, height });
 	}
 
 	/**
@@ -933,7 +969,7 @@ public class TreeRenderInfo {
 		result.add(new double[] { busX, topY, 0, botY - topY });
 		for (TreeNode child : children) {
 			if (child.getColumnOffset() > 0) {
-				result.add(stub(busX, child));
+				addStub(busX, child, result);
 			}
 		}
 	}
@@ -979,7 +1015,7 @@ public class TreeRenderInfo {
 						childBusBot = Math.max(childBusBot, grandMid);
 						if (child.getColumnOffset() > 0) {
 							// The extended stub crosses the post-grid columns skipped by the offset.
-							result.add(stub(gi.getChildBusX(), grand));
+							addStub(gi.getChildBusX(), grand, result);
 						}
 					}
 				}

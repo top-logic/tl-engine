@@ -1273,6 +1273,57 @@ public class TestTreeLayout extends TestCase {
 		assertNoLineCrossesAnyBox(svg, gridLabels());
 	}
 
+	/**
+	 * The decoration on an offset connection is an obstacle for compact packing: no node box
+	 * overlaps it.
+	 */
+	public void testColumnOffsetDecoration() throws IOException {
+		TreeLayout tree = TreeLayout.create()
+			.setCompact(true)
+			.setSibblingGapY(OFFSET_SIBLING_GAP)
+			.setSubtreeGapY(OFFSET_SUBTREE_GAP);
+		Box root = node("R");
+		tree.addNode(root);
+
+		Box a = addChild(tree, root, "A");
+		addChild(tree, a, "A1");
+		addChild(tree, a, "A2");
+
+		Box b = node("B");
+		tree.addNode(b);
+		tree.addConnection(TreeConnection.create()
+			.setParent(connector(root))
+			.setChild(connector(b))
+			.setColumnOffset(1)
+			.addDecoration(EdgeDecoration.create().setContent(Border.create().setContent(
+				Padding.create().setLeft(5).setRight(5).setTop(60).setBottom(5).setContent(
+					Text.create().setValue(DECORATION_LABEL))))));
+		for (int i = 1; i <= 3; i++) {
+			Box bi = addChild(tree, b, "B" + i);
+			addChild(tree, bi, "B" + i + "x");
+		}
+
+		Box c = addChild(tree, root, "C");
+		addChild(tree, c, "C1");
+		addChild(tree, c, "C2");
+
+		String[] labels = { "R", "A", "A1", "A2", "B", "B1", "B1x", "B2", "B2x", "B3", "B3x", "C", "C1",
+			"C2" };
+		String svg = writeToFile(diagram(tree), "./target/TestTreeLayout-column-offset-decoration.svg");
+
+		double[] decoration = boxBounds(svg, DECORATION_LABEL);
+		for (String label : labels) {
+			double[] box = boxBounds(svg, label);
+			boolean overlaps = box[0] < decoration[2] && decoration[0] < box[2]
+				&& box[1] < decoration[3] && decoration[1] < box[3];
+			assertFalse("Node '" + label + "' overlaps the decoration of the offset connection.", overlaps);
+		}
+		assertNoLineCrossesAnyBox(svg, labels);
+		assertConnectionOrder(tree);
+	}
+
+	private static final String DECORATION_LABEL = "Label on offset connection";
+
 	private static final String[] OFFSET_LABELS = { "R", "A", "A1", "A1x", "A2", "A2x", "A3", "A3x",
 		"B", "B1", "B2", "C", "C1", "C2" };
 

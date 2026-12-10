@@ -28,13 +28,13 @@ import com.top_logic.ai.core.tools.interaction.AskUserTool;
  * Encodes the failure the user hit: a subagent parked on a human-in-the-loop question that is
  * cancelled (directly, or transitively when the orchestrator is cancelled via
  * {@link SubagentJobRegistry#cancelAll()}) must terminate promptly instead of hanging until the
- * interaction timeout. The mechanism under test is real: {@link AskUserTool#askUser} registers a
- * {@link CancellationToken#onCancel(Runnable)} listener that resolves its pending request.
+ * interaction timeout. The mechanism under test is real: {@link AskUserTool#askUser} waits for its
+ * request through the {@link CancellationToken} of its context, whose cancellation ends the request.
  * </p>
  *
  * <p>
  * No LLM, KB, or started module is required: without an active execution store the interaction
- * <em>persistence</em> is a no-op, while the in-memory {@link UserInteractionStore} future flow
+ * <em>persistence</em> is a no-op, while the in-memory {@link UserInteractionStore} wait
  * (the part being cancelled) is fully exercised.
  * </p>
  */

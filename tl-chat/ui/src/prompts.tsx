@@ -172,6 +172,8 @@ export function approvalOutcomeText(outcome: ApprovalOutcome, labels: Labels): s
       return labels.approvalOutcomeRejected
     case 'TIMED_OUT':
       return labels.approvalOutcomeTimedOut
+    case 'CANCELLED':
+      return labels.approvalOutcomeCancelled
     case 'INTERRUPTED':
       return labels.approvalOutcomeInterrupted
     default:
@@ -309,7 +311,7 @@ function ApprovalCard({
 }) {
   const Button = usePart('Button')
   const send = async (response: 'APPROVED' | 'APPROVED_FOR_SESSION' | 'REJECTED') => {
-    await onRespond({ requestId: item.approvalRequestId, response, toolName: item.toolName })
+    await onRespond({ requestId: item.approvalRequestId, response })
     dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: item.approvalRequestId, outcome: response })
   }
   return (
@@ -433,7 +435,7 @@ function QuestionCard({
   const choice = item.interactionType === 'choice' && item.options ? item.options : null
   const submit = async (answer: string, ownWords?: string) => {
     await onRespond({ requestId: item.requestId, response: answer, ...(ownWords ? { ownWords } : {}) })
-    dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId })
+    dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId, end: 'RESOLVED' })
   }
   const toggle = (label: string) => {
     setPicked((prev) => {

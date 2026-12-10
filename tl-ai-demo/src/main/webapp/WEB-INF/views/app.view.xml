@@ -168,6 +168,21 @@
 							/>
 						</view-ref>
 					</nav-item>
+
+					<!--
+						The demo's own way to the person: the approvals and questions of an invoice check
+						that runs without a chat window ("Check" on the Invoices page).
+					-->
+					<nav-item id="messages"
+						icon="css:bi bi-bell"
+					>
+						<label>
+							<en>Messages</en>
+							<de>Mitteilungen</de>
+						</label>
+						<visibility expr="!currentUser().accountIsAnonymous()"/>
+						<view-ref view="tl-ai-demo/messenger/messages.view.xml"/>
+					</nav-item>
 				</section>
 			</sidebar>
 		</content>

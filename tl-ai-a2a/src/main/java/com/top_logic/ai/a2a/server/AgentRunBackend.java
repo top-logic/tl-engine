@@ -48,6 +48,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
 import com.top_logic.ai.core.execution.AgentEnvironment;
@@ -390,7 +391,9 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 			ExposedAgentConfig agent, Context context, Map<String, Object> metadata, String text) {
 		String peer = task.peer();
 		AgentSession session = store.createSession(AgentExecutionStore.SessionKind.BACKGROUND, person,
-			"A2A " + peer + " → " + A2AService.displayName(agent) + ": " + firstLine(text));
+			"A2A " + peer + " → " + A2AService.displayName(agent) + ": " + firstLine(text),
+			// What the run does: see toolContext(...).
+			ApprovalMode.AUTO_APPROVE);
 		ServedContext served = store.changeSessionData(session, "Record A2A context " + task.contextId(), () -> {
 			ServedContext created = TlAiA2aFactory.getInstance().createServedContext();
 			created.setSession(session);

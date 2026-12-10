@@ -61,6 +61,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
@@ -882,7 +883,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentSession session =
 			store.createSession(AgentExecutionStore.SessionKind.BACKGROUND, owner,
-				"ai.agentChatAsync: " + agentName);
+				"ai.agentChatAsync: " + agentName,
+				// The run auto-approves every tool call, see its tool context below.
+				ApprovalMode.AUTO_APPROVE);
 
 		Object messageContent = userMessage;
 		// Read on the calling thread, as the sub-session is: the run whose script starts this one, if
@@ -1910,7 +1913,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		}
 		try {
 			return AgentExecutionStore.getInstance()
-				.createSession(AgentExecutionStore.SessionKind.SCRIPT, currentPerson(), title);
+				.createSession(AgentExecutionStore.SessionKind.SCRIPT, currentPerson(), title,
+					// Both script entry points run with ToolContext.forCurrentUser(), which auto-approves.
+					ApprovalMode.AUTO_APPROVE);
 		} catch (RuntimeException ex) {
 			Logger.warn("Failed to create script session '" + title + "': " + ex.getMessage(),
 				AIScriptFunctions.class);

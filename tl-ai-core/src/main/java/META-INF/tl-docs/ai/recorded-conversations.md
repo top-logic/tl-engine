@@ -48,7 +48,7 @@ What the user chose for a conversation in the chat is stored as typed attributes
 
 | Attribute | Content |
 |---|---|
-| `approvalMode` | whether the tool calls ask for the user's approval (`tl.ai.execution:ApprovalMode`, `MANUAL` or `AUTO_APPROVE`); empty asks |
+| `approvalMode` | whether the tool calls ask for the user's approval (`tl.ai.execution:ApprovalMode`, `MANUAL` or `AUTO_APPROVE`); written when the session is created, `MANUAL` unless a mode was chosen for it |
 | `lastEffort` | the effort the user chose last; empty for the agent's default |
 | `approvedTools` | the tools the user approved for the rest of the conversation |
 | `loadedSkills` | the skills loaded into the conversation, in load order (see [tools and skills](doc:ai/tools-and-skills)) |

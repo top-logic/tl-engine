@@ -132,6 +132,8 @@ public class TestHeadlessResearch extends BasicTestCase {
 		assertEquals("A chat, so that it appears in the owner's chat list.",
 			TlAiExecutionFactory.getCHATSessionKindClassifier(), session.getKind());
 		assertTrue(session.getTitle(), session.getTitle().contains("Which heat pump subsidy"));
+		assertEquals("The research runs unattended and stores so.",
+			TlAiExecutionFactory.getAUTOAPPROVEApprovalModeClassifier(), session.getApprovalMode());
 
 		assertEquals(run.getErrorMessage(), ExecutionStatus.COMPLETE.name(), run.getStatus().getName());
 		assertEquals(1, LEAD_PROMPTS.size());

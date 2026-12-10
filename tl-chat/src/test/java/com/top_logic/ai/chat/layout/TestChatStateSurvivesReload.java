@@ -33,6 +33,7 @@ import com.top_logic.ai.core.tools.task.TaskStore.AgentTask;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.util.model.ModelService;
 
@@ -70,6 +71,27 @@ public class TestChatStateSurvivesReload extends BasicTestCase {
 		_chat = (AgentSession) ChatHistoryService.createSession("Neu geladen", owner);
 		HistoryUtils.updateSessionRevision();
 		_chatId = _chat.tHandle().getObjectName().toExternalForm();
+	}
+
+	/**
+	 * A new chat stores the approval mode it runs with from its creation on: {@link ApprovalMode#MANUAL}
+	 * without a choice, the chosen mode otherwise, in the transaction that creates it.
+	 */
+	public void testANewChatStoresItsApprovalMode() {
+		TLClassifier stored = _chat.getApprovalMode();
+		assertNotNull("A new chat stores its approval mode.", stored);
+		assertEquals(ApprovalMode.MANUAL.name(), stored.getName());
+
+		long revision = lastRevision();
+		ChatHistoryService.setApprovalMode(_chat, ApprovalMode.MANUAL);
+		assertEquals("Setting the stored mode again writes nothing.", revision, lastRevision());
+
+		revision = lastRevision();
+		AgentSession chosen =
+			(AgentSession) ChatHistoryService.createSession("Ohne Rückfrage", owner, ApprovalMode.AUTO_APPROVE);
+		HistoryUtils.updateSessionRevision();
+		assertEquals("The chosen mode is written with the chat.", revision + 1, lastRevision());
+		assertEquals(ApprovalMode.AUTO_APPROVE.name(), chosen.getApprovalMode().getName());
 	}
 
 	/**

@@ -735,7 +735,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	// ---- AgentSession ----
 
 	/**
-	 * Creates a new {@link AgentSession}.
+	 * Creates a new {@link AgentSession} that runs with {@link ApprovalMode#MANUAL}.
 	 *
 	 * @param kind
 	 *        How the session was started; must not be <code>null</code>.
@@ -743,12 +743,38 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *        The owning person; may be <code>null</code> for system-initiated sessions.
 	 * @param title
 	 *        Display title; may be <code>null</code>.
+	 *
+	 * @see #createSession(SessionKind, Person, String, ApprovalMode)
 	 */
 	public AgentSession createSession(SessionKind kind, Person owner, String title) {
+		return createSession(kind, owner, title, ApprovalMode.MANUAL);
+	}
+
+	/**
+	 * Creates a new {@link AgentSession} that runs with the given approval mode.
+	 *
+	 * <p>
+	 * The mode is stored in the transaction that creates the session, so that the session states
+	 * from the start whether its tool calls ask for approval.
+	 * </p>
+	 *
+	 * @param kind
+	 *        How the session was started; must not be <code>null</code>.
+	 * @param owner
+	 *        The owning person; may be <code>null</code> for system-initiated sessions.
+	 * @param title
+	 *        Display title; may be <code>null</code>.
+	 * @param mode
+	 *        Whether the tool calls of the session ask for approval; <code>null</code> for
+	 *        {@link ApprovalMode#MANUAL}.
+	 */
+	public AgentSession createSession(SessionKind kind, Person owner, String title, ApprovalMode mode) {
+		ApprovalMode initialMode = mode == null ? ApprovalMode.MANUAL : mode;
 		AgentSession created = write(() -> {
 		try (Transaction tx = beginTx("Create agent session")) {
 			AgentSession session = TlAiExecutionFactory.getInstance().createAgentSession();
 			session.setKind(kindClassifier(kind));
+			session.setApprovalMode(approvalModeClassifier(initialMode));
 			if (owner != null) {
 				session.setOwner(owner);
 			}
@@ -807,8 +833,12 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	// ---- Session settings ----
 
 	/**
-	 * Whether the tool calls of a conversation ask for the user's approval;
-	 * {@link ApprovalMode#MANUAL} when the session stores no mode.
+	 * Whether the tool calls of a conversation ask for the user's approval.
+	 *
+	 * <p>
+	 * Every session stores its mode from its creation on; a session without one, e.g. one whose
+	 * value was cleared by hand, runs {@link ApprovalMode#MANUAL}.
+	 * </p>
 	 */
 	public static ApprovalMode approvalModeOf(AgentSession session) {
 		TLClassifier mode = session.getApprovalMode();
@@ -819,18 +849,18 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * Stores whether the tool calls of a conversation ask for the user's approval.
 	 *
 	 * <p>
-	 * Writes nothing when the session already stores this mode; a session that stores none runs
-	 * {@link ApprovalMode#MANUAL}.
+	 * Writes nothing when the session already stores this mode.
 	 * </p>
 	 *
 	 * @return Whether anything was written.
 	 */
 	public boolean setApprovalMode(AgentSession session, ApprovalMode mode) {
 		return updateSession(session, "Set agent session approval mode", s -> {
-			if (approvalModeOf(s) == mode) {
+			TLClassifier newMode = approvalModeClassifier(mode);
+			if (newMode.equals(s.getApprovalMode())) {
 				return false;
 			}
-			s.setApprovalMode(approvalModeClassifier(mode));
+			s.setApprovalMode(newMode);
 			return true;
 		});
 	}

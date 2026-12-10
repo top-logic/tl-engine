@@ -122,7 +122,7 @@ public class TestAccessTokens extends BasicTestCase {
 		assertEquals(type, token.tType());
 		assertEquals(AccessToken.TABLE, token.tTable().getName());
 
-		assertEquals(AccessTokens.hash(plain), token.getSecretHash());
+		assertEquals(AccessTokens.hash(plain), token.getSecretHash().getValue());
 		assertEquals(AccessTokens.hint(plain), token.getHint());
 		assertEquals("stored", token.getName());
 		assertEquals(root(), token.getOwner());
@@ -272,7 +272,7 @@ public class TestAccessTokens extends BasicTestCase {
 		AccessToken bound = create("bound", null, List.of(A, OBSERVE), SESSION).token();
 
 		assertNull(unbound.getSessionKey());
-		assertEquals(SESSION, bound.getSessionKey());
+		assertEquals(SESSION, bound.getSessionKey().getValue());
 
 		try {
 			create("no session", null, List.of(OBSERVE), null);

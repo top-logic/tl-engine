@@ -40,6 +40,13 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey3 ERROR_RESERVED_METHOD_PROPERTY__INTERFACE_PROPERTY_METHOD;
 
+	/**
+	 * @en The interface {0} cannot be implemented by a script: Its abstract method ''{1}'' is
+	 *     excluded from script implementations (annotation @ScriptHidden), but has no Java
+	 *     implementation.
+	 */
+	public static ResKey2 ERROR_HIDDEN_ABSTRACT_SCRIPT_METHOD__INTERFACE_METHOD;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

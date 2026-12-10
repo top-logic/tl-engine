@@ -426,7 +426,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		SessionRecord session = getConfig().isRecordSession() ? new SessionRecord(sessionTitle(), null) : null;
 		HeadlessChatRequest request = new HeadlessChatRequest(account, prompt,
 			new ChatRunOptions(getConfig().getAgent(), null, false, List.of(), null, subject),
-			getConfig().getApprovalMode(), session);
+			getConfig().getApprovalMode(), session, null);
 
 		StopToken stop = new StopToken();
 		_stop = stop;

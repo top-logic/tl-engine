@@ -320,6 +320,8 @@ public class ManagedIdentityCredentials extends AbstractConfiguredInstance<Manag
 	}
 
 	private AccessToken fetchToken() {
+		// Reported as it is, not as a failure of the token request.
+		AzureRuntime.running();
 		_lastOutcome = null;
 		try {
 			AccessToken token = _credential.getTokenSync(_request);

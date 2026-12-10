@@ -86,6 +86,8 @@ public class ExecutionEngine extends ManagedClass {
 
 	private final QueryExecutor _activeExecutions;
 
+	private final WorkflowChangeObserver _workflowObserver = new WorkflowChangeObserver();
+
 	/**
 	 * The {@link ExecutionEngine} service of the running application.
 	 */
@@ -120,6 +122,18 @@ public class ExecutionEngine extends ManagedClass {
 		} catch (ParseException ex) {
 			throw new UnreachableAssertion(ex);
 		}
+	}
+
+	@Override
+	protected void startUp() {
+		super.startUp();
+		PersistencyLayer.getKnowledgeBase().addUpdateListener(_workflowObserver);
+	}
+
+	@Override
+	protected void shutDown() {
+		PersistencyLayer.getKnowledgeBase().removeUpdateListener(_workflowObserver);
+		super.shutDown();
 	}
 
 	/**

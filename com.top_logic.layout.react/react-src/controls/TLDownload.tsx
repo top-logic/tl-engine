@@ -63,8 +63,7 @@ const TLDownload: React.FC<TLCellProps> = ({ controlId }) => {
         image={ICON_DOWNLOAD}
         display="icon-only"
         appearance="ghost"
-        disabled={downloading}
-        aria-busy={downloading ? true : undefined}
+        busy={downloading}
         onClick={handleDownload}
       />
       <span className="tl-file__name">{fileName}</span>

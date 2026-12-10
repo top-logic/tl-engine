@@ -10,7 +10,6 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.function.IntConsumer;
 
 import com.top_logic.ai.core.limits.BoundedWorkerPool;
-import com.top_logic.ai.core.limits.CapacityConfig;
 import com.top_logic.ai.core.limits.RunLimitSettings;
 
 /**
@@ -35,14 +34,11 @@ import com.top_logic.ai.core.limits.RunLimitSettings;
  * </p>
  *
  * <p>
- * <b>Why this is a class and not a TopLogic service.</b> A pool has no lifecycle of its own beyond
- * the application's, nothing to inject and nothing for another component to look up; making it a
- * {@code ConfiguredManagedClass} would add a service every application has to register in order to
- * get a thread pool it cannot do without. What it does need is a <em>configured</em> size, and that
- * lives where the installation's other ceilings live - the {@code <capacity>} section of
- * {@code AgentRuntimeService} - so an administrator sets all of them in one place. What this replaces is the
- * {@code static} field in {@code ChatProcessor}, a layout class, which is where the pool did not
- * belong.
+ * The pool belongs to the service {@link ChatThreads}, which ends its threads when the application
+ * stops. Its size is a <em>configured</em> one, and that lives where the installation's other
+ * ceilings live - the {@code <capacity>} section of {@code AgentRuntimeService} - so an
+ * administrator sets all of them in one place. A send that arrives while the service is not
+ * running, or while it shuts down, is refused with {@link NoRoom} like one that finds no room.
  * </p>
  *
  * <p>
@@ -52,13 +48,8 @@ import com.top_logic.ai.core.limits.RunLimitSettings;
  */
 final class ChatRunExecutor {
 
-	/** Prefix of the names of the pool's threads, followed by a running number. */
-	private static final String THREAD_NAME_PREFIX = "ChatProcessor-AI-Worker-";
-
-	/** The pool, built on first use so that the configuration is read after the services are up. */
-	private static final BoundedWorkerPool POOL = new BoundedWorkerPool(ChatRunExecutor.class,
-		"Chat agent runs", "a send", CapacityConfig.CHAT_WORKERS, n -> THREAD_NAME_PREFIX + n,
-		RunLimitSettings::chatWorkers, RunLimitSettings::chatQueue);
+	/** Why a send is refused while the chat threads are not running, for the log. */
+	private static final String NOT_RUNNING = "the chat threads are not running.";
 
 	private ChatRunExecutor() {
 		// Static utility.
@@ -73,17 +64,31 @@ final class ChatRunExecutor {
 	}
 
 	/**
+	 * The pool of the running {@link ChatThreads}.
+	 *
+	 * @throws RejectedExecutionException
+	 *         If the service is not running.
+	 */
+	private static BoundedWorkerPool pool() {
+		ChatThreads threads = ChatThreads.getInstance();
+		if (threads == null) {
+			throw new RejectedExecutionException(NOT_RUNNING);
+		}
+		return threads.runs();
+	}
+
+	/**
 	 * Runs the given task on a chat worker, or queues it for the next free one.
 	 *
 	 * @return The task's future, for cancellation.
 	 * @throws NoRoom
 	 *         If every worker is busy and the queue has no room either - which only an installation
-	 *         that configured both a ceiling and a bounded queue can reach. The caller answers the
-	 *         user; nothing is started.
+	 *         that configured both a ceiling and a bounded queue can reach - or if the chat threads
+	 *         are not running. The caller answers the user; nothing is started.
 	 */
 	static Future<?> submit(Runnable task) {
 		try {
-			return POOL.submit(task);
+			return pool().submit(task);
 		} catch (RejectedExecutionException ex) {
 			throw new NoRoom(noRoomDescription());
 		}
@@ -103,7 +108,7 @@ final class ChatRunExecutor {
 	 */
 	static Future<?> submit(Runnable task, IntConsumer position) {
 		try {
-			return POOL.submit(task, position);
+			return pool().submit(task, position);
 		} catch (RejectedExecutionException ex) {
 			throw new NoRoom(noRoomDescription());
 		}
@@ -114,7 +119,10 @@ final class ChatRunExecutor {
 	 * {@link BoundedWorkerPool#stopWatching(Future)}.
 	 */
 	static void stopWatching(Future<?> task) {
-		POOL.stopWatching(task);
+		ChatThreads threads = ChatThreads.getInstance();
+		if (threads != null) {
+			threads.runs().stopWatching(task);
+		}
 	}
 
 	/**
@@ -126,6 +134,10 @@ final class ChatRunExecutor {
 	 * </p>
 	 */
 	static String noRoomDescription() {
+		ChatThreads threads = ChatThreads.getInstance();
+		if (threads == null || threads.runs().isClosed()) {
+			return NOT_RUNNING;
+		}
 		int queue = RunLimitSettings.chatQueue();
 		return "all " + workers() + " chat workers are busy and "
 			+ (queue > 0 ? "the queue of " + queue + " is full" : "this installation keeps no queue")
@@ -145,7 +157,11 @@ final class ChatRunExecutor {
 	 * </p>
 	 */
 	static boolean hasRoom() {
-		return POOL.hasRoom();
+		try {
+			return pool().hasRoom();
+		} catch (RejectedExecutionException ex) {
+			return false;
+		}
 	}
 
 	/**
@@ -153,7 +169,11 @@ final class ChatRunExecutor {
 	 * arrive.
 	 */
 	static int workers() {
-		return POOL.workers();
+		try {
+			return pool().workers();
+		} catch (RejectedExecutionException ex) {
+			return RunLimitSettings.chatWorkers();
+		}
 	}
 
 	/**
@@ -167,6 +187,6 @@ final class ChatRunExecutor {
 	 * </p>
 	 */
 	static void resetForTest() {
-		POOL.reset();
+		pool().reset();
 	}
 }

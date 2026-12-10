@@ -1,13 +1,12 @@
 package com.top_logic.ai.chat.api.messages;
 
 /**
- * SSE event telling a chat UI that a human-in-the-loop request it may be showing has been answered.
+ * SSE event telling a chat UI that a human-in-the-loop request it may be showing has ended.
  *
  * <p>
- * Sent to the other windows of the responder's account when one of them answers an approval or a
- * question. The window the run belongs to learns the same thing from the run's own
- * {@code approval_resolved} frame; a window that only listed the request - a second tab, a reloaded
- * page - has no run to hear it from, and would keep showing a card nobody is waiting on.
+ * Sent to every window of the responder's account, the window of the asking run included, when an
+ * approval or a question ends: answered in any window or on another way of the application, timed
+ * out, or stopped.
  * </p>
  */
 public class InteractionResolvedEvent extends de.haumacher.msgbuf.data.AbstractDataObject implements de.haumacher.msgbuf.data.ReflectiveDataObject {
@@ -42,7 +41,7 @@ public class InteractionResolvedEvent extends de.haumacher.msgbuf.data.AbstractD
 	}
 
 	/**
-	 * Correlation id of the approval or question that was answered.
+	 * Correlation id of the approval or question that ended.
 	 */
 	public final String getRequestId() {
 		return _requestId;
@@ -62,8 +61,9 @@ public class InteractionResolvedEvent extends de.haumacher.msgbuf.data.AbstractD
 	}
 
 	/**
-	 * What the responder decided: "APPROVED", "APPROVED_FOR_SESSION", "REJECTED", or the answer of
-	 * a question.
+	 * How it ended. For an approval the decision, "APPROVED", "APPROVED_FOR_SESSION" or "REJECTED",
+	 * or "TIMED_OUT" or "CANCELLED". For a question only the end: "RESOLVED", "TIMED_OUT" or
+	 * "CANCELLED".
 	 */
 	public final String getOutcome() {
 		return _outcome;

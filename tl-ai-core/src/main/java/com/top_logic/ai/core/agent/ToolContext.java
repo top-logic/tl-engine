@@ -206,6 +206,8 @@ public class ToolContext implements ToolExecutionContext {
 
 	private final BudgetAllowance _budgetAllowance;
 
+	private final int _maxResultChars;
+
 	/**
 	 * Creates a context with the given security, approval callback, and transaction scope.
 	 *
@@ -291,7 +293,7 @@ public class ToolContext implements ToolExecutionContext {
 			ProgressReporter progressReporter) {
 		this(security, approval, transaction, sessionApprovedTools, delegationDepth, toolCallId,
 			cancellationToken, progressReporter, new ExecutionHandle(), new ReadingList(), null,
-			true, BudgetAllowance.UNLIMITED);
+			true, BudgetAllowance.UNLIMITED, UNLIMITED_RESULT_CHARS);
 	}
 
 	private ToolContext(SecurityContext security, ApprovalCallback approval,
@@ -299,7 +301,7 @@ public class ToolContext implements ToolExecutionContext {
 			int delegationDepth, String toolCallId, CancellationToken cancellationToken,
 			ProgressReporter progressReporter, ExecutionHandle executionHandle,
 			ReadingList readingList, String model, boolean attended,
-			BudgetAllowance budgetAllowance) {
+			BudgetAllowance budgetAllowance, int maxResultChars) {
 		_security = Objects.requireNonNull(security, "Security context must not be null.");
 		_approval = Objects.requireNonNull(approval, "Approval callback must not be null.");
 		_transaction = Objects.requireNonNull(transaction, "Transaction scope must not be null.");
@@ -313,6 +315,7 @@ public class ToolContext implements ToolExecutionContext {
 		_model = model;
 		_attended = attended;
 		_budgetAllowance = Objects.requireNonNull(budgetAllowance, "Budget allowance must not be null.");
+		_maxResultChars = maxResultChars;
 	}
 
 	/**
@@ -521,7 +524,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext unattended() {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _model, false, _budgetAllowance);
+			_readingList, _model, false, _budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -555,7 +558,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withBudgetAllowance(BudgetAllowance budgetAllowance) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _model, _attended, budgetAllowance);
+			_readingList, _model, _attended, budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -564,7 +567,33 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withModel(String model) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, model, _attended, _budgetAllowance);
+			_readingList, model, _attended, _budgetAllowance, _maxResultChars);
+	}
+
+	/**
+	 * The number of characters a tool result may have before the {@link AgentLoop} truncates it.
+	 *
+	 * <p>
+	 * Set by the {@link AgentLoop} to the limit it truncates with; {@link #UNLIMITED_RESULT_CHARS}
+	 * for a context no loop runs with.
+	 * </p>
+	 *
+	 * @see ToolExecutionContext#maxResultChars()
+	 */
+	@Override
+	public int maxResultChars() {
+		return _maxResultChars;
+	}
+
+	/**
+	 * Returns a copy of this context whose tool results may have the given number of characters.
+	 *
+	 * @see #maxResultChars()
+	 */
+	public ToolContext withMaxResultChars(int maxResultChars) {
+		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
+			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,
+			_readingList, _model, _attended, _budgetAllowance, maxResultChars);
 	}
 
 	/**
@@ -573,7 +602,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withToolCallId(String toolCallId) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, toolCallId, _cancellationToken, _progressReporter, _executionHandle,
-			_readingList, _model, _attended, _budgetAllowance);
+			_readingList, _model, _attended, _budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -582,7 +611,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext withProgressReporter(ProgressReporter progressReporter) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, progressReporter, _executionHandle,
-			_readingList, _model, _attended, _budgetAllowance);
+			_readingList, _model, _attended, _budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -607,7 +636,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext forDelegation(TransactionScope childTransaction) {
 		return new ToolContext(_security, _approval, childTransaction, _sessionApprovedTools,
 			_delegationDepth + 1, null, _cancellationToken, ProgressReporter.NOOP,
-			waitedForExecutionHandle(), new ReadingList(), _model, _attended, _budgetAllowance);
+			waitedForExecutionHandle(), new ReadingList(), _model, _attended, _budgetAllowance, _maxResultChars);
 	}
 
 	/**
@@ -664,7 +693,7 @@ public class ToolContext implements ToolExecutionContext {
 	public ToolContext forDetachedSubagent(TransactionScope childTransaction, CancellationToken childToken) {
 		return new ToolContext(_security.withBackgroundCeiling(), _approval, childTransaction,
 			_sessionApprovedTools, _delegationDepth + 1, null, childToken, ProgressReporter.NOOP,
-			childExecutionHandle(), new ReadingList(), _model, _attended, _budgetAllowance);
+			childExecutionHandle(), new ReadingList(), _model, _attended, _budgetAllowance, _maxResultChars);
 	}
 
 	/**

@@ -111,6 +111,31 @@ public interface ToolExecutionContext {
 	}
 
 	/**
+	 * The value of {@link #maxResultChars()} for a context that sets no budget on a result.
+	 */
+	int UNLIMITED_RESULT_CHARS = Integer.MAX_VALUE;
+
+	/**
+	 * How many characters the text of this call's result may have before the agent loop cuts it.
+	 *
+	 * <p>
+	 * In an agent run, the limit with which the loop truncates an oversized result: it keeps the
+	 * head and the tail and drops the middle. A tool whose result can grow large asks here and
+	 * shortens its result itself where its structure allows a better cut, e.g. by leaving out
+	 * details and naming the call that delivers them. A result that still exceeds the budget is cut
+	 * by the loop.
+	 * </p>
+	 *
+	 * <p>
+	 * {@link #UNLIMITED_RESULT_CHARS} for a caller without an agent loop, which reads the result
+	 * completely. This is the default.
+	 * </p>
+	 */
+	default int maxResultChars() {
+		return UNLIMITED_RESULT_CHARS;
+	}
+
+	/**
 	 * Puts a source this call read on the run's reading list, so that the answer may point at it.
 	 *
 	 * <p>

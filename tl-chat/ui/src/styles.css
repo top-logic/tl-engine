@@ -2108,6 +2108,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Label and figures each keep their line; figures too long for the space beside the label move below it, aligned at the end like the rows above. */
+.context-aside {
+  flex-wrap: wrap;
+  row-gap: 0.125rem;
+}
+
+.context-aside > * {
+  white-space: nowrap;
+}
+
+.context-aside > :last-child {
+  margin-inline-start: auto;
+}
+
 .context-note {
   margin: 0.5rem 0 0;
   color: var(--text-secondary);

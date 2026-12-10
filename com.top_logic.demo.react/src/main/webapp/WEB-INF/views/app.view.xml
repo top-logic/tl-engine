@@ -459,6 +459,15 @@
 							<de>Feld-Views in Tabellen</de>
 						</label>
 					</nav-item>
+					<nav-item id="composition-field"
+						icon="css:bi bi-list-nested"
+					>
+						<view-ref view="demo/composition-field-demo.view.xml"/>
+						<label>
+							<en>Field of a composition</en>
+							<de>Feld einer Komposition</de>
+						</label>
+					</nav-item>
 					<nav-item id="repeater"
 						icon="css:bi bi-grid-3x3-gap"
 					>

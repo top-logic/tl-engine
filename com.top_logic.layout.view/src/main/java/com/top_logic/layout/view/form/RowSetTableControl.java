@@ -363,8 +363,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * @param context
 	 *        The view context (channels, model scope, React wiring).
 	 * @param formModel
-	 *        The model of the form whose object holds the rows: the {@link FormControl} managing the
-	 *        editing lifecycle, or a {@link ViewOnlyFormModel} displaying the rows only.
+	 *        The model of the object holding the rows: the {@link FormControl} managing the editing
+	 *        lifecycle, a model nested into a form such as an {@link ObjectFieldsControl}, or a
+	 *        {@link ViewOnlyFormModel} displaying the rows only.
 	 * @param binding
 	 *        The row-set semantics (row objects, add, remove, commit).
 	 * @param columns
@@ -1610,6 +1611,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			_editDecisions.clear();
 			_tableControl.refreshData();
 		}
+		// A row set taking a limited number of rows offers a new row depending on the rows it holds.
+		_addRowCommand.fireStateChanged();
 	}
 
 	/**

@@ -30,9 +30,11 @@ import com.top_logic.model.annotate.ModeSelector;
  *
  * <p>
  * A control created for a form ({@link #AbstractCompositionControl(ReactContext, FormModel,
- * RowSetBinding, String)}) edits rows of the form object and owns its sessions: it implements
- * {@link FormModelListener} to react to form state changes and starts a session whenever the form
- * enters edit mode, ending it when the form leaves edit mode or the control is disposed. Over a
+ * RowSetBinding, String)}) edits rows of the object of its form model - the form's own object, or
+ * the object a reference of it points to, see {@link ObjectFieldsControl} - and owns its sessions:
+ * it implements {@link FormModelListener} to react to form state changes and starts a session
+ * whenever the form enters edit mode, ending it when the form leaves edit mode or the control is
+ * disposed. Over a
  * {@link ViewOnlyFormModel}, the control displays the rows of the form object without editing
  * them. A control
  * created for a table editing its rows itself ({@link #AbstractCompositionControl(ReactContext,
@@ -146,8 +148,9 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	 * @param context
 	 *        The React context for ID allocation and SSE registration.
 	 * @param formModel
-	 *        The model of the form whose object holds the rows: the {@link FormControl} managing the
-	 *        editing lifecycle, or a {@link ViewOnlyFormModel} displaying the rows only.
+	 *        The model of the object holding the rows: the {@link FormControl} managing the editing
+	 *        lifecycle, a model nested into a form such as an {@link ObjectFieldsControl}, or a
+	 *        {@link ViewOnlyFormModel} displaying the rows only.
 	 * @param binding
 	 *        The row-set semantics (row objects, create types, remove mode, commit).
 	 * @param reactModule
@@ -439,7 +442,7 @@ public abstract class AbstractCompositionControl extends ReactControl implements
 	 *        Whether the rows may be changed.
 	 */
 	private void startSession(boolean editable) {
-		RowSetOwner owner = _tableOwner != null ? _tableOwner : RowSetOwner.ofForm(_formControl);
+		RowSetOwner owner = _tableOwner != null ? _tableOwner : RowSetOwner.ofForm(_formModel);
 		_session = new RowSetEditSession(owner, _binding);
 		_session.setEditable(editable);
 		_session.addListener(_sessionListener);

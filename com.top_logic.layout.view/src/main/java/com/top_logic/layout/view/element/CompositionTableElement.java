@@ -11,6 +11,8 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
@@ -24,11 +26,9 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.ViewRefFormat;
 import com.top_logic.layout.view.form.AttributeRowSetBinding;
-import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetTableControl;
-import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ColumnsConfig;
@@ -45,7 +45,20 @@ import com.top_logic.model.annotate.ui.ValueColor;
  * <p>
  * Must be nested inside a {@link FormElement}. Parses a {@code <composition-table>} configuration
  * element with an {@code attribute} reference and an optional {@code <columns>} child containing
- * {@code <column>} elements.
+ * {@code <column>} elements. Without columns, the table shows the
+ * {@link ColumnDeclarations#mainColumns(com.top_logic.model.TLStructuredType) main columns} of the
+ * type of the parts.
+ * </p>
+ *
+ * <p>
+ * The rows are the parts of the object of the enclosing form model: of the form's own object, or,
+ * inside an {@link ObjectFieldsElement <code>&lt;object-fields&gt;</code>}, of the referenced
+ * object, whose parts are saved with the form as well.
+ * </p>
+ *
+ * <p>
+ * The same table is the field of a composition that has no view of its own, see
+ * {@link #forAttribute(String)}.
  * </p>
  *
  * <p>
@@ -75,9 +88,12 @@ public class CompositionTableElement implements UIElement {
 	/**
 	 * Configuration for {@link CompositionTableElement}.
 	 */
-	@TagName("composition-table")
+	@TagName(Config.TAG_NAME)
 	@TypeIcon("css:bi bi-table")
 	public interface Config extends UIElement.Config, RowClassConfig, RowRoleConfig, RowAsConfig {
+
+		/** Tag name of the element in a view configuration. */
+		String TAG_NAME = "composition-table";
 
 		@Override
 		@ClassDefault(CompositionTableElement.class)
@@ -98,6 +114,11 @@ public class CompositionTableElement implements UIElement {
 		@Name(ATTRIBUTE)
 		@Mandatory
 		String getAttribute();
+
+		/**
+		 * @see #getAttribute()
+		 */
+		void setAttribute(String value);
 
 		/**
 		 * The column definitions for this table.
@@ -185,18 +206,25 @@ public class CompositionTableElement implements UIElement {
 		_rowRole = RowFunction.rowRole(config);
 	}
 
+	/**
+	 * The table of the parts of the given composition, as a <code>&lt;composition-table&gt;</code>
+	 * declaring nothing but the attribute shows it: in the main columns of the type of the parts.
+	 *
+	 * @param attribute
+	 *        The name of the composition on the object of the enclosing form model.
+	 */
+	public static CompositionTableElement forAttribute(String attribute) {
+		Config config = TypedConfiguration.newConfigItem(Config.class);
+		config.setAttribute(attribute);
+		return new CompositionTableElement(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+	}
+
 	@Override
 	public IReactControl createControl(ViewContext context) {
 		FormModel formModel = context.getFormModel();
 		if (formModel == null) {
 			throw new IllegalStateException(
 				"CompositionTableElement must be nested inside a FormElement. No FormModel found in ViewContext.");
-		}
-
-		if (!(formModel instanceof FormControl) && !(formModel instanceof ViewOnlyFormModel)) {
-			// The rows edited are those of the form's own object.
-			throw new IllegalStateException(
-				"CompositionTableElement must be nested directly inside a FormElement, not inside the fields of a referenced object.");
 		}
 
 		String attribute = _config.getAttribute();

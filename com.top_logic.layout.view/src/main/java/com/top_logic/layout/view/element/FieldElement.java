@@ -22,6 +22,7 @@ import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.IReactControl;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.view.UIElement;
@@ -31,7 +32,9 @@ import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.TLFieldView;
 import com.top_logic.layout.view.form.TLInputControl;
+import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.LabelPosition;
@@ -52,6 +55,15 @@ import com.top_logic.model.util.TLModelUtil;
  * instead, see {@link FieldViewControl}. Inside that view, a field for the same attribute shows
  * its input without label - the place of use names the attribute -, unless the field configures a
  * label or a label position of its own.
+ * </p>
+ *
+ * <p>
+ * The field of a composition is the table of its parts, the same table a
+ * {@link CompositionTableElement <code>&lt;composition-table&gt;</code>} without column declaration
+ * shows, in a group titled with the label of the composition; inside the view of the composition,
+ * the table alone. The field follows the display mode of the composition as any field does. An
+ * input control chosen for the composition - by the field or by a {@link TLInputControl}
+ * annotation - edits it instead.
  * </p>
  */
 @InApp
@@ -190,8 +202,9 @@ public class FieldElement implements UIElement {
 		 *
 		 * <p>
 		 * The view brings no frame of its own. Without a frame, it is embedded bare, so that the
-		 * view containing this field decorates it, e.g. with a panel of its own. For an attribute
-		 * without {@link TLFieldView}, the setting has no effect.
+		 * view containing this field decorates it, e.g. with a panel of its own. The same holds for
+		 * the table of the parts of a composition without {@link TLFieldView}. For any other
+		 * attribute without {@link TLFieldView}, the setting has no effect.
 		 * </p>
 		 *
 		 * <p>
@@ -204,6 +217,12 @@ public class FieldElement implements UIElement {
 		@BooleanDefault(true)
 		boolean getFrame();
 	}
+
+	/**
+	 * Segment of the {@link ViewContext#getPersonalizationKey() personalization key} under which
+	 * the table of the parts of a composition is built that displays the parts only.
+	 */
+	private static final String READ_ONLY_SEGMENT = "readOnly";
 
 	private final Config _config;
 
@@ -226,6 +245,9 @@ public class FieldElement implements UIElement {
 
 		String attribute = _config.getAttribute();
 		if (FieldViewControl.isInsideFieldView(context, formModel, attribute)) {
+			if (showsPartsTable(formModel)) {
+				return createPartsTable(context, formModel);
+			}
 			// The place of use names the attribute: its input does not name it again, unless the
 			// view says otherwise.
 			LabelPosition labelPosition = _config.getLabelPosition();
@@ -238,7 +260,45 @@ public class FieldElement implements UIElement {
 		return new FieldViewControl(context, formModel, attribute,
 			inputContext -> createInput(inputContext, formModel, _config.getLabelPosition()), _config.getFrame(),
 			_config.getLabel(), fullLine == null || fullLine.booleanValue(), _config.getCssClass(),
-			_config.getReadonly());
+			_config.getReadonly(), _config.getInputControl() == null);
+	}
+
+	/**
+	 * Creates the table of the parts of the composition inside the view of the composition, where
+	 * the place of use names the composition: the table shows no title.
+	 */
+	private IReactControl createPartsTable(ViewContext context, FormModel formModel) {
+		String attribute = _config.getAttribute();
+		ViewContext tableContext = context;
+		if (_config.getReadonly()) {
+			FormModel viewOnly = new ViewOnlyFormModel(formModel);
+			tableContext = FieldViewControl.markInsideFieldView(context.childContext(READ_ONLY_SEGMENT), viewOnly,
+				attribute);
+			tableContext.setFormModel(viewOnly);
+		}
+		ReactControl table = (ReactControl) CompositionTableElement.forAttribute(attribute).createControl(tableContext);
+		table.setCssClass(_config.getCssClass());
+		return table;
+	}
+
+	/**
+	 * Whether the attribute of the object of the given form is shown by the table of its parts
+	 * inside its own view.
+	 *
+	 * <p>
+	 * The view of an attribute is built anew for another attribute (see {@link FieldViewControl}),
+	 * so the attribute resolved for the current object is the one of the view.
+	 * </p>
+	 */
+	private boolean showsPartsTable(FormModel formModel) {
+		if (_config.getInputControl() != null) {
+			return false;
+		}
+		TLObject object = formModel.getCurrentObject();
+		if (object == null || !object.tValid()) {
+			return false;
+		}
+		return FieldViewControl.showsPartsTable(object.tType().getPart(_config.getAttribute()));
 	}
 
 	/**

@@ -1616,7 +1616,8 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * These are the types the current user may create in the owner of this session; empty while the
-	 * session's rows may not be changed.
+	 * session's rows may not be changed, and while the row set takes no further row, see
+	 * {@link RowSetBinding#acceptsNewRow(TLObject, List)}.
 	 * </p>
 	 *
 	 * @param candidates
@@ -1624,7 +1625,7 @@ public class RowSetEditSession implements FormParticipant {
 	 * @see #createTypes()
 	 */
 	public List<TLClass> createTypes(Collection<TLClass> candidates) {
-		if (!_editable) {
+		if (!_editable || !_binding.acceptsNewRow(_owner.object(), currentRows())) {
 			return List.of();
 		}
 		List<TLClass> result = new ArrayList<>();

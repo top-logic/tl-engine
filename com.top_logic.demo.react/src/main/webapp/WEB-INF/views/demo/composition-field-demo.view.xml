@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Demonstrates the field of a composition that names no view: the table of its parts. A travel plan
+	holds its trips in the composition "trips", which has no <field-view> annotation. The form of the
+	selected plan contains nothing but <type-fields/>: the field of the trips is the table a
+	<composition-table attribute="trips"/> without columns shows - the columns of all attributes of a
+	trip -, in a group titled with the label of the composition. While the form is edited, trips are
+	added, changed and removed there and saved with the plan. The cells of the stops and the
+	travelers open the views these attributes name. Plans are created with the dialog
+	demo/create-travel-plan.view.xml and deleted with the command of the list.
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="plan"
+			type="demo.react:TravelPlan"
+		/>
+	</channels>
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				min-size="200"
+				size="25"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Travel plans</en>
+						<de>Reisepläne</de>
+					</title>
+					<commands>
+						<generic-command
+							image="css:bi bi-plus-lg"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>New travel plan</en>
+								<de>Neuer Reiseplan</de>
+							</label>
+							<create-transient type="demo.react:TravelPlan">
+								<with-result>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/create-travel-plan.view.xml"
+									>
+										<bind
+											channel="selection"
+											to="plan"
+										/>
+									</open-dialog>
+								</with-result>
+							</create-transient>
+						</generic-command>
+						<generic-command
+							clique="more"
+							image="css:bi bi-trash"
+							inputs="plan"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<delete-object/>
+							<write-channel name="plan"
+								clear="true"
+							/>
+						</generic-command>
+					</commands>
+					<table
+						observed-types="demo.react:TravelPlan"
+						selection="plan"
+						types="demo.react:TravelPlan"
+					>
+						<columns>
+							<column attribute="name"/>
+						</columns>
+						<rows><![CDATA[all(`demo.react:TravelPlan`)]]></rows>
+					</table>
+				</panel>
+			</pane>
+			<pane
+				size="75"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Travel plan</en>
+						<de>Reiseplan</de>
+					</title>
+					<inset>
+						<text>
+							<label>
+								<en>The form below contains only &lt;type-fields/&gt;. The trips, a composition without &lt;field-view&gt; annotation, are shown by the table of their parts in a group titled with the label of the composition. In edit mode, trips are added, changed and removed there and saved with the plan.</en>
+								<de>Das Formular unten enthält nur &lt;type-fields/&gt;. Die Reisen, eine Komposition ohne Annotation &lt;field-view&gt;, werden durch die Tabelle ihrer Teile in einer Gruppe gezeigt, die die Beschriftung der Komposition als Titel trägt. Im Bearbeitungsmodus werden Reisen dort angelegt, geändert und entfernt und mit dem Plan gespeichert.</de>
+							</label>
+						</text>
+					</inset>
+					<form
+						input="plan"
+						with-inset="true"
+					>
+						<type-fields/>
+					</form>
+				</panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

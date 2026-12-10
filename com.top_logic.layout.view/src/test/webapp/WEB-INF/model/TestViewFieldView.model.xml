@@ -157,6 +157,115 @@
 						</property>
 					</attributes>
 				</class>
+
+				<class name="Entry">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							mandatory="true"
+							type="tl.core:String"
+						/>
+						<property name="amount"
+							type="tl.core:Long"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Cart">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="entries"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Entry"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Shop">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="cart"
+							kind="forwards"
+							type="Cart"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Basket">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="single"
+							composite="true"
+							kind="forwards"
+							type="Entry"
+						/>
+						<reference name="fixedEntries"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Entry"
+						>
+							<annotations>
+								<visibility value="read-only"/>
+							</annotations>
+						</reference>
+						<reference name="secretEntries"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Entry"
+						>
+							<annotations>
+								<visibility value="hidden"/>
+							</annotations>
+						</reference>
+						<reference name="viewEntries"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Entry"
+						>
+							<annotations>
+								<field-view view="test/field-view/entries.view.xml"/>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
 			</types>
 		</module>
 	</modules>

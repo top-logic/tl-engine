@@ -118,7 +118,10 @@ import com.top_logic.util.model.ModelService;
  * with a preview each, single- and multi-valued alike; a multi-valued binary value whose
  * {@link BinaryDisplay} asks for a list is edited as a list with one file field per value.</li>
  * <li>Built-in fallback based on {@link com.top_logic.model.TLPrimitive.Kind}: e.g. the files of a
- * multi-valued binary value as file chips.</li>
+ * multi-valued binary value as file chips. A value of a class or an enumeration has no fallback: it
+ * is chosen from options by a select, and the parts of a composition are edited in the table of
+ * the parts (see {@link com.top_logic.layout.view.element.CompositionTableElement}), never by a
+ * text input.</li>
  * </ol>
  *
  * <p>
@@ -609,6 +612,11 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 
 		// 5. The control registered for the kind of value the type holds. The same registry
 		// serves configuration properties, so both are edited alike.
+		if (!(type instanceof TLPrimitive)) {
+			throw new IllegalArgumentException("No input edits a value of type '" + TLModelUtil.qualifiedName(type)
+				+ "' held by a plain field: an object is chosen from options (a select field), the parts of a"
+				+ " composition are edited in the table of the parts.");
+		}
 		return FieldControlRegistry.getInstance().createControl(context, field, model);
 	}
 
@@ -1137,6 +1145,10 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 
 	/**
 	 * The Java type of the values of the given model type, which decides the control editing them.
+	 *
+	 * <p>
+	 * The value of a class, an association or an enumeration is a {@link TLObject}.
+	 * </p>
 	 */
 	static Class<?> valueType(TLType type) {
 		if (type instanceof TLPrimitive primitive) {
@@ -1158,7 +1170,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 					return String.class;
 			}
 		}
-		return String.class;
+		return TLObject.class;
 	}
 
 	/**
@@ -1534,7 +1546,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @param part
 	 *        The attribute to bind to.
 	 * @param form
-	 *        The enclosing form.
+	 *        The enclosing form, {@code null} for an object edited without form.
 	 *
 	 * @see #createModel(TLObject, TLStructuredTypePart, FormControl, PolymorphicConfiguration)
 	 */
@@ -1583,7 +1595,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @param part
 	 *        The attribute to bind to.
 	 * @param form
-	 *        The enclosing form.
+	 *        The enclosing form, {@code null} for an object edited without form.
 	 * @param control
 	 *        The control the field names, the one passed to
 	 *        {@link #createFieldControl(ReactContext, TLStructuredTypePart, FieldModel, PolymorphicConfiguration)}

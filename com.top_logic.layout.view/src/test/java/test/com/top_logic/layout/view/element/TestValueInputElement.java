@@ -1360,18 +1360,19 @@ public class TestValueInputElement extends TestCase {
 		TLStructuredTypePart single = _model.addClassProperty(_row, "single", gallery);
 		assertEquals("A single gallery image is a reference, displayed as an option.",
 			ReactDropdownSelectControl.class, service.createDisplayControl(_context, single, null).getClass());
+		// A reference is held by a select field, as its form builds it.
 		assertFalse(service.createFieldControl(_context, single,
-			new AbstractFieldModel(null)) instanceof ReactImageFieldControl);
+			new SimpleSelectFieldModel(null, List.of(), false)) instanceof ReactImageFieldControl);
 
 		TLStructuredTypePart unordered = _model.addClassProperty(_row, "unordered", gallery);
 		unordered.setMultiple(true);
 		assertEquals("A set of gallery images is a reference, displayed as options.",
 			ReactDropdownSelectControl.class, service.createDisplayControl(_context, unordered, List.of()).getClass());
 		assertFalse(service.createFieldControl(_context, unordered,
-			new AbstractFieldModel(List.of())) instanceof ReactImageFieldControl);
+			new SimpleSelectFieldModel(List.of(), List.of(), true)) instanceof ReactImageFieldControl);
 
 		ValueInputElement.Config declared = TypedConfiguration.newConfigItem(ValueInputElement.Config.class);
-		AbstractFieldModel several = new AbstractFieldModel(List.of());
+		AbstractFieldModel several = new SimpleSelectFieldModel(List.of(), List.of(), true);
 		assertFalse("An input of gallery images without order is no gallery.",
 			service.createFieldControl(_context, gallery, declared,
 				FieldControlService.fieldSpec(gallery, declared, LABEL, true, several), several,

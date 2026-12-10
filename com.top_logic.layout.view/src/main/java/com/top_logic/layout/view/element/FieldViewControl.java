@@ -6,6 +6,8 @@
 package com.top_logic.layout.view.element;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.function.BiFunction;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
@@ -19,40 +21,45 @@ import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.form.AttributeModeTracker;
 import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
+import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
 import com.top_logic.layout.view.form.TLFieldView;
+import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.util.Resources;
 
 /**
- * Shows an attribute of the object of a form either by the view its {@link TLFieldView} names, or
- * by a default content, deciding anew whenever the form shows another object.
+ * Shows an attribute of the object of a form either by the view its {@link TLFieldView} names, by
+ * the table of its parts, or by a default content, deciding anew whenever the form shows another
+ * object.
  *
  * <p>
  * The attribute is resolved by its name on the type of the form's current object. If it has a
  * {@link TLFieldView}, the named view is embedded (see {@link ReferenceElement#of(ViewRef)}, which
  * shows a placeholder for a view file that cannot be loaded), optionally framed by a group titled
- * with the label of the attribute. Otherwise - and while the form shows no object - the default
- * content is shown, e.g. the input of the attribute. The default content stays when the form shows
- * an object of another type whose attribute has no field view either: it follows the object by
- * itself.
+ * with the label of the attribute. A composition without {@link TLFieldView} is shown in the same
+ * way by the table of its parts, see {@link CompositionTableElement#forAttribute(String)}, unless an
+ * input control is chosen for it - by the place of use or by a {@link TLInputControl} annotation.
+ * Otherwise - and while the form shows no object - the default content is shown, e.g. the input of
+ * the attribute. The default content stays when the form shows an object of another type whose
+ * attribute is shown by its default content as well: it follows the object by itself.
  * </p>
  *
  * <p>
- * The embedded view is built in a context sharing the form, so that its content edits the form's
- * object. Inside it, the attribute is {@link #isInsideFieldView(ViewContext, FormModel, String)
- * marked}, so that an element showing the same attribute does not repeat what the place of use
+ * The embedded view or table is built in a context sharing the form, so that its content edits the
+ * form's object. Inside it, the attribute is
+ * {@link #isInsideFieldView(ViewContext, FormModel, String) marked}, so that an element showing the same attribute does not repeat what the place of use
  * shows: a <code>&lt;field&gt;</code> shows the input without label instead of embedding the view
  * again, a <code>&lt;composition-table&gt;</code> shows no title.
  * </p>
  *
  * <p>
- * The embedded view follows the display mode of the attribute (see {@link AttributeModeTracker}):
- * for an attribute that is hidden statically or that the user may not read, nothing is built; for
- * an attribute hidden by a dynamic mode, the view is hidden. The content of the view follows the
+ * The embedded view or table follows the display mode of the attribute (see
+ * {@link AttributeModeTracker}): for an attribute that is hidden statically or that the user may
+ * not read, nothing is built; for an attribute hidden by a dynamic mode, the view is hidden. The content of the view follows the
  * edit mode of the form; its fields follow the display modes of their own attributes. An attribute
  * that cannot be edited while the form is edited - read-only by its mode, not writable by the
  * current user, or shown read-only by the place of use - shows its view over a
@@ -77,6 +84,9 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 		/** The view of the attribute. */
 		VIEW,
 
+		/** The table of the parts of a composition. */
+		PARTS,
+
 		/** Nothing: the attribute must not be displayed. */
 		NONE;
 	}
@@ -97,6 +107,8 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 
 	private final boolean _readOnly;
 
+	private final boolean _partsTable;
+
 	private final AttributeModeTracker _modeTracker;
 
 	/** The kind of the shown content, {@code null} before the first. */
@@ -108,7 +120,7 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	/** The view file shown, {@code null} if no view is shown. */
 	private String _shownView;
 
-	/** Whether the shown view is built over a {@link ViewOnlyFormModel}. */
+	/** Whether the shown view or table is built over a {@link ViewOnlyFormModel}. */
 	private boolean _shownViewOnly;
 
 	/**
@@ -133,9 +145,13 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	 *        The CSS class of the frame, or of the bare view, {@code null} for none.
 	 * @param readOnly
 	 *        Whether the view displays the values only, also while the form is edited.
+	 * @param partsTable
+	 *        Whether a composition without {@link TLFieldView} is shown by the table of its parts,
+	 *        framed as a view; otherwise by the default content. The place of use declines the
+	 *        table where it chooses an input control for the attribute.
 	 */
 	public FieldViewControl(ViewContext context, FormModel formModel, String attribute, UIElement defaultContent,
-			boolean frame, ResKey label, boolean fullLine, String viewCssClass, boolean readOnly) {
+			boolean frame, ResKey label, boolean fullLine, String viewCssClass, boolean readOnly, boolean partsTable) {
 		super(context);
 		_formModel = formModel;
 		_attribute = attribute;
@@ -145,6 +161,7 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 		_fullLine = fullLine;
 		_viewCssClass = viewCssClass;
 		_readOnly = readOnly;
+		_partsTable = partsTable;
 		_modeTracker = new AttributeModeTracker(formModel.getFormControl(), this::update);
 		formModel.addFormModelListener(this);
 		addCleanupAction(this::dispose);
@@ -161,6 +178,11 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	 * showing the attribute itself does not name it again: a <code>&lt;field&gt;</code> shows the
 	 * input of the attribute without its label instead of embedding the view again, a
 	 * <code>&lt;composition-table&gt;</code> shows no title.
+	 * </p>
+	 *
+	 * <p>
+	 * The same holds inside the frame of the table of the parts of a composition shown for the
+	 * composition.
 	 * </p>
 	 */
 	public static boolean isInsideFieldView(ViewContext context, FormModel formModel, String attribute) {
@@ -223,7 +245,8 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 		TLStructuredTypePart part =
 			object == null || !object.tValid() ? null : object.tType().getPart(_attribute);
 		TLFieldView fieldView = part == null ? null : part.getAnnotation(TLFieldView.class);
-		if (fieldView == null) {
+		boolean parts = fieldView == null && _partsTable && showsPartsTable(part);
+		if (fieldView == null && !parts) {
 			_modeTracker.detach();
 			// The default content follows the mode of the attribute itself.
 			setHidden(false);
@@ -245,9 +268,10 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 		_modeTracker.attach(part);
 		boolean editMode = _formModel.isEditMode();
 		AttributeMode mode = _modeTracker.computeMode(object, editMode, _readOnly);
-		ViewRef view = fieldView.getView();
-		String viewPath = view.fullPath();
-		boolean sameView = _shownKind == Kind.VIEW && _shownPart == part && viewPath.equals(_shownView);
+		Kind kind = parts ? Kind.PARTS : Kind.VIEW;
+		ViewRef view = parts ? null : fieldView.getView();
+		String viewPath = parts ? null : view.fullPath();
+		boolean sameView = _shownKind == kind && _shownPart == part && Objects.equals(viewPath, _shownView);
 		// Outside edit mode, the content displays the values anyway: whether it may edit them is
 		// decided when the form is edited.
 		boolean viewOnly = editMode ? !mode.editable() : sameView ? _shownViewOnly : _readOnly;
@@ -257,7 +281,8 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 				contentModel, _attribute);
 			viewContext.setFormModel(contentModel);
 			_shownViewOnly = viewOnly;
-			show(Kind.VIEW, part, viewPath, List.of(viewElement(view, part)), viewContext);
+			UIElement content = parts ? partsElement(part) : viewElement(view, part);
+			show(kind, part, viewPath, List.of(content), viewContext);
 		}
 		setHidden(!mode.visible());
 	}
@@ -271,14 +296,51 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	}
 
 	/**
+	 * Whether the given attribute is shown by the table of its parts where the place of use
+	 * chooses no input control for it: a composition for which no {@link TLInputControl} is
+	 * annotated.
+	 *
+	 * @param part
+	 *        The attribute, {@code null} for none.
+	 */
+	public static boolean showsPartsTable(TLStructuredTypePart part) {
+		return part != null && AttributeOptions.isComposition(part) && part.getAnnotation(TLInputControl.class) == null;
+	}
+
+	/**
 	 * The element showing the given view of the given attribute: the view itself, or the view in a
 	 * group titled with the label of the attribute.
 	 */
 	private UIElement viewElement(ViewRef view, TLStructuredTypePart part) {
 		ReferenceElement reference = ReferenceElement.of(view);
+		return framed(part, (context, fullLine) -> viewControl(context, reference, fullLine.booleanValue()));
+	}
+
+	/**
+	 * The element showing the table of the parts of the given composition: the table itself, or
+	 * the table in a group titled with the label of the composition.
+	 *
+	 * <p>
+	 * A table spans all columns of a form grid anyway.
+	 * </p>
+	 */
+	private UIElement partsElement(TLStructuredTypePart part) {
+		CompositionTableElement table = CompositionTableElement.forAttribute(_attribute);
+		return framed(part, (context, fullLine) -> (ReactControl) table.createControl(context));
+	}
+
+	/**
+	 * The element showing the content the given function builds, either bare or in a group titled
+	 * with the label of the given attribute.
+	 *
+	 * @param builder
+	 *        Builds the content in the given context; the flag tells whether the content spans all
+	 *        columns of the form grid it stands in.
+	 */
+	private UIElement framed(TLStructuredTypePart part, BiFunction<ViewContext, Boolean, ReactControl> builder) {
 		if (!_frame) {
 			return context -> {
-				ReactControl result = viewControl(context, reference, _fullLine);
+				ReactControl result = builder.apply(context, Boolean.valueOf(_fullLine));
 				result.setCssClass(_viewCssClass);
 				return result;
 			};
@@ -286,8 +348,8 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 		String title = _label != null ? Resources.getInstance().getString(_label)
 			: MetaLabelProvider.INSTANCE.getLabel(part);
 		return context -> {
-			// The view takes the whole width of the group, not one column of its grid.
-			ReactControl content = viewControl(context, reference, true);
+			// The content takes the whole width of the group, not one column of its grid.
+			ReactControl content = builder.apply(context, Boolean.TRUE);
 			// The look of a <group> without settings of its own.
 			ReactFormGroupControl result = new ReactFormGroupControl(context, title, false, false, GroupBorder.NONE,
 				_fullLine, List.of(), List.of(content));

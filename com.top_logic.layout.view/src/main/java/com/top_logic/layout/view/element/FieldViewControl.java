@@ -326,7 +326,7 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	 */
 	private UIElement partsElement(TLStructuredTypePart part) {
 		CompositionTableElement table = CompositionTableElement.forAttribute(_attribute);
-		return framed(part, (context, fullLine) -> (ReactControl) table.createControl(context));
+		return framed(part, (context, fullLine) -> (ReactControl) context.createControl(table));
 	}
 
 	/**

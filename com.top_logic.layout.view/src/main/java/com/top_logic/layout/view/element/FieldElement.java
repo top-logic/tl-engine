@@ -276,7 +276,7 @@ public class FieldElement implements UIElement {
 				attribute);
 			tableContext.setFormModel(viewOnly);
 		}
-		ReactControl table = (ReactControl) CompositionTableElement.forAttribute(attribute).createControl(tableContext);
+		ReactControl table = (ReactControl) tableContext.createControl(CompositionTableElement.forAttribute(attribute));
 		table.setCssClass(_config.getCssClass());
 		return table;
 	}

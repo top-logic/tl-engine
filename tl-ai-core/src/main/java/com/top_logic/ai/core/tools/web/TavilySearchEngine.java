@@ -32,24 +32,29 @@ import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.ai.core.tools.util.DataClassSerializer;
 import com.top_logic.ai.core.tools.web.messages.TavilySearchRequest;
 import com.top_logic.ai.core.tools.web.messages.TavilySearchResponse;
 import com.top_logic.ai.core.tools.web.messages.TavilySearchResult;
 
 /**
- * {@link WebSearchEngine} backed by the Tavily Search API ({@code POST /search}).
+ * Searches the web with the service Tavily. Needs an API key of Tavily.
  *
  * <p>
- * The age of the results is Tavily's {@code time_range}. Tavily cannot restrict results by
+ * An agent can limit a search to the results of the last day, week, month or year, but not to a
  * language.
  * </p>
+ *
+ * @implNote A {@link WebSearchEngine} backed by the Tavily Search API ({@code POST /search}). The
+ *           age of the results is the parameter {@code time_range} of Tavily.
  */
 @InApp
 @Label("Tavily")
@@ -58,6 +63,15 @@ public final class TavilySearchEngine implements WebSearchEngine {
 	/**
 	 * Configuration of {@link TavilySearchEngine}.
 	 */
+	@DisplayOrder({
+		Config.API_KEY,
+		Config.SEARCH_DEPTH,
+		Config.INCLUDE_ANSWER,
+		Config.INCLUDE_RAW_CONTENT,
+		Config.BASE_URL,
+		Config.CREDENTIALS,
+		ClientTLSConfig.TLS,
+	})
 	public interface Config extends PolymorphicConfiguration<TavilySearchEngine>, ClientTLSConfig {
 
 		/**
@@ -103,55 +117,57 @@ public final class TavilySearchEngine implements WebSearchEngine {
 		String INCLUDE_RAW_CONTENT = "include-raw-content";
 
 		/**
-		 * The Tavily API key.
+		 * The API key of Tavily.
 		 *
 		 * <p>
-		 * Sent as bearer token in the header {@link CredentialProvider#AUTHORIZATION}. Recommended
-		 * is a reference to the key by its secret name, so that the key is not part of the
-		 * configuration:
+		 * Choose where the key is stored and enter the name of the secret, so that the key itself
+		 * is no part of the configuration. Set either an API key or {@link #getCredentials()}, not
+		 * both.
 		 * </p>
 		 *
-		 * <pre>
-		 * &lt;api-key name="tl_tavily_api_key"/&gt;
-		 * </pre>
-		 *
-		 * <p>
-		 * Configuring both an API key and {@link #getCredentials()
-		 * credentials} is an error.
-		 * </p>
+		 * @implNote Sent as bearer token in the header {@link CredentialProvider#AUTHORIZATION}. In a configuration file, a reference to
+		 *           the key by its secret name is an element <code>api-key</code> with the
+		 *           attribute <code>name</code>.
 		 *
 		 * @see #API_KEY
 		 */
 		@Name(API_KEY)
 		@Format(SecretSourceFormat.class)
+		@Label("API key")
 		PolymorphicConfiguration<? extends SecretSource> getApiKey();
 
 		/**
-		 * How the requests to Tavily are authenticated, if not with an {@link #getApiKey() API key}.
+		 * Another way to authenticate the requests to Tavily than the API key.
 		 *
 		 * <p>
-		 * E.g. no credentials at all, when a gateway in between adds them. Configuring both
-		 * credentials and an API key is an error.
+		 * Needed only in a special case, for example if a gateway between the application and
+		 * Tavily adds the key: choose
+		 * {@link com.top_logic.basic.credential.NoCredentials} then. Leave this empty if an API key is
+		 * set. Setting both is an error.
 		 * </p>
 		 *
 		 * @see #CREDENTIALS
 		 */
 		@Name(CREDENTIALS)
 		@Nullable
+		@Advanced
 		PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
 
 		/**
-		 * The Tavily API base URL.
+		 * The address of the service of Tavily. Change it only if the requests go through a
+		 * gateway of your own.
 		 *
 		 * @see #BASE_URL
 		 */
 		@Name(BASE_URL)
 		@StringDefault("https://api.tavily.com")
+		@Label("Service address")
+		@Advanced
 		String getBaseUrl();
 
 		/**
-		 * Search depth: {@link SearchDepth#BASIC} (faster) or {@link SearchDepth#ADVANCED} (more
-		 * thorough).
+		 * How thoroughly Tavily searches: {@link SearchDepth#BASIC} is faster,
+		 * {@link SearchDepth#ADVANCED} finds more and takes longer.
 		 *
 		 * @see #SEARCH_DEPTH
 		 */
@@ -160,22 +176,30 @@ public final class TavilySearchEngine implements WebSearchEngine {
 		SearchDepth getSearchDepth();
 
 		/**
-		 * Whether to request a synthesized answer from Tavily.
+		 * Whether Tavily also writes a short answer to the search query from the pages it found.
+		 * The agent gets this answer together with the results.
 		 *
 		 * @see #INCLUDE_ANSWER
 		 */
 		@Name(INCLUDE_ANSWER)
 		@BooleanDefault(true)
+		@Label("Request a short answer")
 		boolean getIncludeAnswer();
 
 		/**
-		 * Whether to request the full raw page content per result.
+		 * Whether Tavily delivers the full text of each page it found, not only an excerpt. The
+		 * results of a search then are much longer.
 		 *
 		 * @see #INCLUDE_RAW_CONTENT
 		 */
 		@Name(INCLUDE_RAW_CONTENT)
 		@BooleanDefault(false)
+		@Label("Request the full text of the pages")
 		boolean getIncludeRawContent();
+
+		@Override
+		@Advanced
+		PolymorphicConfiguration<? extends ClientTLS> getTls();
 	}
 
 	/** The name of the search engine, in messages. */

@@ -31,24 +31,31 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
+import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
 import com.top_logic.ai.core.tools.web.messages.BraveSearchResponse;
 import com.top_logic.ai.core.tools.web.messages.BraveSearchResult;
 import com.top_logic.ai.core.tools.web.messages.BraveWebResults;
 
 /**
- * {@link WebSearchEngine} backed by the Brave Web Search API ({@code GET /res/v1/web/search}).
+ * Searches the web with the service Brave Search. Needs an API key of Brave.
  *
  * <p>
- * Brave has no native include/exclude-domain request parameters, so domain filters are realised by
- * appending {@code site:}/{@code -site:} search operators to the query. The age of the results is
- * Brave's {@code freshness}, their language its {@code search_lang}.
+ * An agent can limit a search to the results of the last day, week, month or year, and to a
+ * language.
  * </p>
+ *
+ * @implNote A {@link WebSearchEngine} backed by the Brave Web Search API
+ *           ({@code GET /res/v1/web/search}). Brave has no request parameters to include or
+ *           exclude domains, so domain filters are appended to the query as the search operators
+ *           {@code site:} and {@code -site:}. The age of the results is the parameter
+ *           {@code freshness} of Brave, their language its {@code search_lang}.
  */
 @InApp
 @Label("Brave")
@@ -62,6 +69,12 @@ public final class BraveSearchEngine implements WebSearchEngine {
 	/**
 	 * Configuration of {@link BraveSearchEngine}.
 	 */
+	@DisplayOrder({
+		Config.API_KEY,
+		Config.BASE_URL,
+		Config.CREDENTIALS,
+		ClientTLSConfig.TLS,
+	})
 	public interface Config extends PolymorphicConfiguration<BraveSearchEngine>, ClientTLSConfig {
 
 		/**
@@ -86,50 +99,57 @@ public final class BraveSearchEngine implements WebSearchEngine {
 		String BASE_URL = "base-url";
 
 		/**
-		 * The Brave API key.
+		 * The API key of Brave.
 		 *
 		 * <p>
-		 * Sent in the header {@link BraveSearchEngine#API_KEY_HEADER}. Recommended is a reference
-		 * to the key by its secret name, so that the key is not part of the configuration:
+		 * Choose where the key is stored and enter the name of the secret, so that the key itself
+		 * is no part of the configuration. Set either an API key or {@link #getCredentials()}, not
+		 * both.
 		 * </p>
 		 *
-		 * <pre>
-		 * &lt;api-key name="tl_brave_api_key"/&gt;
-		 * </pre>
-		 *
-		 * <p>
-		 * Configuring both an API key and {@link #getCredentials()
-		 * credentials} is an error.
-		 * </p>
+		 * @implNote Sent in the header {@link BraveSearchEngine#API_KEY_HEADER}. In a configuration file, a reference to
+		 *           the key by its secret name is an element <code>api-key</code> with the
+		 *           attribute <code>name</code>.
 		 *
 		 * @see #API_KEY
 		 */
 		@Name(API_KEY)
 		@Format(SecretSourceFormat.class)
+		@Label("API key")
 		PolymorphicConfiguration<? extends SecretSource> getApiKey();
 
 		/**
-		 * How the requests to Brave are authenticated, if not with an {@link #getApiKey() API key}.
+		 * Another way to authenticate the requests to Brave than the API key.
 		 *
 		 * <p>
-		 * E.g. no credentials at all, when a gateway in between adds them. Configuring both
-		 * credentials and an API key is an error.
+		 * Needed only in a special case, for example if a gateway between the application and
+		 * Brave adds the key: choose
+		 * {@link com.top_logic.basic.credential.NoCredentials} then. Leave this empty if an API key is
+		 * set. Setting both is an error.
 		 * </p>
 		 *
 		 * @see #CREDENTIALS
 		 */
 		@Name(CREDENTIALS)
 		@Nullable
+		@Advanced
 		PolymorphicConfiguration<? extends CredentialProvider> getCredentials();
 
 		/**
-		 * The Brave Search API endpoint URL.
+		 * The address of the search service of Brave. Change it only if the requests go through a
+		 * gateway of your own.
 		 *
 		 * @see #BASE_URL
 		 */
 		@Name(BASE_URL)
 		@StringDefault("https://api.search.brave.com/res/v1/web/search")
+		@Label("Service address")
+		@Advanced
 		String getBaseUrl();
+
+		@Override
+		@Advanced
+		PolymorphicConfiguration<? extends ClientTLS> getTls();
 	}
 
 	/** The name of the search engine, in messages. */

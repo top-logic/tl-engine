@@ -5,15 +5,20 @@
  */
 package com.top_logic.ai.core.tools.web;
 
+import com.top_logic.basic.config.annotation.Label;
+
 /**
- * How thoroughly a {@link WebSearchEngine} should search.
+ * How thoroughly a search engine searches.
+ *
+ * @see WebSearchEngine
  */
 public enum SearchDepth {
 
-	/** Faster, shallower search. */
+	/** The search is faster and finds less. */
 	BASIC("basic"),
 
-	/** Slower, more thorough search. */
+	/** The search takes longer and finds more. */
+	@Label("Thorough")
 	ADVANCED("advanced");
 
 	private final String _apiValue;

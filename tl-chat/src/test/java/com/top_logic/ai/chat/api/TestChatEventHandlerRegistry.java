@@ -114,7 +114,7 @@ public class TestChatEventHandlerRegistry extends TestCase {
 			new AgentEvent.ApprovalRequired("run1", 4, Instant.now(), "tc-2", "ar-1", "write", "{}",
 				"Writes data", Duration.ofMinutes(30)),
 			new AgentEvent.ApprovalResolved("run1", 5, Instant.now(), "tc-2", "ar-1",
-				ApprovalOutcome.APPROVED),
+				ApprovalOutcome.APPROVED, null, null),
 			new AgentEvent.RunCompleted("run1", 6, Instant.now(), StopReason.COMPLETE,
 				TokenUsage.EMPTY, Money.zero(Money.USD)));
 

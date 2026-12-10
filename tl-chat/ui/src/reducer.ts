@@ -6,6 +6,7 @@ import type {
   ChatMessage,
   Citation,
   ErrorMessage,
+  InteractionEnd,
   InteractionOption,
   InteractionRequest,
   NoticeKind,
@@ -64,7 +65,7 @@ export type ChatAction =
       remainingMs?: number
       askedBy?: Asker
     }
-  | { type: 'RESOLVE_INTERACTION'; requestId: string }
+  | { type: 'RESOLVE_INTERACTION'; requestId: string; end: InteractionEnd }
   | { type: 'START_RUN'; runId: string }
   | { type: 'END_RUN'; runId: string }
   | { type: 'RESUME_RUN'; runId: string }
@@ -241,12 +242,16 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
         },
       ]
     }
-    case 'RESOLVE_APPROVAL':
-      return messages.map((m) =>
-        m.type === 'approval_request' && m.approvalRequestId === action.approvalRequestId
-          ? { ...m, outcome: action.outcome }
-          : m,
+    case 'RESOLVE_APPROVAL': {
+      // The first end counts: the same end may arrive as `approval_resolved`, as
+      // `interaction_resolved` and from the answering card itself; a closed card stays as it closed.
+      const open = messages.find(
+        (m): m is ApprovalRequest =>
+          m.type === 'approval_request' && m.approvalRequestId === action.approvalRequestId && m.outcome === 'pending',
       )
+      if (!open) return messages
+      return messages.map((m) => (m === open ? { ...open, outcome: action.outcome } : m))
+    }
     case 'ADD_INTERACTION': {
       // Completed rather than repeated, for the reason ADD_APPROVAL gives: a restored in-flight
       // turn already carries the question, and this is what fills in the shape it was asked in.
@@ -273,7 +278,6 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
         requestId: action.requestId,
         question: action.question,
         header: action.header,
-        answered: false,
         timestamp: Date.now(),
         interactionType: action.interactionType,
         signIn: action.signIn,
@@ -285,10 +289,16 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
       }
       return [...messages, msg]
     }
-    case 'RESOLVE_INTERACTION':
-      return messages.map((m) =>
-        m.type === 'interaction_request' && m.requestId === action.requestId ? { ...m, answered: true } : m,
+    case 'RESOLVE_INTERACTION': {
+      // The first end counts, as for RESOLVE_APPROVAL: the answering card and the server's
+      // `interaction_resolved` report the same end.
+      const open = messages.find(
+        (m): m is InteractionRequest =>
+          m.type === 'interaction_request' && m.requestId === action.requestId && !m.end,
       )
+      if (!open) return messages
+      return messages.map((m) => (m === open ? { ...open, end: action.end } : m))
+    }
     case 'START_RUN': {
       if (messages.some((m) => m.type === 'run_meta' && m.runId === action.runId)) {
         return messages

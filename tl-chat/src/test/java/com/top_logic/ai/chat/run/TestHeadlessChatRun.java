@@ -7,9 +7,11 @@ package com.top_logic.ai.chat.run;
 
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
@@ -48,6 +50,7 @@ import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -240,6 +243,88 @@ public class TestHeadlessChatRun extends BasicTestCase {
 		assertTrue("The run's own token was not cancelled.", runStopped.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
 	}
 
+	/**
+	 * {@link HeadlessChatRun#start} returns while the run works, and what the caller attached to
+	 * its stage runs at the end, in a system context and not on the run's thread.
+	 */
+	public void testStartReturnsBeforeTheEnd() throws Exception {
+		CountDownLatch release = new CountDownLatch(1);
+		AtomicReference<Thread> runThread = new AtomicReference<>();
+		ScriptedModel.install((request, turn) -> {
+			runThread.set(Thread.currentThread());
+			await(release);
+			return List.<ContentPart> of(new TextContent(ANSWER));
+		});
+		AtomicReference<Thread> endThread = new AtomicReference<>();
+		AtomicBoolean endInSystemContext = new AtomicBoolean();
+
+		CompletableFuture<HeadlessChatOutcome> ended = HeadlessChatRun.start(request(AGENT, null),
+			new CancellationToken()).thenApply(outcome -> {
+				endThread.set(Thread.currentThread());
+				endInSystemContext.set(ThreadContext.isSystemContext());
+				return outcome;
+			}).toCompletableFuture();
+
+		try {
+			assertFalse("The start waited for the end of the run.", ended.isDone());
+		} finally {
+			release.countDown();
+		}
+		HeadlessChatOutcome outcome = ended.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertEquals(Status.COMPLETED, outcome.status());
+		assertEquals(ANSWER, outcome.answer());
+		assertNotSame("The end was reported on the run's thread.", runThread.get(), endThread.get());
+		assertTrue("The end was reported outside a system context.", endInSystemContext.get());
+	}
+
+	/** A token that is cancelled before the start stops the run at once. */
+	public void testATokenCancelledBeforeTheStartStopsTheRun() throws Exception {
+		ScriptedModel.install((request, turn) -> List.<ContentPart> of(new TextContent(ANSWER)));
+		CancellationToken cancel = new CancellationToken();
+		cancel.cancel();
+
+		HeadlessChatOutcome outcome = HeadlessChatRun.start(request(AGENT, null), cancel).toCompletableFuture()
+			.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+		assertEquals(Status.STOPPED, outcome.status());
+	}
+
+	/**
+	 * An interrupt of the thread waiting in {@link HeadlessChatRun#run} stops the run and returns
+	 * at once, keeps the interrupt, and leaves the caller's token alone, so that the run's
+	 * subagents work on.
+	 */
+	public void testAnInterruptStopsTheRunButNotTheToken() throws Exception {
+		CountDownLatch modelWorks = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ScriptedModel.install((request, turn) -> {
+			modelWorks.countDown();
+			await(release);
+			return List.<ContentPart> of(new TextContent(ANSWER));
+		});
+		CancellationToken cancel = new CancellationToken();
+		AtomicReference<HeadlessChatOutcome> result = new AtomicReference<>();
+		AtomicBoolean interruptKept = new AtomicBoolean();
+		Thread caller = new Thread(() -> {
+			result.set(HeadlessChatRun.run(request(AGENT, null), cancel));
+			interruptKept.set(Thread.currentThread().isInterrupted());
+		}, "TestHeadlessChatRun-caller");
+		caller.setDaemon(true);
+
+		try {
+			caller.start();
+			assertTrue("The run did not start.", modelWorks.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+			caller.interrupt();
+			caller.join(TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS));
+			assertFalse("The run did not return on the interrupt.", caller.isAlive());
+		} finally {
+			release.countDown();
+		}
+		assertEquals(Status.STOPPED, result.get().status());
+		assertTrue("The interrupt was cleared.", interruptKept.get());
+		assertFalse("The interrupt cancelled the caller's token.", cancel.isCancelled());
+	}
+
 	/** A run that reaches its limit of turns ends incomplete, and says why. */
 	public void testTurnLimit() throws Exception {
 		ScriptedModel.install((request, turn) -> turn == 0
@@ -264,6 +349,15 @@ public class TestHeadlessChatRun extends BasicTestCase {
 		assertEquals(StopReason.ERROR, outcome.stopReason());
 		assertNull("A provider failure ends the run without an exception.", outcome.error());
 		assertNotNull("A failed run says why.", outcome.problem());
+	}
+
+	private static void await(CountDownLatch latch) {
+		try {
+			assertTrue("The test did not release the run.", latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new AssertionError(ex);
+		}
 	}
 
 	/** Answers at once and records who the run acts as, and in which sub-session. */
@@ -299,7 +393,7 @@ public class TestHeadlessChatRun extends BasicTestCase {
 
 	private static HeadlessChatRequest request(String agent, SessionRecord session) {
 		return new HeadlessChatRequest(account, "Work on it.", new ChatRunOptions(agent, null, false, List.of()),
-			ApprovalMode.AUTO_APPROVE, session);
+			ApprovalMode.AUTO_APPROVE, session, null);
 	}
 
 	/** The services of a chat run on the scripted model, and of the access policy for conversations. */

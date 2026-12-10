@@ -39,7 +39,7 @@ public class TestToolContext extends TestCase {
 	 * forDelegation preserves security and approval.
 	 */
 	public void testForDelegationPreservesSecurityAndApproval() {
-		ApprovalCallback callback = request -> new ApprovalResult.Approved();
+		ApprovalCallback callback = request -> new ApprovalResult.Approved(null);
 		ToolContext ctx = new ToolContext(SecurityContext.UNRESTRICTED, callback);
 		ToolContext child = ctx.forDelegation(TransactionScope.NOOP);
 		assertSame(SecurityContext.UNRESTRICTED, child.security());

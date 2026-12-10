@@ -48,6 +48,7 @@ import com.meterware.servletunit.ServletRunner;
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 import com.sun.net.httpserver.HttpExchange;
 
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
@@ -690,7 +691,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 			result = executeAnswering(_anna, store, tool(registry), chat(new CancellationToken()), card -> {
 				cards.add(card);
 				signedInWhenAsked.add(McpSignInService.getInstance().isSignedIn(_anna, SERVER));
-				store.resolve(card.getId(), UserInteractionRequest.CANCELLED);
+				store.end(card.getId(), InteractionAnswer.cancelled(), null);
 			});
 		} finally {
 			log.deactivate();

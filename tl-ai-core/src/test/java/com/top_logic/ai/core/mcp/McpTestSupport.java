@@ -147,7 +147,7 @@ final class McpTestSupport {
 		ApprovalCallback window = new ApprovalCallback() {
 			@Override
 			public ApprovalResult requestApproval(ApprovalRequest request) {
-				return new ApprovalResult.Approved();
+				return new ApprovalResult.Approved(null);
 			}
 
 			@Override

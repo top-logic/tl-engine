@@ -59,6 +59,7 @@ import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
@@ -857,7 +858,7 @@ public class TestMcpUserContext extends BasicTestCase {
 		UserInteractionStore store = new UserInteractionStore();
 
 		ToolResult result = callAnswering(_anna, store, chat(new CancellationToken()),
-			card -> store.resolve(card.getId(), UserInteractionRequest.CANCELLED));
+			card -> store.end(card.getId(), InteractionAnswer.cancelled(), null));
 
 		assertTrue(result.failed());
 		assertTrue(result.text(), result.text().contains("cancelled"));
@@ -1035,7 +1036,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	private static void signInInWindow(McpServerRegistry registry, UserInteractionStore store,
 			UserInteractionRequest card, Person person, String token) {
 		assertEquals(TokenCheck.ACCEPTED, registry.signInWithToken(person, card.getSignIn().server(), token));
-		store.resolve(card.getId(), UserInteractionRequest.SIGNED_IN);
+		store.end(card.getId(), InteractionAnswer.resolved(UserInteractionRequest.SIGNED_IN, null, null, "test"), null);
 	}
 
 	/** The number of <code>tools/call</code> requests with the given <code>Authorization</code> header. */

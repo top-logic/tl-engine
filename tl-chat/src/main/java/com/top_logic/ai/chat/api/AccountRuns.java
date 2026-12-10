@@ -6,9 +6,8 @@
 package com.top_logic.ai.chat.api;
 
 import java.net.URI;
+import java.util.Set;
 
-
-import com.top_logic.ai.chat.api.messages.InteractionResolvedEvent;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatSessionManager;
@@ -19,14 +18,14 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
+import com.top_logic.ai.core.agent.approval.PendingApproval;
 import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentInbox;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
-import com.top_logic.ai.core.session.ConversationLogListener;
-import com.top_logic.ai.core.session.Part;
 
 /**
  * What an account does to its chat runs while they work: answering what a run asks, stopping a run,
@@ -39,13 +38,6 @@ import com.top_logic.ai.core.session.Part;
  * a second tab, a reloaded page and a new login all reach a run another window started (#393,
  * #465, #769). A run, a request or a subagent of another account is never found, and answered
  * exactly like one that does not exist, so no answer says which ids exist.
- * </p>
- *
- * <p>
- * The account's windows that listed an answered request are told. For an approval or a question,
- * the run's own window hears that from the run and is left out. A sign-in sends no such news from
- * the run, so for a sign-in the run's own window is told as well; only the window that answered is
- * left out, because it closed the card itself.
  * </p>
  */
 public final class AccountRuns {
@@ -62,8 +54,14 @@ public final class AccountRuns {
 	/** The response that denies a tool call. */
 	public static final String REJECTED = "REJECTED";
 
-	/** Separates the user's comment from {@link #REJECTED} in what the waiting run receives. */
-	private static final String COMMENT_SEPARATOR = ":";
+	/** The responses that fit an approval. */
+	private static final Set<String> APPROVAL_RESPONSES = Set.of(APPROVED, APPROVED_FOR_SESSION, REJECTED);
+
+	/**
+	 * The way of an answer given in a chat window of the application, see
+	 * {@link InteractionAnswer#answeredVia()}.
+	 */
+	public static final String ANSWERED_IN_CHAT = "chat";
 
 	private AccountRuns() {
 		// Static utility.
@@ -73,37 +71,47 @@ public final class AccountRuns {
 	 * Hands the user's answer to the run of this account that waits for the given request.
 	 *
 	 * <p>
-	 * Everything the decision changes is written before the waiting thread is let go: resolving the
-	 * future unparks the agent mid-turn, and it may call the next tool before this call has returned.
-	 * A tool approved "for this session" that the run learns of only afterwards would be asked about
-	 * again. The account's other windows that listed the request are told it was answered; the run's
-	 * own window hears that from the run. An answer to a sign-in cancels it.
+	 * The answer ends the request in the store it waits in. Only the first answer counts, whatever
+	 * way it comes. The tool of an approval {@link #APPROVED_FOR_SESSION approved for this chat} is
+	 * the tool of the request, and it is added to the run's chat before the waiting thread is let
+	 * go: ending the request unparks the agent mid-turn, and it may call the next tool before this
+	 * call has returned. An answer to a sign-in request cancels it, whatever it says: a sign-in is
+	 * completed only by {@link #signIn(Person, String, String)} or by the return from the page of
+	 * the service ({@link #startSignIn(Person, String)}).
 	 * </p>
 	 *
-	 * @param window
-	 *        The tracker of the conversation the answer was given in.
+	 * <p>
+	 * Writes no log and tells no window: the run writes the decision into the log, and the listeners
+	 * of the store tell the windows of the account that the request ended.
+	 * </p>
+	 *
 	 * @param responder
 	 *        The acting account.
 	 * @param requestId
 	 *        The id of the approval or question.
 	 * @param response
-	 *        {@link #APPROVED}, {@link #APPROVED_FOR_SESSION}, {@link #REJECTED}, or the answer to a
-	 *        question.
-	 * @param toolName
-	 *        The tool an {@link #APPROVED_FOR_SESSION} approves for the run's chat.
+	 *        For an approval {@link #APPROVED}, {@link #APPROVED_FOR_SESSION} or {@link #REJECTED}.
+	 *        For a question the answer, for a choice the picked labels: any text, also an empty one
+	 *        when the user only wrote in their own words.
 	 * @param comment
 	 *        Why a {@link #REJECTED} call was denied; may be <code>null</code>.
 	 * @param ownWords
 	 *        What the user typed for a choice question, beside the labels in the response (#679).
-	 * @return Whether a run of the account was waiting for the request. <code>false</code> for a
-	 *         late answer to a request whose run already ended - cancelled, timed out - and for a
-	 *         request of another account alike: the user must not see a failure for answering a
-	 *         question the system already tore down, and the two must not be told apart.
+	 * @param answeredVia
+	 *        The way the answer came: {@link #ANSWERED_IN_CHAT} for a chat window, a name of its own
+	 *        for any other way of the application. Must not be empty.
+	 * @return Whether this call ended the request. <code>false</code> for a request that ended
+	 *         before (answered, timed out, stopped), for a request whose run has ended, and for a
+	 *         request of another account alike: the two must not be told apart.
+	 * @throws IllegalArgumentException
+	 *         If {@code answeredVia} is empty, or if the response does not fit the kind of request:
+	 *         anything but the three decisions for an approval, <code>null</code> for a question.
+	 *         The request stays open.
 	 */
-	public static boolean respond(TaskProgressTracker window, Person responder, String requestId,
-			String response, String toolName, String comment, String ownWords) {
-		if (requestId == null || response == null) {
-			return false;
+	public static boolean respond(Person responder, String requestId, String response, String comment,
+			String ownWords, String answeredVia) {
+		if (answeredVia == null || answeredVia.isBlank()) {
+			throw new IllegalArgumentException("The way of the answer must not be empty.");
 		}
 		PendingInteractionRegistry.Waiting run = PendingInteractionRegistry.findWaiting(responder, requestId);
 		if (run == null) {
@@ -112,45 +120,37 @@ public final class AccountRuns {
 			return false;
 		}
 		UserInteractionStore store = run.store();
-
-		UserInteractionRequest pending = store.pendingRequest(requestId);
-		if (pending != null && pending.getSignIn() != null) {
-			// A sign-in is completed only by signIn(...), with a token the server accepted, or by the
-			// return from the page of the service (startSignIn(...)). An answer here cancels it,
-			// whatever it says.
-			store.resolve(requestId, UserInteractionRequest.CANCELLED);
-			notifyInteractionResolved(responder, window, requestId, UserInteractionRequest.CANCELLED);
-			return true;
-		}
-
-		// The rejection comment travels in the response, so the approval callback receives it.
-		String resolvedResponse = response;
-		if (REJECTED.equals(response) && comment != null && !comment.isEmpty()) {
-			resolvedResponse = REJECTED + COMMENT_SEPARATOR + comment;
-		}
-
-		ConversationLogListener logListener = run.logListener();
-		if (logListener != null) {
-			if (APPROVED_FOR_SESSION.equals(response)) {
-				logListener.resolveApproval(requestId, Part.ApprovalDecision.APPROVED_FOR_SESSION, null);
-			} else if (resolvedResponse.startsWith(REJECTED)) {
-				logListener.resolveApproval(requestId, Part.ApprovalDecision.DENIED, comment);
-			} else {
-				logListener.resolveApproval(requestId, Part.ApprovalDecision.APPROVED, null);
+		PendingApproval approval = store.pendingApproval(requestId);
+		if (approval != null) {
+			if (response == null || !APPROVAL_RESPONSES.contains(response)) {
+				throw new IllegalArgumentException(
+					"Not a decision on approval " + requestId + ": " + response);
+			}
+		} else {
+			UserInteractionRequest question = store.pendingRequest(requestId);
+			if (question == null) {
+				return ignoreEnded(requestId);
+			}
+			if (question.getSignIn() != null) {
+				return store.end(requestId, InteractionAnswer.cancelled(), null) || ignoreEnded(requestId);
+			}
+			if (response == null) {
+				throw new IllegalArgumentException("No answer to question " + requestId + ".");
 			}
 		}
 
-		// Into the run's own chat, not the answering window's nor the one its own window shows by
-		// now: that chat's next runs are given the set. A subagent whose window has ended has no such
-		// set any more.
-		if (APPROVED_FOR_SESSION.equals(response) && toolName != null && !toolName.isEmpty()
-			&& run.chat() != null) {
-			run.chat().addApprovedTool(toolName);
+		Runnable beforeRelease = () -> {
+			// Into the run's own chat, not the answering window's nor the one its own window shows by
+			// now: that chat's next runs are given the set. A subagent whose window has ended has no
+			// such set any more.
+			if (approval != null && APPROVED_FOR_SESSION.equals(response) && run.chat() != null) {
+				run.chat().addApprovedTool(approval.request().toolName());
+			}
+		};
+		if (!store.end(requestId, InteractionAnswer.resolved(response, comment, ownWords, answeredVia),
+			beforeRelease)) {
+			return ignoreEnded(requestId);
 		}
-
-		store.resolve(requestId, resolvedResponse, ownWords);
-
-		notifyInteractionResolved(responder, run.tracker(), requestId, resolvedResponse);
 		return true;
 	}
 
@@ -159,11 +159,10 @@ public final class AccountRuns {
 	 * account waits for, and lets the run go on.
 	 *
 	 * <p>
-	 * A refused token leaves the request waiting, so that the person can enter another one.
+	 * A refused token leaves the request waiting, so that the person can enter another one. The
+	 * listeners of the store tell the windows of the account that the request ended.
 	 * </p>
 	 *
-	 * @param window
-	 *        The tracker of the conversation the token was entered in.
 	 * @param person
 	 *        The acting account.
 	 * @param requestId
@@ -174,7 +173,7 @@ public final class AccountRuns {
 	 *         like one that does not exist.
 	 * @see McpServerRegistry#signInWithToken(Person, String, String)
 	 */
-	public static SignInStatus signIn(TaskProgressTracker window, Person person, String requestId, String token) {
+	public static SignInStatus signIn(Person person, String requestId, String token) {
 		if (requestId == null || !McpServerRegistry.Module.INSTANCE.isActive()) {
 			return SignInStatus.IGNORED;
 		}
@@ -192,8 +191,7 @@ public final class AccountRuns {
 			case FAILED:
 				return SignInStatus.FAILED;
 			case ACCEPTED:
-				run.store().resolve(requestId, UserInteractionRequest.SIGNED_IN);
-				notifyInteractionResolved(person, window, requestId, UserInteractionRequest.SIGNED_IN);
+				run.store().end(requestId, signedIn(), null);
 				return SignInStatus.SIGNED_IN;
 		}
 		throw new IllegalStateException("Unknown answer of the token check.");
@@ -231,7 +229,7 @@ public final class AccountRuns {
 		URI page;
 		try {
 			page = McpServerRegistry.getInstance().startOAuthSignIn(person, signIn.server(),
-				response -> returned(person, run, requestId, response));
+				response -> returned(run, requestId, response));
 		} catch (I18NRuntimeException ex) {
 			Logger.warn("Could not start the sign-in at MCP server '" + signIn.server() + "' for request "
 				+ requestId + ": " + ex.getMessage(), AccountRuns.class);
@@ -241,18 +239,20 @@ public final class AccountRuns {
 	}
 
 	/**
-	 * Lets the run go on that waits for the given sign-in request, once the browser returned from
-	 * the page of the service. No window sent this answer, so every window is told.
+	 * Ends the given sign-in request, once the browser returned from the page of the service: with
+	 * a sign-in the run goes on, without one the request is cancelled.
 	 */
-	private static void returned(Person person, PendingInteractionRegistry.Waiting run, String requestId,
-			String response) {
-		if (run.store().pendingRequest(requestId) == null) {
+	private static void returned(PendingInteractionRegistry.Waiting run, String requestId, String response) {
+		InteractionAnswer answer =
+			UserInteractionRequest.SIGNED_IN.equals(response) ? signedIn() : InteractionAnswer.cancelled();
+		if (!run.store().end(requestId, answer, null)) {
 			Logger.info("Returned from the sign-in for request " + requestId + " with " + response
 				+ ", but no run waits for it any more.", AccountRuns.class);
-			return;
 		}
-		run.store().resolve(requestId, response);
-		notifyInteractionResolved(person, null, requestId, response);
+	}
+
+	private static InteractionAnswer signedIn() {
+		return InteractionAnswer.resolved(UserInteractionRequest.SIGNED_IN, null, null, ANSWERED_IN_CHAT);
 	}
 
 	/**
@@ -282,7 +282,7 @@ public final class AccountRuns {
 	/**
 	 * What came of a sign-in at a service that a running agent asked for.
 	 *
-	 * @implNote The answer of {@link AccountRuns#signIn(TaskProgressTracker, Person, String, String)}.
+	 * @implNote The answer of {@link AccountRuns#signIn(Person, String, String)}.
 	 */
 	public enum SignInStatus {
 		/** The token is stored, and the run goes on. */
@@ -298,32 +298,10 @@ public final class AccountRuns {
 		IGNORED;
 	}
 
-	/**
-	 * Tells the account's chat windows that a request they may be showing has been answered, see
-	 * the class comment for which ones.
-	 *
-	 * <p>
-	 * Best effort, and deliberately silent about failures: the answer has already reached the run,
-	 * and a window that misses this frame shows a stale card until it next lists what is pending.
-	 * </p>
-	 *
-	 * @param knowingWindow
-	 *        The window to leave out, because it learns of the answer otherwise; <code>null</code>
-	 *        to tell every window.
-	 */
-	private static void notifyInteractionResolved(Person responder, TaskProgressTracker knowingWindow,
-			String requestId, String outcome) {
-		InteractionResolvedEvent event = InteractionResolvedEvent.create()
-			.setRequestId(requestId)
-			.setOutcome(outcome);
-		for (ChatEventHandler handler : ChatEventHandlerRegistry.findOthers(responder, knowingWindow)) {
-			try {
-				handler.sendInteractionResolved(event);
-			} catch (RuntimeException ex) {
-				Logger.info("Could not tell a window that interaction " + requestId
-					+ " was answered: " + ex.getMessage(), AccountRuns.class);
-			}
-		}
+	private static boolean ignoreEnded(String requestId) {
+		Logger.info("Ignoring interaction response for request " + requestId
+			+ ": it ended before this answer came.", AccountRuns.class);
+		return false;
 	}
 
 	/**

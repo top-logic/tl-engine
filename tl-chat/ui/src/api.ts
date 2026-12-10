@@ -671,9 +671,6 @@ export const ARG_RESPONSE = 'response'
 /** Argument: the token of a sign-in. Must match `ChatControl#ARG_TOKEN`. */
 export const ARG_TOKEN = 'token'
 
-/** Argument: the tool an approval is about. Must match `ChatControl#ARG_TOOL_NAME`. */
-export const ARG_TOOL_NAME = 'toolName'
-
 /** Argument: why a tool call was denied. Must match `ChatControl#ARG_COMMENT`. */
 export const ARG_COMMENT = 'comment'
 
@@ -754,8 +751,6 @@ export interface InteractionAnswer {
   requestId: string
   /** `APPROVED`, `APPROVED_FOR_SESSION`, `REJECTED`, or the answer to a question. */
   response: string
-  /** The tool an approval is about; an `APPROVED_FOR_SESSION` approves it for the chat. */
-  toolName?: string
   /** Why a tool call was denied. */
   comment?: string
   /** What the user typed for a choice question, beside the options picked. */
@@ -772,7 +767,6 @@ export async function respond(command: ChatCommand, answer: InteractionAnswer): 
   const reply = await command(CMD_RESPOND, {
     [ARG_REQUEST_ID]: answer.requestId,
     [ARG_RESPONSE]: answer.response,
-    [ARG_TOOL_NAME]: answer.toolName,
     [ARG_COMMENT]: answer.comment,
     [ARG_OWN_WORDS]: answer.ownWords,
   })
@@ -1094,6 +1088,8 @@ function mapApprovalDecision(decision: string | undefined): ApprovalOutcome {
       return 'REJECTED'
     case 'TIMED_OUT':
       return 'TIMED_OUT'
+    case 'CANCELLED':
+      return 'CANCELLED'
     case 'INTERRUPTED':
       return 'INTERRUPTED'
     default:
@@ -1370,7 +1366,7 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
             requestId: part.id,
             question: d.question,
             header: d.header,
-            answered: !!d.userResponse,
+            end: d.userResponse ? 'RESOLVED' : undefined,
             timestamp: part.timestamp,
             interactionType: d.interactionType,
             options: d.options?.map((label): InteractionOption => ({ label })),

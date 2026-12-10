@@ -807,27 +807,27 @@ message ApprovalResolvedEvent {
 	/** Approval request ID. */
 	string approvalRequestId;
 
-	/** Outcome: APPROVED, APPROVED_FOR_SESSION, REJECTED, TIMED_OUT. */
+	/** Outcome: APPROVED, APPROVED_FOR_SESSION, REJECTED, TIMED_OUT, CANCELLED. */
 	string outcome;
 }
 
 /**
- * SSE event telling a chat UI that a human-in-the-loop request it may be showing has been answered.
+ * SSE event telling a chat UI that a human-in-the-loop request it may be showing has ended.
  *
  * <p>
- * Sent to the other windows of the responder's account when one of them answers an approval or a
- * question. The window the run belongs to learns the same thing from the run's own
- * {@code approval_resolved} frame; a window that only listed the request - a second tab, a reloaded
- * page - has no run to hear it from, and would keep showing a card nobody is waiting on.
+ * Sent to every window of the responder's account, the window of the asking run included, when an
+ * approval or a question ends: answered in any window or on another way of the application, timed
+ * out, or stopped.
  * </p>
  */
 message InteractionResolvedEvent {
-	/** Correlation id of the approval or question that was answered. */
+	/** Correlation id of the approval or question that ended. */
 	string requestId;
 
 	/**
-	 * What the responder decided: "APPROVED", "APPROVED_FOR_SESSION", "REJECTED", or the answer of
-	 * a question.
+	 * How it ended. For an approval the decision, "APPROVED", "APPROVED_FOR_SESSION" or "REJECTED",
+	 * or "TIMED_OUT" or "CANCELLED". For a question only the end: "RESOLVED", "TIMED_OUT" or
+	 * "CANCELLED".
 	 */
 	string outcome;
 }

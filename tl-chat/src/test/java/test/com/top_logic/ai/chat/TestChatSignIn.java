@@ -16,6 +16,7 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -56,6 +57,7 @@ import com.top_logic.ai.chat.api.messages.ChatStatusReply;
 import com.top_logic.ai.chat.api.messages.SignInStartReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
+import com.top_logic.ai.chat.layout.ChatWindowsInteractionListener;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.I18NConstants;
@@ -74,6 +76,7 @@ import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.ApprovalResult;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
@@ -184,7 +187,7 @@ public class TestChatSignIn extends BasicTestCase {
 	private static final ApprovalCallback IN_A_CHAT = new ApprovalCallback() {
 		@Override
 		public ApprovalResult requestApproval(ApprovalRequest request) {
-			return new ApprovalResult.Approved();
+			return new ApprovalResult.Approved(null);
 		}
 
 		@Override
@@ -252,6 +255,7 @@ public class TestChatSignIn extends BasicTestCase {
 
 		_windowA = newWindow(anna);
 		_store = new UserInteractionStore();
+		_store.addListener(new ChatWindowsInteractionListener(anna));
 		AIProcessingState run = new AIProcessingState();
 		_taskId = UUID.randomUUID().toString();
 		run.setCurrentTaskId(_taskId);
@@ -288,8 +292,8 @@ public class TestChatSignIn extends BasicTestCase {
 
 	/**
 	 * A token the service accepts is stored, and the card is answered: the run goes on. Another
-	 * window of the account than the one of the run may send it. The run's own window is then told,
-	 * the sending window is not: it closed the card itself.
+	 * window of the account than the one of the run may send it. Every window of the account is
+	 * then told, the run's own and the sending one.
 	 */
 	public void testAcceptedTokenAnswersTheCard() throws Exception {
 		Window sending = newWindow(anna);
@@ -304,17 +308,17 @@ public class TestChatSignIn extends BasicTestCase {
 		}
 
 		assertEquals(ChatControl.STATUS_OK, status);
-		assertEquals(UserInteractionRequest.SIGNED_IN, _card.getFuture().get(5, TimeUnit.SECONDS));
+		assertSignedIn(_card);
 		HistoryUtils.updateSessionRevision();
 		assertTrue(McpServerRegistry.getInstance().isSignedIn(anna, SERVER));
 		assertNoTokenLogged(log, _annaToken);
-		assertEquals("The card in the window of the run stays open.", List.of(_card.getId()), runWindow.resolved());
-		assertEquals(List.of(), sendingWindow.resolved());
+		assertEquals("The card in the window of the run stays open.", List.of(resolved(_card)), runWindow.resolved());
+		assertEquals(List.of(resolved(_card)), sendingWindow.resolved());
 	}
 
 	/**
-	 * A token sent from the window of the run answers the card there without a frame: that window
-	 * closed the card itself. The account's other windows are told.
+	 * A token sent from the window of the run answers the card: that window and the account's other
+	 * windows are told.
 	 */
 	public void testAcceptedTokenFromTheWindowOfTheRun() throws Exception {
 		Watching runWindow = watching(_windowA);
@@ -322,9 +326,9 @@ public class TestChatSignIn extends BasicTestCase {
 
 		assertEquals(ChatControl.STATUS_OK, signIn(_windowA, anna, _annaToken));
 
-		assertEquals(UserInteractionRequest.SIGNED_IN, _card.getFuture().get(5, TimeUnit.SECONDS));
-		assertEquals(List.of(), runWindow.resolved());
-		assertEquals(List.of(_card.getId()), otherWindow.resolved());
+		assertSignedIn(_card);
+		assertEquals(List.of(resolved(_card)), runWindow.resolved());
+		assertEquals(List.of(resolved(_card)), otherWindow.resolved());
 	}
 
 	/**
@@ -374,8 +378,7 @@ public class TestChatSignIn extends BasicTestCase {
 
 	/**
 	 * An answer to the card with {@link ChatControl#CMD_RESPOND} cancels the sign-in. Sent from
-	 * another window of the account, the run's own window is told, the answering window is not: it
-	 * closed the card itself.
+	 * another window of the account, the run's own window and the answering window are told.
 	 */
 	public void testRespondCancelsTheSignIn() throws Exception {
 		Window answering = newWindow(anna);
@@ -387,14 +390,14 @@ public class TestChatSignIn extends BasicTestCase {
 
 		assertEquals(ChatControl.STATUS_OK, status(answering.command(anna, ChatControl.CMD_RESPOND, arguments)));
 
-		assertEquals(UserInteractionRequest.CANCELLED, _card.getFuture().get(5, TimeUnit.SECONDS));
-		assertEquals("The card in the window of the run stays open.", List.of(_card.getId()), runWindow.resolved());
-		assertEquals(List.of(), answeringWindow.resolved());
+		assertEquals(AgentExecutionStore.InteractionState.CANCELLED, answer(_card).state());
+		assertEquals("The card in the window of the run stays open.", List.of(cancelled(_card)), runWindow.resolved());
+		assertEquals(List.of(cancelled(_card)), answeringWindow.resolved());
 	}
 
 	/** A sign-in does not answer a request that is no sign-in. */
 	public void testSignInDoesNotAnswerAQuestion() throws Exception {
-		UserInteractionRequest question = _store.createRequest("Which region?", "Clarify", "text", null, false);
+		UserInteractionRequest question = _store.createRequest("Which region?", "Clarify", "text", List.of(), false);
 
 		assertEquals(ChatControl.STATUS_IGNORED, status(_windowA.command(anna, ChatControl.CMD_SIGN_IN,
 			signingIn(question.getId(), _annaToken))));
@@ -483,13 +486,13 @@ public class TestChatSignIn extends BasicTestCase {
 			+ "&code=" + code, anna);
 
 		assertEquals(HttpServletResponse.SC_OK, status);
-		assertEquals(UserInteractionRequest.SIGNED_IN, card.getFuture().get(5, TimeUnit.SECONDS));
+		assertSignedIn(card);
 		HistoryUtils.updateSessionRevision();
 		assertTrue(McpServerRegistry.getInstance().isSignedIn(anna, OAUTH_SERVER));
 		assertEquals(1, _tokenRequests.size());
 		assertEquals(code, _tokenRequests.get(0).get("code"));
-		assertEquals("The card in the window of the run stays open.", List.of(card.getId()), runWindow.resolved());
-		assertEquals(List.of(card.getId()), otherWindow.resolved());
+		assertEquals("The card in the window of the run stays open.", List.of(resolved(card)), runWindow.resolved());
+		assertEquals(List.of(resolved(card)), otherWindow.resolved());
 	}
 
 	/**
@@ -507,10 +510,10 @@ public class TestChatSignIn extends BasicTestCase {
 			+ "&error=access_denied", anna);
 
 		assertEquals(HttpServletResponse.SC_OK, status);
-		assertEquals(UserInteractionRequest.CANCELLED, card.getFuture().get(5, TimeUnit.SECONDS));
+		assertEquals(AgentExecutionStore.InteractionState.CANCELLED, answer(card).state());
 		assertFalse(McpServerRegistry.getInstance().isSignedIn(anna, OAUTH_SERVER));
 		assertEquals(List.of(), _tokenRequests);
-		assertEquals("The card in the window of the run stays open.", List.of(card.getId()), runWindow.resolved());
+		assertEquals("The card in the window of the run stays open.", List.of(cancelled(card)), runWindow.resolved());
 	}
 
 	/**
@@ -529,6 +532,27 @@ public class TestChatSignIn extends BasicTestCase {
 		assertEquals("No login was started.", 0, _metadataRequests.get());
 		assertTrue(_store.isPending(card.getId()));
 		assertTrue(_store.isPending(_card.getId()));
+	}
+
+	/** How the given card ended, taken as the waiting run takes it. */
+	private InteractionAnswer answer(UserInteractionRequest card) {
+		return _store.await(card.getId(), Duration.ofSeconds(5));
+	}
+
+	private void assertSignedIn(UserInteractionRequest card) {
+		InteractionAnswer answer = answer(card);
+		assertEquals(AgentExecutionStore.InteractionState.RESOLVED, answer.state());
+		assertEquals(UserInteractionRequest.SIGNED_IN, answer.response());
+	}
+
+	/** What a window is told when the given card ended with a sign-in. */
+	private static String resolved(UserInteractionRequest card) {
+		return card.getId() + " " + AgentExecutionStore.InteractionState.RESOLVED;
+	}
+
+	/** What a window is told when the given card was cancelled. */
+	private static String cancelled(UserInteractionRequest card) {
+		return card.getId() + " " + AgentExecutionStore.InteractionState.CANCELLED;
 	}
 
 	/** A card in the store of the run that asks for the sign-in with OAuth. */

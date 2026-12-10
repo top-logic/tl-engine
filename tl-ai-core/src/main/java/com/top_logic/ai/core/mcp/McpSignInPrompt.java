@@ -7,12 +7,11 @@ package com.top_logic.ai.core.mcp;
 
 import java.time.Duration;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
+import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
 import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
@@ -43,7 +42,7 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * The token never passes here: whoever stores the sign-in answers the request with
+ * The token never passes here: whoever stores the sign-in ends the request with the response
  * {@link UserInteractionRequest#SIGNED_IN}. Every sentence of this class is a tool result for the
  * model, so none of them holds a token.
  * </p>
@@ -106,43 +105,49 @@ final class McpSignInPrompt {
 			context instanceof ToolContext toolContext ? toolContext.executionHandle() : null,
 			InteractionType.SIGN_IN, request.getId(), header, question, server);
 
-		// The thread waits on the future and does not see the stop of the run otherwise.
 		CancellationToken cancellation = context.cancellationToken();
 		Duration timeout = _timeout.get();
-		try (CancellationToken.Registration cancelHook =
-			cancellation.onCancel(() -> store.resolve(request.getId(), UserInteractionRequest.CANCELLED))) {
-			String response = request.getFuture().get(timeout.toMillis(), TimeUnit.MILLISECONDS);
-			if (UserInteractionRequest.SIGNED_IN.equals(response)) {
-				// The window stored the sign-in in a commit of its own, which the run would read only
-				// from its next turn on.
-				context.catchUpWithCommits();
-			}
-			if (UserInteractionRequest.SIGNED_IN.equals(response) && registry.isSignedIn(person, server)) {
-				InteractionRecorder.resolve(interactionId, InteractionState.RESOLVED, UserInteractionRequest.SIGNED_IN);
-				return null;
-			}
-			InteractionRecorder.resolve(interactionId, InteractionState.CANCELLED, null);
-			if (cancellation.isCancelled()) {
-				throw new CancellationException("The run was stopped while it waited for a sign-in.");
-			}
-			return "Error: the user cancelled the sign-in at " + quoted(label) + ". Answer without this service, "
-				+ "and do not call its tools again in this turn.";
-		} catch (TimeoutException ex) {
-			store.resolve(request.getId(), UserInteractionRequest.TIMEOUT);
-			InteractionRecorder.resolve(interactionId, InteractionState.TIMED_OUT, null);
-			long minutes = Math.max(1, timeout.toMinutes());
-			return "Error: the user did not sign in at " + quoted(label) + " within " + minutes
-				+ (minutes == 1 ? " minute" : " minutes") + ". Answer without this service, and do not call its "
-				+ "tools again in this turn.";
-		} catch (InterruptedException ex) {
-			Thread.currentThread().interrupt();
-			store.resolve(request.getId(), UserInteractionRequest.CANCELLED);
-			InteractionRecorder.resolve(interactionId, InteractionState.CANCELLED, null);
-			return "Error: the sign-in at " + quoted(label) + " was interrupted. Answer without this service.";
-		} catch (ExecutionException ex) {
-			// The future is only ever completed with an answer.
-			throw new IllegalStateException(ex);
+		InteractionAnswer answer;
+		// The wait ends with the stop of the token of this call: the run's, or the subagent's that
+		// asks.
+		try (RunCancellationBinding.Binding binding = RunCancellationBinding.bind(cancellation)) {
+			answer = store.await(request.getId(), timeout);
 		}
+		switch (answer.state()) {
+			case RESOLVED:
+				if (UserInteractionRequest.SIGNED_IN.equals(answer.response())) {
+					// The window stored the sign-in in a commit of its own, which the run would read
+					// only from its next turn on.
+					context.catchUpWithCommits();
+					if (registry.isSignedIn(person, server)) {
+						InteractionRecorder.resolve(interactionId, InteractionState.RESOLVED,
+							UserInteractionRequest.SIGNED_IN);
+						return null;
+					}
+				}
+				InteractionRecorder.resolve(interactionId, InteractionState.CANCELLED, null);
+				return cancelledByUser(label);
+			case TIMED_OUT:
+				InteractionRecorder.resolve(interactionId, InteractionState.TIMED_OUT, null);
+				long minutes = Math.max(1, timeout.toMinutes());
+				return "Error: the user did not sign in at " + quoted(label) + " within " + minutes
+					+ (minutes == 1 ? " minute" : " minutes") + ". Answer without this service, and do not call its "
+					+ "tools again in this turn.";
+			default:
+				InteractionRecorder.resolve(interactionId, InteractionState.CANCELLED, null);
+				if (cancellation.isCancelled()) {
+					throw new CancellationException("The run was stopped while it waited for a sign-in.");
+				}
+				if (Thread.currentThread().isInterrupted()) {
+					return "Error: the sign-in at " + quoted(label) + " was interrupted. Answer without this service.";
+				}
+				return cancelledByUser(label);
+		}
+	}
+
+	private static String cancelledByUser(ResKey label) {
+		return "Error: the user cancelled the sign-in at " + quoted(label) + ". Answer without this service, "
+			+ "and do not call its tools again in this turn.";
 	}
 
 	/**

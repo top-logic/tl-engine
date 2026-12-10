@@ -12,7 +12,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.TimeZone;
 
-import com.top_logic.ai.chat.api.messages.InteractionOptionDto;
 import com.top_logic.ai.chat.api.messages.PendingInteractionDto;
 import com.top_logic.ai.chat.api.messages.RunStateEvent;
 import com.top_logic.ai.chat.api.messages.RunWaitingEvent;
@@ -26,6 +25,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.util.Resources;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
+import com.top_logic.ai.core.agent.approval.InteractionOption;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
 import com.top_logic.ai.core.agent.approval.PendingApproval;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
@@ -196,8 +196,8 @@ public final class RunStateFrame {
 			}
 			if (question != null) {
 				dto.setMultiSelect(question.isMultiSelect());
-				for (InteractionOptionDto option : DtoMapper.parseInteractionOptions(question.getOptions())) {
-					dto.addOption(option);
+				for (InteractionOption option : question.getOptions()) {
+					dto.addOption(DtoMapper.toOptionDto(option));
 				}
 			}
 			Date createdAt = request.getCreatedAt();

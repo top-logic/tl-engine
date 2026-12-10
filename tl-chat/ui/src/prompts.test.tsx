@@ -208,6 +208,50 @@ describe('a recorded approval', () => {
       expect(approvalOutcomeText('INTERRUPTED', labels)).not.toBe(labels.waiting)
     }
   })
+
+  /** A stop ends an approval as stopped, not as timed out. */
+  it('names an approval the stop ended', () => {
+    for (const language of ['de', 'en'] as const) {
+      const labels = bundle(language)
+      expect(approvalOutcomeText('CANCELLED', labels)).toBe(labels.approvalOutcomeCancelled)
+      expect(approvalOutcomeText('CANCELLED', labels)).not.toBe(labels.approvalOutcomeTimedOut)
+    }
+  })
+})
+
+/** The answer of the approval card names the request and the decision, never the tool. */
+describe('answering the approval card', () => {
+  it('sends the decision without the tool', async () => {
+    const sent: InteractionAnswer[] = []
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals: [approval()],
+        questions: [],
+        onRespond: async (given: InteractionAnswer) => {
+          sent.push(given)
+        },
+        onSignIn: async () => 'signed_in' as const,
+        onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        labels: bundle('de'),
+        dispatch: () => undefined,
+      }),
+    )
+    try {
+      await eventually(() => expect(container.querySelector('button')).not.toBeNull())
+      const forChat = [...container.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes(bundle('de').allowThisChat),
+      )
+      forChat!.click()
+      await eventually(() => expect(sent).toHaveLength(1))
+      expect(sent[0]).toEqual({ requestId: 'a1', response: 'APPROVED_FOR_SESSION' })
+    } finally {
+      root.unmount()
+      container.remove()
+    }
+  })
 })
 
 /** A choice question as the store builds one. */
@@ -218,7 +262,6 @@ function question(over: Partial<InteractionRequest> = {}): InteractionRequest {
     requestId: 'interaction-1',
     question: 'How often should the report run?',
     header: 'Schedule',
-    answered: false,
     timestamp: 0,
     interactionType: 'choice',
     options: [{ label: 'Monthly' }, { label: 'Quarterly' }],
@@ -393,7 +436,6 @@ function signInRequest(over: Partial<InteractionRequest> = {}): InteractionReque
     requestId: 'interaction-7',
     question: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
     header: 'Anmeldung',
-    answered: false,
     timestamp: 0,
     interactionType: 'sign_in',
     signIn: {
@@ -502,7 +544,9 @@ describe('the sign-in card', () => {
       await enter(page.field()!, `  ${TOKEN} `)
       page.button('Anmelden', page.dialog()!).click()
 
-      await eventually(() => expect(page.actions).toEqual([{ type: 'RESOLVE_INTERACTION', requestId: 'interaction-7' }]))
+      await eventually(() =>
+        expect(page.actions).toEqual([{ type: 'RESOLVE_INTERACTION', requestId: 'interaction-7', end: 'RESOLVED' }]),
+      )
       expect(page.signIns).toEqual([{ requestId: 'interaction-7', token: TOKEN }])
       expect(page.answers).toEqual([])
       await eventually(() => expect(page.dialog()).toBeNull())
@@ -568,7 +612,7 @@ describe('the sign-in card', () => {
       page.button('Schließen', page.dialog()!).click()
 
       await eventually(() => expect(page.dialog()).toBeNull())
-      expect(page.actions).toEqual([{ type: 'RESOLVE_INTERACTION', requestId: 'interaction-7' }])
+      expect(page.actions).toEqual([{ type: 'RESOLVE_INTERACTION', requestId: 'interaction-7', end: 'CANCELLED' }])
       expect(page.signIns).toHaveLength(1)
     } finally {
       page.unmount()
@@ -661,7 +705,6 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
       requestId: 'interaction-8',
       question: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
       header: 'Anmeldung',
-      answered: false,
       timestamp: 0,
       interactionType: 'sign_in',
       signIn: { server: 'gitea', label: 'Gitea', method: 'oauth', hint, agent: 'Recherche' },
@@ -839,7 +882,9 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
       await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
       page.button().click()
 
-      await eventually(() => expect(page.actions).toEqual([{ type: 'RESOLVE_INTERACTION', requestId: 'interaction-8' }]))
+      await eventually(() =>
+        expect(page.actions).toEqual([{ type: 'RESOLVE_INTERACTION', requestId: 'interaction-8', end: 'CANCELLED' }]),
+      )
       expect(opened.closed).toBe(true)
       expect(page.answers).toEqual([])
     } finally {

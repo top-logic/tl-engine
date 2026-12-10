@@ -346,14 +346,15 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * the account's windows started the run (#393).
 	 *
 	 * <p>
-	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_RESPONSE}, and for an approval {@link
-	 * #ARG_TOOL_NAME} and {@link #ARG_COMMENT}, for a choice question {@link #ARG_OWN_WORDS}.
+	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_RESPONSE}, and for an approval {@link #ARG_COMMENT},
+	 * for a choice question {@link #ARG_OWN_WORDS}. The answer comes the way
+	 * {@link AccountRuns#ANSWERED_IN_CHAT}.
 	 * Answered with {@link ChatStatusReply#getStatus()}: {@link #STATUS_OK}, or {@link
 	 * #STATUS_IGNORED} when no run of the account waits for the request - which a request of
 	 * another account is answered with too.
 	 * </p>
 	 *
-	 * @see AccountRuns#respond(TaskProgressTracker, Person, String, String, String, String, String)
+	 * @see AccountRuns#respond(Person, String, String, String, String, String)
 	 */
 	public static final String CMD_RESPOND = "respond";
 
@@ -374,7 +375,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * person may send it, so that nobody but the person chooses the account to sign in with.
 	 * </p>
 	 *
-	 * @see AccountRuns#signIn(TaskProgressTracker, Person, String, String)
+	 * @see AccountRuns#signIn(Person, String, String)
 	 */
 	public static final String CMD_SIGN_IN = "signIn";
 
@@ -488,9 +489,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** Argument of {@link #CMD_RESPOND}: the decision or the answer. */
 	public static final String ARG_RESPONSE = "response";
-
-	/** Argument of {@link #CMD_RESPOND}: the tool an approval is about. */
-	public static final String ARG_TOOL_NAME = "toolName";
 
 	/** Argument of {@link #CMD_RESPOND}: why a tool call was denied. */
 	public static final String ARG_COMMENT = "comment";
@@ -1090,7 +1088,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			description = "The id of the approval or question."),
 		@ReactParam(name = ARG_RESPONSE, type = "string", required = true,
 			description = "APPROVED, APPROVED_FOR_SESSION, REJECTED, or the answer to a question."),
-		@ReactParam(name = ARG_TOOL_NAME, type = "string", description = "The tool an approval is about."),
 		@ReactParam(name = ARG_COMMENT, type = "string", description = "Why a tool call was denied."),
 		@ReactParam(name = ARG_OWN_WORDS, type = "string",
 			description = "What the user typed for a choice question.")
@@ -1102,9 +1099,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (refused != null) {
 			return statusReply(refused);
 		}
-		boolean answered = person != null && AccountRuns.respond(_binding.tracker(), person, requestId,
-			stringArg(args, ARG_RESPONSE), stringArg(args, ARG_TOOL_NAME), stringArg(args, ARG_COMMENT),
-			stringArg(args, ARG_OWN_WORDS));
+		boolean answered = person != null && AccountRuns.respond(person, requestId,
+			stringArg(args, ARG_RESPONSE), stringArg(args, ARG_COMMENT), stringArg(args, ARG_OWN_WORDS),
+			AccountRuns.ANSWERED_IN_CHAT);
 		return statusReply(answered ? STATUS_OK : STATUS_IGNORED);
 	}
 
@@ -1128,7 +1125,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (person == null) {
 			return statusReply(STATUS_IGNORED);
 		}
-		switch (AccountRuns.signIn(_binding.tracker(), person, requestId, stringArg(args, ARG_TOKEN))) {
+		switch (AccountRuns.signIn(person, requestId, stringArg(args, ARG_TOKEN))) {
 			case SIGNED_IN:
 				return statusReply(STATUS_OK);
 			case REJECTED:

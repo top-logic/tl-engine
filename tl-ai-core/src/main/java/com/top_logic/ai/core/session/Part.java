@@ -184,6 +184,8 @@ public sealed interface Part {
 		DENIED,
 		/** Approval request timed out without a response. */
 		TIMED_OUT,
+		/** The run was stopped while the request was open. */
+		CANCELLED,
 		/**
 		 * The process ended while the request was open (#598).
 		 *
@@ -208,12 +210,14 @@ public sealed interface Part {
 	 * @param mode what the tool was classified as, or {@code null} if it was not recorded
 	 * @param decision user's decision, or {@code null} if pending
 	 * @param userComment optional user comment
+	 * @param answeredVia the way the decision came, for example a chat window; {@code null} when
+	 *        nobody answered, when the way is not known, and in entries recorded before it was
 	 * @param resolvedAt when the decision was made, or {@code null}
 	 */
 	record ApprovalPart(
 			String id, Instant timestamp, String toolCallId,
 			String toolName, String argsJson, String displayReason, ToolMode mode,
-			ApprovalDecision decision, String userComment, Instant resolvedAt
+			ApprovalDecision decision, String userComment, String answeredVia, Instant resolvedAt
 	) implements Part {
 
 		/**
@@ -229,14 +233,14 @@ public sealed interface Part {
 				String toolCallId, String toolName, String argsJson,
 				String displayReason, ToolMode mode) {
 			return new ApprovalPart(id, timestamp, toolCallId, toolName,
-				argsJson, displayReason, mode, null, null, null);
+				argsJson, displayReason, mode, null, null, null, null);
 		}
 
 		/** Records the user's approval decision. */
 		public ApprovalPart resolve(ApprovalDecision choice,
-				String comment, Instant resolvedTime) {
+				String comment, String via, Instant resolvedTime) {
 			return new ApprovalPart(id, timestamp, toolCallId, toolName,
-				argsJson, displayReason, mode, choice, comment, resolvedTime);
+				argsJson, displayReason, mode, choice, comment, via, resolvedTime);
 		}
 	}
 

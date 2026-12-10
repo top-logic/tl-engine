@@ -10,6 +10,7 @@ import {
   type ApprovalOutcome,
   type ApprovalRequest,
   type Asker,
+  type InteractionEnd,
   type InteractionRequest,
   type SignInPrompt,
 } from './types'
@@ -199,6 +200,8 @@ export function approvalOutcomeText(outcome: ApprovalOutcome, labels: Labels): s
       return labels.approvalOutcomeRejected
     case 'TIMED_OUT':
       return labels.approvalOutcomeTimedOut
+    case 'CANCELLED':
+      return labels.approvalOutcomeCancelled
     case 'INTERRUPTED':
       return labels.approvalOutcomeInterrupted
     default:
@@ -336,7 +339,7 @@ function ApprovalCard({
 }) {
   const Button = usePart('Button')
   const send = async (response: 'APPROVED' | 'APPROVED_FOR_SESSION' | 'REJECTED') => {
-    await onRespond({ requestId: item.approvalRequestId, response, toolName: item.toolName })
+    await onRespond({ requestId: item.approvalRequestId, response })
     dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: item.approvalRequestId, outcome: response })
   }
   return (
@@ -460,7 +463,7 @@ function QuestionCard({
   const choice = item.interactionType === 'choice' && item.options ? item.options : null
   const submit = async (answer: string, ownWords?: string) => {
     await onRespond({ requestId: item.requestId, response: answer, ...(ownWords ? { ownWords } : {}) })
-    dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId })
+    dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId, end: 'RESOLVED' })
   }
   const toggle = (label: string) => {
     setPicked((prev) => {
@@ -597,11 +600,11 @@ function SignInCard({
   const [starting, setStarting] = useState(false)
   const [opened, setOpened] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const resolve = () => dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId })
+  const resolve = (end: InteractionEnd) => dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId, end })
   const cancel = async () => {
     setEntering(false)
     await onRespond({ requestId: item.requestId, response: SIGN_IN_CANCELLED })
-    resolve()
+    resolve('CANCELLED')
   }
 
   /**
@@ -640,7 +643,7 @@ function SignInCard({
     }
     page.close()
     if (start.kind === 'gone') {
-      resolve()
+      resolve('CANCELLED')
       return
     }
     setOpened(false)
@@ -694,9 +697,9 @@ function SignInCard({
           signIn={signIn}
           labels={labels}
           onSubmit={(token) => onSignIn(item.requestId, token)}
-          onDone={() => {
+          onDone={(end) => {
             setEntering(false)
-            resolve()
+            resolve(end)
           }}
           onClose={() => setEntering(false)}
         />
@@ -735,8 +738,8 @@ function TokenDialog({
   signIn: SignInPrompt
   labels: Labels
   onSubmit: (token: string) => Promise<SignInOutcome>
-  /** The card is answered: the user signed in, or closed the dialog of a request that has ended. */
-  onDone: () => void
+  /** The card has ended: the user signed in, or closed the dialog of a request that has ended. */
+  onDone: (end: InteractionEnd) => void
   onClose: () => void
 }) {
   const Button = usePart('Button')
@@ -748,7 +751,7 @@ function TokenDialog({
   const [problem, setProblem] = useState<'rejected' | 'failed' | 'gone' | null>(null)
   const ended = problem === 'gone'
   // No run waits for a request that has ended, so closing the dialog answers its card too.
-  const close = ended ? onDone : onClose
+  const close = ended ? () => onDone('CANCELLED') : onClose
 
   useEffect(() => {
     const el = dialog.current
@@ -785,7 +788,7 @@ function TokenDialog({
       setProblem(outcome)
       return
     }
-    onDone()
+    onDone('RESOLVED')
   }
 
   return (

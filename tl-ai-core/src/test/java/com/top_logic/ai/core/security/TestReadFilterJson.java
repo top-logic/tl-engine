@@ -46,8 +46,8 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * Tests the JSON output of {@link ReadFilter} against real model objects: the identity of objects
- * and classifiers, dates, whole numbers, the omission of unreadable objects, the cut list and the
- * reading list entries of everything written.
+ * and classifiers, dates, whole numbers, the placeholder of an object the principal may not discover,
+ * the cut list and the reading list entries of everything written.
  */
 public class TestReadFilterJson extends BasicTestCase {
 

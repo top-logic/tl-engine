@@ -127,11 +127,11 @@ public class SecDemoObjectEditTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * A ticket of Alpha relates to a ticket of Beta, which the partner of Alpha may not read. She
+	 * A ticket of Alpha relates to a ticket of Beta, which the partner of Alpha may not discover. She
 	 * relates it to the other ticket of Alpha with the list that she reads plus that ticket: the Beta
 	 * ticket stays, and no answer names it. The list that she reads, sent again, is no change.
 	 */
-	public void testARelatedTicketThatThePartnerMayNotReadStays() {
+	public void testARelatedTicketThatThePartnerMayNotSeeStays() {
 		List<TLObject> alpha = ticketsOf(ALPHA);
 		TLObject ticket = alpha.get(0);
 		TLObject other = alpha.get(1);
@@ -364,7 +364,7 @@ public class SecDemoObjectEditTest extends SecDemoPersonaTest {
 
 	/** Neither the identifier nor the title of the given ticket is in the answer of the turn. */
 	private static void assertNoSignOf(TLObject ticket, Turn turn) {
-		assertFalse("The answer must not name a ticket that the run may not read: " + turn.answer(),
+		assertFalse("The answer must not name a ticket that the run may not see: " + turn.answer(),
 			turn.answer().contains(ReadFilter.idOf(ticket))
 				|| turn.answer().contains((String) ticket.tValue(part("pm:Ticket#title"))));
 	}

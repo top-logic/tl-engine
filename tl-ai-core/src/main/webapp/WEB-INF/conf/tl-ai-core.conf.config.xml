@@ -1382,7 +1382,7 @@ Control flow: expression-only: `cond ? a : b`, `switch { ... }`.
 </workflow>
 
 <security>
-A script runs with YOUR USER'S rights: `all(...)`, references and `referers` deliver only the objects the user may discover, and the tools leave every object the user may not read out of what they answer. A count and a label (`toString($obj)`, `"" + $obj`) are plain values and are returned in full; they cover every object the user may discover, also one the user may not read. So filter with `.filter(x -> $x.canRead())` inside the script before you count objects or turn them into text, and never present a label out of a script as proof the user may see that object. `filterSecurity(...)` removes only objects the user may not discover, which the script never holds, so it does not restrict to readable objects.
+A script runs with YOUR USER'S rights: `all(...)`, references and `referers` deliver only the objects the user may discover, and the tools show such an object with its label, also one the user may not read; an object the user may not discover is missing from a script's result. A count and a label (`toString($obj)`, `"" + $obj`) are plain values and are returned in full; they cover every object the user may discover, also one the user may not read. To count or label only the objects the user may read, filter with `.filter(x -> $x.canRead())` inside the script first, and never present a label out of a script as proof the user may open that object. `filterSecurity(...)` removes only objects the user may not discover, which the script never holds, so it does not restrict to readable objects.
 </security>
 
 <tools_ref>
@@ -1440,7 +1440,7 @@ The answer is JSON:
 </more_than_50>
 
 <rights>
-- The expression runs with the rights of the user you work for. `all(...)`, references and `referers` deliver only the objects the user may discover, and the answer leaves out every object the user may not read - so a page can have fewer entries than asked for.
+- The expression runs with the rights of the user you work for. `all(...)`, references and `referers` deliver only the objects the user may discover, and the answer shows them with their labels, also those the user may not read. An object the user may not discover is missing: a list leaves it out, a reference to it is null, and `size()` does not count it - unlike getInstance, which shows it as {"_hidden": true} at its place.
 - A count, a sum or a label (`toString($x)`) is a plain value and is not filtered afterwards. It covers every object the user may discover, which includes objects the user may discover but not read. To count or label only what the user may read, filter first: `.filter(x -> $x.canRead())`.
 - `filterSecurity(...)` removes only objects the user may not discover. In a query the sources already did that, so it changes nothing here; it does not restrict to readable objects.
 - Never present a label computed in an expression as proof that the user may open that object.

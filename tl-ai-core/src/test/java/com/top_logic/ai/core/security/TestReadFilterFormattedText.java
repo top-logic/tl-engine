@@ -80,9 +80,9 @@ public class TestReadFilterFormattedText extends BasicTestCase {
 
 	/**
 	 * A link to an object the principal may not discover reaches the model as the placeholder of a
-	 * masked element, a link to a readable object as it is stored.
+	 * masked element, a link to a discoverable object as it is stored.
 	 */
-	public void testLinkToUnreadableObjectIsMasked() {
+	public void testLinkToUndiscoverableObjectIsMasked() {
 		ReadFilter filter = filter();
 
 		String source = ((StructuredText) filter.visible(mixedText())).getSourceCode();

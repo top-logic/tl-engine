@@ -25,6 +25,7 @@ import com.top_logic.basic.config.annotation.EnumDefaultValue;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Ref;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
@@ -33,7 +34,9 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.layout.form.values.edit.annotation.Advanced;
+import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.PropertyGroup;
+import com.top_logic.layout.form.values.edit.mode.DisabledIf;
 import com.top_logic.ai.core.tools.web.BrowsingPolicy;
 import com.top_logic.ai.core.tools.web.FilteringProxy;
 import com.top_logic.ai.core.tools.web.UrlSafety;
@@ -460,7 +463,9 @@ public class BrowserToolsService extends ConfiguredManagedClass<BrowserToolsServ
 		 *           target host equals one of these entries or is a sub-domain of one. An empty
 		 *           list refuses every navigation (fail-closed), unless {@link #isAllowAnyDomain()}
 		 *           is set. This is policy configuration - it is not the model-supplied
-		 *           {@code allowedDomains} argument of {@link WebSearchTool}.
+		 *           {@code allowedDomains} argument of {@link WebSearchTool}. The field accepts no
+		 *           input while {@link #isAllowAnyDomain()} is set, because the list is not used
+		 *           then. {@link #getBlockedDomains()} stays editable: it applies in both cases.
 		 *
 		 * @see #ALLOWED_DOMAINS
 		 */
@@ -468,6 +473,7 @@ public class BrowserToolsService extends ConfiguredManagedClass<BrowserToolsServ
 		@Format(CommaSeparatedStrings.class)
 		@Label("Allowed domains")
 		@AllowedWebsitesGroup
+		@DynamicMode(fun = DisabledIf.class, args = @Ref(ALLOW_ANY_DOMAINS))
 		List<String> getAllowedDomains();
 
 		/**

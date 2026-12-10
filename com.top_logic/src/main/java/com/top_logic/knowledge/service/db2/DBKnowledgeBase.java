@@ -649,8 +649,11 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 				_schemaSetup = loadSchemaSetup(context, _configuration, connectionPool);
 			}
 			this.dbHelper = this.connectionPool.getSQLDialect();
-			this.moRepository =
+			DBTypeRepository typeRepository =
 				DBTypeRepository.newRepository(context, this.dbHelper, _schemaSetup, !disableVersioning);
+			DBTypeRepository.checkBinaryAttributes(context, typeRepository);
+			context.checkErrors();
+			this.moRepository = typeRepository;
     		
 			initKeyAttributes();
 			initIdFactory();

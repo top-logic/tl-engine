@@ -482,7 +482,6 @@ public class DBTypeRepository extends AbstractTypeSystem implements MORepository
 			SchemaSetup.effectiveBranchLast(schemaSetup.getConfig(), sqlDialect));
 		MOFactory typeFactory = new DBKnowledgeTypeFactory(versioning);
 		schemaSetup.createTypes(context, result, typeFactory);
-		checkBinaryAttributes(context, result);
 		context.checkErrors();
 		result.resolveReferences();
 		return result;
@@ -498,12 +497,14 @@ public class DBTypeRepository extends AbstractTypeSystem implements MORepository
 	 * attributes of the knowledge base must be declared with one of the binary attribute kinds (see
 	 * {@link AbstractBinaryAttribute}). A schema stored in the database by an earlier version may
 	 * still contain plain BLOB attributes; these are read by migration processors (e.g.
-	 * {@link MigrateBinaryAttributeProcessor}) that migrate them to a binary attribute kind, which
-	 * is why the plain attribute is not rejected when its declaration is parsed but only when the
-	 * types of a knowledge base are set up.
+	 * {@link MigrateBinaryAttributeProcessor}) that migrate them to a binary attribute kind. Other
+	 * migration processors build type repositories from such a stored schema as well. Therefore,
+	 * neither parsing the declaration nor {@link #newRepository(InstantiationContext, DBHelper,
+	 * SchemaSetup, boolean) creating a type repository} rejects a plain attribute, only the start of
+	 * a knowledge base does.
 	 * </p>
 	 */
-	private static void checkBinaryAttributes(InstantiationContext context, DBTypeRepository repository) {
+	public static void checkBinaryAttributes(InstantiationContext context, DBTypeRepository repository) {
 		for (MetaObject type : repository.metaMap.values()) {
 			if (!(type instanceof MOStructure)) {
 				continue;

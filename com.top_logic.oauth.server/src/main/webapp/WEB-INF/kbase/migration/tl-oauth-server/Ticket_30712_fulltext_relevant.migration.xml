@@ -31,9 +31,6 @@
 		<dependency name="Ticket_30513_full_text_annotations"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_27736_Upgrade_layout"
-			module="tl-monitoring"
-		/>
 		<dependency name="Ticket_30696_oauth_secrets"
 			module="tl-oauth-server"
 		/>

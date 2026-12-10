@@ -1654,6 +1654,56 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(target.hasAttribute('data-tl-state')).toBe(false);
       expect(optionOf('Daily').hasAttribute('data-tl-state')).toBe(false);
     });
+
+    describe('after an event was moved', () => {
+      function drop(title: string, day: string) {
+        const data = transfer();
+        fireEvent.dragStart(optionOf(title), { dataTransfer: data });
+        fireEvent.dragOver(cellOf(day), { dataTransfer: data });
+        fireEvent.drop(cellOf(day), { dataTransfer: data });
+        fireEvent.dragEnd(optionOf(title));
+      }
+
+      it('shows the event at its new day until the events of the server arrive', async () => {
+        const state = month();
+        mountAdapter(TLCalendar, state);
+        await settle();
+        expect(optionOf('Daily').style.gridColumn).toBe('2');
+
+        drop('Daily', 'Donnerstag, 8. Oktober 2026');
+        await settle();
+        // No jump back to the old day while the server's answer is on its way.
+        expect(optionOf('Daily').style.gridColumn).toBe('4');
+
+        // The events of the server decide: here they keep the event where it was.
+        patchState({ events: [...(state.events as unknown[])] });
+        await settle();
+        expect(optionOf('Daily').style.gridColumn).toBe('2');
+      });
+
+      it('puts the event back at once when the server does not carry out the move', async () => {
+        mountAdapter(TLCalendar, month());
+        await settle();
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        drop('Daily', 'Donnerstag, 8. Oktober 2026');
+        await settle();
+
+        expect(optionOf('Daily').style.gridColumn).toBe('2');
+        error.mockRestore();
+      });
+
+      it('sends nothing for a drop on the day the event is on', async () => {
+        const sent = mountAdapter(TLCalendar, month());
+        await settle();
+
+        drop('Daily', 'Dienstag, 6. Oktober 2026');
+        await settle();
+
+        expect(sentOf(sent, CMD_MOVE_EVENT)).toEqual([]);
+      });
+    });
   });
 
   describe('in the year view', () => {

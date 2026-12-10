@@ -174,6 +174,12 @@ interface Ctx {
   now: number;
   events: Ev[];
   send: (command: string, args?: Record<string, unknown>) => void;
+  /**
+   * Gives an event a new time and reports it to the server (`moveEvent`, or `resizeEvent` where
+   * only the end changes). The event shows the new time at once and keeps it until the events of
+   * the server arrive; a command the server does not carry out puts it back.
+   */
+  place: (id: string, start: number, end: number) => void;
   i18n: Record<string, string>;
   paint: (ev: Ev) => Paint;
 }
@@ -626,12 +632,12 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
           // Only a real move (pointer actually shifted the event) writes back; a plain click falls
           // through to selection without a no-op transaction.
           if (start !== d.origStartMs) {
-            send('moveEvent', { eventId: d.id, start, end: start + d.dur * MS_MIN });
+            ctx.place(d.id, start, start + d.dur * MS_MIN);
           }
         } else if (d.mode === 'resize') {
           const end = d.dayStart + d.endMin * MS_MIN;
           if (end !== d.origEndMs) {
-            send('resizeEvent', { eventId: d.id, end });
+            ctx.place(d.id, events.find((ev) => ev.id === d.id)!.start, end);
           }
         } else {
           const from = Math.min(d.fromMin, d.toMin);
@@ -1022,7 +1028,9 @@ const MonthGrid: React.FC<{ ctx: Ctx; rangeStart: number; anchorMonth: number }>
       return;
     }
     const delta = day - startOfDay(ev.start);
-    send('moveEvent', { eventId: id, start: ev.start + delta, end: ev.end + delta });
+    if (delta !== 0) {
+      ctx.place(id, ev.start + delta, ev.end + delta);
+    }
   };
 
   return (
@@ -1263,6 +1271,28 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
     return readable.get(color)!;
   };
 
+  // The times given by a drag that the server has not answered yet, by event id. Its events end
+  // them: a new list of events is the answer to every move before it.
+  const [placed, setPlaced] = useState<Record<string, { start: number; end: number }>>({});
+  useEffect(() => setPlaced({}), [state.events]);
+  const unplace = (id: string) => setPlaced(({ [id]: _, ...rest }) => rest);
+  const events = parseEvents(state.events).map((ev) => (placed[ev.id] ? { ...ev, ...placed[ev.id] } : ev));
+  const place = (id: string, start: number, end: number) => {
+    const ev = events.find((x) => x.id === id);
+    if (!ev) {
+      return;
+    }
+    setPlaced((current) => ({ ...current, [id]: { start, end } }));
+    const answer = start === ev.start
+      ? send('resizeEvent', { eventId: id, end })
+      : send('moveEvent', { eventId: id, start, end });
+    void answer.then((result) => {
+      if (!result || result.success === false) {
+        unplace(id);
+      }
+    });
+  };
+
   const ctx: Ctx = {
     locale: (state.locale as string) ?? 'en',
     firstDayOfWeek: (state.firstDayOfWeek as number) ?? 0,
@@ -1271,8 +1301,9 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
     dayEndHour: (state.dayEndHour as number) ?? 18,
     editable: state.editable !== false,
     now: (state.now as number) ?? Date.now(),
-    events: parseEvents(state.events),
+    events,
     send,
+    place,
     i18n,
     paint: (ev) => paintOf(ev, readableOn),
   };

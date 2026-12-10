@@ -19,6 +19,7 @@ import com.top_logic.basic.col.filter.FilterFactory;
 import com.top_logic.dob.NamedValues;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.meta.MOStructure;
+import com.top_logic.knowledge.objects.DestinationIterator;
 import com.top_logic.knowledge.objects.KAIterator;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -26,6 +27,7 @@ import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.objects.SourceIterator;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.db2.FlexData;
+import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -229,7 +231,7 @@ public class MapBasedPersistancySupport {
 	public static void assignContainer(Wrapper query, Person anOwner,
 			String anOwnerAssociation) {
 		{
-			KnowledgeBase aKB = query.tHandle().getKnowledgeBase();
+			KnowledgeBase aKB = query.tKnowledgeBase();
 
 			// Owner
 			if (anOwner != null) {
@@ -265,7 +267,7 @@ public class MapBasedPersistancySupport {
 	 */
 	public static void assignContainer(Wrapper aContainer, Group aGroup, String aGroupAssociation) {
 		{
-			KnowledgeBase aKB = aContainer.tHandle().getKnowledgeBase();
+			KnowledgeBase aKB = aContainer.tKnowledgeBase();
 			if (aGroup != null) {
 				aKB.createAssociation(aContainer.tHandle(), aGroup.tHandle(), aGroupAssociation);
 			}
@@ -283,7 +285,8 @@ public class MapBasedPersistancySupport {
 	 *         <code>null</code>
 	 */
     public static List getGroupAssociation(Wrapper aKO) {
-    	return aKO.getOutgoingWrappers(PUBLISHING_ASSOCIATION, null);
+    	return AbstractWrapper.getWrappersFromAssociations(
+			new DestinationIterator((KnowledgeObject) aKO.tHandle(), PUBLISHING_ASSOCIATION), null);
     }
     
     /**
@@ -291,8 +294,8 @@ public class MapBasedPersistancySupport {
 	 */
 	public static void deleteGroupAssociation(Wrapper aKO, Group aGroup) {
 		{
-			Iterator theIt = aKO.tHandle().getOutgoingAssociations(PUBLISHING_ASSOCIATION);
-			KnowledgeBase theKB = aKO.getKnowledgeBase();
+			Iterator theIt = ((KnowledgeObject) aKO.tHandle()).getOutgoingAssociations(PUBLISHING_ASSOCIATION);
+			KnowledgeBase theKB = aKO.tKnowledgeBase();
 			while (theIt.hasNext()) {
 				KnowledgeAssociation theKA = (KnowledgeAssociation) theIt.next();
 				KnowledgeObject destinationObject = theKA.getDestinationObject();

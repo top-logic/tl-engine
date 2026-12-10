@@ -1,5 +1,5 @@
 ---
-description: Read before creating or restructuring the Maven project of a TopLogic application or fragment module - generating it with the archetype tl-archetype-app (properties ui, moduleType, useAI, useBPE, ... and their defaults), the POM without parent (property tl.version, import of the BOM tl-bom, packaging tl-app / tl-fragment of tl-maven-plugin with extensions), depending on a preview version of the engine instead of a snapshot (version X.Y.Z-alphaN.n, tag PREVIEW/TL_<version>, change list, Renovate configuration), a company parent POM, the feature starters tl-starter-react / -classic / -ai / -ai-search and the single feature modules, the generic OpenID Connect login of useSSO (variables tl_pac_discovery_uri, tl_pac_client_id, tl_pac_secret, tl_pac_label, ...), an application depending on a fragment, the start in development mode (properties tl.port, tl.contextPath, variable tl_host), the tl.deb.* properties of the Debian package, switching an existing project from the parent tl-parent-app to the packaging, and inheriting tl-parent-app instead.
+description: Read before creating or restructuring the Maven project of a TopLogic application or fragment module - generating it with the archetype tl-archetype-app (properties ui, moduleType, useAI, useBPE, ... and their defaults), the POM without parent (property tl.version, import of the BOM tl-bom, packaging tl-app / tl-fragment of tl-maven-plugin with extensions), depending on a preview version of the engine instead of a snapshot (tag PREVIEW/TL_<version>, change list, Renovate configuration), a company parent POM, the feature starters tl-starter-react / -classic / -ai / -ai-search and the single feature modules, the generic OpenID Connect login of useSSO (variables tl_pac_discovery_uri, tl_pac_client_id, tl_pac_secret, tl_pac_label, ...), an application depending on a fragment, the start in development mode (properties tl.port, tl.contextPath, variable tl_host), the tl.deb.* properties of the Debian package, switching an existing project from the parent tl-parent-app to the packaging, and inheriting tl-parent-app instead.
 order: 10
 ---
 
@@ -172,16 +172,12 @@ moving to the next one is a deliberate step with a known list of tickets.
   job publishes the built state to the release repository `tl-releases`, without a commit on
   `master`. The tag `PREVIEW/TL_<version>` of the engine repository contains exactly the published
   sources.
-- **Version**: `X.Y.Z-alpha<N>.<n>`, where `X.Y.Z-SNAPSHOT` is the version of `master`, `N` the last
-  alpha release of `X.Y.Z` (`0` before the first one), and `n` the number of the nightly build (tag
-  `BUILD/BUILD-<n>`), e.g. `8.0.0-alpha12.813`. Maven orders a preview version after the alpha
-  release it is based on and before the next alpha release or the final release:
-  `8.0.0-alpha12 < 8.0.0-alpha12.813 < 8.0.0-alpha13 < 8.0.0 < 8.1.0-alpha0.820 < 8.1.0-alpha1`.
+- **Version**: `X.Y.Z-alpha<n>`, where `X.Y.Z-SNAPSHOT` is the version of the development line.
 - **Use**: set `tl.version` to the preview version. It is a release version, so the project needs
   no snapshot repository and no `mvn -U`.
 
   ```xml
-  <tl.version>8.0.0-alpha12.813</tl.version>
+  <tl.version>X.Y.Z-alpha<n></tl.version>
   ```
 
 - **Change list**: each preview version has a pre-release in the engine repository,
@@ -317,6 +313,22 @@ proxy): any answer but `200` with the body `OK` counts as "nothing running", `20
 body ends the start with "Port is occupied". The server answers `/admin/stop` only for a request
 from the local machine (a loopback address); a request from any other address gets `403` and the
 server keeps running.
+
+The first start on an empty database creates the account `root` with a generated password and logs
+it once, as one framed message of level `INFO` at the end of the start messages (the log is the
+console here):
+
+```
+*************************************************
+***                                           ***
+***  Initial password for 'root': <password>  ***
+***                                           ***
+*************************************************
+```
+
+The variable `tl_initial_password` (environment variable or system property) gives the password
+instead; then the log contains only a line of level `INFO` saying that the password was set from
+the variable, without the password.
 
 ## The generic OpenID Connect login
 

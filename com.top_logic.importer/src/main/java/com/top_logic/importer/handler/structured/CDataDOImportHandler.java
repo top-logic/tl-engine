@@ -13,6 +13,7 @@ import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObject;
 import com.top_logic.dob.ex.NoSuchAttributeException;
+import com.top_logic.element.meta.kbbased.PersistentObjectImpl;
 import com.top_logic.importer.base.ImportValueProvider;
 import com.top_logic.importer.base.StructuredDataImportPerformer.StructureImportResult;
 import com.top_logic.knowledge.wrap.Wrapper;
@@ -79,7 +80,7 @@ public class CDataDOImportHandler<C extends CDataDOImportHandler.Config, O exten
         String theLang = (String) aDO.getAttributeValue(this.languageKey);
 
         if (aLanguage.equalsIgnoreCase(theLang)) {
-            anAttributed.setValue(aKey, this.toString(aDO));
+            PersistentObjectImpl.setValue(anAttributed, aKey, this.toString(aDO));
             aResult.addUpdated(anAttributed, null);
         }
     }

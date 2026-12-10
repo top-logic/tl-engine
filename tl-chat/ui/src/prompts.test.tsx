@@ -109,7 +109,7 @@ describe('the approval card', () => {
       }),
     )
     const pre = () => container.querySelector('.tool-args pre')!
-    const more = () => container.querySelector<HTMLButtonElement>('.tool-args-more')!
+    const more = () => container.querySelector<HTMLButtonElement>('.tool-args button')!
     try {
       await eventually(() => expect(more()).not.toBeNull())
       expect(pre().className).toBe('tool-args-text')
@@ -182,7 +182,7 @@ describe('the approval card', () => {
   })
 
   it('accents neither answer', () => {
-    expect(card(approval())).not.toContain('prompt-continue')
+    expect(card(approval())).not.toContain('data-appearance="primary"')
   })
 
   it('says why it is asking, in the language of the reader', () => {
@@ -203,6 +203,48 @@ describe('a recorded approval', () => {
       expect(approvalOutcomeText('INTERRUPTED', labels)).not.toBe(labels.waiting)
     }
   })
+
+  /** A stop ends an approval as stopped, not as timed out. */
+  it('names an approval the stop ended', () => {
+    for (const language of ['de', 'en'] as const) {
+      const labels = bundle(language)
+      expect(approvalOutcomeText('CANCELLED', labels)).toBe(labels.approvalOutcomeCancelled)
+      expect(approvalOutcomeText('CANCELLED', labels)).not.toBe(labels.approvalOutcomeTimedOut)
+    }
+  })
+})
+
+/** The answer of the approval card names the request and the decision, never the tool. */
+describe('answering the approval card', () => {
+  it('sends the decision without the tool', async () => {
+    const sent: InteractionAnswer[] = []
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals: [approval()],
+        questions: [],
+        onRespond: async (given: InteractionAnswer) => {
+          sent.push(given)
+        },
+        labels: bundle('de'),
+        dispatch: () => undefined,
+      }),
+    )
+    try {
+      await eventually(() => expect(container.querySelector('button')).not.toBeNull())
+      const forChat = [...container.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes(bundle('de').allowThisChat),
+      )
+      forChat!.click()
+      await eventually(() => expect(sent).toHaveLength(1))
+      expect(sent[0]).toEqual({ requestId: 'a1', response: 'APPROVED_FOR_SESSION' })
+    } finally {
+      root.unmount()
+      container.remove()
+    }
+  })
 })
 
 /** A choice question as the store builds one. */
@@ -213,7 +255,6 @@ function question(over: Partial<InteractionRequest> = {}): InteractionRequest {
     requestId: 'interaction-1',
     question: 'How often should the report run?',
     header: 'Schedule',
-    answered: false,
     timestamp: 0,
     interactionType: 'choice',
     options: [{ label: 'Monthly' }, { label: 'Quarterly' }],
@@ -262,6 +303,15 @@ describe('the question card', () => {
     return found
   }
 
+  /** The radio button or checkbox of the answer whose label says `text`. */
+  function choice(container: HTMLElement, text: string): HTMLInputElement {
+    const found = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]')].find(
+      (input) => input.closest('label')?.textContent?.includes(text),
+    )
+    if (!found) throw new Error(`No choice "${text}".`)
+    return found
+  }
+
   async function type(container: HTMLElement, text: string) {
     const input = container.querySelector<HTMLInputElement>('.prompt-input')
     if (!input) throw new Error('No text field.')
@@ -272,7 +322,7 @@ describe('the question card', () => {
 
   /** Opens the field for an answer in the user's own words. */
   async function ownAnswer(container: HTMLElement) {
-    button(container, 'Eigene Antwort…').click()
+    choice(container, 'Eigene Antwort…').click()
     await eventually(() => expect(container.querySelector('.prompt-input')).not.toBeNull())
   }
 
@@ -313,7 +363,7 @@ describe('the question card', () => {
 
   it('sends the own answer beside the options picked in a multi select', async () => {
     const body = await answer(question({ multiSelect: true }), async (container) => {
-      button(container, 'Monthly').click()
+      choice(container, 'Monthly').click()
       await ownAnswer(container)
       await type(container, 'und im Dezember')
       button(container, 'Weiter').click()
@@ -326,7 +376,7 @@ describe('the question card', () => {
     const body = await answer(question(), async (container) => {
       await ownAnswer(container)
       await type(container, 'verworfen')
-      button(container, 'Quarterly').click()
+      choice(container, 'Quarterly').click()
       await eventually(() => expect(container.querySelector('.prompt-input')).toBeNull())
       button(container, 'Weiter').click()
     })

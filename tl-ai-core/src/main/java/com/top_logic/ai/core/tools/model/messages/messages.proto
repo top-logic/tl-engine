@@ -816,14 +816,24 @@ message SearchResult {
 	string qualifiedName;
 
 	/**
-	 * Relevance score.
+	 * Relevance score: the sum of the scores of the words in {@link #matchedWords}, each scored by
+	 * the field it matched (exact name, name prefix, name contains, qualified name, label,
+	 * description).
 	 */
 	int score;
 
 	/**
-	 * Which field was matched (name, <code>qualifiedName</code>, label, description).
+	 * Which field the best scoring word of the element itself matched (name,
+	 * <code>qualifiedName</code>, label, description).
 	 */
 	string matchedField;
+
+	/**
+	 * The words of the query that count for this element, in the order of the query: the words that
+	 * match the element itself and, for an attribute, the words that match name or label of the type
+	 * it is defined in.
+	 */
+	repeated string matchedWords;
 
 	/**
 	 * Contextual information (module, type, counts, etc.).
@@ -851,6 +861,24 @@ message SearchResponse {
 	 * Number of results.
 	 */
 	int resultCount;
+
+	/**
+	 * Number of elements that qualify as results. Is greater than {@link #resultCount} if more
+	 * elements matched than {@link #results} holds.
+	 */
+	int totalCount;
+
+	/**
+	 * Whether all words of the query count for each of the {@link #results}. If no element
+	 * matches all words, the results are the elements that match at least one word, ordered by the
+	 * number of their {@link SearchResult#matchedWords}.
+	 */
+	boolean allWordsMatched;
+
+	/**
+	 * The words of the query that match no element.
+	 */
+	repeated string unmatchedWords;
 
 	/**
 	 * List of search results.

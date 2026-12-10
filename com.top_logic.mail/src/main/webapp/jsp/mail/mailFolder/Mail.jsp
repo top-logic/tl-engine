@@ -110,7 +110,7 @@ FormContext   theContext    = theComponent.getFormContext();
 					</tr>
 				</table>
 				<%
-				String theDSN = ResourceViewerServlet.getDocumentReference((String) theModel.getValue(KOAttributes.PHYSICAL_RESOURCE), null);
+				String theDSN = ResourceViewerServlet.getDocumentReference((String) theModel.tValueByName(KOAttributes.PHYSICAL_RESOURCE), null);
 				String theURL = request.getContextPath() + "/servlet/ResourceViewerServlet?command=" + ResourceViewerServlet.COMMAND_INLINE +
 				'&' + ResourceViewerServlet.PARAM_REF + '=' + theDSN;
 				%>

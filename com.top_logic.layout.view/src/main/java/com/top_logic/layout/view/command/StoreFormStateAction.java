@@ -39,6 +39,14 @@ import com.top_logic.util.error.TopLogicException;
  * are applied to the transient object only.
  * </p>
  *
+ * <p>
+ * The form keeps its input as unsaved changes until the outermost transaction is committed; only
+ * then it continues with an edit session without unsaved changes. When the commit fails, or a later
+ * action in the {@link WithTransactionAction} fails, the form still holds all input, and storing
+ * again tries the commit again. A save chain therefore stores in the {@link WithTransactionAction}
+ * and leaves the edit mode with a {@link LeaveEditModeAction} placed after it.
+ * </p>
+ *
  * @implNote The changes are stored by {@link FormControl#executeStoreState()}.
  */
 @InApp
@@ -75,10 +83,9 @@ public class StoreFormStateAction implements ViewAction {
 		}
 
 		FormControl formControl = (FormControl) formModel;
+		// Once the stored values are committed, the form continues with a clean edit session and no
+		// longer reports them as unsaved changes.
 		Object result = formControl.executeStoreState();
-		// The stored values live in the base object now - continue with a clean edit session so
-		// the form no longer reports the already-stored values as unsaved changes.
-		formControl.refreshEditSession();
 		return result != null ? result : input;
 	}
 }

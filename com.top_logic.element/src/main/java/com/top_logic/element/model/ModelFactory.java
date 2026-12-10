@@ -5,25 +5,12 @@
  */
 package com.top_logic.element.model;
 
-import java.util.HashMap;
-import java.util.Map;
-
-import com.top_logic.basic.LogProtocol;
-import com.top_logic.element.config.ClassConfig;
-import com.top_logic.element.config.ModuleConfig;
-import com.top_logic.element.config.annotation.ScopeRef;
 import com.top_logic.element.meta.MetaElementFactory;
-import com.top_logic.element.meta.schema.HolderType;
-import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.element.structured.TLStructureFactory;
-import com.top_logic.element.structured.wrap.StructuredElementWrapperFactory;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLScope;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.config.ScopeConfig;
-import com.top_logic.model.config.TypeConfig;
 import com.top_logic.model.factory.TLFactory;
 
 /**
@@ -35,11 +22,6 @@ public abstract class ModelFactory implements TLStructureFactory {
 
 	private TLModule _module;
 
-	/**
-	 * {@link ClassConfig} scope by class name.
-	 */
-	private Map<String, ScopeConfig> _scopeConfigs = new HashMap<>();
-
 	@Override
 	public TLModule getModule() {
 		return _module;
@@ -48,30 +30,13 @@ public abstract class ModelFactory implements TLStructureFactory {
 	/**
 	 * Starts this factory.
 	 * 
-	 * @param moduleConfig
-	 *        The model definition to read.
 	 * @param module
 	 *        The module this factory is responsible for.
 	 */
-	public final void startUp(ModuleConfig moduleConfig, TLModule module) {
+	public final void startUp(TLModule module) {
 		_module = module;
 
-		registerScopes(moduleConfig);
-
 		startUp();
-	}
-
-	private void registerScopes(ScopeConfig scopeConf) {
-		if (scopeConf == null) {
-			return;
-		}
-		for (TypeConfig typeConfig : scopeConf.getTypes()) {
-			if (typeConfig instanceof ScopeConfig) {
-				ScopeConfig innerConfig = (ScopeConfig) typeConfig;
-				_scopeConfigs.put(typeConfig.getName(), innerConfig);
-				registerScopes(innerConfig);
-			}
-		}
 	}
 
 	@Override
@@ -94,42 +59,17 @@ public abstract class ModelFactory implements TLStructureFactory {
 	}
 
 	/**
-	 * Setup the {@link TLScope} aspect of the given instance by creating local types as configured.
+	 * Looks up the {@link TLClass concrete type} with the given name in the module of this factory.
 	 * 
-	 * @param module
-	 *        The defining module.
-	 * @param scopeInstance
-	 *        The instance to initialize.
-	 * @param className
-	 *        The instance {@link ClassConfig#getName()} type.
-	 */
-	public void setupLocalScope(TLModule module, TLScope scopeInstance, String className, TLFactory factory) {
-		ScopeConfig scopeConfig = _scopeConfigs.get(className);
-		if (scopeConfig != null) {
-			LogProtocol log = new LogProtocol(ModelResolver.class);
-			ModelResolver modelResolver = new ModelResolver(log, module.getModel(), factory);
-			modelResolver.setupScope(module, scopeInstance, scopeConfig);
-			modelResolver.complete();
-		}
-	}
-
-	/**
-	 * Looks up the {@link TLClass concrete type} for an object with the given element name in the
-	 * context of the given object.
-	 * 
-	 * @param aContext
-	 *        The context in which the type lookup should be performed.
-	 * @param aName
-	 *        The element name to resolve.
-	 * @return The concrete type of an object with the given element name.
+	 * @param elementName
+	 *        The name of the type to resolve.
+	 * @return The type with the given name.
+	 * @throws IllegalArgumentException
+	 *         If there is no class with the given name in the module of this factory.
 	 */
 	@Override
-	public final TLClass getNodeType(StructuredElement aContext, String aName) {
-		ScopeRef scopeRef = StructuredElementWrapperFactory.getScopeRef(aContext, aName);
-
-		MetaElementFactory factory = MetaElementFactory.getInstance();
-		return factory.getMetaElement(HolderType.parentScopeBase(aContext), scopeRef.getScopeRef(), getModuleName(),
-			scopeRef.getCreateType());
+	public final TLClass getNodeType(String elementName) {
+		return MetaElementFactory.getInstance().getGlobalMetaElement(getModuleName(), elementName);
 	}
 
 	/**

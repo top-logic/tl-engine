@@ -118,6 +118,9 @@
 							ordered="true"
 							type="Task"
 						/>
+						<reference name="mainTask"
+							type="Task"
+						/>
 						<reference name="steps"
 							composite="true"
 							multiple="true"
@@ -264,6 +267,18 @@
 						</reference>
 						<property name="view"
 							type="tl.view:ViewDefinition"
+						/>
+						<reference name="reports"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Report"
+						/>
+						<reference name="subtasks"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Task"
 						/>
 					</attributes>
 				</class>

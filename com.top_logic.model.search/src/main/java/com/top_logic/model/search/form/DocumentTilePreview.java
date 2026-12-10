@@ -6,9 +6,10 @@
 package com.top_logic.model.search.form;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
-import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.layout.ModelSpec;
 import com.top_logic.layout.channel.linking.impl.ChannelLinking;
@@ -16,8 +17,6 @@ import com.top_logic.layout.form.control.DisplayPDFControl;
 import com.top_logic.mig.html.layout.tiles.component.ComponentTile;
 import com.top_logic.mig.html.layout.tiles.component.StaticPreview;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * Tile preview to display a PDF document as preview in a tile.
@@ -31,29 +30,37 @@ public class DocumentTilePreview extends StaticPreview<DocumentTilePreview.Confi
 	 */
 	public interface Config extends StaticPreview.Config {
 
-		/**
-		 * Search expression used to calculate the document to be displayed from the business model.
-		 */
-		@Mandatory
-		Expr getDocument();
+		/** Configuration name for {@link #getDocument()}. */
+		String DOCUMENT = "document";
+
+		/** Configuration name for {@link #getModel()}. */
+		String MODEL = "model";
 
 		/**
-		 * Search expression used to calculate the model that is used to determine document from.
+		 * The document to be displayed for the business {@link #getModel() model}.
 		 */
+		@Name(DOCUMENT)
+		@Mandatory
+		PolymorphicConfiguration<? extends DisplayDocumentBuilder.Config.DocumentProvider> getDocument();
+
+		/**
+		 * The business model the document is displayed for.
+		 */
+		@Name(MODEL)
 		ModelSpec getModel();
 
 	}
 
-	private final QueryExecutor _documentExpr;
+	private final DisplayDocumentBuilder.Config.DocumentProvider _document;
 
-	private ChannelLinking _model;
+	private final ChannelLinking _model;
 
 	/**
 	 * Creates a new {@link DocumentTilePreview}.
 	 */
 	public DocumentTilePreview(InstantiationContext context, Config config) {
 		super(context, config);
-		_documentExpr = QueryExecutor.compile(getConfig().getDocument());
+		_document = context.getInstance(config.getDocument());
 		_model = context.getInstance(config.getModel());
 	}
 
@@ -73,14 +80,10 @@ public class DocumentTilePreview extends StaticPreview<DocumentTilePreview.Confi
 	}
 
 	private BinaryDataSource searchDocument(Object businessModel) {
-		if (!(businessModel instanceof TLObject)) {
+		if (!(businessModel instanceof TLObject model)) {
 			return null;
 		}
-		Object searchResult = CollectionUtil.getFirst(_documentExpr.execute(businessModel));
-		if (searchResult instanceof BinaryDataSource) {
-			return (BinaryDataSource) searchResult;
-		}
-		return null;
+		return _document.getDocument(model);
 	}
 
 }

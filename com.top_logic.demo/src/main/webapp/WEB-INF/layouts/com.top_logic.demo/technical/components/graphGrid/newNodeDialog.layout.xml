@@ -21,9 +21,9 @@
 				<de>Neuer Knoten</de>
 			</resourceKey>
 			<executability>
-				<rule-by-expression show-disabled="true">
-					<decision>x -&gt; $x != null || #("Kein Parent-Knoten gewählt"@de, "No parent node selected"@en)</decision>
-				</rule-by-expression>
+				<rule>
+					<is-executable>x -&gt; $x != null || #("Kein Parent-Knoten gewählt"@de, "No parent node selected"@en)</is-executable>
+				</rule>
 			</executability>
 			<target class="com.top_logic.model.search.providers.TransformLinkingByExpression"
 				input="selection(self())"

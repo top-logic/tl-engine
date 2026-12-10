@@ -421,7 +421,7 @@ public class ReferenceFactory {
 			try {
 				Class<?> structureType = Class.forName("com.top_logic.element.structured.StructuredElement");
 				if (structureType.isAssignableFrom(wrapper.getClass())) {
-					KnowledgeObject knowledgeObject = wrapper.tHandle();
+					KnowledgeObject knowledgeObject = (KnowledgeObject) wrapper.tHandle();
 					String structureName = (String) knowledgeObject.getAttributeValue("structureName");
 					Maybe<List<String>> structurePath = buildStructurePath(knowledgeObject);
 					if (!structurePath.hasValue()) {
@@ -446,7 +446,7 @@ public class ReferenceFactory {
 				return configuredIndexRef;
 			}
 			
-			MOClass objectType = (MOClass) wrapper.tHandle().tTable();
+			MOClass objectType = (MOClass) wrapper.tTable();
 			for (MOIndex moIndex : objectType.getIndexes()) {
 				Maybe<ObjectRef> indexRef = createIndexRef(wrapper, moIndex);
 				if (indexRef.hasValue()) {
@@ -478,7 +478,7 @@ public class ReferenceFactory {
 	}
 
 	private static Set<String> getConfiguredKeyAttributesFromMetaObject(Wrapper wrapper) {
-		MOClass objectType = (MOClass) wrapper.tHandle().tTable();
+		MOClass objectType = (MOClass) wrapper.tTable();
 		return wrapperKeyAttributesProvider.get(objectType.getName());
 	}
 
@@ -488,7 +488,7 @@ public class ReferenceFactory {
 	}
 
 	private static Maybe<ObjectRef> createIndexRef(Wrapper wrapper, MOIndex moIndex) {
-		MOClass objectType = (MOClass) wrapper.tHandle().tTable();
+		MOClass objectType = (MOClass) wrapper.tTable();
 		if (objectType.getPrimaryKey() == moIndex) {
 			// The primary key could be generated.
 			// But we search something stable and not generated.
@@ -522,7 +522,7 @@ public class ReferenceFactory {
 	private static IndexRef createIndexRef(Wrapper wrapper, Set<String> keyNames) {
 		Map<String, AttributeValue> keyValues = new HashMap<>();
 		for (String name : keyNames) {
-			Object value = wrapper.getValue(name);
+			Object value = wrapper.tValueByName(name);
 			ModelName valueRef = ModelResolver.buildModelName(value);
 
 			AttributeValue attributeValueRef = ReferenceInstantiator.attributeValue(name, valueRef);

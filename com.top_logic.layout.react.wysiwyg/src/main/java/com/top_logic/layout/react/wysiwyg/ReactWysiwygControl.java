@@ -10,7 +10,6 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +26,6 @@ import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.encryption.SecureRandomService;
 import com.top_logic.basic.exception.I18NException;
 import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.io.binary.BinaryData;
@@ -62,6 +60,7 @@ import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.form.AttributeFieldModel;
 import com.top_logic.layout.wysiwyg.ui.HTMLTextExtractor;
+import com.top_logic.layout.wysiwyg.ui.MaskedLinkTokens;
 import com.top_logic.layout.wysiwyg.ui.StructuredText;
 import com.top_logic.layout.wysiwyg.ui.TLObjectLinkUtil;
 import com.top_logic.layout.wysiwyg.ui.i18n.I18NStructuredTextUtil;
@@ -115,7 +114,9 @@ import de.haumacher.msgbuf.data.DataObject;
  * reaches the client as a placeholder without label, link and identity, see
  * {@link TLObjectLinkUtil#maskLinks(String, java.util.function.Function)}. The placeholder holds a
  * token of this editor. A text received from the client gets back the link of each token it holds,
- * so that saving keeps each hidden link that the user did not delete.
+ * so that saving keeps each hidden link that the user did not delete. Each object link that the
+ * client sends as a link is kept only if the current user may discover its object, see
+ * {@link TLObjectLinkUtil#checkClientLinks(String)}.
  * </p>
  *
  * <p>
@@ -282,31 +283,18 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	private Map<String, Mention> _mentions = Map.of();
 
 	/**
-	 * The markup of each object link the client received masked, by the token of its placeholder.
+	 * The tokens of the object links the client received masked.
 	 *
 	 * <p>
-	 * A token is a random value that no other editor hands out and that cannot be guessed, so that
-	 * a placeholder copied from another editor brings in nothing. A token is valid for the object
-	 * whose text the editor shows: a text that the client sends after the server changed the value
-	 * still gets its links back. When the editor shows the text of another object, it forgets all
-	 * tokens, see {@link #forgetTokensOfOtherObject()}. An editor of a value that is no attribute of
-	 * an object has no object to bind its tokens to: it forgets them when the server sets another
-	 * value, see {@link #handleModelValueChanged(FieldModel, Object, Object)}.
+	 * A token is valid for the object whose text the editor shows: a text that the client sends
+	 * after the server changed the value still gets its links back. When the editor shows the text
+	 * of another object, it forgets all tokens, see {@link #forgetTokensOfOtherObject()}. An editor
+	 * of a value that is no attribute of an object has no object to bind its tokens to: it forgets
+	 * them when the server sets another value, see
+	 * {@link #handleModelValueChanged(FieldModel, Object, Object)}.
 	 * </p>
 	 */
-	private final Map<String, String> _maskedLinks = new HashMap<>();
-
-	/**
-	 * The tokens of {@link #_maskedLinks} by the occurrence and the markup of the link.
-	 *
-	 * <p>
-	 * A link keeps its token when the text is sent again, so that the client's text stays valid. Two
-	 * equal links within one text as the server sends it get tokens of their own, so that the
-	 * client cannot tell that they name the same object. A link of markup inserted at the cursor
-	 * gets a fresh token, see {@link #insertAtCursor(String)}.
-	 * </p>
-	 */
-	private final Map<String, String> _maskTokens = new HashMap<>();
+	private final MaskedLinkTokens _maskedLinks = new MaskedLinkTokens();
 
 	/**
 	 * The object whose text the tokens of {@link #_maskedLinks} are handed out for, see
@@ -616,7 +604,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * The object the edited text is an attribute of, {@code null} for a field editing no attribute
 	 * of an object.
 	 */
-	private Object editedObject() {
+	private TLObject editedObject() {
 		FieldModel model = getFieldModel();
 		if (model instanceof I18NLocalizedFieldModel localized) {
 			model = localized.getDelegate();
@@ -654,7 +642,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	@Override
 	protected void handleModelValueChanged(FieldModel source, Object oldValue, Object newValue) {
 		if (!_applyingClientText && tokenOwner() == null && !Objects.equals(oldValue, newValue)) {
-			forgetTokens();
+			_maskedLinks.forget();
 		}
 		_shadowCopy = toStructuredText(newValue);
 		putState(FieldState.VALUE__PROP, clientValue(extractHtml(_shadowCopy)));
@@ -865,8 +853,9 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 * than this editor, or from a time with an older HTML safety check ({@link SafeHTML}).
 	 * Therefore, the HTML that the client receives is checked again, unless the editor applies no
 	 * check, see {@link #setCheckHtml(boolean)}. A text that the check refuses is sent as plain
-	 * text: the reader sees its characters, and the browser builds no element from it. A link to an
-	 * object that the reader may not discover is masked also in the plain text.
+	 * text: the reader sees its characters, and the browser builds no element from it. The markup
+	 * of a link to an object that the reader may not discover is masked also in these characters,
+	 * see {@link TLObjectLinkUtil#maskLinksInText(String, java.util.function.Predicate)}.
 	 * </p>
 	 *
 	 * @see #toClientHtml(String)
@@ -881,7 +870,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 			return clientHtml;
 		} catch (I18NException ex) {
 			reportRefusal();
-			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinks(html, null));
+			return TagUtil.encodeXML(TLObjectLinkUtil.maskLinksInText(html, object -> true));
 		}
 	}
 
@@ -906,26 +895,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 	 */
 	private String toClientHtml(String html) {
 		forgetTokensOfOtherObject();
-		Map<String, Integer> occurrences = new HashMap<>();
-		String masked = TLObjectLinkUtil.maskLinks(html,
-			link -> maskToken(link, occurrences.merge(link, 1, Integer::sum)));
-		return rewriteImageUrls(masked);
-	}
-
-	/**
-	 * The token of the given occurrence of the given masked link, see {@link #_maskTokens}.
-	 */
-	private String maskToken(String link, int occurrence) {
-		return _maskTokens.computeIfAbsent(occurrence + ":" + link, key -> newToken(link));
-	}
-
-	/**
-	 * A token that names the given masked link and no other, see {@link #_maskedLinks}.
-	 */
-	private String newToken(String link) {
-		String token = SecureRandomService.getInstance().getRandomString();
-		_maskedLinks.put(token, link);
-		return token;
+		return rewriteImageUrls(_maskedLinks.mask(html));
 	}
 
 	/**
@@ -948,7 +918,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 		if (Objects.equals(owner, _tokenOwner)) {
 			return;
 		}
-		forgetTokens();
+		_maskedLinks.forget();
 		_tokenOwner = owner;
 	}
 
@@ -964,23 +934,21 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 		return owner;
 	}
 
-	private void forgetTokens() {
-		_maskedLinks.clear();
-		_maskTokens.clear();
-	}
-
 	/**
-	 * The HTML to store for the given HTML received from the client: the masked object links taken
-	 * back, and image references for the download URLs.
+	 * The HTML to store for the given HTML received from the client: the object links of the client
+	 * checked, the masked object links taken back, and image references for the download URLs.
 	 *
 	 * <p>
-	 * The links are taken back first, so that the safety check and the image handling see the text
-	 * as it is stored.
+	 * The links of the client are checked before the masked links are taken back, so that the link
+	 * of a placeholder is not checked. It comes from the stored text, or from markup that a command
+	 * of the application inserted, see {@link #insertAtCursor(String)}; the application is
+	 * responsible for the links of its markup. The masked links are taken back before the safety
+	 * check and the image handling, so that these see the text as it is stored.
 	 * </p>
 	 */
 	private String toStoredHtml(String clientHtml) {
 		forgetTokensOfOtherObject();
-		return stripImageUrls(TLObjectLinkUtil.restoreLinks(clientHtml, _maskedLinks::get));
+		return stripImageUrls(_maskedLinks.restore(TLObjectLinkUtil.checkClientLinks(clientHtml)));
 	}
 
 	private String extractHtml(StructuredText text) {
@@ -1032,7 +1000,7 @@ public class ReactWysiwygControl extends ReactFormFieldControl implements Upload
 		Map<String, Object> insert = new LinkedHashMap<>();
 		insert.put(INSERT_SEQ, Integer.valueOf(++_insertions));
 		forgetTokensOfOtherObject();
-		insert.put(INSERT_HTML, rewriteImageUrls(TLObjectLinkUtil.maskLinks(html, this::newToken)));
+		insert.put(INSERT_HTML, rewriteImageUrls(_maskedLinks.maskInserted(html)));
 		putState(INSERT, insert);
 	}
 

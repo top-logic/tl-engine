@@ -25,7 +25,7 @@ public class MandatorResourceProvider extends WrapperResourceProvider {
 	public String getLabel(Object aNode) {
 		if (aNode instanceof Mandator) {
 			Mandator theMandator = (Mandator) aNode;
-			String theLabel = (String) theMandator.getValue(Mandator.NUMBER_HANDLER_ID);
+			String theLabel = (String) theMandator.tValueByName(Mandator.NUMBER_HANDLER_ID);
 			if (! StringServices.isEmpty(theLabel)) {
 			    theLabel += " - ";
 			}

@@ -11,12 +11,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
 import com.top_logic.ai.chat.api.messages.ApprovalRequiredEvent;
@@ -43,7 +41,6 @@ import com.top_logic.ai.chat.api.messages.SubagentStatusEvent;
 import com.top_logic.ai.chat.api.messages.TaskUpdateEvent;
 import com.top_logic.ai.chat.api.messages.TextDeltaEvent;
 import com.top_logic.ai.chat.api.messages.ThinkingDeltaEvent;
-import com.top_logic.ai.chat.api.messages.TokenUsageDto;
 import com.top_logic.ai.chat.api.messages.ToolCompletedEvent;
 import com.top_logic.ai.chat.api.messages.ToolDeniedEvent;
 import com.top_logic.ai.chat.api.messages.ToolFailedEvent;
@@ -58,6 +55,7 @@ import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.Chat;
 import com.top_logic.ai.chat.layout.ChatProcessor;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.PendingInteractionRegistry;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.tool.api.json.JsonEscape;
@@ -78,7 +76,6 @@ import com.top_logic.ai.core.agent.subagent.SubagentNews;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.model.AgentSession;
-import com.top_logic.ai.core.message.TokenUsage;
 
 /**
  * Push-based implementation of {@link ChatEventHandler} that writes the chat's frames onto the
@@ -151,18 +148,6 @@ public class ChatSSEHandler implements ChatEventHandler {
 
 	private static final long FLUSH_INTERVAL_MS = 50;
 	private static final long HEARTBEAT_INTERVAL_MS = 15000;
-
-	private static final AtomicInteger SSE_THREAD_COUNTER = new AtomicInteger();
-
-	private static final ScheduledExecutorService SSE_EXECUTOR =
-		Executors.newScheduledThreadPool(
-			Math.max(4, Runtime.getRuntime().availableProcessors()),
-			r -> {
-				Thread t = new Thread(r);
-				t.setName("ChatSSE-Worker-" + SSE_THREAD_COUNTER.incrementAndGet());
-				t.setDaemon(true);
-				return t;
-			});
 
 	private final TaskProgressTracker _tracker;
 
@@ -327,8 +312,16 @@ public class ChatSSEHandler implements ChatEventHandler {
 	 * address no control, and an interaction would otherwise drop them as updates of a control it
 	 * stopped displaying.
 	 * </p>
+	 *
+	 * @return Whether the stream was started. It is not while the {@link ChatThreads} are not
+	 *         running or shut down; this handler is then stopped.
 	 */
-	public void start() {
+	public boolean start() {
+		ChatThreads threads = ChatThreads.getInstance();
+		if (threads == null) {
+			return notStarted("the chat threads are not running.");
+		}
+
 		// Registering also drops the handler of an earlier attach of the same tracker.
 		ChatEventHandlerRegistry.register(this);
 		_queue.registerListener(_listener);
@@ -342,11 +335,23 @@ public class ChatSSEHandler implements ChatEventHandler {
 			flushFrames();
 		}
 
-		_flushTask = SSE_EXECUTOR.scheduleWithFixedDelay(
-			this::flushAndPoll,
-			FLUSH_INTERVAL_MS,
-			FLUSH_INTERVAL_MS,
-			TimeUnit.MILLISECONDS);
+		try {
+			_flushTask = threads.streams().scheduleWithFixedDelay(
+				this::flushAndPoll,
+				FLUSH_INTERVAL_MS,
+				FLUSH_INTERVAL_MS,
+				TimeUnit.MILLISECONDS);
+		} catch (RejectedExecutionException ex) {
+			// The service was shut down in the meantime.
+			return notStarted(ex.getMessage());
+		}
+		return true;
+	}
+
+	private boolean notStarted(String reason) {
+		Logger.info("Chat stream not started: " + reason, ChatSSEHandler.class);
+		stop();
+		return false;
 	}
 
 	/**
@@ -630,7 +635,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 			sendEvent("run_completed", DtoMapper.toJson(withCost(RunCompletedEvent.create()
 				.setRunId(e.runId())
 				.setReason(e.reason().name())
-				.setTotalUsage(mapTokenUsage(e.totalUsage())), e.totalCost())));
+				.setTotalUsage(DtoMapper.mapTokenUsage(e.totalUsage())), e.totalCost())));
 		} else if (event instanceof AgentEvent.TurnStarted e) {
 			sendEvent("turn_started", DtoMapper.toJson(TurnStartedEvent.create()
 				.setTurnNumber(e.turnNumber())
@@ -639,7 +644,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 		} else if (event instanceof AgentEvent.TurnCompleted e) {
 			sendEvent("turn_completed", DtoMapper.toJson(TurnCompletedEvent.create()
 				.setTurnNumber(e.turnNumber())
-				.setTurnUsage(mapTokenUsage(e.turnUsage()))
+				.setTurnUsage(DtoMapper.mapTokenUsage(e.turnUsage()))
 				.setContextWindow(contextWindow())));
 		} else if (event instanceof AgentEvent.ContextComposition e) {
 			sendEvent("context_composition", DtoMapper.toJson(ContextCompositionEvent.create()
@@ -844,7 +849,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 			// A subagent's cost reaches its card and the panel's sum (#783).
 			innerData = DtoMapper.toJson(withCost(RunCompletedEvent.create()
 				.setRunId(e.runId()).setReason(e.reason().name())
-				.setTotalUsage(mapTokenUsage(e.totalUsage())), e.totalCost()));
+				.setTotalUsage(DtoMapper.mapTokenUsage(e.totalUsage())), e.totalCost()));
 		} else if (child instanceof AgentEvent.TurnStarted e) {
 			innerType = "turn_started";
 			innerData = DtoMapper.toJson(TurnStartedEvent.create()
@@ -853,7 +858,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 		} else if (child instanceof AgentEvent.TurnCompleted e) {
 			innerType = "turn_completed";
 			innerData = DtoMapper.toJson(TurnCompletedEvent.create()
-				.setTurnNumber(e.turnNumber()).setTurnUsage(mapTokenUsage(e.turnUsage()))
+				.setTurnNumber(e.turnNumber()).setTurnUsage(DtoMapper.mapTokenUsage(e.turnUsage()))
 				.setContextWindow(contextWindow()));
 		} else if (child instanceof AgentEvent.ToolCallDenied e) {
 			innerType = "tool_denied";
@@ -1006,18 +1011,6 @@ public class ChatSSEHandler implements ChatEventHandler {
 		}
 		com.top_logic.ai.core.memory.ConversationMemory memory = _tracker.getConversationMemory();
 		return memory == null ? 0 : memory.contextWindowTokens();
-	}
-
-	private static TokenUsageDto mapTokenUsage(TokenUsage usage) {
-		if (usage == null) {
-			return null;
-		}
-		return TokenUsageDto.create()
-			.setInputTokens(usage.inputTokens())
-			.setOutputTokens(usage.outputTokens())
-			.setThinkingTokens(usage.thinkingTokens())
-			.setCacheReadTokens(usage.cacheReadTokens())
-			.setCacheWriteTokens(usage.cacheWriteTokens());
 	}
 
 	// ---- Test seams (package-visible) ----

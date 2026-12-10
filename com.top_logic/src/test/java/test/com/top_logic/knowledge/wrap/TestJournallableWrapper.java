@@ -76,15 +76,15 @@ public class TestJournallableWrapper extends BasicTestCase {
         TestingJournallableWrapper jAdr  = (TestingJournallableWrapper) theO;
         
 		Integer inty = Integer.valueOf(-99);
-        jAdr.setValue("toBeRemoved", Boolean.TRUE);
-        jAdr.setValue("toBeChanged", inty);
+        jAdr.tSetData("toBeRemoved", Boolean.TRUE);
+        jAdr.tSetData("toBeChanged", inty);
         assertTrue(theKB.commit());
 
         Date   now       = new Date();
 		Double theDouble = Double.valueOf(77);
-        jAdr.setValue("toBeRemoved", null);
-        jAdr.setValue("toBeChanged", theDouble);
-        jAdr.setValue("thisIsNew"  , now);
+        jAdr.tSetData("toBeRemoved", null);
+        jAdr.tSetData("toBeChanged", theDouble);
+        jAdr.tSetData("thisIsNew"  , now);
         
         JournalEntry jEntry = jAdr.getJournalEntry(null, null, null);
         assertTrue(theKB.commit());
@@ -129,8 +129,8 @@ public class TestJournallableWrapper extends BasicTestCase {
         TestingJournallableWrapper jAdr  = (TestingJournallableWrapper) theO;
         
 		Integer inty = Integer.valueOf(-99);
-        jAdr.setValue("toBeRemoved", Boolean.TRUE);
-        jAdr.setValue("toBeChanged", inty);
+        jAdr.tSetData("toBeRemoved", Boolean.TRUE);
+        jAdr.tSetData("toBeChanged", inty);
         
         jAdr.getJournalEntry(Collections.EMPTY_MAP, Collections.EMPTY_MAP, Collections.EMPTY_MAP);
         assertTrue(theKB.commit());
@@ -174,8 +174,8 @@ public class TestJournallableWrapper extends BasicTestCase {
 		TLID ident = KBUtils.getWrappedObjectName(jAdr);
         
 		Integer inty = Integer.valueOf(-99);
-        jAdr.setValue("toBeRemoved", Boolean.TRUE);
-        jAdr.setValue("toBeChanged", inty);
+        jAdr.tSetData("toBeRemoved", Boolean.TRUE);
+        jAdr.tSetData("toBeChanged", inty);
 
         assertTrue(theKB.commit());
         jMgr.flush();
@@ -206,9 +206,9 @@ public class TestJournallableWrapper extends BasicTestCase {
 
         Date   now       = new Date();
 		Double theDouble = Double.valueOf(77);
-        jAdr.setValue("toBeRemoved", null);
-        jAdr.setValue("toBeChanged", theDouble);
-        jAdr.setValue("thisIsNew"  , now);
+        jAdr.tSetData("toBeRemoved", null);
+        jAdr.tSetData("toBeChanged", theDouble);
+        jAdr.tSetData("thisIsNew"  , now);
 
         assertTrue(theKB.commit());
         jMgr.flush();

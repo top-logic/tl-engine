@@ -37,10 +37,10 @@ import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.list.DataListElement.Config;
-import com.top_logic.layout.view.list.DataListElement.LeadingConfig;
 import com.top_logic.layout.view.list.DataListElement.LineConfig;
 import com.top_logic.layout.view.list.DataListElement.LinesConfig;
 import com.top_logic.layout.view.list.DataListElement.RowActions;
+import com.top_logic.layout.view.list.DataListElement.RowFunctions;
 import com.top_logic.layout.view.list.DataListElement.TrailingConfig;
 import com.top_logic.layout.view.list.DataListElement.TrailingDisplay;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
@@ -50,7 +50,6 @@ import com.top_logic.mig.html.HTMLFormatter;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.util.Resources;
 
@@ -127,15 +126,17 @@ public class DataListControl extends ReactControl {
 
 	private final List<LineSpec> _lineSpecs = new ArrayList<>();
 
-	private final QueryExecutor _groupExecutor;
+	/** The group label of a row, or {@code null} for no grouping. */
+	private final Config.RowValue _groupBy;
 
-	private final QueryExecutor _cssClassExecutor;
+	/** The extra CSS classes of a row, or {@code null} for none. */
+	private final Config.RowCssClass _cssClass;
 
 	/** The name an avatar in front of a row stands for, or {@code null} for none. */
-	private final QueryExecutor _leadingNameExecutor;
+	private final Config.RowValue _leadingName;
 
 	/** The picture or icon in front of a row, or {@code null} for none. */
-	private final QueryExecutor _leadingImageExecutor;
+	private final Config.RowImage _leadingImage;
 
 	/**
 	 * The value after the lines of a row, or {@code null} for none, also where a
@@ -186,23 +187,23 @@ public class DataListControl extends ReactControl {
 	/**
 	 * Creates a {@link DataListControl}.
 	 *
+	 * @param rowFunctions
+	 *        The functions computing what a row shows, instantiated from the given configuration.
 	 * @param trailingContent
 	 *        The {@link TrailingConfig#getContent() template} instantiated after the lines of each
 	 *        row, empty for none.
 	 */
-	public DataListControl(ViewContext context, Config config, List<ViewCommand> commands,
+	DataListControl(ViewContext context, Config config, RowFunctions rowFunctions, List<ViewCommand> commands,
 			List<ViewCommand.Config> commandConfigs, List<ViewCommand> rowCommands,
 			List<ViewCommand.Config> rowCommandConfigs, List<UIElement> trailingContent) {
 		super(context, null, REACT_MODULE);
 		_context = context;
 
 		_rowsExecutor = QueryExecutor.compile(config.getRows());
-		_groupExecutor = config.getGroupBy() == null ? null : QueryExecutor.compile(config.getGroupBy());
-		_cssClassExecutor = config.getRowCssClass() == null ? null : QueryExecutor.compile(config.getRowCssClass());
-
-		LeadingConfig leading = config.getLeading();
-		_leadingNameExecutor = leading == null ? null : compile(leading.getName());
-		_leadingImageExecutor = leading == null ? null : compile(leading.getImage());
+		_groupBy = rowFunctions.groupBy();
+		_cssClass = rowFunctions.cssClass();
+		_leadingName = rowFunctions.leadingName();
+		_leadingImage = rowFunctions.leadingImage();
 
 		TrailingConfig trailing = config.getTrailing();
 		if (!trailingContent.isEmpty()) {
@@ -217,14 +218,16 @@ public class DataListControl extends ReactControl {
 			_trailingBadge = false;
 		} else {
 			_trailingTemplate = null;
-			_trailing = new LineSpec(trailing.getAttribute(), compile(trailing.getValue()), null);
+			_trailing = new LineSpec(trailing.getAttribute(), rowFunctions.trailingValue(), null);
 			_trailingBadge = trailing.getDisplay() == TrailingDisplay.BADGE;
 		}
 
 		LinesConfig linesConfig = config.getLines();
 		if (linesConfig != null) {
-			for (LineConfig line : linesConfig.getLines()) {
-				QueryExecutor value = line.getValue() == null ? null : QueryExecutor.compile(line.getValue());
+			List<LineConfig> lines = linesConfig.getLines();
+			for (int n = 0; n < lines.size(); n++) {
+				LineConfig line = lines.get(n);
+				Config.RowValue value = rowFunctions.lineValues().get(n);
 				String emphasis = line.getEmphasis() == null ? null : line.getEmphasis().getExternalName();
 				_lineSpecs.add(new LineSpec(line.getAttribute(), value, emphasis));
 			}
@@ -432,11 +435,11 @@ public class DataListControl extends ReactControl {
 			Map<String, Object> entry = new LinkedHashMap<>();
 			entry.put(DataListState.Row.ID__PROP, id);
 			entry.put(DataListState.Row.LINES__PROP, lines(object));
-			if (_groupExecutor != null) {
-				entry.put(DataListState.Row.GROUP__PROP, label(_groupExecutor.execute(object)));
+			if (_groupBy != null) {
+				entry.put(DataListState.Row.GROUP__PROP, label(_groupBy.getValue(object)));
 			}
-			if (_cssClassExecutor != null) {
-				entry.put(DataListState.Row.CSS_CLASS__PROP, text(_cssClassExecutor.execute(object)));
+			if (_cssClass != null) {
+				entry.put(DataListState.Row.CSS_CLASS__PROP, text(_cssClass.getCssClass(object)));
 			}
 			Map<String, Object> leading = leading(object);
 			if (leading != null) {
@@ -502,9 +505,9 @@ public class DataListControl extends ReactControl {
 		}
 	}
 
-	/** An expression's result as a plain token - a CSS class is not a value to format for display. */
-	private static String text(Object value) {
-		return value == null ? "" : String.valueOf(value).trim();
+	/** The CSS classes of a row as a plain token - a CSS class is not a value to format for display. */
+	private static String text(String value) {
+		return value == null ? "" : value.trim();
 	}
 
 	/** The browser id of a row object: its stable knowledge-object name. */
@@ -537,9 +540,8 @@ public class DataListControl extends ReactControl {
 	 * </p>
 	 */
 	private Map<String, Object> leading(TLObject object) {
-		String name = _leadingNameExecutor == null ? "" : label(_leadingNameExecutor.execute(object));
-		ThemeImage image =
-			_leadingImageExecutor == null ? null : ThemeImage.fromValue(_leadingImageExecutor.execute(object));
+		String name = _leadingName == null ? "" : label(_leadingName.getValue(object));
+		ThemeImage image = _leadingImage == null ? null : _leadingImage.getImage(object);
 		String encoded = image == null ? null : ReactImages.encode(getReactContext(), image);
 		if (NO_IMAGE.equals(encoded)) {
 			encoded = null;
@@ -602,15 +604,11 @@ public class DataListControl extends ReactControl {
 
 	/** The text the given line or trailing value shows for the given row. */
 	private static String text(LineSpec spec, TLObject object) {
-		if (spec.executor() != null) {
-			return label(spec.executor().execute(object));
+		if (spec.value() != null) {
+			return label(spec.value().getValue(object));
 		}
 		TLStructuredTypePart part = attribute(object, spec.attribute());
 		return attributeLabel(part, part == null ? null : object.tValue(part));
-	}
-
-	private static QueryExecutor compile(Expr expr) {
-		return expr == null ? null : QueryExecutor.compile(expr);
 	}
 
 	private static boolean blank(String value) {
@@ -721,7 +719,7 @@ public class DataListControl extends ReactControl {
 	}
 
 	/** One configured display line: an attribute or a computed value, with an optional emphasis. */
-	private record LineSpec(String attribute, QueryExecutor executor, String emphasis) {
+	private record LineSpec(String attribute, Config.RowValue value, String emphasis) {
 		// A compact holder for a resolved <line> configuration.
 	}
 }

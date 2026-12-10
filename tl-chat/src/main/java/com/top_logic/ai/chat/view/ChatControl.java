@@ -33,6 +33,7 @@ import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
 import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.api.messages.StreamAttachReply;
 import com.top_logic.ai.chat.api.messages.SubagentMessageReply;
+import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
@@ -342,8 +343,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * the account's windows started the run (#393).
 	 *
 	 * <p>
-	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_RESPONSE}, and for an approval {@link
-	 * #ARG_TOOL_NAME} and {@link #ARG_COMMENT}, for a choice question {@link #ARG_OWN_WORDS}.
+	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_RESPONSE}, and for an approval {@link #ARG_COMMENT},
+	 * for a choice question {@link #ARG_OWN_WORDS}. The answer comes the way
+	 * {@link AccountRuns#ANSWERED_IN_CHAT}.
 	 * Answered with {@link ChatStatusReply#getStatus()}: {@link #STATUS_OK}, or {@link
 	 * #STATUS_IGNORED} when no run of the account waits for the request - which a request of
 	 * another account is answered with too.
@@ -440,9 +442,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** Argument of {@link #CMD_RESPOND}: the decision or the answer. */
 	public static final String ARG_RESPONSE = "response";
-
-	/** Argument of {@link #CMD_RESPOND}: the tool an approval is about. */
-	public static final String ARG_TOOL_NAME = "toolName";
 
 	/** Argument of {@link #CMD_RESPOND}: why a tool call was denied. */
 	public static final String ARG_COMMENT = "comment";
@@ -745,9 +744,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			ChatSubjectFactory factory = subject == null ? _binding.subjectFactory() : null;
 			// What refuses the first message without the chat is asked before the chat exists, so that
 			// a refused first message leaves nothing behind.
-			BackendFeatures features = factory == null
-				? featuresOf(ChatTranscripts.backendAbout(subject))
-				: ConversationBackendService.backendFeaturesFor(factory.type());
+			BackendFeatures features = newChatFeatures(subject, factory);
 			ChatSendReply refusal = firstSendRefusal(tracker, person, features,
 				runOptions(args, blankToNull(stringArg(args, ARG_EFFORT))), attached, spendReading);
 			if (refusal != null) {
@@ -816,6 +813,25 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	}
 
 	/**
+	 * What the backend offers that answers the conversation a send creates, <code>null</code> for the
+	 * framework's own agent.
+	 *
+	 * @param subject
+	 *        The object the conversation is created about, <code>null</code> for none.
+	 * @param factory
+	 *        What creates the subject with the first message when there is none, <code>null</code>
+	 *        for nothing.
+	 * @see ChatViewBinding#subject()
+	 * @see ChatViewBinding#subjectFactory()
+	 */
+	private static BackendFeatures newChatFeatures(TLObject subject, ChatSubjectFactory factory) {
+		if (subject != null || factory == null) {
+			return featuresOf(ChatTranscripts.backendAbout(subject));
+		}
+		return ConversationBackendService.backendFeaturesFor(factory.type());
+	}
+
+	/**
 	 * Why the first message of a conversation that does not exist yet is not sent, or
 	 * <code>null</code> when nothing that is decidable without the conversation refuses it.
 	 *
@@ -849,10 +865,16 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			ChatProcessor.ChatRunOptions options, List<ChatAttachments.Entry> attached) {
 		// A conversation a backend answers runs no agent of this application, so what the agent policy
 		// says about the account's agents does not apply to it; what the backend supports does.
-		return features == null
-			? SendRefusal.forRun(person, options)
-			: (attached.isEmpty() ? null : SendRefusal.unsupported(features.attachments(),
-				com.top_logic.ai.chat.backend.I18NConstants.ATTACHMENTS_NOT_SUPPORTED));
+		if (features == null) {
+			SendRefusal refusal = SendRefusal.forRun(person, options);
+			if (refusal != null) {
+				return refusal;
+			}
+		}
+		// The files were checked against the same policy when they were attached; the answerer of the
+		// conversation may have changed since.
+		ResKey notCarried = ChatAttachments.refusal(attached, ConversationBackendService.attachmentPolicy(features));
+		return notCarried == null ? null : SendRefusal.forbidden(Resources.getInstance().getString(notCarried));
 	}
 
 	/**
@@ -1009,7 +1031,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			description = "The id of the approval or question."),
 		@ReactParam(name = ARG_RESPONSE, type = "string", required = true,
 			description = "APPROVED, APPROVED_FOR_SESSION, REJECTED, or the answer to a question."),
-		@ReactParam(name = ARG_TOOL_NAME, type = "string", description = "The tool an approval is about."),
 		@ReactParam(name = ARG_COMMENT, type = "string", description = "Why a tool call was denied."),
 		@ReactParam(name = ARG_OWN_WORDS, type = "string",
 			description = "What the user typed for a choice question.")
@@ -1022,8 +1043,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return statusReply(refused);
 		}
 		boolean answered = person != null && AccountRuns.respond(person, requestId,
-			stringArg(args, ARG_RESPONSE), stringArg(args, ARG_TOOL_NAME), stringArg(args, ARG_COMMENT),
-			stringArg(args, ARG_OWN_WORDS));
+			stringArg(args, ARG_RESPONSE), stringArg(args, ARG_COMMENT), stringArg(args, ARG_OWN_WORDS),
+			AccountRuns.ANSWERED_IN_CHAT);
 		return statusReply(answered ? STATUS_OK : STATUS_IGNORED);
 	}
 
@@ -1214,11 +1235,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * Attaches the uploaded files to the message being written in this conversation.
 	 *
 	 * <p>
-	 * A file the message cannot carry - of another type than an image or PDF, one file more than
-	 * {@link ChatAttachments#MAX_ATTACHMENTS} - is not attached; the {@link AttachmentUploadReply}
-	 * says why, one sentence per file. The files are attached in the chat session the form part
-	 * {@link #UPLOAD_SESSION_PART} names - in the conversation the next send creates when it names
-	 * none - and only when the account may write that session. The files attached are in this
+	 * The files are attached in the chat session the form part {@link #UPLOAD_SESSION_PART} names -
+	 * in the conversation the next send creates when it names none - and only when the account may
+	 * write that session. A file the message cannot carry - of a type, a size or one file more than
+	 * the {@link AttachmentPolicy} of that chat's answerer allows, see
+	 * {@link #attachmentPolicy(String, Person)} - is not attached; the {@link AttachmentUploadReply}
+	 * says why, one sentence per file. The files attached are in this
 	 * control's state ({@link #STATE_DRAFT_ATTACHMENTS}), and in that of every other displayed chat
 	 * control of the conversation.
 	 * </p>
@@ -1231,6 +1253,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			return null;
 		}
 		ChatAttachments attachments = _binding.attachments(sessionId);
+		AttachmentPolicy policy = attachmentPolicy(sessionId, person);
 		List<String> refused = new ArrayList<>();
 		for (jakarta.servlet.http.Part part : parts) {
 			if (!UploadSupport.FILE_PART.equals(part.getName())) {
@@ -1243,7 +1266,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			} catch (IOException ex) {
 				throw new UncheckedIOException("Failed to read the attachment '" + fileName + "'.", ex);
 			}
-			ResKey refusal = attachments.add(fileName, part.getContentType(), content);
+			ResKey refusal = attachments.add(fileName, part.getContentType(), content, policy);
 			if (refusal != null) {
 				refused.add(Resources.getInstance().getString(refusal));
 			}
@@ -1266,12 +1289,28 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	}
 
 	/**
-	 * The size limit of one attached file: {@link ChatAttachments#MAX_ATTACHMENT_SIZE}, or the
-	 * application's own limit where that is smaller.
+	 * Which files a message may carry in the given chat: the {@link AttachmentPolicy} of its answerer.
+	 *
+	 * <p>
+	 * The size limit an upload is held to before it is read ({@link #maxUploadSize()}) is the
+	 * application-wide one: it is asked before the upload names its chat, and the backends a
+	 * {@link ConversationBackendService} may name are not known in advance. The policy's
+	 * {@link AttachmentPolicy#maxFileSize()} is checked by
+	 * {@link ChatAttachments#add(String, String, byte[], AttachmentPolicy)}, file by file.
+	 * </p>
+	 *
+	 * @param sessionId
+	 *        The chat; <code>null</code> for the one the next send creates, answered by whoever
+	 *        answers a conversation about the element's subject.
+	 * @param person
+	 *        The account, who may write the chat.
 	 */
-	@Override
-	public long maxUploadSize() {
-		return UploadSupport.effectiveMaxUploadSize(ChatAttachments.MAX_ATTACHMENT_SIZE);
+	private AttachmentPolicy attachmentPolicy(String sessionId, Person person) {
+		BackendFeatures features = sessionId == null
+			? newChatFeatures(_binding.subject(), _binding.subjectFactory())
+			: featuresOf(ChatTranscripts.backendOf(
+				ChatSessionIds.accessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE)));
+		return ConversationBackendService.attachmentPolicy(features);
 	}
 
 	/** The answer to a send that went to {@link ChatProcessor#sendMessage}. */

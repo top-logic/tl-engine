@@ -13,14 +13,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.util.ComputationEx2;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.index.text.Chunker;
@@ -40,11 +42,11 @@ public final class IndexedType {
 	 * @param attribute
 	 *        The attribute whose value is the text, or <code>null</code> for a script.
 	 * @param script
-	 *        The script deriving the text, or <code>null</code> for an attribute.
+	 *        The function deriving the text, or <code>null</code> for an attribute.
 	 * @param reads
 	 *        The attributes a reader must be allowed to read to see a chunk of this text.
 	 */
-	public record Part(String name, String attribute, QueryExecutor script, List<String> reads) {
+	public record Part(String name, String attribute, IndexedTypeConfig.TextPart.Text script, List<String> reads) {
 
 		/**
 		 * The text of this part for the given object.
@@ -55,7 +57,7 @@ public final class IndexedType {
 				TLStructuredTypePart part = object.tType().getPart(attribute);
 				value = part == null ? null : object.tValue(part);
 			} else {
-				value = script.execute(object);
+				value = unchecked(() -> script.text(object));
 			}
 			return TextValues.text(value, maxChars);
 		}
@@ -73,12 +75,12 @@ public final class IndexedType {
 	 * One keyword of an object.
 	 *
 	 * @param script
-	 *        The script deriving the values.
+	 *        The function deriving the values.
 	 * @param reads
 	 *        The attributes a reader must be allowed to read to see a hit of a search filtered by
 	 *        this keyword.
 	 */
-	private record Keyword(QueryExecutor script, List<String> reads) {
+	private record Keyword(IndexedTypeConfig.Keyword.Values script, List<String> reads) {
 		// A plain carrier.
 	}
 
@@ -119,7 +121,7 @@ public final class IndexedType {
 
 	private final Map<String, Part> _partsByName;
 
-	private final QueryExecutor _scope;
+	private final IndexedTypeConfig.Scope _scope;
 
 	private final Map<String, Keyword> _keywords;
 
@@ -128,11 +130,16 @@ public final class IndexedType {
 	/**
 	 * Compiles the given configuration.
 	 *
+	 * @param context
+	 *        The context instantiating the functions of the configuration.
+	 * @param config
+	 *        The configuration of the type.
+	 *
 	 * @throws IllegalArgumentException
 	 *         When the configuration names no class, an attribute the class does not have, or a part
 	 *         twice.
 	 */
-	public IndexedType(IndexedTypeConfig config) {
+	public IndexedType(InstantiationContext context, IndexedTypeConfig config) {
 		Object type = TLModelUtil.resolveQualifiedName(config.getName());
 		if (!(type instanceof TLClass clazz)) {
 			throw new IllegalArgumentException("'" + config.getName() + "' is no class; only objects of a class are indexed.");
@@ -141,14 +148,14 @@ public final class IndexedType {
 		_parts = new ArrayList<>();
 		_partsByName = new LinkedHashMap<>();
 		for (IndexedTypeConfig.TextPart part : config.getTexts()) {
-			Part compiled = compile(clazz, part);
+			Part compiled = compile(context, clazz, part);
 			if (_partsByName.put(compiled.name(), compiled) != null) {
 				throw new IllegalArgumentException("Type '" + config.getName() + "' names the text '" + compiled.name()
 					+ "' twice.");
 			}
 			_parts.add(compiled);
 		}
-		_scope = config.getScope() == null ? null : unfiltered(config.getScope());
+		_scope = TypedConfigUtil.createInstance(context, config.getScope());
 		_keywords = new LinkedHashMap<>();
 		for (IndexedTypeConfig.Keyword keyword : config.getKeywords()) {
 			if (keyword.getReads().isEmpty()) {
@@ -157,12 +164,12 @@ public final class IndexedType {
 			}
 			checkReads(clazz, keyword.getReads(), "keyword '" + keyword.getName() + "'");
 			_keywords.put(keyword.getName(),
-				new Keyword(unfiltered(keyword.getScript()), List.copyOf(keyword.getReads())));
+				new Keyword(context.getInstance(keyword.getScript()), List.copyOf(keyword.getReads())));
 		}
 		_labelPrefix = config.getLabelPrefix();
 	}
 
-	private static Part compile(TLClass type, IndexedTypeConfig.TextPart part) {
+	private static Part compile(InstantiationContext context, TLClass type, IndexedTypeConfig.TextPart part) {
 		String attribute = part.getAttribute();
 		if ((attribute == null) == (part.getScript() == null)) {
 			throw new IllegalArgumentException("A text of '" + TLModelUtil.qualifiedName(type)
@@ -181,7 +188,8 @@ public final class IndexedType {
 				+ "' needs a name.");
 		}
 		checkReads(type, part.getReads(), "text '" + part.getPartName() + "'");
-		return new Part(part.getPartName(), null, unfiltered(part.getScript()), List.copyOf(part.getReads()));
+		return new Part(part.getPartName(), null, context.getInstance(part.getScript()),
+			List.copyOf(part.getReads()));
 	}
 
 	private static void checkReads(TLClass type, List<String> reads, String reader) {
@@ -211,7 +219,8 @@ public final class IndexedType {
 	}
 
 	/**
-	 * A script whose result is not filtered by the rights of the thread that runs it.
+	 * Computes a value of a configured function without access checks, so that its result is not
+	 * filtered by the rights of the thread that runs it.
 	 *
 	 * <p>
 	 * The index holds every object of a configured type, whoever may read it; what a reader is shown
@@ -220,10 +229,8 @@ public final class IndexedType {
 	 * object.
 	 * </p>
 	 */
-	private static QueryExecutor unfiltered(Expr script) {
-		QueryExecutor executor = QueryExecutor.compile(script);
-		executor.disableSecurity();
-		return executor;
+	private static <T> T unchecked(ComputationEx2<T, RuntimeException, RuntimeException> function) {
+		return ThreadContext.withoutSecurityChecks(function);
 	}
 
 	/**
@@ -290,7 +297,8 @@ public final class IndexedType {
 		}
 		Map<String, List<String>> keywords = new LinkedHashMap<>();
 		for (Map.Entry<String, Keyword> keyword : _keywords.entrySet()) {
-			keywords.put(keyword.getKey(), keywordValues(keyword.getValue().script().execute(object)));
+			IndexedTypeConfig.Keyword.Values values = keyword.getValue().script();
+			keywords.put(keyword.getKey(), keywordValues(unchecked(() -> values.values(object))));
 		}
 		return new Content(typeNames(object), scopes(object), keywords, chunks);
 	}
@@ -303,7 +311,7 @@ public final class IndexedType {
 			return List.of();
 		}
 		Set<String> result = new LinkedHashSet<>();
-		addScopes(result, _scope.execute(object));
+		addScopes(result, unchecked(() -> _scope.scopes(object)));
 		return List.copyOf(result);
 	}
 

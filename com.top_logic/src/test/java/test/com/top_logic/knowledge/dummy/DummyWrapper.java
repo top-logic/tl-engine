@@ -14,7 +14,6 @@ import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.knowledge.objects.KnowledgeObject;
-import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.knowledge.wrap.Wrapper;
@@ -85,13 +84,13 @@ public class DummyWrapper implements Wrapper {
 	}
 
 	@Override
-	public KnowledgeBase getKnowledgeBase() {
+	public KnowledgeBase tKnowledgeBase() {
 		return DummyKnowledgeBase.INSTANCE;
 	}
 
 	@Override
-	public Long getLastModified() {
-		return null;
+	public long tLastModificationTime() {
+		return 0L;
 	}
 
 	@Override
@@ -100,13 +99,13 @@ public class DummyWrapper implements Wrapper {
 	}
 
 	@Override
-	public Date getModified() {
+	public Date tLastModificationDate() {
 		return null;
 	}
 
 	@Override
 	public String getName() throws WrapperRuntimeException {
-		return (String) getValue(AbstractWrapper.NAME_ATTRIBUTE);
+		return (String) tValueByName(AbstractWrapper.NAME_ATTRIBUTE);
 	}
 
 	/**
@@ -114,12 +113,7 @@ public class DummyWrapper implements Wrapper {
 	 */
 	@Override
 	public void setName(String name) {
-		setValue(AbstractWrapper.NAME_ATTRIBUTE, name);
-	}
-
-	@Override
-	public Object getValue(String attributeName) {
-		return tValueByName(attributeName);
+		tUpdateByName(AbstractWrapper.NAME_ATTRIBUTE, name);
 	}
 
 	@Override
@@ -144,69 +138,26 @@ public class DummyWrapper implements Wrapper {
 	}
 
 	@Override
-	public void setValue(String attributeName, Object value) {
-		tUpdateByName(attributeName, value);
-	}
-
-	@Override
 	public void tUpdateByName(String partName, Object value) {
 		_values.put(partName, value);
 	}
 
 	@Override
-	public int compareTo(Wrapper w) {
-        if (this == w) {
-            return 0;
-        }
-        if (!this.tValid()) {
-            if (!w.tValid()) {
-                return 0;
-            }
-            return 1;
-        }
-        if (!w.tValid()) {
-            return -1;
-        }
-        
-        String  theOtherName    = w.getName();
-        String  theName         = getName();
-        
-        int result = 0;
-        if (theName != null) {
-            if (theOtherName != null) {
-                result = theName.compareTo(theOtherName);
-            } else { // theOtherName == null 
-                return  -1;
-            }
-        } else { // theName == null
-            if (theOtherName != null) {
-                return 1;
-            } // else { // both are null
-        }
-        if (result == 0) { // Not the same wrapper, but the same name ?
-            // Use ObjectKey as stable order 
-            result = KBUtils.getObjectKeyString(wrappedObject)
-                .compareTo(KBUtils.getObjectKeyString(w.tHandle()));
-        }
-        return result;
-	}
-
-	@Override
-	public Date getCreated() {
+	public Date tCreationDate() {
 		//  TODO BHU Automatically created
 		if (true) throw new UnsupportedOperationException();
 		return null;
 	}
 
 	@Override
-	public Person getCreator() {
+	public Person tCreator() {
 		//  TODO BHU Automatically created
 		if (true) throw new UnsupportedOperationException();
 		return null;
 	}
 
 	@Override
-	public Person getModifier() {
+	public Person tLastModifier() {
 		//  TODO BHU Automatically created
 		if (true) throw new UnsupportedOperationException();
 		return null;

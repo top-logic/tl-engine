@@ -84,6 +84,7 @@ import {
 } from './store'
 import {
   emptyLive,
+  hasTokens,
   isEnded,
   keepLast,
   MAX_CHILD_STEPS,
@@ -97,6 +98,7 @@ import {
   type ConnectionState,
   type ContextComposition,
   type DraftAttachment,
+  type InteractionEnd,
   type MessageFeedback,
   type ModelOption,
   type NoticeTone,
@@ -156,13 +158,29 @@ function parseToolInput(argsJson: string | undefined): unknown {
 }
 
 /**
- * The decision an approval card shows for an answer another window gave, or `null` when the answer
- * is not an approval decision at all - a question's answer is the user's own text.
+ * How an approval card ends for the outcome of an `interaction_resolved` frame, or `null` for the
+ * end of a question (`RESOLVED`), which no approval card shows.
  */
 function approvalOutcome(raw: string | undefined): ApprovalOutcome | null {
-  if (raw === 'APPROVED' || raw === 'APPROVED_FOR_SESSION' || raw === 'TIMED_OUT') return raw
-  if (raw?.startsWith('REJECTED')) return 'REJECTED'
-  return null
+  switch (raw) {
+    case 'APPROVED':
+    case 'APPROVED_FOR_SESSION':
+    case 'REJECTED':
+    case 'TIMED_OUT':
+    case 'CANCELLED':
+      return raw
+    default:
+      return null
+  }
+}
+
+/**
+ * How a question ends for the outcome of an `interaction_resolved` frame. An outcome the client
+ * does not know still ends the question, as answered: the frame says it is over, and "waiting"
+ * would be wrong for good.
+ */
+function interactionEnd(raw: string | undefined): InteractionEnd {
+  return raw === 'TIMED_OUT' || raw === 'CANCELLED' ? raw : 'RESOLVED'
 }
 
 function parseTraceMode(value: unknown): TraceMode {
@@ -765,6 +783,9 @@ export class ChatStore {
 
   /** How many files are on their way to the server now. */
   private attaching = 0
+
+  /** The sizes of the files on their way to the server now, together. */
+  private attachingSize = 0
 
   /** Settles once the files on their way to the server have arrived. */
   private uploads: Promise<void> = Promise.resolve()
@@ -1513,11 +1534,9 @@ export class ChatStore {
         }>(e.data, {})
         if (!data.approvalRequestId) return
         if (this.state.autoApprove) {
-          void respond(this.command, {
-            requestId: data.approvalRequestId,
-            response: 'APPROVED',
-            toolName: data.toolName,
-          }).catch(() => undefined)
+          void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
+            () => undefined,
+          )
           return
         }
         this.dispatch({
@@ -1541,17 +1560,21 @@ export class ChatStore {
         })
       })
       on('interaction_resolved', (e) => {
-        // Another window of this account answered something this one may be showing. The window
-        // whose run it is hears the same news as `approval_resolved` from the run itself; this
-        // frame is what reaches a window that only listed the request (a second tab, a reloaded
-        // page). Both message kinds are addressed by the same id, so one of the two takes effect.
+        // An approval or question of a run of this account ended: answered in any window or on
+        // another way, timed out or stopped. Every window of the account hears it, the run's own
+        // too, which may also hear `approval_resolved` from the run; the first report closes the
+        // card. Both message kinds are addressed by the same id, so one of the two takes effect.
         const data = frameData<{ requestId?: string; outcome?: string }>(e.data, {})
         if (!data.requestId) return
         const outcome = approvalOutcome(data.outcome)
         if (outcome) {
           this.dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: data.requestId, outcome })
         }
-        this.dispatch({ type: 'RESOLVE_INTERACTION', requestId: data.requestId })
+        this.dispatch({
+          type: 'RESOLVE_INTERACTION',
+          requestId: data.requestId,
+          end: interactionEnd(data.outcome),
+        })
       })
       on('user_interaction', (e) => {
         const data = frameData<{
@@ -1625,11 +1648,9 @@ export class ChatStore {
           case 'approval_required':
             if (!data.approvalRequestId) break
             if (this.state.autoApprove) {
-              void respond(this.command, {
-                requestId: data.approvalRequestId,
-                response: 'APPROVED',
-                toolName: data.toolName,
-              }).catch(() => undefined)
+              void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
+                () => undefined,
+              )
               break
             }
             this.dispatch({
@@ -1698,11 +1719,21 @@ export class ChatStore {
         if (data.turnUsage) setTokens(data.contextWindow, undefined, data.turnUsage)
       })
       on('run_completed', (e) => {
-        const data = frameData<{ reason?: string; totalCost?: number; currency?: string }>(e.data, {})
-        // What the run cost, when it reported it - whoever answered: the framework's agent or a
-        // backend.
-        if (this.runId && data.currency && data.totalCost !== undefined) {
-          this.dispatch({ type: 'SET_RUN_COST', runId: this.runId, cost: data.totalCost, currency: data.currency })
+        const data = frameData<{ reason?: string; totalUsage?: TokenUsage; totalCost?: number; currency?: string }>(
+          e.data,
+          {},
+        )
+        // What the run consumed, and what it cost when it was priced - whoever answered: the
+        // framework's agent or a backend.
+        const usage = hasTokens(data.totalUsage) ? data.totalUsage : undefined
+        const priced = Boolean(data.currency) && data.totalCost !== undefined
+        if (this.runId && (usage || priced)) {
+          this.dispatch({
+            type: 'SET_RUN_TOTALS',
+            runId: this.runId,
+            usage,
+            ...(priced ? { cost: data.totalCost, currency: data.currency } : {}),
+          })
         }
         // A run the user stopped is not a failure, and the server does not report it as one
         // (#549). It says so once, in the transcript where the answer stops - the same line the
@@ -2381,17 +2412,25 @@ export class ChatStore {
 
       attach: async (files: File[]) => {
         const labels = this.labels
+        const attached = this.state.draftAttachments
         const { usable, problems } = selectAttachments(
           files,
-          this.state.draftAttachments.length + this.attaching,
+          {
+            count: attached.length + this.attaching,
+            size: attached.reduce((sum, file) => sum + file.size, 0) + this.attachingSize,
+          },
+          this.state.features.attachments,
           labels,
         )
         if (usable.length > 0) {
+          const size = usable.reduce((sum, file) => sum + file.size, 0)
           this.attaching += usable.length
+          this.attachingSize += size
           const upload = uploadAttachments(this.upload, usable, this.state.sessionId)
             .catch(() => [labels.attachFailed])
             .finally(() => {
               this.attaching -= usable.length
+              this.attachingSize -= size
             })
           // A send waits for what is on its way, so the file goes with the message it was meant for.
           const before = this.uploads
@@ -2429,11 +2468,9 @@ export class ChatStore {
         if (!next) return
         for (const message of this.state.messages) {
           if (message.type !== 'approval_request' || message.outcome !== 'pending') continue
-          void respond(this.command, {
-            requestId: message.approvalRequestId,
-            response: 'APPROVED',
-            toolName: message.toolName,
-          }).catch(() => undefined)
+          void respond(this.command, { requestId: message.approvalRequestId, response: 'APPROVED' }).catch(
+            () => undefined,
+          )
           this.dispatch({
             type: 'RESOLVE_APPROVAL',
             approvalRequestId: message.approvalRequestId,

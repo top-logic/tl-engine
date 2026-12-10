@@ -5,6 +5,12 @@
  */
 package com.top_logic.layout;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+
 /**
  * The class {@link URLPathParser} parses a URL formerly build using a
  * {@link URLPathBuilder}.
@@ -20,6 +26,16 @@ public class URLPathParser implements URLParser, Cloneable {
 
 	/** String containing {@link #PATH_SEPARATOR_CHAR} */
 	public final static String PATH_SEPARATOR = "" + PATH_SEPARATOR_CHAR;
+
+	/**
+	 * Character starting an escape sequence <code>%XX</code> of a URL-encoded text.
+	 */
+	private static final char ESCAPE_CHAR = '%';
+
+	/**
+	 * Character that stands for itself in a path segment, but for a space in a query parameter.
+	 */
+	private static final char PLUS_CHAR = '+';
 
 	/**
 	 * points to the next '/' in the given url
@@ -106,6 +122,95 @@ public class URLPathParser implements URLParser, Cloneable {
 		return new URLPathParser(pathInfo, 0);
 	}
 	
+	/**
+	 * Decodes a segment of a URL path.
+	 * 
+	 * <p>
+	 * Each <code>%XX</code> sequence is replaced by the byte with the hexadecimal value
+	 * <code>XX</code>, the resulting bytes are read as UTF-8. A <code>+</code> remains unchanged.
+	 * This is the counterpart of {@link URLPathBuilder#escapeUrlPathSegment(String)}.
+	 * </p>
+	 * 
+	 * <p>
+	 * Example: <code>%C3%9Cber%20uns%2Fs%20t%3Fy.css</code> is decoded to
+	 * <code>Über uns/s t?y.css</code>.
+	 * </p>
+	 * 
+	 * @param pathSegment
+	 *        The encoded path segment.
+	 * @return The decoded text.
+	 * @throws IllegalArgumentException
+	 *         If the segment is not correctly encoded, see {@link #decodeUrlEncoding(String, boolean)}.
+	 */
+	public static String decodeUrlPathSegment(String pathSegment) throws IllegalArgumentException {
+		return decodeUrlEncoding(pathSegment, false);
+	}
+
+	/**
+	 * Decodes a URL-encoded text strictly.
+	 * 
+	 * <p>
+	 * Each <code>%XX</code> sequence is replaced by the byte with the hexadecimal value
+	 * <code>XX</code>, all other characters stand for their own UTF-8 bytes. The resulting bytes
+	 * are read as UTF-8.
+	 * </p>
+	 * 
+	 * @param text
+	 *        The encoded text.
+	 * @param plusIsSpace
+	 *        Whether a <code>+</code> stands for a space, as in the name or value of a query
+	 *        parameter. Otherwise, a <code>+</code> stands for itself, as in a path segment.
+	 * @return The decoded text.
+	 * @throws IllegalArgumentException
+	 *         If a <code>%</code> is not followed by two hexadecimal digits, or if the decoded
+	 *         bytes are not valid UTF-8.
+	 */
+	public static String decodeUrlEncoding(String text, boolean plusIsSpace) throws IllegalArgumentException {
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream(text.length());
+		int length = text.length();
+		int plain = 0;
+		for (int n = 0; n < length; n++) {
+			char ch = text.charAt(n);
+			if (ch == ESCAPE_CHAR) {
+				appendPlain(bytes, text, plain, n, plusIsSpace);
+				if (n + 2 >= length) {
+					throw new IllegalArgumentException("Incomplete escape sequence at index " + n + ": " + text);
+				}
+				int high = Character.digit(text.charAt(n + 1), 16);
+				int low = Character.digit(text.charAt(n + 2), 16);
+				if (high < 0 || low < 0) {
+					throw new IllegalArgumentException("Invalid escape sequence at index " + n + ": " + text);
+				}
+				bytes.write((high << 4) | low);
+				n += 2;
+				plain = n + 1;
+			}
+		}
+		appendPlain(bytes, text, plain, length, plusIsSpace);
+
+		try {
+			return StandardCharsets.UTF_8.newDecoder()
+				.onMalformedInput(CodingErrorAction.REPORT)
+				.onUnmappableCharacter(CodingErrorAction.REPORT)
+				.decode(ByteBuffer.wrap(bytes.toByteArray()))
+				.toString();
+		} catch (CharacterCodingException ex) {
+			throw new IllegalArgumentException("Not a valid UTF-8 encoding: " + text, ex);
+		}
+	}
+
+	private static void appendPlain(ByteArrayOutputStream bytes, String text, int start, int stop,
+			boolean plusIsSpace) {
+		if (start >= stop) {
+			return;
+		}
+		String plain = text.substring(start, stop);
+		if (plusIsSpace) {
+			plain = plain.replace(PLUS_CHAR, ' ');
+		}
+		bytes.writeBytes(plain.getBytes(StandardCharsets.UTF_8));
+	}
+
 	@Override
 	public String toString() {
 		return URLPathParser.class.getName() + "[url:" + url + "]";

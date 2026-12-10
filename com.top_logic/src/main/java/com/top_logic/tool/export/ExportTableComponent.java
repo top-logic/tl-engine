@@ -260,9 +260,9 @@ public class ExportTableComponent extends FormComponent {
 					if (theDoc != null) {
 						DocumentVersion theCurrent = theDoc.getDocumentVersion();
 						if (theCurrent != null) {
-							theDate = new Date(theCurrent.getLastModified().longValue());
+							theDate = theCurrent.tLastModificationDate();
 						} else {
-							theDate = new Date(theDoc.getLastModified().longValue());
+							theDate = theDoc.tLastModificationDate();
 						}
 					}
 					if (theDate != null) {

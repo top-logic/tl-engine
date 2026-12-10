@@ -84,5 +84,5 @@ public interface ApprovalCallback {
 	}
 
 	/** Auto-approves all requests. For tests and auto-approve mode. */
-	ApprovalCallback AUTO_APPROVE = request -> new ApprovalResult.Approved();
+	ApprovalCallback AUTO_APPROVE = request -> new ApprovalResult.Approved(null);
 }

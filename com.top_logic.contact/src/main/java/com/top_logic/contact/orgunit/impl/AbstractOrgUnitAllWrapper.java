@@ -30,12 +30,12 @@ public class AbstractOrgUnitAllWrapper extends AttributedStructuredElementWrappe
 
 	@Override
 	public String getName() {
-		return (String) getValue(ATTRIBUTE_NAME);
+		return (String) tValueByName(ATTRIBUTE_NAME);
 	}
 
 	@Override
 	public void setName(String newValue) {
-		setValue(ATTRIBUTE_NAME, newValue);
+		tUpdateByName(ATTRIBUTE_NAME, newValue);
 	}
 
 }

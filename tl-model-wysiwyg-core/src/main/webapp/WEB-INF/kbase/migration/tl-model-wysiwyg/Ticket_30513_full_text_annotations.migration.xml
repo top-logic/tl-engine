@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30513_full_text_annotations"
+		module="tl-model-wysiwyg"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30513_full_text_annotations"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_29741_hide_anonymous_in_options"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_29410_filename_binary"
+			module="tl-model-wysiwyg"
+		/>
+	</dependencies>
+	<processors>
+		<!-- The full-text representation of the values of a datatype is chosen by its full-text annotation. -->
+		<add-annotations name="tl.model.wysiwyg:Html">
+			<annotations>
+				<full-text>
+					<extractor class="com.top_logic.layout.wysiwyg.ui.HtmlFullText"/>
+				</full-text>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.model.i18n:I18NHtml">
+			<annotations>
+				<full-text>
+					<extractor class="com.top_logic.layout.wysiwyg.ui.i18n.I18NHtmlFullText"/>
+				</full-text>
+			</annotations>
+		</add-annotations>
+	</processors>
+	<post-processors/>
+</migration>

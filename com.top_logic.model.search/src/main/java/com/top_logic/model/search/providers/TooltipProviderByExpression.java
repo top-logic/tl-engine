@@ -5,34 +5,29 @@
  */
 package com.top_logic.model.search.providers;
 
-import java.io.IOException;
-
-import com.top_logic.base.services.simpleajax.HTMLFragment;
-import com.top_logic.basic.Logger;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
-import com.top_logic.basic.util.ResKey;
-import com.top_logic.basic.xml.TagUtil;
-import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.layout.ResourceProvider;
+import com.top_logic.layout.ToTooltipHtml;
 import com.top_logic.layout.TooltipProvider;
-import com.top_logic.layout.basic.DefaultDisplayContext;
-import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.util.Resources;
 
 /**
  * {@link TooltipProvider} that can be implemented with a <i>TL-Script</i> expression.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ *
+ * @deprecated Configure the tooltip provider with a TL-Script directly, e.g.
+ *             <code>&lt;tooltip tooltip-provider="object -&gt; ..."/&gt;</code>, see
+ *             {@link com.top_logic.model.search.script.ScriptImplementation}. The result of the
+ *             script is converted by {@link ToTooltipHtml}. The script is also called for
+ *             <code>null</code>.
  */
+@Deprecated
 @Label("Tooltip via TL-Script")
-@InApp
 public class TooltipProviderByExpression<C extends TooltipProviderByExpression.Config<?>>
 		extends AbstractConfiguredInstance<C> implements TooltipProvider {
 
@@ -69,32 +64,16 @@ public class TooltipProviderByExpression<C extends TooltipProviderByExpression.C
 	}
 
 	/**
-	 * Evaluates the configured {@link Expr label expression} with the given object and routes the
-	 * result through the inner {@link ResourceProvider}.
+	 * Evaluates the configured {@link Config#getTooltip() tooltip expression} with the given object
+	 * and converts its result with {@link ToTooltipHtml}. For <code>null</code>, there is no
+	 * tooltip.
 	 */
 	@Override
 	public String getTooltip(Object object) {
 		if (object == null) {
 			return null;
 		}
-		Object rawResult = _tooltipExpr.execute(object);
-		if (rawResult == null) {
-			return null;
-		}
-		if (rawResult instanceof HTMLFragment html) {
-			try (TagWriter out = new TagWriter()) {
-				html.write(DefaultDisplayContext.getDisplayContext(), out);
-
-				return out.toString();
-			} catch (IOException ex) {
-				Logger.error("Tooltip creation failed for '" + object + "'.", ex, TooltipProviderByExpression.class);
-				return TagUtil.encodeXML("ERROR: " + ex.getMessage());
-			}
-		}
-		if (rawResult instanceof ResKey key) {
-			return TagUtil.encodeXML(Resources.getInstance().getString(key));
-		}
-		return SearchExpression.asString(rawResult);
+		return ToTooltipHtml.INSTANCE.fromScript(_tooltipExpr.execute(object));
 	}
 
 }

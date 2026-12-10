@@ -45,13 +45,16 @@ import com.top_logic.layout.provider.MetaLabelProvider;
  * <p>
  * Nothing here draws anything. It holds the entries and the rules that decide when one may join the
  * collection; the control renders them and hands each entry's key field back through
- * {@link PendingEntry#setKeyFieldModel(AbstractFieldModel)}, which is where a refused confirmation
- * reports itself.
+ * {@link PendingEntry#setKeyFieldModel(AbstractFieldModel)}, which is where a refused key reports
+ * itself. A violation of the entry itself is reported at its fields, found through the
+ * {@link ConfigFieldIndex} they are registered in.
  * </p>
  */
 public final class ConfigPendingEntries {
 
 	private final ConfigCollection _value;
+
+	private final ConfigFieldIndex _index;
 
 	private final Consumer<ConfigurationItem> _onChanged;
 
@@ -172,10 +175,12 @@ public final class ConfigPendingEntries {
 		}
 
 		/**
-		 * Reports the last refused confirmation once more, at the key field built since.
+		 * Reports the last refused confirmation once more, at the fields built since: its reason at
+		 * the key field, and the violations of the entry at the fields they are about.
 		 */
 		void reportRefusalAgain() {
 			setKeyFieldInputError(_refusalAtKeyField);
+			_owner.revealFindings(this);
 		}
 	}
 
@@ -184,12 +189,17 @@ public final class ConfigPendingEntries {
 	 *
 	 * @param value
 	 *        The collection a confirmed entry joins.
+	 * @param index
+	 *        The fields the entries are rendered in, where a confirmation refused over a violation
+	 *        of the entry reports it, and which knows the entries pending inside them.
 	 * @param onChanged
 	 *        Re-renders the editor, expanding the given entry, or none if it is {@code null}. Called
 	 *        by every operation here that changes what is displayed.
 	 */
-	public ConfigPendingEntries(ConfigCollection value, Consumer<ConfigurationItem> onChanged) {
+	public ConfigPendingEntries(ConfigCollection value, ConfigFieldIndex index,
+			Consumer<ConfigurationItem> onChanged) {
 		_value = value;
+		_index = index;
 		_onChanged = onChanged;
 	}
 
@@ -246,18 +256,57 @@ public final class ConfigPendingEntries {
 	 * moment it is confirmed - which is the moment its key is actually being claimed.
 	 * </p>
 	 *
+	 * <p>
+	 * Besides its key, the entry is checked as a whole, by the same rules as an entry in the
+	 * collection, see {@link ConfigValidation#check(ConfigurationItem)}. An entry with a violation
+	 * stays pending as well, with each violation at the field it is about - a mandatory value not
+	 * given included, also at a field the user has not touched yet. Both checks run, so a refused key
+	 * and the violations of the entry are shown together.
+	 * </p>
+	 *
+	 * <p>
+	 * The entries pending inside the entry are confirmed first, as handing the configuration over
+	 * does, see {@link ConfigFieldIndex#confirmPendingWithin(ConfigurationItem)}: confirming the
+	 * entry rebuilds the editor around it, which would drop an entry still pending within. If one
+	 * of them is refused, the entry stays pending as well.
+	 * </p>
+	 *
 	 * @param pending
 	 *        The entry to confirm.
 	 * @return The reason it was refused, or {@code null} if it joined the collection. Also reported
-	 *         at the entry's key field, where there is one.
+	 *         at the entry's fields, where there are some.
 	 */
 	public ResKey confirm(PendingEntry pending) {
+		pending._refusalAtKeyField = null;
+		ResKey innerRefusal = _index.confirmPendingWithin(pending._entry);
+		boolean valid = revealFindings(pending);
+		ResKey keyRefusal = keyRefusal(pending);
+		if (keyRefusal != null) {
+			return keyRefusal;
+		}
+		if (innerRefusal != null) {
+			return innerRefusal;
+		}
+		if (!valid) {
+			return I18NConstants.ERROR_ENTRY_HAS_ERRORS;
+		}
+		return commit(pending);
+	}
+
+	/**
+	 * Refuses the key of the given entry if the collection cannot take it under that key, see
+	 * {@link #confirm(PendingEntry)}.
+	 *
+	 * @return The reason the key is refused, or {@code null} if the collection takes the entry
+	 *         under it.
+	 */
+	private ResKey keyRefusal(PendingEntry pending) {
 		ConfigurationItem entry = pending._entry;
 		PropertyDescriptor keyProperty = _value.keyProperty(entry);
 		Object key = entry.value(keyProperty);
 		if (ConfigUtil.isAnonymousKey(key)) {
 			if (_value.acceptsAnonymous(entry)) {
-				return commit(pending);
+				return null;
 			}
 			return refuse(pending, I18NConstants.ERROR_VALUE_REQUIRED,
 				I18NConstants.ERROR_VALUE_REQUIRED__PROPERTY.fill(Labels.propertyLabel(keyProperty, false)));
@@ -267,12 +316,25 @@ public final class ConfigPendingEntries {
 				I18NConstants.ERROR_DUPLICATE_KEY__PROPERTY_VALUE.fill(Labels.propertyLabel(keyProperty, false),
 					keyLabel(key)));
 		}
-		return commit(pending);
+		return null;
+	}
+
+	/**
+	 * Checks the given entry as a whole and puts every finding on the field it is about, revealed.
+	 *
+	 * @return Whether the entry has no violation.
+	 */
+	boolean revealFindings(PendingEntry pending) {
+		ConfigValidation.Findings findings = ConfigValidation.check(pending._entry);
+		ConfigValidation.report(findings, _index);
+		return findings.violations().isEmpty();
 	}
 
 	private ResKey commit(PendingEntry pending) {
 		ConfigurationItem entry = pending._entry;
 		_entries.remove(pending);
+		// No longer pending, whether or not the editor is rebuilt.
+		_index.unregisterPending(pending);
 		// Joining the collection makes it the entry's container for real.
 		detach(entry);
 		_value.add(entry);
@@ -400,6 +462,7 @@ public final class ConfigPendingEntries {
 	 */
 	public void discard(PendingEntry pending) {
 		_entries.remove(pending);
+		_index.unregisterPending(pending);
 		detach(pending._entry);
 		checkKeys();
 		_onChanged.accept(null);

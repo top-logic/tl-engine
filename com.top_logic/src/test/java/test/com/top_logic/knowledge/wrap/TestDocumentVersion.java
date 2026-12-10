@@ -35,7 +35,7 @@ public class TestDocumentVersion extends AbstractDocumentTest {
 
     public void testDocVersion() throws Exception {
 		Document document = getOrCreateChildDocument(TEST_NAME);
-		KnowledgeBase kb = document.getKnowledgeBase();
+		KnowledgeBase kb = document.tKnowledgeBase();
 
 		assertNotNull("Unable to get DAP when there is no physical resource for Document " + document,
 			document.getDAP());

@@ -28,7 +28,7 @@ import com.top_logic.model.util.TLModelUtil;
  * <p>
  * The content for an annotated type is a {@link ReferenceElement} embedding the view file of its
  * {@link TLFormView}, which renders a placeholder for a view file that cannot be loaded. The
- * content for a type without such an annotation is the view {@link ViewFunctions#fields(TLClass)}
+ * content for a type without such an annotation is the view {@link ViewFunctions#fields(TLClass, TLClass)}
  * generates. Both are built in a context sharing the form, so that their fields edit the form's
  * object.
  * </p>
@@ -99,7 +99,7 @@ public class TypeFieldsControl extends ReactContentSwapControl implements FormMo
 			return List.of(ReferenceElement.of(formView.getView()));
 		}
 		try {
-			return List.of(ViewLoader.instantiateView(ViewFunctions.fields(clazz)));
+			return List.of(ViewLoader.instantiateView(ViewFunctions.fields(clazz, null)));
 		} catch (ConfigurationException ex) {
 			throw new IllegalStateException("The fields of a type cannot be instantiated: " + type, ex);
 		}

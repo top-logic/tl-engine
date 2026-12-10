@@ -23,6 +23,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.model.TLObject;
@@ -295,7 +296,7 @@ public class TestIndexSync extends BasicTestCase {
 
 		String withKeyword = CONFIG.replace("<keyword name=\"kind\"",
 			"<keyword name=\"title\" script=\"s -> $s.get(`test.aiindex:Statement#title`)\" reads=\"title\"/>\n<keyword name=\"kind\"");
-		AiIndex second = new AiIndex(config(withKeyword), HashingEmbedder.create(32), _dir,
+		AiIndex second = new AiIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config(withKeyword), HashingEmbedder.create(32), _dir,
 			PersistencyLayer.getKnowledgeBase());
 		AtomicInteger commits = new AtomicInteger();
 		second.sync().setBeforeCommit(() -> {
@@ -340,7 +341,7 @@ public class TestIndexSync extends BasicTestCase {
 		});
 		Path dir = IndexFixture.tempDir("tl-ai-index-bounded");
 		try {
-			AiIndex index = new AiIndex(config(CONFIG), HashingEmbedder.create(32), dir,
+			AiIndex index = new AiIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config(CONFIG), HashingEmbedder.create(32), dir,
 				PersistencyLayer.getKnowledgeBase());
 			index.start();
 			try {
@@ -355,7 +356,7 @@ public class TestIndexSync extends BasicTestCase {
 	}
 
 	private AiIndex start(String xml, HashingEmbedder embedder) throws IOException {
-		AiIndex index = new AiIndex(config(xml), embedder, _dir, PersistencyLayer.getKnowledgeBase());
+		AiIndex index = new AiIndex(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config(xml), embedder, _dir, PersistencyLayer.getKnowledgeBase());
 		index.start();
 		_open.add(index);
 		return index;

@@ -8,12 +8,13 @@ package com.top_logic.demo.react.temperature;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.element.meta.AttributeException;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * Storage of an attribute of type <code>demo.temperature:Temperature</code> that attaches the unit
@@ -52,7 +53,7 @@ public class TemperatureStorage<C extends TemperatureStorage.Config<?>> extends 
 		// No additional options.
 	}
 
-	private QueryExecutor _unitFunction;
+	private TemperatureUnitAnnotation.UnitComputation _unitFunction;
 
 	/**
 	 * Creates a {@link TemperatureStorage} from configuration.
@@ -73,8 +74,7 @@ public class TemperatureStorage<C extends TemperatureStorage.Config<?>> extends 
 
 		TemperatureUnitAnnotation annotation = attribute.getAnnotation(TemperatureUnitAnnotation.class);
 		if (annotation != null) {
-			_unitFunction = QueryExecutor.compile(annotation.getUnit());
-			_unitFunction.disableSecurity();
+			_unitFunction = TypedConfigUtil.createInstance(annotation.getUnit());
 		}
 	}
 
@@ -101,8 +101,10 @@ public class TemperatureStorage<C extends TemperatureStorage.Config<?>> extends 
 		if (_unitFunction == null || object == null) {
 			return TemperatureUnit.CELSIUS;
 		}
-		Object result = _unitFunction.execute(object);
-		TemperatureUnit unit = result instanceof TLClassifier classifier ? TemperatureUnit.fromClassifier(classifier) : null;
+		// The unit is part of the display, not of the data the user reads.
+		TLClassifier classifier = ThreadContext.<TLClassifier, RuntimeException, RuntimeException> withoutSecurityChecks(
+			() -> _unitFunction.unit(object));
+		TemperatureUnit unit = TemperatureUnit.fromClassifier(classifier);
 		return unit == null ? TemperatureUnit.CELSIUS : unit;
 	}
 

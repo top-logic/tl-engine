@@ -74,22 +74,5 @@ public interface AnalyzeService {
      */
     public Collection<? extends KnowledgeObjectResult> findSimilarRanked(KnowledgeItem document)
         throws AnalyzeException, UnsupportedOperationException;
-        
-
-    // Keyword extraction
-    
-    /**
-     * Extract keywords from a given document.
-     * 
-     * @param    document    The document to extract the keywords from.
-     * @return   A collection of {@link String}
-     *           for the given document or an empty collection in case 
-     *           nothing was found. 
-     * 
-     * @throws AnalyzeException in case of an error
-     * @throws UnsupportedOperationException in case operation is not supported
-     */
-    public Collection<String> extractKeywords(KnowledgeItem document)
-        throws AnalyzeException, UnsupportedOperationException;
 
 }

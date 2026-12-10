@@ -20,7 +20,6 @@ import com.top_logic.common.webfolder.ui.commands.UnlockExecutable;
 import com.top_logic.common.webfolder.ui.commands.UpdateExecutable;
 import com.top_logic.common.webfolder.ui.commands.VersionExecutable;
 import com.top_logic.common.webfolder.ui.commands.WebFolderDeleteExecutable;
-import com.top_logic.common.webfolder.ui.keywords.ShowKeywordExecutable;
 import com.top_logic.common.webfolder.ui.similar.ShowSimilarExecutable;
 import com.top_logic.knowledge.wrap.Document;
 import com.top_logic.knowledge.wrap.DocumentVersion;
@@ -68,8 +67,6 @@ public class WebFolderFieldProvider extends FolderFieldProvider {
 				return this.createLockField(fieldName, node);
 			} else if (WebFolderAccessor.DELETE.equals(aProperty)) {
 				return this.createDeleteField(fieldName, node);
-			} else if (WebFolderAccessor.KEYWORDS.equals(aProperty)) {
-				return this.createKeywordsField(fieldName, node);
 			} else if (WebFolderAccessor.SIMILAR_DOCUMENTS.equals(aProperty)) {
 				return this.createSimilarDocsField(fieldName, node);
 			}
@@ -95,30 +92,6 @@ public class WebFolderFieldProvider extends FolderFieldProvider {
 
 	private Object retrieveDocument(final Object businessObject) {
 		return DocumentAccessor.DOCUMENT_MAPPING.map(businessObject);
-	}
-
-	/** Creates the command showing the keywords of the document of the given node. */
-	protected FormMember createKeywordsField(String fieldName, FolderNode node) {
-		Object userObject = node.getBusinessObject();
-		if (userObject instanceof Document) {
-			return createShowKeywordsCommand(fieldName, node);
-		} else if (userObject instanceof DocumentVersion) {
-			return createShowKeywordsCommand(fieldName, folderContentForDocumentVersion(node));
-		} else {
-			return this.createHiddenField(fieldName);
-		}
-	}
-
-	private FormMember createShowKeywordsCommand(String fieldName, FolderContent content) {
-		Command theExecutable = new ShowKeywordExecutable(content);
-
-		CommandField showKeywordsCommand =
-			WebFolderFieldProvider.createField(fieldName, theExecutable,
-				com.top_logic.common.webfolder.ui.keywords.Icons.KEYWORDS,
-				com.top_logic.common.webfolder.ui.keywords.Icons.KEYWORDS_DISABLED);
-		showKeywordsCommand.setNotExecutableReasonKey(I18NConstants.KEYWORDS_SEARCH_NOT_POSSIBLE);
-
-		return showKeywordsCommand;
 	}
 
 	/** Creates the command showing documents similar to the document of the given node. */

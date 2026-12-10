@@ -92,7 +92,6 @@ public class WebFolderColumnDescriptionBuilder extends FolderColumnDescriptionBu
 		createDeleteColumn(tableConfig.declareColumn(WebFolderAccessor.DELETE));
 		if (_withAnalysis) {
 			createSimilarDocsColumn(tableConfig.declareColumn(WebFolderAccessor.SIMILAR_DOCUMENTS));
-			createKeywordsColumn(tableConfig.declareColumn(WebFolderAccessor.KEYWORDS));
 		}
 
 		return tableConfig;

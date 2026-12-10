@@ -207,12 +207,6 @@ public abstract class FolderColumnDescriptionBuilder {
 		return result;
 	}
 
-	/** Configures the column with the command showing keywords. */
-	public ColumnConfiguration createKeywordsColumn(ColumnConfiguration column) {
-		ColumnConfiguration result = this.createButtonColumn(column);
-		return result;
-	}
-
 	/** Configures a column displaying a command button. */
 	public ColumnConfiguration createButtonColumn(ColumnConfiguration column) {
 		column.setSelectable(false);

@@ -12,7 +12,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.Iterator;
 import java.util.List;
 
 import com.top_logic.basic.ConfigurationError;
@@ -494,59 +493,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
         } 
         catch(UnsupportedOperationException ex) {
             Logger.debug("findSimilar() not supported!", this);
-        }
-        return Collections.EMPTY_LIST;
-    }
-
-    /**
-     * Get the keywords of this document.
-     * 
-     * @return    A collection of keywords for this document.
-     */
-	public String getKeywordsAsString() {
-        String       theString;
-        StringBuffer theResult = null;
-        Iterator     theIt     = this.getKeywords().iterator();
-
-        while (theIt.hasNext()) {
-            theString = (String) theIt.next();
-
-            if (theResult == null) {
-                theResult = new StringBuffer(theString);
-            }
-            else {
-                theResult.append(", ").append (theString);
-            }
-        }
-        
-        if (theResult != null) {
-            return (theResult.toString());
-        }
-        else {
-            return ("");
-        }
-    }
-
-    /**
-     * Get the keywords of this document.
-     * 
-     * @return    A collection of keywords for this document.
-     */
-	public Collection getKeywords() {
-        try {
-            AnalyzeService theAnalyzer = DefaultAnalyzeService.getAnalyzeService();
-
-            if (theAnalyzer != null) 
-                return theAnalyzer.extractKeywords(this.tHandle());
-            else
-                Logger.info("getKeywords(), no analyze service!", this);
-        } 
-        catch(AnalyzeException ex) {
-            Logger.info("Unable to find keywords in analyze service!", 
-                        ex, this);
-        } 
-        catch(UnsupportedOperationException ex) {
-            Logger.debug("findKeywords() not supported!", this);
         }
         return Collections.EMPTY_LIST;
     }

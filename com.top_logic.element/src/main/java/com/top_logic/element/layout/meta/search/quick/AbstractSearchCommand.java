@@ -10,23 +10,27 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import com.top_logic.base.search.Query;
 import com.top_logic.base.services.SearchFactory;
 import com.top_logic.basic.NamedConstant;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.factory.CollectionFactory;
 import com.top_logic.element.layout.meta.search.quick.QuickSearchCommand.SearchTypeConfig;
+import com.top_logic.element.meta.kbbased.WebFolderAttributeOperations;
+import com.top_logic.element.meta.kbbased.WebFolderAttributeOperations.ResponsibilityData;
 import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.knowledge.analyze.SearchResult;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.searching.QueryConfig;
 import com.top_logic.knowledge.searching.SearchResultSet;
 import com.top_logic.knowledge.searching.SearchService;
+import com.top_logic.knowledge.wrap.Document;
+import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.layout.DisplayContext;
@@ -35,6 +39,8 @@ import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassPart;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.HandlerResult;
@@ -102,6 +108,11 @@ public abstract class AbstractSearchCommand implements Command {
 		/**
 		 * Map of {@link TLClass}es with their configured attributes that should be used for the
 		 * search exclusively.
+		 * 
+		 * <p>
+		 * An object of such a class or one of its specializations is only found by the texts of the
+		 * configured attributes.
+		 * </p>
 		 */
 		public Map<TLClass, List<TLClassPart>> getSearchAttributes() {
 			return (_searchAttributes);
@@ -182,6 +193,9 @@ public abstract class AbstractSearchCommand implements Command {
 		}
 	}
 
+	/** How long a search may take. */
+	private static final long SEARCH_TIMEOUT_MILLIS = 50000;
+
 	/** Supplier delivering the string to search for. */
 	private Supplier<String> _searchString;
 
@@ -240,95 +254,152 @@ public abstract class AbstractSearchCommand implements Command {
 	}
 
 	/**
-	 * Search via the {@link SearchFactory#getSearchService()}s for the given string.
+	 * Searches via the {@link SearchFactory#getSearchService()} for the given text.
+	 * 
+	 * <p>
+	 * A hit on a {@link Document} or a {@link WebFolder} counts for the object holding the folder,
+	 * see {@link #resultFor(TLObject)}. Hits that cannot be shown (see {@link #canShow(Object)}) or
+	 * that have no search type (see {@link #hasSearchType(TLObject)}) are dropped, and further hits
+	 * are fetched until the result holds {@link SearchConfig#getMaxResults()} objects or the search
+	 * has no more hits.
+	 * </p>
 	 * 
 	 * @param searchText
 	 *        The quick search string.
-	 * @return The objects containing the requested string. The last item can be
+	 * @return The objects found for the requested string. The last item can be
 	 *         {@link #MORE_RESULTS_REFINE_SEARCH} and is used as a hint that there are more
 	 *         results.
 	 */
 	public List<Object> search(String searchText) {
-		QueryConfig query = getQueryConfiguration(searchText);
-		SearchResultSet searchResult = SearchFactory.getSearchService().search(query);
+		SearchService service = SearchFactory.getSearchService();
+		int maxResults = getSearchConfig().getMaxResults();
+		Set<TLObject> read = new HashSet<>();
+		Set<Object> found = new LinkedHashSet<>();
+		boolean more = false;
+		fetch:
+		while (true) {
+			QueryConfig query = getQueryConfiguration(searchText);
+			query.setLimit(maxResults + 1 - found.size());
+			query.setExcluded(read);
+			SearchResultSet page = service.search(query);
+			page.waitForClosed(SEARCH_TIMEOUT_MILLIS);
 
-		searchResult.waitForClosed(50000);
+			boolean progress = false;
+			for (SearchResult hit : page.getSearchResults()) {
+				TLObject object = findWrapper((KnowledgeItem) hit.getResult());
+				if (object == null || !read.add(object)) {
+					continue;
+				}
+				progress = true;
+				if (isExcludedType(object)) {
+					continue;
+				}
+				TLObject result = resultFor(object);
+				if (found.contains(result) || !hasSearchType(result) || !canShow(result)) {
+					continue;
+				}
+				if (found.size() >= maxResults) {
+					more = true;
+					break fetch;
+				}
+				found.add(result);
+			}
+			if (!progress || !page.isMoreAvailable()) {
+				break;
+			}
+		}
 
-		return convertSearchResultSet(searchResult);
+		List<Object> result = new ArrayList<>(found);
+		sortResult(result);
+		if (more) {
+			result.add(MORE_RESULTS_REFINE_SEARCH);
+		}
+		return result;
 	}
 
 	/**
 	 * Return the query configuration to be send to the search engines.
 	 * 
+	 * <p>
+	 * The search finds objects of the {@link SearchConfig#getIncludeTypes() included types}, and
+	 * documents and folders, which count for the object holding the folder, see
+	 * {@link #resultFor(TLObject)}. An object of a type with
+	 * {@link SearchConfig#getSearchAttributes() search attributes} is only found by the texts of
+	 * these attributes. Every word of the text must occur, the last one may be the beginning of a
+	 * word.
+	 * </p>
+	 * 
 	 * @param searchText
-	 *        The requested full text string.
+	 *        The text the user entered.
 	 * @return The requested query configuration.
 	 */
 	protected QueryConfig getQueryConfiguration(String searchText) {
 		QueryConfig query = new QueryConfig();
+		query.setText(searchText);
+		query.setAllWords(true);
+		query.setExactMatch(false);
 
-		query.setQuery(Query.getFullTextQuery(searchText, true, false));
-
+		Set<TLType> includeTypes = getSearchConfig().getIncludeTypes();
+		if (!includeTypes.isEmpty()) {
+			Set<TLStructuredType> types = new LinkedHashSet<>();
+			for (TLType type : includeTypes) {
+				if (type instanceof TLStructuredType structuredType) {
+					types.add(structuredType);
+				}
+			}
+			types.add(Document.getDocumentType());
+			types.add(WebFolder.getWebFolderType());
+			query.setTypes(types);
+		}
+		query.setAttributes(getSearchConfig().getSearchAttributes());
 		return query;
 	}
 
 	/**
-	 * Convert the given result set into a valid collection of searched objects.
+	 * The object to show for a hit of the search.
 	 * 
-	 * @param resultSet
-	 *        The result to be converted.
-	 * @return The requested list of objects. The last item can be
-	 *         {@link #MORE_RESULTS_REFINE_SEARCH} and is used as a hint that there are more
-	 *         results.
+	 * <p>
+	 * A {@link Document} or a {@link WebFolder} is mapped to the object holding the folder in one of
+	 * its attributes, see {@link WebFolderAttributeOperations#getResponsibilityData(WebFolder)}: a
+	 * document or folder itself is no target of navigation. Every other object is shown itself.
+	 * </p>
+	 * 
+	 * @param hit
+	 *        An object found by the search.
+	 * @return The object to show for it.
 	 */
-	protected List<Object> convertSearchResultSet(SearchResultSet resultSet) {
-		List<Object> rawResult = new ArrayList<>();
-
-		List<? extends SearchResult> searchResults = resultSet.getSearchResults();
-
-		for (SearchResult result : searchResults) {
-			Wrapper wrapper = findWrapper((KnowledgeItem) result.getResult());
-			if (wrapper != null && hasSearchType(wrapper)) {
-				rawResult.add(wrapper);
-			}
+	protected TLObject resultFor(TLObject hit) {
+		WebFolder folder;
+		if (hit instanceof Document document) {
+			folder = WebFolder.getWebFolder(document);
+		} else if (hit instanceof WebFolder hitFolder) {
+			folder = hitFolder;
+		} else {
+			return hit;
 		}
-
-		sortResult(rawResult);
-
-		return applySecurityWithLimit(rawResult);
+		if (folder == null) {
+			return hit;
+		}
+		ResponsibilityData holder = WebFolderAttributeOperations.getResponsibilityData(folder);
+		if (holder == null || holder.getResponsibleObject() == null) {
+			return hit;
+		}
+		return holder.getResponsibleObject();
 	}
 
 	/**
-	 * Filters the given search result such that only those results are displayed which the user is
-	 * allowed to see.
+	 * Whether the given object can be shown as result, i.e. a goto target for it exists.
 	 * 
 	 * <p>
-	 * Adds {@link #MORE_RESULTS_REFINE_SEARCH} as last element as a hint that there are more
-	 * results.
+	 * The search answers only objects the user may read; this decides whether the user can navigate
+	 * to the object.
 	 * </p>
 	 * 
-	 * @param rawResult
-	 *        Raw search result. May contain {@link #MORE_RESULTS_REFINE_SEARCH} as a hint that
-	 *        there are more results.
-	 * 
-	 * @See QuickSearchCommand#getTableModel(List).
+	 * @param result
+	 *        An object found by the search, see {@link #resultFor(TLObject)}.
 	 */
-	protected List<Object> applySecurityWithLimit(List<Object> rawResult) {
-		List<Object> result = new ArrayList<>();
-		int count = 0;
-		for (Object tmp : rawResult) {
-			LayoutComponent target = gotoTargetForObject(tmp);
-			if (GotoHandler.canShow(tmp, target)) {
-				if (count++ <= getSearchConfig().getMaxResults()) {
-					result.add(tmp);
-				} else {
-					result.add(MORE_RESULTS_REFINE_SEARCH);
-					break;
-				}
-			}
-		}
-		return result;
-
+	protected boolean canShow(Object result) {
+		return GotoHandler.canShow(result, gotoTargetForObject(result));
 	}
 
 	/**
@@ -355,13 +426,21 @@ public abstract class AbstractSearchCommand implements Command {
 	 * Whether the given search result has the correct {@link TLType} to be added to final search
 	 * result.
 	 */
-	protected boolean hasSearchType(Wrapper wrapper) {
-		Set<TLType> excludeTypes = getSearchConfig().getExcludeTypes();
-		if (!excludeTypes.isEmpty() && excludeTypes.contains(wrapper.tType())) {
+	protected boolean hasSearchType(TLObject result) {
+		if (isExcludedType(result)) {
 			return false;
 		}
 		Set<TLType> includeTypes = getSearchConfig().getIncludeTypes();
-		return includeTypes.isEmpty() || includeTypes.contains(wrapper.tType());
+		return includeTypes.isEmpty() || includeTypes.contains(result.tType());
+	}
+
+	/**
+	 * Whether the given object has one of the {@link SearchConfig#getExcludeTypes() excluded
+	 * types}.
+	 */
+	protected boolean isExcludedType(TLObject object) {
+		Set<TLType> excludeTypes = getSearchConfig().getExcludeTypes();
+		return !excludeTypes.isEmpty() && excludeTypes.contains(object.tType());
 	}
 
 	/**

@@ -37,6 +37,9 @@ public final class IndexTestModel {
 	/** The material type. */
 	public static final String MATERIAL = "test.searchindex:Material";
 
+	/** A class holding a folder of documents. */
+	public static final String DOSSIER = "test.searchindex:Dossier";
+
 	/** A class whose objects have no full text. */
 	public static final String UNINDEXED = "test.searchindex:Unindexed";
 

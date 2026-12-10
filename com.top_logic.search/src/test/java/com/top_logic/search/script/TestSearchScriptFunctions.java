@@ -130,10 +130,10 @@ public class TestSearchScriptFunctions extends BasicTestCase {
 
 	/** The knowledge base with the test model, accounts, TL-Script and the running index. */
 	public static Test suite() {
-		return PersonManagerSetup.createPersonManagerSetup(ServiceTestSetup.createSetup(
-			new TestSuite(TestSearchScriptFunctions.class), ModelService.Module.INSTANCE,
+		return PersonManagerSetup.createPersonManagerSetup(SearchFixture.withEmptyServiceIndex(
+			ServiceTestSetup.createSetup(new TestSuite(TestSearchScriptFunctions.class), ModelService.Module.INSTANCE,
 			SecurityConfigurationService.Module.INSTANCE, SearchBuilder.Module.INSTANCE,
-			SearchIndexService.Module.INSTANCE));
+			SearchIndexService.Module.INSTANCE)));
 	}
 
 }

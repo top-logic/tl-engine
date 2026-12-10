@@ -140,36 +140,51 @@ public final class HybridSearch {
 	private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
 
 	/**
-	 * The word query for a text the user wrote: its terms on both language fields, as one
-	 * disjunction, so a word that matches in both fields does not count twice.
+	 * The word query for a text the user wrote, the last word also matching as the beginning of a
+	 * word.
 	 *
-	 * <p>
-	 * The last word of the text also matches as the beginning of a word, so a search while typing
-	 * finds "Ticket" from "Tick". A text that holds the word as a whole ranks higher, as it matches
-	 * both as the word and as its beginning. Every word before the last matches only as a whole.
-	 * </p>
-	 *
-	 * @return The query, or <code>null</code> when the text has no searchable word (only stop words).
+	 * @see #words(Analyzer, String, boolean)
 	 */
 	public static Query words(Analyzer analyzer, String text) {
+		return words(analyzer, text, false);
+	}
+
+	/**
+	 * The word query for a text the user wrote: its terms on both language fields, as one
+	 * disjunction, so a word that matches in both fields does not count twice. One of the words
+	 * suffices; the more of them a chunk holds, the higher it ranks.
+	 *
+	 * <p>
+	 * Unless the match is exact, the last word of the text also matches as the beginning of a word,
+	 * so a search while typing finds "Ticket" from "Tick". A text that holds the word as a whole ranks
+	 * higher, as it matches both as the word and as its beginning. Every word before the last matches
+	 * only as a whole.
+	 * </p>
+	 *
+	 * @param exact
+	 *        Whether the last word matches only as a whole word.
+	 * @return The query, or <code>null</code> when the text has no searchable word (only stop words).
+	 *
+	 * @see #wordClauses(Analyzer, String, boolean)
+	 */
+	public static Query words(Analyzer analyzer, String text, boolean exact) {
 		if (text == null || text.isBlank()) {
 			return null;
 		}
 		QueryBuilder builder = new QueryBuilder(analyzer);
-		String last = lastWord(text);
+		Matcher last = lastWord(text);
 		List<Query> perField = new ArrayList<>(IndexSchema.WORD_FIELDS.length);
 		for (String field : IndexSchema.WORD_FIELDS) {
 			Query query = builder.createBooleanQuery(field, text, Occur.SHOULD);
 			if (query == null) {
 				continue;
 			}
-			if (last != null) {
-				BytesRef prefix = analyzer.normalize(field, last);
-				if (prefix.length > 0) {
+			if (!exact && last != null) {
+				Query prefix = prefix(analyzer, field, last.group());
+				if (prefix != null) {
 					query = new BooleanQuery.Builder()
 						.add(query, Occur.SHOULD)
-						.add(new PrefixQuery(new Term(field, prefix),
-							new MultiTermQuery.TopTermsBlendedFreqScoringRewrite(PREFIX_EXPANSIONS)), Occur.SHOULD)
+						.add(prefix, Occur.SHOULD)
 						.build();
 				}
 			}
@@ -179,14 +194,77 @@ public final class HybridSearch {
 	}
 
 	/**
-	 * The last word of the text, or <code>null</code> when it has none.
+	 * One query per searchable word of the text, each matching the chunks that hold this word, on
+	 * either language field; the last word, unless exact, also as the beginning of a word.
+	 *
+	 * <p>
+	 * A stop word has no clause: the texts do not hold it either. The clauses decide which objects
+	 * hold every word of a text, see {@link AllWords}; {@link #words(Analyzer, String, boolean)}
+	 * ranks them.
+	 * </p>
+	 *
+	 * @param exact
+	 *        Whether the last word matches only as a whole word.
 	 */
-	private static String lastWord(String text) {
-		Matcher words = WORD.matcher(text);
-		String last = null;
-		while (words.find()) {
-			last = words.group();
+	public static List<Query> wordClauses(Analyzer analyzer, String text, boolean exact) {
+		List<Query> result = new ArrayList<>();
+		if (text == null) {
+			return result;
 		}
+		QueryBuilder builder = new QueryBuilder(analyzer);
+		Matcher words = WORD.matcher(text);
+		boolean found = words.find();
+		while (found) {
+			String word = words.group();
+			found = words.find();
+			boolean isLast = !found;
+			List<Query> perField = new ArrayList<>(IndexSchema.WORD_FIELDS.length);
+			for (String field : IndexSchema.WORD_FIELDS) {
+				Query whole = builder.createBooleanQuery(field, word, Occur.SHOULD);
+				if (whole == null) {
+					continue;
+				}
+				Query prefix = isLast && !exact ? prefix(analyzer, field, word) : null;
+				perField.add(prefix == null ? whole
+					: new BooleanQuery.Builder()
+						.add(whole, Occur.SHOULD)
+						.add(prefix, Occur.SHOULD)
+						.build());
+			}
+			if (!perField.isEmpty()) {
+				result.add(new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The query for words beginning with the given word, or <code>null</code> when it normalizes to
+	 * nothing.
+	 */
+	private static Query prefix(Analyzer analyzer, String field, String word) {
+		BytesRef prefix = analyzer.normalize(field, word);
+		if (prefix.length == 0) {
+			return null;
+		}
+		return new PrefixQuery(new Term(field, prefix),
+			new MultiTermQuery.TopTermsBlendedFreqScoringRewrite(PREFIX_EXPANSIONS));
+	}
+
+	/**
+	 * The match of the last word of the text, or <code>null</code> when it has none.
+	 */
+	private static Matcher lastWord(String text) {
+		Matcher words = WORD.matcher(text);
+		int start = -1;
+		while (words.find()) {
+			start = words.start();
+		}
+		if (start < 0) {
+			return null;
+		}
+		Matcher last = WORD.matcher(text);
+		last.find(start);
 		return last;
 	}
 

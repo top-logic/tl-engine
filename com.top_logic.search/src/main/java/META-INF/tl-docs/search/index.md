@@ -1,5 +1,5 @@
 ---
-description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their options, the configuration of SearchIndexService (location, embedder, chunking, min-similarity, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder), generations and rebuild, and the status and rebuild in the React administration (tl-search-view).
+description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, prefix search on the last word, the TL-Script functions searchIndex / searchSimilar / searchStatus and their options, the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, embedder, chunking, min-similarity, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder), generations and rebuild, and the status and rebuild in the React administration (tl-search-view).
 ---
 
 # The search index
@@ -148,6 +148,30 @@ A search field over a table is an input writing to a channel and a table whose r
 In Java, `SearchIndexService.getInstance().index()` answers `search(SearchRequest, SearchSecurity)`
 and `similar(...)` with `Hits` carrying the matched chunk, its locator (attribute, offsets, page) and
 the ranks.
+
+### Quick search, full-text filter and similar documents
+
+The module switches on the search service (`SearchFactory`) with the engine `IndexSearchEngine` and
+the document analysis (`DefaultAnalyzeService`) with `IndexAnalyzeService`. So the classic UI searches
+the index too:
+
+- **Quick search.** What the user types finds the objects the user may read, of the configured
+  `include-types`. Every word must occur in a text of the object, the last one may be the beginning
+  of a word; the quick search searches by words only. An object of a type listed in `search-attributes` is found only by the texts of these
+  attributes. A hit on a document or folder counts for the object holding the folder in one of its
+  attributes. Hits without a goto target are left out, and the search fetches further hits until the
+  list holds the configured number of results.
+- **Full-text filter** of the attribute search: keeps the objects the words of the text find, by words
+  only. The options of the search form decide whether all words must occur ("All words") and whether
+  the last word also matches as the beginning of a word (not with "Exact match").
+
+A search request (`SearchRequest`) states this with its `WordMatch`: `allWords` requires every word
+somewhere in the object - in any attribute the reader may read and, with `search-attributes`, in one of
+these attributes - and ranks the objects as a search for one of the words would; `exact` turns off the
+prefix match of the last word. Requiring all words searches by words only, as the meaning of a text
+cannot tell whether it holds a word. Its cost is bounded by the text parts holding the rarest word of
+the query.
+- **Similar documents** of a folder: the objects of the same type closest to the document.
 
 ## Configuration
 

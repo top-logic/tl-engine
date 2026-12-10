@@ -49,5 +49,11 @@ public interface SearchResultSetSPI extends SearchResultSet {
      * @see      #isClosed()
      */
     public void finished(SearchEngine anEngine);
+
+	/**
+	 * Records whether the search left out further objects, see {@link #isMoreAvailable()}.
+	 */
+	void setMoreAvailable(boolean moreAvailable);
+
 }
 

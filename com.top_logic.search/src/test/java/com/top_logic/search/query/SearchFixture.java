@@ -15,14 +15,21 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 
+import junit.extensions.TestSetup;
+import junit.framework.Test;
+
+import com.top_logic.basic.AliasManager;
+import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.search.SearchIndex;
 import com.top_logic.search.SearchIndexConfig;
+import com.top_logic.search.SearchIndexService;
 import com.top_logic.search.config.IndexTestModel;
 import com.top_logic.search.embed.HashingEmbedder;
+import com.top_logic.search.lucene.IndexFixture;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -53,6 +60,26 @@ public final class SearchFixture {
 		index.start();
 		await(index);
 		return index;
+	}
+
+	/**
+	 * Runs the given test with an empty directory of the {@link SearchIndexService}.
+	 *
+	 * <p>
+	 * The directory outlives a test run, the test database does not: an index left by an earlier
+	 * run holds objects of an old database under the identifiers of the new one. The returned setup
+	 * must wrap the setup that starts the {@link SearchIndexService}.
+	 * </p>
+	 */
+	public static Test withEmptyServiceIndex(Test test) {
+		return new TestSetup(test) {
+			@Override
+			protected void setUp() throws Exception {
+				SearchIndexService.Config<?> config = (SearchIndexService.Config<?>) ApplicationConfig.getInstance()
+					.getServiceConfiguration(SearchIndexService.class);
+				IndexFixture.deleteRecursively(Path.of(AliasManager.getInstance().replace(config.getLocation())));
+			}
+		};
 	}
 
 	/**

@@ -310,9 +310,8 @@ public class LuceneAnalyzeService extends DefaultAnalyzeService<LuceneAnalyzeSer
 //    }
 
     /**
-     * @see com.top_logic.knowledge.analyze.AnalyzeService#extractKeywords(KnowledgeItem)
+     * The most characteristic words of the given document, by which similar documents are found.
      */
-    @Override
 	public List<String> extractKeywords (KnowledgeItem document) throws AnalyzeException {
 		if (DEBUG) {
 			String message = "Extracting keywords from document: " + document.getObjectName();

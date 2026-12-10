@@ -376,7 +376,7 @@ public class QuickSearchCommand extends AbstractSearchCommand {
 	 *        or {@link #NO_RESULTS_CHANGE_SEARCH} if there are no results.
 	 * @return The requested table model.
 	 * 
-	 * @see AbstractSearchCommand#applySecurityWithLimit(List)
+	 * @see AbstractSearchCommand#search(String)
 	 */
 	protected TableModel getTableModel(List<Object> searchResult) {
 		TableConfiguration theConfig = TableConfigurationFactory.table();

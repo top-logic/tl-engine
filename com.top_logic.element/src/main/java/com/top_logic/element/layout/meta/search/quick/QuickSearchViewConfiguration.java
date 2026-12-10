@@ -171,6 +171,8 @@ public class QuickSearchViewConfiguration extends AbstractConfiguredInstance<Qui
 		}
 		searchConfig.getExcludeTypes().addAll(SearchConfig.resolveTypes(excludeTypes));
 		searchConfig.getIncludeTypes().addAll(SearchConfig.resolveTypes(includeTypes));
+		searchConfig.getSearchAttributes()
+			.putAll(SearchConfig.resolveAttributes(QuickSearchCommand.quickSearchConfig().getSearchAttributes()));
 	}
 
 	/**

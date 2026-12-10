@@ -83,4 +83,12 @@ public interface SearchResultSet {
      * all search processes in the used search engines, which are already running.
      */
     public void close();
+
+	/**
+	 * Whether a search with a limit (see {@link QueryConfig#getLimit()}) left out further objects.
+	 */
+	default boolean isMoreAvailable() {
+		return false;
+	}
+
 }

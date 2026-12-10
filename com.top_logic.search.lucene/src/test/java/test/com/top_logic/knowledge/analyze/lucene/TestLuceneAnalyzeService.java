@@ -59,12 +59,7 @@ public class TestLuceneAnalyzeService extends BasicTestCase {
 		assertTrue(
 			"There should be more than 0 similar and ranked documents. (If your Lucene index is corrupted, this might be an aftereffect.)",
 			col2.size() > 0);
-        
-        // test keywords
-		Collection<?> keywords = theAnalyzer.extractKeywords(firstDocument);
-		assertTrue(
-			"There should be more than 0 keywords for that document. (If your Lucene index is corrupted, this might be an aftereffect.)",
-			keywords.size() > 0);
+
     }
 
     // Test Setup and Teardown

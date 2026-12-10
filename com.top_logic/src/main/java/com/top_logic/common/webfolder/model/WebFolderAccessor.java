@@ -61,16 +61,13 @@ public class WebFolderAccessor {
 	/** Column name of the command showing similar documents. */
 	public static final String SIMILAR_DOCUMENTS = "_similar";
 
-	/** Column name of the command showing the keywords of a document. */
-	public static final String KEYWORDS = "_keywords";
-
     /** Column name of the author of a document. */
     public static final String AUTHOR = "_author";
     
 	/** Columns displayed in a web folder table by default. */
 	public static final String[] DEFAULT_COLUMNS =
 		new String[] { WebFolder.NAME, DESCRIPTION, DOWNLOAD, TYPE, SIZE, DATE,
-			LOCK, VERSION, CLIPBOARD, SIMILAR_DOCUMENTS, KEYWORDS, DELETE };
+			LOCK, VERSION, CLIPBOARD, SIMILAR_DOCUMENTS, DELETE };
 
     private static final Map<String, PropertyAccessor<? super FolderNode>> PROPERTIES = new MapBuilder<String, PropertyAccessor<? super FolderNode>>()
 		.put(WebFolder.NAME, SelfPropertyAccessor.INSTANCE)

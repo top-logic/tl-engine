@@ -10,8 +10,11 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
+import org.apache.lucene.search.BooleanClause.Occur;
+import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.Query;
 
@@ -27,6 +30,7 @@ import com.top_logic.search.content.IndexedClass;
 import com.top_logic.search.content.IndexedClasses;
 import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.embed.EmbeddingException;
+import com.top_logic.search.lucene.AllWords;
 import com.top_logic.search.lucene.HybridSearch;
 import com.top_logic.search.lucene.IndexFilter;
 import com.top_logic.search.lucene.IndexGeneration;
@@ -47,8 +51,13 @@ import com.top_logic.util.TLContext;
  * <ol>
  * <li><b>No reader, no search.</b> A call in a system context, or without a user, is refused: the
  * engine allows every read there.</li>
- * <li><b>Filters inside the query.</b> The requested types and attribute values filter both the
- * word and the meaning side inside the index.</li>
+ * <li><b>Filters inside the query.</b> The requested types, attribute values, the attributes whose
+ * texts may find an object and the excluded objects filter both the word and the meaning side inside
+ * the index.</li>
+ * <li><b>All words per object.</b> A request that requires {@link WordMatch#allWords() all words}
+ * finds an object only when each word occurs in one of its chunks that passes these filters and
+ * whose attribute the reader may read, see {@link AllWords}; the objects are ranked by the words
+ * as without the requirement.</li>
  * <li><b>Each hit checked.</b> In rank order, each object is resolved under the reader's rights,
  * and the reader must be allowed to read the attribute the chunk's text comes from and every
  * attribute the search filters by. A hit that fails is dropped with its text. The checks stop when
@@ -187,9 +196,19 @@ public final class IndexSearch {
 					}
 				}
 				Query words = mode == SearchMode.MEANING ? null
-					: HybridSearch.words(serving.index().analyzer(), request.query());
+					: HybridSearch.words(serving.index().analyzer(), request.query(), request.match().exact());
 				if (words == null && vector == null) {
 					return empty(mode, "The query has no word to search for.");
+				}
+				if (request.match().allWords()) {
+					Set<String> covering = allWords(serving.index(), request, filter, security);
+					if (covering.isEmpty()) {
+						return empty(mode, null);
+					}
+					words = new BooleanQuery.Builder()
+						.add(words, Occur.MUST)
+						.add(AllWords.objects(covering), Occur.FILTER)
+						.build();
 				}
 				return page(serving.index(), words, vector, filter, request.limit(), security, mode, notice);
 			});
@@ -295,6 +314,45 @@ public final class IndexSearch {
 		}
 	}
 
+	/**
+	 * The objects that hold every word of the request in a text part the reader may read, see
+	 * {@link WordMatch#allWords()}.
+	 *
+	 * <p>
+	 * A word counts across all chunks of an object, but only from a chunk that passes the filter -
+	 * so with an attribute restriction only from the allowed attributes - and whose attribute the
+	 * reader may read.
+	 * </p>
+	 */
+	private Set<String> allWords(IndexGeneration index, SearchRequest request, IndexFilter filter,
+			SearchSecurity security) throws IOException {
+		List<Query> clauses = HybridSearch.wordClauses(index.analyzer(), request.query(), request.match().exact());
+		Map<String, List<Set<String>>> candidates =
+			index.search(searcher -> AllWords.attributes(searcher, clauses, filter.toQuery()));
+		Set<String> result = new HashSet<>();
+		for (Map.Entry<String, List<Set<String>>> entry : candidates.entrySet()) {
+			TLObject object = _resolver.resolve(entry.getKey(), security);
+			if (object == null) {
+				continue;
+			}
+			IndexedClass type = _types.forObject(object);
+			if (type != null && everyWordReadable(object, type, entry.getValue(), security)) {
+				result.add(entry.getKey());
+			}
+		}
+		return result;
+	}
+
+	private static boolean everyWordReadable(TLObject object, IndexedClass type, List<Set<String>> attributesPerWord,
+			SearchSecurity security) {
+		for (Set<String> attributes : attributesPerWord) {
+			if (attributes.stream().noneMatch(attribute -> mayRead(object, type, attribute, security))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	private List<StoredChunk> readableChunks(IndexSearcher searcher, TLObject object, String id, SearchSecurity security)
 			throws IOException {
 		IndexedClass type = _types.forObject(object);
@@ -348,7 +406,7 @@ public final class IndexSearch {
 		if (types.isEmpty()) {
 			return null;
 		}
-		return new IndexFilter(types, request.filters(), Set.of());
+		return new IndexFilter(types, request.filters(), request.attributes(), request.excluded());
 	}
 
 	/**

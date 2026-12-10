@@ -362,13 +362,14 @@ public class CollectionFilterFactory {
 	 * @param aSearchString	the search string for the full text search
 	 * @param aMode			if true AND search will be used for the words in the
 	 * 						search string, OR search otherwise
+	 * @param exactMatch	if false, the last word also matches as the beginning of a word
 	 * @param doNegate 		the negation flag
 	 * @param isRelevant 	the relevant flag
 	 * @return the filter or <code>null</code> if the search string is empty or <code>null</code>.
 	 */
-	public CollectionFilter getFulltextFilter(String[] koTypesForLucene, String aSearchString, boolean aMode, boolean exactMatch, boolean doNegate, boolean isRelevant) {
+	public CollectionFilter getFulltextFilter(String aSearchString, boolean aMode, boolean exactMatch, boolean doNegate, boolean isRelevant) {
 		if(! StringServices.isEmpty(aSearchString)){
-			return new FulltextFilter(koTypesForLucene, aSearchString, aMode, exactMatch,doNegate, isRelevant);
+			return new FulltextFilter(aSearchString, aMode, exactMatch, doNegate, isRelevant);
 		}
 		return null;
 	}

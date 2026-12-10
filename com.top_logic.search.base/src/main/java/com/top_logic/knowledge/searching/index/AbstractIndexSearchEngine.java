@@ -45,7 +45,8 @@ public abstract class AbstractIndexSearchEngine<C extends AbstractIndexSearchEng
     @Override
 	public void search(QueryConfig aConfig, SearchResultSetSPI aResultSet) {
         if (aConfig != null) {
-            boolean shouldSearch = true;
+			// A search for a plain text (QueryConfig#getText()) is answered by other engines.
+			boolean shouldSearch = aConfig.hasQuery();
             
             Precondition pre = aConfig.getPrecondition();
             if (pre != null) {

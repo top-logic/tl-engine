@@ -10,6 +10,7 @@ import static com.top_logic.search.config.IndexTestModel.*;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -206,6 +207,51 @@ public class TestIndexSearchRights extends BasicTestCase {
 		} catch (IllegalArgumentException ex) {
 			// Expected: reported like an object that does not exist.
 		}
+	}
+
+	/**
+	 * With all words, the words count across the attributes of an object, but only from attributes
+	 * the reader may read.
+	 */
+	public void testAllWordsAcrossReadableAttributes() {
+		SearchFixture.Rights withSecret = new SearchFixture.Rights().read(all);
+		SearchFixture.Rights noSecret = new SearchFixture.Rights().read(all).hide("secret");
+		SearchRequest omegaValve = SearchRequest.of("omega valve").withMatch(WordMatch.ALL_WORDS);
+
+		assertEquals(List.of(id(alicePump)), SearchFixture.ids(SearchFixture.asUser(alice,
+			() -> _index.search(omegaValve, withSecret))));
+		assertEquals(List.of(), SearchFixture.ids(SearchFixture.asUser(alice,
+			() -> _index.search(omegaValve, noSecret))));
+	}
+
+	/**
+	 * With all words and an attribute restriction, the words must occur in the allowed attributes.
+	 */
+	public void testAllWordsInAllowedAttributes() {
+		SearchFixture.Rights rights = new SearchFixture.Rights().read(all);
+		Map<String, Set<String>> textOnly = Map.of(STATEMENT, Set.of("text"));
+
+		assertEquals(List.of(), SearchFixture.ids(SearchFixture.asUser(alice, () -> _index.search(
+			SearchRequest.of("omega valve").withMatch(WordMatch.ALL_WORDS).withAttributes(textOnly), rights))));
+		assertTrue(SearchFixture.ids(SearchFixture.asUser(alice, () -> _index.search(
+			SearchRequest.of("pump valve").withMatch(WordMatch.ALL_WORDS).withAttributes(textOnly), rights)))
+			.contains(id(alicePump)));
+	}
+
+	/**
+	 * All words keep the ranking of the words: the objects come in the order a search for one of the
+	 * words ranks them.
+	 */
+	public void testAllWordsKeepRanking() {
+		SearchFixture.Rights rights = new SearchFixture.Rights().read(all);
+		SearchRequest anyWord = SearchRequest.of("pump valve").withMode(SearchMode.WORDS).withLimit(50);
+
+		List<String> any = SearchFixture.ids(SearchFixture.asUser(alice, () -> _index.search(anyWord, rights)));
+		List<String> every = SearchFixture.ids(SearchFixture.asUser(alice,
+			() -> _index.search(anyWord.withMatch(WordMatch.ALL_WORDS), rights)));
+		assertTrue(any.toString(), any.contains(id(sharedPump)));
+		assertEquals(Set.of(id(alicePump), id(aliceTwin), id(bobPump)), Set.copyOf(every));
+		assertEquals(any.stream().filter(every::contains).toList(), every);
 	}
 
 	private static String id(TLObject object) {

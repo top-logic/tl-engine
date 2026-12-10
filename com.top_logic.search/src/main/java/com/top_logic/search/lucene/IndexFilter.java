@@ -12,12 +12,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.apache.lucene.index.Term;
 import org.apache.lucene.search.BooleanClause.Occur;
 import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.MatchAllDocsQuery;
 import org.apache.lucene.search.MatchNoDocsQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.TermInSetQuery;
+import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.util.BytesRef;
 
 /**
@@ -32,13 +34,24 @@ import org.apache.lucene.util.BytesRef;
  *        Qualified type names, one of which a chunk's object must have; empty for any type.
  * @param keywords
  *        Per filter attribute name the values one of which a chunk must carry.
+ * @param attributes
+ *        Per qualified type name the attributes whose chunks an object of this type or one of its
+ *        specializations may be found by; the chunks of its other attributes do not pass.
  * @param excluded
  *        Objects whose chunks must not be found, e.g. the object a similarity search starts from.
  */
-public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords, Set<String> excluded) {
+public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
+		Map<String, Set<String>> attributes, Set<String> excluded) {
 
 	/** A filter that lets every chunk pass. */
 	public static final IndexFilter NONE = new IndexFilter(Set.of(), Map.of(), Set.of());
+
+	/**
+	 * Creates an {@link IndexFilter} that restricts no attribute.
+	 */
+	public IndexFilter(Set<String> types, Map<String, Set<String>> keywords, Set<String> excluded) {
+		this(types, keywords, Map.of(), excluded);
+	}
 
 	/**
 	 * This filter, excluding the given objects as well.
@@ -46,7 +59,7 @@ public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords, 
 	public IndexFilter excluding(Set<String> objects) {
 		Set<String> all = new HashSet<>(excluded);
 		all.addAll(objects);
-		return new IndexFilter(types, keywords, all);
+		return new IndexFilter(types, keywords, attributes, all);
 	}
 
 	/**
@@ -63,7 +76,20 @@ public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords, 
 			}
 			required.add(anyOf(IndexSchema.keywordField(keyword.getKey()), keyword.getValue()));
 		}
-		if (required.isEmpty() && excluded.isEmpty()) {
+		List<Query> forbidden = new ArrayList<>();
+		for (Map.Entry<String, Set<String>> restriction : attributes.entrySet()) {
+			// A chunk of an object of the type, from an attribute not given.
+			BooleanQuery.Builder otherAttribute = new BooleanQuery.Builder()
+				.add(new TermQuery(new Term(IndexSchema.TYPE, restriction.getKey())), Occur.FILTER);
+			if (!restriction.getValue().isEmpty()) {
+				otherAttribute.add(anyOf(IndexSchema.ATTRIBUTE, restriction.getValue()), Occur.MUST_NOT);
+			}
+			forbidden.add(otherAttribute.build());
+		}
+		if (!excluded.isEmpty()) {
+			forbidden.add(anyOf(IndexSchema.OBJECT, excluded));
+		}
+		if (required.isEmpty() && forbidden.isEmpty()) {
 			return null;
 		}
 		BooleanQuery.Builder result = new BooleanQuery.Builder();
@@ -73,8 +99,8 @@ public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords, 
 		for (Query query : required) {
 			result.add(query, Occur.FILTER);
 		}
-		if (!excluded.isEmpty()) {
-			result.add(anyOf(IndexSchema.OBJECT, excluded), Occur.MUST_NOT);
+		for (Query query : forbidden) {
+			result.add(query, Occur.MUST_NOT);
 		}
 		return result.build();
 	}

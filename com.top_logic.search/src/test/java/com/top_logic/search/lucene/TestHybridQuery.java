@@ -180,6 +180,47 @@ public class TestHybridQuery extends TestCase {
 		assertEquals(List.of("Ticket:1"), objects(search("Ticket Quorx", IndexFilter.NONE, null)));
 	}
 
+	/** With all words, an object holding only one of two words is not found. */
+	public void testAllWordsRequiresEveryWord() throws IOException {
+		putTickets();
+
+		assertEquals(Set.of("Ticket:1", "System:1"), Set.copyOf(objects(words("Ticket mail", false))));
+		assertEquals(Set.of(), covering("Ticket mail", false).keySet());
+		assertEquals(Set.of("System:1"), covering("Ticketsystem mail", false).keySet());
+	}
+
+	/** With all words, the last word still matches as the beginning of a word unless exact. */
+	public void testAllWordsLastWordAsBeginning() throws IOException {
+		putTickets();
+
+		assertEquals(Set.of("System:1"), covering("mail Ticketsys", false).keySet());
+		assertEquals(Set.of(), covering("mail Ticketsys", true).keySet());
+	}
+
+	/**
+	 * All words count across the chunks of an object, and the attributes holding each word are
+	 * reported.
+	 */
+	public void testAllWordsAcrossChunks() throws IOException {
+		putTickets();
+		_index.replace("Order:1", List.of(
+			chunk("Order:1", 0, "title", "Quorx delivery"),
+			chunk("Order:1", 1, "text", "Arrives by mail.")));
+		_index.refresh();
+
+		Map<String, List<Set<String>>> covered = covering("Quorx mail", false);
+		assertEquals(Set.of("Order:1"), covered.keySet());
+		assertEquals(Set.of(Set.of("title"), Set.of("text")), Set.copyOf(covered.get("Order:1")));
+	}
+
+	/** An exact match does not find a longer word by its beginning. */
+	public void testExactFindsOnlyWholeWords() throws IOException {
+		putTickets();
+
+		assertEquals(List.of(), objects(words("Tick", true)));
+		assertEquals(List.of("Ticket:1"), objects(words("Ticket", true)));
+	}
+
 	private void putTickets() throws IOException {
 		put("Ticket:1", "A", "Each Ticket is answered within a day.", away());
 		put("System:1", "A", "The Ticketsystem sends a mail.", away());
@@ -249,6 +290,22 @@ public class TestHybridQuery extends TestCase {
 	private List<HybridSearch.ObjectHit> search(String words, IndexFilter filter, float[] vector) throws IOException {
 		return _index.search(searcher -> new ArrayList<>(HybridSearch.search(searcher, new HybridSearch.Request(
 			HybridSearch.words(_index.analyzer(), words), vector, filter, 50, 4, Rrf.DEFAULT, 0f)).hits()));
+	}
+
+	private List<HybridSearch.ObjectHit> words(String words, boolean exact) throws IOException {
+		return _index.search(searcher -> new ArrayList<>(HybridSearch.search(searcher, new HybridSearch.Request(
+			HybridSearch.words(_index.analyzer(), words, exact), null, IndexFilter.NONE, 50, 4,
+			Rrf.DEFAULT, 0f)).hits()));
+	}
+
+	private Map<String, List<Set<String>>> covering(String words, boolean exact) throws IOException {
+		return _index.search(searcher -> AllWords.attributes(searcher,
+			HybridSearch.wordClauses(_index.analyzer(), words, exact), null));
+	}
+
+	private static ChunkDocument chunk(String object, int number, String attribute, String text) {
+		return new ChunkDocument(object, attribute, new Locator(number, 0, text.length(), 0), List.of(), Map.of(), 1,
+			text, null, null, null);
 	}
 
 	private HybridSearch.Result meaningOnly(float minSimilarity) throws IOException {

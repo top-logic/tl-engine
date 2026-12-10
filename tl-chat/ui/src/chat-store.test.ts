@@ -1263,6 +1263,39 @@ describe('the stream', () => {
   })
 
   /**
+   * The figures the end of a run reports land on the line of that run: its tokens whether or not it
+   * was priced, its cost only when it was.
+   */
+  it.each([
+    ['without a price', {}, undefined],
+    ['with a price', { totalCost: 0.0123, currency: 'USD' }, { cost: 0.0123, currency: 'USD' }],
+  ])('puts the tokens of a run %s on its line', async (_case, price, expectedCost) => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await vi.waitFor(() => {
+      expect(streams.length).toBe(1)
+      expect(store.getState().connection).toBe('live')
+    })
+    const stream = streams[0]
+    const usage = { inputTokens: 109, outputTokens: 9, thinkingTokens: 3, cacheReadTokens: 200, cacheWriteTokens: 65 }
+
+    stream.emit('run_started', { runId: 'r1' })
+    stream.emit('turn_started', {})
+    stream.emit('text_delta', { text: 'Erledigt.' })
+    stream.emit('run_completed', { reason: 'COMPLETE', totalUsage: usage, ...price })
+    stream.emit('message_complete', { contentText: 'Erledigt.' })
+
+    await vi.waitFor(() => expect(store.getState().busy).toBe(false))
+    const meta = store.getState().messages.find((m) => m.type === 'run_meta')
+    expect(meta && meta.type === 'run_meta' ? meta.usage : 'missing').toEqual(usage)
+    expect(meta && meta.type === 'run_meta' ? (meta.currency ? { cost: meta.cost, currency: meta.currency } : undefined) : 'missing')
+      .toEqual(expectedCost)
+
+    release()
+  })
+
+  /**
    * The sticky notice surviving exactly one run start.
    *
    * "3 spätere Antworten entfernt" is written by the edit whose send starts the next run; a run
@@ -1851,9 +1884,9 @@ describe('recovering a run on boot', () => {
       header: 'Rechnungen',
       interactionType: 'choice',
       multiSelect: true,
-      answered: false,
       options: [{ label: 'RE-1' }, { label: 'RE-2', description: 'Vom Montag' }],
     })
+    expect(cards[0].type === 'interaction_request' ? cards[0].end : 'missing').toBeUndefined()
 
     release()
   })
@@ -2042,13 +2075,73 @@ describe('recovering a run on boot', () => {
       .messages.find((m) => m.type === 'approval_request' && m.approvalRequestId === 'r7')
     expect(shown).toBeDefined()
 
-    streams[0].emit('interaction_resolved', { requestId: 'r7', outcome: 'REJECTED:Zu teuer.' })
+    streams[0].emit('interaction_resolved', { requestId: 'r7', outcome: 'REJECTED' })
     await settle()
 
     const card = store
       .getState()
       .messages.find((m) => m.type === 'approval_request' && m.approvalRequestId === 'r7')
     expect(card && card.type === 'approval_request' ? card.outcome : 'missing').toBe('REJECTED')
+
+    release()
+  })
+
+  /**
+   * The run's own window hears the end twice: from the store (`interaction_resolved`) and from the
+   * run (`approval_resolved`). The first report closes the card, the second changes nothing.
+   */
+  it('keeps the first end of an approval reported twice', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    streams[0].emit('approval_required', { approvalRequestId: 'r9', toolName: 'writeInvoice', argsJson: '{}' })
+    await settle()
+
+    streams[0].emit('interaction_resolved', { requestId: 'r9', outcome: 'CANCELLED' })
+    await settle()
+    const closed = store.getState().messages
+    streams[0].emit('approval_resolved', { approvalRequestId: 'r9', outcome: 'TIMED_OUT' })
+    await settle()
+
+    const card = store
+      .getState()
+      .messages.find((m) => m.type === 'approval_request' && m.approvalRequestId === 'r9')
+    expect(card && card.type === 'approval_request' ? card.outcome : 'missing').toBe('CANCELLED')
+    expect(store.getState().messages).toBe(closed)
+
+    release()
+  })
+
+  /**
+   * A question's card closes on every end the store reports and keeps how it ended; an end the
+   * client does not know counts as answered. The end of a question is no approval.
+   */
+  it('closes a question on its answer, its timeout and its stop', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    for (const [requestId, outcome] of [
+      ['q-answered', 'RESOLVED'],
+      ['q-late', 'TIMED_OUT'],
+      ['q-stopped', 'CANCELLED'],
+      ['q-unknown', 'SOMETHING_NEW'],
+    ]) {
+      streams[0].emit('user_interaction', { requestId, question: 'Welche Region?', type: 'text' })
+      await settle()
+      streams[0].emit('interaction_resolved', { requestId, outcome })
+    }
+    await settle()
+
+    const questions = store.getState().messages.filter((m) => m.type === 'interaction_request')
+    expect(questions.map((m) => (m.type === 'interaction_request' ? m.end : 'missing'))).toEqual([
+      'RESOLVED',
+      'TIMED_OUT',
+      'CANCELLED',
+      'RESOLVED',
+    ])
+    expect(store.getState().messages.some((m) => m.type === 'approval_request')).toBe(false)
 
     release()
   })

@@ -10,6 +10,9 @@ import java.io.IOException;
 import junit.framework.Test;
 import junit.textui.TestRunner;
 
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
+
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
@@ -265,6 +268,33 @@ public class TestSafeHTML extends BasicTestCase {
 	/** Test that an unclosed void element is still checked, for instance <code>&lt;img onerror&gt;</code>. */
 	public void testUnclosedVoidElementIsChecked() {
 		assertInvalidAttribute("<p><img src=\"x\" onerror=\"alert(1)\"></p>", "onerror", IMG_TAG);
+	}
+
+	/** Test that the check of parsed elements accepts allowed elements below the given element. */
+	public void testParsedElementsValid() throws I18NException {
+		_safeHTML.check(Jsoup.parseBodyFragment("<p>a<b>b</b><img src=\"x.png\" alt=\"x\"></p>").body());
+	}
+
+	/** Test that the check of parsed elements refuses an attribute of an element deep below. */
+	public void testParsedElementsInvalidAttribute() {
+		Element content = Jsoup.parseBodyFragment("<p><b><img src=\"x\" onerror=\"alert(1)\"></b></p>").body();
+		try {
+			_safeHTML.check(content);
+			fail("Not refused: " + content.html());
+		} catch (I18NException exception) {
+			assertEquals(I18NConstants.INVALID_ATTRIBUTE_NAME.fill("onerror", IMG_TAG), getErrorKey(exception));
+		}
+	}
+
+	/** Test that the check of parsed elements refuses an element that is not allowed. */
+	public void testParsedElementsInvalidTagName() {
+		Element content = Jsoup.parseBodyFragment("<p><" + VIDEO_TAG + "></" + VIDEO_TAG + "></p>").body();
+		try {
+			_safeHTML.check(content);
+			fail("Not refused: " + content.html());
+		} catch (I18NException exception) {
+			assertEquals(I18NConstants.INVALID_TAG_NAME.fill(VIDEO_TAG), getErrorKey(exception));
+		}
 	}
 
 	private void assertInvalidAttribute(String html, String attribute, String tag) {

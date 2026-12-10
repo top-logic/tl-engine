@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import junit.framework.Test;
 
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
 
 import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.CustomPropertiesDecorator;
@@ -32,6 +33,7 @@ import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.encryption.SecureRandomService;
+import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
@@ -80,11 +82,13 @@ import com.top_logic.util.model.ModelService;
  * Tests that {@link StructuredTextControl} of the classic UI applies the rule for a masked element
  * to the object links of a formatted text: a reader who may not discover the linked object
  * receives a placeholder, and no label, no link, no identity and no type icon of the object.
- * Saving the text keeps each hidden link that the reader did not delete. Following a link to such
- * an object gets the answer of a link to an object that does not exist. The markup of a link in
- * characters that the client receives is masked as well. The display offers a link only if the
- * open command of a click can open its object: with the default command, if the goto check of the
- * view that would show it allows it, whatever the Read right of the reader on the object is.
+ * Saving the text keeps each hidden link that the reader did not delete, and keeps a link that the
+ * client sends only if the reader may discover its object. Following a link to an object that the
+ * reader may not discover gets the answer of a link to an object that does not exist. The markup
+ * of a link in characters that the client receives is masked as well. The display offers a link
+ * only if the open command of a click can open its object: with the default command, if the goto
+ * check of the view that would show it allows it, whatever the Read right of the reader on the
+ * object is.
  *
  * <p>
  * The test model {@value #MODULE} and its access rights are installed from the configuration next
@@ -842,6 +846,158 @@ public class TestStructuredTextControlMasking extends TestControl {
 		send(editor, "<p>See " + placeholder("foreign") + " for details.</p>");
 
 		assertEquals("<p>See  for details.</p>", storedSource(field));
+	}
+
+	/**
+	 * A link that the client writes by hand to an object the reader may not discover is not saved:
+	 * its text stays as plain text.
+	 */
+	public void testSaveDropsNewLinkToUndiscoverableObject() {
+		becomeUser(_reader);
+		FormField field = field(new StructuredText("<p>Text</p>"), true);
+		StructuredTextControl editor = control(field);
+		writeControl(editor);
+
+		send(editor, "<p>Text " + link(_hidden, "forged") + "</p>");
+
+		assertEquals("<p>Text forged</p>", storedSource(field));
+	}
+
+	/**
+	 * A link that the client writes by hand to an identity without an object is not saved: its text
+	 * stays as plain text.
+	 */
+	public void testSaveDropsNewLinkToNoObject() {
+		becomeUser(_reader);
+		FormField field = field(new StructuredText("<p>Text</p>"), true);
+		StructuredTextControl editor = control(field);
+		writeControl(editor);
+
+		send(editor, "<p>Text " + anchor(GONE_HREF, GONE_LABEL) + "</p>");
+
+		assertEquals("<p>Text " + GONE_LABEL + "</p>", storedSource(field));
+	}
+
+	/**
+	 * A new link to an object the reader may discover is saved as the client wrote it, with a label
+	 * of the reader's own.
+	 */
+	public void testSaveKeepsNewLinkToDiscoverableObject() {
+		becomeUser(_reader);
+		FormField field = field(new StructuredText("<p>Text</p>"), true);
+		StructuredTextControl editor = control(field);
+		writeControl(editor);
+		String text = "<p>Text " + link(_shown, "other label") + "</p>";
+
+		send(editor, text);
+
+		assertEquals(text, storedSource(field));
+	}
+
+	/**
+	 * A new link to an object the writer may discover, but not read, is saved: the save needs the
+	 * Discover right only. Whether a reader may follow the link is decided by the display.
+	 */
+	public void testSaveKeepsNewLinkToUnreadableObject() {
+		becomeUser(_reader);
+		FormField field = field(new StructuredText("<p>Text</p>"), true);
+		StructuredTextControl editor = control(field);
+		writeControl(editor);
+		String text = "<p>Text " + link(_found, "found label") + "</p>";
+
+		send(editor, text);
+
+		assertEquals(text, storedSource(field));
+	}
+
+	/**
+	 * The save reads the text of the client as the HTML parser reads it: there, the start of a CDATA
+	 * section is a comment, and the link after it is a link of the text.
+	 */
+	public void testSaveReadsCdataStartAsHtml() {
+		assertSavedWithoutLink("<p><![CDATA[x>" + link(_hidden, "f") + "]]></p>");
+	}
+
+	/**
+	 * The save reads the text of the client as the HTML parser reads it: there, a style element ends
+	 * at its first end tag, also within a comment.
+	 */
+	public void testSaveReadsCommentInStyleAsHtml() {
+		assertSavedWithoutLink("<p><style><!--</style>" + link(_hidden, "f") + "--></style></p>");
+	}
+
+	/**
+	 * The save reads the text of the client as the HTML parser reads it: there, a script element
+	 * ends at its first end tag, also within a comment.
+	 */
+	public void testSaveReadsCommentInScriptAsHtml() {
+		assertSavedWithoutLink(
+			"<p><script type=\"text/tlscript\"><!--</script>" + link(_hidden, "f") + "--></script></p>");
+	}
+
+	/**
+	 * A link to an object the reader may not discover is not stored where it follows
+	 * <code>&lt;!--&gt;</code>: the HTML parser and the XML parser both read this as a whole
+	 * comment, so the link is checked.
+	 */
+	public void testSaveStoresNoLinkAfterShortComment() {
+		assertSavedWithoutLink("<p><!-->" + link(_hidden, "f") + "--></p>");
+	}
+
+	/**
+	 * A link to an object the reader may not discover is not stored where it stands in a processing
+	 * instruction: the link check removes it, as the HTML parser reads the instruction as a comment.
+	 */
+	public void testSaveStoresNoLinkInProcessingInstruction() {
+		assertSavedWithoutLink("<p><?x > " + link(_hidden, "f") + " ?></p>");
+	}
+
+	/**
+	 * A text in the form the editor stores it keeps this form when it is saved: text with
+	 * character references and a non-breaking space, a table, a style element, a TL-Script element
+	 * and a link to an object the reader may discover.
+	 */
+	public void testSaveKeepsFormOfEditorText() {
+		becomeUser(_reader);
+		FormField field = field(new StructuredText("<p>Text</p>"), true);
+		StructuredTextControl editor = control(field);
+		writeControl(editor);
+		String text = "<p>A&#xa0;B &amp; C &lt;D&gt;<br />E</p>"
+			+ "<table><tbody><tr><td>x</td><td colspan=\"2\">y</td></tr></tbody></table>"
+			+ "<style>p &gt; b { color: red; }</style>"
+			+ "<script type=\"text/tlscript\">$x.get(`a`) &amp;&amp; 1 &lt; 2</script>"
+			+ "<p>" + link(_shown, SHOWN_LABEL) + "</p>";
+
+		send(editor, text);
+
+		assertEquals(text, storedSource(field));
+	}
+
+	/**
+	 * Saves the given text of the client as {@link #_reader} and asserts that the HTML parser finds
+	 * no link to {@link #_hidden} in the stored text.
+	 *
+	 * <p>
+	 * The safety check may refuse the text as a whole; then the field keeps its former text.
+	 * </p>
+	 */
+	private void assertSavedWithoutLink(String text) {
+		becomeUser(_reader);
+		String former = "<p>Text</p>";
+		FormField field = field(new StructuredText(former), true);
+		StructuredTextControl editor = control(field);
+		writeControl(editor);
+
+		try {
+			send(editor, text);
+		} catch (I18NRuntimeException ex) {
+			assertEquals(former, storedSource(field));
+		}
+
+		String stored = storedSource(field);
+		for (Element link : Jsoup.parseBodyFragment(stored).select("a")) {
+			assertFalse(stored, link.attr("href").contains(idArgument(_hidden)));
+		}
 	}
 
 	/**

@@ -203,6 +203,48 @@ describe('a recorded approval', () => {
       expect(approvalOutcomeText('INTERRUPTED', labels)).not.toBe(labels.waiting)
     }
   })
+
+  /** A stop ends an approval as stopped, not as timed out. */
+  it('names an approval the stop ended', () => {
+    for (const language of ['de', 'en'] as const) {
+      const labels = bundle(language)
+      expect(approvalOutcomeText('CANCELLED', labels)).toBe(labels.approvalOutcomeCancelled)
+      expect(approvalOutcomeText('CANCELLED', labels)).not.toBe(labels.approvalOutcomeTimedOut)
+    }
+  })
+})
+
+/** The answer of the approval card names the request and the decision, never the tool. */
+describe('answering the approval card', () => {
+  it('sends the decision without the tool', async () => {
+    const sent: InteractionAnswer[] = []
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals: [approval()],
+        questions: [],
+        onRespond: async (given: InteractionAnswer) => {
+          sent.push(given)
+        },
+        labels: bundle('de'),
+        dispatch: () => undefined,
+      }),
+    )
+    try {
+      await eventually(() => expect(container.querySelector('button')).not.toBeNull())
+      const forChat = [...container.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes(bundle('de').allowThisChat),
+      )
+      forChat!.click()
+      await eventually(() => expect(sent).toHaveLength(1))
+      expect(sent[0]).toEqual({ requestId: 'a1', response: 'APPROVED_FOR_SESSION' })
+    } finally {
+      root.unmount()
+      container.remove()
+    }
+  })
 })
 
 /** A choice question as the store builds one. */
@@ -213,7 +255,6 @@ function question(over: Partial<InteractionRequest> = {}): InteractionRequest {
     requestId: 'interaction-1',
     question: 'How often should the report run?',
     header: 'Schedule',
-    answered: false,
     timestamp: 0,
     interactionType: 'choice',
     options: [{ label: 'Monthly' }, { label: 'Quarterly' }],

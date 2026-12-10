@@ -6,10 +6,16 @@
 package com.top_logic.ai.core.tools.model;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.top_logic.ai.tool.api.P;
@@ -21,6 +27,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLEnumeration;
@@ -42,9 +49,16 @@ import com.top_logic.util.model.ModelService;
 /**
  * Tool for searching across the TopLogic application model.
  * <p>
- * This tool provides intelligent text search across modules, types (classes, enumerations,
- * datatypes), and properties/references. It searches technical names, qualified names, labels, and
- * descriptions, returning the top 10 most relevant matches with contextual information.
+ * This tool provides text search across modules, types (classes, enumerations, datatypes), and
+ * properties/references. The query is split into words at whitespace and at punctuation that
+ * cannot occur in a model name. Each word is scored against the technical name, the qualified
+ * name, and the labels and descriptions in all supported languages of the application. A word that matches name or label of a type also counts
+ * for the attributes defined in that type.
+ * </p>
+ * <p>
+ * If there are elements for which all words count, only these are results. Otherwise every element
+ * that matches at least one word is a result, ordered by the number of words that count for it. The
+ * top 10 results are returned with contextual information.
  * </p>
  */
 public class ModelSearchTool {
@@ -72,6 +86,19 @@ public class ModelSearchTool {
 		// no-op for stateless tools
 	}
 
+	/**
+	 * The characters that separate the words of a query, as content of a regular expression
+	 * character class: whitespace and punctuation that cannot occur in a model name.
+	 *
+	 * <p>
+	 * The characters <code>. : # _ -</code> are not separators: they occur in names and qualified
+	 * names (<code>module:Type#part</code>), so a qualified name stays one word.
+	 * </p>
+	 */
+	public static final String WORD_SEPARATORS = "\\s,;!?\"'`()\\[\\]{}<>/\\\\|\u201E\u201C\u201D\u201A\u2018\u2019\u00AB\u00BB";
+
+	private static final Pattern WORD_SEPARATOR_PATTERN = Pattern.compile("[" + WORD_SEPARATORS + "]+");
+
 	/** Maximum number of results to return. */
 	private static final int MAX_RESULTS = 10;
 
@@ -89,16 +116,17 @@ public class ModelSearchTool {
 	private static final int SCORE_DESCRIPTION = 50;
 
 	/**
-	 * Searches for model elements by name, label, or description.
+	 * Searches for model elements by the words of a query.
 	 *
 	 * <p>
-	 * Searches across modules, types, and properties/references. Returns top 10 matches sorted by
-	 * relevance score. Exact name matches score highest, followed by prefix matches, contains
-	 * matches, qualified name matches, label matches, and description matches.
+	 * Searches across modules, types, and properties/references. Returns the top 10 matches, sorted
+	 * by the number of words that count for them and then by relevance score. Per word, exact name
+	 * matches score highest, followed by prefix matches, contains matches, qualified name matches,
+	 * label matches, and description matches.
 	 * </p>
 	 *
 	 * @param query
-	 *        Search query string (case-insensitive).
+	 *        Search query, one or more words (case-insensitive).
 	 * @param moduleFilter
 	 *        Optional list of module names to limit search to. Null or empty = search all modules.
 	 * @param kindFilter
@@ -106,9 +134,18 @@ public class ModelSearchTool {
 	 *        reference). Null or empty = search all kinds.
 	 * @return JSON object with search results and relevance scores.
 	 */
-	@ToolMethod(description = "Search for model elements by name, label, or description. Returns top 10 matches with relevance scores.", mode = ToolMode.READ, group = ToolGroups.DATA_READ)
+	@ToolMethod(description = "Search for model elements by the words of a query. A word matches a module, type or attribute"
+		+ " if it occurs in its name, qualified name, label or description; labels and descriptions are checked in all"
+		+ " languages of the application. A word matching the name or label of a type also counts for the attributes"
+		+ " defined in that type, so 'Project members' finds the attribute members of the type Project. If elements"
+		+ " match all words, only these are returned (allWordsMatched true), so a further word narrows the search."
+		+ " Otherwise every element matching at least one word is returned, ordered by the number of matched words"
+		+ " (useful for synonyms). Returns the top 10 matches; each names its matchedWords, unmatchedWords lists the"
+		+ " words that matched nothing, totalCount the number of all candidates.", mode = ToolMode.READ, group = ToolGroups.DATA_READ)
 	public String searchModel(
-			@P("Search query string (case-insensitive)") String query,
+			@P("Search query: one or more words, case-insensitive, in any language of the application. Words are separated"
+				+ " by whitespace and by , ; ! ? quotes, brackets, / and |. The characters . : # _ - stay inside a word, so"
+				+ " a qualified name such as module:Type#attribute is one word.") String query,
 			@P("Optional: Limit to specific modules") List<String> moduleFilter,
 			@P("Optional: Limit to specific kinds (module, class, enumeration, datatype, property, reference)") List<String> kindFilter) {
 
@@ -140,347 +177,458 @@ public class ModelSearchTool {
 
 	private SearchResponse doSearchModel(String query, List<String> moduleFilter, List<String> kindFilter) {
 		// Validate parameters
-		if (query == null || query.trim().isEmpty()) {
+		List<String> words = query == null ? List.of() : words(query);
+		if (words.isEmpty()) {
 			throw new IllegalArgumentException("Search query is required");
 		}
 
-		// Perform search
-		List<SearchResult> results = performSearch(query, moduleFilter, kindFilter);
+		return performSearch(words, moduleFilter, kindFilter);
+	}
 
-		// Build response data class
-		return buildSearchResponse(results);
+	/**
+	 * The distinct words of the given query, lower case, in the order of the query.
+	 */
+	private static List<String> words(String query) {
+		Set<String> words = new LinkedHashSet<>();
+		for (String word : WORD_SEPARATOR_PATTERN.split(query)) {
+			if (!word.isEmpty()) {
+				words.add(word.toLowerCase(Locale.ROOT));
+			}
+		}
+		return new ArrayList<>(words);
 	}
 
 	/**
 	 * Performs the actual search across the model.
 	 *
-	 * @param query
-	 *        The search query string.
+	 * @param words
+	 *        The words of the search query.
 	 * @param moduleFilter
 	 *        Optional list of module names to search within.
 	 * @param kindFilter
 	 *        Optional list of element kinds to include.
-	 * @return List of search results, sorted by relevance, limited to top 10.
+	 * @return The response with the results of the applicable stage, sorted by relevance, limited to
+	 *         the top 10.
 	 */
-	private static List<SearchResult> performSearch(
-			String query,
+	private static SearchResponse performSearch(
+			List<String> words,
 			List<String> moduleFilter,
 			List<String> kindFilter) {
 
-		List<SearchResult> allResults = new ArrayList<>();
 		TLModel model = ModelService.getApplicationModel();
-		Resources resources = Resources.getInstance();
+		Search search = new Search(words, kindFilter);
 
 		// Get modules to search (filtered if specified)
 		List<TLModule> modules = model.getModules().stream()
 			.filter(m -> moduleFilter == null || moduleFilter.isEmpty() || moduleFilter.contains(m.getName()))
 			.collect(Collectors.toList());
 
-		// Search each module
 		for (TLModule module : modules) {
-			searchModule(module, query, kindFilter, resources, allResults);
+			search.searchModule(module);
 		}
 
-		// Sort by score (descending), then by kind rank, then by name
-		allResults.sort((r1, r2) -> {
-			int scoreCompare = Integer.compare(r2.getScore(), r1.getScore());
-			if (scoreCompare != 0) {
-				return scoreCompare;
-			}
+		List<SearchResult> candidates = search.results();
 
-			int kindCompare = Integer.compare(getKindRank(r1.getKind()), getKindRank(r2.getKind()));
-			if (kindCompare != 0) {
-				return kindCompare;
-			}
+		Set<String> matched = new HashSet<>();
+		for (SearchResult candidate : candidates) {
+			matched.addAll(candidate.getMatchedWords());
+		}
 
-			return r1.getName().compareTo(r2.getName());
-		});
-
-		// Return top MAX_RESULTS
-		return allResults.stream()
-			.limit(MAX_RESULTS)
+		List<SearchResult> allWords = candidates.stream()
+			.filter(r -> r.getMatchedWords().size() == words.size())
 			.collect(Collectors.toList());
-	}
+		boolean allWordsMatched = !allWords.isEmpty();
+		List<SearchResult> stage = allWordsMatched ? allWords : candidates;
 
-	/**
-	 * Searches within a specific module.
-	 */
-	private static void searchModule(
-			TLModule module,
-			String query,
-			List<String> kindFilter,
-			Resources resources,
-			List<SearchResult> results) {
+		stage.sort(Comparator
+			.comparingInt((SearchResult r) -> r.getMatchedWords().size()).reversed()
+			.thenComparing(Comparator.comparingInt(SearchResult::getScore).reversed())
+			.thenComparingInt(r -> getKindRank(r.getKind()))
+			.thenComparing(SearchResult::getName));
 
-		// Search module itself
-		if (shouldSearchKind("module", kindFilter)) {
-			SearchResult moduleResult = checkModuleMatch(module, query, resources);
-			if (moduleResult != null) {
-				results.add(moduleResult);
+		SearchResponse response = SearchResponse.create();
+		response.setAllWordsMatched(allWordsMatched);
+		response.setTotalCount(stage.size());
+		for (String word : words) {
+			if (!matched.contains(word)) {
+				response.addUnmatchedWord(word);
 			}
 		}
-
-		// Search types in module
-		for (TLType type : module.getTypes()) {
-			// Skip associations (internal implementation details)
-			if (type.getModelKind() == ModelKind.ASSOCIATION) {
-				continue;
-			}
-
-			searchType(module, type, query, kindFilter, resources, results);
+		List<SearchResult> top = stage.subList(0, Math.min(MAX_RESULTS, stage.size()));
+		response.setResultCount(top.size());
+		for (SearchResult result : top) {
+			response.addResult(result);
 		}
+		return response;
 	}
 
 	/**
-	 * Searches within a specific type.
-	 */
-	private static void searchType(
-			TLModule module,
-			TLType type,
-			String query,
-			List<String> kindFilter,
-			Resources resources,
-			List<SearchResult> results) {
-
-		String kind = getTypeKind(type);
-		if (shouldSearchKind(kind, kindFilter)) {
-			SearchResult typeResult = checkTypeMatch(module, type, query, resources);
-			if (typeResult != null) {
-				results.add(typeResult);
-			}
-		}
-
-		// Search parts if structured type
-		if (type instanceof TLStructuredType) {
-			TLStructuredType structuredType = (TLStructuredType) type;
-			for (TLStructuredTypePart part : structuredType.getLocalParts()) {
-				searchPart(module, structuredType, part, query, kindFilter, resources, results);
-			}
-		}
-	}
-
-	/**
-	 * Searches a specific part (property/reference).
-	 */
-	private static void searchPart(
-			TLModule module,
-			TLStructuredType ownerType,
-			TLStructuredTypePart part,
-			String query,
-			List<String> kindFilter,
-			Resources resources,
-			List<SearchResult> results) {
-
-		String kind = getPartKind(part);
-		if (shouldSearchKind(kind, kindFilter)) {
-			SearchResult partResult = checkPartMatch(module, ownerType, part, query, resources);
-			if (partResult != null) {
-				results.add(partResult);
-			}
-		}
-	}
-
-	/**
-	 * Checks if a module matches the search query.
-	 */
-	private static SearchResult checkModuleMatch(TLModule module, String query, Resources resources) {
-		ResKey labelKey = LabelVisitor.getModuleResourceKey(module);
-		String label = resources.getString(labelKey, null);
-		String description = resources.getString(labelKey.tooltip(), null);
-
-		int score = calculateScore(query, module.getName(), null, label, description);
-		if (score == 0) {
-			return null;
-		}
-
-		String matchedField = determineMatchedField(query, module.getName(), null, label, description);
-
-		// Build context
-		long typeCount = module.getTypes().stream()
-			.filter(type -> type.getModelKind() != ModelKind.ASSOCIATION)
-			.count();
-
-		// Build result data class
-		SearchResult result =
-			SearchResult.create();
-		result.setKind("module");
-		result.setName(module.getName());
-		result.setScore(score);
-		result.setMatchedField(matchedField);
-		result.putContext("typeCount", String.valueOf(typeCount));
-		result.setLabel(label != null && !label.isEmpty() ? label : module.getName());
-		if (description != null && !description.isEmpty()) {
-			result.setDescription(description);
-		}
-
-		return result;
-	}
-
-	/**
-	 * Checks if a type matches the search query.
-	 */
-	private static SearchResult checkTypeMatch(TLModule module, TLType type, String query, Resources resources) {
-		String qualifiedName = TLModelUtil.qualifiedName(type);
-		ResKey labelKey = TLModelNamingConvention.getTypeLabelKey(type);
-		String label = resources.getString(labelKey, null);
-		String description = resources.getString(labelKey.tooltip(), null);
-
-		int score = calculateScore(query, type.getName(), qualifiedName, label, description);
-		if (score == 0) {
-			return null;
-		}
-
-		String matchedField = determineMatchedField(query, type.getName(), qualifiedName, label, description);
-
-		// Build result data class
-		SearchResult result =
-			SearchResult.create();
-		result.setKind(getTypeKind(type));
-		result.setName(type.getName());
-		result.setQualifiedName(qualifiedName);
-		result.setScore(score);
-		result.setMatchedField(matchedField);
-
-		// Add context
-		result.putContext("module", module.getName());
-		String moduleLabel = resources.getString(LabelVisitor.getModuleResourceKey(module), null);
-		if (moduleLabel != null && !moduleLabel.isEmpty()) {
-			result.putContext("moduleLabel", moduleLabel);
-		}
-
-		// Add classifier count for enumerations, part count for other structured types
-		if (type instanceof TLEnumeration) {
-			result.putContext("classifierCount", String.valueOf(((TLEnumeration) type).getClassifiers().size()));
-		} else if (type instanceof TLStructuredType) {
-			result.putContext("partCount", String.valueOf(((TLStructuredType) type).getLocalParts().size()));
-		}
-
-		// Add inheritance info for classes
-		if (type instanceof TLClass) {
-			TLClass tlClass = (TLClass) type;
-			if (!tlClass.getGeneralizations().isEmpty()) {
-				List<String> generalizations = tlClass.getGeneralizations().stream()
-					.map(TLModelUtil::qualifiedName)
-					.collect(Collectors.toList());
-				result.putContext("generalizations", generalizations.toString());
-			}
-		}
-
-		result.setLabel(label != null && !label.isEmpty() ? label : type.getName());
-		if (description != null && !description.isEmpty()) {
-			result.setDescription(description);
-		}
-
-		return result;
-	}
-
-	/**
-	 * Checks if a part (property/reference) matches the search query.
-	 */
-	private static SearchResult checkPartMatch(
-			TLModule module,
-			TLStructuredType ownerType,
-			TLStructuredTypePart part,
-			String query,
-			Resources resources) {
-
-		ResKey labelKey = TLTypePartResourceProvider.labelKey(part);
-		String label = resources.getString(labelKey, null);
-		String description = resources.getString(labelKey.tooltip(), null);
-
-		int score = calculateScore(query, part.getName(), null, label, description);
-		if (score == 0) {
-			return null;
-		}
-
-		String matchedField = determineMatchedField(query, part.getName(), null, label, description);
-
-		// Build result data class
-		SearchResult result =
-			SearchResult.create();
-		result.setKind(getPartKind(part));
-		result.setName(part.getName());
-		result.setScore(score);
-		result.setMatchedField(matchedField);
-
-		// Add context
-		result.putContext("module", module.getName());
-		result.putContext("type", ownerType.getName());
-		result.putContext("typeQualifiedName", TLModelUtil.qualifiedName(ownerType));
-
-		String ownerTypeLabel = resources.getString(TLModelNamingConvention.getTypeLabelKey(ownerType), null);
-		if (ownerTypeLabel != null && !ownerTypeLabel.isEmpty()) {
-			result.putContext("typeLabel", ownerTypeLabel);
-		}
-
-		// Add part type
-		if (part.getType() != null) {
-			result.putContext("partType", TLModelUtil.qualifiedName(part.getType()));
-		}
-
-		// Add multiplicity info
-		result.putContext("mandatory", String.valueOf(part.isMandatory()));
-		result.putContext("multiple", String.valueOf(part.isMultiple()));
-		if (part.isMultiple()) {
-			result.putContext("ordered", String.valueOf(part.isOrdered()));
-			result.putContext("bag", String.valueOf(part.isBag()));
-		}
-
-		// Add structural properties
-		result.putContext("abstract", String.valueOf(part.isAbstract()));
-		result.putContext("derived", String.valueOf(part.isDerived()));
-		result.putContext("override", String.valueOf(part.isOverride()));
-
-		result.setLabel(label != null && !label.isEmpty() ? label : part.getName());
-		if (description != null && !description.isEmpty()) {
-			result.setDescription(description);
-		}
-
-		return result;
-	}
-
-	/**
-	 * Calculates the relevance score for a potential match.
+	 * The texts of a model element a word is searched in.
 	 *
+	 * @param name
+	 *        The technical name.
+	 * @param qualifiedName
+	 *        The qualified name, <code>null</code> if the element has none.
+	 * @param isPart
+	 *        Whether the element is a part. A word is checked against the qualified name of a part
+	 *        only if it contains the {@link TLModelUtil#QUALIFIED_NAME_PART_SEPARATOR}: the qualified
+	 *        name of a part starts with that of its type, and a word matching only the type or the
+	 *        module is no match of the part.
+	 * @param labels
+	 *        The labels in all supported languages.
+	 * @param descriptions
+	 *        The descriptions in all supported languages.
+	 */
+	private record Texts(String name, String qualifiedName, boolean isPart, List<String> labels,
+			List<String> descriptions) {
+		// Pure data.
+	}
+
+	/**
+	 * State of one search: the words, the languages, and the candidates found so far.
+	 */
+	private static final class Search {
+
+		private final List<String> _words;
+
+		private final List<String> _kindFilter;
+
+		/** The resources of the session's language, for the texts shown in a result. */
+		private final Resources _display;
+
+		/** The resources of all languages a label or description is searched in. */
+		private final List<Resources> _allResources;
+
+		private final List<SearchResult> _results = new ArrayList<>();
+
+		Search(List<String> words, List<String> kindFilter) {
+			_words = words;
+			_kindFilter = kindFilter;
+			_display = Resources.getInstance();
+			_allResources = new ArrayList<>();
+			_allResources.add(_display);
+			for (Locale locale : ResourcesModule.getInstance().getSupportedLocales()) {
+				if (!locale.equals(_display.getLocale())) {
+					_allResources.add(Resources.getInstance(locale));
+				}
+			}
+		}
+
+		List<SearchResult> results() {
+			return _results;
+		}
+
+		/**
+		 * Searches within a specific module.
+		 */
+		void searchModule(TLModule module) {
+			// Search module itself
+			if (shouldSearchKind("module", _kindFilter)) {
+				SearchResult moduleResult = checkModuleMatch(module);
+				if (moduleResult != null) {
+					_results.add(moduleResult);
+				}
+			}
+
+			// Search types in module
+			for (TLType type : module.getTypes()) {
+				// Skip associations (internal implementation details)
+				if (type.getModelKind() == ModelKind.ASSOCIATION) {
+					continue;
+				}
+
+				searchType(module, type);
+			}
+		}
+
+		/**
+		 * Searches within a specific type.
+		 */
+		private void searchType(TLModule module, TLType type) {
+			String kind = getTypeKind(type);
+			if (shouldSearchKind(kind, _kindFilter)) {
+				SearchResult typeResult = checkTypeMatch(module, type);
+				if (typeResult != null) {
+					_results.add(typeResult);
+				}
+			}
+
+			// Search parts if structured type
+			if (type instanceof TLStructuredType) {
+				TLStructuredType structuredType = (TLStructuredType) type;
+
+				// The words matching name or label of the type, which count for its parts.
+				Texts typeTexts = new Texts(type.getName(), null, false,
+					texts(TLModelNamingConvention.getTypeLabelKey(type)), List.of());
+				Map<String, Integer> typeWords = scores(typeTexts);
+
+				for (TLStructuredTypePart part : structuredType.getLocalParts()) {
+					if (shouldSearchKind(getPartKind(part), _kindFilter)) {
+						SearchResult partResult = checkPartMatch(module, structuredType, part, typeWords);
+						if (partResult != null) {
+							_results.add(partResult);
+						}
+					}
+				}
+			}
+		}
+
+		/**
+		 * Checks if a module matches the search query.
+		 */
+		private SearchResult checkModuleMatch(TLModule module) {
+			ResKey labelKey = LabelVisitor.getModuleResourceKey(module);
+			Texts texts = new Texts(module.getName(), null, false, texts(labelKey), texts(labelKey.tooltip()));
+			Map<String, Integer> scores = scores(texts);
+			if (scores.isEmpty()) {
+				return null;
+			}
+
+			String label = _display.getString(labelKey, null);
+			String description = _display.getString(labelKey.tooltip(), null);
+
+			// Build context
+			long typeCount = module.getTypes().stream()
+				.filter(type -> type.getModelKind() != ModelKind.ASSOCIATION)
+				.count();
+
+			// Build result data class
+			SearchResult result = SearchResult.create();
+			result.setKind("module");
+			result.setName(module.getName());
+			setMatch(result, texts, scores, Map.of());
+			result.putContext("typeCount", String.valueOf(typeCount));
+			result.setLabel(label != null && !label.isEmpty() ? label : module.getName());
+			if (description != null && !description.isEmpty()) {
+				result.setDescription(description);
+			}
+
+			return result;
+		}
+
+		/**
+		 * Checks if a type matches the search query.
+		 */
+		private SearchResult checkTypeMatch(TLModule module, TLType type) {
+			String qualifiedName = TLModelUtil.qualifiedName(type);
+			ResKey labelKey = TLModelNamingConvention.getTypeLabelKey(type);
+			Texts texts = new Texts(type.getName(), qualifiedName, false, texts(labelKey), texts(labelKey.tooltip()));
+			Map<String, Integer> scores = scores(texts);
+			if (scores.isEmpty()) {
+				return null;
+			}
+
+			String label = _display.getString(labelKey, null);
+			String description = _display.getString(labelKey.tooltip(), null);
+
+			// Build result data class
+			SearchResult result = SearchResult.create();
+			result.setKind(getTypeKind(type));
+			result.setName(type.getName());
+			result.setQualifiedName(qualifiedName);
+			setMatch(result, texts, scores, Map.of());
+
+			// Add context
+			result.putContext("module", module.getName());
+			String moduleLabel = _display.getString(LabelVisitor.getModuleResourceKey(module), null);
+			if (moduleLabel != null && !moduleLabel.isEmpty()) {
+				result.putContext("moduleLabel", moduleLabel);
+			}
+
+			// Add classifier count for enumerations, part count for other structured types
+			if (type instanceof TLEnumeration) {
+				result.putContext("classifierCount", String.valueOf(((TLEnumeration) type).getClassifiers().size()));
+			} else if (type instanceof TLStructuredType) {
+				result.putContext("partCount", String.valueOf(((TLStructuredType) type).getLocalParts().size()));
+			}
+
+			// Add inheritance info for classes
+			if (type instanceof TLClass) {
+				TLClass tlClass = (TLClass) type;
+				if (!tlClass.getGeneralizations().isEmpty()) {
+					List<String> generalizations = tlClass.getGeneralizations().stream()
+						.map(TLModelUtil::qualifiedName)
+						.collect(Collectors.toList());
+					result.putContext("generalizations", generalizations.toString());
+				}
+			}
+
+			result.setLabel(label != null && !label.isEmpty() ? label : type.getName());
+			if (description != null && !description.isEmpty()) {
+				result.setDescription(description);
+			}
+
+			return result;
+		}
+
+		/**
+		 * Checks if a part (property/reference) matches the search query.
+		 *
+		 * @param typeWords
+		 *        The scores of the words matching name or label of the owner type. They count for
+		 *        the part only if the part matches a word itself.
+		 */
+		private SearchResult checkPartMatch(
+				TLModule module,
+				TLStructuredType ownerType,
+				TLStructuredTypePart part,
+				Map<String, Integer> typeWords) {
+
+			String qualifiedName = TLModelUtil.qualifiedName(part);
+			ResKey labelKey = TLTypePartResourceProvider.labelKey(part);
+			Texts texts = new Texts(part.getName(), qualifiedName, true, texts(labelKey), texts(labelKey.tooltip()));
+			Map<String, Integer> scores = scores(texts);
+			if (scores.isEmpty()) {
+				return null;
+			}
+
+			String label = _display.getString(labelKey, null);
+			String description = _display.getString(labelKey.tooltip(), null);
+
+			// Build result data class
+			SearchResult result = SearchResult.create();
+			result.setKind(getPartKind(part));
+			result.setName(part.getName());
+			result.setQualifiedName(qualifiedName);
+			setMatch(result, texts, scores, typeWords);
+
+			// Add context
+			result.putContext("module", module.getName());
+			result.putContext("type", ownerType.getName());
+			result.putContext("typeQualifiedName", TLModelUtil.qualifiedName(ownerType));
+
+			String ownerTypeLabel = _display.getString(TLModelNamingConvention.getTypeLabelKey(ownerType), null);
+			if (ownerTypeLabel != null && !ownerTypeLabel.isEmpty()) {
+				result.putContext("typeLabel", ownerTypeLabel);
+			}
+
+			// Add part type
+			if (part.getType() != null) {
+				result.putContext("partType", TLModelUtil.qualifiedName(part.getType()));
+			}
+
+			// Add multiplicity info
+			result.putContext("mandatory", String.valueOf(part.isMandatory()));
+			result.putContext("multiple", String.valueOf(part.isMultiple()));
+			if (part.isMultiple()) {
+				result.putContext("ordered", String.valueOf(part.isOrdered()));
+				result.putContext("bag", String.valueOf(part.isBag()));
+			}
+
+			// Add structural properties
+			result.putContext("abstract", String.valueOf(part.isAbstract()));
+			result.putContext("derived", String.valueOf(part.isDerived()));
+			result.putContext("override", String.valueOf(part.isOverride()));
+
+			result.setLabel(label != null && !label.isEmpty() ? label : part.getName());
+			if (description != null && !description.isEmpty()) {
+				result.setDescription(description);
+			}
+
+			return result;
+		}
+
+		/**
+		 * The distinct non-empty texts of the given key in all supported languages.
+		 */
+		private List<String> texts(ResKey key) {
+			Set<String> texts = new LinkedHashSet<>();
+			for (Resources resources : _allResources) {
+				String text = resources.getString(key, null);
+				if (text != null && !text.isEmpty()) {
+					texts.add(text);
+				}
+			}
+			return new ArrayList<>(texts);
+		}
+
+		/**
+		 * The scores of the words that match the given texts, in the order of the query.
+		 */
+		private Map<String, Integer> scores(Texts texts) {
+			Map<String, Integer> scores = new LinkedHashMap<>();
+			for (String word : _words) {
+				int score = calculateScore(word, texts);
+				if (score > 0) {
+					scores.put(word, score);
+				}
+			}
+			return scores;
+		}
+
+		/**
+		 * Fills score, matched field and matched words of the given result.
+		 *
+		 * @param ownScores
+		 *        The scores of the words matching the element itself, not empty.
+		 * @param additionalScores
+		 *        The scores of the words that count for the element through another element (the
+		 *        owner type of a part). A word matching the element itself is scored by that match.
+		 */
+		private void setMatch(SearchResult result, Texts texts, Map<String, Integer> ownScores,
+				Map<String, Integer> additionalScores) {
+			String bestWord = null;
+			int bestScore = 0;
+			int sum = 0;
+			for (String word : _words) {
+				Integer own = ownScores.get(word);
+				if (own != null) {
+					if (own > bestScore) {
+						bestScore = own;
+						bestWord = word;
+					}
+					sum += own;
+					result.addMatchedWord(word);
+				} else {
+					Integer additional = additionalScores.get(word);
+					if (additional != null) {
+						sum += additional;
+						result.addMatchedWord(word);
+					}
+				}
+			}
+			result.setScore(sum);
+			result.setMatchedField(determineMatchedField(bestWord, texts));
+		}
+	}
+
+	/**
+	 * Calculates the relevance score of a word for a potential match.
+	 *
+	 * @param word
+	 *        A word of the query in lower case.
 	 * @return The score (0 if no match).
 	 */
-	private static int calculateScore(
-			String query,
-			String name,
-			String qualifiedName,
-			String label,
-			String description) {
-
-		String lowerQuery = query.toLowerCase(Locale.ROOT);
-		String lowerName = name.toLowerCase(Locale.ROOT);
+	private static int calculateScore(String word, Texts texts) {
+		String lowerName = texts.name().toLowerCase(Locale.ROOT);
 
 		// Exact name match
-		if (lowerName.equals(lowerQuery)) {
+		if (lowerName.equals(word)) {
 			return SCORE_EXACT_NAME;
 		}
 
 		// Name starts with query
-		if (lowerName.startsWith(lowerQuery)) {
+		if (lowerName.startsWith(word)) {
 			return SCORE_NAME_PREFIX;
 		}
 
 		// Name contains query
-		if (lowerName.contains(lowerQuery)) {
+		if (lowerName.contains(word)) {
 			return SCORE_NAME_CONTAINS;
 		}
 
-		// Qualified name match (for types)
-		if (qualifiedName != null && containsIgnoreCase(qualifiedName, query)) {
+		// Qualified name match (for types and parts)
+		if (matchesQualifiedName(word, texts)) {
 			return SCORE_QUALIFIED_NAME;
 		}
 
 		// Label match
-		if (containsIgnoreCase(label, query)) {
+		if (containsIgnoreCase(texts.labels(), word)) {
 			return SCORE_LABEL;
 		}
 
 		// Description match
-		if (containsIgnoreCase(description, query)) {
+		if (containsIgnoreCase(texts.descriptions(), word)) {
 			return SCORE_DESCRIPTION;
 		}
 
@@ -488,35 +636,49 @@ public class ModelSearchTool {
 	}
 
 	/**
-	 * Determines which field was matched for display purposes.
+	 * Determines which field was matched by the given word for display purposes.
 	 */
-	private static String determineMatchedField(
-			String query,
-			String name,
-			String qualifiedName,
-			String label,
-			String description) {
-
-		String lowerQuery = query.toLowerCase(Locale.ROOT);
-		String lowerName = name.toLowerCase(Locale.ROOT);
-
-		if (lowerName.contains(lowerQuery)) {
+	private static String determineMatchedField(String word, Texts texts) {
+		if (texts.name().toLowerCase(Locale.ROOT).contains(word)) {
 			return "name";
 		}
 
-		if (qualifiedName != null && containsIgnoreCase(qualifiedName, query)) {
+		if (matchesQualifiedName(word, texts)) {
 			return "qualifiedName";
 		}
 
-		if (containsIgnoreCase(label, query)) {
+		if (containsIgnoreCase(texts.labels(), word)) {
 			return "label";
 		}
 
-		if (containsIgnoreCase(description, query)) {
+		if (containsIgnoreCase(texts.descriptions(), word)) {
 			return "description";
 		}
 
 		return "unknown";
+	}
+
+	/**
+	 * Whether the given word occurs in the qualified name of the element, see
+	 * {@link Texts#isPart()}.
+	 */
+	private static boolean matchesQualifiedName(String word, Texts texts) {
+		if (texts.isPart() && word.indexOf(TLModelUtil.QUALIFIED_NAME_PART_SEPARATOR) < 0) {
+			return false;
+		}
+		return containsIgnoreCase(texts.qualifiedName(), word);
+	}
+
+	/**
+	 * Whether one of the given texts contains the given word, ignoring case.
+	 */
+	private static boolean containsIgnoreCase(List<String> texts, String word) {
+		for (String text : texts) {
+			if (containsIgnoreCase(text, word)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -569,21 +731,5 @@ public class ModelSearchTool {
 			case REFERENCE -> "reference";
 			default -> "part";
 		};
-	}
-
-	/**
-	 * Builds the SearchResponse data class containing search results.
-	 */
-	private static SearchResponse buildSearchResponse(List<SearchResult> results) {
-		// Build response using data classes
-		SearchResponse response = SearchResponse.create();
-		response.setResultCount(results.size());
-
-		// Add results directly (no conversion needed)
-		for (SearchResult searchResult : results) {
-			response.addResult(searchResult);
-		}
-
-		return response;
 	}
 }

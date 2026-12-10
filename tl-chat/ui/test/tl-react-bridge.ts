@@ -24,6 +24,14 @@ import {
   type KeyboardScope,
 } from '../../../com.top_logic.layout.react/react-src/bridge/keyboard-dispatcher'
 
+// The resize gesture, the display class, the size of the browser window and the writing direction are the bridge's own: a test drags the
+// dock's edges and sees the size the engine's windows would take. None of them touches the page while it is loaded.
+export { useResizeGesture } from '../../../com.top_logic.layout.react/react-src/bridge/resize-gesture'
+export { useDisplayClass } from '../../../com.top_logic.layout.react/react-src/bridge/display-class'
+export { useViewportSize, viewportLength } from '../../../com.top_logic.layout.react/react-src/bridge/viewport-size'
+export { tokenPx } from '../../../com.top_logic.layout.react/react-src/bridge/token-px'
+export { isRightToLeft } from '../../../com.top_logic.layout.react/react-src/bridge/scroll-strip'
+
 /**
  * The menus and popups of the chat are the bridge's own (their source in `com.top_logic.layout.react`): a test in a
  * live DOM opens one, presses its keys and sees where the focus goes, as on the page. Their modules bring the bridge's

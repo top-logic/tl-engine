@@ -1586,10 +1586,9 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       const sent = mountAdapter(TLCalendar, month());
       await settle();
 
-      const list = root().querySelector<HTMLElement>('.tl-calendar__month-body > .tl-calendar__events')!;
-      expect(list.getAttribute('role')).toBe('listbox');
+      const list = root().querySelector<HTMLElement>('.tl-calendar__month-body > .tl-calendar__layer[role="listbox"]')!;
       expect(list.getAttribute('aria-label')).toBe('js.calendar.events');
-      expect(list.querySelectorAll(':scope > .tl-calendar__week')).toHaveLength(6);
+      expect(list.querySelectorAll(':scope > .tl-calendar__overlay')).toHaveLength(6);
 
       const first = screen.getByRole('button', { name: 'Donnerstag, 1. Oktober 2026' });
       expect(first.classList).toContain('tl-calendar__day-number');
@@ -1597,8 +1596,8 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       expect(cellOf('Montag, 28. September 2026').getAttribute('data-tl-state')).toBe('other');
       expect(cellOf('Samstag, 3. Oktober 2026').getAttribute('data-tl-state')).toBe('nonworking');
       expect(cellOf('Donnerstag, 1. Oktober 2026').hasAttribute('data-tl-state')).toBe(false);
-      expect(cellOf('Mittwoch, 21. Oktober 2026').getAttribute('aria-current')).toBe('date');
-      expect(cellOf('Donnerstag, 22. Oktober 2026').hasAttribute('aria-current')).toBe(false);
+      expect(screen.getByRole('button', { name: 'Mittwoch, 21. Oktober 2026' }).getAttribute('aria-current')).toBe('date');
+      expect(screen.getByRole('button', { name: 'Donnerstag, 22. Oktober 2026' }).hasAttribute('aria-current')).toBe(false);
 
       const fair = optionOf('Messe');
       expect(fair.classList).toContain('tl-calendar__event');
@@ -1629,6 +1628,38 @@ describe('the calendar (spec §3: tl-calendar)', () => {
       await settle();
       expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: oct(1), granularity: 'DAY' }]]);
       expect(legacy()).toEqual([]);
+    });
+
+    it('keeps the list box to the events: the days are a group with one tab stop, "+n more" stands outside', async () => {
+      const busy = [9, 10, 11, 12].map(hour => event('busy' + hour, oct(14, hour), oct(14, hour, 30), { title: 'Termin ' + hour }));
+      const sent = mountAdapter(TLCalendar, calendar('MONTH', [...MONTH, ...busy], {
+        rangeStart: new Date(2026, 8, 28).getTime(), rangeEnd: new Date(2026, 10, 9).getTime(), anchor: oct(15),
+      }));
+      await settle();
+
+      const list = screen.getByRole('listbox', { name: 'js.calendar.events' });
+      expect(list.querySelectorAll('button, input')).toHaveLength(0);
+      list.querySelectorAll(':scope > .tl-calendar__overlay > *').forEach(entry => expect(entry.getAttribute('role')).toBe('option'));
+
+      const group = screen.getByRole('group', { name: 'Oktober 2026' });
+      expect(group.classList).toContain('tl-calendar__days');
+      const days = Array.from(group.querySelectorAll<HTMLElement>(':scope > .tl-calendar__day > .tl-calendar__day-number'));
+      expect(days).toHaveLength(42);
+      expect(days.filter(day => day.tabIndex === 0).map(day => day.getAttribute('aria-label')))
+        .toEqual(['Mittwoch, 21. Oktober 2026']);
+
+      days.find(day => day.getAttribute('aria-label') === 'Mittwoch, 21. Oktober 2026')!.focus();
+      await userEvent.keyboard('{ArrowRight}');
+      const next = days.find(day => day.getAttribute('aria-label') === 'Donnerstag, 22. Oktober 2026')!;
+      expect(document.activeElement).toBe(next);
+      expect(next.tabIndex).toBe(0);
+
+      const more = screen.getByRole('button', { name: '+1 js.calendar.more, Mittwoch, 14. Oktober 2026' });
+      expect(list.contains(more)).toBe(false);
+      expect(group.contains(more)).toBe(false);
+      fireEvent.click(more);
+      await settle();
+      expect(sentOf(sent, CMD_GOTO)).toEqual([[CMD_GOTO, { date: oct(14), granularity: 'DAY' }]]);
     });
 
     it('marks the day an event is dragged over and moves the event there on the drop', async () => {

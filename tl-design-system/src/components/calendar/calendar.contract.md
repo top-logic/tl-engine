@@ -34,10 +34,10 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 
 | Taste | Wirkung |
 |---|---|
-| `Tab` | Leiste (Knöpfe, Ansichtswahl), dann je Raster ein Halt: Tagesköpfe, eine Termin-Liste je Raster (ein Tab-Halt), Tageszahlen |
+| `Tab` | Leiste (Knöpfe, Ansichtswahl), dann je Raster: Tagesköpfe, eine Termin-Liste je Raster (ein Tab-Halt); im Monat die Tage (ein Tab-Halt), die Termin-Liste, dann „+n weitere“ |
 | Pfeiltasten in einer Termin-Liste | nächster, vorheriger Termin in der Reihenfolge der Zeit (`useRovingFocus`, im Zeitraster `linear`) |
 | `Enter`, Leertaste am Termin | wählt ihn (`selectEvent`) |
-| Pfeiltasten im Mini-Monat | nächster Tag, Woche darüber und darunter; der Mini-Monat ist ein Tab-Halt |
+| Pfeiltasten in den Tagen des Monats und im Mini-Monat | nächster Tag, Woche darüber und darunter; die Tage sind ein Tab-Halt — heute, wo es zu sehen ist (im Mini-Monat nur im eigenen Monat), sonst der Erste des Monats |
 | `Enter` an einem Tag | öffnet ihn (`goto`) |
 | Pfeiltasten in der Ansichtswahl | wie `tl-segmented` (`choice.contract.md`) |
 | `Enter` im Anlegen-Feld | legt den Termin an (`createSlot`) |
@@ -51,11 +51,12 @@ Verschieben, Länge ändern und Anlegen sind Zeiger-Bedienung, nicht Tastatur (S
 |---|---|
 | Leiste | `tl-toolbar` mit `tl-calendar__toolbar`, `role="toolbar"`, Name `js.calendar.toolbar`; Heute, zurück, vor als Part `Button` (`toolbar.contract.md`) |
 | Ansichtswahl | `tl-segmented` mit `role="radiogroup"`, Name `js.calendar.view`; je Ansicht `tl-segmented__segment` mit `aria-checked` |
-| Termin-Liste | `tl-calendar__events` mit `role="listbox"`, Name `js.calendar.events`; eine je Raster (Ganztagszeile, Zeitraster, Monat) |
+| Termin-Liste | `role="listbox"`, Name `js.calendar.events`; eine je Raster: `tl-calendar__events` in Ganztagszeile und Zeitraster, `tl-calendar__layer` im Monat — dort enthält sie nur Termine |
+| Tage des Monats | `tl-calendar__days` mit `role="group"`, Name: Monat und Jahr (Intl, `locale`) |
 | Termin | `tl-calendar__event` bzw. im Monat mit Uhrzeit `tl-calendar__chip`, `role="option"`, `aria-selected`; Name: Zeit und Titel, ganztägig Titel und `js.calendar.allDay` |
 | Tageskopf, Tageszahl im Monat, Titel und Tag des Mini-Monats | `button`, Name: das volle Datum (Intl, `locale`) bzw. der Monat |
 | „+n weitere“ | `button`, Name: der sichtbare Text, dann „, “ und das volle Datum (der Name beginnt mit dem, was zu sehen ist) |
-| Heute | `aria-current="date"` am Tageskopf, an der Tageszelle des Monats, am Tag des Mini-Monats |
+| Heute | `aria-current="date"` am Tageskopf, an der Tageszahl des Monats, am Tag des Mini-Monats |
 | Anlegen-Feld | `input` mit `tl-field` und `tl-calendar__create` im Platzhalter-Termin; hat nach dem Öffnen den Fokus |
 
 ## Klassen
@@ -66,7 +67,7 @@ Verschieben, Länge ändern und Anlegen sind Zeiger-Bedienung, nicht Tastatur (S
 | `tl-calendar__toolbar` | am `tl-toolbar` der Leiste |
 | `tl-calendar__title` | der Titel, mit `tl-type-heading-sm`; endet mit Ellipse |
 | `tl-calendar__body` | der Bereich unter der Leiste |
-| `tl-calendar__events` | die Termin-Liste; nur Semantik, keine Box (`display: contents`) — sie umschließt Spalten, Zellen bzw. Wochen |
+| `tl-calendar__events` | die Termin-Liste; nur Semantik, keine Box (`display: contents`) — sie umschließt Spalten bzw. Zellen (Ganztagszeile, Zeitraster) |
 | `tl-calendar__time-grid` | das Zeitraster (Tag, Arbeitswoche, Woche) |
 | `tl-calendar__gutter` | der Platz der Stundenspalte in Kopf und Ganztagszeile, `--tl-size-9` |
 | `tl-calendar__head` | die Zeile der Tagesköpfe |
@@ -93,11 +94,11 @@ Verschieben, Länge ändern und Anlegen sind Zeiger-Bedienung, nicht Tastatur (S
 | `tl-calendar__month` | der Monat |
 | `tl-calendar__month-head` | die Zeile der Wochentage |
 | `tl-calendar__month-weekday` | ein Wochentag, `tl-type-label`, Großbuchstaben |
-| `tl-calendar__month-body` | die Wochen |
-| `tl-calendar__week` | eine Woche |
-| `tl-calendar__days` | die untere Schicht einer Woche: sieben Tageszellen |
+| `tl-calendar__month-body` | die Wochen: die Tage und die Schichten darüber |
+| `tl-calendar__days` | die untere Schicht: die Tageszellen, sieben je Woche, `role="group"` |
 | `tl-calendar__day` | eine Tageszelle des Monats |
-| `tl-calendar__overlay` | die obere Schicht einer Woche: Balken und Chips, Zeile und Spalte inline |
+| `tl-calendar__layer` | eine Schicht über den Tagen, eine Zeile je Woche: die Termin-Liste bzw. „+n weitere“ |
+| `tl-calendar__overlay` | eine Woche einer Schicht: Balken und Chips bzw. „+n weitere“, Zeile und Spalte inline |
 | `tl-calendar__chip` | Termin mit Uhrzeit im Monat, nicht gefüllt, `tl-type-label` |
 | `tl-calendar__chip-dot` | der Punkt in der Farbe des Termins |
 | `tl-calendar__more` | „+n weitere“, `button`, `tl-type-label` |
@@ -114,7 +115,7 @@ Die Schrift setzen die Typo-Klassen im TSX; `calendar.css` setzt keine.
 
 | Attribut | Wann |
 |---|---|
-| `aria-current="date"` | heute: Tageskopf, Tageszelle des Monats, Tag des Mini-Monats |
+| `aria-current="date"` | heute: Tageskopf, Tageszahl des Monats, Tag des Mini-Monats |
 | `aria-selected="true"` | der gewählte Termin (`selected`) |
 | `data-tl-role="category-N"` | Termin und Punkt einer Kategorie, `N` = `categoryOf(category)` (1–8); ohne Kategorie kein Attribut |
 | `data-tl-state~="nonworking"` | arbeitsfreier Tag: Tageskopf, Spalte, Tageszelle, Tag des Mini-Monats |

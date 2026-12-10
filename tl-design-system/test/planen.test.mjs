@@ -84,7 +84,7 @@ test('calendar: das Anlegen-Feld ist nicht blass', () => {
 
 test('calendar: heute überall derselbe Kreis', () => {
   for (const sel of ['.tl-calendar__day-head[aria-current="date"] .tl-calendar__day-number',
-    '.tl-calendar__day[aria-current="date"] .tl-calendar__day-number',
+    '.tl-calendar__day > .tl-calendar__day-number[aria-current="date"]',
     '.tl-calendar__mini-day[aria-current="date"]']) {
     const d = kalenderRegel(sel);
     assert.match(d, /background:\s*var\(--tl-surface-brand\)/, sel);

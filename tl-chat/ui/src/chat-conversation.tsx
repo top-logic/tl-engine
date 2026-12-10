@@ -3,6 +3,7 @@ import type { TLCellProps } from 'tl-react-bridge'
 import type { ApprovalRequest, InteractionRequest } from './types'
 import { chatIdOf, readBootstrap, useChat } from './chat-store'
 import { Composer, plusMenuVisible } from './composer'
+import { conversationTotals } from './context-usage'
 import { createDraftReporter } from './draft'
 import type { ComposerApi, ReferenceCandidate } from './extensions'
 import { bundle } from './i18n'
@@ -563,6 +564,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
       ),
     [chat.messages],
   )
+  const totals = useMemo(() => conversationTotals(chat.messages), [chat.messages])
   const pendingQuestions = useMemo(
     () =>
       chat.messages.filter(
@@ -697,6 +699,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
             extraMenuItems={extraMenuItems}
             referenceCandidates={referenceCandidates}
             runs={runs}
+            totals={totals}
             ref={(api: ComposerApi | null) => actions.bindComposer(api)}
             {...controls}
           />

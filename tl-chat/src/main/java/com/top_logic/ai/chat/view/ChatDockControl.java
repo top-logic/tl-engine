@@ -10,8 +10,11 @@ import java.util.Map;
 
 import com.top_logic.ai.chat.view.ChatDockElement.Config;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactParam;
+import com.top_logic.layout.react.control.overlay.ResizeArguments;
+import com.top_logic.layout.react.personalization.SizePersonalization;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
@@ -41,9 +44,16 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
+ * The user resizes the open panel at its edges away from the launcher ({@link #CMD_RESIZE}). The size is
+ * remembered per account under the dock's personalization key ({@link SizePersonalization}), so the
+ * dock opens at it again after a reload and in a later session, until the user returns to the
+ * configured size ({@link #CMD_RESET_SIZE}).
+ * </p>
+ *
+ * <p>
  * The state this control owns is the frame: which conversation the launcher reports on, its glyph,
- * its name and whether the panel is open. Everything inside the panel belongs to the elements
- * configured there.
+ * its name, whether the panel is open and its size. Everything inside the panel belongs to the
+ * elements configured there.
  * </p>
  */
 public class ChatDockControl extends ChatControl {
@@ -76,6 +86,51 @@ public class ChatDockControl extends ChatControl {
 	 */
 	public static final String STATE_BADGE = "badge";
 
+	/**
+	 * Command: remembers the size the user dragged the panel to, with the {@link ResizeArguments}.
+	 */
+	public static final String CMD_RESIZE = "resize";
+
+	/**
+	 * Command: forgets the size the user gave the panel, which takes its configured size again.
+	 */
+	public static final String CMD_RESET_SIZE = "resetSize";
+
+	/**
+	 * State key: the configured width of the panel ({@link Config#getWidth()}), e.g. {@code 800px}
+	 * or {@code 60%}; absent for the width of the stylesheet.
+	 */
+	public static final String STATE_WIDTH = "dockWidth";
+
+	/**
+	 * State key: the configured height of the panel ({@link Config#getHeight()}); absent for the
+	 * height of the stylesheet.
+	 */
+	public static final String STATE_HEIGHT = "dockHeight";
+
+	/**
+	 * State key: the width in pixels the user gave the panel, absent for none.
+	 *
+	 * <p>
+	 * Sent beside the configured width rather than in place of it: the browser limits it to the
+	 * browser window, and returns to the configured width when the user resets the size.
+	 * </p>
+	 */
+	public static final String STATE_SAVED_WIDTH = "dockSavedWidth";
+
+	/**
+	 * State key: the height in pixels the user gave the panel, absent for none.
+	 *
+	 * @see #STATE_SAVED_WIDTH
+	 */
+	public static final String STATE_SAVED_HEIGHT = "dockSavedHeight";
+
+	/** Suffix of the personalization key the size of the panel is remembered under. */
+	public static final String SIZE_KEY_SUFFIX = ".size";
+
+	/** The size the user gave the panel. */
+	private final SizePersonalization _size;
+
 	/** Whether the panel is open; read by the elements inside. */
 	private final ChatDockScope _scope;
 
@@ -102,6 +157,14 @@ public class ChatDockControl extends ChatControl {
 		putState("label", label(config.getLabel()));
 		_scope = new ChatDockScope(config.getOpen());
 		putState(STATE_OPEN, Boolean.valueOf(_scope.isOpen()));
+		putDimension(STATE_WIDTH, config.getWidth());
+		putDimension(STATE_HEIGHT, config.getHeight());
+		_size = new SizePersonalization(context.getPersonalizationKey() + SIZE_KEY_SUFFIX);
+		SizePersonalization.Size saved = _size.load();
+		if (saved != null) {
+			putState(STATE_SAVED_WIDTH, Integer.valueOf(saved.width()));
+			putState(STATE_SAVED_HEIGHT, Integer.valueOf(saved.height()));
+		}
 
 		ChannelRef openRef = config.getOpenChannel();
 		_openChannel = openRef == null ? null : context.resolveChannel(openRef);
@@ -161,6 +224,42 @@ public class ChatDockControl extends ChatControl {
 		_scope.setOpen(open);
 		if (_openChannel != null) {
 			_openChannel.set(Boolean.valueOf(open));
+		}
+	}
+
+	/**
+	 * Remembers the size the user dragged the panel to, see {@link #CMD_RESIZE}.
+	 */
+	@ReactCommandHandler(CMD_RESIZE)
+	public void resize(ResizeArguments args) {
+		Integer width = args.getWidth();
+		Integer height = args.getHeight();
+		// The browser shows the size already; it needs no echo.
+		updateStateSilently(() -> {
+			if (width != null) {
+				putState(STATE_SAVED_WIDTH, width);
+			}
+			if (height != null) {
+				putState(STATE_SAVED_HEIGHT, height);
+			}
+		});
+		_size.save(width, height);
+	}
+
+	/**
+	 * Forgets the size the user gave the panel, in this dock and for the account, see
+	 * {@link #CMD_RESET_SIZE}.
+	 */
+	@ReactCommandHandler(CMD_RESET_SIZE)
+	public void resetSize() {
+		putState(STATE_SAVED_WIDTH, null);
+		putState(STATE_SAVED_HEIGHT, null);
+		_size.forget();
+	}
+
+	private void putDimension(String key, DisplayDimension dimension) {
+		if (dimension != null) {
+			putState(key, dimension.toString());
 		}
 	}
 

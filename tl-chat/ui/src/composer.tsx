@@ -22,7 +22,7 @@ import type { ListboxEntry, ListboxPartProps } from 'tl-react-bridge'
 import { ForbiddenError } from './api'
 import type { InteractionAnswer, PromptImproved, SignInOutcome, SignInStart } from './api'
 import { dragHasFiles } from './attachments'
-import { ContextUsage, formatTokens } from './context-usage'
+import { ContextUsage, formatTokens, type ConversationTotals } from './context-usage'
 import type { RunStore } from './store'
 import type { bundle } from './i18n'
 import { agentLabel, effortLabel, modelLabel } from './models'
@@ -332,6 +332,7 @@ export const Composer = React.memo(
   enterHint = true,
   placeholder,
   runs,
+  totals,
 }: {
   /**
    * Improves the draft: settles with the result once the model is done, see
@@ -434,6 +435,8 @@ export const Composer = React.memo(
   placeholder?: string
   /** The run store of the chat this composer belongs to; the context ring reads it. */
   runs?: RunStore
+  /** What the runs of the shown conversation consumed and cost together, for the context ring's popup. */
+  totals?: ConversationTotals
 }, handle: React.Ref<ComposerApi>) {
   const [text, setText] = useState('')
   const [attachError, setAttachError] = useState('')
@@ -1216,7 +1219,7 @@ export const Composer = React.memo(
                 </Menu>
               </div>
             ) : null}
-            <ContextUsage labels={labels} runs={runs} />
+            <ContextUsage labels={labels} runs={runs} totals={totals} language={language} />
             <SendButton
               disabled={!text.trim() && attachments.length === 0}
               busy={busy}

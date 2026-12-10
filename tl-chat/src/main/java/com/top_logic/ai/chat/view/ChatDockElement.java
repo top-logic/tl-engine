@@ -24,6 +24,7 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.view.UIElement;
@@ -150,6 +151,20 @@ public class ChatDockElement implements UIElement {
 		String REACT_ELEMENT = "react-element";
 
 		/**
+		 * Configuration property name for {@link #getWidth()}.
+		 *
+		 * @see #getWidth()
+		 */
+		String WIDTH = "width";
+
+		/**
+		 * Configuration property name for {@link #getHeight()}.
+		 *
+		 * @see #getHeight()
+		 */
+		String HEIGHT = "height";
+
+		/**
 		 * The element implementation.
 		 *
 		 * Hidden in the layout editor: the tag already fixes it, and changing it gives an element
@@ -260,6 +275,38 @@ public class ChatDockElement implements UIElement {
 		@Nullable
 		@Format(ChannelRefFormat.class)
 		ChannelRef getOpenChannel();
+
+		/**
+		 * The width of the open panel, in pixels (e.g. "800px") or in percent of the width of the
+		 * browser window (e.g. "60%").
+		 *
+		 * <p>
+		 * The panel never grows wider than the browser window. A width the user gives the panel by
+		 * dragging its side edge away from the launcher takes precedence; a double click on an edge
+		 * returns to this one. Left empty the panel takes the width of the dock's stylesheet, wide
+		 * enough for a session list, the conversation and a side rail.
+		 * </p>
+		 */
+		@Name(WIDTH)
+		@Label("Width")
+		@Nullable
+		DisplayDimension getWidth();
+
+		/**
+		 * The height of the open panel, in pixels (e.g. "600px") or in percent of the height of the
+		 * browser window (e.g. "70%").
+		 *
+		 * <p>
+		 * The panel never grows higher than the browser window leaves room for above the launcher. A
+		 * height the user gives the panel by dragging its top edge takes precedence; a double click
+		 * on an edge returns to this one. Left empty the panel takes the height of the dock's
+		 * stylesheet.
+		 * </p>
+		 */
+		@Name(HEIGHT)
+		@Label("Height")
+		@Nullable
+		DisplayDimension getHeight();
 
 		/**
 		 * Registered React element that renders this dock.

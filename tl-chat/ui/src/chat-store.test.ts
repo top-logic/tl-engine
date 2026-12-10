@@ -1288,6 +1288,39 @@ describe('the stream', () => {
   })
 
   /**
+   * The figures the end of a run reports land on the line of that run: its tokens whether or not it
+   * was priced, its cost only when it was.
+   */
+  it.each([
+    ['without a price', {}, undefined],
+    ['with a price', { totalCost: 0.0123, currency: 'USD' }, { cost: 0.0123, currency: 'USD' }],
+  ])('puts the tokens of a run %s on its line', async (_case, price, expectedCost) => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await vi.waitFor(() => {
+      expect(streams.length).toBe(1)
+      expect(store.getState().connection).toBe('live')
+    })
+    const stream = streams[0]
+    const usage = { inputTokens: 109, outputTokens: 9, thinkingTokens: 3, cacheReadTokens: 200, cacheWriteTokens: 65 }
+
+    stream.emit('run_started', { runId: 'r1' })
+    stream.emit('turn_started', {})
+    stream.emit('text_delta', { text: 'Erledigt.' })
+    stream.emit('run_completed', { reason: 'COMPLETE', totalUsage: usage, ...price })
+    stream.emit('message_complete', { contentText: 'Erledigt.' })
+
+    await vi.waitFor(() => expect(store.getState().busy).toBe(false))
+    const meta = store.getState().messages.find((m) => m.type === 'run_meta')
+    expect(meta && meta.type === 'run_meta' ? meta.usage : 'missing').toEqual(usage)
+    expect(meta && meta.type === 'run_meta' ? (meta.currency ? { cost: meta.cost, currency: meta.currency } : undefined) : 'missing')
+      .toEqual(expectedCost)
+
+    release()
+  })
+
+  /**
    * The sticky notice surviving exactly one run start.
    *
    * "3 spätere Antworten entfernt" is written by the edit whose send starts the next run; a run

@@ -89,6 +89,7 @@ import {
 } from './store'
 import {
   emptyLive,
+  hasTokens,
   isEnded,
   keepLast,
   MAX_CHILD_STEPS,
@@ -1729,11 +1730,21 @@ export class ChatStore {
         if (data.turnUsage) setTokens(data.contextWindow, undefined, data.turnUsage)
       })
       on('run_completed', (e) => {
-        const data = frameData<{ reason?: string; totalCost?: number; currency?: string }>(e.data, {})
-        // What the run cost, when it reported it - whoever answered: the framework's agent or a
-        // backend.
-        if (this.runId && data.currency && data.totalCost !== undefined) {
-          this.dispatch({ type: 'SET_RUN_COST', runId: this.runId, cost: data.totalCost, currency: data.currency })
+        const data = frameData<{ reason?: string; totalUsage?: TokenUsage; totalCost?: number; currency?: string }>(
+          e.data,
+          {},
+        )
+        // What the run consumed, and what it cost when it was priced - whoever answered: the
+        // framework's agent or a backend.
+        const usage = hasTokens(data.totalUsage) ? data.totalUsage : undefined
+        const priced = Boolean(data.currency) && data.totalCost !== undefined
+        if (this.runId && (usage || priced)) {
+          this.dispatch({
+            type: 'SET_RUN_TOTALS',
+            runId: this.runId,
+            usage,
+            ...(priced ? { cost: data.totalCost, currency: data.currency } : {}),
+          })
         }
         // A run the user stopped is not a failure, and the server does not report it as one
         // (#549). It says so once, in the transcript where the answer stops - the same line the

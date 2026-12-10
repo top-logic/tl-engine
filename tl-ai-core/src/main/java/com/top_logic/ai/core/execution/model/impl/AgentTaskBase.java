@@ -18,6 +18,15 @@ public interface AgentTaskBase extends com.top_logic.model.TLObject {
 	String AGENT_TASK_TYPE = "AgentTask";
 
 	/**
+	 * Part <code>activeForm</code> of <code>AgentTask</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String ACTIVE_FORM_ATTR = "activeForm";
+
+	/**
 	 * Part <code>content</code> of <code>AgentTask</code>
 	 * 
 	 * <p>
@@ -52,6 +61,15 @@ public interface AgentTaskBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String ORDINAL_ATTR = "ordinal";
+
+	/**
+	 * Part <code>owner</code> of <code>AgentTask</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String OWNER_ATTR = "owner";
 
 	/**
 	 * Part <code>session</code> of <code>AgentTask</code>
@@ -93,6 +111,20 @@ public interface AgentTaskBase extends com.top_logic.model.TLObject {
 	 * Name of the table storing {@link #AGENT_TASK_TYPE} objects.
 	 */
 	String TABLE_NAME = "AgentTask";
+
+	/**
+	 * Getter for part {@link #ACTIVE_FORM_ATTR}.
+	 */
+	default String getActiveForm() {
+		return (String) tValueByName(ACTIVE_FORM_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #ACTIVE_FORM_ATTR}.
+	 */
+	default void setActiveForm(String newValue) {
+		tUpdateByName(ACTIVE_FORM_ATTR, newValue);
+	}
 
 	/**
 	 * Getter for part {@link #CONTENT_ATTR}.
@@ -141,6 +173,20 @@ public interface AgentTaskBase extends com.top_logic.model.TLObject {
 	 */
 	default void setOrdinal(Integer newValue) {
 		tUpdateByName(ORDINAL_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #OWNER_ATTR}.
+	 */
+	default String getOwner() {
+		return (String) tValueByName(OWNER_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #OWNER_ATTR}.
+	 */
+	default void setOwner(String newValue) {
+		tUpdateByName(OWNER_ATTR, newValue);
 	}
 
 	/**

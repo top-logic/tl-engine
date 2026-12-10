@@ -1,0 +1,261 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package com.top_logic.ai.core.execution;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+
+import junit.framework.Test;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.KBSetup;
+
+import de.haumacher.msgbuf.io.StringW;
+import de.haumacher.msgbuf.json.JsonWriter;
+
+import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.AgentExecutionStore.TurnRating;
+import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.Turn;
+import com.top_logic.ai.core.session.persist.messages.PersistedPart;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
+import com.top_logic.ai.core.session.persist.messages.ReadSourceDto;
+import com.top_logic.ai.core.session.persist.messages.TextPartDto;
+import com.top_logic.ai.core.session.persist.messages.TokenUsageDto;
+import com.top_logic.ai.core.session.persist.messages.ToolCallPartDto;
+import com.top_logic.ai.core.tools.script.TLScriptExecutor;
+import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.model.search.expr.query.Args;
+import com.top_logic.util.model.ModelService;
+
+/**
+ * Tests the {@link Turn} objects the {@link AgentExecutionStore} records for a run: writing them,
+ * writing them again as the run goes on, cutting the conversation back, and rating an answer.
+ */
+public class TestTurnRecording extends BasicTestCase {
+
+	private static final String MODEL = "test-model";
+
+	private static final String PROVIDER = "test-provider";
+
+	/** The turns that carry a rating, as an evaluation asks for them. */
+	private static final String RATED_TURNS =
+		"all(`tl.ai.execution:Turn`).filter(t -> $t.get(`tl.ai.execution:Turn#rating`) != null)";
+
+	/**
+	 * Turns written for a run are read back unchanged, and their attributes hold what an evaluation
+	 * filters by.
+	 */
+	public void testWrittenTurnsAreReadBack() throws IOException {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentExecution run = newRun(store, "turns-roundtrip");
+		List<PersistedTurn> turns = List.of(
+			turn("rt-1", 1, "What is the weather?", "It is sunny.", true),
+			turn("rt-2", 2, "And tomorrow?", "Rain.", false));
+
+		store.writeTurns(run, turns);
+		run = reread(run);
+
+		List<Turn> rows = store.turnsOf(run);
+		assertEquals(2, rows.size());
+		Turn first = rows.get(0);
+		assertEquals("rt-1", first.getTurnId());
+		assertEquals(Integer.valueOf(1), first.getTurnNumber());
+		assertEquals(MODEL, first.getModel());
+		assertEquals(PROVIDER, first.getProvider());
+		assertEquals("What is the weather?", first.getQuestion());
+		assertEquals("It is sunny.", first.getAnswer());
+		assertEquals(Long.valueOf(100), first.getInputTokens());
+		assertEquals(Long.valueOf(20), first.getOutputTokens());
+		assertEquals(Long.valueOf(5), first.getThinkingTokens());
+		assertEquals(Long.valueOf(30), first.getCacheReadTokens());
+		assertEquals(Long.valueOf(7), first.getCacheWriteTokens());
+		assertEquals(1000L, first.getStartedAt().getTime());
+		assertNull("A written turn is not rated.", first.getRating());
+
+		List<PersistedTurn> read = store.readTurns(run);
+		assertEquals(json(turns), json(read));
+	}
+
+	/**
+	 * Writing the turns of a run again, as a run that goes on does, updates the turns that changed,
+	 * adds the new ones, and keeps the rating the user gave meanwhile.
+	 */
+	public void testRewriteUpdatesTurnsAndKeepsRating() throws IOException {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentExecution run = newRun(store, "turns-rewrite");
+		store.writeTurns(run, List.of(turn("rw-1", 1, "First?", "One.", false), turn("rw-2", 2, "Second?", "", false)));
+		run = reread(run);
+		Turn first = store.turnsOf(run).get(0);
+		store.rateTurn(first, TurnRating.UP, "good");
+
+		List<PersistedTurn> later = List.of(
+			turn("rw-1", 1, "First?", "One.", false),
+			turn("rw-2", 2, "Second?", "Two.", true),
+			turn("rw-3", 3, "Third?", "Three.", false));
+		store.writeTurns(run, later);
+		run = reread(run);
+
+		List<Turn> rows = store.turnsOf(run);
+		assertEquals(3, rows.size());
+		assertEquals("Two.", rows.get(1).getAnswer());
+		assertEquals("Third?", rows.get(2).getQuestion());
+		assertEquals("The rating is the user's, writing the run's turns keeps it.",
+			TurnRating.UP, AgentExecutionStore.ratingOf(rows.get(0)));
+		assertEquals("good", rows.get(0).getRatingNote());
+		assertEquals(json(later), json(store.readTurns(run)));
+
+		// A turn the run no longer holds goes.
+		store.writeTurns(run, later.subList(0, 2));
+		assertEquals(2, store.turnsOf(reread(run)).size());
+	}
+
+	/**
+	 * Cutting a conversation back deletes the turns after the cut, a run left without a turn goes
+	 * with them, and so do their ratings.
+	 */
+	public void testTruncateDeletesTurnsAndEmptyRuns() {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentSession session = store.createSession(SessionKind.CHAT, null, "turns-truncate");
+		AgentExecution first = store.beginExecution(session, "turns-truncate-1", "agent", MODEL, PROVIDER, null);
+		store.writeTurns(first, List.of(turn("tr-1", 1, "One?", "1", false), turn("tr-2", 2, "Two?", "2", false)));
+		AgentExecution second = store.beginExecution(session, "turns-truncate-2", "agent", MODEL, PROVIDER, null);
+		store.writeTurns(second, List.of(turn("tr-3", 3, "Three?", "3", false)));
+		HistoryUtils.updateSessionRevision();
+		List<Turn> before = store.conversationTurns(session);
+		assertEquals(3, before.size());
+		store.rateTurn(before.get(2), TurnRating.DOWN, null);
+
+		int removed = store.truncateConversation(session, 1);
+		HistoryUtils.updateSessionRevision();
+
+		assertEquals(2, removed);
+		List<Turn> after = store.conversationTurns(session);
+		assertEquals(1, after.size());
+		assertEquals("tr-1", after.get(0).getTurnId());
+		assertNotNull("The run that keeps a turn stays.", store.findExecutionByRunId("turns-truncate-1"));
+		assertNull("A run without a turn is deleted.", store.findExecutionByRunId("turns-truncate-2"));
+		assertFalse("The turns of a deleted run are deleted with it.", before.get(2).tValid());
+		assertFalse("A turn after the cut is deleted.", before.get(1).tValid());
+	}
+
+	/**
+	 * A rating sets value, note and time; withdrawing it clears all three. Neither touches the parts
+	 * of the turn.
+	 */
+	public void testRateAndWithdraw() {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentExecution run = newRun(store, "turns-rate");
+		store.writeTurns(run, List.of(turn("ra-1", 1, "Rate me?", "Sure.", true)));
+		Turn row = store.turnsOf(reread(run)).get(0);
+		String content = row.getContent();
+		assertNotNull(content);
+
+		store.rateTurn(row, TurnRating.DOWN, "too short");
+		HistoryUtils.updateSessionRevision();
+		assertEquals(TurnRating.DOWN, AgentExecutionStore.ratingOf(row));
+		assertEquals("too short", row.getRatingNote());
+		assertNotNull(row.getRatedAt());
+		assertEquals("A rating does not change the parts of the turn.", content, row.getContent());
+		assertEquals("Sure.", row.getAnswer());
+		assertTrue("A rated turn is found by an evaluation.", ratedTurns().contains(row));
+
+		store.rateTurn(row, null, null);
+		HistoryUtils.updateSessionRevision();
+		assertNull(row.getRating());
+		assertNull(row.getRatingNote());
+		assertNull(row.getRatedAt());
+		assertEquals(content, row.getContent());
+		assertFalse(ratedTurns().contains(row));
+	}
+
+	private static Collection<?> ratedTurns() {
+		Object result = TLScriptExecutor.compile(RATED_TURNS).executeWith(Args.none());
+		return result instanceof Collection<?> collection ? collection : List.of();
+	}
+
+	private static AgentExecution newRun(AgentExecutionStore store, String runId) {
+		AgentSession session = store.createSession(SessionKind.CHAT, null, runId);
+		return store.beginExecution(session, runId, "agent", MODEL, PROVIDER, null);
+	}
+
+	private static AgentExecution reread(AgentExecution run) {
+		HistoryUtils.updateSessionRevision();
+		return run;
+	}
+
+	/** A turn with a question, an answer, a tool call and, if asked for, a source. */
+	private static PersistedTurn turn(String id, int number, String question, String answer, boolean withSource) {
+		PersistedTurn turn = PersistedTurn.create()
+			.setId(id)
+			.setTurnNumber(number)
+			.setTimestamp(1000L * number)
+			.setModel(MODEL)
+			.setProvider(PROVIDER)
+			.setUsage(TokenUsageDto.create()
+				.setInputTokens(100)
+				.setOutputTokens(20)
+				.setThinkingTokens(5)
+				.setCacheReadTokens(30)
+				.setCacheWriteTokens(7))
+			.setTurnContext("context of " + id)
+			.addUserPart(PersistedPart.create()
+				.setId(id + "-u")
+				.setType("text")
+				.setTextData(TextPartDto.create().setText(question)))
+			.addAssistantPart(PersistedPart.create()
+				.setId(id + "-call")
+				.setType("tool_call")
+				.setToolCallData(ToolCallPartDto.create()
+					.setToolName("search")
+					.setArgsJson("{\"q\":\"" + id + "\"}")
+					.setStatus("DONE")
+					.setResult("found")
+					.setDurationMs(12)));
+		if (!answer.isEmpty()) {
+			turn.addAssistantPart(PersistedPart.create()
+				.setId(id + "-a")
+				.setType("text")
+				.setTextData(TextPartDto.create().setText(answer)));
+		}
+		if (withSource) {
+			turn.addSource(ReadSourceDto.create()
+				.setKind("web")
+				.setId("src-" + id)
+				.setTitle("A page")
+				.setUrl("https://example.com/" + id));
+		}
+		return turn;
+	}
+
+	private static List<String> json(List<PersistedTurn> turns) throws IOException {
+		List<String> result = new ArrayList<>();
+		for (PersistedTurn turn : turns) {
+			StringW buffer = new StringW();
+			try (JsonWriter json = new JsonWriter(buffer)) {
+				turn.writeTo(json);
+			}
+			result.add(buffer.toString());
+		}
+		return result;
+	}
+
+	/**
+	 * The suite, against a real knowledge base with the model and the store.
+	 */
+	public static Test suite() {
+		return KBSetup.getSingleKBTest(
+			ServiceTestSetup.createSetup(
+				new TestSuite(TestTurnRecording.class),
+				ModelService.Module.INSTANCE,
+				AgentExecutionStore.Module.INSTANCE));
+	}
+}

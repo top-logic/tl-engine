@@ -59,6 +59,7 @@ import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
+import com.top_logic.ai.core.execution.model.Turn;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.screenshots.ScreenshotService;
@@ -73,8 +74,8 @@ import com.top_logic.util.model.ModelService;
 
 /**
  * Service that persists and retrieves the <code>tl.ai.execution</code> model:
- * {@link AgentSession}, {@link AgentExecution}, {@link InteractionRequest}, {@link AgentTask} and
- * {@link UserMemory}.
+ * {@link AgentSession}, {@link AgentExecution}, {@link Turn}, {@link InteractionRequest},
+ * {@link AgentTask} and {@link UserMemory}.
  *
  * <p>
  * This is the single write path for agent-run persistence. Any entry point that runs an agent
@@ -212,6 +213,17 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		TIMED_OUT,
 		/** Withdrawn, e.g. because the run was aborted. */
 		CANCELLED;
+	}
+
+	/**
+	 * What the user thought of the answer of a {@link Turn}. Mirrors the
+	 * <code>tl.ai.execution:TurnRating</code> enumeration.
+	 */
+	public enum TurnRating {
+		/** The answer helped. */
+		UP,
+		/** The answer did not help. */
+		DOWN;
 	}
 
 	/**
@@ -1386,9 +1398,9 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * <p>
 	 * Used when the user regenerates an answer or edits an earlier message: what followed was said
 	 * in reply to a turn that is going away, so it cannot stay. Runs are walked in start order and
-	 * their transcripts rewritten to the turns that still fit within {@code keepTurns}; a run left
-	 * with nothing is deleted outright, together with the interaction requests recorded under it,
-	 * so nothing dangles.
+	 * their {@link Turn turns} beyond {@code keepTurns} are deleted, with their ratings; a run left
+	 * without a turn is deleted outright, together with everything recorded under it, so nothing
+	 * dangles.
 	 * </p>
 	 *
 	 * @param session
@@ -1411,31 +1423,28 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 					// A sub-agent run is not part of the chat stream; it goes with its parent.
 					continue;
 				}
-				String transcript = execution.getTranscript();
-				if (transcript == null || transcript.isEmpty()) {
+				List<Turn> rows = turnsOf(execution);
+				List<PersistedTurn> transcriptTurns = transcriptTurns(execution);
+				int count = !rows.isEmpty() ? rows.size() : (transcriptTurns == null ? 0 : transcriptTurns.size());
+				if (count == 0) {
 					continue;
 				}
-				PersistedConversationV2 conversation;
-				try {
-					conversation = PersistedConversationV2
-						.readPersistedConversationV2(new JsonReader(new StringR(transcript)));
-				} catch (IOException | RuntimeException ex) {
-					Logger.warn("Skipping unreadable transcript of run " + execution.getRunId()
-						+ " while truncating: " + ex.getMessage(), AgentExecutionStore.class);
+				int keepHere = Math.max(0, Math.min(count, keepTurns - seen));
+				seen += count;
+				if (keepHere == count) {
 					continue;
 				}
-				List<PersistedTurn> turns = conversation.getTurns();
-				int keepHere = Math.max(0, Math.min(turns.size(), keepTurns - seen));
-				seen += turns.size();
-				if (keepHere == turns.size()) {
-					continue;
-				}
-				removed += turns.size() - keepHere;
+				removed += count - keepHere;
 				if (keepHere == 0) {
 					doomed.add(execution);
 					continue;
 				}
-				execution.setTranscript(writeTurns(turns.subList(0, keepHere)));
+				for (Turn row : rows.subList(Math.min(keepHere, rows.size()), rows.size())) {
+					row.tDelete();
+				}
+				if (transcriptTurns != null && transcriptTurns.size() > keepHere) {
+					execution.setTranscript(writeTurns(transcriptTurns.subList(0, keepHere)));
+				}
 			}
 			if (!doomed.isEmpty()) {
 				deleteExecutions(doomed);
@@ -1447,6 +1456,22 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			return Integer.valueOf(removed);
 		}
 		}).intValue();
+	}
+
+	/** The turns of the run's transcript; <code>null</code> when it has none or it cannot be read. */
+	private static List<PersistedTurn> transcriptTurns(AgentExecution execution) {
+		String transcript = execution.getTranscript();
+		if (transcript == null || transcript.isEmpty()) {
+			return null;
+		}
+		try {
+			return PersistedConversationV2
+				.readPersistedConversationV2(new JsonReader(new StringR(transcript))).getTurns();
+		} catch (IOException | RuntimeException ex) {
+			Logger.warn("Skipping unreadable transcript of run " + execution.getRunId()
+				+ " while truncating: " + ex.getMessage(), AgentExecutionStore.class);
+			return null;
+		}
 	}
 
 	/** Deletes runs together with everything recorded under them. */
@@ -1578,6 +1603,157 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			Logger.info("Cancelled " + cancelled + " subagent(s) of deleted conversation " + ids[0] + ".",
 				AgentExecutionStore.class);
 		}
+	}
+
+	// ---- Turn ----
+
+	/**
+	 * Makes the recorded {@link Turn turns} of a run say exactly what {@code turns} says, in one
+	 * transaction.
+	 *
+	 * <p>
+	 * A turn is matched by its ID: a missing one is created, a differing one updated, and a recorded
+	 * turn that {@code turns} no longer holds is deleted. The rating of a turn that stays is kept:
+	 * it is the user's, not the run's. Writing the same turns again writes nothing.
+	 * </p>
+	 *
+	 * @param execution
+	 *        The run whose turns these are; must not be <code>null</code>.
+	 * @param turns
+	 *        All turns of the run, in their order.
+	 */
+	public void writeTurns(AgentExecution execution, List<PersistedTurn> turns) {
+		write(() -> {
+			try (Transaction tx = beginTx("Write turns of agent execution " + execution.getRunId())) {
+				if (syncTurns(execution, turns)) {
+					tx.commit();
+				}
+			}
+			return null;
+		});
+	}
+
+	/**
+	 * Writes the difference between the run's recorded turns and {@code turns} inside the caller's
+	 * transaction; answers whether anything changed.
+	 */
+	private boolean syncTurns(AgentExecution execution, List<PersistedTurn> turns) {
+		Map<String, Turn> existing = new LinkedHashMap<>();
+		List<Turn> obsolete = new ArrayList<>();
+		for (Turn row : turnsOf(execution)) {
+			if (existing.putIfAbsent(row.getTurnId(), row) != null) {
+				obsolete.add(row);
+			}
+		}
+		boolean changed = false;
+		for (PersistedTurn turn : turns) {
+			Turn row = existing.remove(turn.getId());
+			if (row == null) {
+				row = TlAiExecutionFactory.getInstance().createTurn();
+				row.setExecution(execution);
+				changed = true;
+			}
+			changed |= TurnRecords.apply(row, turn);
+		}
+		obsolete.addAll(existing.values());
+		for (Turn row : obsolete) {
+			row.tDelete();
+			changed = true;
+		}
+		return changed;
+	}
+
+	/**
+	 * The recorded turns of a run, in their order.
+	 */
+	public List<Turn> turnsOf(AgentExecution execution) {
+		List<Turn> result = new ArrayList<>();
+		for (TLObject obj : execution.tReferers(TlAiExecutionFactory.getExecutionTurnAttr())) {
+			result.add((Turn) obj);
+		}
+		result.sort(Comparator.comparing(Turn::getTurnNumber, Comparator.nullsLast(Comparator.naturalOrder()))
+			.thenComparing(Turn::getStartedAt, Comparator.nullsLast(Comparator.naturalOrder())));
+		return result;
+	}
+
+	/**
+	 * The turns of a session's conversation, in the order the user saw them: the turns of its
+	 * top-level runs, in the order the runs started.
+	 *
+	 * <p>
+	 * A sub-agent's run is not part of the conversation, and its turns are not among these.
+	 * </p>
+	 */
+	public List<Turn> conversationTurns(AgentSession session) {
+		List<Turn> result = new ArrayList<>();
+		for (AgentExecution execution : executionsOf(session)) {
+			if (execution.getParentExecution() == null) {
+				result.addAll(turnsOf(execution));
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The recorded turns of a run as the conversation reads them, in their order.
+	 *
+	 * <p>
+	 * A turn whose content cannot be read is skipped and logged.
+	 * </p>
+	 */
+	public List<PersistedTurn> readTurns(AgentExecution execution) {
+		List<PersistedTurn> result = new ArrayList<>();
+		for (Turn row : turnsOf(execution)) {
+			try {
+				result.add(TurnRecords.read(row));
+			} catch (IOException | RuntimeException ex) {
+				Logger.warn("Skipping unreadable turn " + row.getTurnId() + " of run " + execution.getRunId()
+					+ ": " + ex.getMessage(), AgentExecutionStore.class);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Records what the user thought of the answer of a turn.
+	 *
+	 * <p>
+	 * Sets the {@link Turn#getRating() rating}, the {@link Turn#getRatingNote() note} and the
+	 * {@link Turn#getRatedAt() time} of the rating together; withdrawing a rating clears all three.
+	 * Nothing else of the turn changes.
+	 * </p>
+	 *
+	 * @param turn
+	 *        The rated turn; must not be <code>null</code>.
+	 * @param rating
+	 *        The rating; <code>null</code> withdraws it.
+	 * @param note
+	 *        What the user wrote with the rating; <code>null</code> or empty for nothing.
+	 */
+	public void rateTurn(Turn turn, TurnRating rating, String note) {
+		notifyChanged(write(() -> {
+			try (Transaction tx = beginTx("Rate turn " + turn.getTurnId())) {
+				if (rating == null) {
+					turn.setRating(null);
+					turn.setRatingNote(null);
+					turn.setRatedAt(null);
+				} else {
+					turn.setRating(turnRatingClassifier(rating));
+					turn.setRatingNote(note == null || note.isEmpty() ? null : note);
+					turn.setRatedAt(new Date());
+				}
+				tx.commit();
+			}
+			return turn.getExecution().getSession().getOwner();
+		}));
+	}
+
+	/**
+	 * The rating of a turn; <code>null</code> when the user did not rate it.
+	 */
+	public static TurnRating ratingOf(Turn turn) {
+		TLClassifier rating = turn.getRating();
+		return rating == null ? null : TurnRating.valueOf(rating.getName());
 	}
 
 	// ---- InteractionRequest ----
@@ -2123,6 +2299,16 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				return TlAiExecutionFactory.getCHOICEInteractionTypeClassifier();
 		}
 		throw new IllegalArgumentException("Unknown interaction type: " + type);
+	}
+
+	private static TLClassifier turnRatingClassifier(TurnRating rating) {
+		switch (rating) {
+			case UP:
+				return TlAiExecutionFactory.getUPTurnRatingClassifier();
+			case DOWN:
+				return TlAiExecutionFactory.getDOWNTurnRatingClassifier();
+		}
+		throw new IllegalArgumentException("Unknown turn rating: " + rating);
 	}
 
 	private static TLClassifier interactionStateClassifier(InteractionState state) {

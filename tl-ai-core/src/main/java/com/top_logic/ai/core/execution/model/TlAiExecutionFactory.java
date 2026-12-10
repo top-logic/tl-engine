@@ -278,10 +278,72 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	public static final String TIMED_OUT_INTERACTION_STATE_CLASSIFIER = InteractionState.TIMED_OUT_CLASSIFIER;
 
 	/**
+	 * Name of the enumeration <code>ApprovalMode</code> in module {@value #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link ApprovalMode#TYPE_NAME}.
+	 */
+	@Deprecated
+	public static final String APPROVAL_MODE_ENUM = ApprovalMode.TYPE_NAME;
+
+	/**
+	 * Name of the classifier <code>AUTO_APPROVE</code> in enumeration <code>ApprovalMode</code>.
+	 * 
+	 * @deprecated Use {@link ApprovalMode#AUTO_APPROVE_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String AUTO_APPROVE_APPROVAL_MODE_CLASSIFIER = ApprovalMode.AUTO_APPROVE_CLASSIFIER;
+
+	/**
+	 * Name of the classifier <code>MANUAL</code> in enumeration <code>ApprovalMode</code>.
+	 * 
+	 * @deprecated Use {@link ApprovalMode#MANUAL_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String MANUAL_APPROVAL_MODE_CLASSIFIER = ApprovalMode.MANUAL_CLASSIFIER;
+
+	/**
+	 * Name of the enumeration <code>TurnRating</code> in module {@value #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link TurnRating#TYPE_NAME}.
+	 */
+	@Deprecated
+	public static final String TURN_RATING_ENUM = TurnRating.TYPE_NAME;
+
+	/**
+	 * Name of the classifier <code>DOWN</code> in enumeration <code>TurnRating</code>.
+	 * 
+	 * @deprecated Use {@link TurnRating#DOWN_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String DOWN_TURN_RATING_CLASSIFIER = TurnRating.DOWN_CLASSIFIER;
+
+	/**
+	 * Name of the classifier <code>UP</code> in enumeration <code>TurnRating</code>.
+	 * 
+	 * @deprecated Use {@link TurnRating#UP_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String UP_TURN_RATING_CLASSIFIER = TurnRating.UP_CLASSIFIER;
+
+	/**
 	 * Lookup {@link AgentSession} type.
 	 */
 	public static com.top_logic.model.TLClass getAgentSessionType() {
 		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(AgentSession.AGENT_SESSION_TYPE);
+	}
+
+	/**
+	 * Lookup {@link AgentSession#APPROVAL_MODE_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLReference getApprovalModeAgentSessionAttr() {
+		return (com.top_logic.model.TLReference) getAgentSessionType().getPart(AgentSession.APPROVAL_MODE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentSession#APPROVED_TOOLS_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLProperty getApprovedToolsAgentSessionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.APPROVED_TOOLS_ATTR);
 	}
 
 	/**
@@ -306,6 +368,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentSession#LAST_EFFORT_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLProperty getLastEffortAgentSessionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.LAST_EFFORT_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentSession#LAST_UPDATED_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLProperty getLastUpdatedAgentSessionAttr() {
@@ -313,10 +382,24 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentSession#LOADED_SKILLS_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLProperty getLoadedSkillsAgentSessionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.LOADED_SKILLS_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentSession#METADATA_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLProperty getMetadataAgentSessionAttr() {
 		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.METADATA_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentSession#NEWS_SEEN_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLProperty getNewsSeenAgentSessionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.NEWS_SEEN_ATTR);
 	}
 
 	/**
@@ -628,10 +711,150 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link Turn} type.
+	 */
+	public static com.top_logic.model.TLClass getTurnType() {
+		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(Turn.TURN_TYPE);
+	}
+
+	/**
+	 * Lookup {@link Turn#ANSWER_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getAnswerTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.ANSWER_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#CACHE_READ_TOKENS_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getCacheReadTokensTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.CACHE_READ_TOKENS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#CACHE_WRITE_TOKENS_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getCacheWriteTokensTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.CACHE_WRITE_TOKENS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#CONTENT_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getContentTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.CONTENT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#DISPLAY_NAME_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getDisplayNameTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.DISPLAY_NAME_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#EXECUTION_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLReference getExecutionTurnAttr() {
+		return (com.top_logic.model.TLReference) getTurnType().getPart(Turn.EXECUTION_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#INPUT_TOKENS_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getInputTokensTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.INPUT_TOKENS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#MODEL_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getModelTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.MODEL_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#OUTPUT_TOKENS_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getOutputTokensTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.OUTPUT_TOKENS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#PROVIDER_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getProviderTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.PROVIDER_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#QUESTION_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getQuestionTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.QUESTION_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#RATED_AT_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getRatedAtTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.RATED_AT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#RATING_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLReference getRatingTurnAttr() {
+		return (com.top_logic.model.TLReference) getTurnType().getPart(Turn.RATING_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#RATING_NOTE_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getRatingNoteTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.RATING_NOTE_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#STARTED_AT_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getStartedAtTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.STARTED_AT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#THINKING_TOKENS_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getThinkingTokensTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.THINKING_TOKENS_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#TURN_ID_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getTurnIdTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.TURN_ID_ATTR);
+	}
+
+	/**
+	 * Lookup {@link Turn#TURN_NUMBER_ATTR} of {@link Turn}.
+	 */
+	public static com.top_logic.model.TLProperty getTurnNumberTurnAttr() {
+		return (com.top_logic.model.TLProperty) getTurnType().getPart(Turn.TURN_NUMBER_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentTask} type.
 	 */
 	public static com.top_logic.model.TLClass getAgentTaskType() {
 		return (com.top_logic.model.TLClass) com.top_logic.util.model.ModelService.getApplicationModel().getModule(TL_AI_EXECUTION_MODULE).getType(AgentTask.AGENT_TASK_TYPE);
+	}
+
+	/**
+	 * Lookup {@link AgentTask#ACTIVE_FORM_ATTR} of {@link AgentTask}.
+	 */
+	public static com.top_logic.model.TLProperty getActiveFormAgentTaskAttr() {
+		return (com.top_logic.model.TLProperty) getAgentTaskType().getPart(AgentTask.ACTIVE_FORM_ATTR);
 	}
 
 	/**
@@ -660,6 +883,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getOrdinalAgentTaskAttr() {
 		return (com.top_logic.model.TLProperty) getAgentTaskType().getPart(AgentTask.ORDINAL_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentTask#OWNER_ATTR} of {@link AgentTask}.
+	 */
+	public static com.top_logic.model.TLProperty getOwnerAgentTaskAttr() {
+		return (com.top_logic.model.TLProperty) getAgentTaskType().getPart(AgentTask.OWNER_ATTR);
 	}
 
 	/**
@@ -1337,6 +1567,66 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup the enumeration <code>ApprovalMode</code>.
+	 * 
+	 * @deprecated Use {@link ApprovalMode#type()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLEnumeration getApprovalModeEnum() {
+		return ApprovalMode.type();
+	}
+
+	/**
+	 * Lookup classifier <code>AUTO_APPROVE</code> of enumeration <code>ApprovalMode</code>.
+	 * 
+	 * @deprecated Use {@link ApprovalMode#autoapproveClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getAUTOAPPROVEApprovalModeClassifier() {
+		return ApprovalMode.autoapproveClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>MANUAL</code> of enumeration <code>ApprovalMode</code>.
+	 * 
+	 * @deprecated Use {@link ApprovalMode#manualClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getMANUALApprovalModeClassifier() {
+		return ApprovalMode.manualClassifier();
+	}
+
+	/**
+	 * Lookup the enumeration <code>TurnRating</code>.
+	 * 
+	 * @deprecated Use {@link TurnRating#type()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLEnumeration getTurnRatingEnum() {
+		return TurnRating.type();
+	}
+
+	/**
+	 * Lookup classifier <code>DOWN</code> of enumeration <code>TurnRating</code>.
+	 * 
+	 * @deprecated Use {@link TurnRating#downClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getDOWNTurnRatingClassifier() {
+		return TurnRating.downClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>UP</code> of enumeration <code>TurnRating</code>.
+	 * 
+	 * @deprecated Use {@link TurnRating#upClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getUPTurnRatingClassifier() {
+		return TurnRating.upClassifier();
+	}
+
+	/**
 	 * Name of type <code>AgentSession</code> in module {@link #TL_AI_EXECUTION_MODULE}.
 	 * 
 	 * @deprecated Use {@link AgentSession#AGENT_SESSION_TYPE}.
@@ -1383,6 +1673,22 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	@Deprecated
 	public static final String KO_NAME_INTERACTION_REQUEST = com.top_logic.ai.core.execution.model.impl.InteractionRequestBase.TABLE_NAME;
+
+	/**
+	 * Name of type <code>Turn</code> in module {@link #TL_AI_EXECUTION_MODULE}.
+	 * 
+	 * @deprecated Use {@link Turn#TURN_TYPE}.
+	 */
+	@Deprecated
+	public static final String TURN_NODE = Turn.TURN_TYPE;
+
+	/**
+	 * Storage table name of {@link #TURN_NODE} objects.
+	 * 
+	 * @deprecated Use {@link com.top_logic.ai.core.execution.model.impl.TurnBase#TABLE_NAME}.
+	 */
+	@Deprecated
+	public static final String KO_NAME_TURN = com.top_logic.ai.core.execution.model.impl.TurnBase.TABLE_NAME;
 
 	/**
 	 * Name of type <code>AgentTask</code> in module {@link #TL_AI_EXECUTION_MODULE}.
@@ -1521,6 +1827,20 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public final InteractionRequest createInteractionRequest() {
 		return createInteractionRequest(null);
+	}
+
+	/**
+	 * Create an instance of {@link Turn} type.
+	 */
+	public final Turn createTurn(com.top_logic.model.TLObject context) {
+		return (Turn) createObject(getTurnType(), context);
+	}
+
+	/**
+	 * Create an instance of {@link Turn} type.
+	 */
+	public final Turn createTurn() {
+		return createTurn(null);
 	}
 
 	/**

@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A turn of a conversation is an object of its own, tl.ai.execution:Turn, with the user's rating
+	of its answer; the settings of a session are typed attributes of tl.ai.execution:AgentSession,
+	and a task of the plan carries its active form and owner (Ticket #30801).
+
+	The processors create these model elements; they skip what the automatic model upgrade already
+	created. The recorded sessions are not carried over: the post-processors delete every session
+	with its runs, turns, questions, tasks and screenshots. Memories, research runs and archived
+	pages stay; their reference to a deleted session or run is cleared. Repeated, the migration
+	finds nothing left to delete.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30801_turn_objects"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_29492_enlarge_layout_key"
+			module="tl"
+		/>
+		<dependency name="Ticket_30696_access_token_secrets"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30419_changelog_storage_algorithms"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30039_delete_password_reset_input"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_30513_full_text_annotations"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<create-enumeration name="tl.ai.execution:ApprovalMode"/>
+		<create-classifier name="tl.ai.execution:ApprovalMode#MANUAL"/>
+		<create-classifier name="tl.ai.execution:ApprovalMode#AUTO_APPROVE"/>
+		<create-enumeration name="tl.ai.execution:TurnRating"/>
+		<create-classifier name="tl.ai.execution:TurnRating#UP"/>
+		<create-classifier name="tl.ai.execution:TurnRating#DOWN"/>
+		<create-class name="tl.ai.execution:Turn"
+			abstract="false"
+			final="false"
+			without-primary-generalization="true"
+		>
+			<annotations>
+				<table name="AgentTurn"/>
+				<id-column value="displayName"/>
+				<main-properties properties="turnNumber,startedAt,model,rating"/>
+			</annotations>
+		</create-class>
+		<add-class-generalizations name="tl.ai.execution:Turn">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-property name="tl.ai.execution:Turn#displayName"
+			type="tl.core:String"
+		>
+			<annotations>
+				<storage-algorithm>
+					<query>
+						<expr><![CDATA[
+										t -> {
+											number = $t.get(`tl.ai.execution:Turn#turnNumber`);
+											question = regex("\\s+").regexReplace($t.get(`tl.ai.execution:Turn#question`), " ");
+											excerpt = ifElse(length($question) > 60, $question.subString(0, 60) + "...", $question);
+											ifElse(isEmpty($number), "", $number + ". ") + ifElse(isEmpty($excerpt), "", $excerpt);
+										}
+									]]></expr>
+					</query>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<create-reference name="tl.ai.execution:Turn#execution"
+			deletion-policy="delete-referer"
+			mandatory="true"
+			type="tl.ai.execution:AgentExecution"
+		/>
+		<create-property name="tl.ai.execution:Turn#turnId"
+			mandatory="true"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:Turn#turnNumber"
+			type="tl.core:Integer"
+		/>
+		<create-property name="tl.ai.execution:Turn#startedAt"
+			type="tl.core:DateTime"
+		/>
+		<create-property name="tl.ai.execution:Turn#model"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:Turn#provider"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:Turn#inputTokens"
+			type="tl.core:Long"
+		/>
+		<create-property name="tl.ai.execution:Turn#outputTokens"
+			type="tl.core:Long"
+		/>
+		<create-property name="tl.ai.execution:Turn#thinkingTokens"
+			type="tl.core:Long"
+		/>
+		<create-property name="tl.ai.execution:Turn#cacheReadTokens"
+			type="tl.core:Long"
+		/>
+		<create-property name="tl.ai.execution:Turn#cacheWriteTokens"
+			type="tl.core:Long"
+		/>
+		<create-property name="tl.ai.execution:Turn#question"
+			type="tl.core:Text"
+		/>
+		<create-property name="tl.ai.execution:Turn#answer"
+			type="tl.core:Text"
+		/>
+		<create-reference name="tl.ai.execution:Turn#rating"
+			type="tl.ai.execution:TurnRating"
+		/>
+		<create-property name="tl.ai.execution:Turn#ratingNote"
+			type="tl.core:Text"
+		/>
+		<create-property name="tl.ai.execution:Turn#ratedAt"
+			type="tl.core:DateTime"
+		/>
+		<create-property name="tl.ai.execution:Turn#content"
+			type="tl.core:Text"
+		/>
+		<create-reference name="tl.ai.execution:AgentSession#approvalMode"
+			type="tl.ai.execution:ApprovalMode"
+		/>
+		<create-property name="tl.ai.execution:AgentSession#lastEffort"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:AgentSession#approvedTools"
+			multiple="true"
+			ordered="true"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:AgentSession#loadedSkills"
+			multiple="true"
+			ordered="true"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:AgentSession#newsSeen"
+			type="tl.core:DateTime"
+		/>
+		<reorder-part name="tl.ai.execution:AgentSession#screenshots"/>
+		<create-property name="tl.ai.execution:AgentTask#activeForm"
+			type="tl.core:String"
+		/>
+		<create-property name="tl.ai.execution:AgentTask#owner"
+			type="tl.core:String"
+		/>
+	</processors>
+	<post-processors>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			table="AgentTurn"
+		/>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			table="AgentInteractionRequest"
+		/>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			table="AgentTask"
+		/>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			table="Screenshot"
+		/>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			table="AgentExecution"
+		/>
+		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"
+			table="AgentSession"
+		/>
+	</post-processors>
+</migration>

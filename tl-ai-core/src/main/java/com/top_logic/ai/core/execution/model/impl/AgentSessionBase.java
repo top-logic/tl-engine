@@ -18,6 +18,24 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String AGENT_SESSION_TYPE = "AgentSession";
 
 	/**
+	 * Part <code>approvalMode</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:ApprovalMode</code> in configuration.
+	 * </p>
+	 */
+	String APPROVAL_MODE_ATTR = "approvalMode";
+
+	/**
+	 * Part <code>approvedTools</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String APPROVED_TOOLS_ATTR = "approvedTools";
+
+	/**
 	 * Part <code>createdAt</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -45,6 +63,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String KIND_ATTR = "kind";
 
 	/**
+	 * Part <code>lastEffort</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String LAST_EFFORT_ATTR = "lastEffort";
+
+	/**
 	 * Part <code>lastUpdated</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -54,6 +81,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String LAST_UPDATED_ATTR = "lastUpdated";
 
 	/**
+	 * Part <code>loadedSkills</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:String</code> in configuration.
+	 * </p>
+	 */
+	String LOADED_SKILLS_ATTR = "loadedSkills";
+
+	/**
 	 * Part <code>metadata</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -61,6 +97,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String METADATA_ATTR = "metadata";
+
+	/**
+	 * Part <code>newsSeen</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:DateTime</code> in configuration.
+	 * </p>
+	 */
+	String NEWS_SEEN_ATTR = "newsSeen";
 
 	/**
 	 * Part <code>owner</code> of <code>AgentSession</code>
@@ -113,6 +158,49 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String TABLE_NAME = "AgentSession";
 
 	/**
+	 * Getter for part {@link #APPROVAL_MODE_ATTR}.
+	 */
+	default com.top_logic.model.TLClassifier getApprovalMode() {
+		return (com.top_logic.model.TLClassifier) tValueByName(APPROVAL_MODE_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #APPROVAL_MODE_ATTR}.
+	 */
+	default void setApprovalMode(com.top_logic.model.TLClassifier newValue) {
+		tUpdateByName(APPROVAL_MODE_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #APPROVED_TOOLS_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.List<String> getApprovedTools() {
+		return (java.util.List<String>) tValueByName(APPROVED_TOOLS_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #APPROVED_TOOLS_ATTR}.
+	 */
+	default void setApprovedTools(java.util.List<String> newValue) {
+		tUpdateByName(APPROVED_TOOLS_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #APPROVED_TOOLS_ATTR} reference.
+	 */
+	default void addApprovedTool(String newValue) {
+		tAddByName(APPROVED_TOOLS_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #APPROVED_TOOLS_ATTR} reference.
+	 */
+	default void removeApprovedTool(String oldValue) {
+		tRemoveByName(APPROVED_TOOLS_ATTR, oldValue);
+	}
+
+	/**
 	 * Getter for part {@link #CREATED_AT_ATTR}.
 	 */
 	default java.util.Date getCreatedAt() {
@@ -148,6 +236,20 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
+	 * Getter for part {@link #LAST_EFFORT_ATTR}.
+	 */
+	default String getLastEffort() {
+		return (String) tValueByName(LAST_EFFORT_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #LAST_EFFORT_ATTR}.
+	 */
+	default void setLastEffort(String newValue) {
+		tUpdateByName(LAST_EFFORT_ATTR, newValue);
+	}
+
+	/**
 	 * Getter for part {@link #LAST_UPDATED_ATTR}.
 	 */
 	default java.util.Date getLastUpdated() {
@@ -162,6 +264,35 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
+	 * Getter for part {@link #LOADED_SKILLS_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.List<String> getLoadedSkills() {
+		return (java.util.List<String>) tValueByName(LOADED_SKILLS_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #LOADED_SKILLS_ATTR}.
+	 */
+	default void setLoadedSkills(java.util.List<String> newValue) {
+		tUpdateByName(LOADED_SKILLS_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #LOADED_SKILLS_ATTR} reference.
+	 */
+	default void addLoadedSkill(String newValue) {
+		tAddByName(LOADED_SKILLS_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #LOADED_SKILLS_ATTR} reference.
+	 */
+	default void removeLoadedSkill(String oldValue) {
+		tRemoveByName(LOADED_SKILLS_ATTR, oldValue);
+	}
+
+	/**
 	 * Getter for part {@link #METADATA_ATTR}.
 	 */
 	default String getMetadata() {
@@ -173,6 +304,20 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default void setMetadata(String newValue) {
 		tUpdateByName(METADATA_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #NEWS_SEEN_ATTR}.
+	 */
+	default java.util.Date getNewsSeen() {
+		return (java.util.Date) tValueByName(NEWS_SEEN_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #NEWS_SEEN_ATTR}.
+	 */
+	default void setNewsSeen(java.util.Date newValue) {
+		tUpdateByName(NEWS_SEEN_ATTR, newValue);
 	}
 
 	/**

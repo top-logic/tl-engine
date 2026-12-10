@@ -1374,7 +1374,7 @@ Control flow: expression-only: `cond ? a : b`, `switch { ... }`.
 </fundamentals>
 
 <workflow>
-1. Names — Take the qualified names from `outlineModel` (or `searchModel`); one call is usually enough. Load tl-model-exploration only for detail it does not give (listTypes, listTypeParts, listClassifiers). NEVER guess model literals.
+1. Names — Take the qualified names from `outlineModel` (or `searchModel`); one call is usually enough - for a module it lists with type names only, call it again with `modules`. Load tl-model-exploration only for detail it does not give (listTypes, listTypeParts, listClassifiers). NEVER guess model literals.
 2. Write — ONE script for the whole change, with the functions of the cheat sheet. An object whose id you have is `"Type:123".objectResolveKey()`.
 3. Dry run — `changeData` with dryRun=true. It saves nothing and needs no approval. Its answer lists what would change, with old and new values, or why the script fails.
 4. Change — If the dry run shows what the user asked for, call `changeData` with the same script and without dryRun. The user approves it, and the answer lists what was changed: report that, and read nothing again.
@@ -1419,7 +1419,7 @@ Choosing `.` vs `..` - `..` returns the object it was called on:
 						description="Load before you answer a question about the application's data with query: how many, how much, which ones, the largest or the latest. Covers finding the qualified names, computing inside the expression, the format of the answer and its limit of 50 entries, and what the user's rights do to a count. To change data with a script, load tl-change-data; if that is not available to you, relay the reason loadSkill gives - there is no other route to it."
 					>
 						<content><![CDATA[<core_rules>
-- Find the model first. Take every qualified name - `module:Type`, `module:Type#attribute`, `module:Enum#VALUE` - from an answer of `model-browser.outlineModel` (the whole application model in one call) or `model-search.searchModel` (a type or attribute found by a word of its name, label or description). NEVER guess a name or write one you have not seen in such an answer.
+- Find the model first. Take every qualified name - `module:Type`, `module:Type#attribute`, `module:Enum#VALUE` - from an answer of `model-browser.outlineModel` (the whole application model in one call; in a large model the modules it lists with type names only come in full with `modules`) or `model-search.searchModel` (a type or attribute found by a word of its name, label or description). NEVER guess a name or write one you have not seen in such an answer.
 - One question, one expression. Filter, sort, count, sum and group INSIDE the expression and read only the result. Never fetch a list to count, compare or add it up yourself.
 - `model-query.query` only reads: an expression that creates, changes or deletes anything is refused.
 - A query that fails is answered with the error and the verified functions for reading. Fix the expression with them. For a function that is not on that list, `script-doc.listTLScriptFunctions` lists all functions and `script-doc.getTLScriptFunctionDocumentation` explains one - never assume a function or its parameters.
@@ -1507,7 +1507,7 @@ Report part names exactly as returned by tools.
 </strategy>
 
 <patterns>
-Overview first: call `model-browser.outlineModel` for a compact whole-model structure (modules, types, parts, inheritance) in one call. Drill down with `listTypeParts` / `searchModel` only for targeted detail or inherited parts.
+Overview first: call `model-browser.outlineModel` for a compact whole-model structure (modules, types, parts, inheritance) in one call; in a large model it lists some modules with type names only, which `modules` delivers in full. Drill down with `listTypeParts` / `searchModel` only for targeted detail or inherited parts.
 
 Resolve before inspect: when a type is referenced by name without a module, search for it first, then inspect.
 
@@ -1524,7 +1524,7 @@ Framework type suitability: when assessing framework types for potential inherit
 </patterns>
 
 Available tools:
-- `model-browser.outlineModel` — compact overview of the entire model in one call (use first).
+- `model-browser.outlineModel` — compact overview of the entire model in one call (use first); a module listed with type names only comes in full with `modules`.
 - `model-browser.listModules` — list modules.
 - `model-browser.listTypes` — list types in a module.
 - `model-browser.listTypeParts` — list properties/references of a type.

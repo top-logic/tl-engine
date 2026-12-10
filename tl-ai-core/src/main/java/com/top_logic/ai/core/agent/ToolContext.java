@@ -590,6 +590,7 @@ public class ToolContext implements ToolExecutionContext {
 	 *
 	 * @see #maxResultChars()
 	 */
+	@Override
 	public ToolContext withMaxResultChars(int maxResultChars) {
 		return new ToolContext(_security, _approval, _transaction, _sessionApprovedTools,
 			_delegationDepth, _toolCallId, _cancellationToken, _progressReporter, _executionHandle,

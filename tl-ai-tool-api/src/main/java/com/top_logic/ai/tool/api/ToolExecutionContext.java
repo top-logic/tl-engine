@@ -127,12 +127,30 @@ public interface ToolExecutionContext {
 	 * </p>
 	 *
 	 * <p>
+	 * The budget is for the text the tool returns: what the framework adds around it - the envelope
+	 * that marks the answer of a {@link ToolMethod} as untrusted content - is already accounted for.
+	 * </p>
+	 *
+	 * <p>
 	 * {@link #UNLIMITED_RESULT_CHARS} for a caller without an agent loop, which reads the result
 	 * completely. This is the default.
 	 * </p>
 	 */
 	default int maxResultChars() {
 		return UNLIMITED_RESULT_CHARS;
+	}
+
+	/**
+	 * This context with the given {@link #maxResultChars() character budget} of a result.
+	 *
+	 * <p>
+	 * For a layer that adds text around a tool's answer, to hand the tool the budget that is left
+	 * for its own text. The default returns this context unchanged: a context that sets no budget
+	 * has none to reduce.
+	 * </p>
+	 */
+	default ToolExecutionContext withMaxResultChars(int maxResultChars) {
+		return this;
 	}
 
 	/**

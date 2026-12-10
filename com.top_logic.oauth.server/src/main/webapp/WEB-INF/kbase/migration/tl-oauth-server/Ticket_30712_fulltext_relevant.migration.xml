@@ -34,7 +34,7 @@
 		<dependency name="Ticket_27736_Upgrade_layout"
 			module="tl-monitoring"
 		/>
-		<dependency name="Ticket_30617_delete_agent_endpoint_grants"
+		<dependency name="Ticket_30696_oauth_secrets"
 			module="tl-oauth-server"
 		/>
 	</dependencies>

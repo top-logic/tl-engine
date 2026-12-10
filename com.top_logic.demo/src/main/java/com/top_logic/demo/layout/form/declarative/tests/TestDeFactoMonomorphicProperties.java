@@ -15,6 +15,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 
 /**
  * Test case for editing properties that are defined polymorphic but are de-facto monomorphic, since
@@ -61,10 +62,11 @@ public interface TestDeFactoMonomorphicProperties extends ConfigurationItem {
 	 * Interface of some configured instance.
 	 *
 	 * <p>
-	 * The interface has two abstract methods. It is therefore implemented neither by a script nor
-	 * by a static method, so that {@link Impl} is its single implementation.
+	 * The interface is not implemented by a script, and having two abstract methods, it is not
+	 * implemented by a static method either, so that {@link Impl} is its single implementation.
 	 * </p>
 	 */
+	@NoScriptImplementation
 	interface F {
 		/** Computes some string value. */
 		String foo();

@@ -39,6 +39,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.ScriptFunction1;
 import com.top_logic.layout.ScriptFunction3;
+import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.ImplOptionMapping;
 import com.top_logic.layout.form.values.ScriptImplOptionMapping;
@@ -104,12 +105,22 @@ public class TestScriptImplOptionMapping extends TestCase {
 
 	private static final String JAVA_ONLY_SUB = "java-only-sub";
 
+	private static final String WITHOUT_CLASSES = "without-classes";
+
 	/**
 	 * Filter that must not be implemented by a script.
 	 */
 	@NoScriptImplementation
 	public interface JavaOnlyFilter extends Filter<Object> {
 		// Pure marker interface.
+	}
+
+	/**
+	 * Functional interface without any Java implementation class.
+	 */
+	public interface WithoutClasses {
+		/** Computes some value from the given one. */
+		Object compute(Object value);
 	}
 
 	/**
@@ -156,6 +167,9 @@ public class TestScriptImplOptionMapping extends TestCase {
 		@InstanceFormat
 		@com.top_logic.layout.form.values.edit.annotation.Options(fun = AllInAppImplementations.class)
 		JavaOnlySubFilter getJavaOnlySub();
+
+		@Name(WITHOUT_CLASSES)
+		PolymorphicConfiguration<? extends WithoutClasses> getWithoutClasses();
 
 		@Name(FILTERS)
 		@com.top_logic.layout.form.values.edit.annotation.Options(fun = AllInAppImplementations.class)
@@ -453,6 +467,35 @@ public class TestScriptImplOptionMapping extends TestCase {
 			assertNull(name, ((ScriptImplOptionMapping) options.mapping()).getMethodOption());
 			assertFalse(name, options.options().contains(MethodReference.class));
 		}
+	}
+
+	/**
+	 * A property without Java implementation classes is implemented by a script, unless chosen
+	 * otherwise: its options name the script option as default, not the static method. With a Java
+	 * class among the options, the options name no default of their own.
+	 */
+	public void testScriptIsDefaultWithoutClasses() throws ConfigurationException {
+		A a = read("<a/>");
+
+		Options withoutClasses = options(a, WITHOUT_CLASSES);
+		assertEquals(List.of(MethodReference.class, ScriptImplementation.class), withoutClasses.options());
+		assertSame(ScriptImplementation.class, defaultOption(a, WITHOUT_CLASSES));
+
+		Options javaOnly = options(a, JAVA_ONLY);
+		assertTrue(javaOnly.options().contains(MethodReference.class));
+		assertNotSame("The static method is no default, if there is a Java class.", MethodReference.class,
+			defaultOption(a, JAVA_ONLY));
+
+		assertNull("A Java class among the options is chosen in display order.", defaultOption(a, CHOSEN));
+	}
+
+	private static Object defaultOption(ConfigurationItem model, String propertyName) {
+		EditorFactory.Config config = ApplicationConfig.getInstance().getConfig(EditorFactory.Config.class);
+		EditorFactory editorFactory = new EditorFactory(config, new InitializerIndex());
+		var provider = Fields.optionProvider(editorFactory.formOptions(property(propertyName)));
+		Iterable<?> options = provider.get(model);
+		assertTrue(propertyName, options instanceof OptionModel<?>);
+		return ((OptionModel<?>) options).getDefaultValue();
 	}
 
 	public void testScriptValueMapsToScriptOption() throws ConfigurationException {

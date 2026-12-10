@@ -22,7 +22,6 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.factory.CollectionFactory;
 import com.top_logic.element.layout.meta.search.quick.QuickSearchCommand.SearchTypeConfig;
 import com.top_logic.element.meta.kbbased.WebFolderAttributeOperations;
-import com.top_logic.element.meta.kbbased.WebFolderAttributeOperations.ResponsibilityData;
 import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.knowledge.analyze.SearchResult;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -359,32 +358,17 @@ public abstract class AbstractSearchCommand implements Command {
 	 * The object to show for a hit of the search.
 	 * 
 	 * <p>
-	 * A {@link Document} or a {@link WebFolder} is mapped to the object holding the folder in one of
-	 * its attributes, see {@link WebFolderAttributeOperations#getResponsibilityData(WebFolder)}: a
-	 * document or folder itself is no target of navigation. Every other object is shown itself.
+	 * A {@link Document} or a {@link WebFolder} is mapped to the object holding the folder, see
+	 * {@link WebFolderAttributeOperations#searchResultFor(TLObject)}: a document or folder itself is
+	 * no target of navigation. Every other object is shown itself.
 	 * </p>
-	 * 
+	 *
 	 * @param hit
 	 *        An object found by the search.
 	 * @return The object to show for it.
 	 */
 	protected TLObject resultFor(TLObject hit) {
-		WebFolder folder;
-		if (hit instanceof Document document) {
-			folder = WebFolder.getWebFolder(document);
-		} else if (hit instanceof WebFolder hitFolder) {
-			folder = hitFolder;
-		} else {
-			return hit;
-		}
-		if (folder == null) {
-			return hit;
-		}
-		ResponsibilityData holder = WebFolderAttributeOperations.getResponsibilityData(folder);
-		if (holder == null || holder.getResponsibleObject() == null) {
-			return hit;
-		}
-		return holder.getResponsibleObject();
+		return WebFolderAttributeOperations.searchResultFor(hit);
 	}
 
 	/**

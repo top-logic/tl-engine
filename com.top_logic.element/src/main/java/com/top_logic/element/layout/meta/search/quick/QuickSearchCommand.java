@@ -196,6 +196,11 @@ public class QuickSearchCommand extends AbstractSearchCommand {
 	private final AbstractFormMemberControl _input;
 
 	/**
+	 * The popup showing the result of the last search, <code>null</code> before the first search.
+	 */
+	private PopupDialogControl _popup;
+
+	/**
 	 * Creates a {@link QuickSearchCommand}.
 	 */
 	public QuickSearchCommand(AbstractFormMemberControl input, QuickSearchConfig searchConfig) {
@@ -217,6 +222,12 @@ public class QuickSearchCommand extends AbstractSearchCommand {
 	/**
 	 * Creates the popup dialog.
 	 * 
+	 * <p>
+	 * The popup of a previous search is closed: the input keeps the focus while its popup is open,
+	 * so a further search can be started without closing it, and the popup of the further search
+	 * would open on top of it.
+	 * </p>
+	 * 
 	 * @param aContext
 	 *        The context we act in.
 	 * @param searchResult
@@ -230,9 +241,22 @@ public class QuickSearchCommand extends AbstractSearchCommand {
 			 * the search component. */
 			searchResult = Collections.singletonList(NO_RESULTS_CHANGE_SEARCH);
 		}
+		closePopup();
 		PopupDialogControl dialog = createPopupDialog(aContext, searchResult);
 		aContext.getWindowScope().openPopupDialog(dialog);
+		_popup = dialog;
 		return HandlerResult.DEFAULT_RESULT;
+	}
+
+	private void closePopup() {
+		if (_popup == null) {
+			return;
+		}
+		PopupDialogModel model = _popup.getModel();
+		if (!model.isClosed()) {
+			model.setClosed();
+		}
+		_popup = null;
 	}
 
 	/**

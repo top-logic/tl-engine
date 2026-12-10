@@ -184,4 +184,37 @@ public class WebFolderAttributeOperations {
 	    return theData;
 	}
 
+	/**
+	 * The object a full-text search reports for an object it found.
+	 *
+	 * <p>
+	 * A {@link Document} or a {@link WebFolder} counts for the object holding the folder in one of
+	 * its attributes, see {@link #getResponsibilityData(WebFolder)}: a document or folder is part
+	 * of the content of that object. Every other object, and a document or folder without such a
+	 * holder, counts for itself.
+	 * </p>
+	 *
+	 * @param hit
+	 *        An object found by the search.
+	 * @return The object to report for the given hit.
+	 */
+	public static TLObject searchResultFor(TLObject hit) {
+		WebFolder folder;
+		if (hit instanceof Document document) {
+			folder = WebFolder.getWebFolder(document);
+		} else if (hit instanceof WebFolder hitFolder) {
+			folder = hitFolder;
+		} else {
+			return hit;
+		}
+		if (folder == null) {
+			return hit;
+		}
+		ResponsibilityData holder = getResponsibilityData(folder);
+		if (holder == null || holder.getResponsibleObject() == null) {
+			return hit;
+		}
+		return holder.getResponsibleObject();
+	}
+
 }

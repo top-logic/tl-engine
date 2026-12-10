@@ -15,10 +15,13 @@ import com.top_logic.base.services.SearchFactory;
 import com.top_logic.basic.Logger;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.meta.AttributeException;
+import com.top_logic.element.meta.kbbased.WebFolderAttributeOperations;
 import com.top_logic.knowledge.analyze.SearchResult;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.searching.QueryConfig;
 import com.top_logic.knowledge.searching.SearchResultSet;
+import com.top_logic.knowledge.wrap.Document;
+import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.model.TLObject;
 
@@ -30,6 +33,13 @@ import com.top_logic.model.TLObject;
  * them or one of them ({@link #getMode()}), as whole words or the last one also as a beginning
  * ({@link #getExactMatch()}), as the
  * {@link SearchFactory#getSearchService() search service} finds them for the current user.
+ * </p>
+ *
+ * <p>
+ * A hit on a {@link Document} or a {@link WebFolder} counts for the object holding the folder, see
+ * {@link WebFolderAttributeOperations#searchResultFor(TLObject)}, as in the quick search. With all
+ * words, every word must occur in the same indexed object: the texts of the object itself, or one
+ * of the documents of its folders.
  * </p>
  *
  * @author    <a href="mailto:fma@top-logic.com">Franka Musz</a>
@@ -140,16 +150,15 @@ public class FulltextFilter extends BasicCollectionFilter {
 	}
 
 	/**
-	 * Get the object the found object belongs to.
-	 *
-	 * This allows subclasses to resolve the "Owner" of the Document.
+	 * The object a hit of the search counts for.
 	 *
 	 * @param aDoc
-	 *        the object found by the search engine
-	 * @return the object the found object belongs to
+	 *        The object found by the search engine.
+	 * @return The object the hit counts for, see
+	 *         {@link WebFolderAttributeOperations#searchResultFor(TLObject)}.
 	 */
 	protected TLObject getSearchObjectFor(TLObject aDoc) {
-		return aDoc;
+		return WebFolderAttributeOperations.searchResultFor(aDoc);
 	}
 
 	@Override

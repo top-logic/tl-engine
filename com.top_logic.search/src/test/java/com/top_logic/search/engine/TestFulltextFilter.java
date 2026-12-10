@@ -7,6 +7,7 @@ package com.top_logic.search.engine;
 
 import static com.top_logic.search.config.IndexTestModel.*;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -21,10 +22,14 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.base.services.SearchFactory;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.element.meta.query.FulltextFilter;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.searching.QueryConfig;
 import com.top_logic.knowledge.searching.SearchResultSet;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -121,6 +126,40 @@ public class TestFulltextFilter extends BasicTestCase {
 	}
 
 	/**
+	 * A word that occurs only in a document of a folder counts for the object holding the folder;
+	 * the negated filter removes that object.
+	 */
+	public void testDocumentCountsForFolderHolder() {
+		TLObject dossier = committed(() -> {
+			WebFolder folder =
+				WebFolder.createFolder(PersistencyLayer.getKnowledgeBase(), "filter-files", "repository://");
+			byte[] content = "The Kumquatdossier lists the large flying reptiles.".getBytes(StandardCharsets.UTF_8);
+			folder.createOrUpdateDocument("reptiles.txt",
+				BinaryDataFactory.createBinaryData(content, "text/plain", "reptiles.txt"));
+			return create(DOSSIER, Map.of("name", "Dossier of the filter", "files", folder));
+		});
+		SearchFixture.await(SearchIndexService.getInstance().index());
+		try {
+			assertEquals(Set.of(dossier), filterWithDossier(dossier, new FulltextFilter("Kumquatdossier reptiles",
+				FulltextFilter.MODE_AND, FulltextFilter.EXACT_MATCH, false, true)));
+			assertEquals(Set.copyOf(others), filterWithDossier(dossier, new FulltextFilter("Kumquatdossier",
+				!FulltextFilter.MODE_AND, !FulltextFilter.EXACT_MATCH, true, true)));
+		} finally {
+			committed(() -> {
+				dossier.tDelete();
+				return null;
+			});
+		}
+	}
+
+	private static Set<Object> filterWithDossier(TLObject dossier, FulltextFilter filter) {
+		List<TLObject> candidates = new ArrayList<>(others);
+		candidates.add(dossier);
+		return SearchFixture.asUser(PersonManager.getManager().getRoot(),
+			() -> new HashSet<Object>(filter.filter(candidates)));
+	}
+
+	/**
 	 * Unless exact, the last word also finds a word it begins.
 	 */
 	public void testExactAndPrefix() {
@@ -194,8 +233,8 @@ public class TestFulltextFilter extends BasicTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(SearchFixture.withEmptyServiceIndex(
 			ServiceTestSetup.createSetup(new TestSuite(TestFulltextFilter.class), ModelService.Module.INSTANCE,
-			SecurityConfigurationService.Module.INSTANCE, SearchIndexService.Module.INSTANCE,
-			SearchFactory.Module.INSTANCE)));
+			SecurityConfigurationService.Module.INSTANCE, MimeTypes.Module.INSTANCE,
+			SearchIndexService.Module.INSTANCE, SearchFactory.Module.INSTANCE)));
 	}
 
 }

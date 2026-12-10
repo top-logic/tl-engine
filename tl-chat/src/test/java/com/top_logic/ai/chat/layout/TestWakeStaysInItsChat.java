@@ -187,6 +187,7 @@ public class TestWakeStaysInItsChat extends BasicTestCase {
 				new TestSuite(TestWakeStaysInItsChat.class),
 				ModelService.Module.INSTANCE,
 				SchedulerService.Module.INSTANCE,
-				AgentExecutionStore.Module.INSTANCE));
+				AgentExecutionStore.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

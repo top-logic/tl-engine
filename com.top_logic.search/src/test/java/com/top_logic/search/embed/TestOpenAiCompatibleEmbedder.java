@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Function;
 
@@ -31,6 +32,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.thread.LiveThreads;
 import com.top_logic.search.lucene.Vectors;
 
 import de.haumacher.msgbuf.io.StringR;
@@ -64,6 +66,9 @@ public class TestOpenAiCompatibleEmbedder extends TestCase {
 		// A plain carrier.
 	}
 
+	/** The embedders of the running test, closed when it ends. */
+	private final List<Embedder> _open = new ArrayList<>();
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -75,8 +80,30 @@ public class TestOpenAiCompatibleEmbedder extends TestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
+		for (Embedder embedder : _open) {
+			embedder.close();
+		}
+		_open.clear();
 		_server.stop(0);
 		super.tearDown();
+	}
+
+	/**
+	 * Closing the embedder ends the client of its requests, which the index service does when it
+	 * shuts down.
+	 */
+	public void testCloseEndsTheClient() throws Exception {
+		Set<Thread> before = LiveThreads.httpClientSelectors().live();
+		Embedder embedder = embedder(4, 10, 0);
+		try {
+			LiveThreads.httpClientSelectors().assertNoneStartedSince("No client before the first request", before);
+			assertEquals(1, embedder.embedPassages(List.of("a")).size());
+			assertEquals("The request reached the server.", 1, _received.size());
+		} finally {
+			embedder.close();
+		}
+
+		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the embedder", before);
 	}
 
 	/**
@@ -116,7 +143,7 @@ public class TestOpenAiCompatibleEmbedder extends TestCase {
 				TypedConfiguration.getConfigurationDescriptor(PolymorphicConfiguration.class)));
 		reader.setSource(CharacterContents.newContent(xml));
 		PolymorphicConfiguration<?> config = (PolymorphicConfiguration<?>) reader.read();
-		Embedder embedder = (Embedder) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
+		Embedder embedder = closeAfterTest((Embedder) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config));
 		embedder.embedQuery("Grundplatte");
 		embedder.embedPassages(List.of("Base plate"));
 		List<Received> requests = new ArrayList<>(_received);
@@ -198,7 +225,12 @@ public class TestOpenAiCompatibleEmbedder extends TestCase {
 		set(config, AbstractEmbedder.Config.PASSAGE_PREFIX, "passage: ");
 		set(config, OpenAiCompatibleEmbedder.Config.RETRIES, retries);
 		set(config, OpenAiCompatibleEmbedder.Config.RETRY_DELAY_MILLIS, 1L);
-		return new OpenAiCompatibleEmbedder(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+		return closeAfterTest(new OpenAiCompatibleEmbedder(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config));
+	}
+
+	private <E extends Embedder> E closeAfterTest(E embedder) {
+		_open.add(embedder);
+		return embedder;
 	}
 
 	private static void set(OpenAiCompatibleEmbedder.Config<?> config, String property, Object value) {

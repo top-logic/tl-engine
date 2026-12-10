@@ -149,7 +149,7 @@
 					-->
 					<property name="codeHash"
 						mandatory="true"
-						type="tl.core:String"
+						type="tl.core:Secret"
 					>
 						<annotations>
 							<visibility value="hidden"/>
@@ -245,7 +245,7 @@
 					<!-- Lower-case hex SHA-256 of the token. -->
 					<property name="tokenHash"
 						mandatory="true"
-						type="tl.core:String"
+						type="tl.core:Secret"
 					/>
 					<!--
 						Lower-case hex SHA-256 of the refresh token this refresh token replaced; for every other
@@ -254,7 +254,7 @@
 					-->
 					<property name="predecessorHash"
 						mandatory="true"
-						type="tl.core:String"
+						type="tl.core:Secret"
 					/>
 					<!-- Whether this is a refresh token rather than an access token. -->
 					<property name="refresh"
@@ -286,7 +286,7 @@
 					<!-- Lower-case hex SHA-256 of the code. -->
 					<property name="codeHash"
 						mandatory="true"
-						type="tl.core:String"
+						type="tl.core:Secret"
 					/>
 					<reference name="owner"
 						deletion-policy="delete-referer"
@@ -338,7 +338,7 @@
 					<!-- Lower-case hex SHA-256 of the identifier the consent page is called with. -->
 					<property name="idHash"
 						mandatory="true"
-						type="tl.core:String"
+						type="tl.core:Secret"
 					/>
 					<property name="clientId"
 						mandatory="true"

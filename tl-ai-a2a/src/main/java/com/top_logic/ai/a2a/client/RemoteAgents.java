@@ -30,6 +30,7 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.credential.LazyHttpClient;
 import com.top_logic.ai.core.tools.web.UrlSafety;
 
 /**
@@ -47,7 +48,7 @@ import com.top_logic.ai.core.tools.web.UrlSafety;
  * calls to http.
  * </p>
  */
-public final class RemoteAgents {
+public final class RemoteAgents implements AutoCloseable {
 
 	private static final long CARD_TTL_MILLIS = 60_000;
 
@@ -71,10 +72,10 @@ public final class RemoteAgents {
 		private final Set<String> _allowedOrigins = new HashSet<>();
 
 		/**
-		 * The client of the requests to this agent, with its client TLS; it lives as long as this
-		 * agent.
+		 * The client of the requests to this agent, with its client TLS. It is created with the
+		 * first request and lives as long as this agent.
 		 */
-		private final HttpClient _httpClient;
+		private final LazyHttpClient _httpClient;
 
 		private final CredentialProvider _credentials;
 
@@ -96,9 +97,19 @@ public final class RemoteAgents {
 		 */
 		public RemoteAgent(String name, String cardUrl, Collection<String> endpointOrigins, ClientTLS tls,
 				CredentialProvider credentials) {
+			// The TLS settings are those of now, the client is created with the first request.
+			this(name, cardUrl, endpointOrigins, credentials,
+				new LazyHttpClient(A2AClient.newClientBuilder(tls)::build));
+		}
+
+		/**
+		 * Creates a {@link RemoteAgent} sending with the given client. Package-visible for testing.
+		 */
+		RemoteAgent(String name, String cardUrl, Collection<String> endpointOrigins, CredentialProvider credentials,
+				LazyHttpClient httpClient) {
 			_name = name;
 			_cardUrl = cardUrl;
-			_httpClient = A2AClient.newClient(tls);
+			_httpClient = httpClient;
 			_credentials = credentials;
 			_cardOrigin = origin(cardUrl);
 			_allowedOrigins.add(_cardOrigin);
@@ -109,6 +120,14 @@ public final class RemoteAgents {
 			_allowedOrigins.remove(null);
 		}
 
+		/**
+		 * Ends the {@link #httpClient() client} of the requests to this agent, aborting the ones
+		 * that run.
+		 */
+		void close() {
+			_httpClient.close();
+		}
+
 		/** The configured name. */
 		public String name() {
 			return _name;
@@ -117,9 +136,13 @@ public final class RemoteAgents {
 		/**
 		 * The client of the requests to this agent: reading its card and the calls. It presents the
 		 * client TLS of this agent and does not follow redirects.
+		 *
+		 * @throws IOException
+		 *         After the {@link RemoteAgents} of this agent were closed: a request to a closed
+		 *         agent fails like a request sent with a closed client.
 		 */
-		public HttpClient httpClient() {
-			return _httpClient;
+		public HttpClient httpClient() throws IOException {
+			return _httpClient.get();
 		}
 
 		/**
@@ -141,7 +164,7 @@ public final class RemoteAgents {
 
 		synchronized Map<String, Object> card(A2AClient client) throws IOException, InterruptedException {
 			if (_card == null || System.currentTimeMillis() - _cardTime > CARD_TTL_MILLIS) {
-				Map<String, Object> card = Json.asObject(client.getJson(_cardUrl, _httpClient, A2AClient.NO_CREDENTIALS, false));
+				Map<String, Object> card = Json.asObject(client.getJson(_cardUrl, httpClient(), A2AClient.NO_CREDENTIALS, false));
 				if (card == null) {
 					throw new A2AError(A2AError.INVALID_AGENT_RESPONSE, "The agent card of '" + _name + "' is no object.");
 				}
@@ -190,11 +213,13 @@ public final class RemoteAgents {
 		for (RemoteAgentConfig config : configs) {
 			warnIfUnencrypted(config.getName(), config.getCardUrl());
 			List<String> endpointOrigins = new ArrayList<>();
+			boolean valid = true;
 			for (String entry : config.getEndpointOrigins()) {
 				if (isOrigin(entry)) {
 					warnIfUnencrypted(config.getName(), entry);
 					endpointOrigins.add(entry);
 				} else {
+					valid = false;
 					context.error("The entry '" + entry + "' of the endpoint-origins of the remote agent '"
 						+ config.getName() + "' is not an origin. Write http://host or https://host[:port], with no"
 						+ " path, query, fragment or user info, e.g. https://agents.example.com.");
@@ -203,7 +228,9 @@ public final class RemoteAgents {
 			CredentialProvider credentials = config.getCredentials() == null ? A2AClient.NO_CREDENTIALS
 				: context.getInstance(config.getCredentials());
 			ClientTLS tls = context.getInstance(config.getTls());
-			add(new RemoteAgent(config.getName(), config.getCardUrl(), endpointOrigins, tls, credentials));
+			if (valid) {
+				add(new RemoteAgent(config.getName(), config.getCardUrl(), endpointOrigins, tls, credentials));
+			}
 		}
 	}
 
@@ -287,7 +314,36 @@ public final class RemoteAgents {
 	 * Adds a remote agent.
 	 */
 	public void add(RemoteAgent agent) {
-		_agents.put(agent.name(), agent);
+		RemoteAgent replaced = _agents.put(agent.name(), agent);
+		if (replaced != null && replaced != agent) {
+			// Nobody else ends the client of an agent that is not reachable any more.
+			replaced.close();
+		}
+	}
+
+	/**
+	 * Ends the clients of all remote agents, aborting the requests that run. Called by the owner
+	 * of these agents, the {@link com.top_logic.ai.a2a.A2AService} when it shuts down.
+	 */
+	@Override
+	public void close() {
+		RuntimeException problem = null;
+		for (RemoteAgent agent : _agents.values()) {
+			try {
+				agent.close();
+			} catch (RuntimeException ex) {
+				if (problem == null) {
+					problem = ex;
+				} else {
+					problem.addSuppressed(ex);
+				}
+			}
+		}
+		// Also when the client of an agent failed to end.
+		_client.close();
+		if (problem != null) {
+			throw problem;
+		}
 	}
 
 	/** The client. */

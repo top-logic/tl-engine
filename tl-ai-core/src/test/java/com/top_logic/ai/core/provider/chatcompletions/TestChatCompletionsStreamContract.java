@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.FixedCredentials;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.AbstractProviderStreamTest;
@@ -21,6 +22,12 @@ import com.top_logic.ai.core.provider.StreamEventContractAssertions;
  * Contract tests for {@link ChatCompletionsProvider} stream parsing.
  */
 public class TestChatCompletionsStreamContract extends AbstractProviderStreamTest {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	static class TestableProvider extends ChatCompletionsProvider {
 		/** */
@@ -36,7 +43,7 @@ public class TestChatCompletionsStreamContract extends AbstractProviderStreamTes
 		}
 	}
 
-	private final TestableProvider _provider = new TestableProvider();
+	private final TestableProvider _provider = TestResources.closeAfterTest(new TestableProvider());
 
 	@Override
 	protected List<StreamEvent> parseStream(InputStream sse) throws Exception {

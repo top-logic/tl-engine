@@ -12,6 +12,7 @@ import junit.framework.Test;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.DeactivatedTest;
+import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.dsa.DSATestSetup;
 import test.com.top_logic.dsa.repos.AbstractTestRepositoryDataSourceAdaptor;
 
@@ -30,6 +31,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
+import com.top_logic.basic.util.ResourceCleaner;
 import com.top_logic.storage.azure.blob.CloudBasedRepository;
 import com.top_logic.storage.azure.blob.CloudBasedRepository.Config;
 import com.top_logic.storage.azure.blob.I18NConstants;
@@ -156,7 +158,7 @@ public class TestCloudBlobRepository extends AbstractTestRepositoryDataSourceAda
 		suite.addTest(new TestSuite(TestCloudBlobRepository.class));
 		suite.addTest(new TestCloudBlobRepository("doCleanup"));
 
-		return DSATestSetup.createDSATestSetup(suite);
+		return DSATestSetup.createDSATestSetup(ServiceTestSetup.createSetup(suite, ResourceCleaner.Module.INSTANCE));
 	}
 
 	/**

@@ -26,6 +26,9 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.base.security.util.Password;
+import com.top_logic.base.security.util.Secret;
+import com.top_logic.basic.ConcealedValue;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.TimeZones;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -96,6 +99,24 @@ public class TestReadFilterJson extends BasicTestCase {
 
 		assertRead(agent);
 		assertRead(kind);
+	}
+
+	/**
+	 * A {@link ConcealedValue} - a secret, a password - reaches the model as
+	 * {@link ConcealedValue#CONCEALED_TEXT}, never as what it holds.
+	 */
+	public void testConcealedValues() {
+		ReadFilter filter = ReadFilter.forSecurity(ModelSecurity.UNCHECKED);
+		Secret secret = new Secret("secret-hash-4711");
+		Password password = new Password("crypted-password-0815");
+
+		assertEquals(ConcealedValue.CONCEALED_TEXT, filter.disclose(secret));
+		assertEquals(ConcealedValue.CONCEALED_TEXT, filter.disclose(password));
+
+		String marked = filter.markedJson("aTool", Map.of("secret", secret, "password", List.of(password)));
+		assertFalse(marked, marked.contains(secret.getValue()));
+		assertFalse(marked, marked.contains(password.getCryptedValue()));
+		assertTrue(marked, marked.contains("\"secret\":\"***\""));
 	}
 
 	/** A day stays a day for a user whose time zone is not the system time zone. */

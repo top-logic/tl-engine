@@ -167,6 +167,17 @@
 					</annotations>
 				</datatype>
 			
+				<datatype name="Secret" db_type="varchar" db_size="1333" kind="String">
+					<storage-mapping class="com.top_logic.element.meta.kbbased.storage.mappings.SecretMapping" />
+					
+					<annotations>
+						<annotation config:interface="com.top_logic.element.config.annotation.ConfigType" value="SECRET"/>
+						<full-text>
+							<extractor class="com.top_logic.knowledge.searching.NoFullText"/>
+						</full-text>
+					</annotations>
+				</datatype>
+			
 				<datatype name="Text" db_type="clob" kind="String">
 					<storage-mapping 
 						class="com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping" 

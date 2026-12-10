@@ -1215,9 +1215,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 	 * row-edit} to the enclosing command scope (next to the form's save and cancel commands): the
 	 * {@link RowSetTableControl#getAddRowCommand() add-row command}, when the table creates rows,
 	 * and the {@link RowSetTableControl#getRemoveSelectedRowsCommand() removal of the selected
-	 * rows}, when it removes rows and lets the user select several. A table editing its rows itself
-	 * contributes the commands {@link RowSetTableControl#getSaveRowCommand() saving} and
-	 * {@link RowSetTableControl#getDiscardRowCommand() discarding} its edited row as well. The
+	 * rows}, when it removes rows and lets the user select several. A table edited in a form
+	 * contributes the {@link RowSetTableControl#getTransferValuesCommand() transfer of values},
+	 * which it offers while all its rows are edited. A table editing its rows itself contributes the
+	 * commands {@link RowSetTableControl#getSaveRowCommand() saving} and
+	 * {@link RowSetTableControl#getDiscardRowCommand() discarding} its edited row instead. The
 	 * table itself renders frameless, so it has no own toolbar to host them.
 	 *
 	 * @param formControl
@@ -1242,6 +1244,8 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		if (formControl == null) {
 			contribute(scope, lifetime, control.getSaveRowCommand());
 			contribute(scope, lifetime, control.getDiscardRowCommand());
+		} else if (_config.getRowEdit() == RowEditPolicy.ALL) {
+			contribute(scope, lifetime, control.getTransferValuesCommand());
 		}
 	}
 

@@ -139,7 +139,7 @@ public class TestTidDiagnostics extends TestCase {
 		String message = TidDiagnostics.explain("GenericObject:5371", TYPES);
 
 		assertSays("Object 'GenericObject:5371' not found", message);
-		assertSays("you may not read it", message);
+		assertSays("It is unknown, or not visible to you.", message);
 	}
 
 	/** The branch and revision suffixes of an object key do not make the id unreadable. */

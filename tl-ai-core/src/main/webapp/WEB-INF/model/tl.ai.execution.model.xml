@@ -148,9 +148,6 @@
 					<property name="status"
 						type="tl.core:String"
 					/>
-					<property name="metadata"
-						type="tl.core:Text"
-					/>
 					<property name="createdAt"
 						mandatory="true"
 						type="tl.core:DateTime"

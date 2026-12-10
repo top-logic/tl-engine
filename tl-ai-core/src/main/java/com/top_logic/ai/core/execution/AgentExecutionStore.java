@@ -27,7 +27,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import java.util.function.UnaryOperator;
 
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.Logger;
@@ -39,6 +38,7 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -767,49 +767,41 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	}
 
 	/**
-	 * Stores the session metadata bag (approved tools, approval mode, loaded skills, ...).
+	 * Changes data that another module keeps about a session, in one transaction on the writer
+	 * thread, and tells the listeners about a change of data of the session's owner.
 	 *
 	 * <p>
-	 * Leaves {@link AgentSession#getLastUpdated()} alone: the chat saves this bag whenever a
-	 * conversation is opened or switched to, and opening a conversation is not activity in it. A
-	 * list grouped by that date would otherwise move every conversation somebody looked at under
-	 * "today" (Issue #557).
-	 * </p>
-	 */
-	public void saveMetadata(AgentSession session, String metadataJson) {
-		updateMetadata(session, stored -> metadataJson);
-	}
-
-	/**
-	 * Changes the session metadata bag in one step: reads the stored bag and stores what
-	 * {@code change} makes of it, in one transaction on the writer thread.
-	 *
-	 * <p>
-	 * For a caller that keeps part of the stored bag - a value that only one action may change, while
-	 * every window writes the rest of the bag whole. A read on the caller's thread and a later
-	 * {@link #saveMetadata(AgentSession, String) save} could lose a change committed in between; this
-	 * cannot, because the writer thread commits one write after the other.
+	 * For a module with objects of its own that hang off a session, e.g. the contexts of an A2A
+	 * conversation: their changes commit in the same order as the session's own, and they commit
+	 * also from a thread whose context could not commit. Leaves {@link AgentSession#getLastUpdated()}
+	 * alone.
 	 * </p>
 	 *
 	 * <p>
-	 * Leaves {@link AgentSession#getLastUpdated()} alone, as {@link #saveMetadata(AgentSession, String)}
-	 * does.
+	 * The calling thread sees the change after {@link HistoryUtils#updateSessionRevision()}.
 	 * </p>
 	 *
 	 * @param session
-	 *        The session whose bag changes.
+	 *        The session the changed data belongs to.
+	 * @param message
+	 *        What the change does, for the commit message.
 	 * @param change
-	 *        Receives the stored bag ({@code null} when none was stored yet) and returns the bag to
-	 *        store. Runs on the writer thread and must not wait for anything.
+	 *        Changes the data and returns a result. Runs on the writer thread inside the
+	 *        transaction and must not wait for anything.
+	 * @return The result of the change.
 	 */
-	public void updateMetadata(AgentSession session, UnaryOperator<String> change) {
-		notifyChanged(write(() -> {
-			try (Transaction tx = beginTx("Save agent session metadata")) {
-				session.setMetadata(change.apply(session.getMetadata()));
+	public <T> T changeSessionData(AgentSession session, String message, Supplier<T> change) {
+		Object[] owner = new Object[1];
+		T result = write(() -> {
+			try (Transaction tx = beginTx(message)) {
+				T changed = change.get();
 				tx.commit();
+				owner[0] = session.getOwner();
+				return changed;
 			}
-			return session.getOwner();
-		}));
+		});
+		notifyChanged((Person) owner[0]);
+		return result;
 	}
 
 	// ---- Session settings ----

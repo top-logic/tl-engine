@@ -99,15 +99,6 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String LOADED_SKILLS_ATTR = "loadedSkills";
 
 	/**
-	 * Part <code>metadata</code> of <code>AgentSession</code>
-	 * 
-	 * <p>
-	 * Declared as <code>tl.core:Text</code> in configuration.
-	 * </p>
-	 */
-	String METADATA_ATTR = "metadata";
-
-	/**
 	 * Part <code>newsSeen</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -313,20 +304,6 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default void removeLoadedSkill(String oldValue) {
 		tRemoveByName(LOADED_SKILLS_ATTR, oldValue);
-	}
-
-	/**
-	 * Getter for part {@link #METADATA_ATTR}.
-	 */
-	default String getMetadata() {
-		return (String) tValueByName(METADATA_ATTR);
-	}
-
-	/**
-	 * Setter for part {@link #METADATA_ATTR}.
-	 */
-	default void setMetadata(String newValue) {
-		tUpdateByName(METADATA_ATTR, newValue);
 	}
 
 	/**

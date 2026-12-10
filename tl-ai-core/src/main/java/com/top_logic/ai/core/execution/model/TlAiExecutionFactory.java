@@ -396,13 +396,6 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
-	 * Lookup {@link AgentSession#METADATA_ATTR} of {@link AgentSession}.
-	 */
-	public static com.top_logic.model.TLProperty getMetadataAgentSessionAttr() {
-		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.METADATA_ATTR);
-	}
-
-	/**
 	 * Lookup {@link AgentSession#NEWS_SEEN_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLProperty getNewsSeenAgentSessionAttr() {

@@ -6,7 +6,9 @@
 package com.top_logic.ai.a2a.server;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -15,6 +17,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
 import com.top_logic.ai.a2a.A2AArtifactContributor;
@@ -23,6 +26,9 @@ import com.top_logic.ai.a2a.A2ADataHandler;
 import com.top_logic.ai.a2a.A2AService;
 import com.top_logic.ai.a2a.A2AService.ExposedAgentConfig;
 import com.top_logic.ai.a2a.A2ASubjectResolver;
+import com.top_logic.ai.a2a.model.ServedContext;
+import com.top_logic.ai.a2a.model.ServedTask;
+import com.top_logic.ai.a2a.model.TlAiA2aFactory;
 import com.top_logic.ai.a2a.protocol.A2AJson;
 import com.top_logic.ai.a2a.protocol.ArtifactRef;
 import com.top_logic.ai.a2a.protocol.Json;
@@ -30,6 +36,7 @@ import com.top_logic.ai.a2a.protocol.TaskState;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
@@ -54,7 +61,6 @@ import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
-import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
@@ -66,7 +72,6 @@ import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.core.tools.interaction.ToolRegistryReloadFlag;
-import com.top_logic.ai.core.tools.model.TidResolver;
 import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.util.TLContextManager;
 
@@ -75,8 +80,11 @@ import com.top_logic.util.TLContextManager;
  *
  * <ul>
  * <li>One context = one {@link AgentSession} (kind {@code BACKGROUND}) owned by the calling account,
- * with the conversation kept in memory between tasks and its state in the session's metadata, so a
- * follow-up continues it, also after a restart.</li>
+ * with the conversation kept in memory between tasks and recorded as a {@link ServedContext} of the
+ * session, so a follow-up continues it, also after a restart.</li>
+ * <li>Each task is kept as a {@link ServedTask} of its context, so {@code GetTask} and its artifacts
+ * outlive a restart; a context keeps its {@link #MAX_PERSISTED_TASKS} most recently changed
+ * tasks.</li>
  * <li>One task = one recorded run ({@link AgentRunner}), visible in the application's agent
  * activity.</li>
  * <li>The run acts as the calling account ({@link RunEntryPoint#A2A}), and it is a background run:
@@ -87,22 +95,17 @@ import com.top_logic.util.TLContextManager;
  * {@link RunSecurity} keeps it only if the calling account may read it. Only that checked subject
  * reaches the agent (in the environment block of its run), the answer and the artifact
  * contributors. The session gets no subject: a role rule over the subject of a session would open
- * the transcript of the run to each reader of the object. The checked subject is kept in the
- * session's metadata instead, so that the context has it again after a restart.</li>
+ * the transcript of the run to each reader of the object. The checked subject is kept as the
+ * {@link ServedContext#getSubject() subject of the context} instead, which opens nothing, so that
+ * the context has it again after a restart.</li>
  * </ul>
  */
 public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 
 	private static final int MAX_CONVERSATIONS = 500;
 
-	/** How many tasks a context keeps in its session's metadata. */
+	/** How many tasks a context keeps as {@link ServedTask}s. */
 	private static final int MAX_PERSISTED_TASKS = 100;
-
-	/**
-	 * Entry of the {@code a2a} metadata that holds the identifier of the checked subject of a
-	 * context, for {@link #restore}.
-	 */
-	private static final String SUBJECT_ID = "subjectId";
 
 	private final A2AService _service;
 
@@ -148,8 +151,8 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 		/** The subject stated for the context; each run checks it again for the calling account. */
 		TLObject _subject;
 
-		/** The {@code a2a} object of the session's metadata: context, agent, caller, peer, tasks. */
-		Map<String, Object> _metadata = new LinkedHashMap<>();
+		/** The record of the context, <code>null</code> before its session exists. */
+		ServedContext _served;
 
 		boolean _restoreChecked;
 
@@ -176,6 +179,20 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	public void shutDown() {
 		_executor.shutdown();
 		_running.forEach(CancellationToken::cancel);
+	}
+
+	/**
+	 * Waits until the runs have ended after {@link #shutDown()}, the recording of their tasks
+	 * included.
+	 *
+	 * <p>
+	 * Package-visible for a test: a task is terminal before its final state is recorded.
+	 * </p>
+	 *
+	 * @return Whether the runs ended within the given time.
+	 */
+	boolean awaitTermination(long timeoutMillis) throws InterruptedException {
+		return _executor.awaitTermination(timeoutMillis, TimeUnit.MILLISECONDS);
 	}
 
 	@Override
@@ -214,6 +231,8 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 			} catch (Throwable ex) {
 				Logger.error("A2A run of task " + task.id() + " failed: " + ex.getMessage(), ex, AgentRunBackend.class);
 				fail(task, "The run failed: " + (ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage()));
+				// The run persisted the task before it failed; GetTask after a restart reads the failure.
+				persist(task, context);
 			} finally {
 				_running.remove(token);
 			}
@@ -372,9 +391,17 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 		String peer = task.peer();
 		AgentSession session = store.createSession(AgentExecutionStore.SessionKind.BACKGROUND, person,
 			"A2A " + peer + " → " + A2AService.displayName(agent) + ": " + firstLine(text));
+		ServedContext served = store.changeSessionData(session, "Record A2A context " + task.contextId(), () -> {
+			ServedContext created = TlAiA2aFactory.getInstance().createServedContext();
+			created.setSession(session);
+			created.setContextId(task.contextId());
+			created.setAgent(agent.getPath());
+			created.setCaller(task.owner());
+			created.setPeer(peer);
+			return created;
+		});
 		HistoryUtils.updateSessionRevision();
-		context._metadata = Json.map("contextId", task.contextId(), "agent", agent.getPath(), "caller",
-			task.owner(), "peer", peer);
+		context._served = served;
 
 		TLObject remembered = _service.contexts().rememberedSubject(task.contextId()) instanceof TLObject object
 			? object : null;
@@ -477,30 +504,55 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	}
 
 	/**
-	 * Writes the task's state into its session's metadata, so {@code GetTask} and its artifacts outlive
-	 * a restart.
+	 * Writes the task's state into its {@link ServedTask}, so {@code GetTask} and its artifacts
+	 * outlive a restart.
+	 *
+	 * <p>
+	 * Of the tasks of the context, the {@link #MAX_PERSISTED_TASKS} most recently changed are kept.
+	 * </p>
 	 */
-	@SuppressWarnings("unchecked")
 	private void persist(A2ATask task, Context context) {
-		if (context._session == null) {
+		ServedContext served = context._served;
+		if (served == null) {
 			return;
 		}
-		String json;
-		synchronized (context) {
-			Map<String, Object> tasks = (Map<String, Object>) context._metadata.computeIfAbsent("tasks",
-				key -> new LinkedHashMap<String, Object>());
-			tasks.remove(task.id());
-			tasks.put(task.id(), Json.map("owner", task.owner(), "task", task.toJson(null)));
-			while (tasks.size() > MAX_PERSISTED_TASKS) {
-				tasks.remove(tasks.keySet().iterator().next());
-			}
-			json = Json.write(Json.map("a2a", context._metadata));
-		}
+		String json = Json.write(task.toJson(null));
 		try {
-			AgentExecutionStore.getInstance().saveMetadata(context._session, json);
+			AgentExecutionStore.getInstance().changeSessionData(context._session,
+				"Record A2A task " + task.id(), () -> {
+					List<ServedTask> others = new ArrayList<>();
+					ServedTask record = null;
+					for (ServedTask kept : tasksOf(served)) {
+						if (record == null && task.id().equals(kept.getTaskId())) {
+							record = kept;
+						} else {
+							others.add(kept);
+						}
+					}
+					if (record == null) {
+						record = TlAiA2aFactory.getInstance().createServedTask();
+						record.setContext(served);
+						record.setTaskId(task.id());
+					}
+					record.setOwner(task.owner());
+					record.setTask(json);
+					others.sort(Comparator.comparingLong(kept -> kept.tHandle().getLastUpdate()));
+					for (int n = others.size() + 1 - MAX_PERSISTED_TASKS; n > 0; n--) {
+						others.remove(0).tDelete();
+					}
+					return null;
+				});
 		} catch (RuntimeException ex) {
 			Logger.error("Could not persist A2A task " + task.id() + ": " + ex.getMessage(), ex, AgentRunBackend.class);
 		}
+	}
+
+	private static List<ServedTask> tasksOf(ServedContext served) {
+		List<ServedTask> result = new ArrayList<>();
+		for (TLObject referer : served.tReferers(TlAiA2aFactory.getContextServedTaskAttr())) {
+			result.add((ServedTask) referer);
+		}
+		return result;
 	}
 
 	/**
@@ -509,9 +561,11 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	 */
 	private void restore(AgentExecutionStore store, Person person, Context context) {
 		context._restoreChecked = true;
-		for (AgentSession session : store.sessionsForOwner(person, AgentExecutionStore.SessionKind.BACKGROUND)) {
-			Map<String, Object> a2a = a2aMetadata(session);
-			if (a2a == null || !context._contextId.equals(Json.str(a2a, "contextId"))) {
+		for (ServedContext served : MetaElementUtil.getAllInstancesOf(TlAiA2aFactory.getServedContextType(),
+			ServedContext.class)) {
+			AgentSession session = served.getSession();
+			if (!context._contextId.equals(served.getContextId()) || session == null
+				|| !person.equals(session.getOwner())) {
 				continue;
 			}
 			for (AgentExecution execution : store.executionsOf(session)) {
@@ -527,28 +581,36 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 						+ ex.getMessage(), ex, AgentRunBackend.class);
 				}
 			}
-			context._metadata = a2a;
-			bind(context, session, restoredSubject(person, a2a));
+			context._served = served;
+			bind(context, session, restoredSubject(person, served));
 			return;
 		}
 	}
 
 	/**
-	 * Keeps the identifier of the checked subject of a context in its {@code a2a} metadata, which
-	 * {@link #persist} writes and {@link #restore} reads after a restart.
+	 * Keeps the checked subject of a context as the {@link ServedContext#getSubject() subject of its
+	 * record}, which {@link #restore} reads after a restart.
 	 *
 	 * <p>
 	 * Not as the subject of the session: see the class comment. Only a subject that the calling
-	 * account may read is kept, so the metadata never names another one.
+	 * account may read reaches this method, so the record never names another one.
 	 * </p>
 	 */
 	private static void rememberForRestart(Context context, TLObject subject) {
-		String id = ReadFilter.idOf(subject);
-		if (id == null) {
+		ServedContext served = context._served;
+		if (served == null || subject.tTransient() || subject.equals(served.getSubject())) {
 			return;
 		}
-		synchronized (context) {
-			context._metadata.put(SUBJECT_ID, id);
+		try {
+			AgentExecutionStore.getInstance().changeSessionData(context._session,
+				"Remember the subject of A2A context " + context._contextId, () -> {
+					served.setSubject(subject);
+					return null;
+				});
+			HistoryUtils.updateSessionRevision();
+		} catch (RuntimeException ex) {
+			Logger.error("Could not remember the subject of A2A context " + context._contextId + ": "
+				+ ex.getMessage(), ex, AgentRunBackend.class);
 		}
 	}
 
@@ -560,16 +622,12 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	 * the subject again.
 	 * </p>
 	 */
-	private static TLObject restoredSubject(Person person, Map<String, Object> a2a) {
-		String id = Json.str(a2a, SUBJECT_ID);
-		if (id == null) {
+	private static TLObject restoredSubject(Person person, ServedContext served) {
+		TLObject subject = served.getSubject();
+		if (subject == null || !subject.tValid() || !new ModelAccessRightsSecurity(person).canRead(subject)) {
 			return null;
 		}
-		try {
-			return TidResolver.resolve(id, new ModelAccessRightsSecurity(person));
-		} catch (IllegalArgumentException ex) {
-			return null;
-		}
+		return subject;
 	}
 
 	/**
@@ -597,12 +655,22 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 				if (person == null) {
 					return null;
 				}
-				for (AgentSession session : AgentExecutionStore.getInstance().sessionsForOwner(person,
-					AgentExecutionStore.SessionKind.BACKGROUND)) {
-					Map<String, Object> a2a = a2aMetadata(session);
-					Map<String, Object> record = Json.obj(Json.obj(a2a, "tasks"), taskId);
-					if (Json.obj(record, "task") != null) {
-						return A2ATask.restored(Json.obj(record, "task"), Json.str(a2a, "agent"), Json.str(record, "owner"));
+				for (ServedTask record : MetaElementUtil.getAllInstancesOf(TlAiA2aFactory.getServedTaskType(),
+					ServedTask.class)) {
+					if (!taskId.equals(record.getTaskId()) || record.getTask() == null) {
+						continue;
+					}
+					ServedContext served = record.getContext();
+					AgentSession session = served == null ? null : served.getSession();
+					if (session == null || !person.equals(session.getOwner())) {
+						continue;
+					}
+					try {
+						return A2ATask.restored(Json.asObject(Json.parse(record.getTask())), served.getAgent(),
+							record.getOwner());
+					} catch (IllegalArgumentException ex) {
+						Logger.warn("Skipped the unreadable record of A2A task " + taskId + ": " + ex.getMessage(),
+							ex, AgentRunBackend.class);
 					}
 				}
 				return null;
@@ -641,18 +709,6 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 			}
 		}
 		return new A2AArtifactSource.Artifact(name, "text/plain", A2AJson.text(artifact));
-	}
-
-	private static Map<String, Object> a2aMetadata(AgentSession session) {
-		String metadata = session.getMetadata();
-		if (metadata == null || !metadata.contains("\"a2a\"")) {
-			return null;
-		}
-		try {
-			return Json.obj(Json.parse(metadata), "a2a");
-		} catch (IllegalArgumentException ex) {
-			return null;
-		}
 	}
 
 	private static String label(TLObject object) {

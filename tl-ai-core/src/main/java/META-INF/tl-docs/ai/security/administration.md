@@ -212,7 +212,9 @@ The chat sessions (`tl.ai.execution:AgentSession`) and the memories (`tl.ai.exec
 | `InitialRolesManager` role `AiChatOwner` | a technical role meaning "this conversation, or this memory, is yours"; nobody holds it globally |
 | two `<role-rules>` of `type="reference"` | derive it, per object, from `AgentSession#owner` / `UserMemory#owner`. A session without an owner - of a background job, a schedule - has no holder |
 | `<security-config>` grants | `Read` and `Write` on a session and on a memory |
-| `<access-parent>` `<target>` | a run (`AgentExecution#session`) and a plan item (`AgentTask#session`) decide through their session, a question (`InteractionRequest#execution`) through its run |
+| `<access-parent>` `<target>` | a run (`AgentExecution#session`) and a plan item (`AgentTask#session`) decide through their session, a question (`InteractionRequest#execution`) and a turn (`Turn#execution`) through its run |
+
+`tl-ai-a2a` delegates its records the same way (`tl-ai-a2a.conf.config.xml`): a served A2A context (`tl.ai.a2a:ServedContext#session`) decides through its session, a served task (`tl.ai.a2a:ServedTask#context`) through its context. The subject a context names grants nothing.
 
 `Create` and `Delete` of a session or a memory are granted to nobody: sessions and memories are created and deleted by the `AgentExecutionStore`, which writes in a system context, after the caller checked `Write`. A memory decides through its own owner and not through its session, since the session reference is optional and a memory outlives its conversation. Administrators and system contexts bypass the check as everywhere. `TestChatSessionAccessPolicy` pins the policy against the shipped configuration.
 

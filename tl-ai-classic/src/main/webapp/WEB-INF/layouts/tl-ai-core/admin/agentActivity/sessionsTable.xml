@@ -57,9 +57,6 @@
 			<column name="lastUpdated"
 				columnWidth="175px"
 			/>
-			<column name="metadata"
-				visibility="excluded"
-			/>
 			<!--
 				The computed columns are declared here for their width only; their label, type and
 				accessor come from the configuration providers below.

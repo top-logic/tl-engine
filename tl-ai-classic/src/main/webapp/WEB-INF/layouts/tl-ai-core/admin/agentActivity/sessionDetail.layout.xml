@@ -5,9 +5,6 @@
 	hidden rather than merely guarded by a command group - the attributes here are written by
 	AgentExecutionStore and a hand-edited lastUpdated would be a lie about what the agent did.
 	
-	metadata holds JSON and is collapsed for that reason: in the daily case it is noise, and
-	whoever needs it opens the group.
-	
 	Neither "title" nor "status" is a field here. The title is what displayName already shows when
 	there is one, so the two would read as the same value twice; status is a free string that
 	nothing in the framework writes today, so its field was an empty label with no way to fill it.
@@ -54,18 +51,6 @@
 							attribute="lastUpdated"
 							fullQualifiedName="tl.ai.execution:AgentSession#lastUpdated"
 							type="tl.core:DateTime"
-						/>
-					</group>
-					<group
-						columns="ONE"
-						initiallyOpened="false"
-						wholeLine="true"
-					>
-						<label key="admin.ai.agentActivity.sessions.group.state"/>
-						<field
-							attribute="metadata"
-							fullQualifiedName="tl.ai.execution:AgentSession#metadata"
-							type="tl.core:Text"
 						/>
 					</group>
 				</formDefinition>

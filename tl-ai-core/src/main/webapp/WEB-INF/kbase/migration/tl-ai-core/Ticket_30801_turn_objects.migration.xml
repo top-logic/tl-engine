@@ -5,7 +5,10 @@
 	of its answer; the settings of a session are typed attributes of tl.ai.execution:AgentSession,
 	and a task of the plan carries its active form, its owner and the tasks blocking it (Ticket
 	#30801). A run keeps its turns only as Turn objects, so its attribute transcript and the column
-	behind it are dropped, and the derived attribute transcriptHtml renders the turns instead.
+	behind it are dropped, and the derived attribute transcriptHtml renders the turns instead. The
+	JSON attribute metadata of a session is dropped with its column as well: the settings and the
+	plan are attributes and objects of their own, and tl-ai-a2a keeps its contexts in the model
+	tl.ai.a2a.
 
 	The processors create these model elements and set the definition of transcriptHtml, so that an
 	application without the automatic model upgrade gets them as well; they skip what the upgrade
@@ -400,6 +403,10 @@
 			</annotations>
 		</update-annotations>
 		<delete-property name="tl.ai.execution:AgentExecution#transcript"/>
+		<drop-column table="AgentSession"
+			column="metadata"
+		/>
+		<delete-property name="tl.ai.execution:AgentSession#metadata"/>
 	</processors>
 	<post-processors>
 		<post-processor class="com.top_logic.knowledge.service.migration.processors.DeleteAllObjectsPostProcessor"

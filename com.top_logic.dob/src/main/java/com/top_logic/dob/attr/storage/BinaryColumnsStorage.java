@@ -41,7 +41,8 @@ import com.top_logic.dob.sql.DBAttribute;
  *
  * <p>
  * Inline content read from the database is kept as {@link RowBinaryData}, which refetches the
- * content if its temporary copy vanishes. Content in a blob store is read as {@link BlobBinaryData}
+ * content if its temporary copy vanishes, as far as the table identifies its rows by identifier and
+ * revision (see {@link RowBinaryData#supportsRefetch(DataObject)}). Content in a blob store is read as {@link BlobBinaryData}
  * without accessing any LOB column.
  * </p>
  *
@@ -298,6 +299,9 @@ public class BinaryColumnsStorage extends AbstractMOAttributeStorageImpl {
 		}
 		BinaryData value = (BinaryData) getCacheValue(attribute, item, storage);
 		if (value == null || (attribute.getKeyColumn() != null && value instanceof BlobBinaryData)) {
+			return;
+		}
+		if (!RowBinaryData.supportsRefetch(item)) {
 			return;
 		}
 		setSimpleCacheValue(attribute, storage,

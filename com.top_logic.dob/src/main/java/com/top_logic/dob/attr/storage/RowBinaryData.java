@@ -145,6 +145,25 @@ public class RowBinaryData extends DBBinaryData {
 		return new RowBinaryData(content, pool, table, dataColumn, queryArgs, name, contentType);
 	}
 
+	/**
+	 * Whether the content of a row of the given table can be fetched again by a
+	 * {@link RowBinaryData}.
+	 *
+	 * <p>
+	 * A row is identified by its identifier and revision (and branch, if the table has multiple
+	 * branches). A table without these columns (e.g. the table of dynamic binary attribute values,
+	 * whose rows are identified by the owner object and the attribute) has no rows to fetch the
+	 * content from again.
+	 * </p>
+	 *
+	 * @see #wrap(ConnectionPool, DataObject, Object[], DBAttribute, BinaryData, String, String)
+	 */
+	public static boolean supportsRefetch(DataObject item) {
+		DBTableMetaObject table = ((MOStructure) item.tTable()).getDBMapping();
+		return table.getAttributeOrNull(BasicTypes.IDENTIFIER_ATTRIBUTE_NAME) != null
+			&& table.getAttributeOrNull(BasicTypes.REV_MIN_ATTRIBUTE_NAME) != null;
+	}
+
 	private boolean isFor(DBTableMetaObject table, DBAttribute dataColumn, Object[] queryArgs) {
 		return _refetchTable == table && _dataColumn == dataColumn && Arrays.equals(_queryArguments, queryArgs);
 	}

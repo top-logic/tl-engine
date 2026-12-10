@@ -5,6 +5,10 @@
  */
 package com.top_logic.ai.core.tools.web;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.util.Collection;
 
 import com.top_logic.ai.tool.api.AICategory;
@@ -12,6 +16,7 @@ import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
@@ -20,6 +25,7 @@ import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.constraint.annotation.Bound;
 import com.top_logic.basic.config.constraint.annotation.Comparision;
+import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
@@ -27,18 +33,20 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.form.values.edit.annotation.Advanced;
+import com.top_logic.layout.form.values.edit.annotation.PropertyGroup;
 
 /**
- * Service holding configuration for the web tools ({@link WebSearchTool}, {@link WebFetchTool}):
- * the pluggable search engine, the fetch limits and the application's browsing governance.
+ * What the agents may do on the web: the search engine of the web search, the limits for reading a
+ * web page, the websites that are allowed, and the copies of the pages that the agents read.
  *
- * <p>
- * The {@link Config#getBrowsing() browsing policy} configured here is the application's answer to
- * "which origins may this user's agent reach", and it binds every route out of the application: the
- * browser tool, {@code webFetch} and {@code webSearch}. It sits <em>above</em> {@link UrlSafety},
- * which answers the different question of whether an address may be connected to at all and is
- * enforced independently, unconditionally and unconfigurably.
- * </p>
+ * @implNote The service holds the configuration of the web tools ({@link WebSearchTool},
+ *           {@link WebFetchTool}). The {@link Config#getBrowsing() allowed websites} configured
+ *           here are the answer of the application to "which websites may the agent of this user
+ *           open", and they bind every way out of the application: the browser tool, the web
+ *           search and the tool for reading a web page. They sit <em>above</em> {@link UrlSafety},
+ *           which answers the different question of whether an address may be connected to at all
+ *           and is enforced independently, unconditionally and without configuration.
  *
  * @see BrowsingPolicyConfig
  * @see BrowsingPolicies
@@ -48,8 +56,54 @@ import com.top_logic.knowledge.wrap.person.Person;
 public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Config<?>> {
 
 	/**
+	 * The web search of the agents: the search service it uses and the number of results.
+	 */
+	@PropertyGroup
+	@Label("Web search")
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	public @interface WebSearchGroup {
+		// Pure marker.
+	}
+
+	/**
+	 * The limits of the tool for reading a web page (<code>webFetch</code>): how long an agent waits for a page,
+	 * and how much text of a page it gets at once.
+	 */
+	@PropertyGroup
+	@Label("Reading pages")
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	public @interface PageReadingGroup {
+		// Pure marker.
+	}
+
+	/**
+	 * The application can keep a copy of every web page that an agent read. A source reference in
+	 * an answer then still shows what the page said when the agent read it.
+	 */
+	@PropertyGroup
+	@Label("Copies of read pages")
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	public @interface PageCopiesGroup {
+		// Pure marker.
+	}
+
+	/**
 	 * Configuration of {@link WebToolsService}.
 	 */
+	@DisplayOrder({
+		Config.SEARCH_ENGINE,
+		Config.MAX_RESULTS,
+		Config.FETCH_TIMEOUT_SECONDS,
+		Config.FETCH_MAX_CHARS,
+		Config.BROWSING,
+		Config.ARCHIVE_PAGES,
+		Config.ARCHIVE_RETENTION_DAYS,
+		Config.FETCH_MAX_BYTES,
+		Config.URL_PROVENANCE,
+	})
 	public interface Config<I extends WebToolsService> extends ConfiguredManagedClass.Config<I> {
 
 		/**
@@ -116,115 +170,142 @@ public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Conf
 		String ARCHIVE_RETENTION_DAYS = "archive-retention-days";
 
 		/**
-		 * The search engine backing {@code webSearch}. If unset, web search is unavailable.
+		 * The search service that the web search of the agents uses.
+		 *
+		 * <p>
+		 * Without a search engine, the agents cannot search the web. They can still read a web page
+		 * whose address they know.
+		 * </p>
 		 *
 		 * @see #SEARCH_ENGINE
 		 */
 		@Name(SEARCH_ENGINE)
 		@Nullable
+		@WebSearchGroup
 		PolymorphicConfiguration<? extends WebSearchEngine> getSearchEngine();
 
 		/**
-		 * Default maximum number of results returned by {@code webSearch}.
+		 * How many results a web search returns, if the agent asks for no other number.
 		 *
 		 * @see #MAX_RESULTS
 		 */
 		@Name(MAX_RESULTS)
 		@IntDefault(5)
+		@Label("Results per search")
+		@WebSearchGroup
 		int getMaxResults();
 
 		/**
-		 * Per-request timeout for {@code webFetch}, in seconds.
+		 * How many seconds an agent waits for the answer of a web page. After this time, reading
+		 * the page fails and the agent gets an error message.
 		 *
 		 * @see #FETCH_TIMEOUT_SECONDS
 		 */
 		@Name(FETCH_TIMEOUT_SECONDS)
 		@IntDefault(30)
+		@Label("Wait time for a page (seconds)")
+		@PageReadingGroup
 		int getFetchTimeoutSeconds();
 
 		/**
-		 * Maximum number of bytes {@code webFetch} reads from a document before stopping.
+		 * How many bytes of a page are loaded at most.
 		 *
 		 * <p>
-		 * Of an HTML page or a text, the part up to this size is read. A PDF that is larger is not
-		 * read at all, because a PDF cannot be read without its end.
+		 * Of a larger HTML page or text, the part up to this size is read. A larger PDF file is not
+		 * read at all, because a PDF file cannot be read without its end.
 		 * </p>
 		 *
 		 * @see #FETCH_MAX_BYTES
 		 */
 		@Name(FETCH_MAX_BYTES)
 		@IntDefault(WebFetchTool.DEFAULT_MAX_BYTES)
+		@Label("Maximum page size (bytes)")
+		@Advanced
 		int getFetchMaxBytes();
 
 		/**
-		 * Maximum number of characters of extracted text one {@code webFetch} answer shows.
+		 * How many characters of the text of a page an agent gets in one answer.
 		 *
 		 * <p>
-		 * A longer document is shown in parts of this size. Each answer tells the agent the offset at
-		 * which the next part starts, and the agent reads on with a call that gives this offset. This
-		 * value is the only cap on a {@code webFetch} answer: the agent's own limit on the size of a
-		 * tool answer does not apply to it, so that the agent loop does not cut a part in the middle.
+		 * A longer page is read in parts of this size: the agent asks for the next part.
 		 * </p>
+		 *
+		 * @implNote Each answer tells the agent the offset at which the next part starts. This
+		 *           value is the only cap on such an answer: the limit of an agent on the size of
+		 *           a tool answer does not apply to it, so that the agent loop does not cut a part
+		 *           in the middle.
 		 *
 		 * @see #FETCH_MAX_CHARS
 		 */
 		@Name(FETCH_MAX_CHARS)
 		@IntDefault(WebFetchTool.DEFAULT_MAX_CHARS)
+		@Label("Text per answer (characters)")
+		@PageReadingGroup
 		int getFetchMaxChars();
 
 		/**
-		 * Which origins the agents of this application may browse, per security role.
+		 * Which websites the agents may open: with a web search, with the tool for reading a web
+		 * page, and with the browser.
 		 *
 		 * <p>
-		 * Left empty - which is what ships - nothing changes: every origin that passes the SSRF
-		 * check stays reachable. It is the ceiling for all three routes out of the application, so
-		 * a domain list an agent passes to {@code webSearch} can only narrow it, never widen it.
+		 * A rule set states which websites are allowed. It applies to the users with a role, or to
+		 * all users without a named role. While no rule set is chosen, every website is allowed. An
+		 * administrator is bound like every other user. An address inside the own network is never
+		 * opened, whatever is set here.
 		 * </p>
 		 *
 		 * @see #BROWSING
 		 */
 		@Name(BROWSING)
 		@ItemDefault
+		@Label("Allowed websites")
 		BrowsingPolicyConfig getBrowsing();
 
 		/**
-		 * Which agent runs may open only the web addresses they were given.
+		 * With this rule, an agent opens only an address that its user wrote, that a web search
+		 * returned or that a page it read links to. A manipulated web page can then not make the
+		 * agent open an address that carries data of the application.
 		 *
 		 * <p>
-		 * A run the rule applies to opens with {@code webFetch} or the browser only an address that its
-		 * user or lead wrote, that a web search returned, or that a page it read links to. An address
-		 * the agent wrote itself is refused. This stops an injected page from making the agent send
-		 * data out in an address of the attacker's choice. The default restricts the runs that
-		 * another run started, such as research workers, which read untrusted pages and have nobody
-		 * watching them.
+		 * {@link UrlProvenanceScope#ALL} also protects the agent of the chat, but this agent can
+		 * then not open an address that it knows itself. Subagents work without anybody watching,
+		 * so the rule applies to them by default.
 		 * </p>
+		 *
+		 * @implNote The default restricts the runs that another run started, such as research
+		 *           workers, which read untrusted pages and have nobody watching them.
 		 *
 		 * @see #URL_PROVENANCE
 		 */
 		@Name(URL_PROVENANCE)
 		@FormattedDefault("SUBAGENTS")
+		@Label("Open known addresses only")
+		@Advanced
 		UrlProvenanceScope getUrlProvenance();
 
 		/**
-		 * Whether a copy of every web page an agent read is kept, so that a citation of the page
-		 * still shows what the page said after it changed or disappeared.
+		 * Whether a copy of every web page that an agent read is kept.
 		 *
 		 * <p>
-		 * Without it a web citation links to the live page only.
+		 * With a copy, a source reference still shows what the page said, also after the page
+		 * changed or disappeared. Without copies, a source reference leads to the current page
+		 * only.
 		 * </p>
 		 *
 		 * @see #ARCHIVE_PAGES
 		 */
 		@Name(ARCHIVE_PAGES)
 		@BooleanDefault(true)
+		@Label("Keep copies")
+		@PageCopiesGroup
 		boolean isArchivePages();
 
 		/**
-		 * After how many days the copy of a web page is deleted; 0 keeps every copy.
+		 * After how many days the copy of a web page is deleted. 0 keeps every copy.
 		 *
 		 * <p>
-		 * A citation of a deleted copy still links to the live page. A copy a kept research run
-		 * references is kept as long as the run.
+		 * A source reference to a deleted copy leads to the current page. A copy that a kept
+		 * research run refers to is kept as long as that run.
 		 * </p>
 		 *
 		 * @see #ARCHIVE_RETENTION_DAYS
@@ -232,6 +313,8 @@ public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Conf
 		@Name(ARCHIVE_RETENTION_DAYS)
 		@IntDefault(DEFAULT_ARCHIVE_RETENTION_DAYS)
 		@Bound(comparison = Comparision.GREATER_OR_EQUAL, value = 0)
+		@Label("Delete copies after (days)")
+		@PageCopiesGroup
 		int getArchiveRetentionDays();
 	}
 

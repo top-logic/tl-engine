@@ -5,22 +5,32 @@
  */
 package com.top_logic.ai.core.tools.web;
 
+import com.top_logic.basic.config.annotation.Label;
+
 /**
- * Which agent runs may open only the web addresses they were given.
+ * For which agents the rule applies that an agent opens only an address that its user wrote, that
+ * a web search returned or that a page it read links to.
  *
  * @see UrlProvenance
  */
 public enum UrlProvenanceScope {
 
-	/** No run is restricted: an agent may open any address the browsing policy permits. */
+	/** The rule applies to no agent: an agent may open every address of an allowed website. */
+	@Label("For no agent")
 	OFF,
 
 	/**
-	 * Runs that another run started - a delegated agent or a background subagent, such as a research
-	 * worker - may open only the addresses they were given. The chat's own agent is not restricted.
+	 * The rule applies to every agent that another agent started, for example for a research.
+	 * Subagents work without anybody watching, so this is the default. The agent of the chat is
+	 * not restricted.
 	 */
+	@Label("For subagents")
 	SUBAGENTS,
 
-	/** Every agent run may open only the addresses it was given. */
+	/**
+	 * The rule applies to every agent, also to the agent of the chat. This agent can then not open
+	 * an address that it knows itself: the user must write the address, or a search must return it.
+	 */
+	@Label("For all agents")
 	ALL;
 }

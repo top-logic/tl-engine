@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The turns of the selected run, one row per exchange: what was asked, which model answered, what
+	it billed, and how the user rated the answer. The transcript above renders the same turns as
+	text; this table is the one to sort and filter, e.g. by rating.
+-->
+<tableView name="aiTurnsTable"
+	model="selection(tl-ai-core/admin/agentActivity/agentActivityView.layout.xml#aiExecutionsTable)"
+	objectType="tl.ai.execution:Turn"
+	securityObject="securityRoot"
+	titleKey="admin.ai.agentActivity.turns.title"
+>
+	<modelBuilder class="com.top_logic.model.search.providers.ListModelByExpression"
+		supportsModel="model -> $model.instanceOf(`tl.ai.execution:AgentExecution`)"
+	>
+		<elements><![CDATA[
+			model -> $model.referers(`tl.ai.execution:Turn#execution`)
+		]]></elements>
+		<supportsElement><![CDATA[
+			element -> model -> $element.instanceOf(`tl.ai.execution:Turn`)
+				&& $element.get(`tl.ai.execution:Turn#execution`) == $model
+		]]></supportsElement>
+	</modelBuilder>
+	<table
+		defaultColumns="turnNumber,startedAt,model,tokenCount,rating,ratingNote"
+		defaultSortOrder="turnNumber:ascending"
+		fixedColumns="1"
+	>
+		<columns>
+			<column name="turnNumber"
+				columnWidth="70px"
+				visibility="mandatory"
+			/>
+			<column name="startedAt"
+				columnWidth="150px"
+			/>
+			<column name="model"
+				columnWidth="170px"
+			/>
+			<column name="provider"
+				columnWidth="120px"
+			/>
+			<column name="question"
+				columnWidth="260px"
+			/>
+			<column name="inputTokens"
+				columnWidth="90px"
+			/>
+			<column name="outputTokens"
+				columnWidth="90px"
+			/>
+			<column name="thinkingTokens"
+				columnWidth="90px"
+			/>
+			<column name="cacheReadTokens"
+				columnWidth="90px"
+			/>
+			<column name="cacheWriteTokens"
+				columnWidth="90px"
+			/>
+			<column name="tokenCount"
+				columnWidth="90px"
+			/>
+			<column name="rating"
+				columnWidth="90px"
+			/>
+			<column name="ratingNote"
+				columnWidth="260px"
+			/>
+			<column name="ratedAt"
+				columnWidth="150px"
+			/>
+			<column name="content"
+				visibility="excluded"
+			/>
+			<column name="answer"
+				visibility="excluded"
+			/>
+		</columns>
+		<configurationProviders>
+			<configurationProvider class="com.top_logic.model.search.providers.ComputedColumnProviderByExpression"
+				columnId="tokenCount"
+				columnLabel="admin.ai.agentActivity.turns.tokenCount"
+				columnType="tl.core:Long"
+			>
+				<accessor><![CDATA[
+					t -> ifElse(isEmpty($t.get(`tl.ai.execution:Turn#inputTokens`)), 0, $t.get(`tl.ai.execution:Turn#inputTokens`))
+						+ ifElse(isEmpty($t.get(`tl.ai.execution:Turn#outputTokens`)), 0, $t.get(`tl.ai.execution:Turn#outputTokens`))
+				]]></accessor>
+			</configurationProvider>
+		</configurationProviders>
+	</table>
+	<buttons>
+		<button id="exportExcel"
+			class="com.top_logic.layout.table.export.ExcelExportHandler"
+		/>
+	</buttons>
+</tableView>

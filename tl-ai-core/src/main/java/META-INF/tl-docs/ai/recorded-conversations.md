@@ -1,0 +1,71 @@
+---
+description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), and where the classic agent activity monitor shows them.
+order: 67
+---
+
+# What a conversation records
+
+A conversation with an agent is a session (`tl.ai.execution:AgentSession`). Each run of an agent in it is an `AgentExecution`, and each exchange of a run - the user's message and the agent's answer - is a `Turn`. Next to them, the session keeps the settings the user chose in the chat and the task list (plan) of the agent. All of it is written by `AgentExecutionStore` on its writer thread, and all of it is read with the rights of the session: a run, a turn and a task have no rights of their own ([the shipped access policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations)).
+
+## The turn
+
+A turn (`tl.ai.execution:Turn`, table `AgentTurn`) belongs to its run (`Turn#execution`); deleting the run deletes its turns. Its attributes:
+
+| Attribute | Content |
+|---|---|
+| `turnId`, `turnNumber` | the ID the conversation knows the turn by, and its number in the conversation, counted from 1 |
+| `startedAt`, `model`, `provider` | when the turn started and which model of which provider answered |
+| `inputTokens`, `outputTokens`, `thinkingTokens`, `cacheReadTokens`, `cacheWriteTokens` | what the turn billed |
+| `question`, `answer` | the text the user wrote and the text the agent answered |
+| `rating`, `ratingNote`, `ratedAt` | the user's rating of the answer (`tl.ai.execution:TurnRating`, `UP` or `DOWN`), the text written with it, and when |
+| `content` | the further parts of the turn (tool calls, thinking, system events, ...) as JSON |
+
+The derived attribute `AgentExecution#transcriptHtml` renders the turns of a run as a readable transcript. A reloaded chat rebuilds its conversation from the turns of the session's top-level runs (`AgentExecutionStore.conversationTurns`); the turns of a subagent's run are not part of the conversation.
+
+**Rating.** The thumbs of an answer in the chat write the rating to its turn (`ChatHistoryService.rate`, `AgentExecutionStore.rateTurn`): rating, note and time are set together, and withdrawing a rating clears all three. Regenerating an answer or editing an earlier message drops the turns that follow, with their ratings (`AgentExecutionStore.truncateConversation`).
+
+**Evaluating ratings.** Since a rating is an attribute of a model object, the rated answers are a query away, e.g. in a table of a view or in a script. All rated turns:
+
+```
+all(`tl.ai.execution:Turn`).filter(t -> $t.get(`tl.ai.execution:Turn#rating`) != null)
+```
+
+The answers rated down, grouped by the model that gave them, with the question, the answer and the user's note at hand on each turn:
+
+```
+all(`tl.ai.execution:Turn`)
+	.filter(t -> $t.get(`tl.ai.execution:Turn#rating`) == `tl.ai.execution:TurnRating#DOWN`)
+	.groupBy(t -> $t.get(`tl.ai.execution:Turn#model`))
+```
+
+A script that applies the access rights of the acting account sees only the turns of the sessions it may read; an administrator and a script without access checks see all.
+
+**The token count of a chat** is the sum over its top-level runs (`ChatHistoryService.tokenUsage`), computed from the runs rather than stored on the session, so it stays right after a truncation.
+
+## The session settings
+
+What the user chose for a conversation in the chat is stored as typed attributes of the session, so that the chat restores it when the conversation is opened again:
+
+| Attribute | Content |
+|---|---|
+| `approvalMode` | whether the tool calls ask for the user's approval (`tl.ai.execution:ApprovalMode`, `MANUAL` or `AUTO_APPROVE`); empty asks |
+| `lastEffort` | the effort the user chose last; empty for the agent's default |
+| `approvedTools` | the tools the user approved for the rest of the conversation |
+| `loadedSkills` | the skills loaded into the conversation, in load order (see [tools and skills](doc:ai/tools-and-skills)) |
+| `newsSeen` | when a window of the owner last showed the conversation while a background subagent of it had ended; a subagent run that ended later makes the activity of the conversation `news` (`ChatScriptFunctions.activity`) |
+| `lastTaskId` | the highest ID a task of the plan was given, so that a new task never reuses the ID of a deleted one |
+
+The chat writes a setting only when it changed (`AgentExecutionStore.saveSettings`), and none of them moves `lastUpdated`: opening a conversation is no activity in it. `newsSeen` moves only when there is news to see (`AgentExecutionStore.markNewsSeen`).
+
+## The task list
+
+The task list an agent keeps with its task tools is stored as `tl.ai.execution:AgentTask` objects of the session (`AgentTask#session`), one per task: `taskId`, `subject`, `content`, `activeForm` (the task as the agent words it while working on it), `status`, `owner` (the agent working on it, empty for the agent of the conversation), `ordinal` (the position in the plan) and `blockedBy`, the tasks of the same plan that must be completed first. `lastTouchedByExecution` names the run that changed the task last.
+
+`AgentTaskMirror` writes every change of the plan through to these objects (`AgentExecutionStore.syncTasks`), in one transaction: it creates and updates the tasks, then sets their dependencies, then deletes the tasks the plan no longer has. Deleting a task removes it from the `blockedBy` of the others. When a conversation is opened again, `AgentTaskMirror.restore` rebuilds the plan from the objects, and the chat shows it as before.
+
+## In the agent activity monitor
+
+The agent activity monitor of the classic UI (`tl-ai-classic`) shows these records read-only:
+
+- *Sessions*: the settings are columns of the table (`approvalMode`, `lastEffort`, `approvedTools`, `loadedSkills`, `newsSeen`, not shown by default) and a group *Settings* of the session's detail.
+- *Runs*: below the detail of a run, the table of its turns with number, start, model, tokens, rating and rating note; the transcript of the run stays in the detail.

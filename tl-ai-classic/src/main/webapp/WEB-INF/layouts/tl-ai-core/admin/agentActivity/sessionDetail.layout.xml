@@ -53,6 +53,39 @@
 							type="tl.core:DateTime"
 						/>
 					</group>
+					<!--
+						What the user set for the conversation in the chat. lastTaskId, the counter
+						the next task ID of the plan is derived from, is left out: it says nothing to
+						an administrator.
+					-->
+					<group columns="TWO">
+						<label key="admin.ai.agentActivity.sessions.group.settings"/>
+						<field
+							attribute="approvalMode"
+							fullQualifiedName="tl.ai.execution:AgentSession#approvalMode"
+							type="tl.ai.execution:ApprovalMode"
+						/>
+						<field
+							attribute="lastEffort"
+							fullQualifiedName="tl.ai.execution:AgentSession#lastEffort"
+							type="tl.core:String"
+						/>
+						<field
+							attribute="approvedTools"
+							fullQualifiedName="tl.ai.execution:AgentSession#approvedTools"
+							type="tl.core:String"
+						/>
+						<field
+							attribute="loadedSkills"
+							fullQualifiedName="tl.ai.execution:AgentSession#loadedSkills"
+							type="tl.core:String"
+						/>
+						<field
+							attribute="newsSeen"
+							fullQualifiedName="tl.ai.execution:AgentSession#newsSeen"
+							type="tl.core:DateTime"
+						/>
+					</group>
 				</formDefinition>
 			</form>
 		</forms>

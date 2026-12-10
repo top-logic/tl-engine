@@ -25,6 +25,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -46,6 +47,7 @@ import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
@@ -808,6 +810,169 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			}
 			return session.getOwner();
 		}));
+	}
+
+	// ---- Session settings ----
+
+	/**
+	 * Whether the tool calls of a conversation ask for the user's approval;
+	 * {@link ApprovalMode#MANUAL} when the session stores no mode.
+	 */
+	public static ApprovalMode approvalModeOf(AgentSession session) {
+		TLClassifier mode = session.getApprovalMode();
+		return mode == null ? ApprovalMode.MANUAL : ApprovalMode.valueOf(mode.getName());
+	}
+
+	/**
+	 * Stores whether the tool calls of a conversation ask for the user's approval.
+	 *
+	 * <p>
+	 * Writes nothing when the session already stores this mode; a session that stores none runs
+	 * {@link ApprovalMode#MANUAL}.
+	 * </p>
+	 *
+	 * @return Whether anything was written.
+	 */
+	public boolean setApprovalMode(AgentSession session, ApprovalMode mode) {
+		return updateSession(session, "Set agent session approval mode", s -> {
+			if (approvalModeOf(s) == mode) {
+				return false;
+			}
+			s.setApprovalMode(approvalModeClassifier(mode));
+			return true;
+		});
+	}
+
+	/**
+	 * The settings of a conversation a window writes back: the effort chosen last, the tools approved
+	 * for the rest of the conversation, and the skills loaded into it.
+	 *
+	 * <p>
+	 * The approval mode is not among them: only the switch changes it, see
+	 * {@link AgentExecutionStore#setApprovalMode(AgentSession, ApprovalMode)}.
+	 * </p>
+	 *
+	 * @param effort
+	 *        The effort chosen last, <code>null</code> for the agent's default.
+	 * @param approvedTools
+	 *        The tools approved for the rest of the conversation; their order carries no meaning.
+	 * @param loadedSkills
+	 *        The skills loaded into the conversation, in load order.
+	 */
+	public record SessionSettings(String effort, Set<String> approvedTools, List<String> loadedSkills) {
+		// A transport record; see the type comment.
+	}
+
+	/**
+	 * The settings the given session stores.
+	 */
+	public static SessionSettings settingsOf(AgentSession session) {
+		return new SessionSettings(session.getLastEffort(), new LinkedHashSet<>(session.getApprovedTools()),
+			List.copyOf(session.getLoadedSkills()));
+	}
+
+	/**
+	 * Stores the settings of a conversation, each one only when it differs from the stored value.
+	 *
+	 * <p>
+	 * Nothing is written when nothing changed. Leaves {@link AgentSession#getLastUpdated()} alone:
+	 * a window saves the settings whenever it leaves a conversation, and that is not activity in it
+	 * (Issue #557).
+	 * </p>
+	 *
+	 * @return Whether anything was written.
+	 */
+	public boolean saveSettings(AgentSession session, SessionSettings settings) {
+		return updateSession(session, "Save agent session settings", s -> {
+			boolean changed = false;
+			String effort = settings.effort();
+			if (!Objects.equals(s.getLastEffort(), effort)) {
+				s.setLastEffort(effort);
+				changed = true;
+			}
+			Set<String> tools = settings.approvedTools();
+			if (!new LinkedHashSet<>(s.getApprovedTools()).equals(tools)) {
+				s.setApprovedTools(tools.stream().sorted().toList());
+				changed = true;
+			}
+			List<String> skills = settings.loadedSkills();
+			if (!s.getLoadedSkills().equals(skills)) {
+				s.setLoadedSkills(List.copyOf(skills));
+				changed = true;
+			}
+			return changed;
+		});
+	}
+
+	/**
+	 * Notes that the owner has seen what the background subagents of a conversation finished.
+	 *
+	 * <p>
+	 * Writes {@link AgentSession#getNewsSeen()} only when a subagent run of the conversation ended
+	 * after the stored value: showing a conversation without news writes nothing.
+	 * </p>
+	 *
+	 * @return Whether anything was written.
+	 */
+	public boolean markNewsSeen(AgentSession session) {
+		return updateSession(session, "Mark agent session news seen", s -> {
+			Date seen = s.getNewsSeen();
+			for (TLObject referer : s.tReferers(TlAiExecutionFactory.getSessionAgentExecutionAttr())) {
+				AgentExecution execution = (AgentExecution) referer;
+				Date ended = execution.getEndedAt();
+				if (execution.getParentExecution() != null && ended != null
+					&& (seen == null || ended.after(seen))) {
+					Date now = new Date();
+					s.setNewsSeen(now.after(ended) ? now : ended);
+					return true;
+				}
+			}
+			return false;
+		});
+	}
+
+	/**
+	 * What the recorded runs of a conversation consumed together.
+	 *
+	 * <p>
+	 * Counts the runs the conversation consists of, not the runs of the subagents they started.
+	 * </p>
+	 */
+	public TokenUsage conversationUsage(AgentSession session) {
+		TokenUsage total = TokenUsage.EMPTY;
+		for (TLObject referer : session.tReferers(TlAiExecutionFactory.getSessionAgentExecutionAttr())) {
+			AgentExecution execution = (AgentExecution) referer;
+			if (execution.getParentExecution() == null) {
+				total = total.add(usageOf(execution));
+			}
+		}
+		return total;
+	}
+
+	/**
+	 * Changes a session in a transaction of its own, which is committed only when
+	 * {@code change} answers that it changed something.
+	 */
+	private boolean updateSession(AgentSession session, String message, Predicate<AgentSession> change) {
+		if (session == null) {
+			return false;
+		}
+		Person[] owner = { null };
+		boolean changed = write(() -> {
+			try (Transaction tx = beginTx(message)) {
+				if (!change.test(session)) {
+					// Nothing to say: committing an empty transaction would only burn a revision.
+					return Boolean.FALSE;
+				}
+				owner[0] = session.getOwner();
+				tx.commit();
+				return Boolean.TRUE;
+			}
+		}).booleanValue();
+		if (changed) {
+			notifyChanged(owner[0]);
+		}
+		return changed;
 	}
 
 	/**
@@ -1870,7 +2035,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 
 	/**
 	 * The wanted state of one task of a session's todo plan - what a
-	 * {@link #syncTasks(AgentSession, List, AgentExecution) sync} makes the model say.
+	 * {@link #syncTasks(AgentSession, List, int, AgentExecution) sync} makes the model say.
 	 *
 	 * <p>
 	 * Plain data, so the caller can build it on an agent thread without touching the
@@ -1884,12 +2049,20 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 *        Brief title, or <code>null</code>.
 	 * @param content
 	 *        The detailed description, or <code>null</code>.
+	 * @param activeForm
+	 *        The task as the agent words it while working on it, or <code>null</code>.
 	 * @param status
 	 *        The task's status word, or <code>null</code>.
+	 * @param owner
+	 *        The agent that works on the task, <code>null</code> for the agent of the conversation.
+	 * @param blockedBy
+	 *        The IDs of the tasks of the same plan that must be completed before this one can start;
+	 *        an ID that names no task of the plan is ignored.
 	 * @param ordinal
 	 *        The task's one-based position in the plan.
 	 */
-	public record TaskState(String taskId, String subject, String content, String status, int ordinal) {
+	public record TaskState(String taskId, String subject, String content, String activeForm, String status,
+			String owner, List<String> blockedBy, int ordinal) {
 		// A transport record; see the type comment.
 	}
 
@@ -1903,18 +2076,23 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * up, compared and written on the writer thread, so no wrapper is ever dereferenced on the
 	 * (revision-pinned) agent thread that asked for the sync. Matching is by
 	 * {@link TaskState#taskId()} within the session, which makes the call idempotent - repeating it
-	 * writes nothing.
+	 * writes nothing. The dependencies are set after every task exists, so a task may depend on one
+	 * created by the same call.
 	 * </p>
 	 *
 	 * @param session
 	 *        The session whose plan is synchronized; <code>null</code> is a no-op.
 	 * @param desired
 	 *        The tasks the plan should consist of, in plan order; empty clears it.
+	 * @param lastTaskId
+	 *        The highest ID a task of the plan was given, deleted tasks included; stored in
+	 *        {@link AgentSession#getLastTaskId()} when it is higher than the stored value.
 	 * @param touchedBy
 	 *        The execution to attribute created and changed rows to; may be <code>null</code>.
 	 * @return Whether anything was actually written.
 	 */
-	public boolean syncTasks(AgentSession session, List<TaskState> desired, AgentExecution touchedBy) {
+	public boolean syncTasks(AgentSession session, List<TaskState> desired, int lastTaskId,
+			AgentExecution touchedBy) {
 		if (session == null) {
 			return false;
 		}
@@ -1924,7 +2102,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		Person[] owner = { null };
 		boolean changed = write(() -> {
 			try (Transaction tx = beginTx("Sync agent tasks")) {
-				if (!reconcileTasks(session, wanted, touchedBy)) {
+				boolean grown = raiseLastTaskId(session, lastTaskId);
+				if (!reconcileTasks(session, wanted, touchedBy) && !grown) {
 					// Nothing to say: committing an empty transaction would only burn a revision.
 					return Boolean.FALSE;
 				}
@@ -1937,6 +2116,19 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			notifyChanged(owner[0]);
 		}
 		return changed;
+	}
+
+	/** Stores the given task ID as the session's last one if it is higher; answers whether it was. */
+	private static boolean raiseLastTaskId(AgentSession session, int lastTaskId) {
+		Integer stored = session.getLastTaskId();
+		if (stored != null && stored.intValue() >= lastTaskId) {
+			return false;
+		}
+		if (stored == null && lastTaskId <= 0) {
+			return false;
+		}
+		session.setLastTaskId(Integer.valueOf(lastTaskId));
+		return true;
 	}
 
 	/**
@@ -1955,6 +2147,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		}
 
 		boolean changed = false;
+		Map<String, AgentTask> rows = new LinkedHashMap<>();
 		for (TaskState state : desired) {
 			AgentTask row = existing.remove(state.taskId());
 			if (row == null) {
@@ -1963,13 +2156,32 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				row.setTaskId(state.taskId());
 				row.setSubject(state.subject());
 				row.setContent(state.content());
+				row.setActiveForm(state.activeForm());
 				row.setStatus(state.status());
+				row.setOwner(state.owner());
 				row.setOrdinal(Integer.valueOf(state.ordinal()));
 				row.setLastTouchedByExecution(touchedBy);
 				changed = true;
-				continue;
+			} else {
+				changed |= applyTaskState(row, state, touchedBy);
 			}
-			changed |= applyTaskState(row, state, touchedBy);
+			rows.put(state.taskId(), row);
+		}
+
+		// Only now that every wanted task has its row can a dependency name one created above.
+		for (TaskState state : desired) {
+			AgentTask row = rows.get(state.taskId());
+			List<AgentTask> blockedBy = new ArrayList<>();
+			for (String blockerId : state.blockedBy()) {
+				AgentTask blocker = rows.get(blockerId);
+				if (blocker != null && blocker != row && !blockedBy.contains(blocker)) {
+					blockedBy.add(blocker);
+				}
+			}
+			if (!blockedBy.equals(row.getBlockedBy())) {
+				row.setBlockedBy(blockedBy);
+				changed = true;
+			}
 		}
 
 		obsolete.addAll(existing.values());
@@ -1991,8 +2203,16 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 			row.setContent(state.content());
 			changed = true;
 		}
+		if (!Objects.equals(row.getActiveForm(), state.activeForm())) {
+			row.setActiveForm(state.activeForm());
+			changed = true;
+		}
 		if (!Objects.equals(row.getStatus(), state.status())) {
 			row.setStatus(state.status());
+			changed = true;
+		}
+		if (!Objects.equals(row.getOwner(), state.owner())) {
+			row.setOwner(state.owner());
 			changed = true;
 		}
 		Integer ordinal = Integer.valueOf(state.ordinal());
@@ -2248,6 +2468,16 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				return TlAiExecutionFactory.getSCRIPTSessionKindClassifier();
 		}
 		throw new IllegalArgumentException("Unknown session kind: " + kind);
+	}
+
+	private static TLClassifier approvalModeClassifier(ApprovalMode mode) {
+		switch (mode) {
+			case MANUAL:
+				return TlAiExecutionFactory.getMANUALApprovalModeClassifier();
+			case AUTO_APPROVE:
+				return TlAiExecutionFactory.getAUTOAPPROVEApprovalModeClassifier();
+		}
+		throw new IllegalArgumentException("Unknown approval mode: " + mode);
 	}
 
 	private static TLClassifier statusClassifier(ExecutionStatus status) {

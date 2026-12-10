@@ -72,6 +72,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String LAST_EFFORT_ATTR = "lastEffort";
 
 	/**
+	 * Part <code>lastTaskId</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.core:Integer</code> in configuration.
+	 * </p>
+	 */
+	String LAST_TASK_ID_ATTR = "lastTaskId";
+
+	/**
 	 * Part <code>lastUpdated</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -247,6 +256,20 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default void setLastEffort(String newValue) {
 		tUpdateByName(LAST_EFFORT_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #LAST_TASK_ID_ATTR}.
+	 */
+	default Integer getLastTaskId() {
+		return (Integer) tValueByName(LAST_TASK_ID_ATTR);
+	}
+
+	/**
+	 * Setter for part {@link #LAST_TASK_ID_ATTR}.
+	 */
+	default void setLastTaskId(Integer newValue) {
+		tUpdateByName(LAST_TASK_ID_ATTR, newValue);
 	}
 
 	/**

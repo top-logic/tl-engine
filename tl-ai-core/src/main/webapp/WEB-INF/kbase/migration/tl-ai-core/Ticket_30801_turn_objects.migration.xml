@@ -3,9 +3,9 @@
 <!--
 	A turn of a conversation is an object of its own, tl.ai.execution:Turn, with the user's rating
 	of its answer; the settings of a session are typed attributes of tl.ai.execution:AgentSession,
-	and a task of the plan carries its active form and owner (Ticket #30801). A run keeps its turns
-	only as Turn objects, so its attribute transcript and the column behind it are dropped, and the
-	derived attribute transcriptHtml renders the turns instead.
+	and a task of the plan carries its active form, its owner and the tasks blocking it (Ticket
+	#30801). A run keeps its turns only as Turn objects, so its attribute transcript and the column
+	behind it are dropped, and the derived attribute transcriptHtml renders the turns instead.
 
 	The processors create these model elements and set the definition of transcriptHtml, so that an
 	application without the automatic model upgrade gets them as well; they skip what the upgrade
@@ -163,12 +163,20 @@
 		<create-property name="tl.ai.execution:AgentSession#newsSeen"
 			type="tl.core:DateTime"
 		/>
+		<create-property name="tl.ai.execution:AgentSession#lastTaskId"
+			type="tl.core:Integer"
+		/>
 		<reorder-part name="tl.ai.execution:AgentSession#screenshots"/>
 		<create-property name="tl.ai.execution:AgentTask#activeForm"
 			type="tl.core:String"
 		/>
 		<create-property name="tl.ai.execution:AgentTask#owner"
 			type="tl.core:String"
+		/>
+		<create-reference name="tl.ai.execution:AgentTask#blockedBy"
+			multiple="true"
+			ordered="true"
+			type="tl.ai.execution:AgentTask"
 		/>
 		<drop-column table="AgentExecution"
 			column="transcript"

@@ -72,7 +72,8 @@ public class TestDeleteRecordedSessions extends BasicTestCase {
 		store.writeTurns(run, List.of(PersistedTurn.create().setId("migration-30801-turn").setTurnNumber(1)));
 		store.createInteraction(run, InteractionType.QUESTION, "migration-30801-question", "A question",
 			"Which one?", null);
-		store.syncTasks(session, List.of(new TaskState("1", "a step", null, TaskStore.STATUS_PENDING, 1)), null);
+		store.syncTasks(session, List.of(
+			new TaskState("1", "a step", null, null, TaskStore.STATUS_PENDING, null, List.of(), 1)), 1, null);
 		UserMemory memory = store.createMemory(owner, MemoryKind.FACT, "kept memory", run);
 		HistoryUtils.updateSessionRevision();
 		assertEquals("Precondition: the memory came out of the session.", session, memory.getSession());

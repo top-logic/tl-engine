@@ -1141,51 +1141,6 @@ message TokenUsageDto {
 	int cacheWriteTokens;
 }
 
-/** Session metadata for persistence. */
-message SessionMetadata {
-	/** Tool names approved for this session. */
-	repeated string approvedTools;
-
-	/** Cumulative token usage. */
-	TokenUsageDto cumulativeUsage;
-
-	/** Last model used. */
-	string lastModel;
-
-	/** Current approval mode (e.g. AUTO_APPROVE, ALWAYS_ASK). */
-	string approvalMode;
-
-	/** Serialized <code>TaskStore</code> JSON (<code>PersistedTaskStore</code> format). */
-	string tasksJson;
-
-	/** Skill IDs loaded in this session, for replay on restore. */
-	repeated string loadedSkills;
-
-	/**
-	 * Answer ratings the user gave in this session.
-	 *
-	 * <p>
-	 * Kept here rather than in the transcript because a transcript is written per run and a rating
-	 * arrives after it: this bag is the session's own, is rewritten whole, and is therefore also
-	 * where an evaluation reads the ratings back from.
-	 * </p>
-	 */
-	repeated MessageFeedbackDto feedback;
-
-	/** Effort level last chosen in this session. */
-	string lastEffort;
-
-	/**
-	 * When a window of the owner last showed this chat, in milliseconds since the epoch; 0 if never.
-	 *
-	 * <p>
-	 * What tells a subagent's result the user has not looked at yet from one they have: the chat
-	 * list marks a chat whose subagent ended after this.
-	 * </p>
-	 */
-	int64 lastSeen;
-}
-
 /** Catalog of agents, models and MCP servers the chat UI can offer. */
 message ChatCapabilitiesResponse {
 	/** Configured chat entry-point agent name. */

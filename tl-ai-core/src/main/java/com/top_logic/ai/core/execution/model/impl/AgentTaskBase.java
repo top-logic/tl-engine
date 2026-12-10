@@ -27,6 +27,15 @@ public interface AgentTaskBase extends com.top_logic.model.TLObject {
 	String ACTIVE_FORM_ATTR = "activeForm";
 
 	/**
+	 * Part <code>blockedBy</code> of <code>AgentTask</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:AgentTask</code> in configuration.
+	 * </p>
+	 */
+	String BLOCKED_BY_ATTR = "blockedBy";
+
+	/**
 	 * Part <code>content</code> of <code>AgentTask</code>
 	 * 
 	 * <p>
@@ -124,6 +133,49 @@ public interface AgentTaskBase extends com.top_logic.model.TLObject {
 	 */
 	default void setActiveForm(String newValue) {
 		tUpdateByName(ACTIVE_FORM_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #BLOCKED_BY_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.List<? extends com.top_logic.ai.core.execution.model.AgentTask> getBlockedBy() {
+		return (java.util.List<? extends com.top_logic.ai.core.execution.model.AgentTask>) tValueByName(BLOCKED_BY_ATTR);
+	}
+
+	/**
+	 * Live view of the {@link #BLOCKED_BY_ATTR} part.
+	 * <p>
+	 * Changes to this {@link java.util.Collection} change directly the attribute value.
+	 * The caller has to take care of the transaction handling.
+	 * </p>
+	 */
+	default java.util.List<com.top_logic.ai.core.execution.model.AgentTask> getBlockedByModifiable() {
+		com.top_logic.model.TLStructuredTypePart attribute = tType().getPart(BLOCKED_BY_ATTR);
+		@SuppressWarnings("unchecked")
+		java.util.List<com.top_logic.ai.core.execution.model.AgentTask> result = (java.util.List<com.top_logic.ai.core.execution.model.AgentTask>) com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil.getLiveCollection(this, attribute);
+		return result;
+	}
+
+	/**
+	 * Setter for part {@link #BLOCKED_BY_ATTR}.
+	 */
+	default void setBlockedBy(java.util.List<com.top_logic.ai.core.execution.model.AgentTask> newValue) {
+		tUpdateByName(BLOCKED_BY_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #BLOCKED_BY_ATTR} reference.
+	 */
+	default void addBlockedBy(com.top_logic.ai.core.execution.model.AgentTask newValue) {
+		tAddByName(BLOCKED_BY_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #BLOCKED_BY_ATTR} reference.
+	 */
+	default void removeBlockedBy(com.top_logic.ai.core.execution.model.AgentTask oldValue) {
+		tRemoveByName(BLOCKED_BY_ATTR, oldValue);
 	}
 
 	/**

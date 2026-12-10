@@ -139,7 +139,8 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 
 		ownedExecution = store.beginExecution(ownedSession, "chat-policy-run", "agent", null, null, null);
 		store.syncTasks(ownedSession,
-			List.of(new TaskState("1", "a step", null, TaskStore.STATUS_PENDING, 1)), null);
+			List.of(
+				new TaskState("1", "a step", null, null, TaskStore.STATUS_PENDING, null, List.of(), 1)), 1, null);
 		ownedInteraction = store.createInteraction(ownedExecution, InteractionType.QUESTION,
 			"chat-policy-question", "A question", "Which one?", null);
 		store.writeTurns(ownedExecution, List.of(PersistedTurn.create().setId("chat-policy-turn").setTurnNumber(1)));

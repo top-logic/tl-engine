@@ -186,6 +186,13 @@
 						type="tl.core:DateTime"
 					/>
 					<!--
+						The highest ID a task of the conversation's plan was given, deleted tasks
+						included; the next task gets a higher one.
+					-->
+					<property name="lastTaskId"
+						type="tl.core:Integer"
+					/>
+					<!--
 						The screenshots the browserScreenshot tool took in the runs of this
 						conversation. A part of the session: deleting the session deletes them.
 					-->
@@ -781,9 +788,9 @@
 			</class>
 
 			<!--
-				The agent todo plan. Session-scoped: cumulative across every execution in the
-				conversation. (TaskStore lives in the session state today and persists in the
-				session metadata.) lastTouchedByExecution is attribution only.
+				A task of the agent's plan. Session-scoped: cumulative across every execution in the
+				conversation. The plan a chat shows is restored from these objects.
+				lastTouchedByExecution is attribution only.
 			-->
 			<class name="AgentTask">
 				<annotations>
@@ -844,6 +851,15 @@
 					<!-- The agent that works on the task; empty for the agent of the conversation. -->
 					<property name="owner"
 						type="tl.core:String"
+					/>
+					<!--
+						The tasks of the same plan that must be completed before this one can start.
+						Deleting such a task removes it from here.
+					-->
+					<reference name="blockedBy"
+						multiple="true"
+						ordered="true"
+						type="tl.ai.execution:AgentTask"
 					/>
 				</attributes>
 			</class>

@@ -108,9 +108,9 @@ public final class ChatTranscripts {
 	 * </p>
 	 *
 	 * <p>
-	 * The ratings, the effort and the approval mode come from the chat's metadata bag as the window
-	 * holds it, and are therefore given only for the chat the window has open: the chat is opened
-	 * first (a command of the chat controls), and read afterwards.
+	 * The ratings are read from the chat's recorded turns. The effort and the approval mode come
+	 * from the chat as the window holds it, and are therefore given only for the chat the window has
+	 * open: the chat is opened first (a command of the chat controls), and read afterwards.
 	 * </p>
 	 *
 	 * @param tracker
@@ -171,10 +171,10 @@ public final class ChatTranscripts {
 			response.setContextWindow(backend.contextWindow());
 		}
 
+		for (MessageFeedbackDto entry : ChatHistoryService.feedback(session)) {
+			response.addFeedback(entry);
+		}
 		if (open) {
-			for (MessageFeedbackDto entry : tracker.getFeedback()) {
-				response.addFeedback(entry);
-			}
 			String effort = tracker.getEffort();
 			if (effort != null) {
 				response.setLastEffort(effort);

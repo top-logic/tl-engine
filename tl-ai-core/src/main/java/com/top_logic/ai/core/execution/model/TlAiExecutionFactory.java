@@ -375,6 +375,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentSession#LAST_TASK_ID_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLProperty getLastTaskIdAgentSessionAttr() {
+		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.LAST_TASK_ID_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentSession#LAST_UPDATED_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLProperty getLastUpdatedAgentSessionAttr() {
@@ -848,6 +855,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getActiveFormAgentTaskAttr() {
 		return (com.top_logic.model.TLProperty) getAgentTaskType().getPart(AgentTask.ACTIVE_FORM_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentTask#BLOCKED_BY_ATTR} of {@link AgentTask}.
+	 */
+	public static com.top_logic.model.TLReference getBlockedByAgentTaskAttr() {
+		return (com.top_logic.model.TLReference) getAgentTaskType().getPart(AgentTask.BLOCKED_BY_ATTR);
 	}
 
 	/**

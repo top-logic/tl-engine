@@ -181,6 +181,22 @@ const EN = {
   leftToAnswer: ' left to answer',
   collapse: (kind: string) => `Collapse ${kind}`,
   expand: (kind: string) => `Expand ${kind}`,
+  /** The kind of card that asks the user to sign in at a service an agent wants to use. */
+  signInKind: 'Sign-in',
+  signInRequest: (agent: string, service: string) =>
+    `${agent || 'The agent'} wants to use ${service}. Please sign in.`,
+  signInAction: 'Sign in',
+  signInDialogTitle: (service: string) => `Sign in to ${service}`,
+  signInToken: 'Access token',
+  signInRejected: 'The service did not accept this token. Please check it and try again.',
+  signInFailed: 'The token could not be checked, because the service did not answer. Please try again later.',
+  signInGone:
+    'This request has ended, and the token was not stored. You can still sign in under Settings › Connected applications › Sign in to service.',
+  signInOpened: (service: string) =>
+    `Sign in to ${service} in the new window. The agent goes on once you are signed in.`,
+  signInPopupBlocked:
+    'The browser did not open a window for the page of the service. Please allow pop-ups for this application and try again.',
+  signInStartFailed: 'The sign-in could not be started. Please try again later.',
 
   trace: 'Trace',
   toolsUsed: (count: number) => `${count} tool${count === 1 ? '' : 's'} used`,
@@ -500,6 +516,21 @@ const DE: Bundle = {
   leftToAnswer: ' verbleiben zum Antworten',
   collapse: (kind: string) => `${kind} einklappen`,
   expand: (kind: string) => `${kind} ausklappen`,
+  signInKind: 'Anmeldung',
+  signInRequest: (agent: string, service: string) =>
+    `${agent || 'Der Agent'} möchte ${service} nutzen. Dafür ist eine Anmeldung nötig.`,
+  signInAction: 'Anmelden',
+  signInDialogTitle: (service: string) => `Bei ${service} anmelden`,
+  signInToken: 'Zugangstoken',
+  signInRejected: 'Der Dienst hat dieses Token nicht angenommen. Token prüfen und erneut versuchen.',
+  signInFailed: 'Das Token ließ sich nicht prüfen, weil der Dienst nicht geantwortet hat. Später erneut versuchen.',
+  signInGone:
+    'Diese Anfrage ist beendet, das Token wurde nicht gespeichert. Die Anmeldung ist weiter möglich unter Einstellungen › Verbundene Anwendungen › Dienst anmelden.',
+  signInOpened: (service: string) =>
+    `Die Anmeldung bei ${service} läuft im neuen Fenster. Danach arbeitet der Agent weiter.`,
+  signInPopupBlocked:
+    'Der Browser hat kein Fenster für die Seite des Dienstes geöffnet. Pop-ups für diese Anwendung erlauben und erneut versuchen.',
+  signInStartFailed: 'Die Anmeldung ließ sich nicht starten. Später erneut versuchen.',
 
   trace: 'Verlauf',
   toolsUsed: (count: number) => `${count} Tool${count === 1 ? '' : 's'} benutzt`,

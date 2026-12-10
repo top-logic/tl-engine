@@ -951,8 +951,9 @@ public class PolicyDraft {
 	 * Removes the assignment of the named capability group, declassifying the tools in it.
 	 *
 	 * <p>
-	 * An entry that also gives the group its label, description or preselection keeps those and loses
-	 * only its tools: the group is still shown the same way.
+	 * An entry that also gives the group its label, description, preselection or MCP servers keeps
+	 * those and loses only its tools: the group is still shown the same way, and the tools of its
+	 * servers stay in it.
 	 * </p>
 	 */
 	public void removeAssignment(String group) {
@@ -961,7 +962,7 @@ public class PolicyDraft {
 			return;
 		}
 		if (membership.getLabel() == null && membership.getDescription() == null
-			&& !membership.isPreselected()) {
+			&& !membership.isPreselected() && membership.getServers().isEmpty()) {
 			_config.getToolGroups().remove(group);
 		} else if (!membership.getTools().isEmpty()) {
 			membership.setTools(new ArrayList<>());

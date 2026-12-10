@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The sign-ins of persons at MCP servers that run in the context of the person
+	(com.top_logic.ai.core.mcp.McpSignInService).
+
+	McpSignIn holds the objects of the model type tl.ai.mcp:McpSignIn: who signed in at which server,
+	how and when, but no token. Person and server have columns of their own, because every request
+	to such a server looks the sign-in up by them. The unique index allows one sign-in per person and
+	server, also for two sign-ins at the same time.
+
+	McpSignInSecret holds the token of each sign-in, encrypted and bound to the person and the
+	server of the sign-in. Its rows are no model objects and cannot be reached through the model,
+	TL-Script or the generic UI. The table is not versioned, so that a replaced or removed token
+	leaves no cipher text behind. Deleting the sign-in deletes its row.
+-->
+<objectlist
+	xmlns="http://www.top-logic.com/ns/meta/5.8"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<metaobjects>
+		<metaobject
+			object_name="McpSignIn"
+			super_class="TLObject"
+		>
+			<attributes>
+				<reference
+					att_name="person"
+					branch-global="false"
+					deletion-policy="delete-referer"
+					history-type="current"
+					mandatory="true"
+					monomorphic="true"
+					target-type="Person"
+				/>
+				<mo_attribute
+					att_name="server"
+					att_type="String"
+					db_size="255"
+					mandatory="true"
+				/>
+			</attributes>
+			<index>
+				<mo_index name="personServer"
+					unique="true"
+				>
+					<index-parts>
+						<index_part name="person"/>
+						<index_part name="server"/>
+					</index-parts>
+				</mo_index>
+			</index>
+		</metaobject>
+		<metaobject
+			object_name="McpSignInSecret"
+			super_class="KnowledgeObject"
+			versioned="false"
+		>
+			<annotations>
+				<annotation config:interface="com.top_logic.knowledge.service.xml.annotation.KnowledgeItemFactoryAnnotation">
+					<implementation-factory class="com.top_logic.knowledge.service.db2.StaticKnowledgeObjectFactory"/>
+				</annotation>
+			</annotations>
+			<attributes>
+				<reference
+					att_name="signIn"
+					branch-global="false"
+					deletion-policy="delete-referer"
+					history-type="current"
+					mandatory="true"
+					monomorphic="true"
+					target-type="McpSignIn"
+				/>
+				<mo_attribute
+					att_name="cipherText"
+					att_type="String"
+					db_size="1000000"
+					db_type="clob"
+					mandatory="true"
+				/>
+			</attributes>
+			<index>
+				<mo_index name="signIn"
+					unique="true"
+				>
+					<index-parts>
+						<index_part name="signIn"/>
+					</index-parts>
+				</mo_index>
+			</index>
+		</metaobject>
+	</metaobjects>
+</objectlist>

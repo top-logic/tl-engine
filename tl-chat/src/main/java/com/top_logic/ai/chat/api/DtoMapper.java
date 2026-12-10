@@ -9,17 +9,21 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import com.top_logic.ai.chat.api.messages.InteractionOptionDto;
+import com.top_logic.ai.chat.api.messages.SignInDto;
 import com.top_logic.ai.chat.api.messages.TokenUsageDto;
 import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
 import com.top_logic.ai.chat.layout.ChatMessage;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
 import com.top_logic.ai.core.agent.approval.InteractionOption;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
+import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.scripting.Converters;
+import com.top_logic.util.Resources;
 
 import de.haumacher.msgbuf.data.DataObject;
 import de.haumacher.msgbuf.io.StringR;
@@ -46,9 +50,11 @@ public final class DtoMapper {
 	 *
 	 * @param req
 	 *        The pending interaction request.
+	 * @param locale
+	 *        The language of the reader, in which the texts of a sign-in card are written.
 	 * @return The event DTO ready for SSE serialization.
 	 */
-	public static UserInteractionEvent toUserInteractionEvent(UserInteractionRequest req) {
+	public static UserInteractionEvent toUserInteractionEvent(UserInteractionRequest req, Locale locale) {
 		UserInteractionEvent event = UserInteractionEvent.create()
 			.setRequestId(req.getId())
 			.setQuestion(req.getQuestion())
@@ -56,16 +62,34 @@ public final class DtoMapper {
 			.setHeader(req.getHeader())
 			.setType(req.getType())
 			.setMultiSelect(req.isMultiSelect())
-			.setRemainingMs(remainingMs(req.getCreatedAt(),
-				InteractionTimeoutService.questionTimeout()));
+			.setRemainingMs(remainingMs(req.getCreatedAt(), req.getSignIn() != null
+				// A sign-in waits as long as an approval.
+				? InteractionTimeoutService.approvalTimeout()
+				: InteractionTimeoutService.questionTimeout()));
 		for (InteractionOption option : req.getOptions()) {
 			event.addOption(toOptionDto(option));
+		}
+		if (req.getSignIn() != null) {
+			event.setSignIn(toSignInDto(req.getSignIn(), locale));
 		}
 		InteractionAsker asker = req.getAskedBy();
 		if (asker != null) {
 			event.setAskedBySubagentId(asker.subagentId()).setAskedByAgent(asker.agentName());
 		}
 		return event;
+	}
+
+	/**
+	 * The card of a sign-in at an MCP server, with its texts in the given language of the reader.
+	 */
+	public static SignInDto toSignInDto(SignInRequest signIn, Locale locale) {
+		Resources resources = Resources.getInstance(locale);
+		return SignInDto.create()
+			.setServer(signIn.server())
+			.setLabel(resources.getString(signIn.label()))
+			.setMethod(signIn.method())
+			.setHint(signIn.hint() == null ? "" : resources.getString(signIn.hint()))
+			.setAgent(resources.getString(signIn.agent()));
 	}
 
 	/**

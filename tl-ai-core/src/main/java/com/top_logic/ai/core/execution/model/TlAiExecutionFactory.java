@@ -150,6 +150,14 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	public static final String QUESTION_INTERACTION_TYPE_CLASSIFIER = InteractionType.QUESTION_CLASSIFIER;
 
 	/**
+	 * Name of the classifier <code>SIGN_IN</code> in enumeration <code>InteractionType</code>.
+	 * 
+	 * @deprecated Use {@link InteractionType#SIGN_IN_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String SIGN_IN_INTERACTION_TYPE_CLASSIFIER = InteractionType.SIGN_IN_CLASSIFIER;
+
+	/**
 	 * Name of the enumeration <code>MemoryKind</code> in module {@value #TL_AI_EXECUTION_MODULE}.
 	 * 
 	 * @deprecated Use {@link MemoryKind#TYPE_NAME}.
@@ -1404,6 +1412,16 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	@Deprecated
 	public static com.top_logic.model.TLClassifier getQUESTIONInteractionTypeClassifier() {
 		return InteractionType.questionClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>SIGN_IN</code> of enumeration <code>InteractionType</code>.
+	 * 
+	 * @deprecated Use {@link InteractionType#signinClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getSIGNINInteractionTypeClassifier() {
+		return InteractionType.signinClassifier();
 	}
 
 	/**

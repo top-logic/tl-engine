@@ -12,9 +12,13 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.mcp.HttpMcpTransport.CredentialHeaders;
@@ -43,9 +47,16 @@ import reactor.util.context.Context;
  * </p>
  *
  * <p>
- * For each call of the client (initialize, tools/list, tools/call), the credential provider of an
- * {@link HttpMcpTransport} runs on the thread of the caller, before the wait for the server, see
- * {@link #send(Supplier)}.
+ * For each call of the client (initialize, tools/list, tools/call), the credential provider runs on
+ * the thread of the caller, before the wait for the server, see {@link #send(Supplier)}.
+ * </p>
+ *
+ * <p>
+ * The library also sends requests by itself, with no caller: a new initialize after the server
+ * forgot the session, or a tools/list after the server said that its tools changed. A connection
+ * for all persons gives them the headers of the last call that succeeded. A connection with
+ * credentials of its own, e.g. those of one person, runs its credential provider for each of them
+ * on the thread of the library.
  * </p>
  */
 class McpClientConnection {
@@ -59,6 +70,12 @@ class McpClientConnection {
 
 	/** The credentials of the requests, <code>null</code> for a transport without credentials. */
 	private final CredentialProvider _credentials;
+
+	/**
+	 * Whether the requests that the library sends by itself are authenticated by
+	 * {@link #_credentials} anew, instead of with the headers of the last call that succeeded.
+	 */
+	private final boolean _authenticateOwnRequests;
 
 	/**
 	 * The headers of the last call that succeeded, for the requests that the library sends by
@@ -85,7 +102,28 @@ class McpClientConnection {
 	private volatile List<McpSchema.Tool> _tools = Collections.emptyList();
 
 	/**
-	 * Creates a new connection for the given transport configuration.
+	 * The header with which a server says why it refused a request (RFC 6750).
+	 */
+	private static final String WWW_AUTHENTICATE = "WWW-Authenticate";
+
+	/**
+	 * The <code>scope</code> parameter of a <code>WWW-Authenticate</code> challenge.
+	 */
+	private static final Pattern SCOPE_PARAMETER = Pattern.compile("\\bscope=\"([^\"]*)\"");
+
+	/**
+	 * A plain scope word, as servers name their permissions, e.g. <code>write:issue</code>.
+	 */
+	private static final Pattern SCOPE_WORD = Pattern.compile("[A-Za-z0-9:._/-]{1,64}");
+
+	/**
+	 * How many scopes {@link #missingScope(Throwable)} names at most.
+	 */
+	private static final int MAX_SCOPES = 5;
+
+	/**
+	 * Creates a new connection for the given transport configuration, whose requests carry the
+	 * credentials of the transport.
 	 *
 	 * @param serverName
 	 *        Display name of the MCP server (used in log messages).
@@ -95,9 +133,28 @@ class McpClientConnection {
 	 *        Timeout in seconds for individual tool calls.
 	 */
 	McpClientConnection(String serverName, McpTransportConfig transportConfig, int toolTimeoutSeconds) {
+		this(serverName, transportConfig, toolTimeoutSeconds,
+			transportConfig instanceof HttpMcpTransport http ? http.credentials() : null, false);
+	}
+
+	/**
+	 * Creates a new connection whose requests carry the given credentials, e.g. those of one
+	 * person, also the requests that the library sends by itself.
+	 *
+	 * @param credentials
+	 *        The credentials of all requests, <code>null</code> for requests without credentials.
+	 */
+	McpClientConnection(String serverName, HttpMcpTransport transport, int toolTimeoutSeconds,
+			CredentialProvider credentials) {
+		this(serverName, transport, toolTimeoutSeconds, credentials, true);
+	}
+
+	private McpClientConnection(String serverName, McpTransportConfig transportConfig, int toolTimeoutSeconds,
+			CredentialProvider credentials, boolean authenticateOwnRequests) {
 		_serverName = serverName;
 		_transportConfig = transportConfig;
-		_credentials = transportConfig instanceof HttpMcpTransport http ? http.credentials() : null;
+		_credentials = credentials;
+		_authenticateOwnRequests = authenticateOwnRequests;
 		_toolTimeoutSeconds = toolTimeoutSeconds;
 	}
 
@@ -134,8 +191,8 @@ class McpClientConnection {
 	private McpClientTransport createTransport() {
 		return _transportConfig.createTransport(new HttpMcpTransport.CredentialState() {
 			@Override
-			public CredentialHeaders lastSucceeded() {
-				return _lastSucceeded;
+			public CredentialHeaders ownRequestHeaders() {
+				return McpClientConnection.this.ownRequestHeaders();
 			}
 
 			@Override
@@ -165,8 +222,7 @@ class McpClientConnection {
 	 * Callback for the {@code tools/list_changed} notification.
 	 *
 	 * <p>
-	 * The library asks for the new list by itself, with the headers of the last call that
-	 * succeeded.
+	 * The library asks for the new list by itself, see {@link #ownRequestHeaders()}.
 	 * </p>
 	 */
 	private void onToolsChanged(List<McpSchema.Tool> newTools) {
@@ -281,6 +337,29 @@ class McpClientConnection {
 		if (_rejected.getAndSet(false)) {
 			_credentials.invalidate();
 		}
+		return headers();
+	}
+
+	/**
+	 * The headers of a request that the library sends by itself, on the thread of the library.
+	 */
+	private CredentialHeaders ownRequestHeaders() {
+		if (!_authenticateOwnRequests) {
+			return _lastSucceeded;
+		}
+		if (_credentials == null) {
+			return CredentialHeaders.NONE;
+		}
+		try {
+			return headers();
+		} catch (RuntimeException ex) {
+			// E.g. the person removed the sign-in. The request fails at the server, and it carries
+			// the credentials of nobody else.
+			return CredentialHeaders.NONE;
+		}
+	}
+
+	private CredentialHeaders headers() {
 		Map<String, String> headers = new HashMap<>();
 		_credentials.authenticate(headers::put);
 		return new CredentialHeaders(headers);
@@ -295,11 +374,62 @@ class McpClientConnection {
 		return result;
 	}
 
-	private static boolean isUnauthorized(Throwable failure) {
+	/**
+	 * Whether the server rejected the credentials of a request of the given failure (HTTP 401).
+	 */
+	static boolean isUnauthorized(Throwable failure) {
+		return refusalStatus(failure) == HttpURLConnection.HTTP_UNAUTHORIZED;
+	}
+
+	/**
+	 * The status with which the server refused a request of the given failure: HTTP 401 for missing
+	 * or rejected credentials, HTTP 403 for missing rights, 0 for a failure of another kind.
+	 */
+	static int refusalStatus(Throwable failure) {
+		return refusal(failure)
+			.map(rejection -> rejection.getResponseInfo().statusCode())
+			.orElse(0);
+	}
+
+	/**
+	 * The scope that the server names as missing in the refusal of the given failure, from the
+	 * <code>scope</code> of its <code>WWW-Authenticate</code> header (RFC 6750, error
+	 * <code>insufficient_scope</code>), or <code>null</code> if it names none.
+	 *
+	 * <p>
+	 * Only plain scope words are kept, at most {@link #MAX_SCOPES} of them: the header is text of
+	 * the server, and the name of the scope goes on to the model.
+	 * </p>
+	 */
+	static String missingScope(Throwable failure) {
+		return refusal(failure)
+			.flatMap(rejection -> rejection.getResponseInfo().headers().firstValue(WWW_AUTHENTICATE))
+			.map(McpClientConnection::scopeOf)
+			.orElse(null);
+	}
+
+	/**
+	 * The words of the <code>scope</code> parameter of the given challenge, separated by a space;
+	 * <code>null</code> when it has none that is a plain scope word.
+	 */
+	static String scopeOf(String challenge) {
+		Matcher scope = SCOPE_PARAMETER.matcher(challenge);
+		if (!scope.find()) {
+			return null;
+		}
+		String words = Pattern.compile("\\s+").splitAsStream(scope.group(1))
+			.filter(word -> SCOPE_WORD.matcher(word).matches())
+			.limit(MAX_SCOPES)
+			.collect(Collectors.joining(" "));
+		return words.isEmpty() ? null : words;
+	}
+
+	private static Optional<McpHttpClientTransportAuthorizationException> refusal(Throwable failure) {
 		return ExceptionUtil.getCauseChain(failure).stream()
 			.filter(McpHttpClientTransportAuthorizationException.class::isInstance)
 			.map(McpHttpClientTransportAuthorizationException.class::cast)
-			.anyMatch(rejection -> rejection.getResponseInfo().statusCode() == HttpURLConnection.HTTP_UNAUTHORIZED);
+			.filter(rejection -> rejection.getResponseInfo() != null)
+			.findFirst();
 	}
 
 	/**

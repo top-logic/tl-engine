@@ -31,6 +31,7 @@ import java.util.function.Supplier;
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
@@ -193,7 +194,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		/** Free-text question. */
 		QUESTION,
 		/** Selection from options. */
-		CHOICE;
+		CHOICE,
+		/** Sign-in of the person at an MCP server. */
+		@Label("Sign-in")
+		SIGN_IN;
 	}
 
 	/**
@@ -2526,6 +2530,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				return TlAiExecutionFactory.getQUESTIONInteractionTypeClassifier();
 			case CHOICE:
 				return TlAiExecutionFactory.getCHOICEInteractionTypeClassifier();
+			case SIGN_IN:
+				return TlAiExecutionFactory.getSIGNINInteractionTypeClassifier();
 		}
 		throw new IllegalArgumentException("Unknown interaction type: " + type);
 	}

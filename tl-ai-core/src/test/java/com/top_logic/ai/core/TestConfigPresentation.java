@@ -41,9 +41,10 @@ import com.top_logic.basic.html.SafeHTML;
  *
  * <p>
  * The first question this test asks is the one that has to hold for every text in the module, in
- * both languages: does the whitelist accept it? The security configuration is then held to two
- * further demands of its own - a length cap, and no preformatted XML examples - because its editors
- * put these texts in front of an administrator who is deciding what an agent may do.
+ * both languages: does the whitelist accept it? The security configuration and the configuration
+ * of the web tools are then held to two further demands of their own - a length cap, and no
+ * preformatted XML examples - because their editors put these texts in front of an administrator
+ * who is deciding what an agent may do.
  * </p>
  *
  * <p>
@@ -61,6 +62,9 @@ public class TestConfigPresentation extends BasicTestCase {
 
 	/** The resource keys of the security configuration - the policy, its service and its mode. */
 	private static final String SECURITY_PREFIX = MODULE_PREFIX + "security.";
+
+	/** The resource keys of the web tools - their service and the websites the agents may open. */
+	private static final String WEB_TOOLS_PREFIX = MODULE_PREFIX + "tools.web.";
 
 	/** The languages the module ships. */
 	private static final List<String> LANGUAGES = List.of("en", "de");
@@ -132,11 +136,14 @@ public class TestConfigPresentation extends BasicTestCase {
 		}
 	}
 
-	/** A tooltip of the security configuration is a sentence or three, not the design document. */
+	/**
+	 * A tooltip of the security configuration or of the web tools is a sentence or three, not the
+	 * design document.
+	 */
 	public void testTooltipsStayShort() throws IOException {
 		List<String> tooLong = new ArrayList<>();
 		for (String language : LANGUAGES) {
-			for (Map.Entry<String, String> resource : securityResources(language).entrySet()) {
+			for (Map.Entry<String, String> resource : administratorResources(language).entrySet()) {
 				if (resource.getValue().length() > MAX_TOOLTIP_LENGTH) {
 					tooLong.add(language + ": " + resource.getKey()
 						+ " (" + resource.getValue().length() + " characters)");
@@ -150,7 +157,7 @@ public class TestConfigPresentation extends BasicTestCase {
 	}
 
 	/**
-	 * No tooltip of the security configuration carries a preformatted block.
+	 * No tooltip of the security configuration or of the web tools carries a preformatted block.
 	 *
 	 * <p>
 	 * {@code <pre>} is on the whitelist, so the safe-HTML check cannot object to it - but in one of
@@ -161,7 +168,7 @@ public class TestConfigPresentation extends BasicTestCase {
 	public void testNoTooltipCarriesAnXmlExample() throws IOException {
 		List<String> withExample = new ArrayList<>();
 		for (String language : LANGUAGES) {
-			for (Map.Entry<String, String> resource : securityResources(language).entrySet()) {
+			for (Map.Entry<String, String> resource : administratorResources(language).entrySet()) {
 				if (resource.getValue().contains("<pre>")) {
 					withExample.add(language + ": " + resource.getKey());
 				}
@@ -200,16 +207,17 @@ public class TestConfigPresentation extends BasicTestCase {
 	}
 
 	/**
-	 * The labels and tooltips of the security configuration, as the application reads them.
+	 * The labels and tooltips of the security configuration and of the web tools, as the application
+	 * reads them.
 	 *
 	 * @param language
 	 *        The language suffix of the resource bundle.
-	 * @return The resources whose key names the security package.
+	 * @return The resources whose key names the security package or the package of the web tools.
 	 */
-	private static Map<String, String> securityResources(String language) throws IOException {
+	private static Map<String, String> administratorResources(String language) throws IOException {
 		Map<String, String> result = new TreeMap<>();
 		for (Map.Entry<String, String> resource : moduleResources(language).entrySet()) {
-			if (resource.getKey().startsWith(SECURITY_PREFIX)) {
+			if (resource.getKey().startsWith(SECURITY_PREFIX) || resource.getKey().startsWith(WEB_TOOLS_PREFIX)) {
 				result.put(resource.getKey(), resource.getValue());
 			}
 		}

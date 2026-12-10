@@ -2,7 +2,7 @@ import {
   BACKGROUND_REPORT, React, useTLState, useTLCommand, TLChild, useI18N, KeyboardScopeProvider, EscapeToClose, useFocusTrap,
   firstFocusable, FillBarrier, startPointerDrag, rootClassName, tooltipProps, ButtonDefaults, ThemeIcon, useTokenPx,
   ICON_CLOSE, ICON_MAXIMIZE, ICON_RESTORE, SurfaceProvider, useFloatingFrame, FloatingFrame, FloatingRail,
-  useDisplayClass, useResizeGesture, RESIZE_EDGES,
+  useDisplayClass, useResizeGesture, RESIZE_EDGES, useViewportSize, viewportLength,
 } from 'tl-react-bridge';
 import type { TLCellProps, WindowStateJson, Surface, ResizeAnchor, ResizeSize } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
@@ -120,35 +120,6 @@ function surfaceLimit(surface: Element | null, property: 'maxWidth' | 'maxHeight
   return value.endsWith('px') ? parseFloat(value) : null;
 }
 
-/**
- * The CSS value of a configured window size: a size in percent is a share of the browser window (the token
- * `--tl-size-viewport-width` or `--tl-size-viewport-height`), any other size is used as it is. The percentage cannot
- * be left to CSS, which would relate it to the box the window is placed in.
- */
-function windowSize(size: string, axis: 'width' | 'height'): string {
-  if (!size.endsWith('%')) {
-    return size;
-  }
-  return `calc(${VIEWPORT_SIZE[axis]} * ${parseFloat(size) / 100})`;
-}
-
-/** The size of the browser window along each axis, as the design tokens give it. */
-const VIEWPORT_SIZE = {
-  width: 'var(--tl-size-viewport-width)',
-  height: 'var(--tl-size-viewport-height)',
-};
-
-/** The size of the browser window, updated when the browser window is resized. */
-function useViewportSize(): { width: number; height: number } {
-  const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
-  useEffect(() => {
-    const update = () => setSize({ width: window.innerWidth, height: window.innerHeight });
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
-  return size;
-}
-
 const I18N_KEYS = {
   'js.window.close': 'Close',
   'js.window.maximize': 'Maximize',
@@ -194,8 +165,8 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   const i18n = useI18N(I18N_KEYS);
 
   const title = state.title ?? '';
-  const serverWidth = windowSize(state.width ?? '32rem', 'width');
-  const serverHeight = state.height != null ? windowSize(state.height, 'height') : null;
+  const serverWidth = viewportLength(state.width ?? '32rem', 'width');
+  const serverHeight = state.height != null ? viewportLength(state.height, 'height') : null;
   const customWidth = state.customWidth ?? null;
   const customHeight = state.customHeight ?? null;
   const resizable = state.resizable === true;

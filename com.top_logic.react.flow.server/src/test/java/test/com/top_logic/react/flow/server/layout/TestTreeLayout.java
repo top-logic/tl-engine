@@ -9,6 +9,8 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -1153,6 +1155,252 @@ public class TestTreeLayout extends TestCase {
 	private static double anchorMidY(TreeNode node) {
 		Box anchor = node.getAnchor();
 		return node.getY() + anchor.getY() + 0.5 * anchor.getHeight();
+	}
+
+
+	/** Gap between two sibling nodes in the column offset tests. */
+	private static final double OFFSET_SIBLING_GAP = 10;
+
+	/** Gap between two nodes of different subtrees in the column offset tests. */
+	private static final double OFFSET_SUBTREE_GAP = 25;
+
+	/**
+	 * A child with a column offset in a compact tree lets the following siblings move up into
+	 * the column the offset frees, without overlaps, without boxes on the extended connection
+	 * line, and in the declared child order.
+	 */
+	public void testColumnOffsetCompact() throws IOException {
+		TreeLayout plain = createOffsetTree(true, -1);
+		String plainSvg =
+			writeToFile(diagram(plain), "./target/TestTreeLayout-column-offset-compact-none.svg");
+		TreeLayout offset = createOffsetTree(true, 1);
+		String svg = writeToFile(diagram(offset), "./target/TestTreeLayout-column-offset-compact.svg");
+
+		// (a) The offset saves height, and the second child moves up.
+		assertTrue("Offset must reduce the height: " + offset.getHeight() + " vs. " + plain.getHeight(),
+			offset.getHeight() < plain.getHeight());
+		assertTrue("Second child must move up.",
+			boxBounds(svg, "B")[1] - boxBounds(svg, "R")[1] < boxBounds(plainSvg, "B")[1]
+				- boxBounds(plainSvg, "R")[1]);
+
+		// The offset child is one column further out: in the column of the other children's
+		// children.
+		assertEquals(boxBounds(svg, "B1")[0], boxBounds(svg, "A")[0], 0.01);
+
+		// (b) No overlaps, gaps kept.
+		assertGaps(offset, OFFSET_SIBLING_GAP, OFFSET_SUBTREE_GAP);
+
+		// (c) No line (including the extended line to A) crosses a box.
+		assertNoLineCrossesAnyBox(svg, OFFSET_LABELS);
+
+		// (d) Children in declared order.
+		assertConnectionOrder(offset);
+		assertTrue(boxBounds(svg, "A")[1] < boxBounds(svg, "B")[1]);
+		assertTrue(boxBounds(svg, "B")[1] < boxBounds(svg, "C")[1]);
+	}
+
+	/**
+	 * An explicit column offset of 0 produces exactly the layout without the property.
+	 */
+	public void testColumnOffsetZero() throws IOException {
+		for (boolean compact : new boolean[] { true, false }) {
+			String plainSvg = writeToFile(diagram(createOffsetTree(compact, -1)),
+				"./target/TestTreeLayout-column-offset-unset-" + compact + ".svg");
+			String zeroSvg = writeToFile(diagram(createOffsetTree(compact, 0)),
+				"./target/TestTreeLayout-column-offset-zero-" + compact + ".svg");
+			assertEquals(plainSvg, zeroSvg);
+		}
+	}
+
+	/**
+	 * Without compact mode the offset subtree moves outwards, the height stays unchanged.
+	 */
+	public void testColumnOffsetComfort() throws IOException {
+		TreeLayout plain = createOffsetTree(false, -1);
+		String plainSvg =
+			writeToFile(diagram(plain), "./target/TestTreeLayout-column-offset-comfort-none.svg");
+		TreeLayout offset = createOffsetTree(false, 1);
+		String svg = writeToFile(diagram(offset), "./target/TestTreeLayout-column-offset-comfort.svg");
+
+		assertEquals(plain.getHeight(), offset.getHeight(), 0.01);
+		for (String label : new String[] { "A", "A1", "A1x" }) {
+			assertTrue("Node '" + label + "' must move outwards.",
+				boxBounds(svg, label)[0] > boxBounds(plainSvg, label)[0]);
+		}
+		assertEquals(boxBounds(svg, "B1")[0], boxBounds(svg, "A")[0], 0.01);
+		assertGaps(offset, OFFSET_SIBLING_GAP, OFFSET_SIBLING_GAP);
+		assertNoLineCrossesAnyBox(svg, OFFSET_LABELS);
+		assertConnectionOrder(offset);
+	}
+
+	/**
+	 * A child with a column offset in a column-wise sub-grid moves outwards without overlapping
+	 * anything.
+	 */
+	public void testColumnOffsetColumnWiseGrid() throws IOException {
+		TreeLayout plain = buildOffsetGridTree(false, 0);
+		String plainSvg =
+			writeToFile(diagram(plain), "./target/TestTreeLayout-column-offset-grid-none.svg");
+		TreeLayout tree = buildOffsetGridTree(false, 1);
+		String svg = writeToFile(diagram(tree), "./target/TestTreeLayout-column-offset-grid.svg");
+
+		assertTrue("Offset child must move outwards.",
+			boxBounds(svg, "G2")[0] > boxBounds(plainSvg, "G2")[0]);
+		assertNoOverlap(tree);
+		assertNoLineCrossesAnyBox(svg, gridLabels());
+	}
+
+	/**
+	 * A child with a column offset in a row-wise sub-grid keeps its cell, its descendants move
+	 * outwards without overlapping anything.
+	 */
+	public void testColumnOffsetRowWiseGrid() throws IOException {
+		TreeLayout plain = buildOffsetGridTree(true, 0);
+		String plainSvg =
+			writeToFile(diagram(plain), "./target/TestTreeLayout-column-offset-rowwise-none.svg");
+		TreeLayout tree = buildOffsetGridTree(true, 1);
+		String svg = writeToFile(diagram(tree), "./target/TestTreeLayout-column-offset-rowwise.svg");
+
+		double[] cellPlain = boxBounds(plainSvg, "G2");
+		double[] cell = boxBounds(svg, "G2");
+		assertEquals(cellPlain[0], cell[0], 0.01);
+		assertEquals(cellPlain[1], cell[1], 0.01);
+		assertTrue("Descendants of the offset child must move outwards.",
+			boxBounds(svg, "G2a")[0] > boxBounds(plainSvg, "G2a")[0]);
+		assertTrue("Descendants of the offset child must start right of the other descendants.",
+			boxBounds(svg, "G2a")[0] > boxBounds(svg, "G1a")[2]);
+		assertNoOverlap(tree);
+		assertNoLineCrossesAnyBox(svg, gridLabels());
+	}
+
+	private static final String[] OFFSET_LABELS = { "R", "A", "A1", "A1x", "A2", "A2x", "A3", "A3x",
+		"B", "B1", "B2", "C", "C1", "C2" };
+
+	/**
+	 * Tree {@code R → A, B, C}: {@code A} has a subtree of three levels ({@code A → A1..A3},
+	 * each with one child), {@code B} and {@code C} have subtrees of two levels.
+	 *
+	 * @param columnOffset
+	 *        The column offset of the connection {@code R → A}, or {@code -1} to not set the
+	 *        property.
+	 */
+	private TreeLayout createOffsetTree(boolean compact, int columnOffset) {
+		TreeLayout tree = TreeLayout.create()
+			.setCompact(compact)
+			.setSibblingGapY(OFFSET_SIBLING_GAP)
+			.setSubtreeGapY(OFFSET_SUBTREE_GAP);
+		Box root = node("R");
+		tree.addNode(root);
+
+		Box a = node("A");
+		tree.addNode(a);
+		TreeConnection toA = TreeConnection.create().setParent(connector(root)).setChild(connector(a));
+		if (columnOffset >= 0) {
+			toA.setColumnOffset(columnOffset);
+		}
+		tree.addConnection(toA);
+		for (int i = 1; i <= 3; i++) {
+			Box ai = addChild(tree, a, "A" + i);
+			addChild(tree, ai, "A" + i + "x");
+		}
+
+		Box b = addChild(tree, root, "B");
+		addChild(tree, b, "B1");
+		addChild(tree, b, "B2");
+
+		Box c = addChild(tree, root, "C");
+		addChild(tree, c, "C1");
+		addChild(tree, c, "C2");
+		return tree;
+	}
+
+	/**
+	 * Root with six children {@code G1..G6} in a sub-grid, {@code G1}, {@code G2} and {@code G4}
+	 * with two children each; the connection to {@code G2} has the given column offset.
+	 */
+	private TreeLayout buildOffsetGridTree(boolean rowWise, int columnOffset) {
+		TreeLayout tree = TreeLayout.create()
+			.setChildSplitThreshold(rowWise ? 2 : 3)
+			.setRowWise(rowWise)
+			.setBridgeGapY(20);
+
+		Box root = node("Root");
+		tree.addNode(root);
+		for (int i = 1; i <= 6; i++) {
+			Box child = node("G" + i);
+			tree.addNode(child);
+			tree.addConnection(TreeConnection.create()
+				.setParent(connector(root))
+				.setChild(connector(child))
+				.setColumnOffset(i == 2 ? columnOffset : 0));
+			if (i == 1 || i == 2 || i == 4) {
+				addChild(tree, child, "G" + i + "a");
+				addChild(tree, child, "G" + i + "b");
+			}
+		}
+		return tree;
+	}
+
+	private static String[] gridLabels() {
+		return new String[] { "Root", "G1", "G1a", "G1b", "G2", "G2a", "G2b", "G3", "G4", "G4a", "G4b",
+			"G5", "G6" };
+	}
+
+	private static Diagram diagram(TreeLayout tree) {
+		return Diagram.create().setRoot(Padding.create().setAll(20).setContent(tree));
+	}
+
+	private void assertNoLineCrossesAnyBox(String svg, String[] labels) {
+		for (String label : labels) {
+			assertNoLineCrossesBox(svg, label);
+		}
+	}
+
+	/**
+	 * Asserts that no two node boxes overlap.
+	 */
+	private void assertNoOverlap(TreeLayout tree) {
+		assertGaps(tree, 0, 0);
+	}
+
+	/**
+	 * Asserts that two node boxes sharing an X range keep a vertical distance of at least
+	 * {@code siblingGap} if they have the same parent, and {@code subtreeGap} otherwise.
+	 */
+	private void assertGaps(TreeLayout tree, double siblingGap, double subtreeGap) {
+		TreeRenderInfo info = (TreeRenderInfo) tree.getRenderInfo();
+		List<TreeNode> nodes = new ArrayList<>(info.getNodes());
+		for (int i = 0; i < nodes.size(); i++) {
+			TreeNode n1 = nodes.get(i);
+			for (int j = i + 1; j < nodes.size(); j++) {
+				TreeNode n2 = nodes.get(j);
+				double l1 = n1.getX();
+				double r1 = l1 + n1.getBox().getWidth();
+				double l2 = n2.getX();
+				double r2 = l2 + n2.getBox().getWidth();
+				if (r1 <= l2 || r2 <= l1) {
+					continue;
+				}
+				double gap = n1.getParent() == n2.getParent() ? siblingGap : subtreeGap;
+				double distance = Math.max(n2.getY() - n1.getBottom(), n1.getY() - n2.getBottom());
+				assertTrue("Nodes " + label(n1) + " and " + label(n2) + " are only " + distance
+					+ " apart, expected " + gap + ".", distance >= gap - 0.01);
+			}
+		}
+	}
+
+	private static String label(TreeNode node) {
+		Box box = node.getBox();
+		while (!(box instanceof Text)) {
+			if (box instanceof Border border) {
+				box = border.getContent();
+			} else if (box instanceof Padding padding) {
+				box = padding.getContent();
+			} else {
+				return String.valueOf(box);
+			}
+		}
+		return ((Text) box).getValue();
 	}
 
 }

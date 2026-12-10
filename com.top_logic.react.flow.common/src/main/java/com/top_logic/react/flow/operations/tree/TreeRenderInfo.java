@@ -346,6 +346,7 @@ public class TreeRenderInfo {
 			TreeNode childNode = _nodeForAnchor.get(connection.getChild().getAnchor());
 
 			childNode.setParent(parentNode);
+			childNode.setColumnOffset(Math.max(0, connection.getColumnOffset()));
 			parentNode.addChild(childNode);
 		}
 
@@ -573,6 +574,14 @@ public class TreeRenderInfo {
 	 * below. In non-compact mode children are stacked strictly below the full bounding box of
 	 * the previous sibling, separated by {@link #_siblingGapY}.
 	 * </p>
+	 *
+	 * <p>
+	 * A child with a {@link TreeNode#getColumnOffset() column offset} {@code n} starts in raster
+	 * column {@code n} instead of column 0, its descendants follow accordingly. Its extended
+	 * connection line from the parent's bus is an obstacle for the following siblings. In
+	 * non-compact mode the raster is used only if a child has an offset; the height of the
+	 * packing does not change then.
+	 * </p>
 	 */
 	private void packLinear(TreeNode node) {
 		List<TreeNode> children = node.getChildren();
@@ -590,10 +599,15 @@ public class TreeRenderInfo {
 			// _subtreeGapY.
 			List<SubtreeBoxes> placed = new ArrayList<>();
 			double prevAnchorMid = Double.NEGATIVE_INFINITY;
+			double parentBusX = node.getBox().getWidth() + _gapX / 2;
 			for (TreeNode child : children) {
-				double dx = childOriginX - subtreeMinX(child);
-				shiftSubtree(child, dx, 0);
+				shiftSubtree(child, childOriginX - rasterOrigin(child), 0);
 				SubtreeBoxes candidate = collectSubtree(child);
+				if (child.getColumnOffset() > 0) {
+					// The extended line from the parent's bus to the child crosses the columns the
+					// child skips; no sibling may be placed onto it.
+					candidate._descendants.add(stub(parentBusX, child));
+				}
 				double topDy = -subtreeMinY(child);
 				double dy;
 				if (prevAnchorMid == Double.NEGATIVE_INFINITY) {
@@ -616,11 +630,16 @@ public class TreeRenderInfo {
 			// direct sibling. Without this each child's bus would sit greedily at its own right
 			// edge plus _gapX/2 - a wider sibling's box would then poke past a narrower
 			// sibling's bus column, producing a visual cross of box and bus line.
-			alignSiblingBuses(children);
+			if (hasColumnOffset(children)) {
+				// A column offset is measured in the columns of the sibling subtrees.
+				rasterizeSiblingColumns(children);
+			} else {
+				alignSiblingBuses(children);
+			}
 
 			double curY = 0;
 			for (TreeNode child : children) {
-				double dx = childOriginX - subtreeMinX(child);
+				double dx = childOriginX - rasterOrigin(child);
 				double dy = curY - subtreeMinY(child);
 				shiftSubtree(child, dx, dy);
 				curY = subtreeMaxY(child) + _siblingGapY;
@@ -654,19 +673,65 @@ public class TreeRenderInfo {
 	private void rasterizeSiblingColumns(List<TreeNode> children) {
 		List<double[]> cols = new ArrayList<>();
 		for (TreeNode child : children) {
-			measureColumns(child, 0, cols);
+			measureColumns(child, child.getColumnOffset(), cols);
 		}
 
 		double[] colX = new double[cols.size()];
 		double[] busX = new double[cols.size()];
+		computeRaster(cols, colX, busX);
+
+		for (TreeNode child : children) {
+			applyRaster(child, child.getColumnOffset(), colX, busX);
+		}
+	}
+
+	/**
+	 * Computes the start ({@code colX}) and bus position ({@code busX}) of each raster column
+	 * from the column measures of {@link #measureColumns(TreeNode, int, List)}; column 0 starts
+	 * at 0.
+	 */
+	private void computeRaster(List<double[]> cols, double[] colX, double[] busX) {
 		for (int d = 0; d < cols.size(); d++) {
 			colX[d] = d == 0 ? 0 : busX[d - 1] + Math.max(_gapX / 2, cols.get(d)[1]);
 			busX[d] = colX[d] + cols.get(d)[0] + _gapX / 2;
 		}
+	}
 
-		for (TreeNode child : children) {
-			applyRaster(child, 0, colX, busX);
+	/**
+	 * Whether one of the given nodes is moved outwards by a column offset.
+	 *
+	 * @see TreeNode#getColumnOffset()
+	 */
+	private static boolean hasColumnOffset(List<TreeNode> nodes) {
+		for (TreeNode node : nodes) {
+			if (node.getColumnOffset() > 0) {
+				return true;
+			}
 		}
+		return false;
+	}
+
+	/**
+	 * The X coordinate of the column start of a child's subtree, before the subtree is moved to
+	 * its parent's column.
+	 *
+	 * <p>
+	 * For a child with a {@link TreeNode#getColumnOffset() column offset}, the siblings were
+	 * aligned on a raster starting at 0 ({@link #rasterizeSiblingColumns(List)}), and the child
+	 * keeps its distance to the raster start. Every other subtree starts at its leftmost
+	 * extent.
+	 * </p>
+	 */
+	private double rasterOrigin(TreeNode child) {
+		return child.getColumnOffset() > 0 ? 0 : subtreeMinX(child);
+	}
+
+	/**
+	 * The horizontal connection line from the bus at {@code busX} to the anchor of {@code child},
+	 * as phantom rectangle {@code [x, y, w, 0]} for the obstacle lists of compact packing.
+	 */
+	private double[] stub(double busX, TreeNode child) {
+		return new double[] { busX, anchorMid(child), child.getX() - busX, 0 };
 	}
 
 	/**
@@ -688,7 +753,7 @@ public class TreeRenderInfo {
 			return;
 		}
 		for (TreeNode child : node.getChildren()) {
-			measureColumns(child, depth + 1, cols);
+			measureColumns(child, depth + 1 + child.getColumnOffset(), cols);
 		}
 	}
 
@@ -718,7 +783,7 @@ public class TreeRenderInfo {
 			return;
 		}
 		for (TreeNode child : node.getChildren()) {
-			applyRaster(child, depth + 1, colX, busX);
+			applyRaster(child, depth + 1 + child.getColumnOffset(), colX, busX);
 		}
 	}
 
@@ -835,7 +900,9 @@ public class TreeRenderInfo {
 	 * TreeNode#getBusXOverride() bus-X override} or {@code node.right + _gapX/2}, spanning the
 	 * anchor mid-Ys of {@code node} and its direct children): the parent stem and the stubs
 	 * into the children stay between the bus and the adjacent column strips and cannot cross
-	 * sibling boxes. A sub-grid parent's stubs, in contrast, cross its sub-column strips, so
+	 * sibling boxes. Only the extended stub into a child with a {@link TreeNode#getColumnOffset()
+	 * column offset} crosses the skipped columns and is added as well. A sub-grid parent's
+	 * stubs, in contrast, cross its sub-column strips, so
 	 * {@link #addGridBus(TreeNode, GridInfo, List)} contributes the complete line set.
 	 * </p>
 	 */
@@ -864,6 +931,11 @@ public class TreeRenderInfo {
 			}
 		}
 		result.add(new double[] { busX, topY, 0, botY - topY });
+		for (TreeNode child : children) {
+			if (child.getColumnOffset() > 0) {
+				result.add(stub(busX, child));
+			}
+		}
 	}
 
 	/**
@@ -905,6 +977,10 @@ public class TreeRenderInfo {
 						double grandMid = anchorMid(grand);
 						childBusTop = Math.min(childBusTop, grandMid);
 						childBusBot = Math.max(childBusBot, grandMid);
+						if (child.getColumnOffset() > 0) {
+							// The extended stub crosses the post-grid columns skipped by the offset.
+							result.add(stub(gi.getChildBusX(), grand));
+						}
 					}
 				}
 			}
@@ -1121,6 +1197,14 @@ public class TreeRenderInfo {
 	 * Column-wise grid packing (legacy): distribute children into <code>R = childSplitThreshold</code>
 	 * rows × <code>C = ⌈N/R⌉</code> sub-columns, column-major. Each sub-column packs independently
 	 * in Y; a bottom-bridge is placed below the deepest sub-column connecting all sub-column buses.
+	 *
+	 * <p>
+	 * If a child of a sub-column has a {@link TreeNode#getColumnOffset() column offset}, the
+	 * subtrees of that sub-column are aligned on a shared raster
+	 * ({@link #rasterizeSiblingColumns(List)}) and the child starts in the raster column given
+	 * by its offset. The sub-column is widened accordingly, the stub from the sub-column's bus
+	 * into the child is extended.
+	 * </p>
 	 */
 	private void packGridColumnWise(TreeNode node) {
 		List<TreeNode> children = node.getChildren();
@@ -1137,12 +1221,20 @@ public class TreeRenderInfo {
 			cols.get(i / R).add(children.get(i));
 		}
 
+		// A column offset is measured in the columns of the subtrees in the same sub-column. The
+		// raster origin is the start of the sub-column.
+		for (int c = 0; c < C; c++) {
+			if (hasColumnOffset(cols.get(c))) {
+				rasterizeSiblingColumns(cols.get(c));
+			}
+		}
+
 		// Sub-column widths from subtree bboxes.
 		double[] colW = new double[C];
 		for (int c = 0; c < C; c++) {
 			double w = 0;
 			for (TreeNode ch : cols.get(c)) {
-				w = Math.max(w, subtreeMaxX(ch) - subtreeMinX(ch));
+				w = Math.max(w, subtreeMaxX(ch) - rasterOrigin(ch));
 			}
 			colW[c] = w;
 		}
@@ -1167,7 +1259,7 @@ public class TreeRenderInfo {
 		for (int c = 0; c < C; c++) {
 			double curY = 0;
 			for (TreeNode ch : cols.get(c)) {
-				double dx = colX[c] - subtreeMinX(ch);
+				double dx = colX[c] - rasterOrigin(ch);
 				double dy = curY - subtreeMinY(ch);
 				shiftSubtree(ch, dx, dy);
 				curY = subtreeMaxY(ch) + _siblingGapY;
@@ -1201,6 +1293,11 @@ public class TreeRenderInfo {
 	 * <li>For subtree-bearing children: non-overlap with the bus extent of any earlier
 	 * subtree-bearing sibling at the shared {@code childBusX}.</li>
 	 * </ol>
+	 *
+	 * <p>A sub-grid child with a {@link TreeNode#getColumnOffset() column offset} {@code n} keeps
+	 * the cell of the row-major placement; its descendant block starts {@code n} raster columns
+	 * further out in the post-grid area ({@link #postGridRaster(List)}), the stubs from the
+	 * shared child bus into the block are extended accordingly.</p>
 	 */
 	private void packGridRowWise(TreeNode node) {
 		List<TreeNode> children = node.getChildren();
@@ -1248,6 +1345,11 @@ public class TreeRenderInfo {
 		}
 		double postGridX = colX[C - 1] + colW[C - 1] + _gapX;
 		double childBusX = postGridX - _gapX / 2;
+
+		// Start of the raster columns of the post-grid area, relative to postGridX. A sub-grid
+		// child with a column offset n keeps its cell; its descendant block starts in raster
+		// column n of the post-grid area.
+		double[] postColX = hasColumnOffset(children) ? postGridRaster(children) : null;
 
 		// Adaptive Y stack with per-column bottom, per-column "max past stub Y crossing this col"
 		// (from past children whose own col is > this col), and bus-bottom tracking. curYPost is
@@ -1366,6 +1468,9 @@ public class TreeRenderInfo {
 				if (chGrid != null) {
 					dxDesc = Math.max(dxDesc, childBusX - chGrid.getMinBusX());
 				}
+				if (ch.getColumnOffset() > 0) {
+					dxDesc += postColX[ch.getColumnOffset()];
+				}
 				// Y: the subtree packing already placed ch relative to its children according to
 				// parentAlign/parentOffset (placeParent), and the slot shift above moved that
 				// geometry rigidly — so the preferred Y-shift is zero. Push the block down to
@@ -1435,6 +1540,33 @@ public class TreeRenderInfo {
 
 		// Center parent against the first / last sub-grid child.
 		placeParent(node, children.get(0), children.get(M - 1));
+	}
+
+	/**
+	 * Start of the raster columns of the post-grid area of a row-wise sub-grid, relative to the
+	 * start of the area.
+	 *
+	 * <p>
+	 * The raster is measured over the descendant blocks of all sub-grid children (with the
+	 * grandchildren in column 0) and has at least as many columns as the largest
+	 * {@link TreeNode#getColumnOffset() column offset} of a sub-grid child requires.
+	 * </p>
+	 */
+	private double[] postGridRaster(List<TreeNode> children) {
+		List<double[]> cols = new ArrayList<>();
+		int maxOffset = 0;
+		for (TreeNode ch : children) {
+			maxOffset = Math.max(maxOffset, ch.getColumnOffset());
+			for (TreeNode grand : ch.getChildren()) {
+				measureColumns(grand, grand.getColumnOffset(), cols);
+			}
+		}
+		while (cols.size() <= maxOffset) {
+			cols.add(new double[] { 0, 0 });
+		}
+		double[] colX = new double[cols.size()];
+		computeRaster(cols, colX, new double[cols.size()]);
+		return colX;
 	}
 
 	/**

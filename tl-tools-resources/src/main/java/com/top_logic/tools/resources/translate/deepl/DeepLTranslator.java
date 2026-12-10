@@ -19,13 +19,20 @@ import java.net.ProtocolException;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -130,7 +137,50 @@ public class DeepLTranslator implements Translator {
 	/** URL parameter transmitting {@link Builder#getIgnoreTags()}. */
 	public static final String IGNORE_TAGS = "ignore_tags";
 
+	/** Form field of a glossary creation request carrying the name of the glossary. */
+	public static final String GLOSSARY_NAME = Glossary.NAME__PROP;
+
+	/** Form field of a glossary creation request naming the format of {@link #ENTRIES}. */
+	public static final String ENTRIES_FORMAT = "entries_format";
+
+	/** Value of {@link #ENTRIES_FORMAT} for tab-separated values. */
+	public static final String ENTRIES_FORMAT_TSV = "tsv";
+
+	/** Form field of a glossary creation request carrying the entries of the glossary. */
+	public static final String ENTRIES = "entries";
+
+	/** Default of {@link Builder#getGlossaryMaxAge()}. */
+	public static final Duration DEFAULT_GLOSSARY_MAX_AGE = Duration.ofDays(30);
+
+	/** Number of hexadecimal digits of the checksum in a {@link #glossaryName(String, String)}. */
+	public static final int CHECKSUM_LENGTH = 8;
+
+	private static final String CHECKSUM_ALGORITHM = "SHA-256";
+
 	private static final int MAX_REQUEST_SIZE = 30 * 1024;
+
+	/**
+	 * A glossary given by its contents.
+	 *
+	 * <p>
+	 * At DeepL, it is stored under the name {@link DeepLTranslator#glossaryName(String, String)}
+	 * of its base name and contents.
+	 * </p>
+	 *
+	 * @param baseName
+	 *        The name of the glossary without checksum, e.g. <code>tl-en-de</code>.
+	 * @param contents
+	 *        The entries of the glossary in tab-separated values format.
+	 */
+	public record GlossaryContent(String baseName, String contents) {
+
+		/**
+		 * The name of this glossary at DeepL.
+		 */
+		public String name() {
+			return glossaryName(baseName, contents);
+		}
+	}
 
 	/**
 	 * Builder for {@link DeepLTranslator}s
@@ -158,6 +208,12 @@ public class DeepLTranslator implements Translator {
 		private boolean _tagHandling;
 
 		private Map<String, Map<String, String>> _glossaryNames = Collections.emptyMap();
+
+		private Map<String, Map<String, GlossaryContent>> _glossaryContents = Collections.emptyMap();
+
+		private Duration _glossaryMaxAge = DEFAULT_GLOSSARY_MAX_AGE;
+
+		private boolean _glossariesRequired;
 
 		/**
 		 * Gets the host of the translation API. Use the official {@link URL}, otherwise consider to
@@ -337,7 +393,8 @@ public class DeepLTranslator implements Translator {
 			return new DeepLTranslator(
 				authentication(),
 				url(LANGUAGES), createTranslateUrl(),
-				url(GLOSSARIES_PATH), id -> url(GLOSSARIES_PATH + '/' + id), _glossaryNames);
+				url(GLOSSARIES_PATH), id -> url(GLOSSARIES_PATH + '/' + id), _glossaryNames, _glossaryContents,
+				_glossaryMaxAge, _glossariesRequired);
 		}
 
 		private URL url(String path) {
@@ -365,6 +422,63 @@ public class DeepLTranslator implements Translator {
 		public void setGlossaries(Map<String, Map<String, String>> glossaries) {
 			_glossaryNames = glossaries;
 		}
+
+		/**
+		 * Source language mapped to target language mapped to the contents of the glossary to use
+		 * for that translation direction.
+		 *
+		 * <p>
+		 * Before the first translation in such a direction, the translator ensures that DeepL has
+		 * the glossary, see {@link DeepLTranslator#ensureGlossary(String, String, String, String)}.
+		 * For a direction given here, an entry of {@link #getGlossaryNames()} is not used.
+		 * </p>
+		 */
+		public Map<String, Map<String, GlossaryContent>> getGlossaryContents() {
+			return _glossaryContents;
+		}
+
+		/**
+		 * @see #getGlossaryContents()
+		 */
+		public void setGlossaryContents(Map<String, Map<String, GlossaryContent>> glossaryContents) {
+			_glossaryContents = glossaryContents;
+		}
+
+		/**
+		 * The age after which a glossary of an earlier contents of a
+		 * {@link #getGlossaryContents() glossary given by contents} is deleted at DeepL.
+		 *
+		 * @see DeepLTranslator#ensureGlossary(String, String, String, String)
+		 */
+		public Duration getGlossaryMaxAge() {
+			return _glossaryMaxAge;
+		}
+
+		/**
+		 * @see #getGlossaryMaxAge()
+		 */
+		public void setGlossaryMaxAge(Duration glossaryMaxAge) {
+			_glossaryMaxAge = glossaryMaxAge;
+		}
+
+		/**
+		 * Whether a glossary of {@link #getGlossaryNames()} that does not exist at DeepL is an
+		 * error.
+		 *
+		 * <p>
+		 * If not set, a translation in the direction of such a glossary is done without glossary.
+		 * </p>
+		 */
+		public boolean getGlossariesRequired() {
+			return _glossariesRequired;
+		}
+
+		/**
+		 * @see #getGlossariesRequired()
+		 */
+		public void setGlossariesRequired(boolean glossariesRequired) {
+			_glossariesRequired = glossariesRequired;
+		}
 	}
 
 	private final URL _languagesLookupUrl;
@@ -376,7 +490,23 @@ public class DeepLTranslator implements Translator {
 	 */
 	private final Map<String, Map<String, String>> _glossaryNameIndex;
 
+	/**
+	 * Map from source language to target language to the contents of the glossary to use for this
+	 * combination.
+	 */
+	private final Map<String, Map<String, GlossaryContent>> _glossaryContentIndex;
+
+	private final Duration _glossaryMaxAge;
+
+	private final boolean _glossariesRequired;
+
 	private Map<String, String> _glossaryIdIndex;
+
+	/**
+	 * IDs of the glossaries ensured by {@link #ensureGlossary(String, String, String, String)},
+	 * indexed by their names.
+	 */
+	private final Map<String, String> _ensuredGlossaryIds = new HashMap<>();
 
 	private URL _glossariesLookupUrl;
 
@@ -392,16 +522,28 @@ public class DeepLTranslator implements Translator {
 	 * @param glossaryNameIndex
 	 *        Mapping of source language to target language to name of the glossary to use for this
 	 *        translation direction.
+	 * @param glossaryContentIndex
+	 *        Mapping of source language to target language to the contents of the glossary to use
+	 *        for this translation direction, see {@link Builder#getGlossaryContents()}.
+	 * @param glossaryMaxAge
+	 *        See {@link Builder#getGlossaryMaxAge()}.
+	 * @param glossariesRequired
+	 *        See {@link Builder#getGlossariesRequired()}.
 	 */
 	public DeepLTranslator(ConnectionAuthentication authentication, URL languagesLookupURL, String translateUrl, URL glossariesLookupUrl,
 			Function<String, URL> glossaryDeleteUrl,
-			Map<String, Map<String, String>> glossaryNameIndex) {
+			Map<String, Map<String, String>> glossaryNameIndex,
+			Map<String, Map<String, GlossaryContent>> glossaryContentIndex, Duration glossaryMaxAge,
+			boolean glossariesRequired) {
 		_authentication = authentication;
 		_languagesLookupUrl = languagesLookupURL;
 		_translateUrl = translateUrl;
 		_glossariesLookupUrl = glossariesLookupUrl;
 		_glossaryUrl = glossaryDeleteUrl;
 		_glossaryNameIndex = glossaryNameIndex;
+		_glossaryContentIndex = glossaryContentIndex;
+		_glossaryMaxAge = glossaryMaxAge;
+		_glossariesRequired = glossariesRequired;
 	}
 
 	/**
@@ -468,24 +610,139 @@ public class DeepLTranslator implements Translator {
 			}
 		}
 
+		return postGlossary(source, target, name, contents);
+	}
+
+	/**
+	 * Makes sure that DeepL has the glossary with the given contents.
+	 *
+	 * <p>
+	 * The glossary is stored under the name {@link #glossaryName(String, String)} of the given base
+	 * name and contents. If DeepL has no glossary of this name, it is created. No other glossary is
+	 * replaced, so translators of different contents of the same glossary do not interfere.
+	 * </p>
+	 *
+	 * <p>
+	 * Glossaries of the same base name but another checksum, which are older than
+	 * {@link Builder#getGlossaryMaxAge()}, are deleted. A glossary deleted this way that is still
+	 * in use is created again by its next user.
+	 * </p>
+	 *
+	 * @param source
+	 *        The source language of the glossary.
+	 * @param target
+	 *        The destination language of the glossary.
+	 * @param baseName
+	 *        The name of the glossary without checksum.
+	 * @param contents
+	 *        The contents of the glossary in tab-separated values format.
+	 * @return The ID of the glossary.
+	 */
+	public synchronized String ensureGlossary(String source, String target, String baseName, String contents)
+			throws IOException {
+		String name = glossaryName(baseName, contents);
+		String ensuredId = _ensuredGlossaryIds.get(name);
+		if (ensuredId != null) {
+			return ensuredId;
+		}
+
+		Glossaries glossaries = requestGlossaries();
+		String id = null;
+		for (Glossary existing : glossaries.getGlossaries()) {
+			if (name.equals(existing.getName())) {
+				id = existing.getGlossaryId();
+				LOG.info("Using glossary " + toString(existing) + ".");
+				break;
+			}
+		}
+		if (id == null) {
+			id = postGlossary(source, target, name, contents);
+		}
+		_ensuredGlossaryIds.put(name, id);
+
+		deleteOutdatedGlossaries(glossaries, baseName, name);
+		return id;
+	}
+
+	private void deleteOutdatedGlossaries(Glossaries glossaries, String baseName, String currentName) {
+		Pattern checksumNames = Pattern.compile(Pattern.quote(baseName) + "-[0-9a-f]{" + CHECKSUM_LENGTH + "}");
+		Instant limit = Instant.now().minus(_glossaryMaxAge);
+		for (Glossary existing : glossaries.getGlossaries()) {
+			String name = existing.getName();
+			if (name == null || name.equals(currentName) || !checksumNames.matcher(name).matches()) {
+				continue;
+			}
+			Instant created = parseTime(existing.getCreationTime());
+			if (created == null) {
+				LOG.warn("Glossary " + toString(existing) + " has no valid creation time '"
+					+ existing.getCreationTime() + "', not deleted.");
+				continue;
+			}
+			if (!created.isBefore(limit)) {
+				continue;
+			}
+			LOG.info("Deleting outdated glossary " + toString(existing) + " created " + created + ".");
+			try {
+				request("DELETE", _glossaryUrl.apply(existing.getGlossaryId()), null);
+			} catch (IOException | RuntimeException ex) {
+				// Another translator may have deleted it in the meantime.
+				LOG.warn("Deleting glossary " + toString(existing) + " failed: " + ex.getMessage());
+			}
+		}
+	}
+
+	private static Instant parseTime(String time) {
+		if (isEmpty(time)) {
+			return null;
+		}
+		try {
+			return Instant.parse(time);
+		} catch (DateTimeParseException ex) {
+			return null;
+		}
+	}
+
+	private String postGlossary(String source, String target, String name, String contents) throws IOException {
 		Writer writer = new StringWriter();
-		
-		writeField(writer, "name", encode(name));
+
+		writeField(writer, GLOSSARY_NAME, encode(name));
 		writer.append('&');
-		writeField(writer, "source_lang", source);
+		writeField(writer, SOURCE_LANG, source);
 		writer.append('&');
-		writeField(writer, "target_lang", target);
+		writeField(writer, TARGET_LANG, target);
 		writer.append('&');
-		writeField(writer, "entries_format", "tsv");
+		writeField(writer, ENTRIES_FORMAT, ENTRIES_FORMAT_TSV);
 		writer.append('&');
-		writeField(writer, "entries", encode(contents));
+		writeField(writer, ENTRIES, encode(contents));
 
 		String result = request("POST", _glossariesLookupUrl, writer.toString());
 		Glossary glossary = Glossary.readGlossary(json(result));
 
-		LOG.info("Created glossary entry: " + toString(glossary));
+		LOG.info("Created glossary " + toString(glossary) + ".");
 
 		return glossary.getGlossaryId();
+	}
+
+	/**
+	 * The name of a glossary at DeepL, formed from its base name and a checksum of its contents.
+	 *
+	 * @param baseName
+	 *        The name of the glossary without checksum, e.g. <code>tl-en-de</code>.
+	 * @param contents
+	 *        The contents of the glossary.
+	 * @return The base name followed by a dash and the first {@link #CHECKSUM_LENGTH} hexadecimal
+	 *         digits of the SHA-256 checksum of the UTF-8 encoded contents, e.g.
+	 *         <code>tl-en-de-3f9a2c1e</code>.
+	 */
+	public static String glossaryName(String baseName, String contents) {
+		MessageDigest digest;
+		try {
+			digest = MessageDigest.getInstance(CHECKSUM_ALGORITHM);
+		} catch (NoSuchAlgorithmException ex) {
+			throw new IllegalStateException("No " + CHECKSUM_ALGORITHM + " support.", ex);
+		}
+		String checksum = HexFormat.of().formatHex(digest.digest(contents.getBytes(StandardCharsets.UTF_8)));
+		return baseName + "-" + checksum.substring(0, CHECKSUM_LENGTH);
 	}
 
 	private URL buildTranslateURL(String sourceLanguage, String targetLanguage) throws IOException {
@@ -503,14 +760,41 @@ public class DeepLTranslator implements Translator {
 
 	/**
 	 * The ID of the glossary in use for the translation from source to target language.
+	 *
+	 * @return The glossary ID, <code>null</code> if no glossary is configured for this direction,
+	 *         or if a glossary configured by name does not exist at DeepL and
+	 *         {@link Builder#getGlossariesRequired()} is not set.
+	 * @throws IllegalStateException
+	 *         If the configured glossary cannot be created, or if a glossary configured by name
+	 *         does not exist at DeepL and {@link Builder#getGlossariesRequired()} is set.
 	 */
-	private String getGlossaryId(String sourceLanguage, String targetLanguage) throws IOException {
+	private synchronized String getGlossaryId(String sourceLanguage, String targetLanguage) throws IOException {
+		GlossaryContent content =
+			_glossaryContentIndex.getOrDefault(sourceLanguage, Collections.emptyMap()).get(targetLanguage);
+		if (content != null) {
+			try {
+				return ensureGlossary(sourceLanguage, targetLanguage, content.baseName(), content.contents());
+			} catch (IOException | RuntimeException ex) {
+				throw new IllegalStateException("Cannot create glossary '" + content.name() + "' for "
+					+ sourceLanguage + " -> " + targetLanguage + ": " + ex.getMessage(), ex);
+			}
+		}
+
 		String glossaryName =
 			_glossaryNameIndex.getOrDefault(sourceLanguage, Collections.emptyMap()).get(targetLanguage);
 		if (glossaryName == null) {
 			return null;
 		}
-	
+
+		String id = glossaryIdIndex().get(glossaryName);
+		if (id == null && _glossariesRequired) {
+			throw new IllegalStateException("Glossary '" + glossaryName + "' for " + sourceLanguage + " -> "
+				+ targetLanguage + " does not exist at DeepL.");
+		}
+		return id;
+	}
+
+	private Map<String, String> glossaryIdIndex() throws IOException {
 		if (_glossaryIdIndex == null) {
 			Glossaries glossaries = requestGlossaries();
 	
@@ -521,8 +805,7 @@ public class DeepLTranslator implements Translator {
 	
 			_glossaryIdIndex = idIndex;
 		}
-	
-		return _glossaryIdIndex.get(glossaryName);
+		return _glossaryIdIndex;
 	}
 
 	private String toString(Glossary glossary) {

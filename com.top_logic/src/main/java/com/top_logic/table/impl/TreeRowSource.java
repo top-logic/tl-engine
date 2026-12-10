@@ -342,6 +342,33 @@ public class TreeRowSource<N, R> implements RowSource<R>, RowHierarchy<R> {
 	}
 
 	@Override
+	public boolean isFinite() {
+		return _structure.isFinite();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The keys are those of the nodes whose own business object the current filter lets pass - the
+	 * nodes {@link #matchCount(FilterSpec)} counts for it -, in display order, the descendants of a
+	 * collapsed node included. An ancestor the filter displays only to lead to a matching
+	 * descendant is no matching row. Of a tree that is not {@link TreeStructure#isFinite() finite}
+	 * only the displayed nodes are searched, since its complete node set cannot be enumerated.
+	 * </p>
+	 */
+	@Override
+	public List<Object> matchingKeys() {
+		List<Object> result = new ArrayList<>();
+		for (Row<R> row : allRows()) {
+			if (_predicate == null || _predicate.test(row.data())) {
+				result.add(row.key());
+			}
+		}
+		return result;
+	}
+
+	@Override
 	public List<Row<R>> roots() {
 		return rows(null, _structure.roots(), 0);
 	}

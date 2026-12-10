@@ -239,6 +239,8 @@ export interface RunMeta {
   /** What the run cost, in `currency`, once it has reported it; absent while unknown. */
   cost?: number
   currency?: string
+  /** The tokens the run consumed, once it has reported them; absent while unknown. */
+  usage?: TokenUsage
   timestamp: number
 }
 
@@ -559,6 +561,22 @@ export interface TokenUsage {
 export function promptTokens(usage: TokenUsage | undefined): number {
   if (!usage) return 0
   return (usage.inputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+}
+
+/** Whether a usage reports any consumption at all. */
+export function hasTokens(usage: TokenUsage | undefined): usage is TokenUsage {
+  return promptTokens(usage) + (usage?.outputTokens ?? 0) + (usage?.thinkingTokens ?? 0) > 0
+}
+
+/** Two usages added count by count. */
+export function addTokens(a: TokenUsage, b: TokenUsage): TokenUsage {
+  return {
+    inputTokens: (a.inputTokens ?? 0) + (b.inputTokens ?? 0),
+    outputTokens: (a.outputTokens ?? 0) + (b.outputTokens ?? 0),
+    thinkingTokens: (a.thinkingTokens ?? 0) + (b.thinkingTokens ?? 0),
+    cacheReadTokens: (a.cacheReadTokens ?? 0) + (b.cacheReadTokens ?? 0),
+    cacheWriteTokens: (a.cacheWriteTokens ?? 0) + (b.cacheWriteTokens ?? 0),
+  }
 }
 
 /** Tokens the model wrote in the turn: the answer plus any thinking. */

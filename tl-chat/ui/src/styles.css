@@ -2784,13 +2784,16 @@
   white-space: nowrap;
 }
 
-/* What the run cost, after the line; it is never cut. */
+/* The tokens and the cost of the run, after the line; they are never cut. */
+.run-summary-tokens,
+.run-meta-tokens,
 .run-summary-cost,
 .run-meta-cost {
   flex: 0 0 auto;
   white-space: nowrap;
 }
 
+.run-summary-tokens::before,
 .run-summary-cost::before {
   content: "\00B7";
   margin-inline-end: 0.35rem;

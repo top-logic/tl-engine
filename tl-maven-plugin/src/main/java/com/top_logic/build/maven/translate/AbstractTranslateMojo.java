@@ -8,6 +8,7 @@ package com.top_logic.build.maven.translate;
 import javax.inject.Inject;
 
 import org.apache.maven.plugin.AbstractMojo;
+import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.settings.Server;
 import org.apache.maven.settings.Settings;
@@ -66,7 +67,7 @@ public abstract class AbstractTranslateMojo extends AbstractMojo {
 	/**
 	 * Initializes {@link #_translator}
 	 */
-	protected final void initTranslator() {
+	protected final void initTranslator() throws MojoExecutionException {
 		DeepLTranslator.Builder builder = new DeepLTranslator.Builder();
 		initTranslator(builder);
 		_translator = builder.build();
@@ -74,8 +75,11 @@ public abstract class AbstractTranslateMojo extends AbstractMojo {
 
 	/**
 	 * Hook for subclasses to enhance the given builder.
+	 *
+	 * @throws MojoExecutionException
+	 *         If the configuration of the translator is invalid.
 	 */
-	protected void initTranslator(DeepLTranslator.Builder builder) {
+	protected void initTranslator(DeepLTranslator.Builder builder) throws MojoExecutionException {
 		builder.setApiHost(apiHost);
 		builder.setApiKey(getApiKey());
 	}

@@ -90,6 +90,9 @@ public class DeepLTranslator implements Translator {
 	 */
 	public static final String SOURCE_LANG = "source_lang";
 
+	/** Form field of a translation request carrying the text to translate. */
+	public static final String TEXT = "text";
+
 	/** The language into which the text should be translated. */
 	public static final String TARGET_LANG = "target_lang";
 
@@ -860,7 +863,7 @@ public class DeepLTranslator implements Translator {
 		String body;
 		if (text != null && !text.isEmpty()) {
 			checkRequestSize(text);
-			body = "text=" + URLEncoder.encode(text, StandardCharsets.UTF_8);
+			body = TEXT + "=" + URLEncoder.encode(text, StandardCharsets.UTF_8);
 		} else {
 			body = null;
 		}

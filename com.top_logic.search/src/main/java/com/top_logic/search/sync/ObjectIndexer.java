@@ -29,9 +29,6 @@ import com.top_logic.search.embed.Embedder;
 import com.top_logic.search.embed.EmbeddingException;
 import com.top_logic.search.lucene.ChunkDocument;
 import com.top_logic.search.lucene.IndexGeneration;
-import com.top_logic.search.lucene.IndexSchema;
-import com.top_logic.search.lucene.StoredChunk;
-import com.top_logic.search.lucene.Vectors;
 import com.top_logic.search.text.Chunker;
 
 /**
@@ -125,16 +122,8 @@ public final class ObjectIndexer {
 			return 0;
 		}
 
-		Map<String, float[]> known = new HashMap<>();
-		if (_embedder != null) {
-			known(target, contents.keySet(), known);
-			if (reuse != null) {
-				known(reuse, contents.keySet(), known);
-			}
-		}
-
 		Map<IndexedClass.PendingChunk, String> hashes = new HashMap<>();
-		Map<String, String> missing = new LinkedHashMap<>();
+		Map<String, String> texts = new LinkedHashMap<>();
 		if (_embedder != null) {
 			for (IndexedClass.Content content : contents.values()) {
 				for (IndexedClass.PendingChunk chunk : content.chunks()) {
@@ -144,9 +133,21 @@ public final class ObjectIndexer {
 					}
 					String hash = hash(chunk.embeddingText());
 					hashes.put(chunk, hash);
-					if (!known.containsKey(hash)) {
-						missing.putIfAbsent(hash, chunk.embeddingText());
-					}
+					texts.putIfAbsent(hash, chunk.embeddingText());
+				}
+			}
+		}
+
+		Map<String, float[]> known = new HashMap<>();
+		Map<String, String> missing = new LinkedHashMap<>();
+		if (_embedder != null) {
+			known(target, texts.keySet(), known);
+			if (reuse != null) {
+				known(reuse, texts.keySet(), known);
+			}
+			for (Map.Entry<String, String> text : texts.entrySet()) {
+				if (!known.containsKey(text.getKey())) {
+					missing.put(text.getKey(), text.getValue());
 				}
 			}
 			if (!missing.isEmpty()) {
@@ -176,34 +177,20 @@ public final class ObjectIndexer {
 	}
 
 	/**
-	 * Adds the vectors the given generation holds for the given objects, by the hash of their
-	 * embedded text.
+	 * Adds the vectors the given generation holds of those of the given text hashes the result has
+	 * no vector of yet.
 	 */
-	private static void known(IndexGeneration generation, Collection<String> objects, Map<String, float[]> result)
+	private static void known(IndexGeneration generation, Collection<String> hashes, Map<String, float[]> result)
 			throws IOException {
-		generation.search(searcher -> {
-			for (String object : objects) {
-				List<StoredChunk> stored = IndexGeneration.chunksOf(searcher, object);
-				List<StoredChunk> withVector = new ArrayList<>();
-				for (StoredChunk chunk : stored) {
-					if (chunk.textHash() != null && !result.containsKey(chunk.textHash())) {
-						withVector.add(chunk);
-					}
-				}
-				if (withVector.isEmpty()) {
-					continue;
-				}
-				int[] docs = withVector.stream().mapToInt(StoredChunk::doc).toArray();
-				Map<Integer, float[]> vectors = Vectors.read(searcher.getIndexReader(), IndexSchema.VECTOR, docs);
-				for (StoredChunk chunk : withVector) {
-					float[] vector = vectors.get(chunk.doc());
-					if (vector != null) {
-						result.put(chunk.textHash(), vector);
-					}
-				}
+		List<String> wanted = new ArrayList<>();
+		for (String hash : hashes) {
+			if (!result.containsKey(hash)) {
+				wanted.add(hash);
 			}
-			return null;
-		});
+		}
+		if (!wanted.isEmpty()) {
+			result.putAll(generation.search(searcher -> IndexGeneration.vectorsOfTexts(searcher, wanted)));
+		}
 	}
 
 	/**

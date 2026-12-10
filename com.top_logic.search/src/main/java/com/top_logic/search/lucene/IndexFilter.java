@@ -15,7 +15,6 @@ import java.util.Set;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.search.BooleanClause.Occur;
 import org.apache.lucene.search.BooleanQuery;
-import org.apache.lucene.search.MatchAllDocsQuery;
 import org.apache.lucene.search.MatchNoDocsQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.TermInSetQuery;
@@ -26,8 +25,10 @@ import org.apache.lucene.util.BytesRef;
  * Which chunks a query may find at all, applied inside Lucene to both the word and the meaning side.
  *
  * <p>
- * Because the filter is part of the query, both rankings contain only chunks that pass it. Lucene
- * runs the vector search exactly when the filter passes few documents.
+ * Because the filter is part of the query, both rankings contain only chunks that pass it. The
+ * vector graph holds texts rather than chunks; it is restricted to the texts of the chunks that pass
+ * the filter {@link #withoutExclusions() without its exclusions}, and Lucene searches it exactly when
+ * few texts remain.
  * </p>
  *
  * @param types
@@ -51,6 +52,13 @@ public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
 	 */
 	public IndexFilter(Set<String> types, Map<String, Set<String>> keywords, Set<String> excluded) {
 		this(types, keywords, Map.of(), excluded);
+	}
+
+	/**
+	 * This filter without its {@link #excluded()} objects.
+	 */
+	public IndexFilter withoutExclusions() {
+		return excluded.isEmpty() ? this : new IndexFilter(types, keywords, attributes, Set.of());
 	}
 
 	/**
@@ -94,7 +102,7 @@ public record IndexFilter(Set<String> types, Map<String, Set<String>> keywords,
 		}
 		BooleanQuery.Builder result = new BooleanQuery.Builder();
 		if (required.isEmpty()) {
-			result.add(new MatchAllDocsQuery(), Occur.FILTER);
+			result.add(IndexSchema.chunks(), Occur.FILTER);
 		}
 		for (Query query : required) {
 			result.add(query, Occur.FILTER);

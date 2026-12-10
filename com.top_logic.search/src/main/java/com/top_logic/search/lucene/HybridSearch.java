@@ -10,6 +10,7 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,19 +19,29 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.lucene.analysis.Analyzer;
+import org.apache.lucene.index.LeafReaderContext;
+import org.apache.lucene.index.SortedDocValues;
 import org.apache.lucene.index.StoredFields;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.queries.mlt.MoreLikeThis;
 import org.apache.lucene.search.BooleanClause.Occur;
 import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.DisjunctionMaxQuery;
+import org.apache.lucene.search.DocIdSetIterator;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.KnnFloatVectorQuery;
 import org.apache.lucene.search.MultiTermQuery;
 import org.apache.lucene.search.PrefixQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
-import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.search.ScoreMode;
+import org.apache.lucene.search.Scorer;
+import org.apache.lucene.search.Sort;
+import org.apache.lucene.search.SortField;
+import org.apache.lucene.search.TermInSetQuery;
+import org.apache.lucene.search.TermQuery;
+import org.apache.lucene.search.Weight;
+import org.apache.lucene.util.Bits;
 import org.apache.lucene.util.BytesRef;
 import org.apache.lucene.util.QueryBuilder;
 
@@ -39,15 +50,18 @@ import org.apache.lucene.util.QueryBuilder;
  * on the vectors, both under the same filter, fused by {@link Rrf} and collapsed to objects.
  *
  * <p>
- * <b>Bounded.</b> Each side reads at most {@link Request#depth()} chunks, whatever the size of the
+ * <b>Bounded.</b> Each side returns at most {@link Request#depth()} chunks, whatever the size of the
  * index. A caller that needs more asks again with a larger depth.
  * </p>
  *
  * <p>
- * <b>Vector recall.</b> The vectors are quantized to 7 bits, and HNSW is approximate. The meaning
- * side therefore asks the graph for {@link Request#overfetch()} times the depth and orders those
- * candidates by the exact dot product of the raw float vectors, which the quantized format keeps.
- * With 4 times, recall@10 against exact search was 1.0 in the scout's measurement.
+ * <b>Vector recall.</b> The vector graph holds each distinct vector once (see
+ * {@link IndexSchema#VECTOR_KEY}); a vector found stands for every chunk with this vector that passes
+ * the filter, with the vector's score. The vectors are quantized to 7 bits, and HNSW is approximate. The
+ * meaning side therefore asks the graph for {@link Request#overfetch()} times the depth and orders
+ * those candidates by the exact dot product of the raw float vectors, which the quantized format
+ * keeps; while the vectors found stand for fewer chunks than the depth, it asks again for twice as
+ * many.
  * </p>
  *
  * <p>
@@ -121,7 +135,8 @@ public final class HybridSearch {
 	 * @param hits
 	 *        Every object either side found, best first.
 	 * @param chunksRead
-	 *        How many chunks both sides read together; bounded by the request, not by the index.
+	 *        How many chunks and vectors both sides read together; bounded by the request, not by the
+	 *        index.
 	 * @param exhausted
 	 *        Whether both sides found fewer chunks than they were allowed to read, so a deeper search
 	 *        would find nothing more.
@@ -320,24 +335,13 @@ public final class HybridSearch {
 		}
 
 		List<ScoreDoc> meaningChunks = List.of();
-		int knnRead = 0;
-		boolean farReached = false;
-		int k = Math.min(MAX_KNN, Math.max(depth, depth * request.overfetch()));
+		int vectorsRead = 0;
+		boolean meaningExhausted = true;
 		if (request.vector() != null) {
-			float[] vector = Vectors.normalized(request.vector());
-			TopDocs candidates = searcher.search(new KnnFloatVectorQuery(IndexSchema.VECTOR, vector, k, filter), k);
-			knnRead = candidates.scoreDocs.length;
-			meaningChunks = rescore(searcher, vector, candidates.scoreDocs, depth);
-			int near = 0;
-			while (near < meaningChunks.size() && meaningChunks.get(near).score >= request.minSimilarity()) {
-				near++;
-			}
-			if (request.minSimilarity() > 0 && near < meaningChunks.size()) {
-				// The rest is ordered by the exact cosine, so nothing deeper in the graph is nearer:
-				// the meaning side is done.
-				meaningChunks = meaningChunks.subList(0, near);
-				farReached = true;
-			}
+			Meaning meaning = meaning(searcher, Vectors.normalized(request.vector()), request, filter);
+			meaningChunks = meaning.chunks();
+			vectorsRead = meaning.vectorsRead();
+			meaningExhausted = meaning.exhausted();
 		}
 
 		Map<String, Side> words = collapse(stored, wordChunks);
@@ -366,16 +370,131 @@ public final class HybridSearch {
 		}
 		List<ObjectHit> hits = new ArrayList<>(fused.values());
 		hits.sort(Comparator.comparingDouble(ObjectHit::score).reversed().thenComparing(ObjectHit::object));
-		boolean exhausted = wordChunks.size() < depth
-			&& (request.vector() == null || farReached || knnRead < k);
-		return new Result(hits, wordChunks.size() + knnRead, exhausted);
+		boolean exhausted = wordChunks.size() < depth && meaningExhausted;
+		return new Result(hits, wordChunks.size() + vectorsRead, exhausted);
 	}
 
 	/**
-	 * The candidates ordered by the exact dot product of their raw vectors with the query, the best
-	 * {@code depth} of them, with that product as score.
+	 * The chunks of the meaning side.
+	 *
+	 * @param chunks
+	 *        The chunks, nearest first.
+	 * @param vectorsRead
+	 *        How many vectors the graph answered with.
+	 * @param exhausted
+	 *        Whether a deeper search would find no further chunk.
 	 */
-	private static List<ScoreDoc> rescore(IndexSearcher searcher, float[] vector, ScoreDoc[] candidates, int depth)
+	private record Meaning(List<ScoreDoc> chunks, int vectorsRead, boolean exhausted) {
+		// A plain carrier.
+	}
+
+	/**
+	 * The chunks nearest to the given vector that pass the filter, at most {@link Request#depth()}.
+	 *
+	 * @param chunkFilter
+	 *        The filter of the chunks, or <code>null</code> for every chunk.
+	 */
+	private static Meaning meaning(IndexSearcher searcher, float[] vector, Request request, Query chunkFilter)
+			throws IOException {
+		int depth = request.depth();
+		Query vectors = null;
+		Query restriction = request.filter().withoutExclusions().toQuery();
+		if (restriction != null) {
+			List<BytesRef> keys = vectorKeys(searcher, restriction);
+			if (keys.isEmpty()) {
+				return new Meaning(List.of(), 0, true);
+			}
+			vectors = new TermInSetQuery(IndexSchema.VECTOR_KEY, keys);
+		}
+		int k = Math.min(MAX_KNN, Math.max(depth, depth * request.overfetch()));
+		while (true) {
+			ScoreDoc[] candidates =
+				searcher.search(new KnnFloatVectorQuery(IndexSchema.VECTOR, vector, k, vectors), k).scoreDocs;
+			boolean graphDone = candidates.length < k;
+			List<ScoreDoc> nearest = rescore(searcher, vector, candidates);
+			int near = 0;
+			while (near < nearest.size() && nearest.get(near).score >= request.minSimilarity()) {
+				near++;
+			}
+			if (request.minSimilarity() > 0 && near < nearest.size()) {
+				// The rest is ordered by the exact cosine, so nothing deeper in the graph is nearer.
+				nearest = nearest.subList(0, near);
+				graphDone = true;
+			}
+			List<ScoreDoc> chunks = new ArrayList<>();
+			if (!expand(searcher, nearest, chunkFilter, depth, chunks)) {
+				return new Meaning(chunks, candidates.length, false);
+			}
+			if (graphDone || k >= MAX_KNN) {
+				return new Meaning(chunks, candidates.length, graphDone);
+			}
+			k = Math.min(MAX_KNN, k * 2);
+		}
+	}
+
+	/**
+	 * The distinct {@link IndexSchema#VECTOR_KEY keys} of the vectors of the chunks that pass the
+	 * given filter.
+	 */
+	private static List<BytesRef> vectorKeys(IndexSearcher searcher, Query filter) throws IOException {
+		Weight weight = searcher.createWeight(searcher.rewrite(filter), ScoreMode.COMPLETE_NO_SCORES, 1);
+		Set<BytesRef> result = new HashSet<>();
+		for (LeafReaderContext leaf : searcher.getIndexReader().leaves()) {
+			Scorer scorer = weight.scorer(leaf);
+			SortedDocValues keys = leaf.reader().getSortedDocValues(IndexSchema.VECTOR_REF);
+			if (scorer == null || keys == null) {
+				continue;
+			}
+			Bits live = leaf.reader().getLiveDocs();
+			DocIdSetIterator docs = scorer.iterator();
+			for (int doc = docs.nextDoc(); doc != DocIdSetIterator.NO_MORE_DOCS; doc = docs.nextDoc()) {
+				if ((live == null || live.get(doc)) && keys.advanceExact(doc)) {
+					result.add(BytesRef.deepCopyOf(keys.lookupOrd(keys.ordValue())));
+				}
+			}
+		}
+		return new ArrayList<>(result);
+	}
+
+	/**
+	 * Adds to the result the chunks of the given vectors that pass the filter, in the order of the
+	 * vectors, each with the score of its vector, until the result holds {@code depth} chunks.
+	 *
+	 * @param vectors
+	 *        Vector documents, nearest first.
+	 * @param chunkFilter
+	 *        The filter of the chunks, or <code>null</code> for every chunk.
+	 * @return Whether every chunk of the vectors is in the result.
+	 */
+	private static boolean expand(IndexSearcher searcher, List<ScoreDoc> vectors, Query chunkFilter, int depth,
+			List<ScoreDoc> result) throws IOException {
+		StoredFields stored = searcher.storedFields();
+		Set<String> keyField = Set.of(IndexSchema.VECTOR_KEY);
+		for (ScoreDoc vector : vectors) {
+			String key = stored.document(vector.doc, keyField).get(IndexSchema.VECTOR_KEY);
+			Query chunks = new TermQuery(new Term(IndexSchema.VECTOR_REF, key));
+			if (chunkFilter != null) {
+				chunks = new BooleanQuery.Builder()
+					.add(chunks, Occur.FILTER)
+					.add(chunkFilter, Occur.FILTER)
+					.build();
+			}
+			int wanted = depth - result.size() + 1;
+			for (ScoreDoc chunk : searcher.search(chunks, wanted, new Sort(SortField.FIELD_DOC)).scoreDocs) {
+				if (result.size() >= depth) {
+					return false;
+				}
+				result.add(new ScoreDoc(chunk.doc, vector.score));
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * The candidates ordered by the exact dot product of their raw vectors with the query, with that
+	 * product as score.
+	 */
+	private static List<ScoreDoc> rescore(IndexSearcher searcher, float[] vector, ScoreDoc[] candidates)
 			throws IOException {
 		int[] docs = new int[candidates.length];
 		for (int i = 0; i < docs.length; i++) {
@@ -391,7 +510,7 @@ public final class HybridSearch {
 		}
 		exact.sort(Comparator.comparingDouble((ScoreDoc doc) -> doc.score).reversed()
 			.thenComparingInt(doc -> doc.doc));
-		return exact.size() > depth ? exact.subList(0, depth) : exact;
+		return exact;
 	}
 
 	/** An object's place on one side: its rank, its best chunk and that chunk's score. */

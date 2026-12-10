@@ -13,6 +13,8 @@ import org.apache.lucene.analysis.core.KeywordAnalyzer;
 import org.apache.lucene.analysis.de.GermanAnalyzer;
 import org.apache.lucene.analysis.en.EnglishAnalyzer;
 import org.apache.lucene.analysis.miscellaneous.PerFieldAnalyzerWrapper;
+import org.apache.lucene.search.FieldExistsQuery;
+import org.apache.lucene.search.Query;
 import org.apache.lucene.util.Version;
 
 /**
@@ -22,6 +24,15 @@ import org.apache.lucene.util.Version;
  * One Lucene document holds one chunk of one object. A short object has one chunk, a long text many.
  * Every chunk carries the filter fields of its object (type, filter attributes), so a filter inside the
  * query sees every chunk.
+ * </p>
+ *
+ * <p>
+ * A vector is held once, in a vector document of its own ({@link #VECTOR_KEY}, {@link #VECTOR}),
+ * however many chunks have it; a chunk names it by its {@link #VECTOR_REF}. The vector graph then
+ * holds each distinct vector once: many equal vectors in the graph fill each other's neighbour
+ * lists, and a search through it no longer reaches the nearest ones. Equal vectors come from equal
+ * texts, but also from different texts, e.g. texts that agree up to the input limit of the model. A
+ * vector document has none of the chunk fields, so no query for chunks finds it.
  * </p>
  */
 public final class IndexSchema {
@@ -34,7 +45,7 @@ public final class IndexSchema {
 	 * that the index is built again rather than read with a layout it was not written with.
 	 * </p>
 	 */
-	public static final int SCHEMA_VERSION = 2;
+	public static final int SCHEMA_VERSION = 3;
 
 	/** The object a chunk belongs to, as {@code ObjectKey.asString()}. Term of replace and delete. */
 	public static final String OBJECT = "object";
@@ -63,6 +74,21 @@ public final class IndexSchema {
 	/** Hash of the text that was embedded, to reuse a vector when the text did not change. */
 	public static final String TEXT_HASH = "text_hash";
 
+	/**
+	 * The {@link #VECTOR_KEY} of the chunk's vector. Indexed, stored and as doc values.
+	 */
+	public static final String VECTOR_REF = "vec_ref";
+
+	/**
+	 * A query for all chunk documents, leaving out the vector documents.
+	 */
+	public static Query chunks() {
+		return new FieldExistsQuery(REVISION);
+	}
+
+	/** The {@link Vectors#key(float[]) key} of the vector a vector document holds. */
+	public static final String VECTOR_KEY = "vec_key";
+
 	/** The embedding model that computed the chunk's vector. */
 	public static final String MODEL = "model";
 
@@ -72,7 +98,7 @@ public final class IndexSchema {
 	/** The chunk text, analysed for English. */
 	public static final String TEXT_EN = "text_en";
 
-	/** The normalized embedding of the chunk. */
+	/** The normalized embedding of a vector document, see {@link #VECTOR_KEY}. */
 	public static final String VECTOR = "vec";
 
 	/** The word fields a query asks, in one disjunction. */

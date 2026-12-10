@@ -6,8 +6,11 @@
 package com.top_logic.search.lucene;
 
 import java.io.IOException;
-import java.util.ArrayList;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +59,23 @@ public final class Vectors {
 			result[i] = vector[i] / norm;
 		}
 		return result;
+	}
+
+	/**
+	 * A key of the given vector: equal vectors have the same key, different ones different keys.
+	 */
+	public static String key(float[] vector) {
+		MessageDigest digest;
+		try {
+			digest = MessageDigest.getInstance("SHA-256");
+		} catch (NoSuchAlgorithmException ex) {
+			throw new IllegalStateException("SHA-256 is not available.", ex);
+		}
+		ByteBuffer bytes = ByteBuffer.allocate(Float.BYTES * vector.length);
+		for (float x : vector) {
+			bytes.putFloat(x);
+		}
+		return HexFormat.of().formatHex(digest.digest(bytes.array()), 0, 16);
 	}
 
 	/**
@@ -112,21 +132,6 @@ public final class Vectors {
 			int found = values.docID() >= local ? values.docID() : values.advance(local);
 			if (found == local) {
 				result.put(doc, values.vectorValue().clone());
-			}
-		}
-		return result;
-	}
-
-	/**
-	 * The vectors of {@link #read(IndexReader, String, int[])} in the order of the given documents.
-	 */
-	public static List<float[]> readAll(IndexReader reader, String field, int[] docs) throws IOException {
-		Map<Integer, float[]> byDoc = read(reader, field, docs);
-		List<float[]> result = new ArrayList<>();
-		for (int doc : docs) {
-			float[] vector = byDoc.get(doc);
-			if (vector != null) {
-				result.add(vector);
 			}
 		}
 		return result;

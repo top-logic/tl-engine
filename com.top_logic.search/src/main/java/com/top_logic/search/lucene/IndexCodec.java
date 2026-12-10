@@ -8,6 +8,7 @@ package com.top_logic.search.lucene;
 import org.apache.lucene.codecs.KnnVectorsFormat;
 import org.apache.lucene.codecs.lucene912.Lucene912Codec;
 import org.apache.lucene.codecs.lucene99.Lucene99HnswScalarQuantizedVectorsFormat;
+import org.apache.lucene.codecs.lucene99.Lucene99ScalarQuantizedVectorsFormat;
 
 /**
  * The codec the index is written with: Lucene's default, with 7-bit quantized HNSW vectors.
@@ -36,8 +37,15 @@ final class IndexCodec extends Lucene912Codec {
 	/** Bits per dimension of the quantized vector. */
 	private static final int BITS = 7;
 
+	/**
+	 * The quantization chooses its value range per segment from the vectors themselves (dynamic
+	 * confidence interval). A fixed quantile cuts off the few large components of vectors whose
+	 * weight lies in few dimensions, and the quantized order of the chunks then differs widely from
+	 * the exact one.
+	 */
 	private final KnnVectorsFormat _vectors =
-		new Lucene99HnswScalarQuantizedVectorsFormat(MAX_CONN, BEAM_WIDTH, 1, BITS, false, null, null);
+		new Lucene99HnswScalarQuantizedVectorsFormat(MAX_CONN, BEAM_WIDTH, 1, BITS, false,
+			Lucene99ScalarQuantizedVectorsFormat.DYNAMIC_CONFIDENCE_INTERVAL, null);
 
 	@Override
 	public KnnVectorsFormat getKnnVectorsFormatForField(String field) {

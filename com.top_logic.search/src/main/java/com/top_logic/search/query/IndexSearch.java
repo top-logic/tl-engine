@@ -34,7 +34,6 @@ import com.top_logic.search.lucene.AllWords;
 import com.top_logic.search.lucene.HybridSearch;
 import com.top_logic.search.lucene.IndexFilter;
 import com.top_logic.search.lucene.IndexGeneration;
-import com.top_logic.search.lucene.IndexSchema;
 import com.top_logic.search.lucene.Rrf;
 import com.top_logic.search.lucene.StoredChunk;
 import com.top_logic.search.lucene.Vectors;
@@ -284,8 +283,7 @@ public final class IndexSearch {
 					if (mode != SearchMode.WORDS) {
 						String unavailable = meaningUnavailable(serving);
 						if (unavailable == null) {
-							int[] docs = readable.stream().mapToInt(StoredChunk::doc).toArray();
-							vector = Vectors.mean(Vectors.readAll(searcher.getIndexReader(), IndexSchema.VECTOR, docs));
+							vector = meanVector(searcher, readable);
 						}
 						if (vector == null) {
 							if (mode == SearchMode.MEANING) {
@@ -369,6 +367,27 @@ public final class IndexSearch {
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * The mean of the vectors of the given chunks, <code>null</code> when none of them has one.
+	 */
+	private static float[] meanVector(IndexSearcher searcher, List<StoredChunk> chunks) throws IOException {
+		Set<String> keys = new HashSet<>();
+		for (StoredChunk chunk : chunks) {
+			if (chunk.vectorKey() != null) {
+				keys.add(chunk.vectorKey());
+			}
+		}
+		Map<String, float[]> byKey = IndexGeneration.vectorsOf(searcher, keys);
+		List<float[]> vectors = new ArrayList<>();
+		for (StoredChunk chunk : chunks) {
+			float[] vector = chunk.vectorKey() == null ? null : byKey.get(chunk.vectorKey());
+			if (vector != null) {
+				vectors.add(vector);
+			}
+		}
+		return Vectors.mean(vectors);
 	}
 
 	private void refuseWithoutReader() {

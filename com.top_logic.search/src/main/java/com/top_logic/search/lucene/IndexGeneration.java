@@ -10,9 +10,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.document.Document;
@@ -23,14 +26,17 @@ import org.apache.lucene.index.IndexWriterConfig.OpenMode;
 import org.apache.lucene.index.SegmentInfos;
 import org.apache.lucene.index.StoredFields;
 import org.apache.lucene.index.Term;
+import org.apache.lucene.search.FieldExistsQuery;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.SearcherManager;
 import org.apache.lucene.search.Sort;
 import org.apache.lucene.search.SortField;
+import org.apache.lucene.search.TermInSetQuery;
 import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.search.TopDocs;
 import org.apache.lucene.store.FSDirectory;
+import org.apache.lucene.util.BytesRef;
 
 /**
  * The Lucene directory of one generation of the index: its writer, its searchers and its commit
@@ -81,6 +87,19 @@ public final class IndexGeneration implements Closeable {
 	 * </p>
 	 */
 	private volatile Map<String, String> _commitData;
+
+	/**
+	 * The keys of the vectors whose chunks were written or removed since the last commit or refresh;
+	 * these bring their vector documents in line, see {@link IndexSchema#VECTOR_KEY}.
+	 *
+	 * <p>
+	 * Like the writing methods, only used by the one thread that writes the generation.
+	 * </p>
+	 */
+	private final Set<String> _touched = new HashSet<>();
+
+	/** The vectors of the chunks written since the last commit or refresh, by key. */
+	private final Map<String, float[]> _written = new HashMap<>();
 
 	private IndexGeneration(Path path, FSDirectory directory, IndexWriter writer, Analyzer analyzer)
 			throws IOException {
@@ -163,9 +182,15 @@ public final class IndexGeneration implements Closeable {
 
 	/**
 	 * Replaces all chunks of the given object by the given ones; no chunks deletes the object.
+	 *
+	 * <p>
+	 * The vector of a chunk goes into a vector document at the next {@link #commit(Map)}, unless the
+	 * index already holds the vector.
+	 * </p>
 	 */
 	public void replace(String object, List<ChunkDocument> chunks) throws IOException {
 		Term term = new Term(IndexSchema.OBJECT, object);
+		touchStored(object);
 		if (chunks.isEmpty()) {
 			_writer.deleteDocuments(term);
 			return;
@@ -175,6 +200,11 @@ public final class IndexGeneration implements Closeable {
 			if (!object.equals(chunk.object())) {
 				throw new IllegalArgumentException("Chunk '" + chunk.chunkId() + "' does not belong to " + object + ".");
 			}
+			if (chunk.vector() != null) {
+				String key = chunk.vectorKey();
+				_touched.add(key);
+				_written.putIfAbsent(key, chunk.vector());
+			}
 			docs.add(chunk.toDocument());
 		}
 		_writer.updateDocuments(term, docs);
@@ -182,16 +212,61 @@ public final class IndexGeneration implements Closeable {
 
 	/**
 	 * Removes all chunks of the given object.
+	 *
+	 * <p>
+	 * A vector document no other chunk uses goes at the next {@link #commit(Map)}.
+	 * </p>
 	 */
 	public void delete(String object) throws IOException {
+		touchStored(object);
 		_writer.deleteDocuments(new Term(IndexSchema.OBJECT, object));
 	}
 
 	/**
-	 * Removes every chunk.
+	 * Removes every chunk and every vector.
 	 */
 	public void deleteAll() throws IOException {
 		_writer.deleteAll();
+		_touched.clear();
+		_written.clear();
+	}
+
+	/**
+	 * Marks the vectors of the chunks the given object has in the index as touched.
+	 */
+	private void touchStored(String object) throws IOException {
+		for (StoredChunk chunk : chunksOf(object)) {
+			if (chunk.vectorKey() != null) {
+				_touched.add(chunk.vectorKey());
+			}
+		}
+	}
+
+	/**
+	 * Adds the missing vector documents of the touched vectors and removes those no chunk uses any
+	 * more, looking at what was written so far.
+	 */
+	private void updateVectors() throws IOException {
+		if (_touched.isEmpty()) {
+			return;
+		}
+		try (DirectoryReader reader = DirectoryReader.open(_writer)) {
+			IndexSearcher searcher = new IndexSearcher(reader);
+			for (String key : _touched) {
+				boolean used = searcher.count(new TermQuery(new Term(IndexSchema.VECTOR_REF, key))) > 0;
+				boolean held = searcher.count(new TermQuery(new Term(IndexSchema.VECTOR_KEY, key))) > 0;
+				if (used && !held) {
+					float[] vector = _written.get(key);
+					if (vector != null) {
+						_writer.addDocument(ChunkDocument.vectorDocument(key, vector));
+					}
+				} else if (!used && held) {
+					_writer.deleteDocuments(new Term(IndexSchema.VECTOR_KEY, key));
+				}
+			}
+		}
+		_touched.clear();
+		_written.clear();
 	}
 
 	/**
@@ -199,6 +274,7 @@ public final class IndexGeneration implements Closeable {
 	 * searches; {@link #commitData()} reports the given data only then.
 	 */
 	public void commit(Map<String, String> data) throws IOException {
+		updateVectors();
 		Map<String, String> committed = new HashMap<>(data);
 		_writer.setLiveCommitData(committed.entrySet());
 		_writer.commit();
@@ -210,6 +286,7 @@ public final class IndexGeneration implements Closeable {
 	 * Makes what was written visible to searches, without a commit.
 	 */
 	public void refresh() throws IOException {
+		updateVectors();
 		_searchers.maybeRefreshBlocking();
 	}
 
@@ -229,7 +306,88 @@ public final class IndexGeneration implements Closeable {
 	 * The number of chunks in the index.
 	 */
 	public int chunkCount() throws IOException {
-		return search(searcher -> searcher.getIndexReader().numDocs());
+		return search(searcher -> searcher.count(IndexSchema.chunks()));
+	}
+
+	/**
+	 * The number of vectors in the index: one per distinct vector.
+	 */
+	public int vectorCount() throws IOException {
+		return search(searcher -> searcher.count(new FieldExistsQuery(IndexSchema.VECTOR)));
+	}
+
+	/**
+	 * The vectors the given searcher holds of the given texts, by text hash; a text without a vector
+	 * is missing from the result.
+	 *
+	 * <p>
+	 * An index of an earlier {@link IndexSchema#SCHEMA_VERSION} holds the vector in the chunk
+	 * document itself; its vectors are found as well, so a rebuild after a change of the layout
+	 * reuses them instead of embedding every text again.
+	 * </p>
+	 */
+	public static Map<String, float[]> vectorsOfTexts(IndexSearcher searcher, Collection<String> textHashes)
+			throws IOException {
+		StoredFields fields = searcher.storedFields();
+		Set<String> ref = Set.of(IndexSchema.VECTOR_REF);
+		Map<String, String> keys = new HashMap<>();
+		Map<String, float[]> result = new HashMap<>();
+		for (String hash : textHashes) {
+			ScoreDoc[] chunk = searcher.search(new TermQuery(new Term(IndexSchema.TEXT_HASH, hash)), 1).scoreDocs;
+			if (chunk.length > 0) {
+				int doc = chunk[0].doc;
+				String key = fields.document(doc, ref).get(IndexSchema.VECTOR_REF);
+				if (key != null) {
+					keys.put(hash, key);
+				} else {
+					float[] own = Vectors.read(searcher.getIndexReader(), IndexSchema.VECTOR, new int[] { doc }).get(doc);
+					if (own != null) {
+						result.put(hash, own);
+					}
+				}
+			}
+		}
+		Map<String, float[]> vectors = vectorsOf(searcher, keys.values());
+		for (Map.Entry<String, String> entry : keys.entrySet()) {
+			float[] vector = vectors.get(entry.getValue());
+			if (vector != null) {
+				result.put(entry.getKey(), vector);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The vectors the given searcher holds of the given keys, by key; a key without a vector is
+	 * missing from the result.
+	 *
+	 * @see IndexSchema#VECTOR_KEY
+	 */
+	public static Map<String, float[]> vectorsOf(IndexSearcher searcher, Collection<String> keys)
+			throws IOException {
+		Map<String, float[]> result = new HashMap<>();
+		Set<String> distinct = new HashSet<>(keys);
+		if (distinct.isEmpty()) {
+			return result;
+		}
+		List<BytesRef> terms = new ArrayList<>(distinct.size());
+		for (String key : distinct) {
+			terms.add(new BytesRef(key));
+		}
+		TopDocs docs = searcher.search(new TermInSetQuery(IndexSchema.VECTOR_KEY, terms), distinct.size());
+		StoredFields fields = searcher.storedFields();
+		int[] numbers = new int[docs.scoreDocs.length];
+		for (int i = 0; i < numbers.length; i++) {
+			numbers[i] = docs.scoreDocs[i].doc;
+		}
+		Map<Integer, float[]> vectors = Vectors.read(searcher.getIndexReader(), IndexSchema.VECTOR, numbers);
+		for (int doc : numbers) {
+			float[] vector = vectors.get(doc);
+			if (vector != null) {
+				result.put(fields.document(doc, Set.of(IndexSchema.VECTOR_KEY)).get(IndexSchema.VECTOR_KEY), vector);
+			}
+		}
+		return result;
 	}
 
 	/**

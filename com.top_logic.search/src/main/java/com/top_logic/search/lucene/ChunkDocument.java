@@ -13,10 +13,12 @@ import org.apache.lucene.document.Field.Store;
 import org.apache.lucene.document.KnnFloatVectorField;
 import org.apache.lucene.document.LongPoint;
 import org.apache.lucene.document.NumericDocValuesField;
+import org.apache.lucene.document.SortedDocValuesField;
 import org.apache.lucene.document.StoredField;
 import org.apache.lucene.document.StringField;
 import org.apache.lucene.document.TextField;
 import org.apache.lucene.index.VectorSimilarityFunction;
+import org.apache.lucene.util.BytesRef;
 
 /**
  * One chunk of one object, as it is written into the index.
@@ -40,7 +42,9 @@ import org.apache.lucene.index.VectorSimilarityFunction;
  * @param model
  *        The embedding model that computed {@code vector}; <code>null</code> without a vector.
  * @param vector
- *        The normalized embedding, or <code>null</code> when the chunk has none (word mode).
+ *        The normalized embedding, or <code>null</code> when the chunk has none (word mode). It is not
+ *        part of the chunk's document but of the {@link #vectorDocument(String, float[]) vector
+ *        document} of its {@link #vectorKey()}.
  */
 public record ChunkDocument(String object, String attribute, Locator locator, Collection<String> types,
 		Map<String, ? extends Collection<String>> keywords, long revision, String text,
@@ -79,10 +83,31 @@ public record ChunkDocument(String object, String attribute, Locator locator, Co
 		doc.add(new TextField(IndexSchema.TEXT_EN, text, Store.NO));
 		if (vector != null) {
 			doc.add(new StringField(IndexSchema.TEXT_HASH, textHash, Store.YES));
+			String key = vectorKey();
+			doc.add(new StringField(IndexSchema.VECTOR_REF, key, Store.YES));
+			doc.add(new SortedDocValuesField(IndexSchema.VECTOR_REF, new BytesRef(key)));
 			doc.add(new StringField(IndexSchema.MODEL, model, Store.YES));
-			doc.add(new KnnFloatVectorField(IndexSchema.VECTOR, Vectors.normalized(vector),
-				VectorSimilarityFunction.DOT_PRODUCT));
 		}
+		return doc;
+	}
+
+	/**
+	 * The {@link Vectors#key(float[]) key} of the chunk's normalized vector, <code>null</code> when
+	 * it has none.
+	 */
+	public String vectorKey() {
+		return vector == null ? null : Vectors.key(Vectors.normalized(vector));
+	}
+
+	/**
+	 * The vector document of the given vector with the given {@link #vectorKey() key}, see
+	 * {@link IndexSchema#VECTOR_KEY}.
+	 */
+	public static Document vectorDocument(String key, float[] vector) {
+		Document doc = new Document();
+		doc.add(new StringField(IndexSchema.VECTOR_KEY, key, Store.YES));
+		doc.add(new KnnFloatVectorField(IndexSchema.VECTOR, Vectors.normalized(vector),
+			VectorSimilarityFunction.DOT_PRODUCT));
 		return doc;
 	}
 

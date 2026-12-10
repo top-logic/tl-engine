@@ -128,7 +128,7 @@ public class TestIndexRecall extends TestCase {
 		_index.close();
 		_index = null;
 		try (FSDirectory directory = FSDirectory.open(_dir); DirectoryReader reader = DirectoryReader.open(directory)) {
-			assertEquals(DOCS, reader.numDocs());
+			assertEquals(DOCS, new IndexSearcher(reader).count(IndexSchema.chunks()));
 			Map<String, String> data = reader.getIndexCommit().getUserData();
 			assertEquals("4711", data.get(IndexGeneration.WATERMARK));
 			assertEquals("synthetic-64", data.get(IndexGeneration.EMBEDDING_MODEL));

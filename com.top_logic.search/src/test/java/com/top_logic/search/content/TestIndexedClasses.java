@@ -19,7 +19,7 @@ import junit.framework.Test;
 import junit.framework.TestSuite;
 
 import org.apache.lucene.index.StoredFields;
-import org.apache.lucene.search.MatchAllDocsQuery;
+import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.TopDocs;
 
@@ -253,7 +253,7 @@ public class TestIndexedClasses extends BasicTestCase {
 	private Set<String> storedValues(String field) throws IOException {
 		return _index.sync().withServing(serving -> serving.index().search(searcher -> {
 			Set<String> result = new TreeSet<>();
-			MatchAllDocsQuery all = new MatchAllDocsQuery();
+			Query all = IndexSchema.chunks();
 			int count = searcher.count(all);
 			if (count == 0) {
 				return result;

@@ -18,6 +18,11 @@
   /* Daten, die TLCalendar inline setzt: Stundenhöhe (hier 2.75rem, 7 bis 19 Uhr), Spaltenzahl, Lage der Termine,
      Zeile und Spalte im Monat. */
   .spec-columns { grid-template-columns: repeat(7, 1fr); }
+  .spec-col-1 { grid-column: 1; }
+  .spec-col-2 { grid-column: 2; }
+  .spec-col-4 { grid-column: 4; }
+  .spec-col-5 { grid-column: 5; }
+  .spec-row-1 { grid-row: 1; }
   .spec-h7 { top: 0.0rem; }
   .spec-h8 { top: 2.75rem; }
   .spec-h9 { top: 5.5rem; }
@@ -94,22 +99,20 @@
           </div>
           <div class="tl-calendar__all-day">
             <div class="tl-calendar__gutter tl-calendar__all-day-label tl-type-label">ganztägig</div>
-            <div class="tl-calendar__events" role="listbox" aria-label="Termine, ganztägig">
-              <div class="tl-calendar__all-day-cell">
-                <div class="tl-calendar__event tl-type-label" role="option" aria-selected="false" tabindex="0">Feiertag</div>
+            <div class="tl-calendar__all-day-days spec-columns">
+              <div class="tl-calendar__layer spec-columns">
+                <div class="tl-calendar__all-day-cell"></div>
+                <div class="tl-calendar__all-day-cell"></div>
+                <div class="tl-calendar__all-day-cell"></div>
+                <div class="tl-calendar__all-day-cell"></div>
+                <div class="tl-calendar__all-day-cell"></div>
+                <div class="tl-calendar__all-day-cell"></div>
+                <div class="tl-calendar__all-day-cell"></div>
               </div>
-              <div class="tl-calendar__all-day-cell">
-              </div>
-              <div class="tl-calendar__all-day-cell">
-              </div>
-              <div class="tl-calendar__all-day-cell">
-              </div>
-              <div class="tl-calendar__all-day-cell">
-                <div class="tl-calendar__event tl-type-label" role="option" aria-selected="false" tabindex="-1" data-tl-role="category-2">Urlaub</div>
-              </div>
-              <div class="tl-calendar__all-day-cell">
-              </div>
-              <div class="tl-calendar__all-day-cell">
+              <div class="tl-calendar__event tl-type-label spec-col-2 spec-row-1" data-tl-state="preview"><input class="tl-field tl-calendar__create tl-type-label" placeholder="Neuer ganztägiger Termin" aria-label="Titel des neuen Termins"></div>
+              <div class="tl-calendar__events" role="listbox" aria-label="Termine, ganztägig">
+                <div class="tl-calendar__event tl-type-label spec-col-1 spec-row-1" role="option" aria-selected="false" tabindex="0">Feiertag</div>
+                <div class="tl-calendar__event tl-type-label spec-col-5 spec-row-1" role="option" aria-selected="false" tabindex="-1" data-tl-role="category-2">Urlaub</div>
               </div>
             </div>
           </div>
@@ -209,7 +212,6 @@
                       <span class="tl-calendar__event-time tl-type-label">09:00 – 12:00</span><span class="tl-calendar__event-title tl-type-label-strong">Workshop</span>
                       <span class="tl-calendar__resize"></span>
                     </div>
-                    <div class="tl-calendar__event tl-type-label spec-create" data-tl-state="preview"><input class="tl-field tl-calendar__create tl-type-label" placeholder="Neuer Termin" aria-label="Titel des neuen Termins"></div>
                   </div>
                   <div class="tl-calendar__column">
                     <div class="tl-calendar__work spec-work"></div>
@@ -258,6 +260,11 @@
                     <div class="tl-calendar__hour-line spec-h16"></div>
                     <div class="tl-calendar__hour-line spec-h17"></div>
                     <div class="tl-calendar__hour-line spec-h18"></div>
+                  </div>
+                </div>
+                <div class="tl-calendar__layer spec-columns">
+                  <div class="tl-calendar__lane spec-col-4">
+                    <div class="tl-calendar__event tl-type-label spec-create" data-tl-state="preview"><input class="tl-field tl-calendar__create tl-type-label" placeholder="Neuer Termin" aria-label="Titel des neuen Termins"></div>
                   </div>
                 </div>
               </div>

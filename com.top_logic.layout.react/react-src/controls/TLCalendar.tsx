@@ -407,7 +407,7 @@ function offsetsOf(groups: readonly unknown[][]): number[] {
 const TIMED_OPTIONS = ':scope > .tl-calendar__column > [role="option"]';
 
 /** Selects the events of the row of whole days, evaluated on its list box. */
-const ALL_DAY_OPTIONS = ':scope > .tl-calendar__all-day-cell > [role="option"]';
+const ALL_DAY_OPTIONS = ':scope > [role="option"]';
 
 /** Selects the events of the month, evaluated on its list box. */
 const MONTH_OPTIONS = ':scope > .tl-calendar__overlay > [role="option"]';
@@ -733,6 +733,11 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
   const allDayRoving = useRovingFocus(
     allDayListRef, ALL_DAY_OPTIONS, allDayOrder.length, allDayOrder.findIndex((ev) => ev.selected), { linear: true });
 
+  const columnsTemplate = `repeat(${days.length}, 1fr)`;
+  // The day of the field for a new event: of the row of whole days, of the time grid; -1 for none.
+  const allDayStub = create.pending && create.pending.allDay ? days.indexOf(create.pending.start) : -1;
+  const timedStub = create.pending && !create.pending.allDay ? days.indexOf(startOfDay(create.pending.start)) : -1;
+
   const workTop = dayStartHour * HOUR_HEIGHT;
   const workBot = dayEndHour * HOUR_HEIGHT;
 
@@ -762,45 +767,51 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
 
       <div className="tl-calendar__all-day">
         <div className="tl-calendar__gutter tl-calendar__all-day-label tl-type-label">{i18n['js.calendar.allDay']}</div>
-        <div
-          ref={allDayListRef}
-          className="tl-calendar__events"
-          role="listbox"
-          aria-label={i18n['js.calendar.events'] + ', ' + i18n['js.calendar.allDay']}
-          onKeyDown={allDayRoving.onKeyDown}
-          onFocus={allDayRoving.onFocus}
-        >
-          {days.map((day, di) => (
-            <div
-              key={day}
-              className="tl-calendar__all-day-cell"
-              onClick={(e) => {
-                if (editable && !isInteractiveWithin(e.target, e.currentTarget)) {
-                  create.open({ start: day, end: day + MS_DAY, allDay: true });
-                }
-              }}
-            >
-              {create.pending && create.pending.allDay && create.pending.start === day && (
-                <CreateStub
-                  placeholder={i18n['js.calendar.newEventTitle']}
-                  onCommit={create.commit}
-                  onDiscard={create.discard}
-                  onLeave={create.leave}
-                  onTitle={create.setTitle}
-                />
-              )}
-              {allDayByDay[di].map((ev, k) => (
-                <div
-                  key={ev.id}
-                  className="tl-calendar__event tl-type-label"
-                  {...filledProps(ctx.paint(ev))}
-                  {...optionProps(ctx, ev, allDayRoving.tabIndexOf(allDayOffsets[di] + k))}
-                >
-                  {ev.title}
-                </div>
-              ))}
-            </div>
-          ))}
+        {/* One grid for the whole row: the cells as a layer underneath, the events and the field for a new event
+            placed in it by day and row, so that the list box holds nothing but events. */}
+        <div className="tl-calendar__all-day-days" style={{ gridTemplateColumns: columnsTemplate }}>
+          <div className="tl-calendar__layer" style={{ gridTemplateColumns: columnsTemplate }}>
+            {days.map((day) => (
+              <div
+                key={day}
+                className="tl-calendar__all-day-cell"
+                onClick={() => {
+                  if (editable) {
+                    create.open({ start: day, end: day + MS_DAY, allDay: true });
+                  }
+                }}
+              />
+            ))}
+          </div>
+          {allDayStub >= 0 && (
+            <CreateStub
+              placeholder={i18n['js.calendar.newEventTitle']}
+              style={{ gridColumn: allDayStub + 1, gridRow: 1 }}
+              onCommit={create.commit}
+              onDiscard={create.discard}
+              onLeave={create.leave}
+              onTitle={create.setTitle}
+            />
+          )}
+          <div
+            ref={allDayListRef}
+            className="tl-calendar__events"
+            role="listbox"
+            aria-label={i18n['js.calendar.events'] + ', ' + i18n['js.calendar.allDay']}
+            onKeyDown={allDayRoving.onKeyDown}
+            onFocus={allDayRoving.onFocus}
+          >
+            {days.flatMap((day, di) => allDayByDay[di].map((ev, k) => (
+              <div
+                key={day + ':' + ev.id}
+                className="tl-calendar__event tl-type-label"
+                {...filledProps(ctx.paint(ev), { gridColumn: di + 1, gridRow: k + 1 + (di === allDayStub ? 1 : 0) })}
+                {...optionProps(ctx, ev, allDayRoving.tabIndexOf(allDayOffsets[di] + k))}
+              >
+                {ev.title}
+              </div>
+            )))}
+          </div>
         </div>
       </div>
 
@@ -813,7 +824,7 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
               </div>
             ))}
           </div>
-          <div className="tl-calendar__columns" ref={colsRef} style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}>
+          <div className="tl-calendar__columns" ref={colsRef} style={{ gridTemplateColumns: columnsTemplate }}>
             <div
               ref={timedListRef}
               className="tl-calendar__events"
@@ -872,22 +883,6 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
                       );
                     })}
 
-                    {create.pending && !create.pending.allDay && startOfDay(create.pending.start) === day && (
-                      <CreateStub
-                        placeholder={i18n['js.calendar.newEventTitle']}
-                        style={{
-                          top: (minutesOfDay(create.pending.start) / 60) * HOUR_HEIGHT,
-                          height: ((create.pending.end - create.pending.start) / MS_MIN / 60) * HOUR_HEIGHT,
-                          left: 0,
-                          width: 'calc(100% - 2px)',
-                        }}
-                        onCommit={create.commit}
-                        onDiscard={create.discard}
-                        onLeave={create.leave}
-                        onTitle={create.setTitle}
-                      />
-                    )}
-
                     {preview && preview.mode === 'create' && (
                       <div
                         className="tl-calendar__event"
@@ -904,6 +899,26 @@ const TimeGrid: React.FC<{ ctx: Ctx; rangeStart: number; granularity: Granularit
                 );
               })}
             </div>
+            {/* The field for a new event, in a layer of its own over the columns: not in the list box. */}
+            {timedStub >= 0 && create.pending && (
+              <div className="tl-calendar__layer" style={{ gridTemplateColumns: columnsTemplate }}>
+                <div className="tl-calendar__lane" style={{ gridColumn: timedStub + 1 }}>
+                  <CreateStub
+                    placeholder={i18n['js.calendar.newEventTitle']}
+                    style={{
+                      top: (minutesOfDay(create.pending.start) / 60) * HOUR_HEIGHT,
+                      height: ((create.pending.end - create.pending.start) / MS_MIN / 60) * HOUR_HEIGHT,
+                      left: 0,
+                      width: 'calc(100% - 2px)',
+                    }}
+                    onCommit={create.commit}
+                    onDiscard={create.discard}
+                    onLeave={create.leave}
+                    onTitle={create.setTitle}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

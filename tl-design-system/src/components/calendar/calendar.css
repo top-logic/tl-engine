@@ -41,9 +41,10 @@
 }
 .tl-calendar__body[hidden] { display: none; }
 
-/* Die Termine eines Rasters sind eine Auswahlliste (role="listbox"). In Ganztagszeile und Zeitraster ist die Liste
-   nur Semantik: sie umschließt die Spalten oder Zellen, ohne selbst eine Box zu sein — die Lage der Termine bleibt die
-   ihres Rasters. Im Monat ist sie eine eigene Schicht über den Tagen (tl-calendar__layer). */
+/* Die Termine eines Rasters sind eine Auswahlliste (role="listbox"), die nur Termine enthält. In Ganztagszeile und
+   Zeitraster ist die Liste nur Semantik, keine Box: im Zeitraster umschließt sie die Spalten, in der Ganztagszeile
+   stehen ihre Termine im Raster der Zeile — die Lage der Termine bleibt die ihres Rasters. Im Monat ist sie eine
+   eigene Schicht über den Tagen (tl-calendar__layer). Das Feld zum Anlegen liegt außerhalb jeder Liste. */
 .tl-calendar__events {
   display: contents;
 }
@@ -137,16 +138,34 @@
 }
 .tl-calendar__all-day-label[hidden] { display: none; }
 
-.tl-calendar__all-day-cell {
+/* Die Tage der Ganztagszeile: ein Raster (Spaltenzahl inline: Daten) mit den Zellen als Schicht darunter; Termine und
+   das Feld zum Anlegen stehen darin nach Tag und Zeile (inline). Jede Zeile so hoch wie ihr Inhalt: reichen die Zeilen
+   nicht, rollt die Ganztagszeile, statt Termine zu stauchen. */
+.tl-calendar__all-day-days {
+  position: relative;
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--tl-space-2xs);
-  padding: var(--tl-space-2xs);
-  border-inline-start: var(--tl-border-width-sm) solid var(--tl-border-separator);
+  min-height: max-content;
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  row-gap: var(--tl-space-2xs);
+  padding-block: var(--tl-space-2xs);
 }
-.tl-calendar__all-day-cell[hidden] { display: none; }
+.tl-calendar__all-day-days[hidden] { display: none; }
+
+/* Ein Termin der Ganztagszeile sitzt in seiner Spalte wie bisher in der Zelle: nach ihrem Rand und dem Innenabstand. */
+.tl-calendar__all-day-days > .tl-calendar__event,
+.tl-calendar__all-day-days > .tl-calendar__events > .tl-calendar__event {
+  margin-inline: calc(var(--tl-border-width-sm) + var(--tl-space-2xs)) var(--tl-space-2xs);
+}
+
+/* Eine Zelle: Rand und Klickfläche unter den Terminen. */
+.tl-calendar__all-day-cell {
+  min-width: 0;
+  border-inline-start: var(--tl-border-width-sm) solid var(--tl-border-separator);
+  pointer-events: auto;
+}
 
 .tl-calendar__scroll {
   flex: 1;
@@ -247,14 +266,27 @@
 
 /* @tl-roles: category-surface .tl-calendar__event */
 
-.tl-calendar__column .tl-calendar__event {
+.tl-calendar__column .tl-calendar__event,
+.tl-calendar__lane .tl-calendar__event {
   position: absolute;
   display: flex;
   flex-direction: column;
   white-space: normal;
 }
 
-.tl-calendar__column .tl-calendar__event[hidden] { display: none; }
+.tl-calendar__column .tl-calendar__event[hidden],
+.tl-calendar__lane .tl-calendar__event[hidden] { display: none; }
+
+/* Die Spur eines Tags in einer Schicht über dem Zeitraster: beginnt wie die Spalte nach ihrem Rand. */
+.tl-calendar__lane {
+  position: relative;
+  min-width: 0;
+  border-inline-start: var(--tl-border-width-sm) solid transparent;
+}
+
+.tl-calendar__lane .tl-calendar__event {
+  pointer-events: auto;
+}
 
 .tl-calendar__overlay .tl-calendar__event {
   align-self: center;
@@ -399,8 +431,9 @@
   cursor: pointer;
 }
 
-/* Die Schichten über den Tagen: die Termine (die Liste) und „+n weitere“, je eine Zeile für jede Woche. Nur ihre
-   Einträge nehmen Zeiger an. */
+/* Eine Schicht über einem Raster. Im Monat: die Termine (die Liste) und „+n weitere“, je eine Zeile für jede Woche;
+   im Zeitraster: das Feld zum Anlegen in der Spur seines Tags; in der Ganztagszeile: die Zellen unter den Terminen.
+   Nur ihre Einträge nehmen Zeiger an. Die Spaltenzahl im Zeitraster und in der Ganztagszeile steht inline. */
 .tl-calendar__layer {
   position: absolute;
   inset: 0;

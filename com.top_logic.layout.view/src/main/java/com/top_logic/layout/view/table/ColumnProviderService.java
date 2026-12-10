@@ -305,7 +305,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		 * </p>
 		 */
 		@Name(MAX_VALUE_OPTIONS)
-		@IntDefault(50)
+		@IntDefault(15)
 		@Constraint(Positive.class)
 		int getMaxValueOptions();
 
@@ -653,7 +653,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 						BoundCodec.text(Function.identity()), maxValues));
 				}
 				if (labelFilters.noValue()) {
-					filters.add(noValueFilter());
+					filters.add(noValueFilter(string -> string instanceof String shown ? shown : null));
 				}
 				return typedColumn(name, label, type, width, value, String.class,
 					Comparator.<String> naturalOrder(), filters);
@@ -676,7 +676,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 *        Whether the column offers the text filter.
 	 * @param noValue
 	 *        Whether the column offers a list holding only "no value", see
-	 *        {@link ColumnProviderService#noValueFilter()}.
+	 *        {@link ColumnProviderService#noValueFilter(Function)}.
 	 */
 	private record LabelFilters(boolean values, boolean text, boolean noValue) {
 		// Pure value type.
@@ -1004,13 +1004,43 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	/**
 	 * The list of values of a column whose values are content rather than a choice: it offers no
 	 * value of the column, only {@link Option#NO_VALUE "no value"}, matching the empty cells.
+	 *
+	 * <p>
+	 * A cell is empty if it shows no text: besides a cell holding nothing, a document without
+	 * visible text, e.g. a rich text whose markup encloses nothing but white space.
+	 * </p>
+	 *
+	 * @param text
+	 *        The text a cell value is shown as.
 	 */
-	private static <V> OptionsColumnFilter<V> noValueFilter() {
-		return optionsFilter(List.of());
+	private static <V> OptionsColumnFilter<V> noValueFilter(Function<Object, String> text) {
+		return optionsFilter(List.of(), value -> {
+			String shown = text.apply(value);
+			return shown == null || shown.isBlank();
+		});
 	}
 
 	private static <V> OptionsColumnFilter<V> optionsFilter(List<Option> options) {
+		return optionsFilter(options, value -> false);
+	}
+
+	/**
+	 * The {@link OptionsColumnFilter} over the given fixed options of a built-in column.
+	 *
+	 * @param noValue
+	 *        Whether a cell value that is not {@link OptionsColumnFilter#isNoValue(Object) empty} as
+	 *        such also stands for {@link Option#NO_VALUE no value}.
+	 */
+	private static <V> OptionsColumnFilter<V> optionsFilter(List<Option> options, Predicate<Object> noValue) {
 		return new OptionsColumnFilter<>(options) {
+			@Override
+			public Collection<?> keys(V value) {
+				if (!isUnreadable(value) && noValue.test(value)) {
+					return List.of(Option.NO_VALUE);
+				}
+				return super.keys(value);
+			}
+
 			@Override
 			public Predicate<V> predicate(FilterState state) {
 				return excludingUnreadable(super.predicate(state));
@@ -1233,7 +1263,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 			filters.add(new TextColumnFilter<>(text));
 		}
 		if (offered.noValue()) {
-			filters.add(noValueFilter());
+			filters.add(noValueFilter(text));
 		}
 		return valueColumn(name, label, type, width, value)
 			.sort(cellSort(() -> Comparator.comparing(text)))

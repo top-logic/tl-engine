@@ -15,6 +15,7 @@ import java.util.function.Predicate;
 import junit.framework.TestCase;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.WithEmptiness;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilterState;
 import com.top_logic.table.MatchCounts;
@@ -196,12 +197,13 @@ public class TestOptionsColumnFilter extends TestCase {
 	}
 
 	/**
-	 * "No value" matches a cell holding nothing, an empty text, an empty collection - not a text,
-	 * zero or false; inverted, exactly the other cells.
+	 * "No value" matches a cell holding nothing, an empty text, an empty collection, a value
+	 * reporting itself empty - not a text, zero, false or a value reporting itself not empty;
+	 * inverted, exactly the other cells.
 	 */
 	public void testNoValuePredicate() {
-		List<Object> empty = Arrays.asList(null, "", List.of());
-		List<Object> filled = List.of("x", 0, false, List.of("x"));
+		List<Object> empty = Arrays.asList(null, "", List.of(), new Document(true));
+		List<Object> filled = List.of("x", 0, false, List.of("x"), new Document(false));
 		List<Object> cells = new ArrayList<>(empty);
 		cells.addAll(filled);
 		OptionsFilterState noValue = new OptionsFilterState(Set.of(Option.NO_VALUE));
@@ -225,6 +227,11 @@ public class TestOptionsColumnFilter extends TestCase {
 	private static final String VALUE = "value";
 
 	private record Cell(Object value) {
+		// Test fixture.
+	}
+
+	/** A value reporting whether it is empty, as a rich text does. */
+	private record Document(boolean isEmpty) implements WithEmptiness {
 		// Test fixture.
 	}
 

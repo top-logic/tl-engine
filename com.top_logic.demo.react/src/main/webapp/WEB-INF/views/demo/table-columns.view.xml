@@ -942,8 +942,9 @@
 						"no value", matching the empty cells, also in the group column, which has no empty cell
 						(count 0). The item and number columns hold more distinct values than a list shows at
 						a time: their list offers a search field narrowing the values down. The notes are rich
-						text, filtered by their text and by a list holding only "no value". The two-valued done
-						column has no empty cells and offers no "no value".
+						text, filtered by their text and by a list holding only "no value", which also matches
+						a note whose markup shows no text. The two-valued done column has no empty cells and
+						offers no "no value".
 					-->
 					<table personalization-key="table-columns-column-filters">
 						<columns>
@@ -997,7 +998,7 @@
 	"item": if($n % 10 == 0, null, 'Item ' + $n),
 	"group": 'Group ' + ($n % 5 + 1),
 	"number": if($n % 7 == 0, null, $n * 3),
-	"notes": if($n % 4 == 0, null, htmlText('<p>Note ' + $n + '</p>')),
+	"notes": if($n % 8 == 0, null, if($n % 8 == 4, htmlText('<p></p>'), htmlText('<p>Note ' + $n + '</p>'))),
 	"done": $n % 2 == 0
 })]]></rows>
 					</table>

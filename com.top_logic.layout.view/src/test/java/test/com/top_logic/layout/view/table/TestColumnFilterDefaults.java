@@ -161,6 +161,14 @@ public class TestColumnFilterDefaults extends TestCase {
 		view.filter(VALUE, new ColumnFilterState(ColumnFilter.KIND_VALUES,
 			new OptionsFilterState(Set.of(Option.NO_VALUE)), false));
 		assertEquals(1, view.rowCount());
+
+		MatchCounts blank = source(column, new StringBuilder("<p>a</p>"), new StringBuilder(" \n"), null)
+			.matchCounts(VALUE, ColumnFilter.KIND_VALUES);
+		assertEquals("A document showing no text is no value.", 2, blank.count(Option.NO_VALUE));
+		TableView<Object> blankView = view(column, new StringBuilder("<p>a</p>"), new StringBuilder(" \n"), null);
+		blankView.filter(VALUE, new ColumnFilterState(ColumnFilter.KIND_VALUES,
+			new OptionsFilterState(Set.of(Option.NO_VALUE)), false));
+		assertEquals(2, blankView.rowCount());
 	}
 
 	/**
@@ -308,7 +316,7 @@ public class TestColumnFilterDefaults extends TestCase {
 	 */
 	public void testMaximumNumberOfValues() {
 		int max = ColumnProviderService.getInstance().getConfig().getMaxValueOptions();
-		assertEquals("Shipped maximum.", 50, max);
+		assertEquals("Shipped maximum.", 15, max);
 		Column<Object, ?> column = column(_string, false);
 		OptionsColumnFilter<?> values = (OptionsColumnFilter<?>) column.filter(ColumnFilter.KIND_VALUES).get();
 

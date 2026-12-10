@@ -15,6 +15,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.WithEmptiness;
 
 import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.FilterInput;
@@ -320,8 +321,7 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 	 * selected.
 	 *
 	 * <p>
-	 * A cell holding no value - nothing, an empty text, an empty collection - stands for
-	 * {@link Option#NO_VALUE}.
+	 * A cell holding {@link #isNoValue(Object) no value} stands for {@link Option#NO_VALUE}.
 	 * </p>
 	 */
 	public Collection<?> keys(V value) {
@@ -333,12 +333,14 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 	}
 
 	/**
-	 * Whether the given cell value is no value: nothing, an empty text, or an empty collection of
-	 * values.
+	 * Whether the given cell value is no value: nothing, an empty text, an empty collection of
+	 * values, or a value {@link WithEmptiness reporting itself empty} (e.g. a rich text without
+	 * source).
 	 */
 	public static boolean isNoValue(Object value) {
 		return value == null || value instanceof CharSequence text && text.isEmpty()
-			|| value instanceof Collection<?> collection && collection.isEmpty();
+			|| value instanceof Collection<?> collection && collection.isEmpty()
+			|| value instanceof WithEmptiness emptiness && emptiness.isEmpty();
 	}
 
 	@Override

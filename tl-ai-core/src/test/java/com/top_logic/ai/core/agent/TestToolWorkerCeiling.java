@@ -7,7 +7,9 @@ package com.top_logic.ai.core.agent;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -29,6 +31,7 @@ import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.limits.BoundedWorkerPool;
 import com.top_logic.ai.core.limits.CapacityConfig;
 import com.top_logic.ai.core.limits.RunLimitSettings;
 import com.top_logic.ai.core.limits.RunLimitsConfig;
@@ -39,12 +42,15 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.ToolResultMessage;
+import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedModel.Script;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.ToolStubs;
+import com.top_logic.basic.module.ModuleUtil;
+import com.top_logic.basic.thread.LiveThreads;
 
 /**
  * The ceiling {@link CapacityConfig#getToolWorkers()} on the pool the calls of a parallel READ
@@ -81,7 +87,137 @@ public class TestToolWorkerCeiling extends TestCase {
 	protected void tearDown() throws Exception {
 		_release.countDown();
 		_caller.shutdownNow();
+		// The setup of the suite expects the service to be running when it stops it.
+		if (!AgentService.Module.INSTANCE.isActive()) {
+			ModuleUtil.INSTANCE.startUp(AgentService.Module.INSTANCE);
+		}
 		super.tearDown();
+	}
+
+	/**
+	 * The workers of a batch live while the {@link AgentService} runs (negative case) and
+	 * end with its shutdown. After a restart, a batch runs on workers again.
+	 */
+	public void testShutdownEndsTheToolWorkers() throws Exception {
+		try (RunLimitSettings.Overridden config = RunLimitSettings.override(toolWorkers(0))) {
+			LiveThreads workers = LiveThreads.named(AgentService.TOOL_WORKER_THREAD_NAME);
+			Future<Conversation> run = startBlockingBatch();
+			awaitStarted(BATCH);
+			Set<Thread> started = workers.live();
+			assertEquals("Each call of the batch runs on a worker of its own.", BATCH, started.size());
+			_release.countDown();
+			assertResultsInBatchOrder(run.get(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+			for (Thread worker : started) {
+				assertTrue("An idle worker lives while the service runs.", worker.isAlive());
+			}
+
+			ModuleUtil.INSTANCE.shutDown(AgentService.Module.INSTANCE);
+
+			workers.assertNoneStartedSince("The workers end with the service", Collections.emptySet());
+
+			ModuleUtil.INSTANCE.startUp(AgentService.Module.INSTANCE);
+
+			List<Thread> threads = new CopyOnWriteArrayList<>();
+			Conversation conversation = runRecordingBatch(threads);
+			assertEquals(BATCH, threads.size());
+			for (Thread thread : threads) {
+				assertEquals("After the restart, a call runs on a worker.", AgentService.TOOL_WORKER_THREAD_NAME,
+					thread.getName());
+			}
+			assertResultsInBatchOrder(conversation);
+		}
+	}
+
+	/**
+	 * Without the running {@link AgentService}, the calls of a batch run on the calling
+	 * thread, one after the other in call order, with the results a batch on workers has, and no
+	 * worker is started.
+	 */
+	public void testWithoutTheServiceABatchRunsOnTheCallerInCallOrder() throws Exception {
+		List<Thread> parallelThreads = new CopyOnWriteArrayList<>();
+		List<String> onWorkers = resultTexts(runRecordingBatch(parallelThreads));
+
+		ModuleUtil.INSTANCE.shutDown(AgentService.Module.INSTANCE);
+		LiveThreads workers = LiveThreads.named(AgentService.TOOL_WORKER_THREAD_NAME);
+		workers.assertNoneStartedSince("The workers end with the service", Collections.emptySet());
+
+		List<Thread> threads = new CopyOnWriteArrayList<>();
+		List<String> order = new CopyOnWriteArrayList<>();
+		Thread caller = _caller.submit(Thread::currentThread).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		Conversation conversation = runRecordingBatch(threads, order);
+
+		List<String> expectedOrder = new ArrayList<>();
+		for (int i = 1; i <= BATCH; i++) {
+			expectedOrder.add("record_" + i);
+		}
+		assertEquals("The calls run in call order.", expectedOrder, order);
+		for (Thread thread : threads) {
+			assertSame("A call runs on the calling thread.", caller, thread);
+		}
+		assertResultsInBatchOrder(conversation);
+		assertEquals("The results are those of a batch on workers.", onWorkers, resultTexts(conversation));
+		workers.assertNoneStartedSince("A batch without the service starts no worker", Collections.emptySet());
+	}
+
+	/**
+	 * A call that arrives while the workers are shut down results in a tool error, and is not run.
+	 */
+	public void testCallRacingWithTheShutdownIsAToolError() throws Exception {
+		BoundedWorkerPool workers = AgentService.getInstance().toolWorkers();
+		ToolCall call = new ToolCall("tc1", "late", "{}");
+		ToolResultMessage accepted =
+			AgentLoop.startBatchCall(workers, call, () -> null).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertNull("While the service runs, the call is run.", accepted);
+
+		ModuleUtil.INSTANCE.shutDown(AgentService.Module.INSTANCE);
+
+		Future<ToolResultMessage> refused = AgentLoop.startBatchCall(workers, call, () -> {
+			fail("A call was run on the workers of the stopped service.");
+			return null;
+		});
+		ToolResultMessage result = refused.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		assertEquals(call.id(), result.toolCallId());
+		assertTrue(String.valueOf(result.state()), result.state() instanceof ToolState.Failed failed
+			&& failed.error().contains(AgentLoop.SHUTTING_DOWN));
+	}
+
+	private Conversation runRecordingBatch(List<Thread> threads) throws Exception {
+		return runRecordingBatch(threads, new CopyOnWriteArrayList<>());
+	}
+
+	/**
+	 * Runs a batch of {@link #BATCH} calls, each recording its thread and its name.
+	 */
+	private Conversation runRecordingBatch(List<Thread> threads, List<String> order) throws Exception {
+		ToolCatalog registry = new ToolCatalog();
+		List<ToolCall> calls = new ArrayList<>();
+		for (int i = 1; i <= BATCH; i++) {
+			String name = "record_" + i;
+			registry.register(readTool(name, () -> {
+				threads.add(Thread.currentThread());
+				order.add(name);
+			}));
+			calls.add(new ToolCall("tc" + i, name, "{}"));
+		}
+		registry.freeze();
+
+		AgentLoop loop = loop(registry, calls);
+		Conversation conversation = conversation();
+		_caller.submit(() -> loop.run(conversation, context(), ignoreEvents())).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		return conversation;
+	}
+
+	private static List<String> resultTexts(Conversation conversation) {
+		List<String> texts = new ArrayList<>();
+		for (Message message : conversation.messages()) {
+			if (message instanceof ToolResultMessage result) {
+				ToolState state = result.state();
+				String outcome = state instanceof ToolState.Completed completed ? completed.result()
+					: state instanceof ToolState.Failed failed ? "failed: " + failed.error() : state.toString();
+				texts.add(result.toolCallId() + " " + result.toolName() + ": " + outcome);
+			}
+		}
+		return texts;
 	}
 
 	/** With {@code tool-workers="2"} at most two calls of a batch of five run at once. */
@@ -269,6 +405,7 @@ public class TestToolWorkerCeiling extends TestCase {
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.withThreadContext(new TestSuite(TestToolWorkerCeiling.class)));
+			ServiceTestSetup.withThreadContext(ServiceTestSetup.createSetup(
+				new TestSuite(TestToolWorkerCeiling.class), AgentService.Module.INSTANCE)));
 	}
 }

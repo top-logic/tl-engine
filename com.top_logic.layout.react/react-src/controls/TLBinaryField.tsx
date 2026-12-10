@@ -110,8 +110,8 @@ const TLBinaryField: React.FC<TLCellProps> = ({ controlId, state: propState }) =
         image={ICON_DOWNLOAD}
         display="icon-only"
         appearance="ghost"
-        disabled={downloading || disabled}
-        aria-busy={downloading ? true : undefined}
+        disabled={disabled}
+        busy={downloading}
         onClick={doDownload}
       />
       <span className="tl-file__name">{fileName}</span>
@@ -131,7 +131,6 @@ const TLBinaryField: React.FC<TLCellProps> = ({ controlId, state: propState }) =
   }
 
   // Edit mode: drag-and-drop upload + button, plus a download link for the current file.
-  const isDisabled = isUploading || disabled;
   const buttonLabel = isUploading ? t['js.uploading'] : t['js.fileUpload.choose'];
 
   return (
@@ -159,8 +158,8 @@ const TLBinaryField: React.FC<TLCellProps> = ({ controlId, state: propState }) =
         display="icon-only"
         // In a table cell (small) a bordered button is too heavy: the upload button is a ghost there.
         appearance={rowSmall ? 'ghost' : 'secondary'}
-        disabled={isDisabled}
-        aria-busy={isUploading ? true : undefined}
+        disabled={disabled}
+        busy={isUploading}
         onClick={handleButtonClick}
         {...labelProps}
       />

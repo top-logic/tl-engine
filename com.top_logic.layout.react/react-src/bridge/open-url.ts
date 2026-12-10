@@ -7,6 +7,7 @@
  */
 import { opensPage, resolveAddress } from './address';
 import { BACKGROUND_COMMAND, enqueueCommand, leavePageWhenAnswered } from './command-channel';
+import { followLink } from './own-link';
 import { getApiBase, getWindowName } from './page-context';
 
 /** Data shape of the msgbuf-generated OpenUrlEvent. */
@@ -81,11 +82,5 @@ function reportRefused(url: string): void {
 
 /** Lets the browser open the given address the way it opens a link the user clicks. */
 function handOver(url: string): void {
-  const link = document.createElement('a');
-  link.href = url;
-  link.rel = 'noopener';
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+  followLink(url, { rel: 'noopener' });
 }

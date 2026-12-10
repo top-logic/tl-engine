@@ -19,6 +19,7 @@ import { initOutsidePress } from '../bridge/outside-press';
 import { register, registerPart } from 'tl-react-bridge';
 import TLMenu from './TLMenu';
 import DividerPart from './divider/DividerPart';
+import AvatarPart from './AvatarPart';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -44,6 +45,7 @@ beforeAll(() => {
   initFocusTrap();
   initOutsidePress();
   registerPart('Divider', DividerPart);
+  registerPart('Avatar', AvatarPart);
   register('TLMenu', TLMenu);
   // jsdom lays nothing out; the menu only roves over and focuses entries that are rendered.
   originalGetClientRects = Element.prototype.getClientRects;
@@ -81,7 +83,7 @@ function items(overrides: Record<string, Record<string, unknown>> = {}): Record<
   return base.map(item => ({ ...item, ...(overrides[item.id as string] ?? {}) }));
 }
 
-async function mountMenu(): Promise<void> {
+async function mountMenu(first: Record<string, unknown>[] = []): Promise<void> {
   sent = [];
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}'));
@@ -94,7 +96,7 @@ async function mountMenu(): Promise<void> {
   element.setAttribute(MOUNT_ATTRIBUTE, MENU_ID);
   document.body.appendChild(element);
   document.body.focus();
-  await act(async () => mount(MENU_ID, 'TLMenu', { open: true, anchorX: 10, anchorY: 10, items: items() }, 'w', '/ctx'));
+  await act(async () => mount(MENU_ID, 'TLMenu', { open: true, anchorX: 10, anchorY: 10, items: [...first, ...items()] }, 'w', '/ctx'));
 }
 
 function patch(values: Record<string, unknown>): void {
@@ -351,5 +353,133 @@ describe('the width', () => {
     surfaceWidth = 90;
     patch({ open: true });
     expect(surface()!.style.minWidth).toBe('90px');
+  });
+});
+
+/** Stubs the preference of the operating system for a dark appearance, and the listeners to its change. */
+function stubSystemDark(dark: boolean): { change: (dark: boolean) => void } {
+  const listeners = new Set<() => void>();
+  const list = {
+    matches: dark,
+    addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+  };
+  vi.stubGlobal('matchMedia', (query: string) => (query.includes('prefers-color-scheme: dark') ? list : { matches: false }));
+  return { change: next => act(() => { list.matches = next; listeners.forEach(listener => listener()); }) };
+}
+
+const IDENTITY = { type: 'identity', label: 'Giulia Ferrante', value: 'gferrante' };
+
+describe('the head with the identity', () => {
+  it('shows an avatar with the name and the login name before the entries, and is no entry', async () => {
+    await mountMenu([IDENTITY, { type: 'separator', id: 'head-sep' }]);
+    const head = surface()!.querySelector<HTMLElement>('.tl-menu__identity')!;
+    expect(surface()!.firstElementChild).toBe(head);
+    expect(head.getAttribute('role')).toBe('presentation');
+    expect(head.querySelector('.tl-avatar')!.getAttribute('aria-hidden')).toBe('true');
+    expect(head.querySelector('.tl-avatar')!.textContent).toBe('GF');
+    expect(head.querySelector('.tl-menu__name')!.textContent).toBe('Giulia Ferrante');
+    expect(head.querySelector('.tl-menu__description')!.textContent).toBe('gferrante');
+    expect(head.querySelector('[role], [tabindex], button')).toBeNull();
+    expect(shown()).toEqual(['Log out', 'Theme System', 'Appearance']);
+  });
+
+  it('leaves out the second line without a login name', async () => {
+    await mountMenu([{ type: 'identity', label: 'root' }]);
+    expect(surface()!.querySelector('.tl-menu__name')!.textContent).toBe('root');
+    expect(surface()!.querySelector('.tl-menu__identity .tl-menu__description')).toBeNull();
+  });
+
+  it('takes no focus: the first entry has it, and the arrows pass over the head', async () => {
+    await mountMenu([IDENTITY, { type: 'separator', id: 'head-sep' }]);
+    expect(document.activeElement).toBe(row('Log out'));
+    key('ArrowUp');
+    expect(document.activeElement).toBe(row('Appearance'));
+    key('ArrowDown');
+    expect(document.activeElement).toBe(row('Log out'));
+    key('Home');
+    expect(document.activeElement).toBe(row('Log out'));
+  });
+
+  it('is not on a page', async () => {
+    await mountMenu([IDENTITY, { type: 'separator', id: 'head-sep' }]);
+    click(row('Theme'));
+    expect(surface()!.querySelector('.tl-menu__identity')).toBeNull();
+    key('Escape');
+    expect(surface()!.querySelector('.tl-menu__identity')).not.toBeNull();
+  });
+});
+
+describe('the description of an entry', () => {
+  const described = (overrides: Record<string, unknown> = {}) => items({
+    '1:system': { description: 'Follows the system · Light', descriptionDark: 'Follows the system · Dark', ...overrides },
+  });
+
+  async function openThemePage(): Promise<void> {
+    await mountMenu();
+    click(row('Theme'));
+  }
+
+  it('is a second line under the label, which the entry names as its description', async () => {
+    await mountMenu();
+    patch({ items: described() });
+    click(row('Theme'));
+    const system = row('System');
+    const text = system.querySelector<HTMLElement>('.tl-menu__text')!;
+    expect([...text.children].map(child => child.className)).toEqual(['tl-menu__label', 'tl-menu__description tl-type-label']);
+    const description = text.querySelector<HTMLElement>('.tl-menu__description')!;
+    expect(description.textContent).toBe('Follows the system · Light');
+    expect(description.getAttribute('aria-hidden')).toBe('true');
+    expect(description.id).not.toBe('');
+    expect(system.getAttribute('aria-describedby')).toBe(description.id);
+    // The row keeps its label for the lookups of the focus: the description is no part of it.
+    expect(system.querySelector('.tl-menu__label')!.textContent).toBe('System');
+  });
+
+  it('leaves the markup of an entry without description as it was', async () => {
+    await openThemePage();
+    expect(row('Light').outerHTML).toBe('<button type="button" class="tl-menu__item tl-type-body" role="menuitem" tabindex="-1">'
+      + '<span class="tl-menu__label">Light</span></button>');
+  });
+
+  it('is the one of the light appearance while the operating system prefers light, whatever the page is', async () => {
+    stubSystemDark(false);
+    document.documentElement.setAttribute('data-tl-mode', 'dark');
+    try {
+      await mountMenu();
+      patch({ items: described() });
+      click(row('Theme'));
+      expect(row('System').querySelector('.tl-menu__description')!.textContent).toBe('Follows the system · Light');
+    } finally {
+      document.documentElement.removeAttribute('data-tl-mode');
+    }
+  });
+
+  it('is the dark one while the operating system prefers dark, whatever the page is', async () => {
+    stubSystemDark(true);
+    await mountMenu();
+    patch({ items: described() });
+    click(row('Theme'));
+    expect(document.documentElement.hasAttribute('data-tl-mode')).toBe(false);
+    expect(row('System').querySelector('.tl-menu__description')!.textContent).toBe('Follows the system · Dark');
+  });
+
+  it('follows a change of the preference while the menu is open', async () => {
+    const system = stubSystemDark(false);
+    await mountMenu();
+    patch({ items: described() });
+    click(row('Theme'));
+    system.change(true);
+    expect(row('System').querySelector('.tl-menu__description')!.textContent).toBe('Follows the system · Dark');
+    system.change(false);
+    expect(row('System').querySelector('.tl-menu__description')!.textContent).toBe('Follows the system · Light');
+  });
+
+  it('is the same in both appearances where no dark one is sent', async () => {
+    stubSystemDark(true);
+    await mountMenu();
+    patch({ items: described({ descriptionDark: undefined }) });
+    click(row('Theme'));
+    expect(row('System').querySelector('.tl-menu__description')!.textContent).toBe('Follows the system · Light');
   });
 });

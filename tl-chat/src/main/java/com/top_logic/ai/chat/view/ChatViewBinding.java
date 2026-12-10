@@ -793,8 +793,8 @@ public final class ChatViewBinding {
 	 *        The context of the control the browser asked through; names the window and its queue.
 	 * @param token
 	 *        The browser's part of the listener id, see {@link ChatSSEHandler#isToken(String)}.
-	 * @return Whether the stream was started; <code>false</code> for a token that is not acceptable
-	 *         or a context without a window.
+	 * @return Whether the stream was started; <code>false</code> for a token that is not acceptable,
+	 *         a context without a window, or while the chat threads are not running.
 	 */
 	public boolean attachStream(ReactContext context, String token) {
 		SSEUpdateQueue queue = context.getSSEQueue();
@@ -803,13 +803,21 @@ public final class ChatViewBinding {
 			return false;
 		}
 		ChatSSEHandler started =
-			new ChatSSEHandler(_tracker, currentPerson(), registry, context.getWindowName(), queue, token);
+			new ChatSSEHandler(_tracker, currentPerson(), registry, context.getWindowName(), queue, token,
+				Resources.getCurrentLocale());
 		ChatSSEHandler replaced;
 		synchronized (_shown) {
 			replaced = _stream;
 			_stream = started;
 		}
-		started.start();
+		if (!started.start()) {
+			synchronized (_shown) {
+				if (_stream == started) {
+					_stream = replaced;
+				}
+			}
+			return false;
+		}
 		if (replaced != null) {
 			replaced.stop();
 		}

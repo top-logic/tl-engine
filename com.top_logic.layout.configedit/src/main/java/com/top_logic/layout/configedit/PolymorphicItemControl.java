@@ -125,7 +125,7 @@ public class PolymorphicItemControl extends ReactFormGroupControl {
 	 *        Whether the type selector accepts a change - see {@link #_editable}.
 	 * @param index
 	 *        The {@link ConfigFieldIndex} to {@link ConfigFieldIndex#reportChange() report} a
-	 *        change of the type to, {@code null} if nobody is collecting.
+	 *        change of the type to.
 	 */
 	public PolymorphicItemControl(ReactContext context, String label, ConfigurationItem parentConfig,
 			PropertyDescriptor property,
@@ -358,9 +358,7 @@ public class PolymorphicItemControl extends ReactFormGroupControl {
 	}
 
 	private void reportChange() {
-		if (_index != null) {
-			_index.reportChange();
-		}
+		_index.reportChange();
 	}
 
 	@Override

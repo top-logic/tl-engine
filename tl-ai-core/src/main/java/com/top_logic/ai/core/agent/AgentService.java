@@ -15,6 +15,7 @@ import com.top_logic.ai.core.agent.environment.UserMemoryConfig;
 import com.top_logic.ai.core.citation.CitationMarkerSyntax;
 import com.top_logic.ai.core.citation.LinkMarkers;
 import com.top_logic.ai.core.cost.CostConversion;
+import com.top_logic.ai.core.limits.BoundedWorkerPool;
 import com.top_logic.ai.core.limits.BudgetConfig.RoleBudget;
 import com.top_logic.ai.core.limits.BudgetConfig;
 import com.top_logic.ai.core.limits.CapacityConfig;
@@ -88,6 +89,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The agents of this application and everything that is configured about them.
@@ -1240,6 +1242,20 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 
 	private List<CitationMarkerSyntax> _markerSyntaxes = List.of(LinkMarkers.INSTANCE);
 
+	/** Name of the threads the tool calls of parallel batches run on. */
+	public static final String TOOL_WORKER_THREAD_NAME = "agent-tool-worker";
+
+	/** How long the tool calls in progress may take to end when the service shuts down, in seconds. */
+	private static final long TOOL_WORKERS_STOP_SECONDS = 10;
+
+	/**
+	 * The workers of the concurrent tool batches of all runs of this node, see
+	 * {@link #toolWorkers()}. They start with the first batch.
+	 */
+	private final BoundedWorkerPool _toolWorkers = new BoundedWorkerPool(AgentLoop.class,
+		"Parallel tool calls", "a call", CapacityConfig.TOOL_WORKERS, n -> TOOL_WORKER_THREAD_NAME,
+		RunLimitSettings::toolWorkers, () -> BoundedWorkerPool.UNBOUNDED_QUEUE);
+
 	/**
 	 * Creates a new {@link AgentService} from configuration.
 	 *
@@ -1387,8 +1403,29 @@ public class AgentService extends ConfiguredManagedClass<AgentService.Config<?>>
 			_replaced = null;
 			RunObservers.install(List.of());
 		} finally {
-			super.shutDown();
+			try {
+				if (!_toolWorkers.close(TOOL_WORKERS_STOP_SECONDS, TimeUnit.SECONDS)) {
+					Logger.warn("A tool call of a parallel batch is still running after the shutdown.",
+						AgentService.class);
+				}
+			} finally {
+				super.shutDown();
+			}
 		}
+	}
+
+	/**
+	 * The worker pool for the concurrent tool batches of the agent runs, over all runs of this
+	 * node, bounded by {@link RunLimitSettings#toolWorkers()}. A call beyond the ceiling waits for a
+	 * free worker.
+	 *
+	 * <p>
+	 * The pool belongs to this service: its shutdown ends the workers, and a call arriving
+	 * afterwards is refused.
+	 * </p>
+	 */
+	public BoundedWorkerPool toolWorkers() {
+		return _toolWorkers;
 	}
 
 	/**

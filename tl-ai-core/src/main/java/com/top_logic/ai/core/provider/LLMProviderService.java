@@ -42,6 +42,7 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.credential.HttpClientRegistry;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.basic.func.Function1;
@@ -355,6 +356,12 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * Named provider configs, keyed by the provider config name, in configuration order.
 	 */
 	private Map<String, LLMProviderConfig> _providerConfigs;
+
+	/**
+	 * The HTTP clients of the providers this service handed out. A client that nobody uses any more
+	 * is not kept.
+	 */
+	private final HttpClientRegistry _httpClients = HttpClientRegistry.weak();
 
 	/**
 	 * The resolved model metadata together with the state of the catalog it was taken from, or
@@ -747,7 +754,12 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 				_remoteCatalog = null;
 			}
 		} finally {
-			super.shutDown();
+			try {
+				// Ends the clients of the providers that are still in use.
+				_httpClients.close();
+			} finally {
+				super.shutDown();
+			}
 		}
 	}
 
@@ -1090,6 +1102,12 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	/**
 	 * Builds an {@link LLMProvider} for the given model reference.
 	 *
+	 * <p>
+	 * The HTTP client of an {@link AbstractStreamingProvider} belongs to this service: it ends when
+	 * the service shuts down, if the provider is still in use then, and a request running on it
+	 * fails. A provider of another kind manages what it holds by itself.
+	 * </p>
+	 *
 	 * @param ref
 	 *        The model to find a provider for.
 	 * @return A ready-to-use provider.
@@ -1104,7 +1122,7 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 		if (!providerConfig.isAvailable()) {
 			throw new TopLogicException(unavailable(target, providerConfig));
 		}
-		return providerConfig.createProvider();
+		return owned(providerConfig.createProvider());
 	}
 
 	/**
@@ -1126,7 +1144,26 @@ public class LLMProviderService extends ConfiguredManagedClass<LLMProviderServic
 	 * @see #buildProvider(ModelRef)
 	 */
 	public LLMProvider routeProvider(ModelRef ref) {
-		return _providerConfigs.get(resolve(ref).provider()).createProvider();
+		return owned(_providerConfigs.get(resolve(ref).provider()).createProvider());
+	}
+
+	/**
+	 * Makes this service the owner of the HTTP client of a provider it hands out.
+	 *
+	 * <p>
+	 * A provider is created per run with a client of its own, which ends by itself after the run
+	 * released the provider. The clients of the providers that are still in use when this service
+	 * shuts down end with the service, and the requests running on them fail. A provider that is not
+	 * an {@link AbstractStreamingProvider} manages what it holds by itself.
+	 * </p>
+	 *
+	 * @return The given provider.
+	 */
+	private LLMProvider owned(LLMProvider provider) {
+		if (provider instanceof AbstractStreamingProvider streaming) {
+			streaming.ownedBy(_httpClients);
+		}
+		return provider;
 	}
 
 	/**

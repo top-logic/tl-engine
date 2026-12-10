@@ -116,7 +116,7 @@ public class TestInteractionTimeouts extends TestCase {
 		List<ApprovalRequest> requests = new ArrayList<>();
 		ApprovalCallback callback = request -> {
 			requests.add(request);
-			return new ApprovalResult.Approved();
+			return new ApprovalResult.Approved(null);
 		};
 
 		List<AgentEvent.ApprovalRequired> announced = new ArrayList<>();

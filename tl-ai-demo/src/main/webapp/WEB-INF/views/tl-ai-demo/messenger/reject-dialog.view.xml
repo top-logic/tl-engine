@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Rejects the approval of a message, with an optional reason for the agent. Opened from
+	messages.view.xml.
+	
+	The comment field is edited on the overlay of the form and never written: <read-form-object/>
+	hands the typed reason to demoMessengerRespond, which gives it to the run. The message itself is
+	marked by the run's listener when the request has ended.
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+	</channels>
+
+	<window
+		resizable="false"
+		width="480px"
+	>
+		<title>
+			<en>Reject</en>
+			<de>Ablehnen</de>
+		</title>
+		<form
+			initial-edit-mode="true"
+			input="model"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<field
+				attribute="title"
+				readonly="true"
+			/>
+			<field
+				attribute="details"
+				readonly="true"
+			/>
+			<field attribute="comment"/>
+			<commands>
+				<generic-command key="Enter"
+					image="css:bi bi-x-lg"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Reject</en>
+						<de>Ablehnen</de>
+					</label>
+					<read-form-object>
+						<with-result as="edited">
+							<execute-script>
+								<inputs>
+									<input
+										as="message"
+										channel="model"
+									/>
+								</inputs>
+								<function><![CDATA[demoMessengerRespond($message, "REJECTED", $edited.get(`demo.messenger:Message#comment`))]]></function>
+							</execute-script>
+						</with-result>
+					</read-form-object>
+					<close-dialog/>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action key="Escape"
+					class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

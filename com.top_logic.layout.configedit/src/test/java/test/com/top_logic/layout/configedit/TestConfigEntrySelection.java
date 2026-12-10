@@ -250,7 +250,7 @@ public class TestConfigEntrySelection extends TestCase {
 		config.getPalette().add(colors("red"));
 
 		ReactFormFieldChromeControl field =
-			(ReactFormFieldChromeControl) display(config, SelectionConfig.PALETTE, null, false);
+			(ReactFormFieldChromeControl) display(config, SelectionConfig.PALETTE, new ConfigFieldIndex(), false);
 
 		FieldModel model = ((ReactFormFieldControl) field.getField()).getFieldModel();
 		assertEquals(List.of("red"), model.getValue());
@@ -288,7 +288,7 @@ public class TestConfigEntrySelection extends TestCase {
 	}
 
 	private ReactControl display(ConfigurationItem config, String property) {
-		return display(config, property, null, true);
+		return display(config, property, new ConfigFieldIndex(), true);
 	}
 
 	/**

@@ -6,7 +6,6 @@
 package com.top_logic.model.search.providers;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -19,8 +18,16 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * Configurable {@link Accessor} using TL-Script expressions.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
+ *
+ * @deprecated Configure the accessor with a TL-Script directly, e.g.
+ *             <code>&lt;accessor get-value="object -&gt; property -&gt; ..." set-value="object -&gt; property -&gt; value -&gt; ..."/&gt;</code>
+ *             or, without setter, <code>accessor="object -&gt; property -&gt; ..."</code>, see
+ *             {@link com.top_logic.model.search.script.ScriptImplementation}. The script
+ *             implementing {@link Accessor#setValue(Object, String, Object)} receives its arguments
+ *             in the order of the Java parameters: the object, the property and the value
+ *             ({@link Config#getSetter()} receives the object, the value and the property).
  */
-@InApp
+@Deprecated
 public class AccessorByExpression<C extends AccessorByExpression.Config<?>> extends AbstractConfiguredInstance<C>
 		implements Accessor<Object> {
 

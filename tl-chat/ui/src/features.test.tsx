@@ -220,7 +220,7 @@ describe('the composer of a conversation', () => {
     const markup = composer(ALL_FEATURES)
     expect(markup).toContain('type="file"')
     expect(markup).toContain('class="model-menu"')
-    expect(markup).toContain('approve-switch')
+    expect(markup).toContain('role="switch"')
   })
 
   it('offers only the file types the conversation takes in the file picker', () => {
@@ -232,7 +232,7 @@ describe('the composer of a conversation', () => {
     const markup = composer(NONE)
     expect(markup).not.toContain('type="file"')
     expect(markup).not.toContain('class="model-menu"')
-    expect(markup).not.toContain('approve-switch')
+    expect(markup).not.toContain('role="switch"')
     // Sending stays.
     expect(markup).toContain('token-input')
   })

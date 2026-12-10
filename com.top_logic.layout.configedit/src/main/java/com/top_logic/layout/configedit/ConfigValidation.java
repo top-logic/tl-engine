@@ -282,6 +282,12 @@ public final class ConfigValidation {
 	 * </p>
 	 *
 	 * <p>
+	 * The {@link ConfigFieldIndex#pending() unconfirmed entries} are checked along with the
+	 * configuration, by the same rules, and what is found there is shown at their fields; it is
+	 * not part of the answer, since confirming the entry is what refuses over it.
+	 * </p>
+	 *
+	 * <p>
 	 * Deliberately blind to the {@link ConfigFieldIndex#hasInputError() unreadable input}
 	 * {@link #refusalFor(Iterable, ConfigFieldIndex)} refuses over. It keeps Apply from discarding what was
 	 * typed, which is nothing this method is in a position to discard; the field that rejected the
@@ -364,7 +370,32 @@ public final class ConfigValidation {
 		// configuration whose only finding is a warning is handed over with the warning on display
 		// until the form is rebuilt over the applied value.
 		report(new Findings(violations, warnings), index, revealMissing);
+		reportPending(index);
 		return violations;
+	}
+
+	/**
+	 * Checks every {@link ConfigFieldIndex#pending() unconfirmed entry} and puts what it finds on
+	 * the entry's fields, without revealing a missing value.
+	 *
+	 * <p>
+	 * An unconfirmed entry is not part of the edited configuration, so checking the configuration
+	 * does not reach it. It is checked by the same rules all the same, as one more root: a value a
+	 * constraint rejects is shown while the entry is filled in, a mandatory value not yet given
+	 * once the user has changed its field - as in an entry already confirmed.
+	 * </p>
+	 *
+	 * <p>
+	 * What is found refuses nothing here: confirming the entry refuses over it, see
+	 * {@link ConfigPendingEntries#confirm(ConfigPendingEntries.PendingEntry)}, and so does handing
+	 * the configuration over, which confirms every entry first, see
+	 * {@link #confirmPending(ConfigFieldIndex)}.
+	 * </p>
+	 */
+	private static void reportPending(ConfigFieldIndex index) {
+		for (ConfigPendingEntries.PendingEntry pending : index.pending()) {
+			report(check(pending.entry()), index, false);
+		}
 	}
 
 	/**
@@ -381,7 +412,9 @@ public final class ConfigValidation {
 	 *
 	 * <p>
 	 * An {@link ConfigFieldIndex#pending() unconfirmed entry} refuses nothing here: whoever hands
-	 * the configuration over confirms it first, see {@link #confirmPending(ConfigFieldIndex)}.
+	 * the configuration over confirms it first, see {@link #confirmPending(ConfigFieldIndex)}, which
+	 * refuses an entry with a violation. What is found in such an entry is shown at its fields all
+	 * the same.
 	 * </p>
 	 *
 	 * <p>
@@ -441,8 +474,8 @@ public final class ConfigValidation {
 	 * The step before {@link #refusalFor(Iterable, ConfigFieldIndex)} whenever the edited
 	 * configuration is handed over: the user who saves has finished editing, and an entry filled in
 	 * but not yet confirmed is part of what is saved. An entry that cannot be confirmed - its key is
-	 * missing or already taken - stays pending with the reason at its key field, and refuses the
-	 * hand-over.
+	 * missing or already taken, or it violates a rule of the configuration - stays pending with the
+	 * reasons at its fields, and refuses the hand-over.
 	 * </p>
 	 *
 	 * @param index

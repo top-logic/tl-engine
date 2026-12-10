@@ -62,7 +62,7 @@ public class TestClassification extends BasicTestCase {
         assertTrue(CollectionUtil.containsSame(
                 Collections.singletonList(theClassifierOne), AttributeOperations.getClassifiers(theMA)));
         
-        ((Wrapper) theMA).getKnowledgeBase().rollback();
+        ((Wrapper) theMA).tKnowledgeBase().rollback();
         
         assertFalse(AttributeOperations.isClassified(theMA));
         assertTrue (AttributeOperations.getClassifiers(theMA).isEmpty());

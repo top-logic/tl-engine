@@ -261,7 +261,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 
 			AgentRunner.RecordedRun result;
 			try (AgentEnvironment env = AgentEnvironment.open(context._logListener, context._taskStore,
-					new A2AInteractionStore(task, () -> persist(task, context)), context._loadedSkills, token)) {
+					A2AInteractionListener.storeFor(task, () -> persist(task, context)), context._loadedSkills, token)) {
 				result = AgentRunner.run(agent.getAgent(), context._conversation, null, toolContext,
 					new CompositeAgentEventListener(context._logListener, event -> report(task, event)),
 					context._toolRegistry, context._log, session, null, overrides);
@@ -294,7 +294,7 @@ public final class AgentRunBackend implements A2ARequestHandler.TaskBackend {
 	 *
 	 * <p>
 	 * The run stays attended for questions: {@code askUser} goes to the calling agent
-	 * ({@link A2AInteractionStore}). For this reason the context is not made
+	 * ({@link A2AInteractionListener}). For this reason the context is not made
 	 * {@link ToolContext#unattended() unattended}, and it is not built with
 	 * {@link ToolContext#forBackgroundRun}, which makes a run unattended and names the entry point MCP.
 	 * </p>

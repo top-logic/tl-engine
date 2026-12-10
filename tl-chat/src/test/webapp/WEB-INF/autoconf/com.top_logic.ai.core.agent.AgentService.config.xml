@@ -25,6 +25,8 @@
 				<agent-overrides>
 					<agent name="TestChatPlanner" model="scripted/test-scripted-model"/>
 					<agent name="TestTurnLimitedAgent" model="scripted/test-scripted-model" max-turns="1"/>
+					<agent name="TestHeadlessLead" model="scripted/test-scripted-model"/>
+					<agent name="TestHeadlessWorker" model="scripted/test-scripted-model"/>
 					<agent name="TestGatedAgent" model="gated/test-gated-model"/>
 				</agent-overrides>
 				<agents>

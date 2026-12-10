@@ -11,6 +11,11 @@
 						runs to the browser windows the chat is displayed in.
 					-->
 					<module key="com.top_logic.ai.chat.view.ChatService$Module" value="true"/>
+					<!--
+						Owns the threads of the chat (agent runs, streams to the browser windows) and
+						ends them when the application stops.
+					-->
+					<module key="com.top_logic.ai.chat.layout.ChatThreads$Module" value="true"/>
 				</modules>
 			</instance>
 		</config>

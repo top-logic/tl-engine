@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 
@@ -37,7 +38,9 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.HeaderCredentials;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.thread.LiveThreads;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.anthropic.AnthropicMessagesProvider;
 import com.top_logic.ai.core.provider.anthropic.AnthropicProviderConfig;
 import com.top_logic.ai.core.provider.openai.AzureOpenAIProviderConfig;
@@ -87,6 +90,7 @@ public class TestProviderCredentials extends TestCase {
 
 	@Override
 	protected void tearDown() throws Exception {
+		TestResources.closeAll();
 		_server.stop(0);
 		ModelDiscoveryHelper.clearCache();
 		super.tearDown();
@@ -224,7 +228,7 @@ public class TestProviderCredentials extends TestCase {
 			? HttpURLConnection.HTTP_BAD_REQUEST
 			: HttpURLConnection.HTTP_UNAUTHORIZED;
 
-		streamOnce(new OpenAIProviderStub(credentials));
+		streamOnce(TestResources.closeAfterTest(new OpenAIProviderStub(credentials)));
 
 		assertEquals(1, credentials._invalidations);
 		assertEquals(2, _requests.size());
@@ -238,7 +242,7 @@ public class TestProviderCredentials extends TestCase {
 		_status = headers -> HttpURLConnection.HTTP_UNAUTHORIZED;
 
 		try {
-			new OpenAIProviderStub(credentials).stream(request(), event -> {
+			TestResources.closeAfterTest(new OpenAIProviderStub(credentials)).stream(request(), event -> {
 				// Not observed.
 			});
 			fail("A rejected request must fail.");
@@ -257,7 +261,7 @@ public class TestProviderCredentials extends TestCase {
 		};
 
 		try {
-			new OpenAIProviderStub(unobtainable).stream(request(), event -> {
+			TestResources.closeAfterTest(new OpenAIProviderStub(unobtainable)).stream(request(), event -> {
 				// Not observed.
 			});
 			fail("A request without credentials must fail.");
@@ -295,6 +299,19 @@ public class TestProviderCredentials extends TestCase {
 		return false;
 	}
 
+	/**
+	 * The client of a model discovery ends with the discovery.
+	 */
+	public void testModelDiscoveryLeavesNoClient() throws Exception {
+		Set<Thread> before = LiveThreads.httpClientSelectors().live();
+		_status = headers -> HttpURLConnection.HTTP_OK;
+
+		ModelDiscoveryHelper.fetchModels(FixedCredentials.NONE, null, baseUrl());
+
+		assertFalse("The request reached the server.", _requests.isEmpty());
+		LiveThreads.httpClientSelectors().assertNoneStartedSince("The client ends with the discovery", before);
+	}
+
 	private LLMProviderConfig provider(Class<? extends LLMProviderConfig> type, String attributes)
 			throws ConfigurationException {
 		return provider(type, attributes, "");
@@ -315,7 +332,7 @@ public class TestProviderCredentials extends TestCase {
 	 * Sends a request through the given provider and returns the headers the server received.
 	 */
 	private Map<String, String> streamOnce(LLMProviderConfig provider) {
-		return streamOnce(provider.createProvider());
+		return streamOnce(TestResources.closeAfterTest(provider.createProvider()));
 	}
 
 	private Map<String, String> streamOnce(LLMProvider provider) {

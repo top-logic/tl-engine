@@ -13,15 +13,16 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.basic.func.Function2;
 import com.top_logic.basic.func.IFunction2;
 import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.layout.ScriptFunction2;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.ValueConverter;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.script.ScriptImplementation;
 import com.top_logic.model.search.script.WithImplementedType;
+import com.top_logic.model.search.script.WithScriptSecurity;
 
 /**
  * An implementation written as a TL-Script expression. This option is for developers who know
@@ -47,7 +48,7 @@ public class ScriptFunction2Impl<R, A1, A2> extends Function2<R, A1, A2>
 	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
 	 */
 	public interface Config<r1, a1, a2>
-			extends WithExpression, WithImplementedType, ScriptFunction2<r1, a1, a2> {
+			extends WithExpression, WithImplementedType, WithScriptSecurity, ScriptFunction2<r1, a1, a2> {
 
 		@ClassDefault(ScriptFunction2Impl.class)
 		@Override
@@ -78,7 +79,8 @@ public class ScriptFunction2Impl<R, A1, A2> extends Function2<R, A1, A2>
 	@CalledByReflection
 	public ScriptFunction2Impl(InstantiationContext context, Config<R, A1, A2> config) {
 		_config = config;
-		_query = QueryExecutor.compile(config.getExpression());
+		ScriptImplementation.checkArity(context, config.getImplementedType(), APPLY, config.getExpression());
+		_query = ScriptImplementation.compile(config.getExpression(), config.isWithoutSecurity());
 		_result = ScriptImplementation.resultConverter(config.getImplementedType(), APPLY);
 	}
 

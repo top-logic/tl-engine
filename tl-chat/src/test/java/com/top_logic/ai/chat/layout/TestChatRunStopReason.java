@@ -99,6 +99,7 @@ public class TestChatRunStopReason extends BasicTestCase {
 		AgentSession session = (AgentSession) ChatHistoryService.createSession(title, _owner);
 		HistoryUtils.updateSessionRevision();
 		TaskProgressTracker window = new TaskProgressTracker();
+		window.claim(_owner);
 		assertTrue(window.setActiveSessionId(session.tHandle().getObjectName().toExternalForm(), _owner));
 
 		SendResult sent = ChatProcessor.sendMessage(window, TLContextManager.getSubSession(),
@@ -120,6 +121,7 @@ public class TestChatRunStopReason extends BasicTestCase {
 				ToolRegistryService.Module.INSTANCE,
 				AgentService.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
-				LLMProviderService.Module.INSTANCE));
+				LLMProviderService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

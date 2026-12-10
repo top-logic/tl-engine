@@ -10,6 +10,7 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.stream.XMLStreamWriter;
 
+import com.top_logic.basic.ConcealedValue;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.xml.XMLStreamUtil;
@@ -27,7 +28,8 @@ import com.top_logic.model.io.AttributeValueBinding;
  * This binding works only for {@link StorageMapping}s using {@link CharSequence} as their storage
  * type. The value is stored in a CDATA section allowing arbitrary content. The <code>null</code>
  * value is encoded as empty contents. Therefore, the {@link StorageMapping} of the attribute must
- * not use the empty string as storage object for any non-<code>null</code> value.
+ * not use the empty string as storage object for any non-<code>null</code> value. A
+ * {@link ConcealedValue} is written as empty contents, too: its storage object is what it conceals.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -71,7 +73,7 @@ public class StorageMappingExportBinding implements AttributeValueBinding<Object
 	@Override
 	public void storeValue(Log log, XMLStreamWriter out, TLStructuredTypePart attribute, Object value)
 			throws XMLStreamException {
-		if (value != null) {
+		if (value != null && !(value instanceof ConcealedValue)) {
 			out.writeCData(serializeValue(attribute, value));
 		}
 	}

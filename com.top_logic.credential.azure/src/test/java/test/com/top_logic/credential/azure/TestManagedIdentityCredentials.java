@@ -26,7 +26,7 @@ import com.top_logic.credential.azure.ManagedIdentityCredentials;
  *
  * <p>
  * The requests of the Azure Identity library to the instance metadata service are redirected to
- * the mock by the {@link ImdsRedirectHttpClientProvider}.
+ * the mock by the {@link ImdsRedirect}.
  * </p>
  */
 @SuppressWarnings("javadoc")
@@ -251,7 +251,7 @@ public class TestManagedIdentityCredentials extends AbstractAzureMockTest {
 	 * URL of the instance metadata service reported in errors.
 	 */
 	private static String imdsUrl() {
-		return "http://" + ImdsRedirectHttpClientProvider.IMDS_HOST + IMDS_PATH;
+		return "http://" + ImdsRedirect.IMDS_HOST + IMDS_PATH;
 	}
 
 	public static Test suite() {

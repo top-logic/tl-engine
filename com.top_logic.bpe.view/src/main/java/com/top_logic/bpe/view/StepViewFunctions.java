@@ -11,6 +11,7 @@ import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.bpe.bpml.model.Node;
 import com.top_logic.bpe.bpml.model.Participant;
 import com.top_logic.bpe.bpml.model.Process;
+import com.top_logic.bpe.execution.model.TlBpeExecutionFactory;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewFunctions;
 import com.top_logic.layout.view.element.FieldElement;
@@ -63,7 +64,8 @@ public class StepViewFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * The view declares the channels of a step view and shows a form on the process execution
-	 * with a field for each attribute the model type of the task's participant declares itself.
+	 * with the fields of the model type of the task's participant, see
+	 * {@link #processFields(TLClass)}.
 	 * The task screen shows it for a task without a step view, and the workflow administration
 	 * stores it as the initial step view of a task about to be designed.
 	 * </p>
@@ -90,12 +92,45 @@ public class StepViewFunctions extends TLScriptFunctions {
 			out.endBeginTag();
 			TLClass modelType = modelType(task);
 			if (modelType != null) {
-				FieldElement.writeFields(out, modelType);
+				writeProcessFields(out, modelType);
 			}
 			out.endTag(FORM);
 		}
 		out.endTag(VIEW);
 		return ViewFunctions.parse(out.toString());
+	}
+
+	/**
+	 * A view with an input field for each attribute of the process data of a process type.
+	 *
+	 * <p>
+	 * The process data are the attributes of the given type, its own and those it inherits from
+	 * types of the application. The attributes the engine maintains, declared by
+	 * <code>tl.bpe.execution:ProcessExecution</code> and its generalizations, get no field. The
+	 * view is {@link ViewFunctions#fields(TLClass, TLClass) viewFields(type, without:
+	 * `tl.bpe.execution:ProcessExecution`)}: the content of the creation form of a process in the
+	 * start dialog, and the fields of {@link #defaultStepView(Node)}.
+	 * </p>
+	 *
+	 * @param type
+	 *        The model type of a process, see <code>bpeModelType(event)</code>.
+	 * @return The view configuration.
+	 */
+	@Label("Fields of a process type")
+	@SideEffectFree
+	public static ViewElement.Config processFields(@Mandatory TLClass type) {
+		return ViewFunctions.fields(type, engineType());
+	}
+
+	private static void writeProcessFields(TagWriter out, TLClass type) {
+		FieldElement.writeFields(out, type, engineType());
+	}
+
+	/**
+	 * The type declaring the attributes of a process execution maintained by the engine.
+	 */
+	private static TLClass engineType() {
+		return TlBpeExecutionFactory.getProcessExecutionType();
 	}
 
 	private static void channel(TagWriter out, String name) {

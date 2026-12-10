@@ -44,8 +44,14 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.tools.web.FilteringProxy;
 import com.top_logic.ai.core.tools.web.UrlSafety;
 import com.top_logic.ai.core.tools.web.WebFetchTool;
+import com.top_logic.ai.core.tools.web.WebToolsService;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
 
 /**
  * Tests for the interactive headless-browser web tool.
@@ -68,6 +74,15 @@ public class TestBrowserTool extends TestCase {
 	private static final String LOGIN_PAGE = "https://quotes.toscrape.com/login";
 
 	private static final String HOME_PAGE = "https://quotes.toscrape.com/";
+
+	/**
+	 * {@link WebFetchTool}, which {@link #testBrowserReadEndToEnd()} compares the browser with,
+	 * fetches through the proxy of {@link WebToolsService}.
+	 */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(
+			ServiceTestSetup.createSetup(new TestSuite(TestBrowserTool.class), WebToolsService.Module.INSTANCE));
+	}
 
 	/**
 	 * Page whose quotes are injected by a <em>long</em> client-side delay - far beyond any settle - so

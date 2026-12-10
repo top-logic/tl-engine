@@ -24,6 +24,14 @@ import {
   type KeyboardScope,
 } from '../../../com.top_logic.layout.react/react-src/bridge/keyboard-dispatcher'
 
+// The resize gesture, the display class, the size of the browser window and the writing direction are the bridge's own: a test drags the
+// dock's edges and sees the size the engine's windows would take. None of them touches the page while it is loaded.
+export { useResizeGesture } from '../../../com.top_logic.layout.react/react-src/bridge/resize-gesture'
+export { useDisplayClass } from '../../../com.top_logic.layout.react/react-src/bridge/display-class'
+export { useViewportSize, viewportLength } from '../../../com.top_logic.layout.react/react-src/bridge/viewport-size'
+export { tokenPx } from '../../../com.top_logic.layout.react/react-src/bridge/token-px'
+export { isRightToLeft } from '../../../com.top_logic.layout.react/react-src/bridge/scroll-strip'
+
 /**
  * The menus and popups of the chat are the bridge's own (their source in `com.top_logic.layout.react`): a test in a
  * live DOM opens one, presses its keys and sees where the focus goes, as on the page. Their modules bring the bridge's
@@ -428,21 +436,313 @@ export function useI18N<K extends string>(keys: Record<K, string>): Record<K, st
   return keys
 }
 
-/** The part `Button` as a plain button naming what the component asked the part to draw. */
+/** See the icon constants of the real bridge. */
+export const ICON_STOP = 'css:fa-solid fa-stop'
+export const ICON_EDIT = 'css:fa-solid fa-pen'
+export const ICON_SEND = 'css:fa-solid fa-arrow-up'
+export const ICON_RATE_GOOD = 'css:fa-regular fa-thumbs-up'
+export const ICON_RATE_BAD = 'css:fa-regular fa-thumbs-down'
+export const ICON_REGENERATE = 'css:fa-solid fa-arrow-rotate-right'
+export const ICON_SCROLL_TO_END = 'css:fa-solid fa-arrow-down'
+
+/**
+ * The part `Button` as a plain button naming what the component asked the part to draw, with the
+ * accessible name and states of the real part: the label as text where the button shows it, as
+ * `aria-label` where it shows an icon, the badge in the name, `aria-pressed` for a toggle.
+ */
 function ButtonStub({
+  ref,
   label,
   image,
+  display,
+  appearance,
+  danger: _danger,
+  small: _small,
+  checked,
+  disabled,
+  tooltip,
+  badge,
+  className,
   onClick,
+  ...attributes
 }: {
+  ref?: RealReact.Ref<HTMLButtonElement>
   label?: string
   image?: string
+  display?: string
+  appearance?: string
+  danger?: boolean
+  small?: boolean
+  checked?: boolean
+  disabled?: boolean
+  tooltip?: string
+  badge?: Partial<BadgeJson> | null
+  className?: string
   onClick?: (event: RealReact.MouseEvent<HTMLElement>) => void
+  [attribute: string]: unknown
+}) {
+  const showLabel = display !== 'icon-only' || !image
+  return RealReact.createElement(
+    'button',
+    {
+      ref,
+      type: 'button',
+      className,
+      disabled,
+      'aria-label': image || display === 'icon-only' ? labelWithBadge(label, badge) : undefined,
+      'aria-pressed': checked,
+      'data-image': image,
+      'data-appearance': appearance,
+      'data-tooltip': tooltip,
+      ...attributes,
+      onClick,
+    },
+    showLabel ? label : null,
+    badge ? RealReact.createElement(StateBadge, { badge, alone: !showLabel }) : null,
+  )
+}
+
+/** See `ICON_ADD`, `ICON_FILE`, `ICON_UNDO` and `ICON_IMPROVE` of the real bridge. */
+export const ICON_ADD = 'css:fa-solid fa-plus'
+export const ICON_FILE = 'css:fa-regular fa-file'
+export const ICON_UNDO = 'css:fa-solid fa-arrow-rotate-left'
+export const ICON_IMPROVE = 'css:fa-solid fa-wand-magic-sparkles'
+
+/** The tooltip attributes of the real bridge's `tooltipProps`, as one attribute a test can read. */
+export function tooltipProps(text?: string | null): Record<string, string> {
+  return text ? { 'data-tooltip': text } : {}
+}
+
+/** The bridge's test whether a target lies on interactive content within a surface, the surface not counted. */
+export function isInteractiveWithin(target: EventTarget | null, surface: Element): boolean {
+  const hit = target instanceof Element ? target.closest('input, textarea, select, button, a, [role="button"], [role="checkbox"], [role="radio"], [role="switch"]') : null
+  return hit !== null && hit !== surface && surface.contains(hit)
+}
+
+/** Whether a click on the element ends a text selection within it. */
+export function endsTextSelection(element: Element): boolean {
+  const selection = window.getSelection()
+  return Boolean(selection && !selection.isCollapsed && selection.rangeCount > 0 && element.contains(selection.getRangeAt(0).commonAncestorContainer))
+}
+
+/** What opening an element offers. */
+export interface ActivationAction {
+  label: string
+  disabled: boolean
+  tooltip?: string | null
+}
+
+/** The bridge's openable element, mode `click`: a click on the element opens it, except on interactive content. */
+export function activationProps(
+  action: ActivationAction | null | undefined,
+  activate: () => void,
+  mode: 'click' | 'double',
+): Record<string, unknown> {
+  if (!action || mode !== 'click') return {}
+  return {
+    className: 'tl-activatable',
+    ...tooltipProps(action.tooltip),
+    onClick: (event: RealReact.MouseEvent<HTMLElement>) => {
+      if (!action.disabled && !isInteractiveWithin(event.target, event.currentTarget)) activate()
+    },
+  }
+}
+
+/** The bridge's button out of sight naming an element a click opens. */
+export function ActivationButton({ action, activate }: { action: ActivationAction; activate: () => void }) {
+  return RealReact.createElement(
+    'button',
+    { type: 'button', className: 'tl-activatable__action', disabled: action.disabled, onClick: activate },
+    action.label,
+  )
+}
+
+/**
+ * The part `MenuTrigger` as a plain button: its free content, else the icon alone named by the label,
+ * else the label; marked with the kind of surface it opens and whether that is open.
+ */
+function MenuTriggerStub({
+  ref,
+  appearance,
+  expanded,
+  haspopup = 'menu',
+  label,
+  icon,
+  small: _small,
+  children,
+  className,
+  onClick,
+  ...attributes
+}: {
+  ref?: RealReact.Ref<HTMLButtonElement>
+  appearance?: string
+  expanded: boolean
+  haspopup?: string
+  label?: string
+  icon?: string
+  small?: boolean
+  children?: RealReact.ReactNode
+  className?: string
+  onClick?: (event: RealReact.MouseEvent<HTMLElement>) => void
+  [attribute: string]: unknown
+}) {
+  const iconOnly = children === undefined && !!icon
+  return RealReact.createElement(
+    'button',
+    {
+      ref,
+      type: 'button',
+      className,
+      'aria-expanded': expanded,
+      'aria-haspopup': haspopup,
+      'aria-label': iconOnly ? label : undefined,
+      'data-image': icon,
+      'data-appearance': appearance,
+      ...attributes,
+      onClick,
+    },
+    children !== undefined ? children : iconOnly ? null : label,
+  )
+}
+
+/** The part `DisclosureToggle` as a plain button named by its label and marked with `aria-expanded`. */
+function DisclosureToggleStub({
+  expanded,
+  label,
+  opens: _opens,
+  disabled,
+  className,
+  onClick,
+  ...attributes
+}: {
+  expanded: boolean
+  label: string
+  opens?: string
+  disabled?: boolean
+  className?: string
+  onClick?: (event: RealReact.MouseEvent<HTMLElement>) => void
+  [attribute: string]: unknown
 }) {
   return RealReact.createElement('button', {
     type: 'button',
+    className,
+    disabled,
+    'aria-expanded': expanded,
     'aria-label': label,
-    'data-image': image,
+    ...attributes,
     onClick,
+  })
+}
+
+/** The part `Checkbox` as a native checkbox (`role="switch"` for a switch), in a label naming it. */
+function CheckboxStub({
+  checked,
+  display,
+  label,
+  disabled,
+  className,
+  onChange,
+  ...attributes
+}: {
+  checked: boolean
+  display?: string
+  label?: RealReact.ReactNode
+  disabled?: boolean
+  className?: string
+  onChange?: (checked: boolean) => void
+  [attribute: string]: unknown
+}) {
+  const box = RealReact.createElement('input', {
+    type: 'checkbox',
+    role: display === 'switch' ? 'switch' : undefined,
+    className: label === undefined ? className : undefined,
+    checked,
+    disabled,
+    ...attributes,
+    onChange: (event: RealReact.ChangeEvent<HTMLInputElement>) => onChange?.(event.target.checked),
+  })
+  return label === undefined ? box : RealReact.createElement('label', { className }, box, label)
+}
+
+/**
+ * The part `Chip`: a button for a chip running an action, else a plain element; a removable chip
+ * holds a remove button named by its `removeLabel`. The color role stands in `data-color-role`.
+ */
+function ChipStub({
+  label,
+  detail,
+  icon,
+  colorRole,
+  disabled,
+  tooltip,
+  className,
+  onClick,
+  onRemove,
+  removeLabel,
+  ...attributes
+}: {
+  label: RealReact.ReactNode
+  detail?: string
+  icon?: string
+  colorRole?: string
+  disabled?: boolean
+  tooltip?: string
+  className?: string
+  onClick?: (event: RealReact.MouseEvent<HTMLElement>) => void
+  onRemove?: (event: RealReact.SyntheticEvent<HTMLElement>) => void
+  removeLabel?: string
+  [attribute: string]: unknown
+}) {
+  const content = [label, detail !== undefined ? ' ' + detail : null]
+  const own = {
+    className,
+    'data-image': icon,
+    'data-color-role': colorRole,
+    'data-tooltip': tooltip,
+    ...attributes,
+  }
+  const remove = onRemove
+    ? RealReact.createElement('button', { type: 'button', 'aria-label': removeLabel, disabled, onClick: onRemove })
+    : null
+  if (onClick && !onRemove) {
+    return RealReact.createElement('button', { type: 'button', disabled, ...own, onClick }, ...content)
+  }
+  return RealReact.createElement(
+    'span',
+    own,
+    onClick ? RealReact.createElement('button', { type: 'button', disabled, onClick }, ...content) : content,
+    remove,
+  )
+}
+
+/** The part `Spinner`: a progress bar named by its label, else decoration hidden from assistive technology. */
+function SpinnerStub({ size, label, className }: { size?: string; label?: string; className?: string }) {
+  return RealReact.createElement('tl-spinner', {
+    className,
+    'data-size': size,
+    role: label ? 'progressbar' : undefined,
+    'aria-label': label,
+    'aria-hidden': label ? undefined : 'true',
+  })
+}
+
+/** The part `CopyButton` as a button named by its label that copies its text to the clipboard. */
+function CopyButtonStub({
+  text,
+  label,
+  className,
+}: {
+  text: string
+  label: string
+  copiedLabel: string
+  failedLabel: string
+  className?: string
+}) {
+  return RealReact.createElement('button', {
+    type: 'button',
+    className,
+    'aria-label': label,
+    onClick: () => void navigator.clipboard?.writeText(text),
   })
 }
 
@@ -535,12 +835,20 @@ function ListboxStub({
   )
 }
 
-/** See `usePart` of the real bridge; the parts `Button`, `TextInput` and `Listbox` are drawn in a test run. */
-export function usePart(name: 'Button'): typeof ButtonStub
-export function usePart(name: 'TextInput'): typeof TextInputStub
-export function usePart(name: 'Listbox'): typeof ListboxStub
-export function usePart(
-  name: 'Button' | 'TextInput' | 'Listbox',
-): typeof ButtonStub | typeof TextInputStub | typeof ListboxStub {
-  return name === 'TextInput' ? TextInputStub : name === 'Listbox' ? ListboxStub : ButtonStub
+/** The parts the stub draws, by name. */
+const PARTS = {
+  Button: ButtonStub,
+  MenuTrigger: MenuTriggerStub,
+  DisclosureToggle: DisclosureToggleStub,
+  Checkbox: CheckboxStub,
+  Chip: ChipStub,
+  Spinner: SpinnerStub,
+  CopyButton: CopyButtonStub,
+  TextInput: TextInputStub,
+  Listbox: ListboxStub,
+}
+
+/** See `usePart` of the real bridge; each part the chat draws is drawn in a test run by its stand-in above. */
+export function usePart<K extends keyof typeof PARTS>(name: K): (typeof PARTS)[K] {
+  return PARTS[name]
 }

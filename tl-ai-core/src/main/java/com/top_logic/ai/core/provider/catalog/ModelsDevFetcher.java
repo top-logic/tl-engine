@@ -29,6 +29,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.credential.HttpClients;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.InterleavedConfig;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelCapabilities;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelCost;
@@ -144,28 +145,33 @@ public final class ModelsDevFetcher {
 		} catch (IllegalArgumentException ex) {
 			throw new IOException("invalid catalog URL '" + catalogUrl + "'", ex);
 		}
-		HttpClient client = HttpClient.newBuilder()
-			.connectTimeout(deadline)
-			.build();
-		CompletableFuture<HttpResponse<InputStream>> exchange =
-			client.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-		HttpResponse<InputStream> response;
+		// Ended with the fetch: the client is of no use to a later one.
+		HttpClient client = HttpClient.newBuilder().connectTimeout(deadline).build();
 		try {
-			response = exchange.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
-		} catch (TimeoutException ex) {
-			throw new IOException(noAnswerWithin(deadline), ex);
-		} catch (ExecutionException ex) {
-			Throwable cause = ex.getCause();
-			throw new IOException(cause.getMessage() != null ? cause.getMessage() : cause.toString(), cause);
-		} finally {
-			// Aborts the exchange when its headers did not arrive.
-			exchange.cancel(true);
-		}
-		try (InputStream body = response.body()) {
-			if (response.statusCode() != 200) {
-				throw new IOException("HTTP " + response.statusCode());
+			CompletableFuture<HttpResponse<InputStream>> exchange =
+				client.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
+			HttpResponse<InputStream> response;
+			try {
+				response = exchange.get(deadline.toMillis(), TimeUnit.MILLISECONDS);
+			} catch (TimeoutException ex) {
+				throw new IOException(noAnswerWithin(deadline), ex);
+			} catch (ExecutionException ex) {
+				Throwable cause = ex.getCause();
+				throw new IOException(cause.getMessage() != null ? cause.getMessage() : cause.toString(), cause);
+			} finally {
+				// Aborts the exchange when its headers did not arrive.
+				exchange.cancel(true);
 			}
-			return readBody(body, bodyCopy, requestedModels, deadline, end - System.nanoTime());
+			try (InputStream body = response.body()) {
+				if (response.statusCode() != 200) {
+					throw new IOException("HTTP " + response.statusCode());
+				}
+				return readBody(body, bodyCopy, requestedModels, deadline, end - System.nanoTime());
+			}
+		} finally {
+			// Not a plain close: that waits without bound for an exchange that ran into the
+			// deadline.
+			HttpClients.close(client);
 		}
 	}
 

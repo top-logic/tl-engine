@@ -71,6 +71,7 @@ import com.top_logic.ai.core.access.AccessTokenAuthentication;
 import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.access.EndpointAuthentication;
 import com.top_logic.ai.core.access.EndpointSecret;
+import com.top_logic.ai.core.mcp.ReactorRuntime;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.util.Resources;
 
@@ -132,6 +133,8 @@ import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
 	AgentService.Module.class,
 	PersistencyLayer.Module.class,
 	SecretStoreService.Module.class,
+	// The server is closed before the threads of the MCP library end.
+	ReactorRuntime.Module.class,
 })
 @ServiceCategory.Of(AICategory.class)
 public class MCPServerService extends ConfiguredManagedClass<MCPServerService.Config<?>> {

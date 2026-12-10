@@ -93,6 +93,7 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 	 */
 	public void testASwitchWhileTheRunWorks() throws Exception {
 		TaskProgressTracker window = new TaskProgressTracker();
+		window.claim(_owner);
 		assertTrue(window.setActiveSessionId(_chatA, _owner));
 
 		CountDownLatch working = new CountDownLatch(1);
@@ -126,6 +127,7 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 	 */
 	public void testASwitchBeforeTheRunStarts() throws Exception {
 		SwitchingWindow window = new SwitchingWindow();
+		window.claim(_owner);
 		assertTrue(window.setActiveSessionId(_chatB, _owner));
 		ConversationLog logOfB = window.getSessionManager().getOrCreateConversationLog();
 		int turnsOfB = logOfB.turnCount();
@@ -160,6 +162,7 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 	 */
 	public void testComingBackToAChatKeepsItsState() {
 		TaskProgressTracker window = new TaskProgressTracker();
+		window.claim(_owner);
 		assertTrue(window.setActiveSessionId(_chatA, _owner));
 		window.setApprovalMode(ApprovalMode.AUTO_APPROVE);
 		window.activeChat().addApprovedTool("object-edit.updateObject");
@@ -331,6 +334,7 @@ public class TestRunStaysInItsChat extends BasicTestCase {
 				ToolRegistryService.Module.INSTANCE,
 				AgentService.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
-				LLMProviderService.Module.INSTANCE));
+				LLMProviderService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

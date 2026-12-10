@@ -1239,7 +1239,7 @@ public class TestConfigEditorControl extends TestCase {
 		}
 
 		TestableConfigListEditorControl(ReactContext context, ConfigCollection value) {
-			super(context, value, PolymorphicOptions.Choices.NONE, null, true);
+			super(context, value, PolymorphicOptions.Choices.NONE, new ConfigFieldIndex(), true);
 		}
 
 		TestableConfigListEditorControl(ReactContext context, ConfigCollection value,
@@ -2279,7 +2279,7 @@ public class TestConfigEditorControl extends TestCase {
 		assertFalse("The fixture needs more than one implementation.", reduced.isEmpty());
 
 		TestableConfigListEditorControl editor = new TestableConfigListEditorControl(createTestContext(),
-			value, new PolymorphicOptions.Choices(reduced, all.mapping()), null, true);
+			value, new PolymorphicOptions.Choices(reduced, all.mapping()), new ConfigFieldIndex(), true);
 
 		FieldModel typeModel = findTypeFieldModel(elementGroups(editor).get(0));
 		assertNotNull("The type in use must be selected, not left blank.", typeModel.getValue());
@@ -2378,7 +2378,7 @@ public class TestConfigEditorControl extends TestCase {
 		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
 		TestableConfigListEditorControl itemEditor = new TestableConfigListEditorControl(createTestContext(),
 			new ConfigItemValue(config, config.descriptor().getProperty(TestConfig.INNER)),
-			PolymorphicOptions.Choices.NONE, null, true);
+			PolymorphicOptions.Choices.NONE, new ConfigFieldIndex(), true);
 
 		List<ReactControl> children = itemEditor.getChildrenList();
 		assertEquals(1, children.size());
@@ -2406,7 +2406,7 @@ public class TestConfigEditorControl extends TestCase {
 		assertNotNull("The test bundle must explain the property.", help);
 
 		TestableConfigListEditorControl editor = new TestableConfigListEditorControl(createTestContext(),
-			new ConfigItemValue(config, property), PolymorphicOptions.Choices.NONE, null, true);
+			new ConfigItemValue(config, property), PolymorphicOptions.Choices.NONE, new ConfigFieldIndex(), true);
 		assertEquals("The header of the item that is not set.", help, headingHelp(editor.getChildrenList().get(0)));
 
 		clickAddButton(editor);
@@ -2415,7 +2415,7 @@ public class TestConfigEditorControl extends TestCase {
 		TestConfig unexplained = TypedConfiguration.newConfigItem(TestConfig.class);
 		TestableConfigListEditorControl plainEditor = new TestableConfigListEditorControl(createTestContext(),
 			new ConfigItemValue(unexplained, unexplained.descriptor().getProperty(TestConfig.INNER)),
-			PolymorphicOptions.Choices.NONE, null, true);
+			PolymorphicOptions.Choices.NONE, new ConfigFieldIndex(), true);
 		assertNull("A property without help text has none to show.",
 			headingHelp(plainEditor.getChildrenList().get(0)));
 	}
@@ -2511,7 +2511,7 @@ public class TestConfigEditorControl extends TestCase {
 		assertNotNull("The fields of the item are validated.",
 			index.lookup(inlined, inlined.descriptor().getProperty(InnerConfig.TITLE)));
 
-		ReactControl grouped = onlyField(config, InlineConfig.GROUPED, null);
+		ReactControl grouped = onlyField(config, InlineConfig.GROUPED, new ConfigFieldIndex());
 		assertTrue("An item without the annotation keeps its group: " + grouped,
 			grouped instanceof ReactFormGroupControl);
 	}
@@ -2524,7 +2524,7 @@ public class TestConfigEditorControl extends TestCase {
 		InlineConfig config = TypedConfiguration.newConfigItem(InlineConfig.class);
 		config.setHandler(TypedConfiguration.newConfigItem(HandlerAConfig.class));
 
-		ReactControl inline = onlyField(config, InlineConfig.HANDLER, null);
+		ReactControl inline = onlyField(config, InlineConfig.HANDLER, new ConfigFieldIndex());
 		assertFalse("No type selector: " + inline, inline instanceof PolymorphicItemControl);
 		assertEquals(Boolean.TRUE, inline.scriptingScalarState().get(ReactFormLayoutControl.INLINE));
 		List<Object> labels = fieldLabels(inline);
@@ -2541,8 +2541,8 @@ public class TestConfigEditorControl extends TestCase {
 	public void testInlinePropertyWithoutItemOffersItsCreation() {
 		InlineConfig config = TypedConfiguration.newConfigItem(InlineConfig.class);
 
-		assertTrue(onlyField(config, InlineConfig.INLINED, null) instanceof ReactFormGroupControl);
-		assertTrue(onlyField(config, InlineConfig.HANDLER, null) instanceof PolymorphicItemControl);
+		assertTrue(onlyField(config, InlineConfig.INLINED, new ConfigFieldIndex()) instanceof ReactFormGroupControl);
+		assertTrue(onlyField(config, InlineConfig.HANDLER, new ConfigFieldIndex()) instanceof PolymorphicItemControl);
 	}
 
 	/**
@@ -2552,7 +2552,7 @@ public class TestConfigEditorControl extends TestCase {
 	public void testDynamicModeHidesAnInlineItem() {
 		InlineConfig config = TypedConfiguration.newConfigItem(InlineConfig.class);
 		config.setInlined(TypedConfiguration.newConfigItem(InnerConfig.class));
-		ReactControl inline = onlyField(config, InlineConfig.INLINED, null);
+		ReactControl inline = onlyField(config, InlineConfig.INLINED, new ConfigFieldIndex());
 		assertFalse(inline.isHidden());
 
 		config.setHide(true);
@@ -2683,7 +2683,7 @@ public class TestConfigEditorControl extends TestCase {
 	 * The single control an editor showing only the given property of the given item consists of.
 	 */
 	private ReactControl onlyField(ConfigurationItem config, String propertyName) {
-		return onlyField(config, propertyName, null);
+		return onlyField(config, propertyName, new ConfigFieldIndex());
 	}
 
 	/**
@@ -3053,7 +3053,7 @@ public class TestConfigEditorControl extends TestCase {
 		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
 		ConfigItemValue value = new ConfigItemValue(config, config.descriptor().getProperty(TestConfig.INNER));
 		TestableConfigListEditorControl editor =
-			new TestableConfigListEditorControl(createTestContext(), value, PolymorphicOptions.Choices.NONE, null, true);
+			new TestableConfigListEditorControl(createTestContext(), value, PolymorphicOptions.Choices.NONE, new ConfigFieldIndex(), true);
 
 		assertTrue("No entry before the item is created.", elementGroups(editor).isEmpty());
 		clickAddButton(editor);
@@ -3084,7 +3084,7 @@ public class TestConfigEditorControl extends TestCase {
 		ConfigItemValue value =
 			new ConfigItemValue(config, config.descriptor().getProperty(MandatoryItemConfig.INNER));
 		TestableConfigListEditorControl editor =
-			new TestableConfigListEditorControl(createTestContext(), value, PolymorphicOptions.Choices.NONE, null, true);
+			new TestableConfigListEditorControl(createTestContext(), value, PolymorphicOptions.Choices.NONE, new ConfigFieldIndex(), true);
 
 		assertEquals(1, elementGroups(editor).size());
 		assertNull(findHeaderButton(elementGroups(editor).get(0), I18NConstants.REMOVE_ENTRY));
@@ -3099,7 +3099,7 @@ public class TestConfigEditorControl extends TestCase {
 		ConfigItemValue value =
 			new ConfigItemValue(config, config.descriptor().getProperty(NonNullableItemConfig.INNER));
 		TestableConfigListEditorControl editor =
-			new TestableConfigListEditorControl(createTestContext(), value, PolymorphicOptions.Choices.NONE, null, true);
+			new TestableConfigListEditorControl(createTestContext(), value, PolymorphicOptions.Choices.NONE, new ConfigFieldIndex(), true);
 
 		assertEquals(1, elementGroups(editor).size());
 		assertNull(findHeaderButton(elementGroups(editor).get(0), I18NConstants.REMOVE_ENTRY));
@@ -3420,7 +3420,7 @@ public class TestConfigEditorControl extends TestCase {
 	public void testDefaultImplementationIsProposedButNotStored() {
 		DefaultImplementationConfig config = TypedConfiguration.newConfigItem(DefaultImplementationConfig.class);
 
-		PolymorphicItemControl control = polymorphicControl(config, DefaultImplementationConfig.SOURCE, true, null);
+		PolymorphicItemControl control = polymorphicControl(config, DefaultImplementationConfig.SOURCE, true, new ConfigFieldIndex());
 
 		assertEquals(PolymorphicOptions.keyFor(NamedSource.class), control.getTypeModel().getValue());
 		assertNotNull("The editor of the default implementation is displayed.", control.getNestedEditor());
@@ -3480,7 +3480,7 @@ public class TestConfigEditorControl extends TestCase {
 	 */
 	public void testAnotherTypeReplacesProposal() {
 		DefaultImplementationConfig config = TypedConfiguration.newConfigItem(DefaultImplementationConfig.class);
-		PolymorphicItemControl control = polymorphicControl(config, DefaultImplementationConfig.SOURCE, true, null);
+		PolymorphicItemControl control = polymorphicControl(config, DefaultImplementationConfig.SOURCE, true, new ConfigFieldIndex());
 
 		control.getTypeModel().setValue(PolymorphicOptions.keyFor(PlainSource.class));
 
@@ -3497,11 +3497,11 @@ public class TestConfigEditorControl extends TestCase {
 		DefaultImplementationConfig config = TypedConfiguration.newConfigItem(DefaultImplementationConfig.class);
 
 		assertNull("A complete default implementation.",
-			polymorphicControl(config, DefaultImplementationConfig.HANDLER, true, null).getNestedEditor());
+			polymorphicControl(config, DefaultImplementationConfig.HANDLER, true, new ConfigFieldIndex()).getNestedEditor());
 		assertNull("A mandatory property.",
-			polymorphicControl(config, DefaultImplementationConfig.REQUIRED_SOURCE, true, null).getNestedEditor());
+			polymorphicControl(config, DefaultImplementationConfig.REQUIRED_SOURCE, true, new ConfigFieldIndex()).getNestedEditor());
 		assertNull("A form that accepts no input.",
-			polymorphicControl(config, DefaultImplementationConfig.SOURCE, false, null).getNestedEditor());
+			polymorphicControl(config, DefaultImplementationConfig.SOURCE, false, new ConfigFieldIndex()).getNestedEditor());
 	}
 
 	/**
@@ -3513,7 +3513,7 @@ public class TestConfigEditorControl extends TestCase {
 		ConfigurationItem plain = TypedConfiguration.createConfigItemForImplementationClass(PlainSource.class);
 		config.update(property, plain);
 
-		PolymorphicItemControl control = polymorphicControl(config, DefaultImplementationConfig.SOURCE, true, null);
+		PolymorphicItemControl control = polymorphicControl(config, DefaultImplementationConfig.SOURCE, true, new ConfigFieldIndex());
 
 		assertEquals(PolymorphicOptions.keyFor(PlainSource.class), control.getTypeModel().getValue());
 		assertSame(plain, config.getSource());

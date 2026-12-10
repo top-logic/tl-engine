@@ -153,27 +153,14 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 	 *
 	 * @return The writable view, <code>null</code> if the directory does not exist or is not
 	 *         writable.
-	 *
-	 * @see #getWritableStoreProblem()
 	 */
 	@Override
 	public WritableSecretStore getWritableStore() {
-		return getWritableStoreProblem() == null ? _writable : null;
+		return isDirectoryWritable() ? _writable : null;
 	}
 
-	/**
-	 * Names the {@link Config#getDirectory() directory} and says whether it does not exist or the
-	 * application may not write to it.
-	 */
-	@Override
-	public ResKey getWritableStoreProblem() {
-		if (!Files.isDirectory(_directory)) {
-			return I18NConstants.ERROR_SECRET_DIRECTORY_MISSING__PATH.fill(_directory.toString());
-		}
-		if (!Files.isWritable(_directory)) {
-			return I18NConstants.ERROR_SECRET_DIRECTORY_NOT_WRITABLE__PATH.fill(_directory.toString());
-		}
-		return null;
+	private boolean isDirectoryWritable() {
+		return Files.isDirectory(_directory) && Files.isWritable(_directory);
 	}
 
 	private SecretFile file(String key) {
@@ -205,30 +192,27 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 		return path;
 	}
 
-	private boolean canStoreKey(String key) {
-		return storeKeyProblem(key) == null;
-	}
-
 	private ResKey storeKeyProblem(String key) {
 		Path path = path(key);
 		if (path == null) {
 			return I18NConstants.ERROR_SECRET_NAME_INVALID__NAME.fill(key);
 		}
-		if (Files.exists(path)) {
-			return Files.isWritable(path) ? null
-				: I18NConstants.ERROR_SECRET_FILE_NOT_WRITABLE__PATH.fill(path.toString());
+		boolean writable = Files.exists(path) ? Files.isWritable(path) : isDirectoryWritable();
+		if (!writable) {
+			return I18NConstants.ERROR_SECRET_FILE_NOT_WRITABLE__PATH.fill(path.toString());
 		}
-		return getWritableStoreProblem();
+		return null;
 	}
 
 	private void storeKey(String key, String secret) {
 		if (secret == null || secret.isBlank()) {
 			throw new I18NRuntimeException(I18NConstants.ERROR_SECRET_EMPTY__NAME.fill(key));
 		}
-		Path path = file(key).getPath();
-		if (!canStoreKey(key)) {
-			throw new I18NRuntimeException(I18NConstants.ERROR_SECRET_FILE_NOT_WRITABLE__PATH.fill(path.toString()));
+		ResKey problem = storeKeyProblem(key);
+		if (problem != null) {
+			throw new I18NRuntimeException(problem);
 		}
+		Path path = path(key);
 		try {
 			Path temp = Files.createTempFile(_directory, "." + key + ".", TEMP_SUFFIX, ownerOnly());
 			try {
@@ -286,14 +270,11 @@ public class DirectorySecretStore extends AbstractSecretStore<DirectorySecretSto
 		}
 
 		/**
-		 * Whether the name is a valid file name and the file holding the secret is writable: an
-		 * existing file must be writable itself, a missing file needs a writable directory.
+		 * {@link I18NConstants#ERROR_SECRET_NAME_INVALID__NAME}, if the name is no valid file name
+		 * in the directory, {@link I18NConstants#ERROR_SECRET_FILE_NOT_WRITABLE__PATH}, if the file
+		 * holding the secret is not writable: an existing file must be writable itself, a missing
+		 * file needs a writable directory.
 		 */
-		@Override
-		public boolean canStore(String name) {
-			return canStoreKey(key(name));
-		}
-
 		@Override
 		public ResKey storeProblem(String name) {
 			return storeKeyProblem(key(name));

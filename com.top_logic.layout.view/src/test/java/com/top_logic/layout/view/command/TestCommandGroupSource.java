@@ -58,8 +58,8 @@ public class TestCommandGroupSource extends TestCase {
 	}
 
 	/**
-	 * The commands of the menu come first, then its groups, then its sources in the order written,
-	 * a command group last after the page before it - each set off by a separator.
+	 * The sources of the menu come first in the order written, a command group last after the page
+	 * before it, then its groups, and its commands close it - each set off by a separator.
 	 */
 	public void testOrder() throws Exception {
 		MenuRegionControl region = menu("""
@@ -82,17 +82,17 @@ public class TestCommandGroupSource extends TestCase {
 			command("About")));
 
 		assertEquals(List.of(
-			"Own",
-			"---",
-			"Grouped",
-			"---",
 			"First",
 			"---",
 			"page page:0 Look=null",
 			"Paged @page:0",
 			"---",
 			"# Last",
-			"About"), open(region));
+			"About",
+			"---",
+			"Grouped",
+			"---",
+			"Own"), open(region));
 	}
 
 	/**

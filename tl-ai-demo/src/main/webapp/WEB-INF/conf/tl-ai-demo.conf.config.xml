@@ -140,6 +140,10 @@
 					<class name="demo.events:SpeakerAssignment">
 						<access-parent><container/></access-parent>
 					</class>
+					<!-- A message of an invoice check is read and answered by whoever may read the invoice. -->
+					<class name="demo.messenger:Message">
+						<access-parent><target reference="demo.messenger:Message#invoice"/></access-parent>
+					</class>
 				</security-config>
 			</instance>
 		</config>

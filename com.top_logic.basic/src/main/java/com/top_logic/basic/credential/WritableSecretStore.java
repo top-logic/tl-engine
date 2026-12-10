@@ -61,36 +61,22 @@ public interface WritableSecretStore extends SecretStore {
 	boolean remove(String name);
 
 	/**
-	 * Whether a secret with the given name can be written to this store and is then delivered by
-	 * it under this name.
+	 * The reason why a secret with the given name cannot be written to this store or would not be
+	 * delivered by it under this name.
 	 *
 	 * <p>
 	 * The answer reflects the current state, e.g. the permissions of a file, and may change
-	 * between calls. A store composed of other stores answers <code>false</code> for a name one of
-	 * its other stores takes precedence for, because a written secret would not be delivered.
+	 * between calls. A store composed of other stores reports a name one of its other stores takes
+	 * precedence for, because a written secret would not be delivered.
 	 * </p>
 	 *
 	 * @param name
 	 *        The name of the secret.
-	 * @return Whether {@link #store(String, String)} for this name succeeds and takes effect.
-	 */
-	default boolean canStore(String name) {
-		return true;
-	}
-
-	/**
-	 * Why a secret with the given name cannot be written to this store.
-	 *
-	 * <p>
-	 * The reason is shown to an administrator. It names the secret but never contains it.
-	 * </p>
-	 *
-	 * @param name
-	 *        The name of the secret.
-	 * @return The reason, <code>null</code> if the secret {@link #canStore(String) can be stored}.
+	 * @return The reason, <code>null</code> if {@link #store(String, String)} for this name
+	 *         succeeds and takes effect.
 	 */
 	default ResKey storeProblem(String name) {
-		return canStore(name) ? null : I18NConstants.ERROR_SECRET_NOT_STORABLE__NAME.fill(name);
+		return null;
 	}
 
 	@Override

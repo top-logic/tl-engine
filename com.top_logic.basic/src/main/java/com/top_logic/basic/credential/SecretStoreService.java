@@ -268,9 +268,8 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	 *        The name of the secret.
 	 * @return <code>false</code> if an {@link Config#getOverrides() override} is configured for the
 	 *         name, if the installation has no {@link #getWritableStore() writable store}, or if
-	 *         the writable store {@link WritableSecretStore#canStore(String) cannot store} it.
-	 *
-	 * @see #storeProblem(String)
+	 *         the writable store reports a {@link WritableSecretStore#storeProblem(String) reason}
+	 *         not to store it.
 	 */
 	public boolean canStore(String name) {
 		return storeProblem(name) == null;
@@ -335,11 +334,9 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 	 * The reason why the secret with the given name cannot be stored.
 	 *
 	 * <p>
-	 * The one reason that applies is reported: an {@link Config#getOverrides() override}
-	 * configured for the name, otherwise the {@link SecretStore#getWritableStoreProblem() reason}
-	 * why the {@link #getStore() store} has no writable store (or that it has none), otherwise the
-	 * {@link WritableSecretStore#storeProblem(String) reason} why the writable store does not take
-	 * the name.
+	 * The reason is an {@link Config#getOverrides() override} configured for the name, a missing
+	 * {@link #getWritableStore() writable store}, or the
+	 * {@link WritableSecretStore#storeProblem(String) reason} of the writable store.
 	 * </p>
 	 *
 	 * @param name
@@ -353,8 +350,7 @@ public class SecretStoreService extends ConfiguredManagedClass<SecretStoreServic
 		}
 		WritableSecretStore writable = getWritableStore();
 		if (writable == null) {
-			ResKey problem = _store.getWritableStoreProblem();
-			return problem != null ? problem : I18NConstants.ERROR_NO_WRITABLE_SECRET_STORE__NAME.fill(name);
+			return I18NConstants.ERROR_NO_WRITABLE_SECRET_STORE__NAME.fill(name);
 		}
 		return writable.storeProblem(name);
 	}

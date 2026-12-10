@@ -18,6 +18,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ScriptedModel;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome.Status;
@@ -512,6 +513,7 @@ public class TestScheduledAgentRun extends BasicTestCase {
 				ToolRegistryService.Module.INSTANCE,
 				AgentService.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
-				LLMProviderService.Module.INSTANCE));
+				LLMProviderService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

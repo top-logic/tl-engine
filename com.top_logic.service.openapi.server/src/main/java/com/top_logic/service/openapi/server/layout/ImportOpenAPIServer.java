@@ -95,6 +95,11 @@ import com.top_logic.service.openapi.server.parameter.RequestParameter;
 public class ImportOpenAPIServer extends ImportOpenAPIConfiguration {
 
 	/**
+	 * Name of an imported request body parameter.
+	 */
+	private static final String REQUEST_BODY_NAME = "requestBody";
+
+	/**
 	 * Creates a new {@link ImportOpenAPIServer}.
 	 */
 	public ImportOpenAPIServer(InstantiationContext context, Config config) {
@@ -388,6 +393,12 @@ public class ImportOpenAPIServer extends ImportOpenAPIConfiguration {
 					break;
 				}
 				default:
+					if (isBinarySchema(mediaObject.getSchema(), completeAPI)) {
+						bodyParam = newBodyParameter(RequestBodyParameter.class, requestBody, mediaObject);
+						bodyParam.setFormat(ParameterFormat.BINARY);
+						bodyParam.setSchema(null);
+						break;
+					}
 					if (unsupportedMediaTypes.isEmpty()) {
 						unsupportedMediaTypes = new ArrayList<>();
 					}
@@ -403,6 +414,7 @@ public class ImportOpenAPIServer extends ImportOpenAPIConfiguration {
 				warnings.add(I18NConstants.UNSUPPORTED_BODY_TYPES__PATH_UNSUPPORTED_SUPPORTED
 					.fill(method, unsupportedMediaTypes,
 						Arrays.asList(OpenAPIConstants.MULTIPART_FORM_DATA_CONTENT_TYPE,
+							OpenAPIConstants.APPLICATION_URL_ENCODED_CONTENT_TYPE,
 							JsonUtilities.JSON_CONTENT_TYPE)));
 			}
 			MediaTypeObject jsonMediaType = TypedConfiguration.newConfigItem(MediaTypeObject.class);
@@ -412,6 +424,25 @@ public class ImportOpenAPIServer extends ImportOpenAPIConfiguration {
 		}
 
 		newOperation.getParameters().add(bodyParam);
+	}
+
+	/**
+	 * Whether the given schema of a request body describes binary content, i.e. is
+	 * <code>{"type": "string", "format": "binary"}</code>.
+	 */
+	private boolean isBinarySchema(String schema, OpenapiDocument completeAPI) {
+		if (StringServices.isEmpty(schema)) {
+			return false;
+		}
+		// Problems of a schema that is not binary are reported with its unsupported media type.
+		List<ResKey> ignoredProblems = new ArrayList<>();
+		Schema schemaObject = parseSchema(schema, REQUEST_BODY_NAME, globalSchemas(completeAPI), ignoredProblems);
+		if (!(schemaObject instanceof PrimitiveSchema)) {
+			return false;
+		}
+		PrimitiveSchema primitiveSchema = (PrimitiveSchema) schemaObject;
+		return SCHEMA_TYPE_STRING.equals(primitiveSchema.getType())
+			&& SCHEMA_FORMAT_BINARY.equals(primitiveSchema.getFormat());
 	}
 
 	private void addBodyParts(MultiPartBodyParameter.Config multiPartBody, List<ResKey> warnings,
@@ -447,7 +478,7 @@ public class ImportOpenAPIServer extends ImportOpenAPIConfiguration {
 	private <T extends ConcreteRequestParameter.Config<?>> T newBodyParameter(Class<? extends ConcreteRequestParameter<?>> implClass,
 			RequestBodyObject requestBody, MediaTypeObject mediaType) {
 		T bodyParam = newConfigForImplementation(implClass);
-		bodyParam.setName("requestBody");
+		bodyParam.setName(REQUEST_BODY_NAME);
 		bodyParam.setRequired(requestBody.isRequired());
 		bodyParam.setFormat(ParameterFormat.OBJECT);
 		OpenAPIConfigs.transferIfNotEmpty(requestBody::getDescription, bodyParam::setDescription);

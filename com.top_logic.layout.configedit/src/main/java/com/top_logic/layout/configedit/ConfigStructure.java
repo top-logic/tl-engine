@@ -219,9 +219,7 @@ public final class ConfigStructure {
 	 * @see ConfigFieldIndex#reportChange()
 	 */
 	public void reportChange() {
-		if (_index != null) {
-			_index.reportChange();
-		}
+		_index.reportChange();
 	}
 
 	private static String label(PropertyDescriptor property) {

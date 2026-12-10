@@ -219,7 +219,7 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 */
 	public ConfigEditorControl(ReactContext context, ConfigurationItem config,
 			Set<PropertyDescriptor> hiddenProperties, boolean skipTreeProperties) {
-		this(context, config, hiddenProperties, skipTreeProperties, null);
+		this(context, config, hiddenProperties, skipTreeProperties, new ConfigFieldIndex());
 	}
 
 	/**
@@ -241,8 +241,8 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 *        {@code true} for top-level tree node configurations, {@code false} for nested/inline
 	 *        sub-configurations.
 	 * @param index
-	 *        The {@link ConfigFieldIndex} to report every built field to, or {@code null} if
-	 *        nobody is collecting.
+	 *        The {@link ConfigFieldIndex} to report every built field to, the one all editors of
+	 *        the configuration share.
 	 */
 	public ConfigEditorControl(ReactContext context, ConfigurationItem config,
 			Set<PropertyDescriptor> hiddenProperties, boolean skipTreeProperties, ConfigFieldIndex index) {
@@ -265,8 +265,8 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 *        {@code true} for top-level tree node configurations, {@code false} for nested/inline
 	 *        sub-configurations.
 	 * @param index
-	 *        The {@link ConfigFieldIndex} to report every built field to, or {@code null} if
-	 *        nobody is collecting.
+	 *        The {@link ConfigFieldIndex} to report every built field to, the one all editors of
+	 *        the configuration share.
 	 * @param editable
 	 *        Whether the built fields and collection actions accept input - see {@link #_editable}.
 	 */
@@ -795,8 +795,8 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 * @param skipTreeProperties
 	 *        If {@code true}, properties annotated with {@link TreeProperty} are skipped.
 	 * @param index
-	 *        The {@link ConfigFieldIndex} to report every built field to, or {@code null} if
-	 *        nobody is collecting.
+	 *        The {@link ConfigFieldIndex} to report every built field to, the one all editors of
+	 *        the configuration share.
 	 * @param editable
 	 *        Whether the built editor's fields and collection actions accept input.
 	 * @param owner
@@ -980,10 +980,8 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 * </p>
 	 */
 	private void index(ConfigurationItem item, PropertyDescriptor property, ConfigFieldModel model) {
-		if (_index != null) {
-			_index.register(item, property, model);
-			addCleanupAction(() -> _index.unregister(item, property));
-		}
+		_index.register(item, property, model);
+		addCleanupAction(() -> _index.unregister(item, property));
 	}
 
 	/**
@@ -1045,11 +1043,11 @@ public class ConfigEditorControl extends ReactFormLayoutControl {
 	 * remove; its fields would show their values only. Disabling them shows them as inputs that
 	 * cannot be used instead. They are found through the {@link ConfigFieldIndex} by the items
 	 * the property holds: a group not accepting input is never rebuilt, so the fields found are
-	 * the ones displayed. Without an index, the fields keep showing their values only.
+	 * the ones displayed.
 	 * </p>
 	 */
 	private void disableIfDisabled(ConfigurationItem config, PropertyDescriptor property, FieldDisplay display) {
-		if (display == null || display.mode() != FieldMode.DISABLED || _index == null) {
+		if (display == null || display.mode() != FieldMode.DISABLED) {
 			return;
 		}
 		Set<ConfigurationItem> items = Collections.newSetFromMap(new IdentityHashMap<>());

@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 
+import com.top_logic.basic.ConcealedValue;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.XmlDateTimeFormat;
@@ -95,11 +96,12 @@ public class JSON {
 	 * <li>{@link Number}</li>
 	 * <li>{@link Boolean}</li>
 	 * <li>{@link String}</li>
+	 * <li>{@link ConcealedValue}, written as the string {@link ConcealedValue#CONCEALED_TEXT}</li>
 	 * <li>{@link List} with all supported values as elements</li>
 	 * <li>{@link Map} with {@link String} keys and any supported values as map values</li>
 	 * <li>The <code>null</code> value</li>
 	 * </ul>
-	 * 
+	 *
 	 * @param object
 	 *        The object to serialize.
 	 * @return A JSON string representing the object.
@@ -837,6 +839,9 @@ public class JSON {
 			else if (value instanceof String) {
 				return STRING_TYPE;
 			}
+			else if (value instanceof ConcealedValue) {
+				return STRING_TYPE;
+			}
 			else if (value instanceof Boolean) {
 				return ((Boolean) value).booleanValue() ? TRUE_TYPE : FALSE_TYPE;
 			}
@@ -867,8 +872,15 @@ public class JSON {
 			return ((Map<?, ?>) map).entrySet().iterator();
 		}
 
+		/**
+		 * The given string, or {@link ConcealedValue#CONCEALED_TEXT} for a {@link ConcealedValue},
+		 * which never shows its content.
+		 */
 		@Override
 		public String getString(Object object) {
+			if (object instanceof ConcealedValue) {
+				return ConcealedValue.CONCEALED_TEXT;
+			}
 			return (String) object;
 		}
 		

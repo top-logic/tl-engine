@@ -49,6 +49,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.citation.ReadingList;
 import com.top_logic.ai.core.citation.ReadingListBinding;
 import com.top_logic.ai.core.execution.AgentRunner;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.Message;
 import com.top_logic.ai.core.message.TextContent;
@@ -82,6 +83,12 @@ import com.top_logic.util.model.ModelService;
  * </p>
  */
 public class TestCitationsFromReadingList extends BasicTestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	/** A globally routable address, so the fetch's SSRF check has nothing to refuse. */
 	private static final byte[] PUBLIC = { 93, (byte) 184, (byte) 216, 34 };
@@ -185,7 +192,7 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 	 */
 	public void testTheArchivedCopyShowsThePageAsItWasRead() throws Exception {
 		try (RecordingServer origin = startOrigin(); FilteringProxy egress = egressTo(origin)) {
-			WebFetchTool fetch = new WebFetchTool(publicAnswer(), egress);
+			WebFetchTool fetch = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress));
 			ReadingList first = new ReadingList();
 			try (ReadingListBinding.Binding bound = ReadingListBinding.bind(first)) {
 				assertTrue(fetch.webFetch(PAGE, null).contains(BEFORE));
@@ -222,7 +229,7 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 	 */
 	public void testTheLastPageOfALongReportReadThroughIsCitable() throws Exception {
 		try (RecordingServer origin = serveReport(); FilteringProxy egress = egressTo(origin)) {
-			WebFetchTool fetch = new WebFetchTool(publicAnswer(), egress);
+			WebFetchTool fetch = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress));
 			ReadingList list = new ReadingList();
 			List<String> copies = new ArrayList<>();
 			try (ReadingListBinding.Binding bound = ReadingListBinding.bind(list)) {
@@ -255,7 +262,7 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 	 */
 	public void testTheCopyOfALongReportIsExtendedOnceNotPerWindow() throws Exception {
 		try (RecordingServer origin = serveReport(); FilteringProxy egress = egressTo(origin)) {
-			WebFetchTool fetch = new WebFetchTool(publicAnswer(), egress);
+			WebFetchTool fetch = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress));
 			ReadingList list = new ReadingList();
 			try (ReadingListBinding.Binding bound = ReadingListBinding.bind(list)) {
 				Integer offset = null;
@@ -283,7 +290,7 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 	 */
 	public void testAPartThatWasNotReadIsNotCitable() throws Exception {
 		try (RecordingServer origin = serveReport(); FilteringProxy egress = egressTo(origin)) {
-			WebFetchTool fetch = new WebFetchTool(publicAnswer(), egress);
+			WebFetchTool fetch = TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress));
 			ReadingList list = new ReadingList();
 			try (ReadingListBinding.Binding bound = ReadingListBinding.bind(list)) {
 				String first = fetch.webFetch(REPORT, null);
@@ -331,7 +338,7 @@ public class TestCitationsFromReadingList extends BasicTestCase {
 		ToolCatalog catalog = new ToolCatalog();
 		catalog.register(new InstanceBrowserTool());
 		catalog.register(new QueryTool());
-		catalog.register(new WebFetchTool(publicAnswer(), egress));
+		catalog.register(TestResources.closeAfterTest(new WebFetchTool(publicAnswer(), egress)));
 		catalog.freeze();
 		AgentLoop loop = new AgentLoop(new AgentParams("test-model", "You cite with links.", 5,
 			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS), new ScriptedModel(script), catalog);

@@ -771,20 +771,20 @@ public class TestDBKnowledgeBase extends AbstractDBKnowledgeBaseTest {
 		Transaction createTx = begin();
 		SB newSBObj = SB.newSBObj("s1");
 		try {
-			newSBObj.setString(S1_NAME, "newS1");
+			newSBObj.tSetData(S1_NAME, "newS1");
 			fail("Initial attribute " + S1_NAME + " must not be set twice.");
 		} catch (Exception ex) {
 			// expected
 		}
-		assertEquals("s1", newSBObj.getString(S1_NAME));
+		assertEquals("s1", newSBObj.tGetDataString(S1_NAME));
 		createTx.commit();
-		assertEquals("s1", newSBObj.getString(S1_NAME));
+		assertEquals("s1", newSBObj.tGetDataString(S1_NAME));
 		
 		Transaction changeTx = begin();
-		newSBObj.setString(S1_NAME, "newS1");
-		assertEquals("newS1", newSBObj.getString(S1_NAME));
+		newSBObj.tSetData(S1_NAME, "newS1");
+		assertEquals("newS1", newSBObj.tGetDataString(S1_NAME));
 		changeTx.commit();
-		assertEquals("newS1", newSBObj.getString(S1_NAME));
+		assertEquals("newS1", newSBObj.tGetDataString(S1_NAME));
 	}
 
 	/**

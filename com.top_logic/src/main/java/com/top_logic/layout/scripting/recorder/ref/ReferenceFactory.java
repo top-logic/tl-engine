@@ -522,7 +522,7 @@ public class ReferenceFactory {
 	private static IndexRef createIndexRef(Wrapper wrapper, Set<String> keyNames) {
 		Map<String, AttributeValue> keyValues = new HashMap<>();
 		for (String name : keyNames) {
-			Object value = wrapper.getValue(name);
+			Object value = wrapper.tValueByName(name);
 			ModelName valueRef = ModelResolver.buildModelName(value);
 
 			AttributeValue attributeValueRef = ReferenceInstantiator.attributeValue(name, valueRef);

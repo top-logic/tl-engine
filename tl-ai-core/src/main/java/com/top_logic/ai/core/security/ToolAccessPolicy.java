@@ -194,8 +194,8 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 *
 	 * <p>
 	 * Most tools name their group themselves. Add or change a group only to put a tool into it that
-	 * names no group itself (a tool of an MCP server, a TL-Script tool), to move a tool into another
-	 * group, or to name and describe a group.
+	 * names no group itself (a tool of an MCP server, a TL-Script tool), to put all tools of an MCP
+	 * server into it, to move a tool into another group, or to name and describe a group.
 	 * </p>
 	 *
 	 * <p>
@@ -469,6 +469,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		GroupMembership.LABEL,
 		GroupMembership.DESCRIPTION,
 		GroupMembership.TOOLS,
+		GroupMembership.SERVERS,
 		GroupMembership.PRESELECTED,
 	})
 	interface GroupMembership extends NamedConfigMandatory {
@@ -479,6 +480,13 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * @see #getTools()
 		 */
 		String TOOLS = "tools";
+
+		/**
+		 * Configuration property name for {@link #getServers()}.
+		 *
+		 * @see #getServers()
+		 */
+		String SERVERS = "servers";
 
 		/**
 		 * Configuration property name for {@link #getLabel()}.
@@ -539,6 +547,26 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * Setter for {@link #getTools()}.
 		 */
 		void setTools(List<String> value);
+
+		/**
+		 * The MCP servers whose tools all belong to this group, by name.
+		 *
+		 * <p>
+		 * This includes the tools a server offers only after a person signed in. A tool that a group
+		 * lists by its own name belongs to that group instead.
+		 * </p>
+		 *
+		 * @see AllMcpServerNames
+		 */
+		@Name(SERVERS)
+		@Format(CommaSeparatedStrings.class)
+		@Options(fun = AllMcpServerNames.class)
+		List<String> getServers();
+
+		/**
+		 * Setter for {@link #getServers()}.
+		 */
+		void setServers(List<String> value);
 
 		/**
 		 * The name of this group for people, in the language of the user.

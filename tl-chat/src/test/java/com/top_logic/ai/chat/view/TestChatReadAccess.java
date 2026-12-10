@@ -22,6 +22,7 @@ import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
 import com.top_logic.ai.chat.api.messages.SessionOpenReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.core.agent.AgentService;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
@@ -409,6 +410,7 @@ public class TestChatReadAccess extends BasicTestCase {
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
-				Login.Module.INSTANCE));
+				Login.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

@@ -38,20 +38,26 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_DATABASE_SECRET_NOT_AUTHENTIC__NAME;
 
 	/**
-	 * @en No secret holding the key of the database secret store is configured.
+	 * @en No secret holding the encryption key of the secrets in the database is configured.
+	 * @de Es ist kein Geheimnis für den Schlüssel der Geheimnisse in der Datenbank konfiguriert.
 	 */
-	public static ResKey ERROR_DATABASE_SECRET_KEY_NOT_CONFIGURED;
+	public static ResKey ERROR_ENCRYPTION_KEY_NOT_CONFIGURED;
 
 	/**
-	 * @en The key of the database secret store is not available: the secret "{0}" is not defined.
+	 * @en The encryption key of the secrets in the database is not available: the secret "{0}" is
+	 *     not defined.
+	 * @de Der Schlüssel der Geheimnisse in der Datenbank ist nicht verfügbar: Das Geheimnis „{0}“
+	 *     ist nicht definiert.
 	 */
-	public static ResKey1 ERROR_DATABASE_SECRET_KEY_MISSING__KEY;
+	public static ResKey1 ERROR_ENCRYPTION_KEY_MISSING__KEY;
 
 	/**
-	 * @en The key of the database secret store is invalid: the secret "{0}" is not the Base64
-	 *     encoding of an AES key of 128, 192 or 256 bits.
+	 * @en The encryption key of the secrets in the database is invalid: the secret "{0}" is not the
+	 *     Base64 encoding of an AES key of 128, 192 or 256 bits.
+	 * @de Der Schlüssel der Geheimnisse in der Datenbank ist ungültig: Das Geheimnis „{0}“ ist nicht
+	 *     die Base64-Kodierung eines AES-Schlüssels mit 128, 192 oder 256 Bit.
 	 */
-	public static ResKey1 ERROR_DATABASE_SECRET_KEY_INVALID__KEY;
+	public static ResKey1 ERROR_ENCRYPTION_KEY_INVALID__KEY;
 
 	/**
 	 * @en Stored secret "{0}".

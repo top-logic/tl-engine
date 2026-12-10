@@ -138,6 +138,7 @@ public class TestChatRunSubject extends BasicTestCase {
 				ToolRegistryService.Module.INSTANCE,
 				AgentService.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
-				LLMProviderService.Module.INSTANCE));
+				LLMProviderService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

@@ -5,6 +5,8 @@
  */
 package com.top_logic.basic.html;
 
+import org.jsoup.nodes.Element;
+
 import com.top_logic.basic.exception.I18NException;
 
 /**
@@ -37,6 +39,23 @@ public interface HTMLChecker {
 	 *         If the given HTML contains content that is not guaranteed to be safe.
 	 */
 	void check(String html) throws I18NException;
+
+	/**
+	 * Checks that the elements below the given element are only allowed elements with allowed
+	 * attributes.
+	 *
+	 * <p>
+	 * For code that has read a text with the HTML parser and works on the elements, so that it
+	 * need not read the text again. The given element itself is not checked. The code that writes
+	 * the elements into a page must write them so that the browser reads the same elements.
+	 * </p>
+	 *
+	 * @param content
+	 *        The element whose descendants are checked.
+	 * @throws I18NException
+	 *         If an element or an attribute below the given element is not allowed.
+	 */
+	void check(Element content) throws I18NException;
 
 	/**
 	 * Checks the given tag name.

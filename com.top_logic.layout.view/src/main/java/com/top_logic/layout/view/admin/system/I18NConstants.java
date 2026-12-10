@@ -149,7 +149,7 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * @en The writable secret storage does not hold the secret.
 	 */
-	public static ResKey ERROR_SECRET_NOT_STORED;
+	public static ResKey ERROR_SECRET_NOT_IN_WRITABLE_STORE;
 
 	/**
 	 * @en {0} (implicit)

@@ -42,9 +42,12 @@ The AI modules have the services below. Each one has configuration that an admin
 | `AiToolAccessService` | `tl-ai-core` | Which role may use which tool group, tool, agent, model and MCP server. |
 | `ToolRegistryService` | `tl-ai-tool-api` | The tool factories. |
 | `McpServerRegistry` | `tl-ai-core` | The external MCP servers whose tools the agents use. |
+| `McpSignInService` | `tl-ai-core` | The sign-ins of the persons at the MCP servers that run in the context of the person, and the name of the secret with the key that encrypts the stored tokens (`key-secret`), see [the sign-in article](doc:ai/mcp-sign-in). |
+| `ReactorRuntime` | `tl-ai-core` | No configuration. It ends the threads of the MCP library when the application stops. |
 | `WebToolsService` | `tl-ai-core` | The search engine, the fetch limits, the browsing policy, and the page archive (`archive-pages`, `archive-retention-days`). |
 | `AgentExecutionStore` | `tl-ai-core` | No configuration. It is the single writer of sessions, executions, interactions and tasks, and it owns the research runs, the page archive and the shutdown of the subagent workers. |
 | `ChatService` | `tl-chat` | Who answers a conversation (`resolvers`), which files a message may carry (`internal-attachments`), and the connection of a run to its browser window. |
+| `ChatThreads` | `tl-chat` | No configuration. It owns the threads of the chat (agent runs, streams to the browser windows) and ends them when the application stops. |
 | `BrowserToolsService` | `tl-ai-browser` | The browser sessions of the `web-browser` tools: domain policy, limits, timeouts, cookie pools on or off. |
 | `MCPServerService` | `tl-ai-mcp-server` | The MCP endpoint of the application: authentications, exposed tools and skills. Off by default. |
 | `A2AService` | `tl-ai-a2a` | The A2A server for configured agents and the remote agents. |

@@ -23,6 +23,7 @@ import com.top_logic.ai.chat.backend.BackendTurn;
 import com.top_logic.ai.chat.backend.ConversationBackend;
 import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.chat.layout.ChatSessionRegistry;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ScriptedBackend;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.view.ChatCommandDriver.Conversation;
@@ -369,6 +370,7 @@ public class TestChatFollowsActiveSession extends SecurityCheckedTestCase {
 				FieldControlService.Module.INSTANCE,
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE,
-				ChatService.Module.INSTANCE));
+				ChatService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

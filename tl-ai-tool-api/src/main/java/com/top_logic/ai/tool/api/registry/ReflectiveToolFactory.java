@@ -10,6 +10,7 @@ import java.util.List;
 import com.top_logic.ai.tool.api.AnnotatedTools;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMethod;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
@@ -90,6 +91,12 @@ public class ReflectiveToolFactory implements ToolFactory {
 	private final List<Tool> _tools;
 
 	/**
+	 * The object the {@link #createTools() tools} call, <code>null</code> if it could not be
+	 * created.
+	 */
+	private final Object _toolInstance;
+
+	/**
 	 * Creates a new {@link ReflectiveToolFactory} from the given configuration.
 	 *
 	 * @param context
@@ -101,32 +108,62 @@ public class ReflectiveToolFactory implements ToolFactory {
 		Class<?> toolClass = config.getToolClass();
 		PolymorphicConfiguration<?> toolConfig = config.getTool();
 		List<Tool> tools = List.of();
+		Object instance = null;
 		if (toolConfig != null) {
 			if (toolClass != null) {
 				context.error("Either '" + Config.TOOL_CLASS + "' or '" + Config.TOOL + "' must be given, not both: "
 					+ toolClass.getName());
 			} else {
-				Object toolInstance = context.getInstance(toolConfig);
-				if (toolInstance != null) {
-					tools = AnnotatedTools.from(toolInstance);
+				instance = context.getInstance(toolConfig);
+				if (instance != null) {
+					try {
+						tools = AnnotatedTools.from(instance);
+					} catch (RuntimeException | Error ex) {
+						// A factory that is not created closes no tool.
+						closeTool(instance);
+						throw ex;
+					}
 				}
 			}
 		} else if (toolClass == null) {
 			context.error("Neither '" + Config.TOOL_CLASS + "' nor '" + Config.TOOL + "' is given.");
 		} else {
 			try {
-				Object toolInstance = toolClass.getDeclaredConstructor().newInstance();
-				tools = AnnotatedTools.from(toolInstance);
+				instance = toolClass.getDeclaredConstructor().newInstance();
+				tools = AnnotatedTools.from(instance);
 			} catch (Exception e) {
+				// The tool object offers no tools, so nobody uses it.
+				closeTool(instance);
+				instance = null;
 				context.error("Failed to instantiate tool class: " + toolClass.getName(), e);
 			}
 		}
 		_tools = tools;
+		_toolInstance = instance;
 	}
 
 	@Override
 	public List<Tool> createTools() {
 		return _tools;
+	}
+
+	/**
+	 * Closes the tool object, if it is {@link AutoCloseable}.
+	 */
+	@Override
+	public void close() {
+		closeTool(_toolInstance);
+	}
+
+	private static void closeTool(Object tool) {
+		if (tool instanceof AutoCloseable closeable) {
+			try {
+				closeable.close();
+			} catch (Exception ex) {
+				Logger.warn("Failed to close the tool " + tool.getClass().getName() + ": " + ex.getMessage(), ex,
+					ReflectiveToolFactory.class);
+			}
+		}
 	}
 
 }

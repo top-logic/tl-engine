@@ -7,7 +7,6 @@ package com.top_logic.basic.credential;
 
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.exception.I18NRuntimeException;
-import com.top_logic.basic.util.ResKey;
 
 /**
  * Storage of the secrets of an installation, from which a secret is fetched by its name at the
@@ -81,21 +80,6 @@ public interface SecretStore {
 	 *         <code>null</code> if secrets cannot be written to this store.
 	 */
 	default WritableSecretStore getWritableStore() {
-		return null;
-	}
-
-	/**
-	 * Why this store has no {@link #getWritableStore() writable store} at the moment, although it
-	 * takes written secrets in another state, e.g. a directory that does not exist.
-	 *
-	 * <p>
-	 * The reason is shown to an administrator. It never contains a secret.
-	 * </p>
-	 *
-	 * @return The reason, <code>null</code> if this store has a writable store, or if secrets are
-	 *         never written to a store of this kind, e.g. to the environment variables.
-	 */
-	default ResKey getWritableStoreProblem() {
 		return null;
 	}
 

@@ -43,7 +43,7 @@ import com.top_logic.basic.util.ResKey;
  * </p>
  *
  * @see #getWritableStore()
- * @see WritableSecretStore#canStore(String)
+ * @see WritableSecretStore#storeProblem(String)
  */
 @Label("Several secret stores")
 public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Config> {
@@ -97,8 +97,8 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 	 * one, with the {@link Config#getPrefix() prefix} of this store put in front of each name.
 	 *
 	 * <p>
-	 * {@link WritableSecretStore#canStore(String)} of the result answers <code>false</code> for a
-	 * name one of the stores in front of the writable store holds.
+	 * {@link WritableSecretStore#storeProblem(String)} of the result reports a name one of the
+	 * stores in front of the writable store holds.
 	 * </p>
 	 */
 	@Override
@@ -110,24 +110,6 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 			}
 		}
 		return null;
-	}
-
-	/**
-	 * The problem of the first of the {@link Config#getStores() stores} that reports one, if none
-	 * of them has a writable store: this store would take the written secrets.
-	 */
-	@Override
-	public ResKey getWritableStoreProblem() {
-		ResKey first = null;
-		for (SecretStore store : _stores) {
-			if (store.getWritableStore() != null) {
-				return null;
-			}
-			if (first == null) {
-				first = store.getWritableStoreProblem();
-			}
-		}
-		return first;
 	}
 
 	@Override
@@ -180,25 +162,15 @@ public class ChainSecretStore extends AbstractSecretStore<ChainSecretStore.Confi
 		}
 
 		/**
-		 * Whether no store in front of the writable store holds the name and the writable store
-		 * can store it.
-		 */
-		@Override
-		public boolean canStore(String name) {
-			return storeProblem(name) == null;
-		}
-
-		/**
-		 * Names the first store in front of the writable store that holds the name, otherwise the
-		 * problem of the writable store.
+		 * {@link I18NConstants#ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME}, if a store in front of
+		 * the writable store holds the name, otherwise the reason of the writable store.
 		 */
 		@Override
 		public ResKey storeProblem(String name) {
 			String key = key(name);
 			for (SecretStore store : _preceding) {
 				if (holds(store, key)) {
-					return I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME_STORE.fill(name,
-						SecretReferences.kindLabel(store.getClass()));
+					return I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME.fill(name);
 				}
 			}
 			return _inner.storeProblem(key);

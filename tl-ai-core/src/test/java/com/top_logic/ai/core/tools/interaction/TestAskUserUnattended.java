@@ -13,6 +13,7 @@ import java.util.concurrent.TimeoutException;
 import junit.framework.TestCase;
 
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
@@ -93,7 +94,7 @@ public class TestAskUserUnattended extends TestCase {
 			UserInteractionRequest pending = awaitPending(store);
 			assertFalse("The tool must still be parked on the answer.", asking.isDone());
 
-			store.resolve(pending.getId(), "the answer");
+			store.end(pending.getId(), InteractionAnswer.resolved("the answer", null, null, "test"), null);
 			assertEquals("the answer", asking.get(10, TimeUnit.SECONDS));
 		} finally {
 			agent.interrupt();

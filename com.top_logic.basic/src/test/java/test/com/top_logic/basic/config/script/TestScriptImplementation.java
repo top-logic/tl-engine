@@ -15,26 +15,34 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.BasicTestSetup;
 
+import com.top_logic.basic.config.AbstractConfigurationValueProvider;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ConfigBuilder;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.ConfigurationValueProvider;
+import com.top_logic.basic.config.ConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
@@ -127,36 +135,148 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 
 		@ImplementationClassDefault(JavaFun.class)
 		PolymorphicConfiguration<? extends Fun> getWithDefault();
+
+		@EntryTag(FUN)
+		List<PolymorphicConfiguration<? extends Fun>> getFuns();
+
+		String INSTANCE = "instance";
+
+		@Name(INSTANCE)
+		@InstanceFormat
+		Fun getInstance();
+
+		void setInstance(Fun value);
+
+		@InstanceFormat
+		@EntryTag(FUN)
+		List<Fun> getInstances();
+
+		@InstanceFormat
+		JavaFun getJavaInstance();
+
+		@Format(ResultsFormat.class)
+		@EntryTag(FUN)
+		List<PolymorphicConfiguration<? extends Fun>> getFormattedFuns();
+
+		@Format(ResultFormat.class)
+		PolymorphicConfiguration<? extends Fun> getFormattedFun();
 	}
 
 	/**
-	 * Interface that is implemented in Java only, although the {@link StubProvider} supports it.
+	 * Short form of a list of {@link JavaFun}s: their results, separated by commas.
+	 */
+	public static class ResultsFormat
+			extends AbstractConfigurationValueProvider<List<PolymorphicConfiguration<? extends Fun>>> {
+
+		/** Singleton {@link ResultsFormat} instance. */
+		public static final ResultsFormat INSTANCE = new ResultsFormat();
+
+		private ResultsFormat() {
+			super(List.class);
+		}
+
+		@Override
+		protected List<PolymorphicConfiguration<? extends Fun>> getValueNonEmpty(String propertyName,
+				CharSequence propertyValue) throws ConfigurationException {
+			List<PolymorphicConfiguration<? extends Fun>> result = new ArrayList<>();
+			for (String part : propertyValue.toString().split(",")) {
+				result.add(ResultFormat.INSTANCE.getValue(propertyName, part.trim()));
+			}
+			return result;
+		}
+
+		@Override
+		protected String getSpecificationNonNull(List<PolymorphicConfiguration<? extends Fun>> configValue) {
+			return configValue.stream().map(ResultFormat.INSTANCE::getSpecification)
+				.collect(Collectors.joining(","));
+		}
+
+		@Override
+		protected List<PolymorphicConfiguration<? extends Fun>> getValueEmpty(String propertyName) {
+			return new ArrayList<>();
+		}
+
+		@Override
+		public List<PolymorphicConfiguration<? extends Fun>> defaultValue() {
+			return new ArrayList<>();
+		}
+	}
+
+	/**
+	 * Short form of a {@link JavaFun}: its result.
+	 */
+	public static class ResultFormat extends AbstractConfigurationValueProvider<PolymorphicConfiguration<? extends Fun>> {
+
+		/** Singleton {@link ResultFormat} instance. */
+		public static final ResultFormat INSTANCE = new ResultFormat();
+
+		private ResultFormat() {
+			super(PolymorphicConfiguration.class);
+		}
+
+		@Override
+		protected PolymorphicConfiguration<? extends Fun> getValueNonEmpty(String propertyName,
+				CharSequence propertyValue) throws ConfigurationException {
+			@SuppressWarnings("unchecked")
+			JavaFun.Config<JavaFun> result = TypedConfiguration.newConfigItem(JavaFun.Config.class);
+			result.setImplementationClass(JavaFun.class);
+			result.setResult(propertyValue.toString());
+			return result;
+		}
+
+		@Override
+		protected String getSpecificationNonNull(PolymorphicConfiguration<? extends Fun> configValue) {
+			return ((JavaFun.Config<?>) configValue).getResult();
+		}
+	}
+
+	/**
+	 * Interface that must not be implemented by a script.
 	 */
 	@NoScriptImplementation
-	public interface JavaOnlyFun {
+	public interface JavaOnly {
 		Object call(Object arg);
 	}
 
 	/**
-	 * Interface extending one that is implemented in Java only.
+	 * Sub interface of an interface that must not be implemented by a script.
 	 */
-	public interface SpecialJavaOnlyFun extends JavaOnlyFun {
-		// No annotation of its own.
+	public interface JavaOnlySub extends JavaOnly {
+		// Inherits the exclusion.
 	}
 
 	/**
-	 * Properties implementing an interface that is implemented in Java only.
+	 * Properties of interfaces that must not be implemented by a script.
 	 */
-	public interface WithJavaOnly extends ConfigurationItem {
+	public interface B extends ConfigurationItem {
 		String JAVA_ONLY = "java-only";
 
-		String SPECIAL = "special";
+		String JAVA_ONLY_SUB = "java-only-sub";
+
+		String JAVA_ONLY_LIST = "java-only-list";
+
+		String JAVA_ONLY_INSTANCE = "java-only-instance";
+
+		String EXCLUDED_PROPERTY = "excluded-property";
 
 		@Name(JAVA_ONLY)
-		PolymorphicConfiguration<? extends JavaOnlyFun> getJavaOnly();
+		PolymorphicConfiguration<? extends JavaOnly> getJavaOnly();
 
-		@Name(SPECIAL)
-		PolymorphicConfiguration<? extends SpecialJavaOnlyFun> getSpecial();
+		@Name(JAVA_ONLY_SUB)
+		PolymorphicConfiguration<? extends JavaOnlySub> getJavaOnlySub();
+
+		@Name(JAVA_ONLY_LIST)
+		List<PolymorphicConfiguration<? extends JavaOnly>> getJavaOnlyList();
+
+		@Name(JAVA_ONLY_INSTANCE)
+		@InstanceFormat
+		JavaOnlySub getJavaOnlyInstance();
+
+		PolymorphicConfiguration<? extends Fun> getFun();
+
+		@Name(EXCLUDED_PROPERTY)
+		@NoScriptImplementation
+		PolymorphicConfiguration<? extends Fun> getExcludedProperty();
 	}
 
 	/**
@@ -188,6 +308,16 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		@Override
 		public Object call(Object arg) {
 			return getConfig().getResult();
+		}
+	}
+
+	/**
+	 * Implementation of {@link Fun} that is not created from a configuration.
+	 */
+	public static class PlainFun implements Fun {
+		@Override
+		public Object call(Object arg) {
+			return "plain";
 		}
 	}
 
@@ -234,12 +364,15 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		 */
 		public static Object newInstance(InstantiationContext context, Config<?> config) {
 			Class<?> type = config.getInterface();
-			return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type },
+			return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type, ConfiguredInstance.class },
 				(proxy, method, args) -> invoke(config, proxy, method, args));
 		}
 
 		private static Object invoke(Config<?> config, Object proxy, Method method, Object[] args)
 				throws Throwable {
+			if (method.getDeclaringClass() == ConfiguredInstance.class) {
+				return config;
+			}
 			if (method.isDefault()) {
 				return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
 			}
@@ -264,7 +397,7 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 
 		@Override
 		public boolean supports(PropertyDescriptor property) {
-			Class<?> type = property.getType();
+			Class<?> type = ScriptImplementations.getValueConfigType(property);
 			return (type == PolymorphicConfiguration.class || type == FunConfig.class)
 				&& property.getInstanceType().getEnclosingClass() == TestScriptImplementation.class;
 		}
@@ -272,7 +405,8 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		@Override
 		public PolymorphicConfiguration<?> parse(PropertyDescriptor property, CharSequence text)
 				throws ConfigurationException {
-			Class<?> configType = property.getType() == FunConfig.class ? StubScript.FunScript.class : StubScript.Config.class;
+			Class<?> configType = ScriptImplementations.getValueConfigType(property) == FunConfig.class
+				? StubScript.FunScript.class : StubScript.Config.class;
 			StubScript.Config<?> result = (StubScript.Config<?>) TypedConfiguration.newConfigItem(
 				configType.asSubclass(ConfigurationItem.class));
 			result.setText(text.toString());
@@ -343,23 +477,6 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 			getProperty(A.class, "two").getValueProvider());
 	}
 
-	/**
-	 * A property of an interface marked {@link NoScriptImplementation}, or of an interface
-	 * extending it, accepts no script, although the provider supports the property.
-	 */
-	public void testJavaOnlyInterfaceAcceptsNoScript() throws ConfigurationException {
-		for (String name : List.of(WithJavaOnly.JAVA_ONLY, WithJavaOnly.SPECIAL)) {
-			PropertyDescriptor property = getProperty(WithJavaOnly.class, name);
-			assertTrue("The provider alone would accept the property.", new StubProvider().supports(property));
-
-			assertFalse(name, ScriptImplementations.acceptsScript(property));
-			assertNull("No text form: " + name, property.getValueProvider());
-			assertNull("No script to start editing with: " + name, ScriptImplementations.createScriptConfig(property));
-		}
-		assertIllegalXml("Script text for a Java-only interface.", "<WithJavaOnly java-only='x -> 42'/>",
-			Pattern.compile("x -> 42"), WithJavaOnly.class);
-	}
-
 	public void testCreateScriptConfig() throws ConfigurationException {
 		PolymorphicConfiguration<?> script = ScriptImplementations.createScriptConfig(getProperty(A.class, A.FUN));
 		assertTrue(script instanceof StubScript.Config<?>);
@@ -405,6 +522,104 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 			"<A><fun class='" + JAVA_FUN + "' result='r1'/></A>",
 			"<A fun='x -> 42'/>");
 		assertScript("x -> 42", a.getFun());
+	}
+
+	public void testNoScriptImplementation() {
+		assertFalse(ScriptImplementations.isScriptImplementable(JavaOnly.class));
+		assertFalse("The exclusion holds for sub interfaces.",
+			ScriptImplementations.isScriptImplementable(JavaOnlySub.class));
+		assertSame(JavaOnly.class, ScriptImplementations.getScriptExclusion(JavaOnlySub.class));
+		assertTrue(ScriptImplementations.isScriptImplementable(Fun.class));
+
+		for (String name : new String[] { B.JAVA_ONLY, B.JAVA_ONLY_SUB, B.JAVA_ONLY_LIST, B.JAVA_ONLY_INSTANCE }) {
+			PropertyDescriptor property = getProperty(B.class, name);
+			assertFalse(name, ScriptImplementations.acceptsScript(property));
+			assertNull("No text form: " + name, property.getValueProvider());
+			try {
+				assertNull("No script to edit: " + name, ScriptImplementations.createScriptConfig(property));
+			} catch (ConfigurationException ex) {
+				fail("No script configuration is created: " + ex.getMessage());
+			}
+		}
+		assertTrue("An unmarked interface is not affected.",
+			ScriptImplementations.acceptsScript(getProperty(B.class, "fun")));
+	}
+
+	public void testNoScriptImplementationRejectsScriptAttribute() {
+		Pattern error = Pattern.compile("Property 'java-only' accepts no script, only an implementation class: "
+			+ "the interface '" + Pattern.quote(JavaOnly.class.getName()) + "' cannot be implemented by a script");
+		assertIllegalXml("Script in attribute form.", "<B java-only='x -> 42'/>", error, B.class);
+		assertIllegalXml("Script as element text.", "<B><java-only>x -> 42</java-only></B>", error, B.class);
+	}
+
+	public void testNoScriptImplementationRejectsScriptElement() {
+		assertIllegalXml("Script in element form.", "<B><java-only text='x -> 42'/></B>",
+			Pattern.compile("has no property 'text'.*Property 'java-only' accepts no script"), B.class);
+		assertIllegalXml("Script as list entry.", "<B><java-only-list><entry text='x'/></java-only-list></B>",
+			Pattern.compile("Property 'java-only-list' accepts no script"), B.class);
+	}
+
+	public void testNoScriptImplementationOfSubInterface() {
+		Pattern error = Pattern.compile("accepts no script, only an implementation class: the interface '"
+			+ Pattern.quote(JavaOnlySub.class.getName()) + "' cannot be implemented by a script \\(it extends '"
+			+ Pattern.quote(JavaOnly.class.getName()) + "'\\)");
+		assertIllegalXml("Script for a sub interface.", "<B java-only-sub='x -> 42'/>", error, B.class);
+		assertIllegalXml("Script for an instance of a sub interface.",
+			"<B><java-only-instance text='x -> 42'/></B>", error, B.class);
+	}
+
+	/**
+	 * A property annotated {@link NoScriptImplementation} accepts no script, although its interface
+	 * can be implemented by one.
+	 */
+	public void testNoScriptImplementationOfProperty() throws ConfigurationException {
+		PropertyDescriptor property = getProperty(B.class, B.EXCLUDED_PROPERTY);
+		assertFalse(ScriptImplementations.acceptsScript(property));
+		assertNull(property.getValueProvider());
+		assertNull(ScriptImplementations.createScriptConfig(property));
+		assertTrue(ScriptImplementations.isScriptImplementable(Fun.class));
+		assertTrue(ScriptImplementations.acceptsScript(getProperty(B.class, "fun")));
+
+		B java = (B) read(createDescriptorMap(B.class), "<B excluded-property='" + JAVA_FUN + "'/>");
+		assertEquals(JavaFun.class, java.getExcludedProperty().getImplementationClass());
+
+		Pattern error =
+			Pattern.compile("Property 'excluded-property' accepts no script, only an implementation class(?!:)");
+		assertIllegalXml("Script in attribute form.", "<B excluded-property='x -> 42'/>", error, B.class);
+		assertIllegalXml("Script in element form.", "<B><excluded-property text='x -> 42'/></B>", error, B.class);
+	}
+
+	/**
+	 * The JSON reader explains a script configured for a property that accepts none like the XML
+	 * reader.
+	 */
+	public void testNoScriptImplementationJson() {
+		assertIllegalJson("{\"java-only\": \"x -> 42\"}", "Property 'java-only' accepts no script");
+		assertIllegalJson("{\"java-only\": {\"text\": \"x -> 42\"}}", "Property 'java-only' accepts no script");
+		assertIllegalJson("{\"java-only-sub\": {\"text\": \"x -> 42\"}}",
+			"it extends '" + JavaOnly.class.getName() + "'");
+		assertIllegalJson("{\"excluded-property\": {\"text\": \"x -> 42\"}}",
+			"Property 'excluded-property' accepts no script");
+	}
+
+	private void assertIllegalJson(String json, String expected) {
+		ConfigurationDescriptor staticType = TypedConfiguration.getConfigurationDescriptor(B.class);
+		try {
+			new JsonConfigurationReader(context, staticType).setSource(CharacterContents.newContent(json)).read();
+		} catch (Throwable ex) {
+			StringBuilder messages = new StringBuilder();
+			for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+				messages.append(cause.getMessage()).append('\n');
+			}
+			assertTrue(messages.toString(), messages.toString().contains(expected));
+			return;
+		}
+		fail("Must not be readable: " + json);
+	}
+
+	public void testNoScriptImplementationKeepsClassNameError() {
+		assertIllegalXml("A class name that does not resolve is reported as such.",
+			"<B java-only='no.such.Clazz'/>", Pattern.compile("no\\.such\\.Clazz.*not found"), B.class);
 	}
 
 	public void testScriptAttribute() throws ConfigurationException {
@@ -579,6 +794,181 @@ public class TestScriptImplementation extends AbstractTypedConfigurationTestCase
 		} finally {
 			ScriptImplementations.installProvider(stub);
 		}
+	}
+
+	public void testAcceptsScriptInCollectionsAndInstances() {
+		assertTrue(ScriptImplementations.acceptsScript(getProperty(A.class, "funs")));
+		assertTrue(ScriptImplementations.acceptsScript(getProperty(A.class, A.INSTANCE)));
+		assertTrue(ScriptImplementations.acceptsScript(getProperty(A.class, "instances")));
+		assertFalse("Instance type is a class.",
+			ScriptImplementations.acceptsScript(getProperty(A.class, "java-instance")));
+
+		assertNull("No text form for list entries.", getProperty(A.class, "funs").getValueProvider());
+		assertNotNull("Instance of a functional interface has a text form.",
+			getProperty(A.class, A.INSTANCE).getValueProvider());
+	}
+
+	/**
+	 * A list property with a format of its own keeps the format for its value and accepts scripts
+	 * as entries. A single-valued property with a format of its own accepts no script.
+	 */
+	public void testFormattedList() throws Exception {
+		PropertyDescriptor formattedFuns = getProperty(A.class, "formatted-funs");
+		assertTrue(ScriptImplementations.acceptsScript(formattedFuns));
+		assertSame(ResultsFormat.INSTANCE, formattedFuns.getValueProvider());
+
+		List<PolymorphicConfiguration<? extends Fun>> shortForm =
+			((A) read("<A formatted-funs='r1, r2'/>")).getFormattedFuns();
+		assertEquals(2, shortForm.size());
+		assertEquals("r1", getInstance(shortForm.get(0)).call(null));
+		assertEquals("r2", getInstance(shortForm.get(1)).call(null));
+
+		List<PolymorphicConfiguration<? extends Fun>> entries = ((A) read("<A><formatted-funs>"
+			+ "<fun class='" + JAVA_FUN + "' result='r1'/>"
+			+ "<fun text='x -> 1'/>"
+			+ "</formatted-funs></A>")).getFormattedFuns();
+		assertEquals(2, entries.size());
+		assertEquals("r1", assertJava(entries.get(0)).getResult());
+		assertScript("x -> 1", entries.get(1));
+		assertEquals("x -> 1", getInstance(entries.get(1)).call(null));
+
+		PropertyDescriptor formattedFun = getProperty(A.class, "formatted-fun");
+		assertFalse(ScriptImplementations.acceptsScript(formattedFun));
+		assertSame(ResultFormat.INSTANCE, formattedFun.getValueProvider());
+		assertEquals("x -> 1", getInstance(((A) read("<A formatted-fun='x -> 1'/>")).getFormattedFun()).call(null));
+	}
+
+	public void testListEntries() throws Exception {
+		A a = read("<A><funs>"
+			+ "<fun class='" + JAVA_FUN + "' result='r1'/>"
+			+ "<fun text='x -> 1'/>"
+			+ "<fun><text>x -> 2</text></fun>"
+			+ "</funs></A>");
+		List<PolymorphicConfiguration<? extends Fun>> funs = a.getFuns();
+		assertEquals(3, funs.size());
+		assertEquals("r1", assertJava(funs.get(0)).getResult());
+		assertScript("x -> 1", funs.get(1));
+		assertScript("x -> 2", funs.get(2));
+		assertEquals("r1", getInstance(funs.get(0)).call(null));
+		assertEquals("x -> 1", getInstance(funs.get(1)).call(null));
+
+		String xml = toXML(a);
+		assertTrue(xml, xml.contains("<fun class=\"" + JAVA_FUN + "\""));
+		assertEquals("Script entries are written without implementation class: " + xml, 1,
+			xml.split("class=", -1).length - 1);
+		A copy = (A) fromXML(xml);
+		assertEquals(a, copy);
+
+		ConfigurationDescriptor staticType = TypedConfiguration.getConfigurationDescriptor(A.class);
+		StringWriter buffer = new StringWriter();
+		new JsonConfigurationWriter(buffer).write(staticType, a);
+		String json = buffer.toString();
+		assertFalse("Type implied by the property: " + json, json.contains(StubScript.class.getName()));
+		A jsonCopy = (A) new JsonConfigurationReader(context, staticType)
+			.setSource(CharacterContents.newContent(json))
+			.read();
+		assertEquals(a, jsonCopy);
+	}
+
+	public void testNoTextFormForListEntries() {
+		assertIllegalXml("List entries are no scripts in text form.", "<A funs='x -> 1'/>",
+			Pattern.compile("x -> 1"), A.class);
+	}
+
+	public void testInstanceFormat() throws Exception {
+		Fun attribute = ((A) read("<A instance='x -> 42'/>")).getInstance();
+		assertTrue(Proxy.isProxyClass(attribute.getClass()));
+		assertEquals("x -> 42", attribute.call(null));
+		assertScript("x -> 42", (PolymorphicConfiguration<?>) ((ConfiguredInstance<?>) attribute).getConfig());
+
+		assertEquals("x -> 1", ((A) read("<A><instance>x -> 1</instance></A>")).getInstance().call(null));
+		assertEquals("x -> 2", ((A) read("<A><instance text='x -> 2'/></A>")).getInstance().call(null));
+
+		Fun java = ((A) read("<A instance='" + JAVA_FUN + "'/>")).getInstance();
+		assertTrue(java instanceof JavaFun);
+
+		A a = read("<A instance='x -> 42'/>");
+		String xml = toXML(a);
+		assertTrue(xml, xml.contains("instance=\"x -&gt; 42\"") || xml.contains("instance=\"x -> 42\""));
+		assertEquals("x -> 42", ((A) fromXML(xml)).getInstance().call(null));
+
+		ConfigurationDescriptor staticType = TypedConfiguration.getConfigurationDescriptor(A.class);
+		StringWriter buffer = new StringWriter();
+		new JsonConfigurationWriter(buffer).write(staticType, a);
+		String json = buffer.toString();
+		assertTrue(json, json.contains("\"x -> 42\""));
+		A jsonCopy = (A) new JsonConfigurationReader(context, staticType)
+			.setSource(CharacterContents.newContent(json))
+			.read();
+		assertEquals("x -> 42", jsonCopy.getInstance().call(null));
+	}
+
+	/**
+	 * The text of an instance that has no script configuration is the name of its class, and only
+	 * a script is written in text form.
+	 */
+	public void testInstanceWithoutScript() throws Exception {
+		PropertyDescriptor property = getProperty(A.class, A.INSTANCE);
+		@SuppressWarnings("unchecked")
+		ConfigurationValueProvider<Object> format = property.getValueProvider();
+		assertNotNull("Functional interface has a text form.", format);
+
+		A a = TypedConfiguration.newConfigItem(A.class);
+		Fun plain = new PlainFun();
+		a.setInstance(plain);
+		assertSame(plain, a.getInstance());
+		assertFalse("An instance without configuration is no script.", format.isLegalValue(plain));
+		assertEquals(PlainFun.class.getName(), format.getSpecification(plain));
+
+		Fun java = ((A) read("<A instance='" + JAVA_FUN + "'/>")).getInstance();
+		assertFalse("A configured Java implementation is no script.", format.isLegalValue(java));
+		assertEquals(JAVA_FUN, format.getSpecification(java));
+
+		Fun script = ((A) read("<A instance='x -> 42'/>")).getInstance();
+		assertTrue(format.isLegalValue(script));
+		assertEquals("x -> 42", format.getSpecification(script));
+
+		assertEquals("", format.getSpecification(null));
+	}
+
+	/**
+	 * The text of the configuration of a Java implementation is the name of its implementation
+	 * class.
+	 */
+	public void testJavaConfigurationSpecification() throws Exception {
+		PropertyDescriptor property = getProperty(A.class, A.FUN);
+		@SuppressWarnings("unchecked")
+		ConfigurationValueProvider<Object> format = property.getValueProvider();
+
+		PolymorphicConfiguration<?> java = ((A) read("<A fun='" + JAVA_FUN + "'/>")).getFun();
+		assertFalse(format.isLegalValue(java));
+		assertEquals(JAVA_FUN, format.getSpecification(java));
+		assertJava((PolymorphicConfiguration<?>) format.getValue(A.FUN, format.getSpecification(java)));
+
+		PolymorphicConfiguration<?> script = ((A) read("<A fun='x -> 42'/>")).getFun();
+		assertTrue(format.isLegalValue(script));
+		assertEquals("x -> 42", format.getSpecification(script));
+	}
+
+	public void testInstanceList() throws Exception {
+		A a = read("<A><instances>"
+			+ "<fun text='x -> 3'/>"
+			+ "<fun class='" + JAVA_FUN + "' result='r'/>"
+			+ "</instances></A>");
+		List<Fun> instances = a.getInstances();
+		assertEquals(2, instances.size());
+		assertEquals("x -> 3", instances.get(0).call(null));
+		assertEquals("r", instances.get(1).call(null));
+
+		String xml = toXML(a);
+		List<Fun> copy = ((A) fromXML(xml)).getInstances();
+		assertEquals(xml, "x -> 3", copy.get(0).call(null));
+		assertEquals(xml, "r", copy.get(1).call(null));
+	}
+
+	public void testNoScriptForClassInstance() {
+		assertIllegalXml("Instance type is no interface.", "<A java-instance='x -> 1'/>",
+			Pattern.compile("x -> 1"), A.class);
 	}
 
 	public void testIsClassName() {

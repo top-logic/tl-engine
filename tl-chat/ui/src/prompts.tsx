@@ -1,11 +1,21 @@
-import { React, isCompositionKey } from 'tl-react-bridge'
-import type { InteractionAnswer } from './api'
+import { React, isCompositionKey, usePart } from 'tl-react-bridge'
+import { SIGN_IN_CANCELLED, type InteractionAnswer, type SignInOutcome, type SignInStart } from './api'
 import type { bundle } from './i18n'
 import type { ChatAction } from './reducer'
+import { DisclosureHead } from './disclosure-head'
 import { ToolId } from './tool-id'
-import type { ApprovalOutcome, ApprovalRequest, Asker, InteractionRequest } from './types'
+import {
+  SIGN_IN_METHOD_OAUTH,
+  SIGN_IN_METHOD_TOKEN,
+  type ApprovalOutcome,
+  type ApprovalRequest,
+  type Asker,
+  type InteractionEnd,
+  type InteractionRequest,
+  type SignInPrompt,
+} from './types'
 
-const { useEffect, useState } = React
+const { useEffect, useId, useRef, useState } = React
 
 type Labels = ReturnType<typeof bundle>
 
@@ -15,6 +25,8 @@ export function PromptStack({
   approvals,
   questions,
   onRespond,
+  onSignIn,
+  onStartSignIn,
   labels,
   dispatch,
 }: {
@@ -22,6 +34,10 @@ export function PromptStack({
   questions: InteractionRequest[]
   /** Answers a card; throws when the answer did not reach the server. */
   onRespond: (answer: InteractionAnswer) => Promise<void>
+  /** Signs in for a sign-in card with the token entered; throws when the command did not reach the server. */
+  onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
+  /** Starts the sign-in at the page of the service for a sign-in card; throws when the command did not reach the server. */
+  onStartSignIn: (requestId: string) => Promise<SignInStart>
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
@@ -31,9 +47,22 @@ export function PromptStack({
       {approvals.map((item) => (
         <ApprovalCard key={item.id} item={item} onRespond={onRespond} labels={labels} dispatch={dispatch} />
       ))}
-      {questions.map((item) => (
-        <QuestionCard key={item.id} item={item} onRespond={onRespond} labels={labels} dispatch={dispatch} />
-      ))}
+      {questions.map((item) =>
+        item.interactionType === 'sign_in' && item.signIn ? (
+          <SignInCard
+            key={item.id}
+            item={item}
+            signIn={item.signIn}
+            onRespond={onRespond}
+            onSignIn={onSignIn}
+            onStartSignIn={onStartSignIn}
+            labels={labels}
+            dispatch={dispatch}
+          />
+        ) : (
+          <QuestionCard key={item.id} item={item} onRespond={onRespond} labels={labels} dispatch={dispatch} />
+        ),
+      )}
     </div>
   )
 }
@@ -104,36 +133,29 @@ function OverlayCard({
   footer: React.ReactNode
 }) {
   const [open, setOpen] = useState(true)
+  const bodyId = React.useId()
   return (
     <section className={`prompt-card${open ? '' : ' is-collapsed'}`}>
-      <header className="prompt-card-head">
+      <DisclosureHead
+        className="prompt-card-head"
+        expanded={open}
+        label={open ? labels.collapse(kind) : labels.expand(kind)}
+        controls={bodyId}
+        onToggle={() => setOpen((value) => !value)}
+      >
         <strong>{kind}</strong>
+        {open ? null : <span className="prompt-card-bar">{title}</span>}
         {countdown}
-        <button
-          type="button"
-          className="icon-button tiny"
-          aria-expanded={open}
-          aria-label={open ? labels.collapse(kind) : labels.expand(kind)}
-          onClick={() => setOpen((value) => !value)}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d={open ? 'M4 9.5 8 5.5l4 4' : 'M4 6.5 8 10.5l4-4'} />
-          </svg>
-        </button>
-      </header>
+      </DisclosureHead>
       {open ? (
-        <>
+        <div id={bodyId}>
           <h3 className="prompt-card-title" title={titleTooltip}>
             {title}
           </h3>
           {children}
           <footer className="prompt-card-footer">{footer}</footer>
-        </>
-      ) : (
-        <button type="button" className="prompt-card-bar" onClick={() => setOpen(true)}>
-          {title}
-        </button>
-      )}
+        </div>
+      ) : null}
     </section>
   )
 }
@@ -178,6 +200,8 @@ export function approvalOutcomeText(outcome: ApprovalOutcome, labels: Labels): s
       return labels.approvalOutcomeRejected
     case 'TIMED_OUT':
       return labels.approvalOutcomeTimedOut
+    case 'CANCELLED':
+      return labels.approvalOutcomeCancelled
     case 'INTERRUPTED':
       return labels.approvalOutcomeInterrupted
     default:
@@ -278,6 +302,7 @@ function clampArguments(text: string): string {
  */
 export function ToolArguments({ args, labels }: { args: unknown; labels: Labels }) {
   const [open, setOpen] = useState(false)
+  const Button = usePart('Button')
   const text = argumentsText(args)
   if (!text) return null
   const head = clampArguments(text)
@@ -287,14 +312,15 @@ export function ToolArguments({ args, labels }: { args: unknown; labels: Labels 
       <div className="tool-args-label">{labels.argumentsLabel}</div>
       <pre className="tool-args-text">{!long || open ? text : `${head}\n…`}</pre>
       {long ? (
-        <button
-          type="button"
-          className="tool-args-more"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? labels.showLess : labels.showMore(text.length - head.length)}
-        </button>
+        <div className="tool-args-more">
+          <Button
+            label={open ? labels.showLess : labels.showMore(text.length - head.length)}
+            display="label-only"
+            appearance="link"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          />
+        </div>
       ) : null}
     </div>
   )
@@ -311,8 +337,9 @@ function ApprovalCard({
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
+  const Button = usePart('Button')
   const send = async (response: 'APPROVED' | 'APPROVED_FOR_SESSION' | 'REJECTED') => {
-    await onRespond({ requestId: item.approvalRequestId, response, toolName: item.toolName })
+    await onRespond({ requestId: item.approvalRequestId, response })
     dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: item.approvalRequestId, outcome: response })
   }
   return (
@@ -324,20 +351,30 @@ function ApprovalCard({
       countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
       footer={
         <>
-          <button type="button" className="text-button is-danger" onClick={() => void send('REJECTED')}>
-            {labels.deny}
-          </button>
-          <button type="button" className="text-button" onClick={() => void send('APPROVED_FOR_SESSION')}>
-            {labels.allowThisChat}
-          </button>
+          <Button
+            label={labels.deny}
+            display="label-only"
+            appearance="ghost"
+            danger
+            onClick={() => void send('REJECTED')}
+          />
+          <Button
+            label={labels.allowThisChat}
+            display="label-only"
+            appearance="ghost"
+            onClick={() => void send('APPROVED_FOR_SESSION')}
+          />
           {/*
-           * Outlined, not the accented `prompt-continue` the question card uses: letting a tool
-           * write is a decision, not the obvious way on, and an accented button is answered by
+           * Outlined, not the accented primary button the question card continues with: letting a
+           * tool write is a decision, not the obvious way on, and an accented button is answered by
            * reflex (#511). The reader is meant to have read the payload above it.
            */}
-          <button type="button" className="prompt-decide" onClick={() => void send('APPROVED')}>
-            {labels.allowOnce}
-          </button>
+          <Button
+            label={labels.allowOnce}
+            display="label-only"
+            appearance="secondary"
+            onClick={() => void send('APPROVED')}
+          />
         </>
       }
     >
@@ -360,6 +397,51 @@ function AskedBy({ asker, labels }: { asker?: Asker; labels: Labels }) {
   return <p className="prompt-card-asker">{labels.askedBySubagent(asker.subagentId, asker.agent)}</p>
 }
 
+/**
+ * One answer a question offers, drawn the way the engine draws the options of a choice field: a
+ * checkbox (the part `Checkbox`) where several answers may be chosen, a native radio button of the
+ * question's group where one is chosen. The letter, the answer and its description are the label,
+ * which names the input and is part of its hit area.
+ */
+function ChoiceOption({
+  multiSelect,
+  group,
+  letter,
+  text,
+  description,
+  checked,
+  onChoose,
+}: {
+  multiSelect: boolean
+  /** The name of the radio group of the question. */
+  group: string
+  letter: string
+  text: string
+  description?: string
+  checked: boolean
+  onChoose: () => void
+}) {
+  const Checkbox = usePart('Checkbox')
+  const label = (
+    <>
+      <span className="prompt-letter">{letter}</span>
+      <span>
+        {text}
+        {description ? <em>{description}</em> : null}
+      </span>
+    </>
+  )
+  if (multiSelect) {
+    return <Checkbox checked={checked} label={label} onChange={onChoose} />
+  }
+  return (
+    <label className="tl-choice tl-type-body">
+      <input type="radio" className="tl-radio" name={group} checked={checked} onChange={onChoose} />
+      {label}
+    </label>
+  )
+}
+
 function QuestionCard({
   item,
   onRespond,
@@ -376,10 +458,12 @@ function QuestionCard({
   // Whether the "own answer" row is chosen. Every choice has one (#679): options that do not fit
   // used to leave the user nothing but "skip", and the agent with nothing to go on.
   const [own, setOwn] = useState(false)
+  const Button = usePart('Button')
+  const optionGroup = React.useId()
   const choice = item.interactionType === 'choice' && item.options ? item.options : null
   const submit = async (answer: string, ownWords?: string) => {
     await onRespond({ requestId: item.requestId, response: answer, ...(ownWords ? { ownWords } : {}) })
-    dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId })
+    dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId, end: 'RESOLVED' })
   }
   const toggle = (label: string) => {
     setPicked((prev) => {
@@ -412,12 +496,14 @@ function QuestionCard({
       countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
       footer={
         <>
-          <button type="button" className="text-button" onClick={() => void submit('skipped')}>
-            {labels.skip}
-          </button>
-          <button type="button" className="prompt-continue" disabled={!canContinue} onClick={send}>
-            {labels.continueLabel}
-          </button>
+          <Button label={labels.skip} display="label-only" appearance="ghost" onClick={() => void submit('skipped')} />
+          <Button
+            label={labels.continueLabel}
+            display="label-only"
+            appearance="primary"
+            disabled={!canContinue}
+            onClick={send}
+          />
         </>
       }
     >
@@ -426,32 +512,26 @@ function QuestionCard({
       {choice ? (
         <>
           <div className="prompt-options" role={item.multiSelect ? 'group' : 'radiogroup'}>
-            {choice.map((option, index) => {
-              const letter = LETTERS[index] || String(index + 1)
-              const selected = picked.includes(option.label)
-              return (
-                <button
-                  key={option.label}
-                  type="button"
-                  className={`prompt-option${selected ? ' is-on' : ''}`}
-                  onClick={() => toggle(option.label)}
-                >
-                  <span className="prompt-letter">{letter}</span>
-                  <span>
-                    {option.label}
-                    {option.description ? <em>{option.description}</em> : null}
-                  </span>
-                </button>
-              )
-            })}
-            <button
-              type="button"
-              className={`prompt-option${own ? ' is-on' : ''}`}
-              onClick={toggleOwn}
-            >
-              <span className="prompt-letter">{LETTERS[choice.length] || String(choice.length + 1)}</span>
-              <span>{labels.ownAnswer}</span>
-            </button>
+            {choice.map((option, index) => (
+              <ChoiceOption
+                key={option.label}
+                multiSelect={item.multiSelect === true}
+                group={optionGroup}
+                letter={LETTERS[index] || String(index + 1)}
+                text={option.label}
+                description={option.description}
+                checked={picked.includes(option.label)}
+                onChoose={() => toggle(option.label)}
+              />
+            ))}
+            <ChoiceOption
+              multiSelect={item.multiSelect === true}
+              group={optionGroup}
+              letter={LETTERS[choice.length] || String(choice.length + 1)}
+              text={labels.ownAnswer}
+              checked={own}
+              onChoose={toggleOwn}
+            />
           </div>
           {own ? (
             <input
@@ -488,5 +568,284 @@ function QuestionCard({
         />
       )}
     </OverlayCard>
+  )
+}
+
+/**
+ * Asks the user to sign in at a service an agent wants to use for them.
+ *
+ * The server answers the card (`interaction_resolved`) once the sign-in is stored, with a token
+ * from the dialog or after the return from the page of the service. The token goes to the server
+ * in one command and nowhere else. Cancelling answers the card like a question.
+ */
+function SignInCard({
+  item,
+  signIn,
+  onRespond,
+  onSignIn,
+  onStartSignIn,
+  labels,
+  dispatch,
+}: {
+  item: InteractionRequest
+  signIn: SignInPrompt
+  onRespond: (answer: InteractionAnswer) => Promise<void>
+  onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
+  onStartSignIn: (requestId: string) => Promise<SignInStart>
+  labels: Labels
+  dispatch: React.Dispatch<ChatAction>
+}) {
+  const [entering, setEntering] = useState(false)
+  const Button = usePart('Button')
+  const [starting, setStarting] = useState(false)
+  const [opened, setOpened] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const resolve = (end: InteractionEnd) => dispatch({ type: 'RESOLVE_INTERACTION', requestId: item.requestId, end })
+  const cancel = async () => {
+    setEntering(false)
+    await onRespond({ requestId: item.requestId, response: SIGN_IN_CANCELLED })
+    resolve('CANCELLED')
+  }
+
+  /**
+   * Opens the page of the service in a window of its own.
+   *
+   * A browser opens a window only in answer to the user's click, and the address comes from the
+   * server later. So the window is opened blank inside the click and gets the address once the
+   * server answered. The address holds the state of the login: it goes into that window only, not
+   * into this page.
+   */
+  const openServicePage = async () => {
+    if (starting) return
+    const page = window.open('', '_blank')
+    if (!page) {
+      setOpened(false)
+      setProblem(labels.signInPopupBlocked)
+      return
+    }
+    setStarting(true)
+    setProblem(null)
+    let start: SignInStart
+    try {
+      start = await onStartSignIn(item.requestId)
+    } catch {
+      start = { kind: 'failed', reason: '' }
+    }
+    setStarting(false)
+    if (start.kind === 'started' && isWebAddress(start.url)) {
+      // The page of the service must not reach back into this window.
+      page.opener = null
+      page.location.href = start.url
+      // The person signs in there: put it in front of this page.
+      page.focus()
+      setOpened(true)
+      return
+    }
+    page.close()
+    if (start.kind === 'gone') {
+      resolve('CANCELLED')
+      return
+    }
+    setOpened(false)
+    setProblem((start.kind === 'failed' && start.reason) || labels.signInStartFailed)
+  }
+  return (
+    <>
+      <OverlayCard
+        kind={labels.signInKind}
+        title={labels.signInRequest(signIn.agent, signIn.label)}
+        labels={labels}
+        countdown={<Countdown remainingMs={item.remainingMs} receivedAt={item.receivedAt} labels={labels} />}
+        footer={
+          <>
+            <Button label={labels.cancel} display="label-only" appearance="ghost" onClick={() => void cancel()} />
+            {/* One button per way of signing in; a card for a way this page does not know offers none. */}
+            {signIn.method === SIGN_IN_METHOD_TOKEN ? (
+              <Button
+                label={labels.signInAction}
+                display="label-only"
+                appearance="primary"
+                onClick={() => setEntering(true)}
+              />
+            ) : signIn.method === SIGN_IN_METHOD_OAUTH ? (
+              <Button
+                label={labels.signInAction}
+                display="label-only"
+                appearance="primary"
+                disabled={starting}
+                onClick={() => void openServicePage()}
+              />
+            ) : null}
+          </>
+        }
+      >
+        <AskedBy asker={item.askedBy} labels={labels} />
+        {signIn.hint ? <p className="prompt-card-body">{signIn.hint}</p> : null}
+        {opened ? (
+          <p className="prompt-card-body" role="status">
+            {labels.signInOpened(signIn.label)}
+          </p>
+        ) : null}
+        {problem ? (
+          <p className="sign-in-problem" role="alert">
+            {problem}
+          </p>
+        ) : null}
+      </OverlayCard>
+      {entering ? (
+        <TokenDialog
+          signIn={signIn}
+          labels={labels}
+          onSubmit={(token) => onSignIn(item.requestId, token)}
+          onDone={(end) => {
+            setEntering(false)
+            resolve(end)
+          }}
+          onClose={() => setEntering(false)}
+        />
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * Whether the address is one of a web page. Only such an address is opened: another scheme, e.g.
+ * `javascript:`, would run in the blank window, which belongs to this page until it navigates.
+ */
+function isWebAddress(url: string): boolean {
+  try {
+    const { protocol } = new URL(url)
+    return protocol === 'https:' || protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The dialog in which the user enters the token for a service, in the browser's modal dialog.
+ *
+ * A refused token, and a request that ended before the token arrived, keep the dialog open with
+ * the reason: nothing was stored. The field is not controlled, so the token is neither in a state
+ * of the component nor written into the page as a `value` attribute.
+ */
+function TokenDialog({
+  signIn,
+  labels,
+  onSubmit,
+  onDone,
+  onClose,
+}: {
+  signIn: SignInPrompt
+  labels: Labels
+  onSubmit: (token: string) => Promise<SignInOutcome>
+  /** The card has ended: the user signed in, or closed the dialog of a request that has ended. */
+  onDone: (end: InteractionEnd) => void
+  onClose: () => void
+}) {
+  const Button = usePart('Button')
+  const dialog = useRef<HTMLDialogElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const titleId = useId()
+  const [filled, setFilled] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<'rejected' | 'failed' | 'gone' | null>(null)
+  const ended = problem === 'gone'
+  // No run waits for a request that has ended, so closing the dialog answers its card too.
+  const close = ended ? () => onDone('CANCELLED') : onClose
+
+  useEffect(() => {
+    const el = dialog.current
+    if (!el) return undefined
+    if (typeof el.showModal === 'function') {
+      if (!el.open) el.showModal()
+    } else {
+      el.setAttribute('open', '')
+    }
+    return () => {
+      if (typeof el.close === 'function' && el.open) el.close()
+    }
+  }, [])
+
+  const submit = async () => {
+    const value = field.current?.value.trim() ?? ''
+    if (!value || busy) return
+    setBusy(true)
+    setProblem(null)
+    let outcome: SignInOutcome
+    try {
+      outcome = await onSubmit(value)
+    } catch {
+      outcome = 'failed'
+    }
+    setBusy(false)
+    if (outcome === 'rejected' || outcome === 'failed') {
+      setProblem(outcome)
+      return
+    }
+    if (field.current) field.current.value = ''
+    if (outcome === 'gone') {
+      setFilled(false)
+      setProblem(outcome)
+      return
+    }
+    onDone('RESOLVED')
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className="sign-in-dialog"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        // Escape: closed by the component, not by the browser, so the state follows.
+        event.preventDefault()
+        close()
+      }}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        <h3 id={titleId} className="sign-in-title">
+          {labels.signInDialogTitle(signIn.label)}
+        </h3>
+        {signIn.hint ? <p className="prompt-card-body">{signIn.hint}</p> : null}
+        <label className="sign-in-field">
+          <span>{labels.signInToken}</span>
+          <input
+            className="prompt-input"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            ref={field}
+            disabled={ended}
+            aria-invalid={problem === 'rejected'}
+            onChange={(event) => setFilled(event.target.value.trim() !== '')}
+            autoFocus
+          />
+        </label>
+        {problem ? (
+          <p className="sign-in-problem" role="alert">
+            {problem === 'rejected'
+              ? labels.signInRejected
+              : problem === 'gone'
+                ? labels.signInGone
+                : labels.signInFailed}
+          </p>
+        ) : null}
+        <footer className="prompt-card-footer">
+          <Button label={ended ? labels.dismiss : labels.cancel} display="label-only" appearance="ghost" onClick={close} />
+          <Button
+            label={labels.signInAction}
+            display="label-only"
+            appearance="primary"
+            disabled={!filled || busy || ended}
+            onClick={() => void submit()}
+          />
+        </footer>
+      </form>
+    </dialog>
   )
 }

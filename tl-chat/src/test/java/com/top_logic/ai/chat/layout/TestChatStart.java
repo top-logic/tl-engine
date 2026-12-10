@@ -313,6 +313,7 @@ public class TestChatStart extends BasicTestCase {
 				AgentService.Module.INSTANCE,
 				AiToolAccessService.Module.INSTANCE,
 				LLMProviderService.Module.INSTANCE,
-				ChatService.Module.INSTANCE));
+				ChatService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

@@ -22,6 +22,7 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.WindowScope;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.approval.InteractionListener;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -70,6 +71,12 @@ public class TaskProgressTracker {
 
 	/** Whether the runs of this tracker have nobody to ask. Only a scheduled run sets it. */
 	private volatile boolean _unattended = false;
+
+	/** Whether this tracker serves no chat window. Only a {@code HeadlessChatRun} sets it. */
+	private volatile boolean _windowless = false;
+
+	/** Told of the requests of every run of this tracker; see {@link #getInteractionListener()}. */
+	private volatile InteractionListener _interactionListener;
 
 	/** What the user's last message in this window was sent with; see {@link #getLastSend()}. */
 	private volatile ChatProcessor.LastSend _lastSend;
@@ -397,6 +404,53 @@ public class TaskProgressTracker {
 	 */
 	public void setUnattended(boolean unattended) {
 		_unattended = unattended;
+	}
+
+	/**
+	 * Whether the runs of this tracker are shown in no chat window.
+	 *
+	 * <p>
+	 * <code>false</code> for every tracker of a browser window. A run without a window - a scheduled
+	 * task, a service, a script - may still be {@link #isUnattended() attended}, when a person
+	 * answers its approvals from another window. What only a chat window can show is not asked
+	 * there: the sign-in at an MCP server, whose card takes a token.
+	 * </p>
+	 *
+	 * @see com.top_logic.ai.core.agent.approval.ApprovalCallback#hasChat()
+	 */
+	public boolean isWindowless() {
+		return _windowless;
+	}
+
+	/**
+	 * Declares that the runs of this tracker are shown in no chat window.
+	 *
+	 * @see #isWindowless()
+	 */
+	public void setWindowless(boolean windowless) {
+		_windowless = windowless;
+	}
+
+	/**
+	 * The listener that the store of every run of this tracker tells of its approvals and questions,
+	 * beside the chat windows of the account; <code>null</code> for none.
+	 *
+	 * <p>
+	 * Set by an entry point that brings a way to the person of its own, a run without a window
+	 * ({@link com.top_logic.ai.chat.run.HeadlessChatRun}); a browser window sets none.
+	 * </p>
+	 */
+	public InteractionListener getInteractionListener() {
+		return _interactionListener;
+	}
+
+	/**
+	 * Sets the listener of the requests of the runs started from now on.
+	 *
+	 * @see #getInteractionListener()
+	 */
+	public void setInteractionListener(InteractionListener listener) {
+		_interactionListener = listener;
 	}
 
 	/**

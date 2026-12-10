@@ -5,57 +5,67 @@
  */
 package com.top_logic.layout.view.admin.system;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
 import junit.framework.Test;
-import junit.framework.TestCase;
 
-import test.com.top_logic.basic.ModuleTestSetup;
-import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
+import test.com.top_logic.basic.credential.FixedSecretSource;
 
 import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.credential.ChainSecretStore;
 import com.top_logic.basic.credential.DirectorySecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
-import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.SecretReference;
 import com.top_logic.basic.credential.SecretReferences;
 import com.top_logic.basic.credential.SecretSource;
+import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.credential.SecretStore;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.RestartException;
-import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.basic.util.ResKey;
 
 /**
- * Test of the reason {@link SecretFunctions} gives for a secret that cannot be written or removed
- * from the application.
+ * Test of the reasons {@link SecretFunctions#storeProblem(SecretReference)} and
+ * {@link SecretFunctions#removeProblem(SecretReference)} why a secret cannot be written or
+ * removed, each with the {@link SecretStoreService} started with an own configuration.
  */
 @SuppressWarnings("javadoc")
-public class TestSecretFunctions extends TestCase {
+public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
+
+	private static final String ROOT_TAG = "config";
+
+	private static final String STORES_TAG = "secret-stores";
+
+	/** The implementation class of a {@link #STORES_TAG} configuration. */
+	private static final String SERVICE_CLASS = " class='" + SecretStoreService.class.getName() + "'";
 
 	private static final String SECRET = "test_secret_functions_secret";
 
-	/**
-	 * A configuration holding one secret.
-	 */
 	public interface Config extends ConfigurationItem {
 
-		@Name("api-key")
-		PolymorphicConfiguration<? extends SecretSource> getApiKey();
+		String API_KEY = "api-key";
 
-		void setApiKey(PolymorphicConfiguration<? extends SecretSource> value);
+		@Name(API_KEY)
+		@Format(SecretSourceFormat.class)
+		PolymorphicConfiguration<? extends SecretSource> getApiKey();
 
 	}
 
@@ -72,7 +82,6 @@ public class TestSecretFunctions extends TestCase {
 		SecretStoreService.Config global = global();
 		_savedStore = global.getStore();
 		_savedOverrides = new LinkedHashMap<>(global.getOverrides());
-		global.getOverrides().clear();
 	}
 
 	@Override
@@ -89,137 +98,106 @@ public class TestSecretFunctions extends TestCase {
 		super.tearDown();
 	}
 
-	/**
-	 * Without a reference, and for a secret that is not given by its name, the store of the
-	 * installation is not asked.
-	 */
-	public void testSecretWithoutName() throws Exception {
-		install(directoryStore(_dir));
-		EnvironmentSecretSource.Config variable =
-			(EnvironmentSecretSource.Config) TypedConfiguration
-				.createConfigItemForImplementationClass(EnvironmentSecretSource.class);
-		variable.setName(SECRET);
-		SecretReference reference = reference(variable);
-
-		assertEquals(I18NConstants.ERROR_SECRET_NOT_NAMED, SecretFunctions.storeProblem(reference));
-		assertEquals(I18NConstants.ERROR_SECRET_NOT_NAMED, SecretFunctions.removeProblem(reference));
-		assertEquals(I18NConstants.ERROR_SECRET_NOT_NAMED, SecretFunctions.storeProblem(null));
-		assertEquals(I18NConstants.ERROR_SECRET_NOT_NAMED, SecretFunctions.removeProblem(null));
-		assertFalse(SecretFunctions.storable(null));
-		assertFalse(SecretFunctions.removable(null));
+	public void testNoReference() {
+		assertProblems(I18NConstants.ERROR_SECRET_NOT_NAMED, I18NConstants.ERROR_SECRET_NOT_NAMED, null);
 	}
 
-	/**
-	 * An override of the name is the reason, also where the store could take the secret.
-	 */
-	public void testOverriddenSecret() throws Exception {
-		SecretStoreService.SecretOverride override =
-			TypedConfiguration.newConfigItem(SecretStoreService.SecretOverride.class);
-		override.setName(SECRET);
-		EnvironmentSecretSource.Config variable =
-			(EnvironmentSecretSource.Config) TypedConfiguration
-				.createConfigItemForImplementationClass(EnvironmentSecretSource.class);
-		variable.setName(SECRET);
-		override.setSource(variable);
-		global().getOverrides().put(SECRET, override);
-		install(directoryStore(_dir));
+	public void testNotNamed() throws Exception {
+		install(directoryStore());
+		SecretReference reference = reference("<api-key class='" + EnvironmentSecretSource.class.getName()
+			+ "' name='" + SECRET + "'/>");
+		assertNull(reference.getSecretName());
 
-		assertEquals(com.top_logic.basic.credential.I18NConstants.ERROR_SECRET_OVERRIDDEN__NAME.fill(SECRET),
-			SecretFunctions.storeProblem(named()));
-		assertEquals(com.top_logic.basic.credential.I18NConstants.ERROR_SECRET_OVERRIDDEN__NAME.fill(SECRET),
-			SecretFunctions.removeProblem(named()));
+		assertProblems(I18NConstants.ERROR_SECRET_NOT_NAMED, I18NConstants.ERROR_SECRET_NOT_NAMED, reference);
 	}
 
-	/**
-	 * A store that never takes written secrets is reported as such.
-	 */
+	public void testOverridden() throws Exception {
+		install(directoryStore()
+			+ "<overrides><override name='" + SECRET + "'>" + FixedSecretSource.element("source", "from-override")
+			+ "</override></overrides>");
+
+		ResKey expected = com.top_logic.basic.credential.I18NConstants.ERROR_SECRET_OVERRIDDEN__NAME.fill(SECRET);
+		assertProblems(expected, expected, named());
+	}
+
 	public void testNoWritableStore() throws Exception {
-		install(TypedConfiguration.createConfigItemForImplementationClass(EnvironmentSecretStore.class));
+		install("<store class='" + EnvironmentSecretStore.class.getName() + "'/>");
 
-		assertEquals(
-			com.top_logic.basic.credential.I18NConstants.ERROR_NO_WRITABLE_SECRET_STORE__NAME.fill(SECRET),
-			SecretFunctions.storeProblem(named()));
-		assertFalse(SecretFunctions.storable(named()));
+		ResKey expected =
+			com.top_logic.basic.credential.I18NConstants.ERROR_NO_WRITABLE_SECRET_STORE__NAME.fill(SECRET);
+		assertProblems(expected, expected, named());
 	}
 
-	/**
-	 * The store of a development deployment (the variables of the environment, then a directory of
-	 * the developer) names its directory while that directory does not exist. Once it exists, the
-	 * secret can be written, and it can be removed after it was written.
-	 */
-	public void testMissingDirectory() throws Exception {
-		Path missing = _dir.resolve("missing");
-		install(chain(TypedConfiguration.createConfigItemForImplementationClass(EnvironmentSecretStore.class),
-			directoryStore(missing)));
+	public void testShadowedByStoreInFront() throws Exception {
+		System.setProperty(SECRET, "from-env");
+		install("<store class='" + ChainSecretStore.class.getName() + "'><stores>"
+			+ "<" + EnvironmentSecretStore.Config.TAG_NAME + "/>"
+			+ "<" + DirectorySecretStore.Config.TAG_NAME + " directory='" + _dir + "'/>"
+			+ "</stores></store>");
+
+		ResKey expected =
+			com.top_logic.basic.credential.I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME.fill(SECRET);
+		assertProblems(expected, expected, named());
+	}
+
+	public void testStorable() throws Exception {
+		install(directoryStore());
 		SecretReference reference = named();
 
-		assertEquals(
-			com.top_logic.basic.credential.I18NConstants.ERROR_SECRET_DIRECTORY_MISSING__PATH.fill(missing.toString()),
-			SecretFunctions.storeProblem(reference));
-		assertEquals(
-			com.top_logic.basic.credential.I18NConstants.ERROR_SECRET_DIRECTORY_MISSING__PATH.fill(missing.toString()),
-			SecretFunctions.removeProblem(reference));
+		assertProblems(null, I18NConstants.ERROR_SECRET_NOT_IN_WRITABLE_STORE, reference);
 
-		Files.createDirectory(missing);
-		assertNull(SecretFunctions.storeProblem(reference));
-		assertTrue(SecretFunctions.storable(reference));
-		assertEquals(I18NConstants.ERROR_SECRET_NOT_STORED, SecretFunctions.removeProblem(reference));
-		assertFalse(SecretFunctions.removable(reference));
+		Files.write(_dir.resolve(SECRET), "stored".getBytes(StandardCharsets.UTF_8));
+		assertProblems(null, null, reference);
+	}
 
-		SecretFunctions.store(reference, "written");
-		assertNull(SecretFunctions.removeProblem(reference));
-		assertTrue(SecretFunctions.removable(reference));
+	public void testServiceNotStarted() throws Exception {
+		SecretReference reference = named();
+		ModuleUtil.INSTANCE.shutDown(SecretStoreService.Module.INSTANCE);
+		try {
+			ResKey expected = com.top_logic.basic.credential.I18NConstants.ERROR_WRITABLE_SECRET_STORE_NOT_STARTED;
+			assertProblems(expected, expected, reference);
+		} finally {
+			ModuleUtil.INSTANCE.startUp(SecretStoreService.Module.INSTANCE);
+		}
+	}
+
+	private static void assertProblems(ResKey storeProblem, ResKey removeProblem, SecretReference reference) {
+		assertEquals(storeProblem, SecretFunctions.storeProblem(reference));
+		assertEquals(removeProblem, SecretFunctions.removeProblem(reference));
+		assertEquals(storeProblem == null, SecretFunctions.storable(reference));
+		assertEquals(removeProblem == null, SecretFunctions.removable(reference));
+	}
+
+	private SecretReference named() throws ConfigurationException {
+		SecretReference reference = reference("<api-key name='" + SECRET + "'/>");
+		assertEquals(SECRET, reference.getSecretName());
+		return reference;
+	}
+
+	private SecretReference reference(String apiKey) throws ConfigurationException {
+		Config config = read("<" + ROOT_TAG + ">" + apiKey + "</" + ROOT_TAG + ">");
+		List<SecretReference> references = SecretReferences.of(null, config);
+		assertEquals(1, references.size());
+		return references.get(0);
+	}
+
+	private String directoryStore() {
+		return "<store class='" + DirectorySecretStore.class.getName() + "' directory='" + _dir + "'/>";
 	}
 
 	/**
-	 * A variable of the environment in front of the writable directory holding the name is the
-	 * reason, with the store that holds it.
+	 * Installs the given content of a {@link SecretStoreService.Config} as configuration of the
+	 * running service.
 	 */
-	public void testSecretHeldByPrecedingStore() throws Exception {
-		System.setProperty(SECRET, "from-env");
-		install(chain(TypedConfiguration.createConfigItemForImplementationClass(EnvironmentSecretStore.class),
-			directoryStore(_dir)));
-
-		assertEquals(
-			com.top_logic.basic.credential.I18NConstants.ERROR_SECRET_HELD_BY_PRECEDING_STORE__NAME_STORE
-				.fill(SECRET, SecretReferences.kindLabel(EnvironmentSecretStore.class)),
-			SecretFunctions.storeProblem(named()));
-	}
-
-	private static SecretReference named() throws ConfigurationException {
-		NamedSecretSource.Config source = (NamedSecretSource.Config) TypedConfiguration
-			.createConfigItemForImplementationClass(NamedSecretSource.class);
-		source.setName(SECRET);
-		return reference(source);
-	}
-
-	private static SecretReference reference(PolymorphicConfiguration<? extends SecretSource> source) {
-		Config config = TypedConfiguration.newConfigItem(Config.class);
-		config.setApiKey(source);
-		return SecretReferences.of(null, config).get(0);
-	}
-
-	private static PolymorphicConfiguration<? extends SecretStore> directoryStore(Path directory)
-			throws ConfigurationException {
-		DirectorySecretStore.Config store = (DirectorySecretStore.Config) TypedConfiguration
-			.createConfigItemForImplementationClass(DirectorySecretStore.class);
-		store.setDirectory(directory.toString());
-		return store;
-	}
-
-	@SafeVarargs
-	private static PolymorphicConfiguration<? extends SecretStore> chain(
-			PolymorphicConfiguration<? extends SecretStore>... stores) throws ConfigurationException {
-		ChainSecretStore.Config chain = (ChainSecretStore.Config) TypedConfiguration
-			.createConfigItemForImplementationClass(ChainSecretStore.class);
-		for (PolymorphicConfiguration<? extends SecretStore> store : stores) {
-			chain.getStores().add(store);
+	private void install(String content) throws ConfigurationException {
+		SecretStoreService.Config config = read("<" + STORES_TAG + SERVICE_CLASS + ">" + content + "</" + STORES_TAG + ">");
+		SecretStoreService.Config global = global();
+		global.setStore(TypedConfiguration.copy(config.getStore()));
+		global.getOverrides().clear();
+		for (SecretStoreService.SecretOverride override : config.getOverrides().values()) {
+			SecretStoreService.SecretOverride copy = TypedConfiguration.copy(override);
+			global.getOverrides().put(copy.getName(), copy);
 		}
-		return chain;
-	}
-
-	private static void install(PolymorphicConfiguration<? extends SecretStore> store) {
-		global().setStore(store);
 		restartService();
 	}
 
@@ -240,9 +218,16 @@ public class TestSecretFunctions extends TestCase {
 		}
 	}
 
+	@Override
+	protected Map<String, ConfigurationDescriptor> getDescriptors() {
+		Map<String, ConfigurationDescriptor> result = new HashMap<>();
+		result.put(ROOT_TAG, TypedConfiguration.getConfigurationDescriptor(Config.class));
+		result.put(STORES_TAG, TypedConfiguration.getConfigurationDescriptor(SecretStoreService.Config.class));
+		return result;
+	}
+
 	public static Test suite() {
-		return ModuleTestSetup.setupModule(ServiceTestSetup.createSetup(null, TestSecretFunctions.class,
-			ResourcesModule.Module.INSTANCE, SecretStoreService.Module.INSTANCE));
+		return suite(TestSecretFunctions.class, SecretStoreService.Module.INSTANCE);
 	}
 
 }

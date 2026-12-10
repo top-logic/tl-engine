@@ -934,7 +934,10 @@ public class Fields {
 								implTypes.add(implType);
 							}
 							if (scriptMapping != null) {
-								implTypes.addAll(scriptMapping.getAdditionalOptions());
+								@SuppressWarnings({ "unchecked", "rawtypes" })
+								OptionModel<Class<?>> withAdditional =
+									(OptionModel) scriptMapping.withAdditionalOptions(implTypes, null);
+								return withAdditional;
 							}
 
 							return new DefaultListOptionModel<>(implTypes);
@@ -971,7 +974,7 @@ public class Fields {
 			// or scripts additionally offers their options, as for its generic options.
 			ScriptImplOptionMapping scriptMapping = ScriptImplOptionMapping.forProperty(property);
 			if (scriptMapping != null) {
-				function = new WithScriptOption(function, scriptMapping.getAdditionalOptions());
+				function = new WithScriptOption(function, scriptMapping);
 				optionMapping = scriptMapping;
 			}
 		}
@@ -992,11 +995,11 @@ public class Fields {
 
 		private final IGenericFunction<? extends Iterable<?>> _options;
 
-		private final List<Class<?>> _additionalOptions;
+		private final ScriptImplOptionMapping _mapping;
 
-		WithScriptOption(IGenericFunction<? extends Iterable<?>> options, List<Class<?>> additionalOptions) {
+		WithScriptOption(IGenericFunction<? extends Iterable<?>> options, ScriptImplOptionMapping mapping) {
 			_options = options;
-			_additionalOptions = additionalOptions;
+			_mapping = mapping;
 		}
 
 		@Override
@@ -1012,35 +1015,19 @@ public class Fields {
 		@Override
 		public Iterable<?> invoke(Object... args) {
 			Iterable<?> options = _options.invoke(args);
-			List<Object> result = new ArrayList<>();
-			if (options != null) {
-				for (Object option : options) {
-					result.add(option);
-				}
-			}
-			for (Class<?> additionalOption : _additionalOptions) {
-				if (!result.contains(additionalOption)) {
-					result.add(additionalOption);
-				}
-			}
 			Object defaultValue = options instanceof OptionModel<?> model ? model.getDefaultValue() : null;
-			return new DefaultListOptionModel<>(result) {
-				@Override
-				public Object getDefaultValue() {
-					return defaultValue;
-				}
-			};
+			return _mapping.withAdditionalOptions(options, defaultValue);
 		}
 
 		@Override
 		public boolean equals(Object obj) {
 			return obj instanceof WithScriptOption other && other._options.equals(_options)
-				&& other._additionalOptions.equals(_additionalOptions);
+				&& other._mapping.getAdditionalOptions().equals(_mapping.getAdditionalOptions());
 		}
 
 		@Override
 		public int hashCode() {
-			return _options.hashCode() * 31 + _additionalOptions.hashCode();
+			return _options.hashCode() * 31 + _mapping.getAdditionalOptions().hashCode();
 		}
 	}
 

@@ -15,7 +15,6 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Abstract;
 import com.top_logic.basic.config.annotation.InstanceFormat;
 import com.top_logic.basic.config.annotation.Mandatory;
-import com.top_logic.basic.config.script.NoScriptImplementation;
 
 /**
  * Test case for editing properties that are defined polymorphic but are de-facto monomorphic, since
@@ -59,17 +58,19 @@ public interface TestDeFactoMonomorphicProperties extends ConfigurationItem {
 	List<A> getAs();
 
 	/**
-	 * Functional interface of some configured instance.
+	 * Interface of some configured instance.
 	 *
 	 * <p>
-	 * The interface is not implemented by a script, so that {@link Impl} is its single
-	 * implementation.
+	 * The interface has two abstract methods. It is therefore implemented neither by a script nor
+	 * by a static method, so that {@link Impl} is its single implementation.
 	 * </p>
 	 */
-	@NoScriptImplementation
 	interface F {
 		/** Computes some string value. */
 		String foo();
+
+		/** The length of the {@link #foo() computed value}. */
+		int fooLength();
 	}
 
 	/**
@@ -102,6 +103,12 @@ public interface TestDeFactoMonomorphicProperties extends ConfigurationItem {
 		@Override
 		public String foo() {
 			return getConfig().getMessage();
+		}
+
+		@Override
+		public int fooLength() {
+			String foo = foo();
+			return foo == null ? 0 : foo.length();
 		}
 
 	}

@@ -17,6 +17,8 @@ import com.top_logic.basic.config.script.MethodReference;
 import com.top_logic.basic.config.script.ScriptImplementationProvider;
 import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.form.model.utility.DefaultListOptionModel;
+import com.top_logic.layout.form.model.utility.OptionModel;
 import com.top_logic.layout.form.values.edit.OptionMapping;
 
 /**
@@ -193,6 +195,47 @@ public class ScriptImplOptionMapping implements OptionMapping {
 	 */
 	public Comparator<Object> additionalOptionsLast(Comparator<Object> order) {
 		return Comparator.<Object> comparingInt(this::rank).thenComparing(order);
+	}
+
+	/**
+	 * The options of the property: the given options extended by the
+	 * {@link #getAdditionalOptions() additional options}.
+	 *
+	 * <p>
+	 * The default of the result is the given default. Without one, and without any Java
+	 * implementation class among the given options, the default is the {@link #getScriptOption()
+	 * script option}: the {@link #getMethodOption() method option} is an alternative for developers
+	 * and is chosen as default only for a property that accepts no script.
+	 * </p>
+	 *
+	 * @param options
+	 *        The Java implementation classes offered for the property.
+	 * @param defaultValue
+	 *        The option chosen for an empty mandatory property, <code>null</code> for the first
+	 *        option in display order.
+	 */
+	public OptionModel<Object> withAdditionalOptions(Iterable<?> options, Object defaultValue) {
+		List<Object> result = new ArrayList<>();
+		boolean hasClasses = false;
+		if (options != null) {
+			for (Object option : options) {
+				result.add(option);
+				hasClasses |= rank(option) == 0;
+			}
+		}
+		for (Class<?> additionalOption : getAdditionalOptions()) {
+			if (!result.contains(additionalOption)) {
+				result.add(additionalOption);
+			}
+		}
+		Object resultDefault =
+			defaultValue != null || hasClasses || _scriptOption == null ? defaultValue : _scriptOption;
+		return new DefaultListOptionModel<>(result) {
+			@Override
+			public Object getDefaultValue() {
+				return resultDefault;
+			}
+		};
 	}
 
 	private int rank(Object option) {

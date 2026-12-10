@@ -24,9 +24,9 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
  *
  * <ol>
  * <li>the values of the environment, whose number and names depend on the configuration the script
- * is part of, see {@link EnvironmentBinding#environmentNames},</li>
- * <li>the arguments of the other parameters of the method, each under the name of its parameter,
- * see {@link EnvironmentBinding#parameterNames}.</li>
+ * is part of, as the {@link EnvironmentBinding} names them,</li>
+ * <li>the arguments of the other parameters of the method, each under the name of its
+ * parameter.</li>
  * </ol>
  *
  * <p>
@@ -46,6 +46,8 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
  * </p>
  *
  * @see EnvironmentBinding
+ * @see EnvironmentBinding#environmentNames
+ * @see EnvironmentBinding#parameterNames
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

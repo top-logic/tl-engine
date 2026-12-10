@@ -164,6 +164,25 @@ public final class DtoMapper {
 	}
 
 	/**
+	 * The given token usage as it is sent to the browser.
+	 *
+	 * @param usage
+	 *        The usage to map; may be <code>null</code>.
+	 * @return The usage DTO, <code>null</code> for a <code>null</code> usage.
+	 */
+	public static TokenUsageDto mapTokenUsage(TokenUsage usage) {
+		if (usage == null) {
+			return null;
+		}
+		return TokenUsageDto.create()
+			.setInputTokens(usage.inputTokens())
+			.setOutputTokens(usage.outputTokens())
+			.setThinkingTokens(usage.thinkingTokens())
+			.setCacheReadTokens(usage.cacheReadTokens())
+			.setCacheWriteTokens(usage.cacheWriteTokens());
+	}
+
+	/**
 	 * Serializes a chat's metadata - approved tools, token usage, approval mode, plan, skills,
 	 * ratings and effort - to JSON.
 	 *
@@ -176,13 +195,7 @@ public final class DtoMapper {
 		for (String tool : chat.approvedTools()) {
 			meta.addApprovedTool(tool);
 		}
-		TokenUsage usage = chat.cumulativeUsage();
-		meta.setCumulativeUsage(TokenUsageDto.create()
-			.setInputTokens(usage.inputTokens())
-			.setOutputTokens(usage.outputTokens())
-			.setThinkingTokens(usage.thinkingTokens())
-			.setCacheReadTokens(usage.cacheReadTokens())
-			.setCacheWriteTokens(usage.cacheWriteTokens()));
+		meta.setCumulativeUsage(mapTokenUsage(chat.cumulativeUsage()));
 		meta.setApprovalMode(chat.approvalMode().name());
 		meta.setTasksJson(chat.taskStore().toJson());
 		for (String skill : chat.loadedSkills()) {

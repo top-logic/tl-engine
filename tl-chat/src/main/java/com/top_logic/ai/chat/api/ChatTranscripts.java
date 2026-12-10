@@ -334,8 +334,8 @@ public final class ChatTranscripts {
 
 	/**
 	 * Adds the recorded runs of the conversation, by the turn each of them ended with: when they
-	 * started and ended, and what they cost in the currency the chat shows costs in
-	 * ({@link CostConversion}).
+	 * started and ended, what they cost in the currency the chat shows costs in
+	 * ({@link CostConversion}), and the tokens they consumed.
 	 */
 	private static void describeRuns(ChatSessionDetailResponse response, TLObject session,
 			List<PersistedTurn> turns) {
@@ -356,6 +356,7 @@ public final class ChatTranscripts {
 				Money shown = CostConversion.shown(run.cost(), null);
 				dto.setCost(shown.amount()).setCurrency(shown.currency());
 			}
+			dto.setUsage(DtoMapper.mapTokenUsage(run.usage()));
 			response.addRun(dto);
 		}
 	}

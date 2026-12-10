@@ -245,13 +245,13 @@ public class TypeInstancesResource {
 					"Type '" + typeName + "' not found in module '" + moduleName + "'");
 			}
 
-			// Get the instances of this type the calling account may read. Filtered *before* the
+			// Get the instances of this type the calling account may discover. Filtered *before* the
 			// count and the pagination: a total taken over the unfiltered list would disclose a
 			// cardinality the account may not see, and a page taken from it would come back short
 			// with no explanation.
 			ReadFilter readFilter = caller.readFilter();
 			List<TLObject> allInstances =
-				readFilter.readable(MetaElementUtil.getAllInstancesOf(type, TLObject.class));
+				readFilter.discoverable(MetaElementUtil.getAllInstancesOf(type, TLObject.class));
 			int totalCount = allInstances.size();
 
 			// Apply pagination

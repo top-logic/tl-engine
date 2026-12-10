@@ -35,7 +35,9 @@ import com.top_logic.ai.tool.api.ToolMode;
  * approval, and can be a core tool of an agent. Changing data is {@code changeData}'s, with its
  * approval.</li>
  * <li><b>Rights.</b> TL-Script reads with the model access rights of the acting user, and an object
- * in the result the user may not read is left out ({@link ReadFilter}).</li>
+ * in the result the user may not discover is left out ({@link ReadFilter#filtered(Object)}): the
+ * result is the filtered view of the data, where {@code getInstance} shows the masked view with a
+ * placeholder.</li>
  * <li><b>Size.</b> A list in the result is cut at {@link #MAX_ROWS} entries and says how many there
  * were: a question whose answer is a thousand rows is a question for {@code present}.</li>
  * </ul>
@@ -81,7 +83,10 @@ public class QueryTool {
 			+ "all(`crm:Customer`).map(c -> $c.get(`crm:Customer#revenue`)).sum(). "
 			+ "The result is JSON; an object in it comes back as {\"" + ReadFilter.TID + "\": ..., \""
 			+ ReadFilter.TYPE + "\": ..., \"" + ReadFilter.DISPLAY + "\": ...} - pass its " + ReadFilter.TID
-			+ " to other tools; an object you may not see is {\"" + ReadFilter.HIDDEN + "\": true}. A list longer than " + MAX_ROWS + " entries comes back as {\"" + ReadFilter.ITEMS
+			+ " to other tools. The result holds only the objects you may see: an object you may not see is"
+			+ " missing from a list, a reference to it is null, and size() counts only the ones you may see"
+			+ " - unlike getInstance, which shows such an object as {\"" + ReadFilter.HIDDEN + "\": true} at"
+			+ " its place. A list longer than " + MAX_ROWS + " entries comes back as {\"" + ReadFilter.ITEMS
 			+ "\": [the first " + MAX_ROWS + "], \"" + ReadFilter.TOTAL + "\": n}. "
 			+ "The expression must not change data. To SHOW objects to the user, call present "
 			+ "with the query instead where you have it.",
@@ -104,10 +109,10 @@ public class QueryTool {
 				: QueryLanguage.withReadingHelp(result.getErrorMessage()));
 		}
 		ReadFilter filter = ReadFilter.of(context);
-		Object visible = filter.visible(result.getResult());
-		// Disclosed from the result itself rather than from its visible form: a single object the
-		// principal may not discover is the placeholder there, not null.
-		String answer = filter.markedJson("query", result.getResult(), MAX_ROWS);
+		// The filtered view the secured evaluation of the script delivers: an object the principal may
+		// not discover is missing, not a placeholder - also one the script found another way.
+		Object visible = filter.filtered(result.getResult());
+		String answer = filter.markedJson("query", visible, MAX_ROWS);
 		if (visible instanceof Collection<?> many && many.size() > MAX_ROWS) {
 			return answer + "\nThe list is cut at " + MAX_ROWS + " of " + many.size()
 				+ " entries. Narrow the expression, aggregate it, or show the list with present.";

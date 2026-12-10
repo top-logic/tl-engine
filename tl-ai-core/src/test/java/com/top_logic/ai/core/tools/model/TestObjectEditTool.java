@@ -415,6 +415,59 @@ public class TestObjectEditTool extends BasicTestCase {
 	}
 
 	/**
+	 * (i) Writing a reference with only the readable element removes the element the run may discover
+	 * but not read - a read shows it - and keeps the one it may not discover, at its place.
+	 */
+	public void testWritingTheReadableElementRemovesTheDiscoverableAndKeepsTheHidden() {
+		TLObject readable = member("readable");
+		TLObject discovered = member("discovered");
+		TLObject hidden = member("hidden");
+		TLObject team = newObject(TEAM, "queue", List.of(readable, discovered, hidden));
+
+		ToolResult result = update(context(new DiscoverOnly(discovered, hidden)), team,
+			values("queue", List.of(idOf(readable))));
+
+		assertSucceeded(result);
+		assertEquals(List.of(readable, hidden), List.copyOf(stored(team, "queue")));
+		assertContains(idOf(discovered), result.text());
+		assertNoSignOf(hidden, result);
+	}
+
+	/** (j) A reference may be set to an object the run may discover but not read. */
+	public void testAReferenceMayPointToADiscoverableObject() {
+		TLObject discovered = member("discovered");
+		TLObject hidden = member("hidden");
+		TLObject team = newObject(TEAM);
+
+		ToolResult result = update(context(new DiscoverOnly(discovered, hidden)), team,
+			values("lead", idOf(discovered)));
+
+		assertSucceeded(result);
+		assertEquals(discovered, team.tValue(part(team, "lead")));
+	}
+
+	/**
+	 * (j) A reference to an object the run may not discover is refused with the answer to an
+	 * identifier that names nothing, and nothing is written.
+	 */
+	public void testAReferenceToAnUndiscoverableObjectIsRefusedLikeAnUnknownId() {
+		TLObject discovered = member("discovered");
+		TLObject hidden = member("hidden");
+		TLObject team = newObject(TEAM);
+		String hiddenId = idOf(hidden);
+		String unknownId = hiddenId.replaceAll("[0-9]+$", "999999999");
+		assertFalse(unknownId, hiddenId.equals(unknownId));
+
+		ToolResult toHidden = update(context(new DiscoverOnly(discovered, hidden)), team, values("lead", hiddenId));
+		ToolResult toUnknown = update(context(new DiscoverOnly(discovered, hidden)), team, values("lead", unknownId));
+
+		assertTrue(toHidden.text(), toHidden.failed());
+		assertEquals(toUnknown.text().replace(unknownId, "<id>"), toHidden.text().replace(hiddenId, "<id>"));
+		assertNull(team.tValue(part(team, "lead")));
+		assertFalse(toHidden.text(), toHidden.text().contains((String) hidden.tValue(part(hidden, "name"))));
+	}
+
+	/**
 	 * A run that may write a reference but not read it sees none of its elements: each stored element
 	 * stays, and the elements of the call are added.
 	 */
@@ -1156,6 +1209,23 @@ public class TestObjectEditTool extends BasicTestCase {
 		@Override
 		public boolean canWrite(TLObject obj, TLStructuredTypePart part) {
 			return !obj.equals(object) || (attribute != null && !part.equals(attribute));
+		}
+	}
+
+	/**
+	 * Everything except reading the first object, which it may only discover, and seeing the second
+	 * object at all.
+	 */
+	private record DiscoverOnly(TLObject discovered, TLObject hidden) implements GrantAll {
+
+		@Override
+		public boolean canDiscover(TLObject obj) {
+			return !obj.equals(hidden);
+		}
+
+		@Override
+		public boolean canRead(TLObject obj) {
+			return !obj.equals(discovered) && !obj.equals(hidden);
 		}
 	}
 

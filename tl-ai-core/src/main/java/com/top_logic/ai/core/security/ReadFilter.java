@@ -81,7 +81,11 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * that two hidden elements of a set stay two. A map entry <em>keyed</em> by such an object is left out,
  * since several placeholder keys would collide. {@link #visible(Object)} returns <code>null</code>
  * for such an object at the top level, so that a caller that expects an object gets none;
- * {@link #disclose(Object)} returns the placeholder.</li>
+ * {@link #disclose(Object)} returns the placeholder. This is the masked view of a value, which the
+ * tools that read the attribute values of an object show.</li>
+ * <li>The result of a script is shown in the filtered view instead, the one the secured evaluation of
+ * TL-Script delivers: {@link #filtered(Object)} removes an object the principal may not discover,
+ * without a placeholder.</li>
  * <li>{@link #attributesOf(TLObject)} respects <b>per-attribute</b> Read: an attribute the principal
  * may not read is left out, and the readable ones are reported also for an object the principal may
  * discover but not read.</li>
@@ -234,18 +238,6 @@ public final class ReadFilter {
 	}
 
 	/**
-	 * The subset of the given objects the principal may read.
-	 *
-	 * <p>
-	 * Apply this <b>before</b> paginating and before reporting a total count: a count taken over the
-	 * unfiltered list discloses a cardinality the principal may not see.
-	 * </p>
-	 */
-	public <T extends TLObject> List<T> readable(Collection<T> objects) {
-		return _security.filterReadable(objects);
-	}
-
-	/**
 	 * The given value with every object the principal may not discover replaced or removed, in the
 	 * shape it arrived in.
 	 *
@@ -283,26 +275,72 @@ public final class ReadFilter {
 	}
 
 	/**
+	 * The given value with every object the principal may not discover removed: the filtered view of
+	 * a value, as the secured evaluation of TL-Script delivers it.
+	 *
+	 * <p>
+	 * Where {@link #visible(Object)} keeps the place of a hidden object with a placeholder - the masked
+	 * view of a value, as a form field shows it - this drops it, as
+	 * {@link SearchExpression#filterSecurity(Object)} does: an object the principal may not discover
+	 * becomes <code>null</code>, it is left out of a collection, and a map entry whose key or value is
+	 * such an object is left out. No placeholder is produced, so the size of a filtered collection is
+	 * the number of discoverable elements. Links in a formatted text are masked as by
+	 * {@link #visible(Object)}.
+	 * </p>
+	 *
+	 * <p>
+	 * For the result of a script, which must say what the script's own evaluation says: after this,
+	 * {@link #disclose(Object)} has nothing left to replace.
+	 * </p>
+	 *
+	 * @param value
+	 *        Any value, including <code>null</code>.
+	 * @return The filtered value; the argument itself when nothing had to be removed.
+	 */
+	public Object filtered(Object value) {
+		return element(value, false);
+	}
+
+	/**
 	 * {@link #visible(Object)} for a value that has a place in a structure: an object the principal
 	 * may not discover becomes the {@link #PLACEHOLDER}.
 	 */
 	private Object visibleElement(Object value) {
+		return element(value, true);
+	}
+
+	/**
+	 * Whether the given value is an object the principal may not discover.
+	 */
+	private boolean isHidden(Object value) {
+		return value instanceof TLObject obj && !canDiscover(obj);
+	}
+
+	/**
+	 * The given value with every object the principal may not discover replaced by the
+	 * {@link #PLACEHOLDER} (masked view) or removed (filtered view).
+	 *
+	 * @param masked
+	 *        Whether an object the principal may not discover keeps its place as the placeholder;
+	 *        otherwise it is removed, see {@link #filtered(Object)}.
+	 */
+	private Object element(Object value, boolean masked) {
 		if (value == null) {
 			return null;
 		}
 		if (value instanceof TLObject obj) {
-			return canDiscover(obj) ? obj : PLACEHOLDER;
+			return canDiscover(obj) ? obj : (masked ? PLACEHOLDER : null);
 		}
 		if (value instanceof Collection<?> collection) {
-			return visibleCollection(collection);
+			return visibleCollection(collection, masked);
 		}
 		if (value instanceof Map<?, ?> map) {
-			return visibleMap(map);
+			return visibleMap(map, masked);
 		}
 		if (value.getClass().isArray() && value instanceof Object[] array) {
 			// Arrays reach the tool layer only from a script result; the JSON rendering treats them
 			// as sequences, so the filtered form is a list.
-			return visibleCollection(Arrays.asList(array));
+			return visibleCollection(Arrays.asList(array), masked);
 		}
 		if (value instanceof StructuredText text) {
 			return visibleText(text);
@@ -331,7 +369,7 @@ public final class ReadFilter {
 		return changed ? new I18NStructuredText(visible) : texts;
 	}
 
-	private Object visibleCollection(Collection<?> value) {
+	private Object visibleCollection(Collection<?> value, boolean masked) {
 		if (value.isEmpty()) {
 			return value;
 		}
@@ -339,7 +377,12 @@ public final class ReadFilter {
 		boolean changed = false;
 		boolean hidden = false;
 		for (Object element : value) {
-			Object visible = visibleElement(element);
+			if (!masked && isHidden(element)) {
+				// The filtered view: the element goes.
+				changed = true;
+				continue;
+			}
+			Object visible = element(element, masked);
 			// The element keeps its place: as itself, with something inside it filtered, or as the
 			// placeholder of an object the principal may not discover.
 			filtered.add(visible);
@@ -358,7 +401,7 @@ public final class ReadFilter {
 		return filtered;
 	}
 
-	private Object visibleMap(Map<?, ?> value) {
+	private Object visibleMap(Map<?, ?> value, boolean masked) {
 		if (value.isEmpty()) {
 			return value;
 		}
@@ -375,8 +418,14 @@ public final class ReadFilter {
 				changed = true;
 				continue;
 			}
-			// A value the principal may not discover keeps its entry, as the placeholder.
-			Object visibleValue = visibleElement(entryValue);
+			if (!masked && isHidden(entryValue)) {
+				// The filtered view: an entry whose value the principal may not discover goes.
+				changed = true;
+				continue;
+			}
+			// In the masked view, a value the principal may not discover keeps its entry, as the
+			// placeholder.
+			Object visibleValue = element(entryValue, masked);
 			if (visibleKey != key || visibleValue != entryValue) {
 				changed = true;
 			}

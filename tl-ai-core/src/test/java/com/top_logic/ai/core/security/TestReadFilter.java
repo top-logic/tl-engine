@@ -451,21 +451,61 @@ public class TestReadFilter extends TestCase {
 		}
 	}
 
-	/** {@link ReadFilter#readable(Collection)} is the pagination-safe entry point. */
-	public void testReadableFiltersBeforeCounting() {
-		List<TLObject> all = List.of(VISIBLE, HIDDEN, HIDDEN);
-
-		List<TLObject> readable = filter("visible").readable(all);
-
-		assertEquals(List.of(VISIBLE), readable);
-		assertEquals("A total taken over the filtered list is the only honest one.", 1, readable.size());
-	}
-
 	/** {@link ReadFilter#discoverable(Collection)} keeps the discoverable objects, in their order. */
 	public void testDiscoverableFiltersBeforeCounting() {
 		List<TLObject> all = List.of(HIDDEN, DISCOVERED, VISIBLE, HIDDEN);
 
-		assertEquals(List.of(DISCOVERED, VISIBLE), filter("visible").discoverable(all));
+		List<TLObject> discoverable = filter("visible").discoverable(all);
+
+		assertEquals(List.of(DISCOVERED, VISIBLE), discoverable);
+		assertEquals("A total taken over the filtered list is the only honest one.", 2, discoverable.size());
+	}
+
+	/**
+	 * The filtered view drops an undiscoverable element of a collection - no placeholder - and keeps
+	 * the discoverable ones in their order.
+	 */
+	public void testFilteredViewDropsUndiscoverableElement() {
+		Object result = filter("visible").filtered(Arrays.asList(VISIBLE, HIDDEN, DISCOVERED, null));
+
+		assertEquals(Arrays.asList(VISIBLE, DISCOVERED, null), result);
+	}
+
+	/** In the filtered view, an undiscoverable object on its own is null, also in the JSON form. */
+	public void testFilteredViewOfHiddenObjectIsNull() {
+		ReadFilter filter = filter("visible");
+
+		assertNull(filter.filtered(HIDDEN));
+		assertNull(filter.disclose(filter.filtered(HIDDEN)));
+		assertSame(DISCOVERED, filter.filtered(DISCOVERED));
+	}
+
+	/**
+	 * In the filtered view, a map entry whose key or value is undiscoverable goes, and nesting is
+	 * filtered.
+	 */
+	public void testFilteredViewDropsMapEntriesAndFiltersNesting() {
+		Map<Object, Object> input = new LinkedHashMap<>();
+		input.put("owner", HIDDEN);
+		input.put("deputy", VISIBLE);
+		input.put(HIDDEN, "secret budget");
+		input.put("members", new LinkedHashSet<>(List.of(VISIBLE, HIDDEN)));
+
+		Map<Object, Object> expected = new LinkedHashMap<>();
+		expected.put("deputy", VISIBLE);
+		expected.put("members", Set.of(VISIBLE));
+
+		Object result = filter("visible").filtered(input);
+		assertEquals(expected, result);
+		String json = ReadFilter.json(filter("visible").disclose(result));
+		assertFalse(json, json.contains(ReadFilter.HIDDEN));
+	}
+
+	/** The filtered view returns a value nothing had to be removed from unchanged, by identity. */
+	public void testFilteredViewOfCleanValueIsTheSameInstance() {
+		List<TLObject> input = List.of(VISIBLE, DISCOVERED);
+
+		assertSame(input, filter("visible").filtered(input));
 	}
 
 	/**

@@ -49,7 +49,7 @@ public class ResetSearchCommandHandler extends AJAXCommandHandler {
         // Set the search scope to the one saved in the query
         if (theSQ != null) {
         	boolean theCompMode = theComp.isExtendedSearch();
-        	Boolean isExtended  = (Boolean) theSQ.getValue(QueryUtils.IS_EXTENDED);
+        	Boolean isExtended  = (Boolean) theSQ.tValueByName(QueryUtils.IS_EXTENDED);
 
         	if (theCompMode != Utils.isTrue(isExtended)) {
         		theComp.getSwitchSearchScopeCommand().switchSearchScope(theComp);

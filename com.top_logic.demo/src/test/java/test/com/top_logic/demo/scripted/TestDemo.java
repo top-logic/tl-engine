@@ -86,6 +86,7 @@ public class TestDemo {
 			"8D_Regression_Ticket_20622_00",
 			"8D_Regression_Ticket_20622_01",
 			"8D_Regression_Ticket_20622_02",
+			"8E_Regression_Ticket_30702",
 			"90_TableFilter",
 			"91_TableFilter-Sidebar",
 			"92_TreeFilterOptions",

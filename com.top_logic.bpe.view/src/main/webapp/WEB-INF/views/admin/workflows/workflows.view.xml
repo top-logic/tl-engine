@@ -30,7 +30,7 @@
 	for a task without a step view (the channels token and process of the step-view contract and a
 	form showing the attributes of the participant's process type on process).
 -->
-<view>
+<view help="admin/workflows">
 	<channels>
 		<channel name="selectedWorkflow"
 			type="tl.bpe.bpml:Collaboration"
@@ -469,6 +469,7 @@
 							<field attribute="defaultFlow"/>
 							<field attribute="automatic"/>
 							<field attribute="canEdit"/>
+							<field attribute="actorRoles"/>
 							<field attribute="action"/>
 							<field attribute="defaultOperation"/>
 							<field attribute="edgeFormType"/>

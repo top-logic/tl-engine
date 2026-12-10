@@ -277,7 +277,7 @@ describe('a window on a small screen', () => {
   it('is a regular window on a large screen', () => {
     displayed(false);
     mountWindow({ width: '1200px' });
-    expect(surface().getAttribute('data-tl-state')).toBeNull();
+    expect(surface().getAttribute('data-tl-state')).toBe('movable');
     expect(surface().style.width).toBe('1200px');
     expect(surface().querySelectorAll('.tl-dialog__resize')).toHaveLength(8);
     expect(surface().querySelectorAll('.tl-titlebar button')).toHaveLength(2);

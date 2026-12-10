@@ -515,7 +515,7 @@ public abstract class AbstractDBKnowledgeBaseTest extends AbstractKnowledgeBaseT
 	}
 
 	protected static ObjectBranchId getObjectID(Wrapper b1) {
-		return new ObjectBranchId(b1.tHandle().getBranchContext(), b1.tTable(), KBUtils.getWrappedObjectName(b1));
+		return new ObjectBranchId(b1.tId().getBranchContext(), b1.tTable(), KBUtils.getWrappedObjectName(b1));
 	}
 
 	protected static Test runOneTest(Class<? extends AbstractDBKnowledgeBaseTest> testClass,
@@ -691,8 +691,8 @@ public abstract class AbstractDBKnowledgeBaseTest extends AbstractKnowledgeBaseT
 							continue;
 						}
 						assertEquals("Attribute '" + attr + "' on '" + wrapper1 + "' and '" + wrapper2 + "'",
-							wrapper1.getValue(attr),
-							wrapper2.getValue(attr));
+							wrapper1.tValueByName(attr),
+							wrapper2.tValueByName(attr));
 					}
 					assertEquals(wrapper1.getClass(), wrapper2.getClass());
 				}

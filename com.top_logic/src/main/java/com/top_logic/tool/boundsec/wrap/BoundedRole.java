@@ -32,6 +32,7 @@ import com.top_logic.basic.col.NameValueBuffer;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.func.Function0;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.meta.MOReference;
 import com.top_logic.dob.util.MetaObjectUtils;
@@ -53,6 +54,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.BoundRole;
+import com.top_logic.util.Resources;
 
 /**
  * Persistent {@link BoundRole}.
@@ -100,10 +102,10 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 	/** The KO attribute used to store the system role flag. */
     public static final String ROLE_SYSTEM      = "isSystem";    
     
-    /**
-     * KO Attr Description
-     */
-    public static final String ATTRIBUTE_DESCRIPTION      = "description";    
+	/**
+	 * Name of the attribute holding the {@link #getDescriptionKey() description} of the role.
+	 */
+	public static final String ATTRIBUTE_DESCRIPTION = "description";
     
 	/**
 	 * Name of the {@link KnowledgeItem} assigning a {@link BoundedRole} to {@link Group} in a
@@ -232,6 +234,47 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 		return kb.compileSimpleQuery(query).searchStream();
 	}
 
+	/**
+	 * What the role is for and where it is held, in the language of the current user.
+	 *
+	 * @return The text of the {@link #getDescriptionKey() description}, empty for a role without
+	 *         one.
+	 */
+	public String getDescription() {
+		ResKey description = getDescriptionKey();
+		if (description == null) {
+			return StringServices.EMPTY_STRING;
+		}
+		return StringServices.nonNull(Resources.getInstance().getString(description, null));
+	}
+
+	/**
+	 * What the role is for and where it is held, in all languages of the application.
+	 *
+	 * <p>
+	 * The description is the value of the attribute {@link #ATTRIBUTE_DESCRIPTION} of the role. A
+	 * role declared in the configuration is created with the
+	 * {@link com.top_logic.model.annotate.security.RoleConfig#getDescription() description of its
+	 * declaration}.
+	 * </p>
+	 *
+	 * @return The internationalized description, <code>null</code> for a role without one.
+	 */
+	public ResKey getDescriptionKey() {
+		return (ResKey) tValueByName(ATTRIBUTE_DESCRIPTION);
+	}
+
+	/**
+	 * Sets the {@link #getDescriptionKey() description} of the role.
+	 *
+	 * @param description
+	 *        The text in the languages of the application, <code>null</code> to remove the
+	 *        description.
+	 */
+	public void setDescription(ResKey description) {
+		tUpdateByName(ATTRIBUTE_DESCRIPTION, description);
+	}
+
     /**
      * Check if this is a system role,
      * i.e. cannot be deleted by users
@@ -254,7 +297,7 @@ public class BoundedRole extends AbstractBoundWrapper implements BoundRole {
 
     @Override
 	public void setName(String aName) {
-        this.setValue(NAME_ATTRIBUTE, aName);
+        this.tSetData(NAME_ATTRIBUTE, aName);
     }    
 
     /**

@@ -16,6 +16,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.SimpleCommandModel;
+import com.top_logic.layout.react.theme.ColorScheme;
 import com.top_logic.layout.react.theme.UITheme;
 import com.top_logic.layout.react.theme.UIThemeService;
 import com.top_logic.layout.view.ViewContext;
@@ -23,7 +24,8 @@ import com.top_logic.util.Resources;
 
 /**
  * The commands offering the user a UI theme to switch to: one per configured theme that is not
- * abstract, headed by an entry following the appearance preference of the operating system.
+ * abstract, headed by an entry following the appearance preference of the operating system,
+ * which is set off from the themes by a separator and describes what it follows.
  *
  * <p>
  * The set follows {@link UIThemeService}, so an application offers its own themes by configuring
@@ -54,6 +56,12 @@ public class ThemeCommands implements ViewCommandSource {
 
 	/** Name of the command following the appearance preference of the operating system. */
 	private static final String SYSTEM_COMMAND = "system";
+
+	/**
+	 * The clique of the themes. The system entry has none, so that it is set off from them by a
+	 * separator: it is no theme of its own.
+	 */
+	private static final String THEMES_CLIQUE = "themes";
 
 	/**
 	 * Configuration for {@link ThemeCommands}.
@@ -93,10 +101,15 @@ public class ThemeCommands implements ViewCommandSource {
 
 		List<CommandModel> result = new ArrayList<>();
 		if (themes.offersSystemThemes()) {
+			Resources resources = Resources.getInstance();
+			// The server does not know which appearance the operating system prefers, so the entry
+			// names the theme of each; the client shows the one that applies.
 			result.add(SimpleCommandModel
-				.create(SYSTEM_COMMAND, Resources.getInstance().getString(I18NConstants.THEME_FOLLOW_SYSTEM),
+				.create(SYSTEM_COMMAND, resources.getString(I18NConstants.THEME_FOLLOW_SYSTEM),
 					ctx -> SetThemeCommand.applyTheme(ctx, null))
 				.setImage(Icons.THEME_FOLLOW_SYSTEM)
+				.setDescription(systemDescription(resources, themes.getSystemTheme(ColorScheme.LIGHT)),
+					systemDescription(resources, themes.getSystemTheme(ColorScheme.DARK)))
 				.setActive(() -> UIThemeService.getInstance().getSelectedThemeId() == null));
 		}
 		for (UITheme theme : selectable) {
@@ -105,10 +118,16 @@ public class ThemeCommands implements ViewCommandSource {
 				.create(id, Resources.getInstance().getString(theme.getLabel()),
 					ctx -> SetThemeCommand.applyTheme(ctx, id))
 				.setImage(theme.getIcon())
+				.setClique(THEMES_CLIQUE)
 				// Read on every display: the models outlive a switch, since the menu is built once
 				// per rendering of the element carrying it, while the selection changes under it.
 				.setActive(() -> id.equals(UIThemeService.getInstance().getSelectedThemeId())));
 		}
 		return result;
+	}
+
+	private static String systemDescription(Resources resources, UITheme theme) {
+		return resources.getString(
+			I18NConstants.THEME_FOLLOW_SYSTEM_DESCRIPTION__THEME.fill(resources.getString(theme.getLabel())));
 	}
 }

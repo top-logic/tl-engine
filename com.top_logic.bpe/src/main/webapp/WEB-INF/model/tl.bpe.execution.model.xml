@@ -263,7 +263,7 @@
 						<storage-algorithm>
 							<derived-storage>
 								<expression-evaluation>
-									<method-call method="com.top_logic.bpe.execution.model.impl.TokenImpl#getCreated()"/>
+									<method-call method="com.top_logic.bpe.execution.model.impl.TokenImpl#tCreationDate()"/>
 								</expression-evaluation>
 							</derived-storage>
 						</storage-algorithm>

@@ -32,10 +32,12 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  *
  * <p>
  * The dynamic CSS class of a model attribute ({@link com.top_logic.model.annotate.ui.TLCssClass})
- * is configured with a TL-Script directly, which receives the arguments of
- * {@link CssClassProvider#getCssClass(TLObject, TLStructuredTypePart, Object)} in that order: the
- * object, the attribute and the value.
+ * is configured with a TL-Script directly, which receives the object, the attribute and the value.
  * </p>
+ *
+ * @implNote The arguments are those of
+ *           {@link CssClassProvider#getCssClass(TLObject, TLStructuredTypePart, Object)}, in that
+ *           order.
  */
 @InApp(classifiers = InAppClassifierConstants.TABLE_COLUMN)
 @Label("CSS class provider in TL-Script")

@@ -69,9 +69,16 @@ public interface TLCssClass extends TLAttributeAnnotation, TLTypeAnnotation {
 	void setValue(String value);
 
 	/**
-	 * When true, the specified CSS class replaces any existing classes instead of being added to
-	 * them. This allows overriding default classes like <code>tblRight</code> for numeric
-	 * attributes.
+	 * When true, the specified CSS class replaces the default classes of a classic display of the
+	 * attribute instead of being added to them: the classes a table column of a layout component
+	 * gets from the type of its values, like <code>tblRight</code> aligning the numbers of a numeric
+	 * attribute.
+	 *
+	 * <p>
+	 * A display without such default classes carries the specified class whatever this option
+	 * says: a table of a view aligns the content of a column by the alignment the column declares,
+	 * not by a CSS class.
+	 * </p>
 	 *
 	 * @see #getValue()
 	 */

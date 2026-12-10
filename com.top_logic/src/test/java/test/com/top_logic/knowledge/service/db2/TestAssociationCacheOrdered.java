@@ -161,7 +161,7 @@ public abstract class TestAssociationCacheOrdered extends AbstractDBKnowledgeBas
 	}
 
 	protected void addChildElement(final DObj owner, final EObj child) {
-		child.setReference(REFERENCE_POLY_CUR_LOCAL_NAME, owner);
+		child.tSetDataReference(REFERENCE_POLY_CUR_LOCAL_NAME, owner);
 		updateIndices(list(child), E1_NAME);
 	}
 
@@ -174,13 +174,13 @@ public abstract class TestAssociationCacheOrdered extends AbstractDBKnowledgeBas
 		HashSet<EObj> toRemove = new HashSet<>(current);
 		toRemove.removeAll(list);
 		for (EObj element : toRemove) {
-			element.setReference(REFERENCE_POLY_CUR_LOCAL_NAME, null);
+			element.tSetDataReference(REFERENCE_POLY_CUR_LOCAL_NAME, null);
 		}
 		String attributeName = E1_NAME;
 		updateIndices(list, attributeName);
 		for (EObj element : list) {
 			if (!current.contains(element)) {
-				element.setReference(REFERENCE_POLY_CUR_LOCAL_NAME, owner);
+				element.tSetDataReference(REFERENCE_POLY_CUR_LOCAL_NAME, owner);
 			}
 		}
 	}

@@ -63,6 +63,26 @@ public interface CommandModel {
 	}
 
 	/**
+	 * A second line the menu shows under the label of the command's entry, or {@code null} for none.
+	 *
+	 * <p>
+	 * It reads as part of the entry's name, so it describes what the entry stands for, not how to
+	 * use it - that is the {@link #getTooltip() tooltip}.
+	 * </p>
+	 */
+	default String getDescription() {
+		return null;
+	}
+
+	/**
+	 * The {@link #getDescription() description} while the operating system prefers a dark
+	 * appearance; the same as the description by default.
+	 */
+	default String getDescriptionDark() {
+		return getDescription();
+	}
+
+	/**
 	 * The badge at the command's button - a count or a dot saying that something waits for the
 	 * command -, or {@code null} for none.
 	 *

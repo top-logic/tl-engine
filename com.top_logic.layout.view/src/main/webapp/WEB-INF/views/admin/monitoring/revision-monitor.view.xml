@@ -47,7 +47,7 @@
 	displayed when it lies within the range of the query. Before the first refresh, the default query (today, no
 	system changes) is displayed.
 -->
-<view>
+<view help="admin/monitoring/changes">
 	<channels>
 		<derived-channel name="modes">
 			<expr><![CDATA[list(#("Date"@en, "Datum"@de), #("Revision"@en, "Revision"@de))]]></expr>

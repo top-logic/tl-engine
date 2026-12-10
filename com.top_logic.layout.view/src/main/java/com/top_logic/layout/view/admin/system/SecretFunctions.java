@@ -15,7 +15,8 @@ import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.label.I18NClassNameProvider;
-import com.top_logic.model.search.expr.config.operations.AdminOnly;
+import com.top_logic.model.search.expr.config.operations.FunctionOperations;
+import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
@@ -36,18 +37,20 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * {@link #store(SecretReference, String)} and {@link #remove(SecretReference)} write and remove
  * the secret of a reference that gives the secret by its name, through the
- * {@link SecretStoreService}, where it {@link #storable(SecretReference) can be stored}. The
- * secret is neither returned nor logged nor put into a message.
+ * {@link SecretStoreService}, where it {@link #storable(SecretReference) can be stored};
+ * {@link #storeProblem(SecretReference)} and {@link #removeProblem(SecretReference)} tell why
+ * not. The secret is neither returned nor logged nor put into a message.
  * </p>
  *
  * @implNote Every public static method here is a TL-Script function named by the
  *           {@link ScriptPrefix} of this class followed by the capitalized method name, so
  *           {@link #references()} is called <code>secretReferences</code>. The functions read the
- *           configuration of the services, which only an administrator may inspect from a script
- *           entered interactively.
+ *           configuration of the services, which requires the operation
+ *           {@link FunctionOperations#ADMINISTRATION} in a script evaluated with the access rights
+ *           of the current user.
  */
 @ScriptPrefix(SecretFunctions.PREFIX)
-@AdminOnly
+@RequiresOperation(FunctionOperations.ADMINISTRATION)
 public class SecretFunctions extends TLScriptFunctions {
 
 	/** Prefix all function names of this class start with. */
@@ -196,48 +199,86 @@ public class SecretFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * Why the given secret cannot be written from the application, so that the service referring
+	 * to it receives the written value.
+	 *
+	 * @param reference
+	 *        The reference to the secret.
+	 * @return The reason, <code>null</code> if the reference gives the secret by its
+	 *         {@link SecretReference#getSecretName() name} and the {@link SecretStoreService} can
+	 *         store a secret of this name.
+	 *
+	 * @see #store(SecretReference, String)
+	 * @see SecretStoreService#storeSecretProblem(String)
+	 */
+	@Label("Why a secret cannot be written")
+	@SideEffectFree
+	public static ResKey storeProblem(SecretReference reference) {
+		String name = reference == null ? null : reference.getSecretName();
+		if (name == null) {
+			return I18NConstants.ERROR_SECRET_NOT_NAMED;
+		}
+		return SecretStoreService.storeSecretProblem(name);
+	}
+
+	/**
+	 * Why the given secret cannot be removed from the application.
+	 *
+	 * <p>
+	 * A secret that cannot be {@link #storeProblem(SecretReference) written} cannot be removed
+	 * either. A secret that can be written is removable only while the writable store holds it.
+	 * </p>
+	 *
+	 * @param reference
+	 *        The reference to the secret.
+	 * @return The reason, <code>null</code> if {@link #remove(SecretReference)} removes the secret
+	 *         the service referring to it receives.
+	 *
+	 * @see #remove(SecretReference)
+	 * @see SecretStoreService#canRemoveSecret(String)
+	 */
+	@Label("Why a secret cannot be removed")
+	@SideEffectFree
+	public static ResKey removeProblem(SecretReference reference) {
+		ResKey storeProblem = storeProblem(reference);
+		if (storeProblem != null) {
+			return storeProblem;
+		}
+		if (!SecretStoreService.canRemoveSecret(reference.getSecretName())) {
+			return I18NConstants.ERROR_SECRET_NOT_IN_WRITABLE_STORE;
+		}
+		return null;
+	}
+
+	/**
 	 * Whether the given secret can be written from the application, so that the service referring
 	 * to it receives the written value.
 	 *
 	 * @param reference
 	 *        The reference to the secret.
-	 * @return Whether the reference gives the secret by its {@link SecretReference#getSecretName()
-	 *         name} and the {@link SecretStoreService} can store a secret of this name,
-	 *         <code>false</code> without a reference.
+	 * @return Whether there is no reason against writing the secret.
 	 *
-	 * @see SecretStoreService#canStoreSecret(String)
+	 * @see #storeProblem(SecretReference)
 	 */
 	@Label("Whether a secret can be written")
 	@SideEffectFree
 	public static boolean storable(SecretReference reference) {
-		if (reference == null) {
-			return false;
-		}
-		String name = reference.getSecretName();
-		return name != null && SecretStoreService.Module.INSTANCE.isActive()
-			&& SecretStoreService.canStoreSecret(name);
+		return storeProblem(reference) == null;
 	}
 
 	/**
-	 * Whether the given secret can be removed from the application: it can be
-	 * {@link #storable(SecretReference) written}, and the writable store holds it.
+	 * Whether the given secret can be removed from the application.
 	 *
 	 * @param reference
 	 *        The reference to the secret.
-	 * @return Whether {@link #remove(SecretReference)} removes the secret the service referring to
-	 *         it receives, <code>false</code> without a reference.
+	 * @return Whether there is no reason against removing the secret.
 	 *
-	 * @see SecretStoreService#canRemoveSecret(String)
+	 * @see #removeProblem(SecretReference)
 	 */
 	@Label("Whether a secret can be removed")
 	@SideEffectFree
 	public static boolean removable(SecretReference reference) {
-		if (reference == null) {
-			return false;
-		}
-		String name = reference.getSecretName();
-		return name != null && SecretStoreService.Module.INSTANCE.isActive()
-			&& SecretStoreService.canRemoveSecret(name);
+		return removeProblem(reference) == null;
 	}
 
 	/**

@@ -18,7 +18,7 @@
 		<dependency name="Ticket_29492_enlarge_layout_key"
 			module="tl"
 		/>
-		<dependency name="Ticket_30335_delete_encryption_format"
+		<dependency name="Ticket_30740_internationalize_role_description"
 			module="tl-element"
 		/>
 		<dependency name="Ticket_30419_changelog_storage_algorithms"
@@ -36,7 +36,7 @@
 		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
 			module="tl-security-auth-pac4j"
 		/>
-		<dependency name="Ticket_29410_filename_binary"
+		<dependency name="Ticket_30513_full_text_annotations"
 			module="tl-model-wysiwyg"
 		/>
 		<dependency name="X05_Ticket_26702_fix_spelling_of_attachment"
@@ -57,15 +57,10 @@
 		<dependency name="Ticket_28604_changelog"
 			module="tl-doc"
 		/>
-		<dependency name="Ticket_30079_Remove_comments"
+		<dependency name="Ticket_30513_A_child_type"
 			module="tl-demo"
 		/>
 	</dependencies>
-	<added-dependencies>
-		<module name="tl-bpe-app"/>
-		<module name="tl-security-auth-pac4j"/>
-		<module name="tl-security-selfservice"/>
-	</added-dependencies>
 	<processors>
 		<add-annotations name="DemoTypes:DemoTypes.A">
 			<annotations>

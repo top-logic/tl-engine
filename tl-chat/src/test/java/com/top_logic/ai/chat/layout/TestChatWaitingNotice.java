@@ -216,6 +216,7 @@ public class TestChatWaitingNotice extends BasicTestCase {
 
 		Window(String sessionId) {
 			_sessionId = sessionId;
+			_tracker.claim(_owner);
 			assertTrue(_tracker.setActiveSessionId(sessionId, _owner));
 			ChatEventHandlerRegistry.register(this);
 		}
@@ -286,6 +287,7 @@ public class TestChatWaitingNotice extends BasicTestCase {
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE));
+				AgentPolicyService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

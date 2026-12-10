@@ -80,13 +80,27 @@ public class URLPathBuilder implements URLBuilder {
 	}
 
 	/**
-	 * Escapes special characters in path segments.
+	 * Encodes a text as one segment of a URL path.
+	 * 
+	 * <p>
+	 * Besides the characters not allowed in a path segment, {@link URLPathParser#PATH_SEPARATOR}
+	 * and <code>;</code> are encoded as well, so that the result is always exactly one segment.
+	 * Letters, digits and the characters <code>-._~</code> remain unchanged. Non-ASCII characters
+	 * are encoded as UTF-8.
+	 * </p>
+	 * 
+	 * <p>
+	 * Example: <code>Über uns/s t?y.css</code> is encoded as
+	 * <code>%C3%9Cber%20uns%2Fs%20t%3Fy.css</code>.
+	 * </p>
 	 * 
 	 * @param pathSegment
-	 *        The path segment to encode.
-	 * @return The encodes path segment
+	 *        The text to encode.
+	 * @return The encoded path segment.
+	 * 
+	 * @see URLPathParser#decodeUrlPathSegment(String)
 	 */
-	private String escapeUrlPathSegment(String pathSegment) {
+	public static String escapeUrlPathSegment(String pathSegment) {
 		String escapedString = UrlEscapers.urlPathSegmentEscaper().escape(pathSegment);
 		escapedString = escapedString.replace(";", "%3B");
 		return escapedString;

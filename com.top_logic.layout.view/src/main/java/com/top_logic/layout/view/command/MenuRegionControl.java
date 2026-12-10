@@ -18,6 +18,7 @@ import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener.Targeted;
+import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 
 /**
  * Chrome control produced by a menu-carrying view element.
@@ -86,6 +87,9 @@ public class MenuRegionControl extends ReactControl {
 
 	private final ContextMenuOpener _opener;
 
+	/** Supplies the head of the menu, or is {@code null} for a menu without one. */
+	private final Supplier<MenuEntry> _header;
+
 	/**
 	 * Listener updating the visibility of this region when a command's state changes, or
 	 * {@code null} when the region is shown regardless of its commands.
@@ -107,14 +111,18 @@ public class MenuRegionControl extends ReactControl {
 	 *        The frame's context menu opener.
 	 * @param trigger
 	 *        The gesture that opens the menu.
+	 * @param header
+	 *        Supplies the head of the menu - who is logged in - when it opens, or {@code null} for a
+	 *        menu without one.
 	 * @param hideWhileEmpty
 	 *        Whether the region is hidden while none of its commands is visible, see
 	 *        {@link #offersEntry()}.
 	 */
 	public MenuRegionControl(ReactContext context, ReactControl child,
 			List<ContextMenuContribution> contributions, Supplier<Object> targetSupplier,
-			ContextMenuOpener opener, MenuTrigger trigger, boolean hideWhileEmpty) {
+			ContextMenuOpener opener, MenuTrigger trigger, Supplier<MenuEntry> header, boolean hideWhileEmpty) {
 		super(context, null, REACT_MODULE);
+		_header = header;
 		_contributions = List.copyOf(contributions);
 		_targetSupplier = targetSupplier;
 		_opener = opener;
@@ -193,9 +201,9 @@ public class MenuRegionControl extends ReactControl {
 		Object anchor = arguments.get(ARG_ANCHOR);
 		boolean shown;
 		if (anchor instanceof String anchorId && !anchorId.isEmpty()) {
-			shown = _opener.open(anchorId, targeted, closed);
+			shown = _opener.open(anchorId, targeted, _header, closed);
 		} else {
-			shown = _opener.open(intArg(arguments, ARG_X), intArg(arguments, ARG_Y), targeted, closed);
+			shown = _opener.open(intArg(arguments, ARG_X), intArg(arguments, ARG_Y), targeted, _header, closed);
 		}
 		if (shown) {
 			putState(MENU_OPEN, true);

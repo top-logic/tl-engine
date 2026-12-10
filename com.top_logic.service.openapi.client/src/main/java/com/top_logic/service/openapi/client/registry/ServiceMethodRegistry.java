@@ -55,6 +55,7 @@ import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
+import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.ServiceExtensionPoint;
 import com.top_logic.basic.module.TypedRuntimeModule;
@@ -215,6 +216,8 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 		_builders.values().forEach(ServiceMethodBuilder::init);
 
 		_requestContext = createContext();
+
+		SearchBuilder.getInstance().checkRequiredOperations();
 	}
 
 	@Override
@@ -563,6 +566,11 @@ public class ServiceMethodRegistry extends ConfiguredManagedClass<ServiceMethodR
 
 		private ServiceMethodResolver() {
 			// Singleton constructor.
+		}
+
+		@Override
+		public BasicRuntimeModule<?> getDefiningService() {
+			return Module.INSTANCE;
 		}
 
 		@Override

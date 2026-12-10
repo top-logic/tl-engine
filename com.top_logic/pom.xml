@@ -5,7 +5,7 @@
     <relativePath>../tl-parent-core/internal</relativePath>
     <groupId>com.top-logic</groupId>
     <artifactId>tl-parent-core-internal</artifactId>
-    <version>8.0.0-SNAPSHOT</version>
+    <version>8.1.0-SNAPSHOT</version>
   </parent>
   
   <artifactId>tl-core</artifactId>
@@ -140,7 +140,7 @@
 	<dependency>
 	    <groupId>org.webjars.npm</groupId>
 	    <artifactId>flag-icons</artifactId>
-	    <version>7.5.0</version>
+	    <version>7.6.0</version>
 	</dependency>
   </dependencies>
 

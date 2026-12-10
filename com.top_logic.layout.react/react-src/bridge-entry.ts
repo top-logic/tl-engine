@@ -52,7 +52,7 @@ export { TabStrip, SCROLL_START_KEY, SCROLL_END_KEY } from './bridge/TabStrip';
 export type { TabStripProps } from './bridge/TabStrip';
 export { useScrollStrip, useWheelScroll, wheelScrollDelta, stripOverflow, revealScrollStart, pageScrollStart, isRightToLeft, EDGE_START, EDGE_END, NO_INSETS, PAGE_FRACTION, WHEEL_LINE_WIDTH } from './bridge/scroll-strip';
 export type { StripEdge, StripGeometry, StripExtent, StripInsets, StripOverflow, ScrollStrip, ScrollStripOptions, WheelInput } from './bridge/scroll-strip';
-export { Menu, MenuItem, MenuHeader, MenuSeparator, useEscapeClose, useRovingMenu, useMenuPages, menuItemClassName } from './bridge/menu';
+export { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useEscapeClose, useRovingMenu, useMenuPages, menuItemClassName } from './bridge/menu';
 export type { MenuProps, MenuPagesOptions, MenuPages } from './bridge/menu';
 export { ButtonDefaults, useButtonDefaults, menuItemProps } from './bridge/button-defaults';
 export type { ButtonAppearance, ButtonDefaultsValue } from './bridge/button-defaults';
@@ -117,6 +117,12 @@ export type {
 export { INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, operableSelector } from './bridge/interactive';
 export { ATTR_LONG_PRESS, LONG_PRESS_EVENT } from './bridge/touch-drag';
 export type { PointerDragOptions } from './bridge/pointer-drag';
+export { useResizeGesture, RESIZE_EDGES, RESIZE_EDGE_ATTR, RESIZE_CURSORS } from './bridge/resize-gesture';
+export { useViewportSize, viewportLength } from './bridge/viewport-size';
+export type { ViewportSize } from './bridge/viewport-size';
+export type {
+  ResizeEdge, ResizeSize, ResizeOffset, ResizeAnchor, ResizeGestureOptions, ResizeHandleProps, ResizeGesture,
+} from './bridge/resize-gesture';
 export { useCloseOnOutsidePress, pressClosedSurface } from './bridge/outside-press';
 export type { InsideRef } from './bridge/outside-press';
 export { usePopover } from './bridge/popover';
@@ -204,6 +210,7 @@ export { useCopyToClipboard, COPIED_DISPLAY_MS } from './bridge/clipboard';
 export type { CopyToClipboard, CopyOutcome } from './bridge/clipboard';
 export { scrollToAnchor, scrollingAncestor } from './bridge/scroll';
 export { resolveAddress, isScriptAddress, opensPage } from './bridge/address';
+export { useSystemPrefersDark } from './bridge/system-appearance';
 export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-mode';
 export type { ThemeMode } from './bridge/theme-mode';
 export { rootClassName, stateAttr } from './bridge/css';

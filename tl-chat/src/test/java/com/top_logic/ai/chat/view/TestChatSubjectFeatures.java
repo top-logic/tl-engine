@@ -12,7 +12,10 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.chat.api.ChatTranscripts;
+import com.top_logic.ai.chat.api.DtoMapper;
 import com.top_logic.ai.chat.api.messages.ConversationFeaturesDto;
+import com.top_logic.ai.chat.backend.AttachmentPolicy;
 import com.top_logic.ai.chat.backend.BackendFeatures;
 import com.top_logic.ai.chat.backend.ConversationBackendService;
 import com.top_logic.ai.chat.history.ChatHistoryService;
@@ -50,7 +53,8 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 	private static final String WITH_SUBJECT = "subject='" + SUBJECT + "'";
 
 	private static final BackendFeatures ATTACHMENTS_ONLY =
-		new BackendFeatures(false, false, false, false, false, false, true, false);
+		new BackendFeatures(false, false, false, false, false, false, new AttachmentPolicy("text/csv", 2, 1024, 2048),
+			false);
 
 	private static Person anna;
 
@@ -104,7 +108,7 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 			assertFeatures(ATTACHMENTS_ONLY, conversation);
 
 			_subject.set(anna);
-			assertFeatures(BackendFeatures.INTERNAL, conversation);
+			assertFeatures(ConversationBackendService.internalFeatures(), conversation);
 
 			_subject.set(_claimed);
 			assertFeatures(ATTACHMENTS_ONLY, conversation);
@@ -117,13 +121,13 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 	public void testEmptyChannel() throws Exception {
 		Conversation conversation = _driver.conversation(anna, WITH_SUBJECT, "");
 		try {
-			assertFeatures(BackendFeatures.INTERNAL, conversation);
+			assertFeatures(ConversationBackendService.internalFeatures(), conversation);
 
 			_subject.set(_claimed);
 			assertFeatures(ATTACHMENTS_ONLY, conversation);
 
 			_subject.set(null);
-			assertFeatures(BackendFeatures.INTERNAL, conversation);
+			assertFeatures(ConversationBackendService.internalFeatures(), conversation);
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -134,7 +138,7 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 		_subject.set(_claimed);
 		Conversation conversation = _driver.conversation(anna);
 		try {
-			assertFeatures(BackendFeatures.INTERNAL, conversation);
+			assertFeatures(ConversationBackendService.internalFeatures(), conversation);
 		} finally {
 			conversation.cleanupTree();
 		}
@@ -144,9 +148,7 @@ public class TestChatSubjectFeatures extends SecurityCheckedTestCase {
 		ConversationFeaturesDto actual =
 			(ConversationFeaturesDto) conversation.state(ChatConversationControl.STATE_SUBJECT_FEATURES);
 		assertNotNull("No features were written.", actual);
-		assertEquals(expected, new BackendFeatures(actual.isRegenerate(), actual.isEditMessages(),
-			actual.isAgentPicker(), actual.isModelPicker(), actual.isEffortPicker(), actual.isMcpPicker(),
-			actual.isAttachments(), actual.isApprovals()));
+		assertEquals(DtoMapper.toJson(ChatTranscripts.featuresDto(expected)), DtoMapper.toJson(actual));
 	}
 
 	/** The suite, on the services a chat element is rendered with. */

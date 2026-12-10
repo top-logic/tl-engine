@@ -39,13 +39,16 @@ import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.form.AnnotationCssClassProvider;
 import com.top_logic.mig.html.HTMLUtil;
 import com.top_logic.model.TLClassifier;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.AnnotatedConfig;
 import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
 import com.top_logic.model.annotate.ui.AnnotationValueColorProvider;
 import com.top_logic.model.annotate.ui.TLColor;
+import com.top_logic.model.annotate.ui.TLCssClass;
 import com.top_logic.model.annotate.ui.ToCssClass;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -369,6 +372,11 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		 * The class follows the cell: it is computed whenever the cell is built. A cell the user may
 		 * not read and the header row of a group get no class. Unset (the default) leaves the cells
 		 * without a class of their own.
+		 * </p>
+		 *
+		 * <p>
+		 * The class comes on top of the one the model annotates to the attribute of the column, see
+		 * {@link TLCssClass}: a cell carries both.
 		 * </p>
 		 */
 		@Name(CELL_CLASS)
@@ -784,7 +792,8 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		InputValues values = ChannelInputs.values(_scriptInputs, inputs);
 		return new ColumnSetup(name, _label != null ? _label : label, annotatedType, value, scope.context(), _binding,
 			_width, editing(editing, values), aggregate(_aggregate, values), comparator(_comparator, values),
-			_hiddenByDefault, _export, tooltip(_tooltip, values), cellClass(_cellClass, values),
+			_hiddenByDefault, _export, tooltip(_tooltip, values),
+			AnnotationCssClassProvider.join(attributeClass(annotatedType), cellClass(_cellClass, values)),
 			cellRole(_cellRole, values), _display, _sortable, _align, exists(_existsIf, _existsInputs, scope),
 			cellExists, header(scope), ChannelCondition.ALWAYS, _emptyGroupLabel);
 	}
@@ -934,6 +943,22 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 			return null;
 		}
 		return (row, value) -> cssClass(executor.apply(inputs, row, value));
+	}
+
+	/**
+	 * The function computing the CSS class the model annotates to the attribute of a column from the
+	 * row and the value of a cell, {@code null} for a column over no attribute or over an attribute
+	 * without such an annotation, see {@link AnnotationCssClassProvider}.
+	 *
+	 * @param type
+	 *        What the column's values are, with the annotations the declaration states.
+	 */
+	private static BiFunction<Object, Object, String> attributeClass(ColumnType type) {
+		TLStructuredTypePart part = type.part();
+		if (part == null) {
+			return null;
+		}
+		return AnnotationCssClassProvider.forAttribute(type.annotations(), part);
 	}
 
 	/**

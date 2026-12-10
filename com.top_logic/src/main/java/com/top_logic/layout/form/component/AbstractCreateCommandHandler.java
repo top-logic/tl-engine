@@ -239,7 +239,7 @@ public abstract class AbstractCreateCommandHandler extends AbstractFormCommandHa
 	 *        The component model being deleted.
 	 */
 	protected KnowledgeBase getKnowledgeBase(Object model) {
-		return model instanceof Wrapper ? ((Wrapper) model).getKnowledgeBase() : null;
+		return model instanceof Wrapper ? ((Wrapper) model).tKnowledgeBase() : null;
 	}
 
 	/**

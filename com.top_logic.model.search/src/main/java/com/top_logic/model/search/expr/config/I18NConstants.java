@@ -32,6 +32,12 @@ public class I18NConstants extends I18NConstantsBase {
 	/** @en Expecting a type part literal, found: {0} */
 	public static ResKey1 ERROR_PART_LITERAL_EXPECTED__EXPR;
 
+	/**
+	 * @en Requires the operation "{0}" on the security root when a script evaluated with the
+	 *     access rights of the current user calls the function.
+	 */
+	public static ResKey1 REQUIRES_OPERATION__OPERATION;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

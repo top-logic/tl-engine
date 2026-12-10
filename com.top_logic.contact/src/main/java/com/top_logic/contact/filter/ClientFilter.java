@@ -35,7 +35,7 @@ public class ClientFilter extends CompanyContactFilter {
         }
         
         CompanyContact theContact = (CompanyContact) anObject;
-        Boolean isClientB = (Boolean) theContact.getValue(CompanyContact.ATT_CLIENT);
+        Boolean isClientB = (Boolean) theContact.tValueByName(CompanyContact.ATT_CLIENT);
         boolean isClient = (isClientB == null) ? false : isClientB.booleanValue();
         
         return isClient;

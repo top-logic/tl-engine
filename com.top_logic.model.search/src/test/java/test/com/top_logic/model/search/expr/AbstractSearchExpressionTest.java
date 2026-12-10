@@ -53,6 +53,7 @@ import com.top_logic.model.search.expr.parser.SearchExpressionParser;
 import com.top_logic.model.search.expr.parser.SearchExpressionParserTokenManager;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.expr.visit.Copy;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
@@ -178,10 +179,20 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 		return eval(expr, args);
 	}
 
+	/**
+	 * Evaluates the given expression interpreted and compiled and checks that both evaluations
+	 * yield the same result.
+	 *
+	 * @return The result of the compiled evaluation.
+	 *
+	 * @see #executeInterpreted(SearchExpression, Object...)
+	 * @see #execute(SearchExpression, Object...)
+	 */
 	protected Object eval(SearchExpression expr, Object... args) {
-		Object resultDirect = execute(expr, args);
-		Object resultCompiled = executeCompiled(expr, args);
-		assertEquals(resultDirect, resultCompiled);
+		Object resultInterpreted = executeInterpreted(expr, args);
+		Object resultCompiled = execute(expr, args);
+		assertEquals("Compiled evaluation differs from interpreted evaluation.", resultInterpreted,
+			resultCompiled);
 		return resultCompiled;
 	}
 
@@ -242,29 +253,55 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 		return result;
 	}
 
+	/**
+	 * Like {@link #execute(SearchExpression, Object...)} with the result converted to a
+	 * {@link Set}.
+	 */
 	protected static Object executeAsSet(SearchExpression search, Object... args) {
 		return asSet(execute(search, args));
 	}
 
+	/**
+	 * Executes the given expression compiled, the way an application executes a script: optimized
+	 * and with filters translated into database queries where possible.
+	 *
+	 * @see #executeInterpreted(SearchExpression, Object...)
+	 */
 	protected static Object execute(SearchExpression search, Object... args) {
-		return executeCompiled(search, args);
+		return execute(null, null, search, args);
 	}
 
+	/**
+	 * Like {@link #execute(SearchExpression, Object...)} with the given display context and
+	 * output.
+	 */
 	protected static Object execute(DisplayContext displayContext, TagWriter out, SearchExpression search, Object... args) {
-		return executeCompiled(displayContext, out, search, args);
-	}
-
-	protected static Object executeCompiledAsSet(SearchExpression search, Object... args) {
-		return asSet(executeCompiled(search, args));
-	}
-
-	protected static Object executeCompiled(SearchExpression search, Object... args) {
-		return executeCompiled(null, null, search, args);
-	}
-
-	protected static Object executeCompiled(DisplayContext displayContext, TagWriter out, SearchExpression search, Object... args) {
 		QueryExecutor executor = compile(kb(), model(), search);
 		return execute(displayContext, out, executor, args);
+	}
+
+	/**
+	 * Like {@link #executeInterpreted(SearchExpression, Object...)} with the result converted to a
+	 * {@link Set}.
+	 */
+	protected static Object executeInterpretedAsSet(SearchExpression search, Object... args) {
+		return asSet(executeInterpreted(search, args));
+	}
+
+	/**
+	 * Executes the given expression purely interpreted: without optimization and without
+	 * translating filters into database queries.
+	 *
+	 * <p>
+	 * The expression is evaluated on a copy, since the compilation in
+	 * {@link #execute(SearchExpression, Object...)} transforms the given expression in place.
+	 * </p>
+	 *
+	 * @see #execute(SearchExpression, Object...)
+	 */
+	protected static Object executeInterpreted(SearchExpression search, Object... args) {
+		QueryExecutor executor = interpret(kb(), model(), Copy.copy(search));
+		return execute(null, null, executor, args);
 	}
 
 	protected static Object execute(DisplayContext displayContext, TagWriter out, QueryExecutor executor, Object... args) {

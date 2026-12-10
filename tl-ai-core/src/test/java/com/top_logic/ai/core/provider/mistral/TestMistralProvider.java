@@ -13,6 +13,7 @@ import java.util.UUID;
 import junit.framework.TestCase;
 
 import com.top_logic.ai.tool.api.ToolSchema;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -31,6 +32,12 @@ import com.top_logic.ai.core.provider.StreamEvent;
  */
 public class TestMistralProvider extends TestCase {
 
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
+
 	/** */
 	public void testSimpleMessage() throws Exception {
 		String apiKey = getApiKey();
@@ -39,7 +46,7 @@ public class TestMistralProvider extends TestCase {
 			return;
 		}
 
-		MistralProvider provider = new MistralProvider(FixedCredentials.bearer(apiKey));
+		MistralProvider provider = TestResources.closeAfterTest(new MistralProvider(FixedCredentials.bearer(apiKey)));
 
 		UserMessage userMsg = new UserMessage(
 			UUID.randomUUID().toString(),
@@ -104,7 +111,7 @@ public class TestMistralProvider extends TestCase {
 			return;
 		}
 
-		MistralProvider provider = new MistralProvider(FixedCredentials.bearer(apiKey));
+		MistralProvider provider = TestResources.closeAfterTest(new MistralProvider(FixedCredentials.bearer(apiKey)));
 
 		UserMessage userMsg = new UserMessage(
 			UUID.randomUUID().toString(),
@@ -165,7 +172,7 @@ public class TestMistralProvider extends TestCase {
 			return;
 		}
 
-		MistralProvider provider = new MistralProvider(FixedCredentials.bearer(apiKey));
+		MistralProvider provider = TestResources.closeAfterTest(new MistralProvider(FixedCredentials.bearer(apiKey)));
 
 		UserMessage userMsg = new UserMessage(
 			UUID.randomUUID().toString(),

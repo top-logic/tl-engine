@@ -52,7 +52,7 @@ public class HasDocumentsExecutabilityRule implements ExecutabilityRule {
 		{
         	boolean debugEnabled = Logger.isDebugEnabled(HasDocumentsExecutabilityRule.class);
 			for (TLTypePart part : folderParts) {
-				WebFolder theWF = (WebFolder) attr.getValue(part.getName());
+				WebFolder theWF = (WebFolder) attr.tValueByName(part.getName());
                 if (theWF == null) {
                 	if (debugEnabled) {
 						Logger.debug("No webfolder found for '" + part.getName() + "' in '" + attr + "', ignored.",

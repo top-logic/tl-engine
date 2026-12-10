@@ -1,4 +1,4 @@
-import { React } from 'tl-react-bridge'
+import { ICON_CLOSE, React, usePart } from 'tl-react-bridge'
 import type { bundle } from './i18n'
 import type { NoticeTone } from './types'
 
@@ -22,15 +22,12 @@ export function ComposerNotice({
   labels: Labels
   onDismiss: () => void
 }) {
+  const Button = usePart('Button')
   if (!text) return null
   return (
     <div className={`composer-notice${tone === 'info' ? ' is-neutral' : ''}`} role="status">
       <span title={detail ? `${labels.errorDetails}: ${detail}` : undefined}>{text}</span>
-      <button type="button" className="icon-button tiny" aria-label={labels.dismiss} onClick={onDismiss}>
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="m4 4 8 8M12 4l-8 8" />
-        </svg>
-      </button>
+      <Button label={labels.dismiss} image={ICON_CLOSE} display="icon-only" appearance="ghost" small onClick={onDismiss} />
     </div>
   )
 }

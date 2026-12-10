@@ -10,8 +10,9 @@
 	choosing never hides it; the channel event is the start event in effect.
 
 	The form edits a transient object of the model type of the process (bpeModelType) with a field
-	for each attribute the type declares itself (viewFields), so the constraints of the type -
-	mandatory attributes - are checked before the process exists.
+	for each attribute of its process data (bpeProcessFields: the attributes of the type without
+	those the engine maintains), so the constraints of the type - mandatory attributes - are checked
+	before the process exists.
 
 	"Start" stores the form into the draft, starts the process with it (bpeStart, which makes the
 	draft persistent) and writes its first task (bpeStartTask) to the channel selection, which the
@@ -83,7 +84,7 @@
 				</noModelMessage>
 				<dynamic-view
 					inputs="event"
-					view="$event == null ? null : viewFields(bpeModelType($event))"
+					view="$event == null ? null : bpeProcessFields(bpeModelType($event))"
 				/>
 				<commands>
 					<generic-command

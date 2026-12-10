@@ -81,7 +81,7 @@ public class DeleteHandler extends AbstractCommandHandler {
         if (theFolder != null) {
 			{
                 Wrapper       theRemoveWrap = this.getObjectToRemove(aComponent, someArguments);
-				KnowledgeBase theBase = theFolder.getKnowledgeBase();
+				KnowledgeBase theBase = theFolder.tKnowledgeBase();
                 if (theRemoveWrap != null) {
                     
                     if (this.deleteDocument(theFolder, theRemoveWrap, aComponent)) {

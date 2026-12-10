@@ -208,6 +208,23 @@ export const MenuHeader: React.FC<{ label: string }> = ({ label }) => (
 );
 
 /**
+ * The head of a menu: who is logged in, an avatar with the name and, under it, the login name. It is no entry: it
+ * cannot be chosen and takes no focus, and the arrows pass over it.
+ */
+export const MenuIdentity: React.FC<{ name: string; login?: string }> = ({ name, login }) => {
+  const Avatar = usePart('Avatar');
+  return (
+    <div className="tl-menu__identity" role="presentation">
+      <Avatar name={name} size="medium" decorative />
+      <span className="tl-menu__text">
+        <span className="tl-menu__name tl-type-body-strong">{name}</span>
+        {login && <span className="tl-menu__description tl-type-label">{login}</span>}
+      </span>
+    </div>
+  );
+};
+
+/**
  * The class of the element around the divider between the sections of a menu, which gives it the
  * space around it.
  */

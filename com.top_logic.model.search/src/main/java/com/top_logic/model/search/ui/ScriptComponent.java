@@ -171,7 +171,7 @@ public class ScriptComponent extends BoundLayout {
 	private Collection<?> getResults(QueryExecutor executor) {
 		// Note: The final result contains only objects the current user is allowed to read, the
 		// executor secures it, see QueryExecutor#executeWith(EvalContext, Args).
-		Object result = executor.executeWith(executor.context(true, null, null), Args.none());
+		Object result = executor.executeWith(executor.context(), Args.none());
 
 		// Note: Do not use SearchExpression.asCollection(result), since this decomposes maps into
 		// entry sets, which makes results hard to interpret.

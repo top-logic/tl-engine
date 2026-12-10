@@ -256,7 +256,11 @@
 .tl-calendar__column .tl-calendar__event[hidden] { display: none; }
 
 /* Im Zeitraster bricht der Titel um, solange der Termin hoch genug ist; was darunter nicht mehr passt, schneidet der
-   Termin ab. Die Uhrzeit bleibt eine Zeile. */
+   Termin ab. Die Uhrzeit bleibt eine Zeile und schrumpft nie: Platz gibt nur der Titel her. */
+.tl-calendar__column .tl-calendar__event-time {
+  flex: none;
+}
+
 .tl-calendar__column .tl-calendar__event-title {
   white-space: normal;
   overflow-wrap: anywhere;

@@ -1,5 +1,5 @@
 ---
-description: Read before deciding what an application indexes for its agents - why semantic search complements the structured tools, the three levels it works on (platform, model, data), and which module provides it (tl-ai-vector-index with searchVectorIndex, tl-search with searchIndex, tl-ai-index with index.search / index.similar).
+description: Read before deciding what an application indexes for its agents - why semantic search complements the structured tools, the three levels it works on (platform, model, data), and which module provides it (tl-search with searchIndex, tl-ai-index with index.search / index.similar).
 order: 30
 ---
 
@@ -7,12 +7,9 @@ order: 30
 
 The tools give the agent access to the application. Access alone is not enough - the agent needs understanding as well. When a user asks "how do I set up an approval step?", the agent has to know not only which tools it has, but how the platform works, how the concrete data model is built and which business relationships exist.
 
-That understanding comes from a semantic index: a knowledge base that is searched by meaning rather than by keyword. The agent finds relevant information even when the wording does not match - "delivery" also finds "shipment", "freight order" and "goods issue". Two modules provide it:
+That understanding comes from a semantic index: a knowledge base that is searched by meaning rather than by keyword. The agent finds relevant information even when the wording does not match - "delivery" also finds "shipment", "freight order" and "goods issue". It is provided by **`tl-search` with `tl-ai-index`** - hybrid search in a Lucene index of its own (the engine module `tl-search`), offered to agents by `tl-ai-index`: words (BM25, German and English analysis) and meaning (vectors) per chunk of an object's text, fused by Reciprocal Rank Fusion, so a German question finds an English text. Agents use the tools `index.search` and `index.similar`, scripts the TL-Script functions `searchIndex`, `searchSimilar` and `searchStatus` of `tl-search`; the embedder runs remotely (an OpenAI-compatible endpoint) or in process (`tl-ai-index-onnx`). The model defines which objects are indexed; the article `search/index` of `tl-search` describes the index, its functions and its configuration, `tl-ai-index/README.md` the tools.
 
-- **`tl-ai-vector-index`** - embeddings of the indexed objects in a vector store (Qdrant or JVector), filled by a background daemon; the tool `searchVectorIndex` and the TL-Script functions with the prefix `vectorIndex`.
-- **`tl-search` with `tl-ai-index`** - hybrid search in a Lucene index of its own (the engine module `tl-search`), offered to agents by `tl-ai-index`: words (BM25, German and English analysis) and meaning (vectors) per chunk of an object's text, fused by Reciprocal Rank Fusion, so a German question finds an English text. The tools `index.search` and `index.similar`; the TL-Script functions `searchIndex`, `searchSimilar` and `searchStatus` of `tl-search`; the embedder runs remotely (an OpenAI-compatible endpoint) or in process (`tl-ai-index-onnx`). The model defines which objects are indexed; the article `search/index` of `tl-search` describes the index, its functions and its configuration, `tl-ai-index/README.md` the tools.
-
-Both apply the reader's rights to every hit - an index is written under system rights, so its contents are unrestricted, and what a search returns is decided per object at query time. [Result filtering](doc:ai/security/result-filtering#the-vector-index) describes the checks and what they do not claim.
+The search applies the reader's rights to every hit - the index is written under system rights, so its contents are unrestricted, and what a search returns is decided per object at query time. [Result filtering](doc:ai/security/result-filtering#the-hybrid-index) describes the checks and what they do not claim.
 
 The index works on three levels.
 

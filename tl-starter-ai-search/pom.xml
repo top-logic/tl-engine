@@ -29,7 +29,7 @@
 	<artifactId>tl-starter-ai-search</artifactId>
 
 	<name>${project.artifactId}</name>
-	<description>Feature starter bundling the TopLogic modules of the hybrid search (index and ONNX embeddings).</description>
+	<description>Feature starter bundling the TopLogic modules of the hybrid search (search index, AI search tools and ONNX embeddings).</description>
 	<url>https://github.com/top-logic/tl-engine/</url>
 
 	<organization>
@@ -40,6 +40,10 @@
 	<packaging>pom</packaging>
 
 	<dependencies>
+		<dependency>
+			<groupId>com.top-logic</groupId>
+			<artifactId>tl-search</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>com.top-logic</groupId>
 			<artifactId>tl-ai-index</artifactId>

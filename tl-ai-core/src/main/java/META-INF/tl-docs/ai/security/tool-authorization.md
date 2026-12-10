@@ -46,7 +46,7 @@ Eighty tools cannot be administered one by one. Every tool belongs to exactly on
 | Group | Contents | Default |
 |---|---|---|
 | `model.read` | `listModules`, `listTypes`, `listTypeParts`, `listClassifiers`, `outlineModel`, `describeAnnotation`, `getCurrentAnnotations`, `listAvailableAnnotations`, `findTypeUsages`, `findPartUsages`, `getConfigSchema`, `listLayoutTemplates`, `getLayout`, `getTopLevelLayoutKey` | in the default baseline |
-| `data.read` | `listInstances`, `getInstance`, `query`, `present`, `searchModel`, `searchVectorIndex`, `checkLock` | in the default baseline |
+| `data.read` | `listInstances`, `getInstance`, `query`, `present`, `searchModel`, `index.search`, `index.similar`, `checkLock` | in the default baseline |
 | `data.write` | `updateObject`, `createObject`, `deleteObject`, `editText`; and every `changeData` call that is no dry run, checked inside the tool | grantable, needs approval |
 | `script` | `changeData`, `listTLScriptFunctions`, `getTLScriptFunctionDocumentation` | **privileged**; alone it reaches only the dry run of a change - making the change additionally costs `data.write` |
 | `model.structure` | `createModule`, `updateModule`, `createClass`, `updateClass`, `createProperty`, `updateProperty`, `createReference`, `createBackwardReference`, `createEnumeration`, `updateEnumeration`, `deleteModelElement`, `addAnnotation`, `removeAnnotation`, `createLayout` | **privileged** |

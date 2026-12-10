@@ -1,5 +1,5 @@
 ---
-description: Read when upgrading an application to the engine version with secret sources, secret stores and credential providers, or to the version without secrets in the configuration - a secret as attribute value or text content of a secret property rejected as configuration error (also in autoconf files of the Service Editor and for master-credential of LDAP), LiteralSecretSource, CryptSupportSecretSource, LiteralSecretStore / <literal-store> and the annotation @Encrypted removed, encrypt="true" in application properties as start error, {gcm} values in variables, system properties and JNDI to be replaced by the plain value, generated API keys (OpenAPI server, TokenEditor) stored in the writable secret store, h2_passwd for the existing development database ./tmp/h2, the datatype tl.admin:EncryptionFormat deleted by migration, the short form <api-key name="..."/> as NamedSecretSource resolved through the SecretStoreService (environment by default, @ServiceDependencies of an own service reading a named secret, explicit EnvironmentSecretSource where a variable is meant regardless of the store), the key variables tl_*_api_key and translation_api_key holding the plain key, the removed aliases %OPENAI_API_KEY%, %ANTHROPIC_API_KEY%, %MISTRAL_API_KEY%, %XAI_API_KEY%, %TRANSLATION_API_KEY%, the shipped configurations referencing the database, LDAP, mail, pac4j and blob storage secrets by name (h2_passwd, mysql_passwd, ..., ldap_credential, smtp_pass, imap_pass, tl_pac_secret, blob_connect) with the removed aliases %..._PASSWD%, %LDAP_CREDENTIAL%, %SMTP_PASS%, %IMAP_PASS%, %PAC_SECRET%, %BLOB_CONNECT%, development secrets of a local deployment (devel-secrets.xml in deploy/local/metaConf.txt: variables, files in ~/.top-logic/secrets), variables in plain form with the unencrypted: prefix still accepted, encrypted variable values decrypted only in the {gcm} format (the old unprefixed format is read as plain value), removed bearer-token-env-var (HttpMcpTransport) and token-env (A2A remote agent), vector index and search engine keys, and the Java API changes (getters returning PolymorphicConfiguration<? extends SecretSource>, DataSourceConfig#getDriverOptions, ServiceProviderInfo#createFromConfig, mcp-json-jackson3).
+description: Read when upgrading an application to the engine version with secret sources, secret stores and credential providers, or to the version without secrets in the configuration - a secret as attribute value or text content of a secret property rejected as configuration error (also in autoconf files of the Service Editor and for master-credential of LDAP), LiteralSecretSource, CryptSupportSecretSource, LiteralSecretStore / <literal-store> and the annotation @Encrypted removed, encrypt="true" in application properties as start error, {gcm} values in variables, system properties and JNDI to be replaced by the plain value, generated API keys (OpenAPI server, TokenEditor) stored in the writable secret store, h2_passwd for the existing development database ./tmp/h2, the datatype tl.admin:EncryptionFormat deleted by migration, the short form <api-key name="..."/> as NamedSecretSource resolved through the SecretStoreService (environment by default, @ServiceDependencies of an own service reading a named secret, explicit EnvironmentSecretSource where a variable is meant regardless of the store), the key variables tl_*_api_key and translation_api_key holding the plain key, the removed aliases %OPENAI_API_KEY%, %ANTHROPIC_API_KEY%, %MISTRAL_API_KEY%, %XAI_API_KEY%, %TRANSLATION_API_KEY%, the shipped configurations referencing the database, LDAP, mail, pac4j and blob storage secrets by name (h2_passwd, mysql_passwd, ..., ldap_credential, smtp_pass, imap_pass, tl_pac_secret, blob_connect) with the removed aliases %..._PASSWD%, %LDAP_CREDENTIAL%, %SMTP_PASS%, %IMAP_PASS%, %PAC_SECRET%, %BLOB_CONNECT%, development secrets of a local deployment (devel-secrets.xml in deploy/local/metaConf.txt: variables, files in ~/.top-logic/secrets), variables in plain form with the unencrypted: prefix still accepted, encrypted variable values decrypted only in the {gcm} format (the old unprefixed format is read as plain value), removed bearer-token-env-var (HttpMcpTransport) and token-env (A2A remote agent), search engine keys, and the Java API changes (getters returning PolymorphicConfiguration<? extends SecretSource>, DataSourceConfig#getDriverOptions, ServiceProviderInfo#createFromConfig, mcp-json-jackson3).
 order: 50
 ---
 
@@ -190,7 +190,7 @@ The engine configuration references the keys by secret name (`<api-key name="...
 
 | Variable | Read by |
 |---|---|
-| `tl_anthropic_api_key`, `tl_openai_api_key`, `tl_mistral_api_key`, `tl_xai_api_key`, `tl_qwen_api_key` | the LLM providers of the application (as configured in `tl-ai-demo`, `tl-ai-eval`), the vector index (`tl_mistral_api_key`) |
+| `tl_anthropic_api_key`, `tl_openai_api_key`, `tl_mistral_api_key`, `tl_xai_api_key`, `tl_qwen_api_key` | the LLM providers of the application (as configured in `tl-ai-demo`, `tl-ai-eval`) |
 | `tl_brave_api_key`, `tl_tavily_api_key` | the search engines of `webSearch` |
 | `translation_api_key` | `DeepLTranslationService` (`tl_basic.config.xml`) |
 
@@ -292,22 +292,6 @@ The `api-key` of the search engines is no longer mandatory: a search engine may 
 ```
 
 The MCP client of `tl-ai-core` needs the JSON mapper `io.modelcontextprotocol.sdk:mcp-json-jackson3` on the class path. `tl-ai-mcp-server` brings it; an application connecting to a remote MCP server without that module adds the dependency.
-
-## Vector index
-
-The vector index reads its key from the secret `tl_mistral_api_key`; neither `aiVectorIndexingConf.xml` nor `tl-ai-core.conf.xml` defines `%MISTRAL_API_KEY%` any more:
-
-```xml
-<!-- Before -->
-<instance class="com.top_logic.ai.vector.index.VectorIndex" mistral-api-key="%MISTRAL_API_KEY%"/>
-
-<!-- After -->
-<instance class="com.top_logic.ai.vector.index.VectorIndex">
-	<mistral-api-key name="tl_mistral_api_key"/>
-</instance>
-```
-
-Without a key, the vector index is disabled with a warning instead of aborting the start of the application.
 
 ## Secrets of the shipped configurations
 

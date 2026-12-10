@@ -21,9 +21,9 @@
  * the data tools serialize through it - {@code InstanceBrowserTool}, {@code TLScriptExecutor},
  * {@code ScriptToolExecutor}, {@code TextEditTool} and {@code TidResolver}, which is itself the read
  * check every identifier passes. {@code ModelDigestGenerator} scopes the model digest by
- * {@code ModelSecurity.accessibleTypes(READ)}, and the vector index - written under system rights by
- * its background daemon - is filtered <em>at query time</em> by {@code VectorReadFilter}, which drops
- * a hit whose source object the principal cannot read.
+ * {@code ModelSecurity.accessibleTypes(READ)}, and the search index of {@code tl-search} - written
+ * under system rights by its worker - is filtered <em>at query time</em> by {@code IndexSearch}, which
+ * drops a hit whose object or attribute the principal cannot read.
  * </p>
  *
  * <p>
@@ -31,7 +31,8 @@
  * TL-Script has already reduced to a number carries no object left to filter - it is bounded by the
  * secured evaluation of the script, which delivers only discoverable objects to the computation -
  * and an embedding was computed from text the filter only removes from the answer. Both are stated on
- * {@code ReadFilter} and {@code VectorReadFilter} rather than left implicit.
+ * {@code ReadFilter} and in the article {@code ai/security/result-filtering} rather than left
+ * implicit.
  * </p>
  *
  * <p>

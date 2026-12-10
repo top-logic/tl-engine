@@ -326,7 +326,7 @@ mvn exec:java@migrate-ticket28336
   TL-Script bindings), `tl-ai-classic` (the agent editor, agent activity monitor and tool access
   policy editor of the classic UI), `tl-ai-mcp-server`, `tl-ai-a2a`, `tl-chat` (React chat UI),
   `tl-chat-classic` (the chat in a classic LayoutServlet tab), `tl-ai-views` (agents
-  editing `.view.xml` views), `tl-ai-vector-index`, `tl-ai-index` / `tl-ai-index-onnx`
+  editing `.view.xml` views), `tl-ai-index` / `tl-ai-index-onnx`
   (hybrid search), `tl-ai-eval` (model eval harness) and the demo application
   `tl-ai-demo`. All of them live in packages below `com.top_logic.ai` (`tl-ai-classic` in
   `com.top_logic.ai.classic`); their tests sit in the package of the tested class and run

@@ -1,5 +1,5 @@
 ---
-description: Read before changing what a tool result, the model digest or a search hit puts into the context window - layer L3: filtering inside the tool before serialization (ReadFilter), marking untrusted content (UntrustedEnvelope, AnswerMarking), the model digest bounded by accessibleTypes(READ) (ModelDigestGenerator, outlineModel), query-time filtering of the vector index (VectorReadFilter) and the rights inside the hybrid index (IndexSearch, full pages behind unreadable hits, SearchRefusedException).
+description: Read before changing what a tool result, the model digest or a search hit puts into the context window - layer L3: filtering inside the tool before serialization (ReadFilter), marking untrusted content (UntrustedEnvelope, AnswerMarking), the model digest bounded by accessibleTypes(READ) (ModelDigestGenerator, outlineModel), the rights inside the hybrid index (IndexSearch, full pages behind unreadable hits, SearchRefusedException).
 order: 40
 ---
 
@@ -34,24 +34,9 @@ The digest is the read surface that reaches the model **in one piece**: one `out
 
 `SecDemoModelDigestTest` asserts it against the test bed's real accounts: a ticket reader is told about `pm:Ticket` and not about `pm:Project`, and the module nobody holds a grant in is absent.
 
-## The vector index
-
-The index of `tl-ai-vector-index` is populated by a background daemon under system rights, so its contents are unrestricted by construction. Filtering therefore happens **at query time**, in `VectorReadFilter`, and `VectorIndex.searchVectorIndex` has no form that skips it - a search names the principal it serves or does not happen:
-
-1. Each chunk carries the source object's identifier: a `TopLogic-id` metadata entry, with the `objectId` field of the indexed payload as the fallback.
-2. The identifier is resolved through `TidResolver.resolve`, which **is** the read check, so "no such object" and "not yours" are one answer here as everywhere else.
-3. **Over-fetch, then filter**: the store is asked for `k * f` candidates and the readable hits are truncated to `k` afterwards (`VectorReadFilter.overfetch`), so an account with narrow access still gets a full page rather than the two survivors of the top ten. A fixed multiplier is a heuristic and not a guarantee, which is why the result says when the candidate pool ran out.
-4. Chunks whose source cannot be resolved are **dropped**, not passed through.
-
-`VectorIndexSearchTool` goes one step further: what it writes for a surviving hit is the live object through `ReadFilter` - its identity and the attributes the principal may read - and **not** the indexed chunk. The chunk is a serialization of every attribute taken at indexing time, so handing it over would disclose an attribute the principal may not read and a value that has since changed. The TL-Script function `vectorIndexSearch` returns the chunk, because its caller is the script author's own session and the object it hands back is read-checked by the engine on every attribute access; the per-object drop applies to it identically.
-
-**What this does not claim.** The embedding vector was computed from unfiltered text. Dropping a hit keeps the text out of the answer; it does not undo that the vector exists, and a caller who can observe scores can still learn that *something* similar is in the index. Not indexing unreadable content in the first place would be the stronger guarantee, at the price of an index per rights profile - multiplying embedding cost and storage and turning a rights change into a re-indexing job.
-
-`SecDemoVectorIndexTest` asserts it against the test bed's real accounts; the store round trip is behind `-Dtl.ai.vector.e2e=true` in `VectorIndexIntegrationTest`, because it needs an embedding key.
-
 ## The hybrid index
 
-The engine module `tl-search` keeps its own Lucene index of the objects the model marks as relevant for the full text (see the article `search/index` of `tl-search`), and `tl-ai-index` lets agents search it: words and meaning per chunk of an object's text. Like the vector index it is written by a worker in a system interaction, so its contents are unrestricted; unlike it, the rights are checked per hit, in `IndexSearch`, and the search goes on until the page is full:
+The engine module `tl-search` keeps its own Lucene index of the objects the model marks as relevant for the full text (see the article `search/index` of `tl-search`), and `tl-ai-index` lets agents search it: words and meaning per chunk of an object's text. It is written by a worker in a system interaction, so its contents are unrestricted by construction. The rights are therefore checked **at query time**, per hit, in `IndexSearch`, and the search goes on until the page is full:
 
 1. **No reader, no search.** A call in a system context, or with no user, throws `SearchRefusedException`. The engine answers every read check with "allowed" there, so a search would disclose every indexed text.
 2. **Filters in the query.** The requested types and attribute values filter both the word and the vector search inside the index. The index holds no rights: who may read what is asked per hit.
@@ -59,4 +44,4 @@ The engine module `tl-search` keeps its own Lucene index of the objects the mode
 4. **Deeper until the page is full.** An unfilled page searches on with the next round behind the objects already checked, each round reading up to `max-candidates` chunks per side, until the page is full or the index has nothing more for the query. A reader of one project of a thousand therefore gets a full page from that project, and a reader without any right gets an empty page once every match is checked. The answer says whether more is available, never how many hits were dropped.
 5. `similar` starts only from the chunks of the start object the reader may read, so a hidden attribute cannot steer what is found.
 
-What the vector index section says about the vector holds here too. The stored chunk text is on disk in the index directory, which needs the protection of the database files. `TestIndexSearchRights` and `TestFullPage` in `tl-search` assert it; `TestIndexTools` in `tl-ai-index` asserts it for the tools and the reading list.
+**What this does not claim.** The embedding vector was computed from unfiltered text. Dropping a hit keeps the text out of the answer; it does not undo that the vector exists, and a caller who can observe scores can still learn that *something* similar is in the index. Not indexing unreadable content in the first place would be the stronger guarantee, at the price of an index per rights profile - multiplying embedding cost and storage and turning a rights change into a re-indexing job. The stored chunk text is on disk in the index directory, which needs the protection of the database files. `TestIndexSearchRights` and `TestFullPage` in `tl-search` assert it; `TestIndexTools` in `tl-ai-index` asserts it for the tools and the reading list.

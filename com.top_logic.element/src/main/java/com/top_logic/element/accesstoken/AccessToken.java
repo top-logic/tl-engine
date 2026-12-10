@@ -7,6 +7,7 @@ package com.top_logic.element.accesstoken;
 
 import java.util.Date;
 
+import com.top_logic.base.security.util.Secret;
 import com.top_logic.element.connection.Connection;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLNamed;
@@ -87,14 +88,14 @@ public interface AccessToken extends TLNamed, Connection {
 	/**
 	 * The lower-case hex SHA-256 of the whole token.
 	 */
-	default String getSecretHash() {
-		return (String) tValueByName(SECRET_HASH_ATTR);
+	default Secret getSecretHash() {
+		return (Secret) tValueByName(SECRET_HASH_ATTR);
 	}
 
 	/**
 	 * @see #getSecretHash()
 	 */
-	default void setSecretHash(String newValue) {
+	default void setSecretHash(Secret newValue) {
 		tUpdateByName(SECRET_HASH_ATTR, newValue);
 	}
 
@@ -121,14 +122,14 @@ public interface AccessToken extends TLNamed, Connection {
 	 * {@link AccessTokenPermissions.PermissionConfig#getSessionBinding() binds to the session};
 	 * <code>null</code> otherwise.
 	 */
-	default String getSessionKey() {
-		return (String) tValueByName(SESSION_KEY_ATTR);
+	default Secret getSessionKey() {
+		return (Secret) tValueByName(SESSION_KEY_ATTR);
 	}
 
 	/**
 	 * @see #getSessionKey()
 	 */
-	default void setSessionKey(String newValue) {
+	default void setSessionKey(Secret newValue) {
 		tUpdateByName(SESSION_KEY_ATTR, newValue);
 	}
 

@@ -413,7 +413,12 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @return A React control for the cell input widget.
 	 */
 	public ReactControl createCellControl(ReactContext context, TLStructuredTypePart part, FieldModel model) {
-		return createFieldControl(context, part, cellSpec(fieldSpec(part, model)), model, null);
+		FieldSpec field = cellSpec(fieldSpec(part, model));
+		if (model instanceof AttributeFieldModel attributeField) {
+			// The dialog of a compact cell edits a copy of the value, which knows nothing of the row.
+			field.setOwner(attributeField.getObject());
+		}
+		return createFieldControl(context, part, field, model, null);
 	}
 
 	/**
@@ -1403,18 +1408,19 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	}
 
 	/**
-	 * The given description of a displayed value, with the unit computed for the given object owning
-	 * the value.
+	 * The given description of a displayed value, {@link FieldSpec#getOwner() owned by} the given
+	 * object, with the unit computed for it.
 	 *
 	 * <p>
-	 * A display model is bound to no object, so its description writes a constant unit only.
+	 * A display model is bound to no object, so without an owner its description writes a constant
+	 * unit only.
 	 * </p>
 	 */
 	private static FieldSpec ownedBy(FieldSpec field, ColumnType columnType, Object owner) {
 		if (owner == null) {
 			return field;
 		}
-		return field.setUnit(unit(columnType.annotations(), columnType.type(), owner));
+		return field.setOwner(owner).setUnit(unit(columnType.annotations(), columnType.type(), owner));
 	}
 
 	/**

@@ -8,6 +8,8 @@ export type ApprovalOutcome =
   | 'APPROVED_FOR_SESSION'
   | 'REJECTED'
   | 'TIMED_OUT'
+  /** The run was stopped while the approval was open. */
+  | 'CANCELLED'
   /** The server restarted while the approval was open; nobody can answer it any more (#598). */
   | 'INTERRUPTED'
 
@@ -198,13 +200,20 @@ export interface InteractionOption {
   description?: string
 }
 
+/**
+ * How a question ended: answered (in any window or on another way of the application), timed out,
+ * or stopped.
+ */
+export type InteractionEnd = 'RESOLVED' | 'TIMED_OUT' | 'CANCELLED'
+
 export interface InteractionRequest {
   type: 'interaction_request'
   id: string
   requestId: string
   question: string
   header?: string
-  answered: boolean
+  /** How the question ended; absent while it waits for an answer. */
+  end?: InteractionEnd
   timestamp: number
   interactionType?: 'text' | 'choice'
   options?: InteractionOption[]
@@ -230,6 +239,8 @@ export interface RunMeta {
   /** What the run cost, in `currency`, once it has reported it; absent while unknown. */
   cost?: number
   currency?: string
+  /** The tokens the run consumed, once it has reported them; absent while unknown. */
+  usage?: TokenUsage
   timestamp: number
 }
 
@@ -550,6 +561,22 @@ export interface TokenUsage {
 export function promptTokens(usage: TokenUsage | undefined): number {
   if (!usage) return 0
   return (usage.inputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+}
+
+/** Whether a usage reports any consumption at all. */
+export function hasTokens(usage: TokenUsage | undefined): usage is TokenUsage {
+  return promptTokens(usage) + (usage?.outputTokens ?? 0) + (usage?.thinkingTokens ?? 0) > 0
+}
+
+/** Two usages added count by count. */
+export function addTokens(a: TokenUsage, b: TokenUsage): TokenUsage {
+  return {
+    inputTokens: (a.inputTokens ?? 0) + (b.inputTokens ?? 0),
+    outputTokens: (a.outputTokens ?? 0) + (b.outputTokens ?? 0),
+    thinkingTokens: (a.thinkingTokens ?? 0) + (b.thinkingTokens ?? 0),
+    cacheReadTokens: (a.cacheReadTokens ?? 0) + (b.cacheReadTokens ?? 0),
+    cacheWriteTokens: (a.cacheWriteTokens ?? 0) + (b.cacheWriteTokens ?? 0),
+  }
 }
 
 /** Tokens the model wrote in the turn: the answer plus any thinking. */

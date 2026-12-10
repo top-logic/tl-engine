@@ -17,6 +17,7 @@ import java.util.UUID;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Message;
@@ -40,6 +41,12 @@ import de.haumacher.msgbuf.json.JsonUtil;
  * Anthropic Messages API, and that other models on Bedrock get none of them.
  */
 public class TestBedrockClaudeOptions extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	private static final String CLAUDE = "eu.anthropic.claude-opus-5-5";
 
@@ -116,7 +123,7 @@ public class TestBedrockClaudeOptions extends TestCase {
 		buf.write(frame("metadata", "{\"usage\":{\"inputTokens\":5,\"outputTokens\":2}}"));
 
 		List<StreamEvent> events = new ArrayList<>();
-		new TestableProvider().parse(new ByteArrayInputStream(buf.toByteArray()), events);
+		TestResources.closeAfterTest(new TestableProvider()).parse(new ByteArrayInputStream(buf.toByteArray()), events);
 		StreamEventContractAssertions.assertValidStream(events);
 		assertTrue("Thinking must be streamed.",
 			events.stream().anyMatch(StreamEvent.ThinkingDelta.class::isInstance));
@@ -162,7 +169,7 @@ public class TestBedrockClaudeOptions extends TestCase {
 		buf.write(frame("metadata", "{\"usage\":{\"inputTokens\":5,\"outputTokens\":2}}"));
 
 		List<StreamEvent> events = new ArrayList<>();
-		new TestableProvider("my-bedrock").parse(new ByteArrayInputStream(buf.toByteArray()), events);
+		TestResources.closeAfterTest(new TestableProvider("my-bedrock")).parse(new ByteArrayInputStream(buf.toByteArray()), events);
 		StreamEvent.MessageComplete complete = (StreamEvent.MessageComplete) events.stream()
 			.filter(StreamEvent.MessageComplete.class::isInstance).findFirst().orElseThrow();
 		ThinkingContent thinking = (ThinkingContent) complete.content().get(0);
@@ -191,7 +198,7 @@ public class TestBedrockClaudeOptions extends TestCase {
 		buf.write(frame("metadata", "{\"usage\":{\"inputTokens\":5,\"outputTokens\":2}}"));
 
 		List<StreamEvent> events = new ArrayList<>();
-		new TestableProvider().parse(new ByteArrayInputStream(buf.toByteArray()), events);
+		TestResources.closeAfterTest(new TestableProvider()).parse(new ByteArrayInputStream(buf.toByteArray()), events);
 		StreamEventContractAssertions.assertValidStream(events);
 		assertFalse("Redacted reasoning must not open a thinking block.",
 			events.stream().anyMatch(StreamEvent.ThinkingStart.class::isInstance));

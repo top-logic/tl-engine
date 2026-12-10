@@ -15,6 +15,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.ai.core.junit.TestResources;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.chatcompletions.ChatCompletionsProvider;
 import com.top_logic.ai.core.provider.local.LocalProviderConfig;
@@ -25,6 +26,12 @@ import com.top_logic.ai.core.provider.openai.OpenAIResponsesProvider;
  * Tests for {@link XAIProviderConfig} protocol selection.
  */
 public class TestXAIProviderConfig extends TestCase {
+
+	@Override
+	protected void tearDown() throws Exception {
+		TestResources.closeAll();
+		super.tearDown();
+	}
 
 	/**
 	 * Instantiating the credentials of a provider resolves their configuration types through the
@@ -43,7 +50,7 @@ public class TestXAIProviderConfig extends TestCase {
 
 		XAIProviderConfig providerConfig =
 			new XAIProviderConfig(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
-		LLMProvider provider = providerConfig.createProvider();
+		LLMProvider provider = TestResources.closeAfterTest(providerConfig.createProvider());
 
 		assertInstanceOf(ChatCompletionsProvider.class, provider);
 	}
@@ -56,7 +63,7 @@ public class TestXAIProviderConfig extends TestCase {
 
 		XAIProviderConfig providerConfig =
 			new XAIProviderConfig(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
-		LLMProvider provider = providerConfig.createProvider();
+		LLMProvider provider = TestResources.closeAfterTest(providerConfig.createProvider());
 
 		assertInstanceOf(OpenAIResponsesProvider.class, provider);
 	}
@@ -69,7 +76,7 @@ public class TestXAIProviderConfig extends TestCase {
 
 		XAIProviderConfig providerConfig =
 			new XAIProviderConfig(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
-		LLMProvider provider = providerConfig.createProvider();
+		LLMProvider provider = TestResources.closeAfterTest(providerConfig.createProvider());
 
 		assertInstanceOf(ChatCompletionsProvider.class, provider);
 	}
@@ -81,7 +88,7 @@ public class TestXAIProviderConfig extends TestCase {
 
 		LocalProviderConfig providerConfig =
 			new LocalProviderConfig(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
-		LLMProvider provider = providerConfig.createProvider();
+		LLMProvider provider = TestResources.closeAfterTest(providerConfig.createProvider());
 
 		assertInstanceOf(ChatCompletionsProvider.class, provider);
 	}
@@ -94,7 +101,7 @@ public class TestXAIProviderConfig extends TestCase {
 
 		OpenAICompatibleProviderConfig providerConfig =
 			new OpenAICompatibleProviderConfig(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
-		LLMProvider provider = providerConfig.createProvider();
+		LLMProvider provider = TestResources.closeAfterTest(providerConfig.createProvider());
 
 		assertInstanceOf(ChatCompletionsProvider.class, provider);
 	}

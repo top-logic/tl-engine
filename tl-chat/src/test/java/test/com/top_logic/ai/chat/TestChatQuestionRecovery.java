@@ -26,6 +26,7 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.ai.core.agent.approval.InteractionOption;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -207,7 +208,8 @@ public class TestChatQuestionRecovery extends BasicTestCase {
 	 */
 	private String ask(String type, String options, boolean multiSelect) {
 		UserInteractionRequest request =
-			_store.createRequest("Was soll ich verschicken?", "Auswahl", type, options, multiSelect);
+			_store.createRequest("Was soll ich verschicken?", "Auswahl", type, InteractionOption.parseAll(options),
+				multiSelect);
 		AgentExecutionStore.getInstance().createInteraction(execution,
 			"choice".equals(type) ? InteractionType.CHOICE : InteractionType.QUESTION,
 			request.getId(), request.getHeader(), request.getQuestion(), options);

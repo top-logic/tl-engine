@@ -304,17 +304,28 @@
    * about 27rem, which is where its composer still holds the model picker, the send button and the
    * long Enter hint on one line. Wider buys the transcript nothing: it is centred at 49rem anyway.
    */
-  --chat-dock-width: min(68.75rem, calc(100vw - 2 * var(--chat-dock-offset)));
+  --chat-dock-width: min(68.75rem, var(--chat-dock-max-width));
   /*
    * Capped rather than proportional: on a tall screen a full-height card stops reading as something
    * *over* the page and becomes a second page. The other term keeps the card clear of the window
    * frame and of the launcher below it at every viewport, so its composer is always reachable
    * without scrolling the card.
    */
-  --chat-dock-height: min(
-    50rem,
-    calc(100vh - var(--chat-dock-launcher) - var(--chat-dock-gap) - 2 * var(--chat-dock-offset))
-  );
+  --chat-dock-height: min(50rem, var(--chat-dock-max-height));
+  /*
+   * The largest card: the window less the offsets, and above the launcher. A size configured on the
+   * element (`width`, `height`) is capped by it as well; the size the user drags the card to is kept
+   * within it by the dock itself, which reads the same tokens.
+   */
+  --chat-dock-max-width: calc(100vw - 2 * var(--chat-dock-offset));
+  --chat-dock-max-height: calc(100vh - var(--chat-dock-launcher) - var(--chat-dock-gap) - 2 * var(--chat-dock-offset));
+  /*
+   * The smallest card the user can drag to: the conversation stays usable (its minimum width plus
+   * the card's border) and keeps room for its composer below a few messages.
+   */
+  --chat-dock-min-height: 20rem;
+  /* How far into the card the grips at its left and top edge reach. */
+  --chat-dock-grip: var(--tl-space-xs, 0.25rem);
   --chat-dock-offset: 1.5rem;
   --chat-dock-launcher: var(--tl-size-fab, 3.5rem);
   --chat-dock-gap: 0.75rem;
@@ -380,6 +391,50 @@
  */
 .tl-chat-dock__panel[hidden] {
   display: none;
+}
+
+/*
+ * The grips at the edges away from the launcher - the inline start edge (the left one, from right
+ * to left the right one), the top edge and the corner between them - by which the user resizes the
+ * card; the launcher holds the opposite corner in place. Inside the card, which clips what reaches
+ * out of it, and above its content.
+ */
+.tl-chat-dock__resize {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+}
+
+.tl-chat-dock__resize[data-tl-edge="w"],
+.tl-chat-dock__resize[data-tl-edge="e"] {
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--chat-dock-grip);
+  cursor: ew-resize;
+}
+
+.tl-chat-dock__resize[data-tl-edge="n"] {
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: var(--chat-dock-grip);
+  cursor: ns-resize;
+}
+
+.tl-chat-dock__resize[data-tl-edge="nw"],
+.tl-chat-dock__resize[data-tl-edge="ne"] {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 2;
+  width: calc(2 * var(--chat-dock-grip));
+  height: calc(2 * var(--chat-dock-grip));
+}
+
+.tl-chat-dock__resize[data-tl-edge="nw"] {
+  cursor: nwse-resize;
+}
+
+.tl-chat-dock__resize[data-tl-edge="ne"] {
+  cursor: nesw-resize;
 }
 
 /*
@@ -2108,6 +2163,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Label and figures each keep their line; figures too long for the space beside the label move below it, aligned at the end like the rows above. */
+.context-aside {
+  flex-wrap: wrap;
+  row-gap: 0.125rem;
+}
+
+.context-aside > * {
+  white-space: nowrap;
+}
+
+.context-aside > :last-child {
+  margin-inline-start: auto;
+}
+
 .context-note {
   margin: 0.5rem 0 0;
   color: var(--text-secondary);
@@ -2784,13 +2853,16 @@
   white-space: nowrap;
 }
 
-/* What the run cost, after the line; it is never cut. */
+/* The tokens and the cost of the run, after the line; they are never cut. */
+.run-summary-tokens,
+.run-meta-tokens,
 .run-summary-cost,
 .run-meta-cost {
   flex: 0 0 auto;
   white-space: nowrap;
 }
 
+.run-summary-tokens::before,
 .run-summary-cost::before {
   content: "\00B7";
   margin-inline-end: 0.35rem;

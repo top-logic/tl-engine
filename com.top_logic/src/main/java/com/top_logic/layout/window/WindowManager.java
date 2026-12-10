@@ -69,8 +69,8 @@ import com.top_logic.tool.boundsec.HandlerResult;
  * Management of external windows.
  * 
  * <p>
- * The {@link WindowComponent} cares (via {@code onUnload()}) for the other side of the
- * (JS-based) communication.
+ * The {@link WindowComponent} cares (via its <code>pagehide</code> event listener) for the other
+ * side of the (JS-based) communication.
  * </p>
  * 
  * <h3>Events, this implementation must deal with</h3>
@@ -856,9 +856,10 @@ public class WindowManager extends WindowRegistry<WindowHandler> {
 	}
 	
 	/**
-	 * Writes the JavaScript that must be executed when the main window is unloaded.
+	 * Writes the JavaScript that must be executed when the page of the main window is left, in
+	 * its <code>pagehide</code> event listener.
 	 */
-	public void writeInOnUnload(DisplayContext context, TagWriter out) throws IOException {
+	public void writeInOnPageHide(DisplayContext context, TagWriter out) throws IOException {
 		HTMLUtil.writeJavaScriptContent(out, "winCloseDelayed(" + WINDOW_CLOSE_TIMEOUT + ");");
 	}
 

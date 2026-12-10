@@ -137,6 +137,8 @@ const EN = {
   conversation: 'Conversation',
   toolResults: 'Tool results',
   lastAnswer: 'Last answer',
+  /** The popup's line summing the tokens and costs of all runs of the conversation. */
+  conversationTotal: 'This conversation',
   tokensWritten: (tokens: string) => `${tokens} tokens written`,
   contextMeasured:
     'Measured by the provider for the last request - everything the model read, tool results included. Rows marked ~ are estimates of how that total splits.',
@@ -193,11 +195,14 @@ const EN = {
   running: 'running',
   waiting: 'waiting',
   answered: 'answered',
+  timedOut: 'timed out',
+  stopped: 'stopped',
   /** How a recorded approval ended, in the reader's language (#512). */
   approvalOutcomeApproved: 'approved once',
   approvalOutcomeSession: 'approved for this chat',
   approvalOutcomeRejected: 'denied',
   approvalOutcomeTimedOut: 'timed out',
+  approvalOutcomeCancelled: 'stopped',
   approvalOutcomeInterrupted: 'lapsed at restart',
   showLess: 'Show less',
   showMore: (chars: number) => `Show ${chars} more characters`,
@@ -327,6 +332,15 @@ const EN = {
   runSteps: (count: number) => (count === 1 ? 'Done in 1 step' : `Done in ${count} steps`),
   /** A run that ended before it finished - cancelled, or cut off by a restart (#598). */
   runStepsStopped: (count: number) => (count === 1 ? 'Stopped after 1 step' : `Stopped after ${count} steps`),
+  /** The input of a run that was not read from the cache, in the run's line; `tokens` is formatted. */
+  runTokensIn: (tokens: string) => `${tokens} in`,
+  /** The cache a run read and wrote, in the run's line. */
+  runTokensCache: (tokens: string) => `${tokens} cache`,
+  /** What a run wrote, reasoning included, in the run's line. */
+  runTokensOut: (tokens: string) => `${tokens} out`,
+  /** The tooltip of a run's tokens: every count, each one formatted. */
+  runTokensBreakdown: (input: string, cacheRead: string, cacheWrite: string, output: string, reasoning: string) =>
+    `Input ${input} · Cache read ${cacheRead} · Cache written ${cacheWrite} · Output ${output}, of which reasoning ${reasoning}`,
   /** Tooltip of a picture in an answer, which shows as a thumbnail. */
   imageEnlarge: 'Show in full size',
   /** The close button of a picture shown in full size. */
@@ -450,6 +464,7 @@ const DE: Bundle = {
   conversation: 'Konversation',
   toolResults: 'Tool-Ergebnisse',
   lastAnswer: 'Letzte Antwort',
+  conversationTotal: 'Diese Unterhaltung',
   tokensWritten: (tokens: string) => `${tokens} Token geschrieben`,
   contextMeasured:
     'Vom Anbieter für die letzte Anfrage gemessen - alles, was das Modell gelesen hat, Tool-Ergebnisse eingeschlossen. Mit ~ markierte Zeilen schätzen die Aufteilung.',
@@ -499,10 +514,13 @@ const DE: Bundle = {
   running: 'läuft',
   waiting: 'wartet',
   answered: 'beantwortet',
+  timedOut: 'Zeit abgelaufen',
+  stopped: 'gestoppt',
   approvalOutcomeApproved: 'einmal freigegeben',
   approvalOutcomeSession: 'für diesen Chat freigegeben',
   approvalOutcomeRejected: 'abgelehnt',
   approvalOutcomeTimedOut: 'Zeit abgelaufen',
+  approvalOutcomeCancelled: 'gestoppt',
   approvalOutcomeInterrupted: 'beim Neustart verfallen',
   showLess: 'Weniger anzeigen',
   showMore: (chars: number) => `${chars} weitere Zeichen anzeigen`,
@@ -603,6 +621,11 @@ const DE: Bundle = {
   citationMarker: (n: number) => `Quelle ${n}`,
   runSteps: (count: number) => (count === 1 ? 'In 1 Schritt erledigt' : `In ${count} Schritten erledigt`),
   runStepsStopped: (count: number) => (count === 1 ? 'Nach 1 Schritt beendet' : `Nach ${count} Schritten beendet`),
+  runTokensIn: (tokens: string) => `${tokens} ein`,
+  runTokensCache: (tokens: string) => `${tokens} Cache`,
+  runTokensOut: (tokens: string) => `${tokens} aus`,
+  runTokensBreakdown: (input: string, cacheRead: string, cacheWrite: string, output: string, reasoning: string) =>
+    `Eingabe ${input} · Cache gelesen ${cacheRead} · Cache geschrieben ${cacheWrite} · Ausgabe ${output}, davon Reasoning ${reasoning}`,
   imageEnlarge: 'In voller Größe anzeigen',
   imageClose: 'Bild schließen',
 }

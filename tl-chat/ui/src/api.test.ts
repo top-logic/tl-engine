@@ -22,6 +22,29 @@ describe('a persisted turn', () => {
       },
     ])
 
+  /** An approval the stop of the run ended reads as stopped after a reload, not as still waiting. */
+  it('restores an approval the stop ended', () => {
+    const messages = turnsJsonToMessages(
+      transcript([
+        {
+          id: 'ap1',
+          type: 'approval',
+          timestamp: 1100,
+          approvalData: {
+            toolCallId: 'tc1',
+            toolName: 'writeInvoice',
+            argsJson: '{}',
+            displayReason: '',
+            decision: 'CANCELLED',
+          },
+        },
+      ]),
+    )
+
+    const card = messages.find((m) => m.type === 'approval_request')
+    expect(card && card.type === 'approval_request' ? card.outcome : 'missing').toBe('CANCELLED')
+  })
+
   /** The cost of a recorded run is on the line of the turn it ended with, whoever answered it. */
   it('restores what a run cost', () => {
     const json = transcript([{ id: 'a1', type: 'text', timestamp: 1100, textData: { text: 'Erledigt.' } }])
@@ -33,6 +56,19 @@ describe('a persisted turn', () => {
     const plain = turnsJsonToMessages(json, [{ turnId: 'another turn', cost: 1, currency: 'USD' }])
     const unknown = plain.find((m) => m.type === 'run_meta')
     expect(unknown && 'cost' in unknown ? unknown.cost : undefined).toBeUndefined()
+  })
+
+  /** The tokens of a recorded run are on the line of the turn it ended with, with or without a cost. */
+  it('restores the tokens of a run', () => {
+    const json = transcript([{ id: 'a1', type: 'text', timestamp: 1100, textData: { text: 'Erledigt.' } }])
+    const usage = { inputTokens: 109, outputTokens: 9, thinkingTokens: 3, cacheReadTokens: 200, cacheWriteTokens: 65 }
+    const restored = turnsJsonToMessages(json, [{ turnId: 't1', startedAt: 1000, endedAt: 2000, usage }])
+    const meta = restored.find((m) => m.type === 'run_meta')
+    expect(meta && meta.type === 'run_meta' ? [meta.usage, meta.currency] : []).toEqual([usage, undefined])
+
+    const none = turnsJsonToMessages(json, [{ turnId: 't1', startedAt: 1000, endedAt: 2000, usage: {} }])
+    const empty = none.find((m) => m.type === 'run_meta')
+    expect(empty && empty.type === 'run_meta' ? 'usage' in empty : 'missing').toBe(false)
   })
 
   /**

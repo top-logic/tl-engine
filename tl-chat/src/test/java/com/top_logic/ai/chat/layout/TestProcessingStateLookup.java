@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.chat.layout;
 
+import java.util.List;
+
 import junit.framework.TestCase;
 
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
@@ -56,7 +58,7 @@ public class TestProcessingStateLookup extends TestCase {
 		processing.setSessionId(SESSION_ID);
 		processing.startProcessing();
 		UserInteractionStore store = new UserInteractionStore();
-		store.createRequest("Which option?", "Choose", "text", null, false);
+		store.createRequest("Which option?", "Choose", "text", List.of(), false);
 		processing.setUserInteractionStore(store);
 		tracker.addProcessingState(PROCESSING_TASK_ID, processing);
 

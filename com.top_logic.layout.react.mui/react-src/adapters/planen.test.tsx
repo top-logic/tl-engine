@@ -1475,6 +1475,27 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     expect(sentOf(sent, CMD_SELECT_EVENT)).toEqual([[CMD_SELECT_EVENT, { eventId: 'planning' }]]);
   });
 
+  it('keeps the title of an event narrower than a tenth of the grid on one line', async () => {
+    const overlapping = [
+      event('a', at(0, 9), at(0, 10), { title: 'Erster' }),
+      event('b', at(0, 9, 30), at(0, 11), { title: 'Zweiter' }),
+      event('c', at(1, 9), at(1, 10), { title: 'Allein' }),
+    ];
+    mountAdapter(TLCalendar, calendar('WEEK', overlapping));
+    await settle();
+
+    // Two side by side in a week of seven days: each a fourteenth of the grid.
+    expect(optionOf('Erster').getAttribute('data-tl-state')).toBe('narrow');
+    expect(optionOf('Zweiter').getAttribute('data-tl-state')).toBe('narrow');
+    expect(optionOf('Allein').getAttribute('data-tl-state')).toBeNull();
+    cleanup();
+
+    // In a day, two side by side are each half of the grid.
+    mountAdapter(TLCalendar, calendar('DAY', overlapping.slice(0, 2)));
+    await settle();
+    expect(optionOf('Erster').getAttribute('data-tl-state')).toBeNull();
+  });
+
   it('selects a timed event by a press and release on it, though the browser aims the click at the grid', async () => {
     // As in the browser: the press captures the pointer to the grid, so the release - and the click
     // the browser makes of it - goes to the grid, not to the event pressed.

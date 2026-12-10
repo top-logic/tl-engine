@@ -1,7 +1,7 @@
 /* Kalender — Spec 5c §3 (V8, V24–V27), Vertrag calendar.contract.md. Leser ist TLCalendar.
    Leiste (tl-toolbar mit tl-segmented), Zeitraster (Tag, Arbeitswoche, Woche), Monat, Jahr. Die Schrift setzen
    die Typo-Klassen am Element (tl-type-*), dieser Block setzt keine. Zustände sind Attribute: aria-current="date"
-   (heute), aria-selected (gewählter Termin), data-tl-state~="nonworking" / "other" / "event" / "preview";
+   (heute), aria-selected (gewählter Termin), data-tl-state~="nonworking" / "other" / "event" / "preview" / "narrow";
    die Kategorie ist data-tl-role="category-N". Ziehen (dragging, drop-onto) zeichnet allein drag.css.
    Inline stehen nur Daten: Stundenhöhe, Lage und Größe der Termine, Spaltenzahl des Zeitrasters, Serverfarbe. */
 
@@ -264,6 +264,12 @@
 .tl-calendar__column .tl-calendar__event-title {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* Ein schmaler Termin (narrow: schmaler als ein Zehntel des Rasters) behält den Titel in einer Zeile mit „…“, statt ihn
+   mitten im Wort umzubrechen. */
+.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-title {
+  white-space: nowrap;
 }
 
 .tl-calendar__overlay .tl-calendar__event {

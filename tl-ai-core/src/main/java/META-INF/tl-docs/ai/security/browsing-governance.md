@@ -1,5 +1,5 @@
 ---
-description: Read before configuring where agents may browse - the <browsing> policy on WebToolsService (policies, access and downloads per origin, host patterns, deny beats allow, binding roles to policies), how it composes with UrlSafety (SSRF) and BrowserToolsService allowed-domains, where it is enforced (filtering proxy, webFetch, webSearch, downloads), webSearch's allowedDomains, and URL provenance (url-provenance SUBAGENTS / ALL / OFF, SeenUrls).
+description: Read before configuring where agents may browse - the <browsing> policy on WebToolsService (policies, access and downloads per origin, host patterns, deny beats allow, binding roles to policies), how it composes with UrlSafety (SSRF) and BrowserToolsService allowed-domains, where it is enforced (filtering proxy, webFetch, webSearch, downloads), webSearch's allowedDomains, URL provenance (url-provenance SUBAGENTS / ALL / OFF, SeenUrls), and the labels of the form of WebToolsService in the service editor (Allowed websites, Rule sets, Exceptions, Per role, Without a named role, Open known addresses only).
 order: 90
 ---
 
@@ -112,6 +112,26 @@ Write the exception the other way round - a deny-by-default policy that allows `
 - A policy name that no `<policy>` declares is a **boot error**: a typo in a security setting must not quietly become "everything is allowed".
 
 **Administrators are not exempt.** This is where this layer differs from the role-based tool access, where an administrator bypasses every check. That layer asks "is this account trusted with this capability", and an administrator already bypasses the engine's own rights. This layer asks a different question - "may this installation send data to that origin" - which is a statement about the destination, not about the account. The browser tool's `blocked-domains` binds an administrator too, and a governance layer that an administrator's session silently escaped would be worth very little.
+
+## The form in the service editor
+
+The service editor displays the service as *Web tools service*. Its form has the groups *Web search* (`search-engine`, `max-results`), *Reading pages* (`fetch-timeout-seconds`, `fetch-max-chars`), the section *Allowed websites* (`<browsing>`), *Copies of read pages* (`archive-pages`, `archive-retention-days`) and the closed group *Advanced* (`fetch-max-bytes`, and `url-provenance` as *Open known addresses only*).
+
+The section *Allowed websites* names the parts of the policy in the words of an administrator:
+
+| Label | Configuration |
+|---|---|
+| *Rule sets*, one *Rule set* | `<policies>`, `<policy>` |
+| *All other websites* | `access` of a policy |
+| *File downloads from all other websites* | `downloads` of a policy |
+| *Exceptions*, one *Exception* | `<origins>`, `<origin>` |
+| *Domain*, *Access*, *File downloads* | `host`, `access`, `downloads` of an origin |
+| *Per role* with *Role* and *Rule set* | `<roles>`, `name` and `policy` of a `<role>` |
+| *Without a named role* | `default` |
+
+- *Rule set* of a role and *Without a named role* are selections. They offer the rule sets of the form as it is edited, so a rule set can be chosen as soon as it has a name, without a save (`RuleSetNames`, an option function with the rule sets as its argument). A stored name that no rule set has stays displayed and stays stored, so that it can be corrected; the service does not start with it.
+- The empty field *Without a named role* displays *All websites allowed*, which is what an empty `default` means (`UnrestrictedIfEmpty`).
+- An exception is titled with its domain (`@TitleProperty`).
 
 ## Where it is enforced
 

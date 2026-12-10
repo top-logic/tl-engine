@@ -875,16 +875,6 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
-				<artifactId>tl-search-base</artifactId>
-				<version>${tl.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>com.top-logic</groupId>
-				<artifactId>tl-search-lucene</artifactId>
-				<version>${tl.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>com.top-logic</groupId>
 				<artifactId>tl-security-auth-pac4j</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -1290,16 +1280,6 @@
 			<dependency>
 			    <groupId>org.apache.lucene</groupId>
 			    <artifactId>lucene-analysis-common</artifactId>
-			    <version>9.12.3</version>
-			</dependency>
-			<dependency>
-			    <groupId>org.apache.lucene</groupId>
-			    <artifactId>lucene-queryparser</artifactId>
-			    <version>9.12.3</version>
-			</dependency>
-			<dependency>
-			    <groupId>org.apache.lucene</groupId>
-			    <artifactId>lucene-backward-codecs</artifactId>
 			    <version>9.12.3</version>
 			</dependency>
 			<dependency>

@@ -5,8 +5,6 @@
  */
 package com.top_logic.knowledge.searching;
 
-import java.util.List;
-
 /** 
  * The search engine executing searches on a specific source.
  *
@@ -22,22 +20,6 @@ public interface SearchEngine {
      */
     public boolean engineAvailable();
     
-    /**
-     * Return the list of search attributes, which can be processed by this
-     * search engine.
-     * 
-     * This information is needed for the 
-     * {@link com.top_logic.knowledge.searching.Precondition precondition} to
-     * collect all understood attributes. The user is then able to select, 
-     * which preconditions he wants to change. Therefore the returned 
-     * attributes have to be the default values as defined by the search 
-     * engine.
-     * 
-     * @return    The list of search attributes, must not be <code>null</code>.
-     * @see       com.top_logic.knowledge.searching.SearchAttribute
-     */
-    List<SearchAttribute> getSearchAttributes();
-
     /**
      * Execute the search defined in the given configuration.
      * 

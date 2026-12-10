@@ -84,7 +84,7 @@
 
 		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
 			<instance
-				minimum-modules="tl, tl-element, tl-contact, tl-model-search, tl-security-selfservice, tlservicejms, tlservicejmsibmmq, tlservicejmsactivemq, tl-model-wysiwyg, tl-monitoring, tl-mail, tl-layout-formeditor, tl-search-lucene, tl-doc, tl-bpe-app, tl-security-auth-pac4j, tl-demo"
+				minimum-modules="tl, tl-element, tl-contact, tl-model-search, tl-security-selfservice, tlservicejms, tlservicejmsibmmq, tlservicejmsactivemq, tl-model-wysiwyg, tl-monitoring, tl-mail, tl-layout-formeditor, tl-doc, tl-bpe-app, tl-security-auth-pac4j, tl-demo"
 			>
 				<modules>
 					<module name="tl-demo" />
@@ -254,15 +254,6 @@
 						</executability>
 					</definition>
 				</definitions>
-			</instance>
-		</config>
-        	
-		<config service-class="com.top_logic.knowledge.indexing.DefaultIndexingService" >
-			<instance>
-				<meta-objects>
-					<meta-object value="StructuredElement" />
-					<meta-object value="Contact" />
-				</meta-objects>
 			</instance>
 		</config>
 		

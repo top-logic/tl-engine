@@ -49,6 +49,12 @@ public final class IndexTestModel {
 	/** A specialization of {@link #UNINDEXED} whose objects have a full text again. */
 	public static final String INDEXED_CHILD = "test.searchindex:IndexedChild";
 
+	/**
+	 * A class that inherits an abstract text attribute and an abstract reference without overriding
+	 * them.
+	 */
+	public static final String INHERITING_CHILD = "test.searchindex:InheritingChild";
+
 	/** A class the access configuration of the tests declares internal. */
 	public static final String INTERNAL = "test.searchindex:Internal";
 

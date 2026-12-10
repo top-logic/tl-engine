@@ -43,12 +43,9 @@ again. A service without settings says so instead of showing an empty form.
 
 Some services offer additional commands for what they maintain:
 
-- *Rebuild index* (full-text indexing) discards the index and indexes everything again. This can
-  take hours, during which searches find nothing. Enter [maintenance mode](doc:admin/system/maintenance)
-  first, and in a cluster stop the index on all other nodes.
-- *Reindex types* (full-text indexing) opens a dialog in which you choose the *Object types* to
-  index - none selected means all of them - and whether to index *Only objects not yet indexed*.
-  *Start indexing* runs it in the background and reports the number of objects indexed.
+- *Rebuild* (search index) builds the search index anew from all indexed objects. The current
+  index answers searches until the new one serves; the page shows how many objects the new index
+  holds so far.
 - *Rebuild security storage* computes the roles of all users on all objects again, which may take
   a few minutes.
 - *Reload* reads the configuration the service can take up without a restart again, e.g. the

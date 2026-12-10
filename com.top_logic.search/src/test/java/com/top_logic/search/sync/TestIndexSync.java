@@ -43,8 +43,9 @@ import com.top_logic.util.model.ModelService;
 /**
  * The index follows the knowledge base by its history: creates, updates, deletes and changes of a
  * link table reach it, a stop and a crash are caught up from the watermark, a lost history and a
- * changed configuration build a new generation - without embedding unchanged texts again - and the
- * worker holds one batch of objects however many there are.
+ * changed configuration build a new generation - without embedding unchanged texts again -, a
+ * generation of another database is not used, and the worker holds one batch of objects however
+ * many there are.
  */
 public class TestIndexSync extends BasicTestCase {
 
@@ -208,6 +209,32 @@ public class TestIndexSync extends BasicTestCase {
 		awaitSwitch(second);
 		assertTrue("A new generation serves.", generations() > generation);
 		assertEquals(List.of("Iota before the gap."), texts(second, statement, "text"));
+	}
+
+	/**
+	 * A generation written for another database - its watermark revision has another date here, as
+	 * after the database was replaced - is not used: a new generation is built from the objects of
+	 * this database.
+	 */
+	public void testGenerationOfAnotherDatabaseIsNotUsed() throws IOException {
+		SearchIndex first = start(CONFIG, HashingEmbedder.create(32));
+		TLObject statement = committed(() -> create(STATEMENT, Map.of("text", "Lambda in this database.")));
+		await(first);
+		int generation = generations();
+		stop(first);
+
+		try (IndexGeneration gen = IndexGeneration.open(new Generations(_dir).path(generation))) {
+			Map<String, String> data = new HashMap<>(gen.commitData());
+			assertNotNull("The generation knows the date of its revision.", data.get(IndexSync.REVISION_DATE));
+			data.put(IndexSync.REVISION_DATE, "1");
+			gen.commit(data);
+		}
+
+		SearchIndex second = start(CONFIG, HashingEmbedder.create(32));
+		awaitSwitch(second);
+		assertTrue("A new generation serves.", generations() > generation);
+		assertFalse("The foreign generation is deleted.", new Generations(_dir).numbers().contains(generation));
+		assertEquals(List.of("Lambda in this database."), texts(second, statement, "text"));
 	}
 
 	/**

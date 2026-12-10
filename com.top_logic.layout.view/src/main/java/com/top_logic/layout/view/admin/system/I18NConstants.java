@@ -121,11 +121,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_SCHEDULER_TASK_NOT_STOPPED__NAME;
 
 	/**
-	 * @en No full-text indexing service is running.
-	 */
-	public static ResKey ERROR_NO_INDEXING_SERVICE;
-
-	/**
 	 * @en The running access manager has no security storage.
 	 */
 	public static ResKey ERROR_NO_SECURITY_STORAGE;

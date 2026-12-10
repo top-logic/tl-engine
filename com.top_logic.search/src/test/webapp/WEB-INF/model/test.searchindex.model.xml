@@ -5,7 +5,8 @@
 	project, a statement has a kind, a secret attribute, attributes excluded from the full text and
 	attributes of every kind of value that is not text,
 	a material has an extracted text with page markers, and a dossier holds a folder of documents.
-	The further classes and the second module test which objects the model takes into the index.
+	The further classes and the second module test which objects the model takes into the index, and
+	that a class inheriting abstract attributes without overriding them is indexed by its other ones.
 -->
 <model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
 	<modules>
@@ -140,6 +141,28 @@
 					<annotations>
 						<fulltext-relevant value="true"/>
 					</annotations>
+				</class>
+				<class name="Inheriting"
+					abstract="true"
+				>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="code"
+							abstract="true"
+							type="tl.core:String"
+						/>
+						<reference name="owner"
+							abstract="true"
+							type="Project"
+						/>
+					</attributes>
+				</class>
+				<class name="InheritingChild">
+					<generalizations>
+						<generalization type="Inheriting"/>
+					</generalizations>
 				</class>
 				<class name="Internal">
 					<attributes>

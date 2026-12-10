@@ -83,7 +83,7 @@
 					label="Ok"
 					user-id="root"
 				/>
-				<action class="com.top_logic.knowledge.indexing.lucene.scripting.runtime.action.WaitForLuceneFinishedActionOp"
+				<action class="com.top_logic.search.scripting.WaitForSearchIndexActionOp"
 					max-sleep="20000"
 				/>
 			</actions>

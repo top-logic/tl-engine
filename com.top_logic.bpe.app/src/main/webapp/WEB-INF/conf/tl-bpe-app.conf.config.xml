@@ -18,7 +18,7 @@
 		-->
 		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
 			<instance
-				minimum-modules="tl, tl-element, tl-contact, tl-model-search, tl-model-wysiwyg, tl-layout-formeditor, tl-search-lucene, tl-doc, tl-monitoring, tl-bpe, tl-bpe-app"
+				minimum-modules="tl, tl-element, tl-contact, tl-model-search, tl-model-wysiwyg, tl-layout-formeditor, tl-doc, tl-monitoring, tl-bpe, tl-bpe-app"
 			>
 				<modules>
 					<module name="tl-bpe-app" />

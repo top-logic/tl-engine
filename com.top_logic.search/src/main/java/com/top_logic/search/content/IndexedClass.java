@@ -91,16 +91,25 @@ public final class IndexedClass {
 	 * @param type
 	 *        The class.
 	 * @param parts
-	 *        The attributes whose values are indexed as text.
+	 *        The attributes whose values are indexed as text. An abstract attribute among them is
+	 *        left out, since it holds no values.
 	 */
 	public IndexedClass(TLClass type, List<TLStructuredTypePart> parts) {
 		_type = type;
 		_parts = new LinkedHashMap<>();
 		for (TLStructuredTypePart part : parts) {
+			if (part.isAbstract()) {
+				// An abstract attribute holds no values.
+				continue;
+			}
 			_parts.put(part.getName(), part);
 		}
 		_filters = new LinkedHashMap<>();
 		for (TLStructuredTypePart part : type.getAllParts()) {
+			if (part.isAbstract()) {
+				// An abstract attribute the class inherits without overriding it holds no values.
+				continue;
+			}
 			if (isFilter(part)) {
 				_filters.put(part.getName(), part);
 			}

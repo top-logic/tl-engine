@@ -12,7 +12,7 @@
 		
 		<config service-class="com.top_logic.knowledge.service.migration.MigrationService">
 			<instance
-				minimum-modules="tl, tl-element, tl-contact, tl-model-search, tl-search-lucene, tl-layout-formeditor, test-app-rewrite"
+				minimum-modules="tl, tl-element, tl-contact, tl-model-search, tl-layout-formeditor, test-app-rewrite"
 			>
 				<modules>
 					<module name="test-app-rewrite" />

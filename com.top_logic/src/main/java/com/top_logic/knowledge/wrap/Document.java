@@ -31,9 +31,6 @@ import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.knowledge.analyze.AnalyzeException;
 import com.top_logic.knowledge.analyze.AnalyzeService;
 import com.top_logic.knowledge.analyze.DefaultAnalyzeService;
-import com.top_logic.knowledge.indexing.DefaultIndexingService;
-import com.top_logic.knowledge.indexing.IndexException;
-import com.top_logic.knowledge.indexing.IndexingService;
 import com.top_logic.knowledge.objects.DCMetaData;
 import com.top_logic.knowledge.objects.KOAttributes;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -497,32 +494,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
         return Collections.EMPTY_LIST;
     }
 
-    /**
-     * Returns true, if this document is searchable within the search
-     * service.
-     * 
-     * If a document is searchable, the content can be found using a
-     * full text search. Moreover the system is able to find similar
-     * contents in the system (see {@link #getSimilar()}.
-     * 
-     * @return    true, if document is searchable.
-     * @see       #getSimilar()
-     */
-	public boolean isSearchable() {
-        try {
-            IndexingService theIndexService = DefaultIndexingService.getIndexingService();
-
-            if (theIndexService != null) {
-				return theIndexService.containsContent(this.tHandle().tId());
-            }
-        } 
-        catch(IndexException ex) {
-            Logger.info("Unable to find document in search service!", 
-                        ex, this);
-        } 
-        return false;
-    }
-    
     /**
 	 * Create a new Document with the specified name, physical resource, and size 0.
 	 * 

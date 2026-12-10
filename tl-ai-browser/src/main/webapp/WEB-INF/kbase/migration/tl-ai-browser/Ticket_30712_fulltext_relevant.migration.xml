@@ -13,16 +13,16 @@
 		module="tl-ai-browser"
 	/>
 	<dependencies>
-		<dependency name="Ticket_30084_direct_script_annotations"
+		<dependency name="Ticket_30712_fulltext_relevant"
 			module="tl-ai-core"
 		/>
 		<dependency name="Ticket_29492_enlarge_layout_key"
 			module="tl"
 		/>
-		<dependency name="Ticket_30740_internationalize_role_description"
+		<dependency name="Ticket_30712_fulltext_relevant"
 			module="tl-element"
 		/>
-		<dependency name="Ticket_30419_changelog_storage_algorithms"
+		<dependency name="Ticket_30712_fulltext_relevant"
 			module="tl-model-search"
 		/>
 		<dependency name="Ticket_30084_direct_script_annotations"
@@ -37,7 +37,7 @@
 		<dependency name="Ticket_30039_delete_password_reset_input"
 			module="tl-layout-view"
 		/>
-		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
+		<dependency name="Ticket_30712_fulltext_relevant"
 			module="tl-security-auth-pac4j"
 		/>
 		<dependency name="Ticket_30357_tl_ai_browser_migration_module"

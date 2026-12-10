@@ -265,7 +265,7 @@ public class ServiceFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <pre>
-	 * &lt;visible-if expr="serviceInstanceOf($module, 'com.top_logic.knowledge.indexing.IndexingService')"/&gt;
+	 * &lt;visible-if expr="serviceInstanceOf($module, 'com.top_logic.element.boundsec.manager.StorageAccessManager')"/&gt;
 	 * </pre>
 	 *
 	 * <p>

@@ -143,6 +143,21 @@ public class TestIndexedClasses extends BasicTestCase {
 		assertEquals(List.of(id(objects[1])), search("Dingo", objects));
 	}
 
+	/**
+	 * Abstract attributes a class inherits without overriding them hold no values: they are neither
+	 * text nor filter, and the objects are found by their other attributes.
+	 */
+	public void testInheritedAbstractAttributesAreSkipped() throws IOException {
+		TLObject object = committed(() -> create(INHERITING_CHILD, Map.of("name", "Kowari inheriting")));
+		start();
+
+		IndexedClass indexed = _index.types().forClass(type(INHERITING_CHILD));
+		assertNotNull(indexed.part("name"));
+		assertNull(indexed.part("code"));
+		assertNull(indexed.filter("owner"));
+		assertEquals(List.of(id(object)), search("Kowari", object));
+	}
+
 	/** A class the access configuration declares internal is not indexed. */
 	public void testInternalClassIsNotIndexed() throws IOException {
 		TLObject internal = committed(() -> create(INTERNAL, Map.of("name", "Echidna internal")));

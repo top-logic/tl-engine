@@ -538,7 +538,6 @@
 		
 		<config config:interface="test.com.top_logic.basic.TestComment$Config">
 			<ignore>
-				<entry value="com.top_logic.base.search.parser" />
 				<entry value="com.top_logic.tool.equationparser.parser" />
 				<entry value="com.top_logic.basic.version.model" />
 				<entry value="com.top_logic.html.template.parser" />

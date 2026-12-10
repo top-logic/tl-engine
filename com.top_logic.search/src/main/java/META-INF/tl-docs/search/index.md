@@ -295,9 +295,17 @@ normal work. The worker runs in a system interaction with low thread priority.
   object keeps its chunks, a warning names it, and the worker goes on with the others. An embedder that
   fails stops the worker for the whole batch; it tries again after a growing pause (up to 10 minutes).
 - **History compaction.** A watermark the history no longer reaches builds a new generation.
+- **Another database.** A generation remembers the commit date of its watermark revision. When the
+  database has no such revision or one of another date - a new database, or one restored from a
+  backup, below an existing index directory - the generation is deleted at the start and a new one is
+  built from the objects of the database.
 - **Cluster.** Each node keeps its own index and reads the shared history itself; nothing is locked or
   shared.
 - **Not followed:** unversioned types after `HistoryCleanup` removed their old rows.
+- **Scripted tests.** Since the index follows the commits asynchronously, a scripted test that
+  searches for objects it has just created waits for the index first with the action
+  `com.top_logic.search.scripting.WaitForSearchIndexActionOp` (attribute `max-sleep` in
+  milliseconds); it fails when the index does not reach the last revision of the database in time.
 
 ## Administration
 

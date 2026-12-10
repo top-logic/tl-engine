@@ -6,10 +6,8 @@
 package com.top_logic.search.engine;
 
 import java.util.Collection;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -19,7 +17,6 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.searching.AbstractSearchEngine;
 import com.top_logic.knowledge.searching.QueryConfig;
-import com.top_logic.knowledge.searching.SearchAttribute;
 import com.top_logic.knowledge.searching.SearchEngine;
 import com.top_logic.knowledge.searching.SearchResult;
 import com.top_logic.knowledge.searching.SearchResultSetSPI;
@@ -62,8 +59,7 @@ import com.top_logic.util.TLContext;
  * </p>
  *
  * <p>
- * A query without text, defined by a {@link QueryConfig#getQuery() query expression} only, is left
- * to the other engines.
+ * A query without text finds nothing.
  * </p>
  *
  * @see QueryConfig#isAllWords()
@@ -91,11 +87,6 @@ public class IndexSearchEngine extends AbstractSearchEngine<IndexSearchEngine.Co
 	@Override
 	public boolean engineAvailable() {
 		return SearchIndexService.Module.INSTANCE.isActive();
-	}
-
-	@Override
-	public List<SearchAttribute> getSearchAttributes() {
-		return Collections.emptyList();
 	}
 
 	@Override

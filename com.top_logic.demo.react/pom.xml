@@ -73,12 +73,6 @@
       <artifactId>tl-layout-configedit</artifactId>
     </dependency>
 
-    <!-- Full-text index of the demo objects (table GenericObject), maintained in the administration. -->
-    <dependency>
-      <groupId>com.top-logic</groupId>
-      <artifactId>tl-search-lucene</artifactId>
-    </dependency>
-
     <!-- The search index of the model and its status and rebuild on the page of its service. -->
     <dependency>
       <groupId>com.top-logic</groupId>

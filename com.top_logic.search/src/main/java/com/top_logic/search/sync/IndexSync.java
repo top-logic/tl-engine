@@ -20,6 +20,7 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.service.HistoryManager;
 import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.search.content.IndexedClasses;
@@ -90,6 +91,18 @@ public final class IndexSync {
 	 * model builds a new generation, which embeds only these chunks.
 	 */
 	static final String VECTORS_MISSING = "vectorsMissing";
+
+	/**
+	 * Commit data of a generation: the commit date of the revision it stands at, its
+	 * {@link IndexGeneration#WATERMARK} or, while it is built, its {@link #BUILD_REVISION}.
+	 *
+	 * <p>
+	 * A revision number alone does not tell whether a generation belongs to the database: a new
+	 * database, or one restored from a backup, numbers its revisions anew. A generation whose
+	 * revision has another date in the database, or does not exist there, is not used.
+	 * </p>
+	 */
+	static final String REVISION_DATE = "revisionDate";
 
 	/** How long the worker sleeps when nothing woke it. */
 	private static final long IDLE_MILLIS = 5_000;
@@ -313,6 +326,12 @@ public final class IndexSync {
 			int number = numbers.get(i);
 			Map<String, String> data = IndexGeneration.readCommitData(_generations.path(number));
 			boolean built = data.containsKey(IndexGeneration.WATERMARK);
+			if (data.containsKey(IndexGeneration.FINGERPRINT) && !ofThisDatabase(data)) {
+				// Deleted below, as no generation of the knowledge base.
+				Logger.info("Index generation " + number + " in " + _settings.root()
+					+ " was written for another database, it is not used.", IndexSync.class);
+				continue;
+			}
 			boolean same = _settings.fingerprint().equals(data.get(IndexGeneration.FINGERPRINT))
 				&& !data.containsKey(VECTORS_MISSING);
 			if (built && same && matching == null) {
@@ -707,10 +726,68 @@ public final class IndexSync {
 
 	private void commit(Gen gen, Map<String, String> data) throws IOException {
 		_beforeCommit.run();
-		gen.index().commit(data);
+		Map<String, String> stamped = new HashMap<>(data);
+		String revision = revisionOf(stamped);
+		String date = revision == null ? null : revisionDate(Long.parseLong(revision));
+		if (date != null) {
+			stamped.put(REVISION_DATE, date);
+		} else {
+			stamped.remove(REVISION_DATE);
+		}
+		gen.index().commit(stamped);
 		synchronized (_progress) {
 			_progress.notifyAll();
 		}
+	}
+
+	/**
+	 * The revision the generation with the given commit data stands at, see {@link #REVISION_DATE}.
+	 */
+	private static String revisionOf(Map<String, String> data) {
+		String watermark = data.get(IndexGeneration.WATERMARK);
+		return watermark != null ? watermark : data.get(BUILD_REVISION);
+	}
+
+	/**
+	 * The commit date of the given revision in the knowledge base, <code>null</code> when it has
+	 * none.
+	 */
+	private String revisionDate(long commitNumber) {
+		if (commitNumber <= 0) {
+			return null;
+		}
+		Revision revision = _settings.kb().getHistoryManager().getRevision(commitNumber);
+		return revision == null ? null : Long.toString(revision.getDate());
+	}
+
+	/**
+	 * Whether the generation with the given commit data was written for the database of the
+	 * knowledge base, see {@link #REVISION_DATE}.
+	 *
+	 * <p>
+	 * A revision the database once had but no longer keeps, after a compaction of its history,
+	 * does not decide it: the generation catches up as far as the history reaches.
+	 * </p>
+	 */
+	private boolean ofThisDatabase(Map<String, String> data) {
+		String revisionText = revisionOf(data);
+		if (revisionText == null) {
+			// Nothing indexed yet.
+			return true;
+		}
+		long commitNumber = Long.parseLong(revisionText);
+		if (commitNumber <= 0) {
+			return true;
+		}
+		HistoryManager history = _settings.kb().getHistoryManager();
+		if (commitNumber > history.getLastRevision()) {
+			return false;
+		}
+		Revision revision = history.getRevision(commitNumber);
+		if (revision == null) {
+			return true;
+		}
+		return Long.toString(revision.getDate()).equals(data.get(REVISION_DATE));
 	}
 
 	private void switchTo(Gen building) throws IOException {

@@ -21,10 +21,6 @@
     </dependency>
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-search-base</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.top-logic</groupId>
       <artifactId>tl-ai-tool-api</artifactId>
     </dependency>
     <!--

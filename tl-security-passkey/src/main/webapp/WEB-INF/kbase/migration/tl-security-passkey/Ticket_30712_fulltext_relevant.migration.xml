@@ -16,10 +16,10 @@
 		<dependency name="Ticket_29492_enlarge_layout_key"
 			module="tl"
 		/>
-		<dependency name="Ticket_30740_internationalize_role_description"
+		<dependency name="Ticket_30712_fulltext_relevant"
 			module="tl-element"
 		/>
-		<dependency name="Ticket_30419_changelog_storage_algorithms"
+		<dependency name="Ticket_30712_fulltext_relevant"
 			module="tl-model-search"
 		/>
 		<dependency name="Ticket_27736_Upgrade_layout"

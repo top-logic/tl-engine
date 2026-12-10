@@ -244,15 +244,19 @@ public class WebToolsService extends ConfiguredManagedClass<WebToolsService.Conf
 		int getFetchMaxChars();
 
 		/**
-		 * Which websites the agents may open: with a web search, with the tool for reading a web
-		 * page, and with the browser.
+		 * Which websites the agents may open: with a web search, when reading a web page, and with
+		 * the browser.
 		 *
 		 * <p>
-		 * A rule set states which websites are allowed. It applies to the users with a role, or to
-		 * all users without a named role. While no rule set is chosen, every website is allowed. An
-		 * administrator is bound like every other user. An address inside the own network is never
-		 * opened, whatever is set here.
+		 * A rule set applies to the users with a role, or to all users without a named role. While
+		 * no rule set is chosen, every website is allowed. An administrator is bound too. An address
+		 * inside the own network is never opened. The browser opens a website only if the browser
+		 * tools service allows its domain too.
 		 * </p>
+		 *
+		 * @implNote The browser tools service is the service <code>BrowserToolsService</code> of the
+		 *           optional module <code>tl-ai-browser</code>, which this module does not depend on.
+		 *           Its domain lists and the rule set of the user must both permit a website.
 		 *
 		 * @see #BROWSING
 		 */

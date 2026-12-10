@@ -3,7 +3,7 @@ import type { ChatCommand } from './chat-stream'
 import type { ConversationFeatures } from './features'
 import { argsSummary } from './plain-text'
 import { draftToText, parseDraft, referenceSummary } from './reference'
-import { keepLast, MAX_CHILD_STEPS, subagentStatus } from './types'
+import { hasTokens, keepLast, MAX_CHILD_STEPS, subagentStatus } from './types'
 import type {
   ApprovalOutcome,
   Capabilities,
@@ -1090,9 +1090,13 @@ function opensWithSubagentNews(turn: PersistedTurn): boolean {
   return first?.type === 'system' && first.systemData?.eventType === 'SUBAGENT_RESULT'
 }
 
-/** The cost fields of a recorded run, none when it reported no cost. */
-function costOf(run: RecordedRun | undefined): { cost?: number; currency?: string } {
-  return run && run.currency ? { cost: run.cost, currency: run.currency } : {}
+/** The cost and token fields of a recorded run, none of what it did not report. */
+function totalsOf(run: RecordedRun | undefined): { cost?: number; currency?: string; usage?: TokenUsage } {
+  if (!run) return {}
+  return {
+    ...(run.currency ? { cost: run.cost, currency: run.currency } : {}),
+    ...(hasTokens(run.usage) ? { usage: run.usage } : {}),
+  }
 }
 
 /** What the history knows about one recorded run, by the last turn it wrote. */
@@ -1106,6 +1110,8 @@ export interface RecordedRun {
   cost?: number
   /** Empty or absent when the run reported no cost. */
   currency?: string
+  /** The tokens the run consumed; absent when it reported no consumption. */
+  usage?: TokenUsage
 }
 
 /**
@@ -1172,7 +1178,7 @@ export function turnsJsonToMessages(turnsJson: string | undefined, runs?: Record
         runId: turn.id,
         startedAt: span.startedAt,
         durationMs: span.durationMs,
-        ...costOf(run),
+        ...totalsOf(run),
         timestamp: turn.timestamp,
       })
     }

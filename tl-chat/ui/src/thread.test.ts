@@ -682,3 +682,51 @@ describe('a turn started for subagent news', () => {
     expect(html.indexOf(labels.leadWoken)).toBeLessThan(html.indexOf('Der Subagent hat X gefunden: 42.'))
   })
 })
+
+/** What the line of a finished run says about the tokens it consumed and what it cost. */
+describe('the figures of a finished run', () => {
+  const usage = { inputTokens: 109_000, outputTokens: 9_400, thinkingTokens: 1_200, cacheReadTokens: 200_000, cacheWriteTokens: 65_000 }
+  const finished = (totals: ChatAction[]): string =>
+    render(build([...FIRST_DELTA, { type: 'END_RUN', runId: 'r1' }, ...totals]), false)
+
+  it('shows the tokens of a run without a price and no cost', () => {
+    const html = finished([{ type: 'SET_RUN_TOTALS', runId: 'r1', usage }])
+    expect(html).toContain('109K in · 265K cache · 9.4K out')
+    expect(html).toContain(`data-tooltip="${labels.runTokensBreakdown('109K', '200K', '65K', '9.4K', '1.2K')}"`)
+    expect(html).not.toContain('run-meta-cost')
+  })
+
+  it('shows tokens and cost of a priced run', () => {
+    const html = finished([{ type: 'SET_RUN_TOTALS', runId: 'r1', usage, cost: 0.0123, currency: 'USD' }])
+    expect(html).toContain('109K in · 265K cache · 9.4K out')
+    expect(html).toContain('$0.0123')
+  })
+
+  it('shows no tokens for a run that consumed none', () => {
+    const html = finished([{ type: 'SET_RUN_TOTALS', runId: 'r1', usage: { inputTokens: 0, outputTokens: 0 } }])
+    expect(html).not.toContain('run-meta-tokens')
+    expect(html).toContain('Worked for')
+  })
+
+  it('leaves out a count of zero', () => {
+    const html = finished([{ type: 'SET_RUN_TOTALS', runId: 'r1', usage: { inputTokens: 1_500, outputTokens: 200 } }])
+    expect(html).toContain('1.5K in · 200 out')
+    expect(html).not.toContain(' cache')
+  })
+
+  /** A run that took steps folds its figures into the summary of those steps. */
+  it('shows the tokens in the summary of a run with steps', () => {
+    const html = render(
+      build([
+        ...NEXT_REQUEST,
+        { type: 'APPEND_TEXT', id: 'a2', delta: 'Fertig.' },
+        { type: 'FINALIZE_TEXT', id: 'a2' },
+        { type: 'END_RUN', runId: 'r1' },
+        { type: 'SET_RUN_TOTALS', runId: 'r1', usage },
+      ]),
+      false,
+    )
+    expect(html).toContain('run-summary-tokens')
+    expect(html).toContain('109K in · 265K cache · 9.4K out')
+  })
+})

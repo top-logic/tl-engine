@@ -11,12 +11,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.ai.chat.api.messages.InteractionOptionDto;
+import com.top_logic.ai.chat.api.messages.TokenUsageDto;
 import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
 import com.top_logic.ai.chat.layout.ChatMessage;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
 import com.top_logic.ai.core.agent.approval.InteractionOption;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.scripting.Converters;
 
 import de.haumacher.msgbuf.data.DataObject;
@@ -152,5 +154,24 @@ public final class DtoMapper {
 			// Return partial result on parse failure.
 		}
 		return result;
+	}
+
+	/**
+	 * The given token usage as it is sent to the browser.
+	 *
+	 * @param usage
+	 *        The usage to map; may be <code>null</code>.
+	 * @return The usage DTO, <code>null</code> for a <code>null</code> usage.
+	 */
+	public static TokenUsageDto mapTokenUsage(TokenUsage usage) {
+		if (usage == null) {
+			return null;
+		}
+		return TokenUsageDto.create()
+			.setInputTokens(usage.inputTokens())
+			.setOutputTokens(usage.outputTokens())
+			.setThinkingTokens(usage.thinkingTokens())
+			.setCacheReadTokens(usage.cacheReadTokens())
+			.setCacheWriteTokens(usage.cacheWriteTokens());
 	}
 }

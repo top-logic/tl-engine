@@ -8,7 +8,6 @@ package com.top_logic.layout.react.control.overlay;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
@@ -17,6 +16,7 @@ import com.top_logic.layout.react.control.ToolbarControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
 import com.top_logic.layout.react.control.layout.ToolbarOverflow;
+import com.top_logic.layout.react.personalization.SizePersonalization;
 import com.top_logic.layout.react.state.WindowState;
 import com.top_logic.layout.table.ConfigKey;
 
@@ -96,7 +96,7 @@ public class ReactWindowControl extends ToolbarControl {
 
 	private Runnable _closeHandler;
 
-	private ConfigKey _configKey;
+	private SizePersonalization _size;
 
 	private boolean _closable = true;
 
@@ -115,7 +115,7 @@ public class ReactWindowControl extends ToolbarControl {
 	public ReactWindowControl(ReactContext context, String title, DisplayDimension width, Runnable closeHandler) {
 		super(context, null, REACT_MODULE);
 		_closeHandler = closeHandler;
-		_configKey = ConfigKey.none();
+		_size = new SizePersonalization(null);
 		setTitle(title);
 		setWidth(width);
 		setResizable(true);
@@ -135,12 +135,12 @@ public class ReactWindowControl extends ToolbarControl {
 	 * @param closeHandler
 	 *        Called when the close button is clicked.
 	 * @param configKey
-	 *        Key for storing personalized size in {@link PersonalConfiguration}.
+	 *        Key for storing the size the user gives the window, see {@link SizePersonalization}.
 	 */
 	public ReactWindowControl(ReactContext context, String title, DisplayDimension width,
 			Runnable closeHandler, ConfigKey configKey) {
 		this(context, title, width, closeHandler);
-		_configKey = ConfigKey.derived(configKey, CONFIG_KEY_SIZE_SUFFIX);
+		_size = new SizePersonalization(ConfigKey.derived(configKey, CONFIG_KEY_SIZE_SUFFIX).get());
 		applyCustomizedSize();
 	}
 
@@ -317,7 +317,7 @@ public class ReactWindowControl extends ToolbarControl {
 				putState(WindowState.CUSTOM_HEIGHT__PROP, h);
 			}
 		});
-		saveCustomizedSize(w, h);
+		_size.save(w, h);
 	}
 
 	/**
@@ -329,71 +329,18 @@ public class ReactWindowControl extends ToolbarControl {
 		// Sent to the client: it holds the remembered size and must drop it.
 		putState(WindowState.CUSTOM_WIDTH__PROP, null);
 		putState(WindowState.CUSTOM_HEIGHT__PROP, null);
-
-		String key = _configKey.get();
-		if (key == null) {
-			return;
-		}
-		PersonalConfiguration config = PersonalConfiguration.getPersonalConfiguration();
-		if (config == null) {
-			return;
-		}
-		config.setJSONValue(key, null);
+		_size.forget();
 	}
 
 	private void applyCustomizedSize() {
-		String key = _configKey.get();
-		if (key == null) {
-			return;
-		}
-		PersonalConfiguration config = PersonalConfiguration.getPersonalConfiguration();
-		if (config == null) {
-			return;
-		}
-		Object jsonValue = config.getJSONValue(key);
-		if (!(jsonValue instanceof List<?> list) || list.size() != 2) {
-			return;
-		}
-		int width = ((Number) list.get(0)).intValue();
-		int height = ((Number) list.get(1)).intValue();
-		if (width <= 0 || height <= 0) {
+		SizePersonalization.Size size = _size.load();
+		if (size == null) {
 			return;
 		}
 		// Sent beside the configured width instead of replacing it, so that the client falls back
 		// to the configured size where the remembered one does not fit.
-		putState(WindowState.CUSTOM_WIDTH__PROP, width);
-		putState(WindowState.CUSTOM_HEIGHT__PROP, height);
-	}
-
-	private void saveCustomizedSize(Integer widthValue, Integer heightValue) {
-		String key = _configKey.get();
-		if (key == null) {
-			return;
-		}
-		int width = widthValue != null ? widthValue.intValue() : -1;
-		int height = heightValue != null ? heightValue.intValue() : -1;
-		if (width < 0 && height < 0) {
-			return;
-		}
-
-		PersonalConfiguration config = PersonalConfiguration.getPersonalConfiguration();
-		if (config == null) {
-			return;
-		}
-
-		// Merge with existing values if only one dimension changed.
-		Object existing = config.getJSONValue(key);
-		if (existing instanceof List<?> list && list.size() == 2) {
-			if (width < 0) width = ((Number) list.get(0)).intValue();
-			if (height < 0) height = ((Number) list.get(1)).intValue();
-		}
-
-		if (width > 0 && height > 0) {
-			List<Integer> parameters = new ArrayList<>();
-			parameters.add(width);
-			parameters.add(height);
-			config.setJSONValue(key, parameters);
-		}
+		putState(WindowState.CUSTOM_WIDTH__PROP, size.width());
+		putState(WindowState.CUSTOM_HEIGHT__PROP, size.height());
 	}
 
 }

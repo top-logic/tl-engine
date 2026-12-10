@@ -25,7 +25,7 @@
 		<dependency name="Ticket_27736_Upgrade_layout"
 			module="tl-monitoring"
 		/>
-		<dependency name="Ticket_30039_delete_password_reset_input"
+		<dependency name="Ticket_30712_delete_reindexing"
 			module="tl-layout-view"
 		/>
 		<dependency name="Ticket_30419_tl_security_passkey_migration_module"

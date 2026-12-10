@@ -25,7 +25,7 @@
 		<dependency name="Ticket_30712_fulltext_relevant"
 			module="tl-model-search"
 		/>
-		<dependency name="Ticket_30039_delete_password_reset_input"
+		<dependency name="Ticket_30712_delete_reindexing"
 			module="tl-layout-view"
 		/>
 		<dependency name="Ticket_30084_direct_script_annotations"

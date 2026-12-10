@@ -128,19 +128,6 @@ public class BrowserToolsService extends ConfiguredManagedClass<BrowserToolsServ
 	}
 
 	/**
-	 * An agent that signed in at a website can store the sign-in, so that a later browser session
-	 * starts signed in. A stored sign-in is encrypted. It belongs to the user of the agent, unless
-	 * the agent stored it as shared with all users.
-	 */
-	@PropertyGroup
-	@Label("Stored sign-ins")
-	@Retention(RetentionPolicy.RUNTIME)
-	@Target(ElementType.METHOD)
-	public @interface StoredSignInsGroup {
-		// Pure marker.
-	}
-
-	/**
 	 * Whether the operating system isolates the browsers of the agents from the server the
 	 * application runs on.
 	 *
@@ -694,7 +681,7 @@ public class BrowserToolsService extends ConfiguredManagedClass<BrowserToolsServ
 		@Name(COOKIE_POOLS_ENABLED)
 		@BooleanDefault(true)
 		@Label("Agents may store sign-ins")
-		@StoredSignInsGroup
+		@Advanced
 		boolean isCookiePoolsEnabled();
 
 		/**

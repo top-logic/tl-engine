@@ -34,7 +34,7 @@ An application's own agent gets the browser with `<skill name="tl-web-browser"/>
 
 Playwright provisions the Chromium it needs on first use, into its own browser cache (`~/.cache/ms-playwright` on Linux). It must be the **full** Chromium build, not the stripped `chrome-headless-shell`, because the guard against WebRTC traffic past the filtering proxy depends on it; `playwright install chromium` supplies both. A host that may not download at run time provides the cache in advance.
 
-`BrowserToolsService` holds the settings; the comment above its configuration in `tl-ai-browser.conf.config.xml` describes each of them. The service editor displays the service as *Browser tools service*. Its form has two groups, *Allowed websites* and *Stored sign-ins*, and the closed group *Advanced* with everything else:
+`BrowserToolsService` holds the settings; the comment above its configuration in `tl-ai-browser.conf.config.xml` describes each of them. The service editor displays the service as *Browser tools service*. Its form has the group *Allowed websites* and the closed group *Advanced* with everything else:
 
 | Label in the form | Setting | Default | What it decides |
 |---|---|---|---|

@@ -22,6 +22,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResourceCleaner;
+import com.top_logic.basic.util.ResourceCleaner.OnShutdown;
 import com.top_logic.dob.DataObject;
 import com.top_logic.dob.bean.BeanDataObject;
 import com.top_logic.dsa.DataSourceAdaptor;
@@ -515,7 +516,7 @@ public class RepositoryDataSourceAdaptor extends AbstractDataSourceAdaptor {
 
 			RepositoryDataSourceAdaptor adaptor = RepositoryDataSourceAdaptor.this;
 			AtomicBoolean notified = alreadyNotified;
-			ResourceCleaner.register(this, () -> reportLeak(adaptor, anEntryName, notified));
+			ResourceCleaner.register(this, OnShutdown.DISCARD, () -> reportLeak(adaptor, anEntryName, notified));
         }
             
         // Public methods

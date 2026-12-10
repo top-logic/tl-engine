@@ -10,6 +10,7 @@ import java.io.File;
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
+import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.dsa.DSATestSetup;
 
 import com.top_logic.basic.Logger;
@@ -17,6 +18,7 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.FileUtilities;
+import com.top_logic.basic.util.ResourceCleaner;
 import com.top_logic.dsa.repos.file.FileRepository;
 
 /**
@@ -73,7 +75,7 @@ public class TestRepositoryDataSourceAdaptor extends AbstractTestRepositoryDataS
 		suite.addTest(new TestSuite(TestRepositoryDataSourceAdaptor.class));
 		suite.addTest(new TestRepositoryDataSourceAdaptor("doCleanup"));
 
-        return DSATestSetup.createDSATestSetup(suite);
+		return DSATestSetup.createDSATestSetup(ServiceTestSetup.createSetup(suite, ResourceCleaner.Module.INSTANCE));
     }
 
     /**

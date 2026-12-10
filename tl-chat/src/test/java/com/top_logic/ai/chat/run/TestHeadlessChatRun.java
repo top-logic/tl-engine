@@ -25,6 +25,7 @@ import com.top_logic.ai.chat.layout.ChatProcessor;
 import com.top_logic.ai.chat.layout.ChatProcessor.AIProcessingState;
 import com.top_logic.ai.chat.layout.ChatProcessor.ChatRunOptions;
 import com.top_logic.ai.chat.layout.ChatProcessor.SendResult;
+import com.top_logic.ai.chat.layout.ChatThreads;
 import com.top_logic.ai.chat.layout.ScriptedModel;
 import com.top_logic.ai.chat.layout.TaskProgressTracker;
 import com.top_logic.ai.chat.run.HeadlessChatOutcome.Status;
@@ -316,6 +317,7 @@ public class TestHeadlessChatRun extends BasicTestCase {
 				LLMProviderService.Module.INSTANCE,
 				AgentRuntimeService.Module.INSTANCE,
 				AgentApplicationService.Module.INSTANCE,
-				AgentPolicyService.Module.INSTANCE));
+				AgentPolicyService.Module.INSTANCE,
+				ChatThreads.Module.INSTANCE));
 	}
 }

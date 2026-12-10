@@ -5,9 +5,13 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -19,11 +23,30 @@ import test.com.top_logic.layout.react.control.CommandFailures;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.gui.ThemeFactory;
+import com.top_logic.layout.configedit.PolymorphicOptions;
+import com.top_logic.layout.react.dirty.StateHandler;
+import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
+import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
+import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.control.overlay.DialogHandle;
+import com.top_logic.layout.react.control.overlay.DialogResult;
+import com.top_logic.layout.react.control.overlay.DialogResultHandler;
+import com.top_logic.layout.react.field.FieldSpec;
+import com.top_logic.layout.view.form.AttributeFieldModel;
+import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.table.ColumnType;
+import com.top_logic.model.TLType;
+import com.top_logic.model.config.annotation.MainProperties;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.element.config.AttributeConfig;
 import com.top_logic.element.config.ClassConfig;
 import com.top_logic.element.config.SingletonConfig;
 import com.top_logic.element.config.annotation.TLSingletons;
+import com.top_logic.element.config.annotation.TLVisibleColumns;
 import com.top_logic.element.config.ModuleConfig;
 import com.top_logic.element.config.ReferenceConfig;
 import com.top_logic.layout.configedit.ConfigControlService;
@@ -68,12 +91,27 @@ import com.top_logic.util.model.ModelService;
  */
 public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 
+	/** The type whose annotations are displayed, a real model element with an annotation of its own. */
+	private static final String NAMED_PART = "tl.model:TLNamedPart";
+
+	/** The name of the property {@link TLVisibleColumns#getVisibleColumns()}, which declares none. */
+	private static final String VISIBLE_COLUMNS_PROPERTY = "visible-columns";
+
+	/** The attribute holding the annotations of a model element. */
+	private static final String ANNOTATIONS_ATTRIBUTE = "tl.model:TLModelPart#annotations";
+
 	private ReactContext _context;
+
+	/** The dialogs opened in {@link #_context}. */
+	private RecordingDialogManager _dialogs;
 
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		_context = new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+		SSEUpdateQueue queue = new SSEUpdateQueue();
+		_dialogs = new RecordingDialogManager();
+		queue.setDialogManager(_dialogs);
+		_context = new DefaultReactContext("", "test", queue, new ReactWindowRegistry("test"));
 	}
 
 	/** One concrete module annotation to edit - the base interface cannot be instantiated. */
@@ -341,6 +379,7 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 		// only confirming changes the field's value, which is what could restart the editor.
 		ReactButtonControl confirm = buttonLabelled(holder, label(I18NConstants.CONFIRM_ENTRY));
 		assertNotNull("A pending entry must offer a Confirm button.", confirm);
+		TestFormCommitsPendingEntries.fillMandatoryValues(holder);
 		confirm.executeCommand("click", Collections.emptyMap());
 
 		assertEquals("The annotation must have reached the field.",
@@ -511,12 +550,271 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 		}
 	}
 
+	/** The annotations are previewed by the names of their kinds, as the editor names its entries. */
+	public void testThePreviewNamesTheKindsOfTheAnnotations() {
+		AnnotationsFieldControlProvider provider = new AnnotationsFieldControlProvider();
+		FieldSpec field = FieldSpec.of(TLAnnotation.class, null);
+
+		assertEquals(PolymorphicOptions.labelFor(JavaPackage.class) + ", "
+			+ PolymorphicOptions.labelFor(TLModuleDisplayGroup.class),
+			provider.previewText(field, List.of(someAnnotation(), completeDisplayGroup())));
+		assertEquals("No annotations, nothing to preview.", "", provider.previewText(field, List.of()));
+		assertEquals("", provider.previewText(field, null));
+	}
+
+	/** Without annotations there is nothing a dialog could show. */
+	public void testNoAnnotationsAreEmpty() {
+		AnnotationsFieldControlProvider provider = new AnnotationsFieldControlProvider();
+		FieldSpec field = FieldSpec.of(TLAnnotation.class, null);
+
+		assertTrue(provider.isEmpty(field, List.of()));
+		assertTrue(provider.isEmpty(field, null));
+		assertFalse(provider.isEmpty(field, List.of(someAnnotation())));
+	}
+
+	/**
+	 * A value displayed without the element holding it gets an editor all the same, in a container
+	 * standing for no element in particular.
+	 */
+	public void testAValueWithoutItsElementIsDisplayed() {
+		AbstractFieldModel model = new AbstractFieldModel(new ArrayList<>(List.of(someAnnotation())));
+		model.setEditable(false);
+
+		ReactControl editor = new AnnotationsFieldControlProvider()
+			.createControl(_context, FieldSpec.of(TLAnnotation.class, null), model);
+
+		assertTrue("The annotation must be shown: " + texts(editor),
+			texts(editor).contains(PolymorphicOptions.labelFor(JavaPackage.class)));
+	}
+
+	/**
+	 * A table cell shows the annotations of a model element by their names, and their full editor,
+	 * read-only, in a dialog.
+	 */
+	public void testACellPreviewsTheAnnotationsAndShowsThemInADialog() {
+		ReactCompactFieldControl cell = displayCell(null, List.of(someAnnotation(), completeDisplayGroup()));
+
+		assertEquals(PolymorphicOptions.labelFor(JavaPackage.class) + ", "
+			+ PolymorphicOptions.labelFor(TLModuleDisplayGroup.class), cell.getPreviewText());
+		assertTrue("Annotations offer a dialog showing them.", cell.isOpenerShown());
+
+		cell.openEditor(_context);
+
+		assertEquals(1, _dialogs._open.size());
+		ReactControl dialog = _dialogs._open.peek();
+		List<String> texts = texts(dialog);
+		assertTrue("The dialog must show the first annotation: " + texts,
+			texts.contains(PolymorphicOptions.labelFor(JavaPackage.class)));
+		assertTrue("...and the second one: " + texts,
+			texts.contains(PolymorphicOptions.labelFor(TLModuleDisplayGroup.class)));
+		assertEquals("Both annotations must be shown.", 2, entries(dialog));
+		assertNull("A displayed annotation cannot be removed.",
+			buttonLabelled(dialog, label(I18NConstants.REMOVE_ENTRY)));
+	}
+
+	/** A cell without annotations has nothing to open. */
+	public void testACellWithoutAnnotationsOffersNoDialog() {
+		ReactCompactFieldControl cell = displayCell(null, List.of());
+
+		assertEquals("", cell.getPreviewText());
+		assertFalse("No annotations, nothing to show in a dialog.", cell.isOpenerShown());
+	}
+
+	/**
+	 * The dialog of a cell shows annotations whose options are computed from the element they
+	 * annotate.
+	 *
+	 * <p>
+	 * The default columns of a type are offered from the attributes of the annotated type, which
+	 * the option function finds through the form model the annotations are displayed in.
+	 * </p>
+	 */
+	public void testACellShowsAnnotationsWhoseOptionsReachOutwards() {
+		TLType owner = TLModelUtil.findType(NAMED_PART);
+		MainProperties columns = TypedConfiguration.newConfigItem(MainProperties.class);
+		columns.getProperties().add("name");
+
+		ReactCompactFieldControl cell = displayCell(owner, List.of(columns));
+		cell.openEditor(_context);
+
+		assertEquals(1, _dialogs._open.size());
+		List<String> texts = texts(_dialogs._open.peek());
+		assertTrue("The dialog must show the annotation: " + texts,
+			texts.contains(PolymorphicOptions.labelFor(MainProperties.class)));
+	}
+
+	/**
+	 * A cell knowing no element shows annotations whose options are computed from their element
+	 * all the same: without the element there are no options, but the values are displayed.
+	 */
+	public void testACellWithoutElementShowsAnnotationsWhoseOptionsReachOutwards() {
+		// Set through the property, as a parsed annotation has it: a value only added to the live
+		// collection counts as unset and is not copied along into the editor.
+		MainProperties columns = TypedConfiguration.newConfigItem(MainProperties.class);
+		columns.update(columns.descriptor().getProperty(MainProperties.PROPERTIES), List.of("name"));
+		TLVisibleColumns visible = TypedConfiguration.newConfigItem(TLVisibleColumns.class);
+		visible.update(visible.descriptor().getProperty(VISIBLE_COLUMNS_PROPERTY), Set.of("name"));
+
+		ReactCompactFieldControl cell = displayCell(null, List.of(columns, visible));
+		cell.openEditor(_context);
+
+		assertEquals(1, _dialogs._open.size());
+		ReactControl dialog = _dialogs._open.peek();
+		List<String> texts = texts(dialog);
+		assertTrue("The dialog must show the default columns: " + texts,
+			texts.contains(PolymorphicOptions.labelFor(MainProperties.class)));
+		assertTrue("...and the visible columns: " + texts,
+			texts.contains(PolymorphicOptions.labelFor(TLVisibleColumns.class)));
+		assertEquals("Both annotations must be shown.", 2, entries(dialog));
+		assertTrue("The chosen column must still be displayed: " + texts, texts.contains("name"));
+	}
+
+	/**
+	 * An editable cell previews the annotations as well, and its dialog edits them around the
+	 * element of the row, although the dialog edits a copy of the value.
+	 */
+	public void testAnEditableCellEditsTheAnnotationsInADialog() {
+		TLType owner = TLModelUtil.findType(NAMED_PART);
+		AttributeFieldModel model = new AttributeFieldModel(owner, annotationsPart());
+
+		ReactControl control = FieldControlService.getInstance().createCellControl(_context, annotationsPart(), model);
+
+		assertTrue("Annotations need more room than a cell offers: " + control.getClass().getName(),
+			control instanceof ReactCompactFieldControl);
+		ReactCompactFieldControl cell = (ReactCompactFieldControl) control;
+		assertTrue("The preview must name the default columns of the type: " + cell.getPreviewText(),
+			cell.getPreviewText().contains(PolymorphicOptions.labelFor(MainProperties.class)));
+
+		cell.openEditor(_context);
+
+		assertEquals(1, _dialogs._open.size());
+		ReactControl dialog = _dialogs._open.peek();
+		assertTrue("The dialog must show the annotation: " + texts(dialog),
+			texts(dialog).contains(PolymorphicOptions.labelFor(MainProperties.class)));
+		assertNotNull("The dialog edits the annotations.",
+			buttonLabelled(dialog, label(I18NConstants.REMOVE_ENTRY)));
+	}
+
+	/** The form field at the model element itself shows the editor directly, not a preview. */
+	public void testTheFormFieldAtTheElementShowsTheEditor() {
+		TLType owner = TLModelUtil.findType(NAMED_PART);
+		AttributeFieldModel model = new AttributeFieldModel(owner, annotationsPart());
+		model.setEditable(false);
+
+		ReactControl control = FieldControlService.getInstance().createFieldControl(_context, annotationsPart(), model);
+
+		assertFalse("A form has the room for the editor.", control instanceof ReactCompactFieldControl);
+		assertTrue("The editor must show the annotation of the element: " + texts(control),
+			texts(control).contains(PolymorphicOptions.labelFor(MainProperties.class)));
+	}
+
+	/**
+	 * The control displaying the given annotations in a table cell of the column showing the
+	 * annotations of model elements.
+	 *
+	 * @param owner
+	 *        The element the annotations belong to, {@code null} for none.
+	 */
+	private ReactCompactFieldControl displayCell(Object owner, List<? extends TLAnnotation> annotations) {
+		ReactControl control = FieldControlService.getInstance()
+			.createDisplayControl(_context, ColumnType.of(annotationsPart()), owner, new ArrayList<>(annotations));
+		assertTrue("Annotations need more room than a cell offers: " + control.getClass().getName(),
+			control instanceof ReactCompactFieldControl);
+		return (ReactCompactFieldControl) control;
+	}
+
+	private static TLStructuredTypePart annotationsPart() {
+		return (TLStructuredTypePart) TLModelUtil.resolveModelPart(ANNOTATIONS_ATTRIBUTE);
+	}
+
+	private static TLModuleDisplayGroup completeDisplayGroup() {
+		TLModuleDisplayGroup result = TypedConfiguration.newConfigItem(TLModuleDisplayGroup.class);
+		result.setValue("some.group");
+		return result;
+	}
+
+	/**
+	 * The texts displayed anywhere below the given control: the texts shown as such, and the labels
+	 * of the chosen options - an entry whose kind may be chosen among several names it in its type
+	 * selector rather than by a text.
+	 */
+	private static List<String> texts(ReactControl control) {
+		List<String> result = new ArrayList<>();
+		collectTexts(control, result);
+		return result;
+	}
+
+	private static void collectTexts(ReactControl control, List<String> result) {
+		if (control instanceof ReactTextControl text) {
+			result.add(text.getText());
+		}
+		if (control.scriptingScalarState().get("value") instanceof List<?> chosen) {
+			for (Object option : chosen) {
+				if (option instanceof Map<?, ?> map && map.get("label") instanceof String label) {
+					result.add(label);
+				}
+			}
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			collectTexts(child, result);
+		}
+	}
+
+	/** The number of annotations the given editor shows, one group each. */
+	private static int entries(ReactControl control) {
+		if (control instanceof ReactFormGroupControl) {
+			return 1;
+		}
+		int result = 0;
+		for (ReactControl child : control.displayedChildren()) {
+			result += entries(child);
+		}
+		return result;
+	}
+
+	/**
+	 * A {@link DialogManager} holding a stack of open dialogs.
+	 */
+	private static final class RecordingDialogManager implements DialogManager {
+
+		final Deque<ReactControl> _open = new ArrayDeque<>();
+
+		@Override
+		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
+				DialogResultHandler<Void> handler) {
+			_open.push(child);
+			return null;
+		}
+
+		@Override
+		public void closeTopDialog(DialogResult<Void> result) {
+			_open.pop();
+		}
+
+		@Override
+		public void closeDialogsAbove(DialogHandle dialog) {
+			// Not used.
+		}
+
+		@Override
+		public List<StateHandler> dirtyHandlers() {
+			return List.of();
+		}
+
+		@Override
+		public void closeAllDialogs(DialogResult<Void> result) {
+			throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
+		}
+	}
+
 	/**
 	 * Suite requiring the services the configuration editor builds its fields with.
 	 *
 	 * <p>
 	 * An option function of an edited property may reach into the model, as the type of a singleton
-	 * does, so the model service and the knowledge base it needs are part of the setup.
+	 * does, so the model service and the knowledge base it needs are part of the setup. A table cell
+	 * resolves its control through the {@link FieldControlService}, and its dialog takes its button
+	 * icons from the theme.
 	 * </p>
 	 */
 	public static Test suite() {
@@ -524,6 +822,7 @@ public class TestAnnotationsFieldControlProvider extends BasicTestCase {
 			ServiceTestSetup.createStarterFactoryForModules(
 				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE,
 				ModelService.Module.INSTANCE, LabelProviderService.Module.INSTANCE,
-				ConfigControlService.Module.INSTANCE));
+				ConfigControlService.Module.INSTANCE, FieldControlService.Module.INSTANCE,
+				ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE));
 	}
 }

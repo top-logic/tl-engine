@@ -71,7 +71,8 @@ public class TestCancelInterruptsNoTool extends TestCase {
 	 */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.withThreadContext(new TestSuite(TestCancelInterruptsNoTool.class)));
+			ServiceTestSetup.withThreadContext(ServiceTestSetup.createSetup(
+				new TestSuite(TestCancelInterruptsNoTool.class), AgentRuntimeService.Module.INSTANCE)));
 	}
 
 	@Override

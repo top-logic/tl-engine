@@ -84,6 +84,7 @@ test('calendar: das Anlegen-Feld ist nicht blass', () => {
 
 test('calendar: das Anlegen-Feld bricht um und wächst, der Titel im Zeitraster bricht um', () => {
   const feld = kalenderRegel('.tl-calendar__event .tl-calendar__create');
+  assert.match(feld, /(^|[\s;])flex:\s*1\b/);
   assert.match(feld, /field-sizing:\s*content/);
   assert.match(feld, /max-block-size:\s*100%/);
   assert.match(feld, /resize:\s*none/);

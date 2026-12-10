@@ -321,8 +321,10 @@
 }
 
 /* Das Feld beim Anlegen (textarea.tl-field): randlos auf der Fläche des Platzhalters wie der Zelleditor der Tabelle. Ein
-   langer Titel bricht um, statt seitlich aus dem Feld zu laufen; das Feld wächst mit ihm bis zur Höhe des Platzhalters. */
+   langer Titel bricht um, statt seitlich aus dem Feld zu laufen. Im Zeitraster füllt das Feld den Platzhalter (flex), in
+   jedem Browser; in der einzeiligen Ganztagszeile und im Monat wächst es, wo der Browser field-sizing kennt, mit dem Titel. */
 .tl-calendar__event .tl-calendar__create {
+  flex: 1;
   inline-size: 100%;
   min-width: 0;
   min-height: 0;

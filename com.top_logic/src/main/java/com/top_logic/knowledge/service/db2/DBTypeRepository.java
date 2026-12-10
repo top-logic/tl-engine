@@ -504,8 +504,8 @@ public class DBTypeRepository extends AbstractTypeSystem implements MORepository
 	 * a knowledge base does.
 	 * </p>
 	 */
-	public static void checkBinaryAttributes(InstantiationContext context, DBTypeRepository repository) {
-		for (MetaObject type : repository.metaMap.values()) {
+	public static void checkBinaryAttributes(InstantiationContext context, MORepository repository) {
+		for (MetaObject type : repository.getMetaObjects()) {
 			if (!(type instanceof MOStructure)) {
 				continue;
 			}

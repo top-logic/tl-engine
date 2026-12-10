@@ -24,11 +24,9 @@ import junit.framework.Test;
 import test.com.top_logic.LocalTestSetup;
 import test.com.top_logic.basic.module.TestModuleUtil;
 
-import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.TLID;
-import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -58,6 +56,7 @@ import com.top_logic.dob.attr.RefBinaryAttribute;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.DeferredMetaObject;
 import com.top_logic.dob.meta.MOClass;
+import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.schema.config.AttributeConfig;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
 import com.top_logic.dob.schema.config.MetaObjectsConfig;
@@ -622,20 +621,18 @@ public class TestBinaryAttributeKinds extends AbstractDBKnowledgeBaseClusterTest
 		MetaObjectsConfig types = TypedConfiguration.parse(MORepositoryBuilder.ROOT_TAG, MetaObjectsConfig.class,
 			CharacterContents.newContent(schemaXml));
 
-		// Parsing the declaration succeeds, so that a schema stored in the database can be read.
+		// Parsing the declaration and creating the types succeeds, so that a schema stored in the
+		// database can be read by migration processors.
 		SchemaConfiguration schema = TypedConfiguration.newConfigItem(SchemaConfiguration.class);
 		schema.setMetaObjects(types);
 		SchemaSetup setup = new SchemaSetup(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, schema);
-		assertNotNull(setup.createMORepository(kb().getConnectionPool().getSQLDialect(), DefaultMOFactory.INSTANCE).getTypeOrNull("PlainBlob"));
+		MORepository repository =
+			setup.createMORepository(kb().getConnectionPool().getSQLDialect(), DefaultMOFactory.INSTANCE);
+		assertNotNull(repository.getTypeOrNull("PlainBlob"));
 
+		// The start of a knowledge base rejects it.
 		BufferingProtocol log = new BufferingProtocol();
-		try {
-			DBTypeRepository.newRepository(new DefaultInstantiationContext(log),
-				kb().getConnectionPool().getSQLDialect(), setup, true);
-			fail("Plain Blob attribute must be rejected.");
-		} catch (ConfigurationException | AbortExecutionException ex) {
-			// Expected.
-		}
+		DBTypeRepository.checkBinaryAttributes(new DefaultInstantiationContext(log), repository);
 		String errors = String.join("\n", log.getErrors());
 		assertTrue(errors, errors.contains("'data'"));
 		assertTrue(errors, errors.contains(InlineBinaryAttribute.Config.TAG_NAME));

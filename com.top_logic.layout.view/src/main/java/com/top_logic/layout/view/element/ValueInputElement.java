@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.DeletedObjects;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
@@ -13,7 +16,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.command.ActionScopeDefinition;
 import com.top_logic.layout.view.command.ActionScope;
@@ -88,9 +90,6 @@ import com.top_logic.model.annotate.TLValueNormalizer;
 import com.top_logic.model.annotate.util.ValueCountConstraintCheck;
 import com.top_logic.model.annotate.util.ValueNormalizer;
 import com.top_logic.model.config.AttributeConfigBase;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -324,8 +323,7 @@ public class ValueInputElement implements UIElement {
 		 */
 		@Name(OPTIONS)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getOptions();
+		PolymorphicConfiguration<? extends InputFunction> getOptions();
 
 		/**
 		 * The order the options are offered in, or nothing to offer them in the order their source
@@ -639,7 +637,7 @@ public class ValueInputElement implements UIElement {
 
 	private final TLModelPartRef _typeRef;
 
-	private final QueryExecutor _options;
+	private final InputFunction _options;
 
 	private final List<InputRef> _inputRefs;
 
@@ -698,7 +696,7 @@ public class ValueInputElement implements UIElement {
 	public ValueInputElement(InstantiationContext context, Config config) {
 		_valueRef = config.getValue();
 		_typeRef = config.getType();
-		_options = InputScript.compile(config, Config.OPTIONS);
+		_options = context.getInstance(config.getOptions());
 		_inputRefs = config.getInputs();
 		_observedTypes = config.getObservedTypes();
 		_optionOrder = config.getOptionOrder();
@@ -1024,7 +1022,15 @@ public class ValueInputElement implements UIElement {
 	 *        passed on as nothing.
 	 */
 	private List<?> options(TLType type, Object[] inputValues) {
-		return AttributeOptions.optionsFor(type, _options, inputValues);
+		if (_options == null) {
+			return AttributeOptions.optionsFor(type);
+		}
+		Object[] values = new Object[inputValues.length];
+		for (int n = 0, cnt = values.length; n < cnt; n++) {
+			values[n] = DeletedObjects.withoutDeleted(inputValues[n]);
+		}
+		InputValues inputs = InputValues.of(InputRef.names(_inputRefs), values);
+		return AttributeOptions.optionsFor(type, () -> _options.compute(inputs));
 	}
 
 }

@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.dnd;
 
+import com.top_logic.model.search.script.ImplicitVariables;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ViewActions;
 import java.util.ArrayList;
@@ -22,7 +23,6 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.layout.view.channel.ViewScripts;
 import com.top_logic.layout.view.command.LiveExecutability;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewExecutabilityRules;
@@ -85,7 +85,8 @@ public record DeclaredDrop(DropConfig config, DropSignature signature, List<View
 		List<ViewAction> actions = ViewActions.instantiate(context, config.getActions(), scope);
 		Expr refuseIf = config.getRefuseIf();
 		return new DeclaredDrop(config, signature, actions,
-			ViewScripts.compileOptional(refuseIf, DropArguments.names(config, signature)));
+			ImplicitVariables.compileOptional(refuseIf, DropArguments.names(config, signature),
+				com.top_logic.layout.view.channel.I18NConstants.HINT_DECLARE_INPUT));
 	}
 
 	/**

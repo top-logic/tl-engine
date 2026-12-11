@@ -63,6 +63,11 @@ public class TestTidResolverDiagnostics extends BasicTestCase {
 	static class NoRead implements ModelSecurity {
 
 		@Override
+		public boolean canDiscover(TLObject obj) {
+			return false;
+		}
+
+		@Override
 		public boolean canRead(TLObject obj) {
 			return false;
 		}

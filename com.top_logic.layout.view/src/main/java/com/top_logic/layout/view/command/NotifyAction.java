@@ -20,8 +20,6 @@ import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.MessageDialogControl;
 import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.layout.view.channel.NamedInputs;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.Resources;
 
 /**
@@ -149,8 +147,7 @@ public class NotifyAction extends ArgumentsViewAction {
 		 */
 		@Name("expr")
 		@Mandatory
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getExpr();
 
 		/**
 		 * How serious the message is.
@@ -206,7 +203,7 @@ public class NotifyAction extends ArgumentsViewAction {
 	 */
 	@CalledByReflection
 	public NotifyAction(InstantiationContext context, Config config) {
-		this(ActionScript.compile(config.getExpr(), ActionScope.of(context), config.getInputs()), config.getKind(),
+		this(ActionScript.of(context.getInstance(config.getExpr()), config.getInputs()), config.getKind(),
 			config.getDisplay(),
 			config.isStop(), config.getTitle());
 	}

@@ -314,6 +314,20 @@ public final class ChatCommandDriver {
 	}
 
 	/**
+	 * Runs a command as a consumer other than the browser sends it - a script, or an agent that
+	 * operates the page -, and answers with the properties of its reply that are set.
+	 *
+	 * @see ChatControl#executeCommand(String, Map)
+	 */
+	public Map<String, Object> commandNotFromBrowser(ChatControl control, String name, Map<String, Object> arguments) {
+		return fields(inWindowUnchecked(() -> {
+			try (Interaction interaction = _registry.beginInteraction()) {
+				return control.executeCommand(name, arguments);
+			}
+		}));
+	}
+
+	/**
 	 * Reads what the data route of the conversation answers for the given key, as the browser reads
 	 * a transcript; <code>null</code> for a key that names nothing the account may read.
 	 */

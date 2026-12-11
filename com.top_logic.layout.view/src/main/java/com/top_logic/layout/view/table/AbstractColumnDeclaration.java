@@ -34,8 +34,11 @@ import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.channel.ChannelInputs;
+import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.AnnotationCssClassProvider;
@@ -52,9 +55,6 @@ import com.top_logic.model.annotate.ui.TLCssClass;
 import com.top_logic.model.annotate.ui.ToCssClass;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.table.CellExistence;
 import com.top_logic.table.ColumnAlignment;
 import com.top_logic.table.ColumnFilter;
@@ -230,8 +230,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		@Name(CAN_UPDATE)
 		@Nullable
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getCanUpdate();
+		PolymorphicConfiguration<? extends ItemFunction> getCanUpdate();
 
 		/**
 		 * The direction this column is sorted in when the table is first shown, or unset to leave
@@ -281,8 +280,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		 */
 		@Name(AGGREGATE)
 		@Supplies(MEMBERS_VARIABLE)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getAggregate();
+		PolymorphicConfiguration<? extends ItemFunction> getAggregate();
 
 		/**
 		 * Whether the column is shown from the start.
@@ -345,8 +343,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		@Name(COMPARATOR)
 		@Supplies(LEFT_VARIABLE)
 		@Supplies(RIGHT_VARIABLE)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getComparator();
+		PolymorphicConfiguration<? extends ValueComparator> getComparator();
 
 		/**
 		 * The tooltip of a cell of the column: an expression computing what the user reads when
@@ -367,8 +364,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		@Name(TOOLTIP)
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTooltip();
+		PolymorphicConfiguration<? extends CellFunction> getTooltip();
 
 		/**
 		 * The CSS class of a cell of the column: an expression computing the class from the row and
@@ -403,8 +399,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		@Name(CELL_CLASS)
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getCellClass();
+		PolymorphicConfiguration<? extends CellFunction> getCellClass();
 
 		/**
 		 * The color role of a cell of the column: an expression computing the role the cell is
@@ -449,8 +444,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		@Name(CELL_ROLE)
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getCellRole();
+		PolymorphicConfiguration<? extends CellFunction> getCellRole();
 
 		/**
 		 * The color role of the heading of the column: an expression computing the role the heading
@@ -484,8 +478,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		 * </pre>
 		 */
 		@Name(HEADER_ROLE)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getHeaderRole();
+		PolymorphicConfiguration<? extends InputFunction> getHeaderRole();
 
 		/**
 		 * The CSS class of the heading of the column: an expression computing the class the
@@ -506,8 +499,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		 * </p>
 		 */
 		@Name(HEADER_CLASS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getHeaderClass();
+		PolymorphicConfiguration<? extends InputFunction> getHeaderClass();
 
 		/**
 		 * How a cell of the column displays its value, in place of the display the type of the
@@ -579,28 +571,28 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	private final boolean _readonly;
 
 	/** The compiled {@link Config#getCanUpdate() edit condition}, {@code null} for none. */
-	private final QueryExecutor _canUpdate;
+	private final ItemFunction _canUpdate;
 
 	private final SortDirection _sort;
 
 	private final int _width;
 
-	private final QueryExecutor _aggregate;
+	private final ItemFunction _aggregate;
 
-	private final QueryExecutor _comparator;
+	private final ValueComparator _comparator;
 
-	private final QueryExecutor _tooltip;
+	private final CellFunction _tooltip;
 
 	private final ColumnAlignment _align;
-	private final QueryExecutor _cellClass;
+	private final CellFunction _cellClass;
 
-	private final QueryExecutor _cellRole;
+	private final CellFunction _cellRole;
 
 	/** The compiled {@link Config#getHeaderRole() header role}, {@code null} for none. */
-	private final QueryExecutor _headerRole;
+	private final InputFunction _headerRole;
 
 	/** The compiled {@link Config#getHeaderClass() header class}, {@code null} for none. */
-	private final QueryExecutor _headerClass;
+	private final InputFunction _headerClass;
 
 	/**
 	 * The inputs whose values the {@link #_headerRole} and the {@link #_headerClass} see, empty
@@ -619,7 +611,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	private final List<InputRef> _scriptInputs;
 
 	/** The compiled {@link Config#getExistsIf() existence condition}, {@code null} for none. */
-	private final QueryExecutor _existsIf;
+	private final InputFunction _existsIf;
 
 	/** The inputs whose values the {@link #_existsIf} sees, empty without one. */
 	private final List<InputRef> _existsInputs;
@@ -649,25 +641,25 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		_emptyGroupLabel = config.getEmptyGroupLabel();
 		_binding = binding(context, config.getFilter());
 		_readonly = config.getReadonly();
-		_canUpdate = InputScript.compile(config, Config.CAN_UPDATE);
+		_canUpdate = context.getInstance(config.getCanUpdate());
 		_sort = config.getSort();
 		_width = config.getWidth();
-		_aggregate = InputScript.compile(config, Config.AGGREGATE);
-		_comparator = InputScript.compile(config, Config.COMPARATOR);
-		_tooltip = InputScript.compile(config, Config.TOOLTIP);
+		_aggregate = context.getInstance(config.getAggregate());
+		_comparator = context.getInstance(config.getComparator());
+		_tooltip = context.getInstance(config.getTooltip());
 		_align = config.getAlign();
-		_cellClass = InputScript.compile(config, Config.CELL_CLASS);
-		_cellRole = InputScript.compile(config, Config.CELL_ROLE);
+		_cellClass = context.getInstance(config.getCellClass());
+		_cellRole = context.getInstance(config.getCellRole());
 		_display = context.getInstance(config.getDisplay());
 		boolean scripted = _canUpdate != null || _aggregate != null || _comparator != null || _tooltip != null
 			|| _cellClass != null || _cellRole != null;
 		_scriptInputs =
 			scripted ? InputScript.inputs(config, config.descriptor().getProperty(Config.AGGREGATE)) : List.of();
-		_existsIf = InputScript.compile(config, Config.EXISTS_IF);
+		_existsIf = context.getInstance(config.getExistsIf());
 		_existsInputs = _existsIf != null
 			? InputScript.inputs(config, config.descriptor().getProperty(Config.EXISTS_IF)) : List.of();
-		_headerRole = InputScript.compile(config, Config.HEADER_ROLE);
-		_headerClass = InputScript.compile(config, Config.HEADER_CLASS);
+		_headerRole = context.getInstance(config.getHeaderRole());
+		_headerClass = context.getInstance(config.getHeaderClass());
 		_headerInputs = _headerRole != null || _headerClass != null
 			? InputScript.inputs(config, config.descriptor().getProperty(Config.HEADER_ROLE)) : List.of();
 		_hiddenByDefault = !config.getVisible();
@@ -822,11 +814,12 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		ColumnType annotatedType = _annotations == null ? type : type.annotatedBy(_annotations);
 		List<ViewChannel> inputs =
 			_scriptInputs.isEmpty() ? List.of() : ChannelInputs.resolve(scope.context(), _scriptInputs);
+		InputValues values = ChannelInputs.values(_scriptInputs, inputs);
 		return new ColumnSetup(name, _label != null ? _label : label, annotatedType, value, scope.context(), _binding,
-			_width, editing(editing, inputs), aggregate(_aggregate, inputs), comparator(_comparator, inputs),
-			_hiddenByDefault, _export, tooltip(_tooltip, inputs),
-			AnnotationCssClassProvider.join(attributeClass(annotatedType), cellClass(_cellClass, inputs)),
-			cellRole(_cellRole, inputs), _display, _sortable, _align, exists(_existsIf, _existsInputs, scope),
+			_width, editing(editing, values), aggregate(_aggregate, values), comparator(_comparator, values),
+			_hiddenByDefault, _export, tooltip(_tooltip, values),
+			AnnotationCssClassProvider.join(attributeClass(annotatedType), cellClass(_cellClass, values)),
+			cellRole(_cellRole, values), _display, _sortable, _align, exists(_existsIf, _existsInputs, scope),
 			cellExists, header(scope), ChannelCondition.ALWAYS, _emptyGroupLabel);
 	}
 
@@ -838,18 +831,17 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	 * @param editing
 	 *        How the kind of the column edits a cell, {@code null} for no edit.
 	 * @param inputs
-	 *        The channels of the inputs of the condition.
+	 *        The values of the inputs of the condition.
 	 */
-	private CellEditing editing(CellEditing editing, List<ViewChannel> inputs) {
+	private CellEditing editing(CellEditing editing, InputValues inputs) {
 		if (_readonly || editing == null) {
 			return null;
 		}
-		QueryExecutor canUpdate = _canUpdate;
+		ItemFunction canUpdate = _canUpdate;
 		if (canUpdate == null) {
 			return editing;
 		}
-		Predicate<Object> rows =
-			row -> SearchExpression.isTrue(canUpdate.execute(ChannelInputs.arguments(inputs, row)));
+		Predicate<Object> rows = row -> SearchExpression.isTrue(canUpdate.apply(inputs, row));
 		return editing.restrictedTo(rows);
 	}
 
@@ -865,26 +857,32 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		if (_headerRole == null && _headerClass == null) {
 			return ColumnHeader.NONE;
 		}
-		return ColumnHeader.of(_headerRole, _headerClass, ChannelInputs.resolve(scope.context(), _headerInputs));
+		List<ViewChannel> channels = ChannelInputs.resolve(scope.context(), _headerInputs);
+		InputValues values = ChannelInputs.values(_headerInputs, channels);
+		InputFunction role = _headerRole;
+		InputFunction cssClass = _headerClass;
+		return ColumnHeader.of(role == null ? null : () -> role.compute(values),
+			cssClass == null ? null : () -> cssClass.compute(values), channels);
 	}
 
 	/**
 	 * The condition under which a column exists, {@link ChannelCondition#ALWAYS} for a column
 	 * without one.
 	 *
-	 * @param executor
-	 *        The compiled {@link ExistsIfConfig#getExistsIf() existence condition}, {@code null}
-	 *        for none.
+	 * @param function
+	 *        The {@link ExistsIfConfig#getExistsIf() existence condition}, {@code null} for none.
 	 * @param inputs
 	 *        The inputs it sees.
 	 * @param scope
 	 *        What the column is resolved against, holding the session the channels belong to.
 	 */
-	static ChannelCondition exists(QueryExecutor executor, List<InputRef> inputs, ColumnResolution scope) {
-		if (executor == null) {
+	static ChannelCondition exists(InputFunction function, List<InputRef> inputs, ColumnResolution scope) {
+		if (function == null) {
 			return ChannelCondition.ALWAYS;
 		}
-		return ChannelCondition.of(executor, ChannelInputs.resolve(scope.context(), inputs));
+		List<ViewChannel> channels = ChannelInputs.resolve(scope.context(), inputs);
+		InputValues values = ChannelInputs.values(inputs, channels);
+		return ChannelCondition.of(() -> function.compute(values), channels);
 	}
 
 	/**
@@ -913,15 +911,15 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	 * nothing.
 	 *
 	 * @param executor
-	 *        The compiled {@link Config#getAggregate()}, applied to the member rows of every group.
+	 *        The {@link Config#getAggregate()}, applied to the member rows of every group.
 	 * @param inputs
-	 *        The channels of its inputs.
+	 *        The values of its inputs.
 	 */
-	private static Function<List<Object>, Object> aggregate(QueryExecutor executor, List<ViewChannel> inputs) {
+	private static Function<List<Object>, Object> aggregate(ItemFunction executor, InputValues inputs) {
 		if (executor == null) {
 			return null;
 		}
-		return members -> executor.execute(ChannelInputs.arguments(inputs, members));
+		return members -> executor.apply(inputs, members);
 	}
 
 	/**
@@ -929,15 +927,15 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	 * type-derived order.
 	 *
 	 * @param executor
-	 *        The compiled {@link Config#getComparator()}, applied to every pair of values compared.
+	 *        The {@link Config#getComparator()}, applied to every pair of values compared.
 	 * @param inputs
-	 *        The channels of its inputs.
+	 *        The values of its inputs.
 	 */
-	private static Comparator<Object> comparator(QueryExecutor executor, List<ViewChannel> inputs) {
+	private static Comparator<Object> comparator(ValueComparator executor, InputValues inputs) {
 		if (executor == null) {
 			return null;
 		}
-		return order((value1, value2) -> executor.execute(ChannelInputs.arguments(inputs, value1, value2)));
+		return order((value1, value2) -> executor.compare(inputs, value1, value2));
 	}
 
 	/**
@@ -945,15 +943,15 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	 * column whose cells have none.
 	 *
 	 * @param executor
-	 *        The compiled {@link Config#getTooltip()}.
+	 *        The {@link Config#getTooltip()}.
 	 * @param inputs
-	 *        The channels of its inputs.
+	 *        The values of its inputs.
 	 */
-	private static BiFunction<Object, Object, String> tooltip(QueryExecutor executor, List<ViewChannel> inputs) {
+	private static BiFunction<Object, Object, String> tooltip(CellFunction executor, InputValues inputs) {
 		if (executor == null) {
 			return null;
 		}
-		return (row, value) -> tooltipText(executor.execute(ChannelInputs.arguments(inputs, row, value)));
+		return (row, value) -> tooltipText(executor.apply(inputs, row, value));
 	}
 
 	/**
@@ -961,15 +959,15 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	 * column whose cells have none. The function answers {@code null} for a cell without a class.
 	 *
 	 * @param executor
-	 *        The compiled {@link Config#getCellClass()}.
+	 *        The {@link Config#getCellClass()}.
 	 * @param inputs
-	 *        The channels of its inputs.
+	 *        The values of its inputs.
 	 */
-	private static BiFunction<Object, Object, String> cellClass(QueryExecutor executor, List<ViewChannel> inputs) {
+	private static BiFunction<Object, Object, String> cellClass(CellFunction executor, InputValues inputs) {
 		if (executor == null) {
 			return null;
 		}
-		return (row, value) -> cssClass(executor.execute(ChannelInputs.arguments(inputs, row, value)));
+		return (row, value) -> cssClass(executor.apply(inputs, row, value));
 	}
 
 	/**
@@ -993,16 +991,15 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	 * a column whose cells have none. The function answers {@code null} for a cell without a role.
 	 *
 	 * @param executor
-	 *        The compiled {@link Config#getCellRole()}.
+	 *        The {@link Config#getCellRole()}.
 	 * @param inputs
-	 *        The channels of its inputs.
+	 *        The values of its inputs.
 	 */
-	private static BiFunction<Object, Object, ValueColor> cellRole(QueryExecutor executor,
-			List<ViewChannel> inputs) {
+	private static BiFunction<Object, Object, ValueColor> cellRole(CellFunction executor, InputValues inputs) {
 		if (executor == null) {
 			return null;
 		}
-		return (row, value) -> valueColor(executor.execute(ChannelInputs.arguments(inputs, row, value)));
+		return (row, value) -> valueColor(executor.apply(inputs, row, value));
 	}
 
 	/**

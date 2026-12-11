@@ -32,6 +32,16 @@
 		</config>
 
 		<!--
+			A key of its own for the sign-ins at MCP servers, which DemoMcpSignInTest delivers as system
+			property, so that no test depends on the key of the secrets in the database.
+		-->
+		<config service-class="com.top_logic.ai.core.mcp.McpSignInService">
+			<instance class="com.top_logic.ai.core.mcp.McpSignInService"
+				key-secret="test_mcp_sign_in_key"
+			/>
+		</config>
+
+		<!--
 			The providers tl-ai-core ships, as the demo runs on them; no test calls a provider. The
 			bundled catalog only: a test must not depend on reaching the internet.
 		-->

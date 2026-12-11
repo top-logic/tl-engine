@@ -320,7 +320,7 @@ describe('touch drag', () => {
   it('drop hint lies after the touch drag image in the DOM', () => {
     installFinger();
 
-    /** A drop target refusing every drop, with the hint saying why, as table, tree and board show it. */
+    /** A drop target refusing every drop, with the hint saying why, as table, tree and data grid show it. */
     function RefusingTarget() {
       const [refused, setRefused] = React.useState(false);
       const moveRef = React.useRef<((at: HintAnchor) => void) | null>(null);

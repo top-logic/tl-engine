@@ -167,9 +167,17 @@ public interface RowSource<R> {
 	 * that is not returned names an object that is gone from the data.
 	 * </p>
 	 *
+	 * <p>
+	 * A returned key is the {@link Row#key() key} of the row itself, which may be another instance
+	 * than the given key it is equal to: the rows of an edited object and of the object itself, for
+	 * instance, are keyed by equal objects. Who keeps the returned keys works with the rows of this
+	 * source.
+	 * </p>
+	 *
 	 * @param keys
 	 *        The {@link Row#key() row keys} to check.
-	 * @return The keys among the given ones this source has a data row for.
+	 * @return The keys of the data rows of this source equal to one of the given keys, in the order
+	 *         the given keys have.
 	 */
 	Set<Object> containedKeys(Collection<?> keys);
 

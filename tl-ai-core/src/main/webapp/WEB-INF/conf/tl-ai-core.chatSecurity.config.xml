@@ -30,9 +30,9 @@
 	tl.ai.execution:AgentSession to a role of its own and brings that role to the session with its
 	usual means, e.g. a role rule over the session's subject.
 
-	The parts of a conversation - its runs, the questions a run asks, the plan of the conversation -
-	have no rights of their own: each delegates the whole decision to the object it belongs to, a
-	run and a plan item to their session, a question to its run. Whoever may read a session may read
+	The parts of a conversation - its runs, the turns and questions of a run, the plan of the
+	conversation - have no rights of their own: each delegates the whole decision to the object it
+	belongs to, a run and a plan item to their session, a turn and a question to its run. Whoever may read a session may read
 	its parts, and nobody else.
 
 	A memory decides through its own owner, not through its session: the session reference is
@@ -143,6 +143,15 @@
 								<!-- Grants of the application for the type (e.g. inherited from tl.model:TLObject) decide as well. -->
 								<self/>
 								<target reference="tl.ai.execution:InteractionRequest#execution"/>
+							</any-of>
+						</access-parent>
+					</class>
+					<class name="tl.ai.execution:Turn">
+						<access-parent>
+							<any-of>
+								<!-- Grants of the application for the type (e.g. inherited from tl.model:TLObject) decide as well. -->
+								<self/>
+								<target reference="tl.ai.execution:Turn#execution"/>
 							</any-of>
 						</access-parent>
 					</class>

@@ -16,6 +16,7 @@ import com.top_logic.ai.core.agent.subagent.SubagentResult;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 
 /**
  * The lead's log keeps one {@link Part.SubagentPart} per background subagent its turn started
@@ -228,8 +229,8 @@ public class TestSubagentPart extends TestCase {
 	}
 
 	/**
-	 * A recorded transcript takes the ended part in place of the running one, and keeps everything
-	 * else as it was written.
+	 * A recorded turn takes the ended part in place of the running one, and keeps everything else
+	 * as it was written.
 	 */
 	public void testTheEndedPartReplacesTheRecordedOne() throws Exception {
 		ConversationLog log = new ConversationLog();
@@ -239,13 +240,13 @@ public class TestSubagentPart extends TestCase {
 		listener.recordSubagentStarted("sa-1", "researcher", "find X", "call-1");
 		turn.addAssistantPart(new Part.TextPart("t-1", java.time.Instant.now(), "Ich habe gestartet."));
 		log.completeTurn();
-		String recorded = ConversationLogSerializer.toJson(log.turns());
+		PersistedTurn recorded = ConversationLogSerializer.toDtos(log.turns()).get(0);
 		Part.SubagentPart running = onlySubagentPart(turn);
 
-		String rewritten = ConversationLogSerializer.replacePart(recorded,
-			running.ended(Part.SubagentStatus.DONE, "X is 42.", "run-1"));
+		assertTrue(ConversationLogSerializer.replacePart(recorded,
+			running.ended(Part.SubagentStatus.DONE, "X is 42.", "run-1")));
 
-		Turn read = ConversationLogSerializer.fromJson(rewritten).turns().get(0);
+		Turn read = ConversationLogSerializer.fromDtos(List.of(recorded)).turns().get(0);
 		Part.SubagentPart ended = onlySubagentPart(read);
 		assertEquals(Part.SubagentStatus.DONE, ended.status());
 		assertEquals("run-1", ended.childRunId());
@@ -253,7 +254,7 @@ public class TestSubagentPart extends TestCase {
 		assertEquals("Bitte zählen", ((Part.TextPart) read.userParts().get(0)).text());
 		assertEquals(2, read.assistantParts().size());
 
-		assertNull("A transcript without the part is left alone.",
+		assertFalse("A turn without the part is left alone.",
 			ConversationLogSerializer.replacePart(recorded,
 				new Part.SubagentPart("other", java.time.Instant.now(), "sa-9", "a", "t", "", null,
 					Part.SubagentStatus.DONE, null)));

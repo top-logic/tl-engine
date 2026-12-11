@@ -429,7 +429,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public static final String CMD_SET_APPROVAL_MODE = "setApprovalMode";
 
 	/**
-	 * Command that records what the user thought of one answer of a chat, in the chat's metadata.
+	 * Command that records what the user thought of one answer of a chat, on the recorded turn.
 	 *
 	 * <p>
 	 * Takes {@link #ARG_SESSION_ID}, {@link #ARG_TURN_INDEX}, {@link #ARG_RATING} and {@link
@@ -970,7 +970,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 				return status(STATUS_REJECTED).setReason(noRoom);
 			}
 			ChatState chat = tracker.getSessionManager().getActiveChatState();
-			removedTurns = removeTurnsFrom(tracker, chat, person, fromTurn.intValue()).turns();
+			removedTurns = removeTurnsFrom(chat, person, fromTurn.intValue()).turns();
 		}
 		tracker.setEffort(effort);
 		ChatProcessor.SendResult result = ChatProcessor.sendMessage(tracker, TLContextManager.getSubSession(),
@@ -1050,7 +1050,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (turnCount == 0) {
 			return status(STATUS_ERROR);
 		}
-		Removed removed = removeTurnsFrom(tracker, chat, person, turnCount - 1);
+		Removed removed = removeTurnsFrom(chat, person, turnCount - 1);
 		if (removed.text().isEmpty()) {
 			return status(STATUS_ERROR);
 		}
@@ -1237,10 +1237,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * Records what the user thought of one answer, see {@link #CMD_RATE}.
 	 *
 	 * <p>
-	 * The rating lands in the chat's metadata bag rather than in the transcript: a transcript is
-	 * written per run and a rating arrives after it, while the metadata is the chat's own and is
-	 * rewritten whole on every persist. That is also where an evaluation reads the ratings back from,
-	 * keyed by the turn they belong to.
+	 * The chat names the turn by its index; the rating is stored on the recorded
+	 * {@link com.top_logic.ai.core.execution.model.Turn} of that index, where an evaluation reads it
+	 * back. A turn that is not recorded yet cannot be rated.
 	 * </p>
 	 */
 	@ReactCommandHandler(value = CMD_RATE, params = {
@@ -1265,12 +1264,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (refused != null) {
 			return statusReply(refused);
 		}
-		TaskProgressTracker tracker = _binding.tracker();
 		// The rated chat, not the one the conversation shows: a rating is no reason to switch it.
-		ChatState chat = tracker.getSessionManager().chatStateFor(sessionId, person);
-		String note = stringArg(args, ARG_NOTE);
-		chat.setFeedback(turnIndex.intValue(), blankToNull(stringArg(args, ARG_RATING)), note == null ? "" : note);
-		tracker.getSessionManager().persist(chat);
+		TLObject session = ChatHistoryService.findAccessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE);
+		if (session == null || !ChatHistoryService.rate(session, turnIndex.intValue(),
+			blankToNull(stringArg(args, ARG_RATING)), blankToNull(stringArg(args, ARG_NOTE)))) {
+			return statusReply(STATUS_ERROR);
+		}
 		return statusReply(STATUS_OK);
 	}
 
@@ -1499,17 +1498,16 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 *
 	 * <p>
 	 * Three things hold a copy of a conversation and all three have to forget it: the conversation
-	 * memory the model is given, the conversation log the UI is rebuilt from, and the per-run
-	 * transcripts in the knowledge base. Ratings of removed turns go too - they describe answers
-	 * that no longer exist.
+	 * memory the model is given, the conversation log the UI is rebuilt from, and the recorded turns
+	 * in the knowledge base. Ratings of removed turns go with them - they describe answers that no
+	 * longer exist - and the chat's token total drops by the runs that went.
 	 * </p>
 	 *
 	 * @param chat
 	 *        The chat to remove the turns from.
 	 * @return how many turns went, and the user text of the first of them
 	 */
-	private Removed removeTurnsFrom(TaskProgressTracker tracker, ChatState chat, Person person,
-			int fromTurn) {
+	private Removed removeTurnsFrom(ChatState chat, Person person, int fromTurn) {
 		ConversationLog log = chat.log();
 		List<Turn> turns = log.turns();
 		if (fromTurn < 0 || fromTurn >= turns.size()) {
@@ -1522,8 +1520,6 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (memory != null) {
 			ConversationLogReplay.rebuildMemory(log, memory.conversation());
 		}
-		chat.dropFeedbackFrom(fromTurn);
-
 		String sessionId = chat.sessionId();
 		if (sessionId != null) {
 			// Guarded again here, not only in the handler: this is the call that deletes, and it must
@@ -1532,9 +1528,11 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 				ChatHistoryService.findAccessibleSession(sessionId, person, SimpleBoundCommandGroup.WRITE);
 			if (session != null && isWritable(session)) {
 				ChatHistoryService.truncateConversation(session, fromTurn);
+				// The truncation was committed on the store's writer thread.
+				HistoryUtils.updateSessionRevision();
+				chat.setTokenUsage(ChatHistoryService.tokenUsage(session));
 			}
 		}
-		tracker.getSessionManager().persist(chat);
 		return new Removed(removed, text);
 	}
 

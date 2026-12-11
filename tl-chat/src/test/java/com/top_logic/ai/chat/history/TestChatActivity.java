@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.chat.history;
 
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import junit.framework.Test;
@@ -20,9 +22,11 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.StopReason;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.ExecutionStatus;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
+import com.top_logic.ai.core.execution.AgentExecutionStore.SessionSettings;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.TokenUsage;
@@ -118,18 +122,19 @@ public class TestChatActivity extends BasicTestCase {
 		assertNull(ChatScriptFunctions.activity(_chat));
 	}
 
-	/** Marking a chat seen keeps what else its metadata says - the approval mode above all (#658). */
-	public void testSeeingTheChatKeepsItsMetadata() {
-		ChatHistoryService.saveMetadata(_chat,
-			"{\"approvedTools\":[\"query\"],\"lastModel\":\"m\",\"approvalMode\":\"AUTO_APPROVE\"}");
+	/** Marking a chat seen changes nothing of its settings - the approval mode above all (#658). */
+	public void testSeeingTheChatKeepsItsSettings() throws Exception {
+		ChatHistoryService.setApprovalMode(_chat, ApprovalMode.AUTO_APPROVE);
+		ChatHistoryService.saveSettings(_chat, new SessionSettings("high", Set.of("query"), List.of("skill")));
+		finish(child());
+		Thread.sleep(5);
 		ChatHistoryService.markSeen(_chat);
 		HistoryUtils.updateSessionRevision();
 
-		String metadata = ChatHistoryService.getMetadataJson(_chat);
-		assertTrue(metadata, metadata.contains("\"approvedTools\":[\"query\"]"));
-		assertTrue(metadata, metadata.contains("\"lastModel\":\"m\""));
-		assertTrue(metadata, metadata.contains("\"approvalMode\":\"AUTO_APPROVE\""));
-		assertTrue(ChatHistoryService.lastSeen(_chat) > 0);
+		assertEquals(ApprovalMode.AUTO_APPROVE, AgentExecutionStore.approvalModeOf(_chat));
+		assertEquals(new SessionSettings("high", Set.of("query"), List.of("skill")),
+			AgentExecutionStore.settingsOf(_chat));
+		assertNotNull(ChatHistoryService.newsSeen(_chat));
 	}
 
 	private AgentExecution child() {

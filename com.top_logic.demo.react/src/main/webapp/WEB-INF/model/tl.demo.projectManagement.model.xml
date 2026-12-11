@@ -263,6 +263,30 @@
 				<generalization type="Deliverable"/>
 			</generalizations>
 		</class>
+		<class name="Task">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+			<annotations>
+				<instance-presentation icon="css:bi bi-check2-square"/>
+			</annotations>
+			<attributes>
+				<property name="name"
+					mandatory="true"
+					type="tl.core:String"
+				/>
+				<property name="done"
+					type="tl.core:Boolean"
+				/>
+				<reference name="subtasks"
+					composite="true"
+					kind="forwards"
+					multiple="true"
+					ordered="true"
+					type="Task"
+				/>
+			</attributes>
+		</class>
 		<class name="Ticket">
 			<generalizations>
 				<generalization type="tl.model:TLObject"/>
@@ -390,6 +414,13 @@
 				<reference name="watchers"
 					multiple="true"
 					type="tl.accounts:Person"
+				/>
+				<reference name="tasks"
+					composite="true"
+					kind="forwards"
+					multiple="true"
+					ordered="true"
+					type="Task"
 				/>
 			</attributes>
 		</class>

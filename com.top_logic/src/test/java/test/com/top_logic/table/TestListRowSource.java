@@ -249,6 +249,22 @@ public class TestListRowSource extends TestCase {
 	}
 
 	/**
+	 * Tests that {@link RowSource#containedKeys(Collection)} answers the keys of its own rows for
+	 * given keys that are equal to them, but other instances.
+	 */
+	public void testContainedKeysAreTheKeysOfTheRows() {
+		List<Person> people = people();
+		RowSource<Person> source = new ListRowSource<>(people, columns(), Person::name);
+		String own = people.get(1).name();
+		String equal = new String(own);
+		assertNotSame(own, equal);
+
+		java.util.Set<Object> contained = source.containedKeys(List.of(equal));
+		assertEquals(1, contained.size());
+		assertSame(own, contained.iterator().next());
+	}
+
+	/**
 	 * Tests that {@link RowSource#matchCount()} counts the elements the filter lets pass and
 	 * {@link RowSource#dataCount()} all elements, and that both follow a change of the elements.
 	 */

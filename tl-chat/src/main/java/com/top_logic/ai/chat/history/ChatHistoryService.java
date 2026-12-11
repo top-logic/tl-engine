@@ -5,17 +5,15 @@
  */
 package com.top_logic.ai.chat.history;
 
-import java.io.IOException;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.UnaryOperator;
 
-import com.top_logic.ai.chat.api.DtoMapper;
-import com.top_logic.ai.chat.api.messages.SessionMetadata;
+import com.top_logic.ai.chat.api.messages.MessageFeedbackDto;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.LongID;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -30,25 +28,23 @@ import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
+import com.top_logic.ai.core.execution.AgentExecutionStore.SessionSettings;
+import com.top_logic.ai.core.execution.AgentExecutionStore.TurnRating;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.Turn;
 import com.top_logic.ai.core.message.TokenUsage;
-import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 
-import de.haumacher.msgbuf.io.StringR;
-import de.haumacher.msgbuf.io.StringW;
-import de.haumacher.msgbuf.json.JsonReader;
-import de.haumacher.msgbuf.json.JsonWriter;
 
 /**
  * Chat-side access to persistent {@link AgentSession} objects (kind CHAT).
  *
  * <p>
  * Sessions and executions are stored through the {@link AgentExecutionStore}; the conversation
- * itself lives as one transcript blob per {@link AgentExecution}, written by the agent runner at
- * the end of each run. This class merges those per-run transcripts back into a single
- * conversation for loading. Legacy <code>tl.ai.chat:ChatSession</code> blobs were migrated
+ * itself lives as the {@link Turn} objects of its runs, written by the agent runner while each run
+ * goes on. This class merges the turns of the runs back into a single conversation for loading. Legacy <code>tl.ai.chat:ChatSession</code> blobs were migrated
  * eagerly at startup by a conversion service; that model and that service have since been removed
  * (tl-ai-core migration {@code Issue_230_remove_module_tl_ai_chat}).
  * </p>
@@ -67,7 +63,11 @@ public class ChatHistoryService {
 
 	private static final String ATTR_LAST_UPDATED = "lastUpdated";
 
-	private static final String ATTR_METADATA = "metadata";
+	/** The rating of an answer the user liked, as the chat sends it. */
+	public static final String RATING_UP = "up";
+
+	/** The rating of an answer the user did not like, as the chat sends it. */
+	public static final String RATING_DOWN = "down";
 
 	private ChatHistoryService() {
 		// Static utility class
@@ -90,36 +90,31 @@ public class ChatHistoryService {
 	}
 
 	/**
-	 * Creates a new chat session with the given owner.
+	 * Creates a new chat session with the given owner, which runs with {@link ApprovalMode#MANUAL}.
 	 *
 	 * @return the created session object, or null on failure.
 	 */
 	public static TLObject createSession(String title, Person owner) {
-		try {
-			return store().createSession(SessionKind.CHAT, owner, title);
-		} catch (RuntimeException ex) {
-			Logger.error("Failed to create chat session: " + ex.getMessage(), ex, ChatHistoryService.class);
-			return null;
-		}
+		return createSession(title, owner, ApprovalMode.MANUAL);
 	}
 
 	/**
 	 * Creates a new chat session with the given owner, which runs with the given approval mode.
 	 *
 	 * <p>
-	 * A chat that stores no approval mode runs with {@link ApprovalMode#MANUAL} (#808), so a mode
-	 * chosen before the chat exists - by the user before the first send, or by a scheduled task - is
-	 * stored with the chat when it is created.
+	 * A mode chosen before the chat exists - by the user before the first send, or by a scheduled
+	 * task - is stored in the transaction that creates the chat.
 	 * </p>
 	 *
 	 * @return the created session object, or null on failure.
 	 */
 	public static TLObject createSession(String title, Person owner, ApprovalMode mode) {
-		TLObject session = createSession(title, owner);
-		if (session != null && mode != ApprovalMode.MANUAL) {
-			updateMetadata(session, stored -> DtoMapper.withApprovalMode(stored, mode));
+		try {
+			return store().createSession(SessionKind.CHAT, owner, title, mode);
+		} catch (RuntimeException ex) {
+			Logger.error("Failed to create chat session: " + ex.getMessage(), ex, ChatHistoryService.class);
+			return null;
 		}
-		return session;
 	}
 
 	/**
@@ -144,20 +139,35 @@ public class ChatHistoryService {
 	}
 
 	/**
-	 * Changes the session metadata in one step, see
-	 * {@link AgentExecutionStore#updateMetadata(AgentSession, UnaryOperator)}.
-	 *
-	 * @param session
-	 *        The chat whose metadata changes.
-	 * @param change
-	 *        Receives the stored metadata JSON ({@code null} when none was stored yet) and returns
-	 *        the JSON to store.
+	 * Stores whether the tool calls of a chat ask for the user's approval, see
+	 * {@link AgentExecutionStore#setApprovalMode(AgentSession, ApprovalMode)}. Best-effort: a failure
+	 * is logged.
 	 */
-	public static void updateMetadata(TLObject session, UnaryOperator<String> change) {
+	public static void setApprovalMode(TLObject session, ApprovalMode mode) {
+		if (!(session instanceof AgentSession chat)) {
+			return;
+		}
 		try {
-			store().updateMetadata((AgentSession) session, change);
+			store().setApprovalMode(chat, mode);
 		} catch (RuntimeException ex) {
-			Logger.error("Failed to save chat session metadata: " + ex.getMessage(), ex,
+			Logger.error("Failed to save the approval mode of a chat: " + ex.getMessage(), ex,
+				ChatHistoryService.class);
+		}
+	}
+
+	/**
+	 * Stores the settings of a chat a window writes back, see
+	 * {@link AgentExecutionStore#saveSettings(AgentSession, SessionSettings)}. Best-effort: a failure
+	 * is logged.
+	 */
+	public static void saveSettings(TLObject session, SessionSettings settings) {
+		if (!(session instanceof AgentSession chat)) {
+			return;
+		}
+		try {
+			store().saveSettings(chat, settings);
+		} catch (RuntimeException ex) {
+			Logger.error("Failed to save the settings of a chat: " + ex.getMessage(), ex,
 				ChatHistoryService.class);
 		}
 	}
@@ -170,21 +180,6 @@ public class ChatHistoryService {
 			store().updateTitle((AgentSession) session, newTitle);
 		} catch (RuntimeException ex) {
 			Logger.error("Failed to update chat session title: " + ex.getMessage(), ex,
-				ChatHistoryService.class);
-		}
-	}
-
-	/**
-	 * Saves the session metadata (approved tools, approval mode, tasks, loaded skills).
-	 */
-	public static void saveMetadata(TLObject session, String metadataJson) {
-		if (metadataJson == null) {
-			return;
-		}
-		try {
-			store().saveMetadata((AgentSession) session, metadataJson);
-		} catch (RuntimeException ex) {
-			Logger.error("Failed to save chat session metadata: " + ex.getMessage(), ex,
 				ChatHistoryService.class);
 		}
 	}
@@ -245,23 +240,16 @@ public class ChatHistoryService {
 		Map<String, RecordedRun> result = new HashMap<>();
 		try {
 			for (AgentExecution execution : store().executionsOf((AgentSession) session)) {
-				String transcript = execution.getTranscript();
-				if (execution.getParentExecution() != null || transcript == null || transcript.isEmpty()) {
+				if (execution.getParentExecution() != null) {
 					continue;
 				}
-				try {
-					List<PersistedTurn> turns = PersistedConversationV2
-						.readPersistedConversationV2(new JsonReader(new StringR(transcript))).getTurns();
-					if (!turns.isEmpty()) {
-						Double cost = execution.getCost();
-						TokenUsage usage = AgentExecutionStore.usageOf(execution);
-						result.put(turns.get(turns.size() - 1).getId(), new RecordedRun(execution.getStartedAt(),
-							execution.getEndedAt(), cost == null ? null : new Money(cost.doubleValue(), Money.USD),
-							usage.equals(TokenUsage.EMPTY) ? null : usage));
-					}
-				} catch (IOException | RuntimeException ex) {
-					Logger.warn("Skipping unreadable transcript of run " + execution.getRunId()
-						+ ": " + ex.getMessage(), ChatHistoryService.class);
+				List<Turn> turns = store().turnsOf(execution);
+				if (!turns.isEmpty()) {
+					Double cost = execution.getCost();
+					TokenUsage usage = AgentExecutionStore.usageOf(execution);
+					result.put(turns.get(turns.size() - 1).getTurnId(), new RecordedRun(execution.getStartedAt(),
+						execution.getEndedAt(), cost == null ? null : new Money(cost.doubleValue(), Money.USD),
+						usage.equals(TokenUsage.EMPTY) ? null : usage));
 				}
 			}
 		} catch (RuntimeException ex) {
@@ -273,46 +261,29 @@ public class ChatHistoryService {
 
 	/**
 	 * Loads the session's full conversation as a single {@code PersistedConversationV2} JSON
-	 * blob, merged from the per-execution transcripts in run order.
+	 * blob, merged from the recorded turns of its runs in run order.
 	 *
 	 * @return the merged conversation JSON, or null if the session has no recorded turns.
 	 */
 	public static String loadConversationJson(TLObject session) {
 		try {
-			PersistedConversationV2 merged = PersistedConversationV2.create();
+			List<PersistedTurn> merged = new ArrayList<>();
 			for (AgentExecution execution : store().executionsOf((AgentSession) session)) {
 				// Only top-level runs belong to the main chat stream. Sub-agent runs are recorded
-				// as child executions (parentExecution set) with their own transcript; merging
-				// them here would splice a sub-agent's internal turns inline into the chat. They
-				// are surfaced separately via the background-tasks panel (execution transcript
+				// as child executions (parentExecution set) with turns of their own; merging them
+				// here would splice a sub-agent's internal turns inline into the chat. They are
+				// surfaced separately via the background-tasks panel (execution transcript
 				// endpoint).
 				if (execution.getParentExecution() != null) {
 					continue;
 				}
-				String transcript = execution.getTranscript();
-				if (transcript == null || transcript.isEmpty()) {
-					continue;
-				}
-				try {
-					PersistedConversationV2 part = PersistedConversationV2
-						.readPersistedConversationV2(new JsonReader(new StringR(transcript)));
-					for (PersistedTurn turn : part.getTurns()) {
-						merged.addTurn(turn);
-					}
-				} catch (IOException | RuntimeException ex) {
-					Logger.warn("Skipping unreadable transcript of run " + execution.getRunId()
-						+ ": " + ex.getMessage(), ChatHistoryService.class);
-				}
+				merged.addAll(store().readTurns(execution));
 			}
-			if (merged.getTurns().isEmpty()) {
+			if (merged.isEmpty()) {
 				return null;
 			}
-			StringW buffer = new StringW();
-			try (JsonWriter json = new JsonWriter(buffer)) {
-				merged.writeTo(json);
-			}
-			return buffer.toString();
-		} catch (IOException | RuntimeException ex) {
+			return ConversationLogSerializer.dtosToJson(merged);
+		} catch (RuntimeException ex) {
 			Logger.error("Failed to load conversation: " + ex.getMessage(), ex, ChatHistoryService.class);
 			return null;
 		}
@@ -331,63 +302,93 @@ public class ChatHistoryService {
 	}
 
 	/**
-	 * Notes that a window of the owner shows the given chat now.
+	 * Notes that a window of the owner shows the given chat now, see
+	 * {@link AgentExecutionStore#markNewsSeen(AgentSession)}: only a subagent result the owner has
+	 * not seen yet writes anything. Best-effort: a failure is logged.
 	 *
-	 * <p>
-	 * Only the {@link SessionMetadata#getLastSeen() last seen} entry of the metadata bag changes, and
-	 * it changes in the bag as the database holds it when the write happens, not in a copy this
-	 * thread read earlier - the approval mode stored there stays (#658). Best-effort: a failure is
-	 * logged.
-	 * </p>
-	 *
-	 * @see #lastSeen(TLObject)
+	 * @see #newsSeen(AgentSession)
 	 */
 	public static void markSeen(TLObject session) {
-		if (!(session instanceof AgentSession)) {
+		if (!(session instanceof AgentSession chat)) {
 			return;
 		}
-		long now = System.currentTimeMillis();
-		updateMetadata(session, json -> {
-			SessionMetadata metadata = readMetadata(json);
-			// An unreadable bag is left as it is: this is only a note that the chat was shown.
-			return metadata == null ? json : DtoMapper.toJson(metadata.setLastSeen(now));
-		});
+		try {
+			store().markNewsSeen(chat);
+		} catch (RuntimeException ex) {
+			Logger.error("Failed to note that a chat was seen: " + ex.getMessage(), ex, ChatHistoryService.class);
+		}
 	}
 
 	/**
-	 * When a window of the owner last showed the given chat, in milliseconds since the epoch; 0 if
-	 * never.
+	 * When the owner last saw what a subagent of the given chat finished; <code>null</code> if never.
 	 *
 	 * @see #markSeen(TLObject)
 	 */
-	public static long lastSeen(TLObject session) {
-		SessionMetadata metadata = readMetadata(getMetadataJson(session));
-		return metadata == null ? 0 : metadata.getLastSeen();
-	}
-
-	/** The metadata bag of the given JSON; empty for none, <code>null</code> for one unreadable. */
-	private static SessionMetadata readMetadata(String json) {
-		if (json == null || json.isEmpty()) {
-			return SessionMetadata.create();
-		}
-		try {
-			return SessionMetadata.readSessionMetadata(new JsonReader(new StringR(json)));
-		} catch (IOException | RuntimeException ex) {
-			Logger.warn("Unreadable chat session metadata: " + ex.getMessage(), ChatHistoryService.class);
-			return null;
-		}
+	public static Date newsSeen(AgentSession session) {
+		return session.getNewsSeen();
 	}
 
 	/**
-	 * Returns the metadata JSON for the given session, or null if not set.
+	 * What the recorded runs of the given chat consumed together, see
+	 * {@link AgentExecutionStore#conversationUsage(AgentSession)}.
 	 */
-	public static String getMetadataJson(TLObject session) {
+	public static TokenUsage tokenUsage(TLObject session) {
+		return store().conversationUsage((AgentSession) session);
+	}
+
+	/**
+	 * Every rating of the given chat, in turn order.
+	 *
+	 * <p>
+	 * A turn is named by its zero-based index in the conversation, the turns of its top-level runs in
+	 * the order the runs started - the order the chat shows them in.
+	 * </p>
+	 */
+	public static List<MessageFeedbackDto> feedback(TLObject session) {
+		List<MessageFeedbackDto> result = new ArrayList<>();
 		try {
-			return (String) session.tValueByName(ATTR_METADATA);
-		} catch (Exception ex) {
-			Logger.error("Failed to get session metadata: " + ex.getMessage(), ex, ChatHistoryService.class);
-			return null;
+			List<Turn> turns = store().conversationTurns((AgentSession) session);
+			for (int index = 0, cnt = turns.size(); index < cnt; index++) {
+				Turn turn = turns.get(index);
+				TurnRating rating = AgentExecutionStore.ratingOf(turn);
+				if (rating == null) {
+					continue;
+				}
+				String note = turn.getRatingNote();
+				Date ratedAt = turn.getRatedAt();
+				result.add(MessageFeedbackDto.create()
+					.setTurnIndex(index)
+					.setRating(rating == TurnRating.UP ? RATING_UP : RATING_DOWN)
+					.setNote(note == null ? "" : note)
+					.setRecordedAt(ratedAt == null ? "" : DateTimeFormatter.ISO_INSTANT.format(ratedAt.toInstant())));
+			}
+		} catch (RuntimeException ex) {
+			Logger.error("Failed to read the ratings of a chat: " + ex.getMessage(), ex, ChatHistoryService.class);
 		}
+		return result;
+	}
+
+	/**
+	 * Records, changes or withdraws the rating of one answer of a chat.
+	 *
+	 * @param session
+	 *        The chat.
+	 * @param turnIndex
+	 *        The zero-based index of the rated turn, see {@link #feedback(TLObject)}.
+	 * @param rating
+	 *        {@link #RATING_UP} or {@link #RATING_DOWN}; anything else withdraws an earlier rating.
+	 * @param note
+	 *        Free text the user added, or <code>null</code>.
+	 * @return Whether the chat has a recorded turn of that index.
+	 */
+	public static boolean rate(TLObject session, int turnIndex, String rating, String note) {
+		List<Turn> turns = store().conversationTurns((AgentSession) session);
+		if (turnIndex < 0 || turnIndex >= turns.size()) {
+			return false;
+		}
+		TurnRating value = RATING_UP.equals(rating) ? TurnRating.UP : RATING_DOWN.equals(rating) ? TurnRating.DOWN : null;
+		store().rateTurn(turns.get(turnIndex), value, note);
+		return true;
 	}
 
 	/**

@@ -40,7 +40,7 @@ The authenticator that accepts a credential reports what it grants through `Gran
 - The calling agent is the run's user: `askUser` parks the run as in a chat, and the task goes to `INPUT_REQUIRED`; the caller's reply completes the parked question, so the same run resumes.
 - The calling agent approves no tool call, so the run is a background run, as an MCP request is: the tool groups of the caller's credential bound its tools in addition to the roles of the account, also for an administrator account; a credential naming no groups (an API key) leaves the roles as the bound. The `<background-allowlist>` does not apply. `allow-writes` of a served agent only narrows: a write tool needs `allow-writes="true"` and its group in the credential.
 - Remote answers reach a local model inside `UntrustedEnvelope.A2A_RESULT`, cut short, with artifacts as `tl-artifact://<app>/<kind>/<id>` references that `fetchArtifact` reads section by section.
-- A served context lives in its session's metadata and run transcripts and survives a restart.
+- A served context is a `tl.ai.a2a:ServedContext` of its session, with its tasks as `tl.ai.a2a:ServedTask` (the latest 100 per context), and survives a restart together with the turns of its runs. Deleting the session deletes the context and its tasks; both have no rights of their own, reading them is reading the session.
 - An `A2AObserver` (`<observers>` on `A2AService`) learns of every exchange in both directions with context, task and message ids, through the same `ObserverQueue` as the run observers.
 - *Administration > A2A* (`tl-ai-a2a/admin/a2a.view.xml`) lists the conversations of both directions from persisted data: served contexts from their sessions, outgoing calls from the run transcripts.
 

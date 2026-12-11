@@ -538,6 +538,63 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 		assertEquals(2, ((Number) clientState(table).get(TRANSFER_TARGETS)).intValue());
 	}
 
+	/**
+	 * (l) The rows selected when the transfer is switched on are its targets: in a table selecting
+	 * several rows, and in a table selecting a single row, to which the user adds further rows.
+	 */
+	public void testRowsSelectedBeforeSwitchingOn() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "MULTI");
+		assertTrue(form.enterEditMode());
+		interaction(() -> cellModel(table, _first, TEXT).setValue("new"));
+		select(table, _second, _third);
+
+		switchOn(table);
+		assertEquals(2, ((Number) clientState(table).get(TRANSFER_TARGETS)).intValue());
+		transfer(table, _first, TEXT);
+		assertEquals(List.of(info(2, 0)), _messages.shown());
+		assertEquals("new", edited(table, _second).tValueByName(TEXT));
+		assertEquals("new", edited(table, _third).tValueByName(TEXT));
+
+		_messages.shown().clear();
+		FormControl singleForm = newForm();
+		RowSetTableControl single = table(singleForm, "ALL", "SINGLE");
+		assertTrue(singleForm.enterEditMode());
+		interaction(() -> cellModel(single, _first, COUNT).setValue(Long.valueOf(5)));
+		select(single, _second);
+
+		switchOn(single);
+		assertEquals(1, ((Number) clientState(single).get(TRANSFER_TARGETS)).intValue());
+		select(single, _second, _third);
+		transfer(single, _first, COUNT);
+		assertEquals(List.of(info(2, 0)), _messages.shown());
+		assertEquals(Long.valueOf(5), edited(single, _second).tValueByName(COUNT));
+		assertEquals(Long.valueOf(5), edited(single, _third).tValueByName(COUNT));
+	}
+
+	/**
+	 * (m) A row selected before the form enters edit mode is a target of the transfer as well.
+	 */
+	public void testRowSelectedBeforeEditMode() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = table(form, "ALL", "SINGLE", "");
+		select(table, _second);
+		assertTrue(form.enterEditMode());
+
+		switchOn(table);
+		TableViewControl<TLObject> control = table.getTableControl();
+		// The user adds a row to the selection, the row selected before stays selected.
+		List<Object> keys = new ArrayList<>(control.getSelectedKeys());
+		keys.add(row(table, _third).key());
+		control.selectRows(keys);
+		assertEquals(2, ((Number) clientState(table).get(TRANSFER_TARGETS)).intValue());
+		interaction(() -> cellModel(table, _first, TEXT).setValue("new"));
+		transfer(table, _first, TEXT);
+		assertEquals(List.of(info(2, 0)), _messages.shown());
+		assertEquals("new", edited(table, _second).tValueByName(TEXT));
+		assertEquals("new", edited(table, _third).tValueByName(TEXT));
+	}
+
 	/** The state the table pushed to the client for the row of the given entry. */
 	private static Map<?, ?> clientRow(RowSetTableControl table, TLObject entry) {
 		TableView<TLObject> view = table.getTableControl().getView();
@@ -636,10 +693,19 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 	 */
 	private RowSetTableControl table(FormControl form, String rowEdit, String selectionMode)
 			throws ConfigurationException {
+		return table(form, rowEdit, selectionMode, " selection='" + SELECTION_CHANNEL + "'");
+	}
+
+	/**
+	 * Builds the table of {@link #table(FormControl, String, String)} with the given attribute
+	 * binding its selection, empty for a table without a selection channel.
+	 */
+	private RowSetTableControl table(FormControl form, String rowEdit, String selectionMode, String selection)
+			throws ConfigurationException {
 		String entry = "`" + ENTRY + "#";
 		TableElement element = table("<table inputs='" + ENTRIES_CHANNEL + "' rows='$" + ENTRIES_CHANNEL + "'"
 			+ " row-edit='" + rowEdit + "' on-remove='DELETE' selection-mode='" + selectionMode + "'"
-			+ " selection='" + SELECTION_CHANNEL + "'>"
+			+ selection + ">"
 			+ "<row-editable>$row.get(" + entry + NAME + "`) != '" + FIXED + "'</row-editable>"
 			+ "<columns>"
 			+ "<column attribute='" + NAME + "'/>"

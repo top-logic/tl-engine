@@ -176,15 +176,13 @@ public class TestHttpMcpTransportCredentials extends TestCase {
 		}
 	}
 
-	/** Without credentials, the requests carry none. */
-	public void testNoCredentials() throws Exception {
-		assertTrue(connect(""));
-
-		List<String> authorizations = authorizations();
-		assertFalse(authorizations.isEmpty());
-		for (String authorization : authorizations) {
-			assertNull(authorization);
-		}
+	/**
+	 * Without credentials, the server runs in the context of the person: no connection for all
+	 * persons is opened at the start.
+	 */
+	public void testNoCredentialsNoConnectionForAllPersons() throws Exception {
+		assertFalse(connect(""));
+		assertEquals(List.of(), authorizations());
 	}
 
 	/** A rejected request is repeated once with fresh credentials. */
@@ -251,7 +249,7 @@ public class TestHttpMcpTransportCredentials extends TestCase {
 	/** A stop of the run ends a tool call that waits for the answer of the server. */
 	public void testStopEndsWaitingCall() throws Exception {
 		_toolCallAnswered = new CountDownLatch(1);
-		McpServerRegistry registry = registry("");
+		McpServerRegistry registry = registry(RECORDING);
 		registry.startUp();
 		try {
 			Tool tool = tool(registry);
@@ -278,7 +276,7 @@ public class TestHttpMcpTransportCredentials extends TestCase {
 	 */
 	public void testForeignInterruptEndsCall() throws Exception {
 		_toolCallAnswered = new CountDownLatch(1);
-		McpServerRegistry registry = registry("");
+		McpServerRegistry registry = registry(RECORDING);
 		registry.startUp();
 		try {
 			Tool tool = tool(registry);
@@ -452,7 +450,7 @@ public class TestHttpMcpTransportCredentials extends TestCase {
 	}
 
 	private static List<String> toolNames(McpServerRegistry registry) {
-		return registry.getTools(SERVER).stream().map(Tool::name).toList();
+		return registry.getTools(null, SERVER).stream().map(Tool::name).toList();
 	}
 
 	/** Whether a registry connects to the test server, as at the start of the service. */
@@ -485,7 +483,7 @@ public class TestHttpMcpTransportCredentials extends TestCase {
 	}
 
 	private static Tool tool(McpServerRegistry registry) {
-		List<Tool> tools = registry.getTools(SERVER);
+		List<Tool> tools = registry.getTools(null, SERVER);
 		assertNotNull("The registry did not connect to the test server.", tools);
 		assertEquals(1, tools.size());
 		return tools.get(0);

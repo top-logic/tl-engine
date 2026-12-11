@@ -14,7 +14,6 @@ import java.util.stream.Collectors;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.command.ActionScopeDefinition;
 import com.top_logic.layout.view.dnd.DropArguments;
 import com.top_logic.layout.view.command.ActionScope;
@@ -22,6 +21,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -45,7 +45,12 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
+import com.top_logic.layout.view.channel.InputEnvironment;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
@@ -56,9 +61,7 @@ import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.SelectionMode;
 
@@ -245,8 +248,7 @@ public class DataGridElement implements UIElement {
 		 */
 		@Name(COLUMNS)
 		@Mandatory
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getColumns();
+		PolymorphicConfiguration<? extends InputFunction> getColumns();
 
 		/**
 		 * TL-Script expression computing the displayed objects from the values of the inputs.
@@ -259,8 +261,7 @@ public class DataGridElement implements UIElement {
 		 */
 		@Name(ITEMS)
 		@Mandatory
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getItems();
+		PolymorphicConfiguration<? extends InputFunction> getItems();
 
 		/**
 		 * TL-Script expression computing the column value of a displayed object.
@@ -284,8 +285,7 @@ public class DataGridElement implements UIElement {
 		@Name(COLUMN)
 		@Mandatory
 		@Supplies(value = ElementAsConfig.DEFAULT_ELEMENT_AS, renamedBy = ElementAsConfig.ELEMENT_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getColumn();
+		PolymorphicConfiguration<? extends ItemFunction> getColumn();
 
 		/**
 		 * TL-Script expression computing the label of a column's header.
@@ -299,8 +299,7 @@ public class DataGridElement implements UIElement {
 		 */
 		@Name(COLUMN_LABEL)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getColumnLabel();
+		PolymorphicConfiguration<? extends ItemFunction> getColumnLabel();
 
 		/**
 		 * The name of the variable holding the column value in the scripts evaluated for a column or
@@ -327,8 +326,7 @@ public class DataGridElement implements UIElement {
 		 * </p>
 		 */
 		@Name(ROWS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getRows();
+		PolymorphicConfiguration<? extends InputFunction> getRows();
 
 		/**
 		 * TL-Script expression computing the row value of a displayed object, in a grid with
@@ -351,8 +349,7 @@ public class DataGridElement implements UIElement {
 		 */
 		@Name(ROW)
 		@Supplies(value = ElementAsConfig.DEFAULT_ELEMENT_AS, renamedBy = ElementAsConfig.ELEMENT_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getRow();
+		PolymorphicConfiguration<? extends ItemFunction> getRow();
 
 		/**
 		 * TL-Script expression computing the label of a row's header.
@@ -366,8 +363,7 @@ public class DataGridElement implements UIElement {
 		 */
 		@Name(ROW_LABEL)
 		@Supplies(value = DEFAULT_ROW_AS, renamedBy = ROW_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getRowLabel();
+		PolymorphicConfiguration<? extends ItemFunction> getRowLabel();
 
 		/**
 		 * The name of the variable holding the row value in the scripts evaluated for a row or a
@@ -557,32 +553,64 @@ public class DataGridElement implements UIElement {
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
 		@Supplies(value = DEFAULT_ROW_AS, renamedBy = ROW_AS)
 		@Supplies(OBJECTS_VARIABLE)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getOnReorder();
+		PolymorphicConfiguration<? extends ReorderHandler> getOnReorder();
+
+		/**
+		 * The function giving the objects of a cell of a grid a new order.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the column, the row, the
+		 * objects of the cell and the inputs as variables, see {@link InputEnvironment}.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface ReorderHandler {
+
+			/**
+			 * Stores the given order of the objects of the given cell.
+			 *
+			 * @param inputs
+			 *        The current values of the inputs.
+			 * @param column
+			 *        The column value of the cell.
+			 * @param row
+			 *        The row value of the cell, {@code null} in a grid without
+			 *        {@link Config#getRows() rows}.
+			 * @param objects
+			 *        The objects of the cell in their new order.
+			 * @return The result of the function, which the grid does not use.
+			 */
+			Object reorder(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object column, Object row,
+					List<?> objects);
+
+		}
 	}
 
 	private final Config _config;
 
-	private final QueryExecutor _columnsExecutor;
+	/** The names of the {@link Config#getInputs() inputs}, as the configured functions see them. */
+	private final List<String> _inputNames;
 
-	private final QueryExecutor _itemsExecutor;
+	private final InputFunction _columnsExecutor;
 
-	private final QueryExecutor _columnExecutor;
+	private final InputFunction _itemsExecutor;
 
-	private final QueryExecutor _columnLabelExecutor;
+	private final ItemFunction _columnExecutor;
 
-	private final QueryExecutor _rowsExecutor;
+	private final ItemFunction _columnLabelExecutor;
 
-	private final QueryExecutor _rowExecutor;
+	private final InputFunction _rowsExecutor;
 
-	private final QueryExecutor _rowLabelExecutor;
+	private final ItemFunction _rowExecutor;
+
+	private final ItemFunction _rowLabelExecutor;
 
 	private final List<UIElement> _cardContent;
 
 	/** The declared {@link Config#getDrops() drops} with their actions, in declaration order. */
 	private final List<DeclaredDrop> _drops;
 
-	private final QueryExecutor _onReorder;
+	private final Config.ReorderHandler _onReorder;
 
 	/**
 	 * Creates a {@link DataGridElement} from configuration.
@@ -590,13 +618,14 @@ public class DataGridElement implements UIElement {
 	@CalledByReflection
 	public DataGridElement(InstantiationContext context, Config config) {
 		_config = config;
-		_columnsExecutor = InputScript.compile(config, Config.COLUMNS);
-		_itemsExecutor = InputScript.compile(config, Config.ITEMS);
-		_columnExecutor = InputScript.compile(config, Config.COLUMN);
-		_columnLabelExecutor = InputScript.compile(config, Config.COLUMN_LABEL);
-		_rowsExecutor = InputScript.compile(config, Config.ROWS);
-		_rowExecutor = InputScript.compile(config, Config.ROW);
-		_rowLabelExecutor = InputScript.compile(config, Config.ROW_LABEL);
+		_inputNames = InputRef.names(config.getInputs());
+		_columnsExecutor = context.getInstance(config.getColumns());
+		_itemsExecutor = context.getInstance(config.getItems());
+		_columnExecutor = context.getInstance(config.getColumn());
+		_columnLabelExecutor = context.getInstance(config.getColumnLabel());
+		_rowsExecutor = context.getInstance(config.getRows());
+		_rowExecutor = context.getInstance(config.getRow());
+		_rowLabelExecutor = context.getInstance(config.getRowLabel());
 		if ((_rowsExecutor == null) != (_rowExecutor == null)) {
 			context.error("A <" + TAG_NAME + "> with '" + Config.ROWS + "' needs '" + Config.ROW
 				+ "' and vice versa: '" + Config.ROWS + "' computes the rows, '" + Config.ROW
@@ -608,7 +637,7 @@ public class DataGridElement implements UIElement {
 		_drops = config.getDrops().stream()
 			.map(drop -> DeclaredDrop.compile(context, drop, DropSignature.CELL))
 			.toList();
-		_onReorder = InputScript.compile(config, Config.ON_REORDER);
+		_onReorder = context.getInstance(config.getOnReorder());
 	}
 
 	@Override
@@ -620,13 +649,13 @@ public class DataGridElement implements UIElement {
 	public IReactControl createControl(ViewContext context) {
 		List<ViewChannel> inputs = ChannelInputs.resolve(context, _config.getInputs());
 
-		QueryExecutor columnExecutor = _columnExecutor;
-		QueryExecutor rowExecutor = _rowExecutor;
+		ItemFunction columnExecutor = _columnExecutor;
+		ItemFunction rowExecutor = _rowExecutor;
 		boolean hasRows = _rowsExecutor != null && rowExecutor != null;
 		DataGridCards cards = new DataGridCards(context, _cardContent, _config.getElementChannel(),
-			item -> columnExecutor.execute(arguments(inputs, item)),
+			item -> columnExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(item)),
 			column -> label(_columnLabelExecutor, inputs, column),
-			hasRows ? item -> rowExecutor.execute(arguments(inputs, item)) : null,
+			hasRows ? item -> rowExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(item)) : null,
 			hasRows ? row -> label(_rowLabelExecutor, inputs, row) : null);
 		cards.setHideEmpty(_config.getHideEmptyRows(), _config.getHideEmptyColumns());
 
@@ -639,7 +668,7 @@ public class DataGridElement implements UIElement {
 			cards.bindSelection(context.resolveChannel(selection));
 		}
 
-		QueryExecutor itemsExecutor = _itemsExecutor;
+		InputFunction itemsExecutor = _itemsExecutor;
 		RowSourceObserver<Object> observer = new RowSourceObserver<>(
 			initialItems,
 			args -> toList(itemsExecutor, args),
@@ -655,10 +684,11 @@ public class DataGridElement implements UIElement {
 		if (!_drops.isEmpty()) {
 			grid.setDropTarget(DeclaredDrop.bind(context, grid, grid::refreshDropTarget, _drops));
 		}
-		QueryExecutor onReorder = _onReorder;
+		Config.ReorderHandler onReorder = _onReorder;
 		if (onReorder != null) {
 			grid.setReorder((column, row, objects) -> inTransaction(
-				() -> onReorder.execute(arguments(inputs, column, row, objects))));
+				() -> onReorder.reorder(inputValues(inputs), AliveValues.aliveOrNull(column),
+					AliveValues.aliveOrNull(row), objects)));
 		}
 		// Observe the model only while the grid is displayed.
 		grid.addAttachListener(() -> observer.attach(context.getModelScope()));
@@ -704,11 +734,11 @@ public class DataGridElement implements UIElement {
 	}
 
 	/**
-	 * The values a script of the grid is evaluated with: the current values of the inputs, followed
-	 * by the given supplied values.
+	 * The values of the inputs a function of the grid is evaluated with: the current values of the
+	 * given channels, an object that was deleted passed on as nothing.
 	 */
-	private static Object[] arguments(List<ViewChannel> inputs, Object... supplied) {
-		return InputValues.alive(ChannelInputs.arguments(inputs, supplied));
+	private InputValues inputValues(List<ViewChannel> inputs) {
+		return InputValues.of(_inputNames, AliveValues.alive(ChannelInputs.arguments(inputs)));
 	}
 
 	/**
@@ -729,8 +759,9 @@ public class DataGridElement implements UIElement {
 	 * @param value
 	 *        The column or row value.
 	 */
-	private static String label(QueryExecutor labelExecutor, List<ViewChannel> inputs, Object value) {
-		Object label = labelExecutor == null ? value : labelExecutor.execute(arguments(inputs, value));
+	private String label(ItemFunction labelExecutor, List<ViewChannel> inputs, Object value) {
+		Object label = labelExecutor == null ? value
+			: labelExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(value));
 		if (label instanceof String text) {
 			return text;
 		}
@@ -744,8 +775,8 @@ public class DataGridElement implements UIElement {
 	 *        The values of the input channels, in declaration order; an object that was deleted is
 	 *        passed on as nothing.
 	 */
-	private static List<Object> toList(QueryExecutor executor, Object[] inputValues) {
-		Object result = executor.execute(InputValues.alive(inputValues));
+	private List<Object> toList(InputFunction executor, Object[] inputValues) {
+		Object result = executor.compute(InputValues.of(_inputNames, AliveValues.alive(inputValues)));
 		if (result instanceof Collection<?> collection) {
 			return new ArrayList<>(collection);
 		}

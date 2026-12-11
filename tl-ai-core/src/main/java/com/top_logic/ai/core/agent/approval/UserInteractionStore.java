@@ -137,6 +137,30 @@ public class UserInteractionStore {
 	}
 
 	/**
+	 * Creates a new pending request that asks the person to sign in at an MCP server.
+	 *
+	 * <p>
+	 * It ends with the {@link InteractionAnswer#response() response}
+	 * {@link UserInteractionRequest#SIGNED_IN} once a sign-in is stored, and as
+	 * {@link InteractionAnswer#cancelled()} when the person cancels. The caller waits for its end in
+	 * {@link #await(String, Duration)}.
+	 * </p>
+	 *
+	 * @param question
+	 *        The request as a sentence, for the record of the interaction.
+	 * @return The created request, already open for an answer.
+	 */
+	public UserInteractionRequest createSignInRequest(SignInRequest signIn, String question, String header) {
+		String id = "interaction-" + _storeId + "-" + _nextId.getAndIncrement();
+		UserInteractionRequest request = UserInteractionRequest.signIn(id, signIn, question, header,
+			System.currentTimeMillis(), _asker);
+		_answers.put(id, new CompletableFuture<>());
+		_pending.put(id, request);
+		notifyListeners(listener -> listener.questionAsked(request), id);
+		return request;
+	}
+
+	/**
 	 * Registers a pending approval the agent thread is about to wait for.
 	 *
 	 * <p>

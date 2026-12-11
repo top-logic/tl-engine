@@ -14,11 +14,35 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.scripting.action.ActionChain;
 import com.top_logic.layout.scripting.action.ApplicationAction;
+import com.top_logic.layout.scripting.action.ConditionalAction;
+import com.top_logic.layout.scripting.action.DynamicAction;
+import com.top_logic.layout.scripting.action.IncludeScriptAction;
 import com.top_logic.layout.scripting.runtime.ActionContext;
+import com.top_logic.util.Resources;
 
 /**
  * {@link ApplicationActionOp} that triggers an inner action and expects that the action fails.
+ *
+ * <p>
+ * The {@link ExpectedFailureAction#getFailureAction() failure action} is a single atomic action:
+ * exactly the step that is expected to fail. An {@link ActionChain} (also a
+ * {@link ConditionalAction}) or a {@link DynamicAction} (e.g. an {@link IncludeScriptAction
+ * included script} or a script template) is rejected with a configuration error when the script is
+ * loaded. A chain is not accepted, because "some step of the chain fails" is also satisfied when an
+ * earlier step fails for an unrelated reason. The steps leading to the expected failure are written
+ * as regular actions in front of the {@link ExpectedFailureAction}; only the step that is expected
+ * to fail is wrapped:
+ * </p>
+ *
+ * <pre>
+ * &lt;action class="...SomeSetupAction" .../&gt;
+ * &lt;action class="com.top_logic.layout.scripting.runtime.action.ExpectedFailureActionOp"
+ *     expected-failure-message="..."&gt;
+ *     &lt;failure-action class="...TheFailingAction" .../&gt;
+ * &lt;/action&gt;
+ * </pre>
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -33,7 +57,13 @@ public class ExpectedFailureActionOp
 	public interface ExpectedFailureAction extends ApplicationAction {
 
 		/**
-		 * The {@link ApplicationAction} expected to fail.
+		 * The single atomic {@link ApplicationAction} expected to fail.
+		 *
+		 * <p>
+		 * An {@link ActionChain} or a {@link DynamicAction} is rejected with a configuration error.
+		 * Steps that lead to the expected failure are written as regular actions in front of this
+		 * action, only the step that is expected to fail is placed here.
+		 * </p>
 		 */
 		@Mandatory
 		ApplicationAction getFailureAction();
@@ -90,9 +120,18 @@ public class ExpectedFailureActionOp
 	 */
 	public ExpectedFailureActionOp(InstantiationContext context, ExpectedFailureAction config) {
 		super(context, config);
+		checkAtomic(context, config.getFailureAction());
 		_failureAction = context.getInstance(config.getFailureAction());
 		_expectedFailureMessage = config.getExpectedFailureMessage() == null ? "" : config.getExpectedFailureMessage();
 		_expectedFailurePattern = config.isRegexpMode() ? compilePattern(context, _expectedFailureMessage) : null;
+	}
+
+	private static void checkAtomic(InstantiationContext context, ApplicationAction failureAction) {
+		if (failureAction instanceof ActionChain || failureAction instanceof DynamicAction) {
+			context.asI18NLog(Resources.getLogInstance()).error(
+				I18NConstants.ERROR_COMPOSITE_FAILURE_ACTION__ACTION__LOCATION.fill(
+					failureAction.getConfigurationInterface().getName(), failureAction.location()));
+		}
 	}
 
 	private static Pattern compilePattern(InstantiationContext context, String regex) {

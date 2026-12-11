@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.list;
 
+import com.top_logic.layout.view.channel.InputRef;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -422,7 +423,7 @@ public class TestObjectListItems extends TestCase {
 	 *        Text displayed while there are no elements, or {@code null} for none.
 	 */
 	private ObjectListItems list(List<ViewChannel> inputs, Layout layout, ResKey emptyText) {
-		ObjectListScope scope = new ObjectListScope(inputs, null, null);
+		ObjectListScope scope = new ObjectListScope(refs(inputs), inputs, null, null);
 		GridOptions options = TypedConfiguration.newConfigItem(GridOptions.class);
 		_list = new ObjectListItems(_context.withScope(ObjectListScope.class, scope), scope, layout, options, inputs,
 			List.of(_itemTemplate), List.of(_newElementTemplate), ELEMENT_CHANNEL, NEW_ELEMENT_CHANNEL,
@@ -541,6 +542,15 @@ public class TestObjectListItems extends TestCase {
 		return ModuleLicenceTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestObjectListItems.class,
 				ThreadContextManager.Module.INSTANCE, TypeIndex.Module.INSTANCE, AttributeSettings.Module.INSTANCE));
+	}
+
+	/** References naming the given channels, in their order. */
+	private static List<InputRef> refs(List<ViewChannel> inputs) {
+		List<InputRef> result = new ArrayList<>();
+		for (int n = 0; n < inputs.size(); n++) {
+			result.add(new InputRef(new ChannelRef("input" + n)));
+		}
+		return result;
 	}
 
 }

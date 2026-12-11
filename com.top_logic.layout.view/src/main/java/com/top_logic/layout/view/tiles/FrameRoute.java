@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.tiles;
 
+import com.top_logic.layout.view.channel.ItemFunction;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -26,12 +27,10 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * The compiled {@link FrameRouteConfig &lt;frame&gt;} declaration of a {@link TileStackElement tile
@@ -415,15 +414,16 @@ public final class FrameRoute {
 				pathParams.add(param.getName());
 				continue;
 			}
-			QueryExecutor expr = InputScript.compile(param, FrameParamConfig.EXPR);
+			List<InputRef> paramInputs = param.getInputs();
+			ItemFunction expr = context.getInstance(param.getExpr());
 			if (expr != null) {
 				toUrl.put(param.getName(),
-					(channels, value) -> asText(expr.execute(ChannelInputs.arguments(channels, value))));
+					(channels, value) -> asText(expr.apply(ChannelInputs.values(paramInputs, channels), value)));
 			}
-			QueryExecutor reverse = InputScript.compile(param, FrameParamConfig.REVERSE);
+			ItemFunction reverse = context.getInstance(param.getReverse());
 			if (reverse != null) {
 				fromUrl.put(param.getName(),
-					(channels, text) -> reverse.execute(ChannelInputs.arguments(channels, text)));
+					(channels, text) -> reverse.apply(ChannelInputs.values(paramInputs, channels), text));
 			}
 			if (!param.getInputs().isEmpty()) {
 				inputs.put(param.getName(), param.getInputs());

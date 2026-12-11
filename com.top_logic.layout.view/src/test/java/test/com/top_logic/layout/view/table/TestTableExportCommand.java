@@ -53,6 +53,7 @@ import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.theme.RoleFills;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.table.TableExportCommand;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.table.CellContent;
@@ -210,7 +211,7 @@ public class TestTableExportCommand extends BasicTestCase {
 		DefaultTableView<Item> view = view(3);
 		view.sort(new SortSpec(List.of(new SortColumn("count", false))));
 
-		command(1000).bind(() -> view, Map::of, () -> new Object[0]).execute(context(), null);
+		command(1000).bind(() -> view, Map::of, () -> InputValues.NONE).execute(context(), null);
 
 		assertTrue("No dialog for a small table.", _dialogs._open.isEmpty());
 		assertEquals(1, _window._delivered.size());
@@ -233,7 +234,7 @@ public class TestTableExportCommand extends BasicTestCase {
 	public void testExportsInBackground() throws Exception {
 		DefaultTableView<Item> view = view(50);
 
-		command(10).bind(() -> view, Map::of, () -> new Object[0]).execute(context(), null);
+		command(10).bind(() -> view, Map::of, () -> InputValues.NONE).execute(context(), null);
 
 		assertTrue("The file must be delivered.", _window._deliveredOne.await(20, TimeUnit.SECONDS));
 		assertTrue("The dialog must close.", _dialogs._closed.await(20, TimeUnit.SECONDS));
@@ -267,7 +268,7 @@ public class TestTableExportCommand extends BasicTestCase {
 		DefaultTableView<Item> view = DefaultTableView.create(columns, new ListRowSource<>(items, columns));
 		view.setRowColor(item -> item.count() > 0 ? ValueColor.SUCCESS : null);
 
-		command(1000).bind(() -> view, Map::of, () -> new Object[0]).execute(context(), null);
+		command(1000).bind(() -> view, Map::of, () -> InputValues.NONE).execute(context(), null);
 
 		try (InputStream in = _window._delivered.get(0).getStream(); Workbook workbook = WorkbookFactory.create(in)) {
 			Sheet sheet = workbook.getSheetAt(0);

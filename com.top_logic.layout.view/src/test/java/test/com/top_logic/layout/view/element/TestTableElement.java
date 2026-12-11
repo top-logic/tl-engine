@@ -23,6 +23,7 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
 import com.top_logic.basic.reflect.TypeIndex;
@@ -43,8 +44,6 @@ import com.top_logic.layout.view.table.TableDropConfig;
 import com.top_logic.layout.view.table.DynamicColumns;
 import com.top_logic.layout.view.table.EmbeddedColumns;
 import com.top_logic.layout.view.table.FilterStateConfig;
-import com.top_logic.model.search.expr.config.ExprPrinter;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.SelectionMode;
@@ -326,8 +325,8 @@ public class TestTableElement extends TestCase {
 	public void testCriterionWithValueAndFormReported() throws Exception {
 		TableElement.Config tableConfig = TypedConfiguration.copy(readTableConfig());
 		CriterionConfig criterion = tableConfig.getPresets().getPresets().get(2).getCriteria().get(0);
-		criterion.update(criterion.descriptor().getProperty(CriterionConfig.EXPR),
-			TypedConfiguration.newConfigItem(Expr.True.class));
+		PropertyDescriptor expr = criterion.descriptor().getProperty(CriterionConfig.EXPR);
+		criterion.update(expr, ScriptImplementations.getProvider().parse(expr, "true"));
 
 		assertContains("declares both", errors(tableConfig));
 	}
@@ -409,7 +408,7 @@ public class TestTableElement extends TestCase {
 		assertNull("The columns share the named type, so none of them computes one.",
 			milestones.getColumnType());
 		assertEquals("The configured width of every computed column, in pixels.", "90",
-			ExprPrinter.toString(milestones.getWidth()));
+			ScriptImplementations.getProvider().getSpecification(milestones.getWidth()));
 		assertTrue("The columns stay read-only while the rows are edited.", milestones.getReadonly());
 		assertNotNull("The objects standing for the columns are computed.", milestones.getColumns());
 		assertNotNull("The columns are named after their objects.", milestones.getColumnName());
@@ -473,8 +472,8 @@ public class TestTableElement extends TestCase {
 	public void testDynamicColumnsDeclareTheirValueType() throws Exception {
 		TableElement.Config both = TypedConfiguration.copy(readTableConfig());
 		DynamicColumns.Config computedType = dynamicColumns(both);
-		computedType.update(computedType.descriptor().getProperty(DynamicColumns.Config.COLUMN_TYPE),
-			TypedConfiguration.newConfigItem(Expr.Null.class));
+		PropertyDescriptor columnType = computedType.descriptor().getProperty(DynamicColumns.Config.COLUMN_TYPE);
+		computedType.update(columnType, ScriptImplementations.getProvider().parse(columnType, "null"));
 
 		assertContains("not both", errors(both));
 

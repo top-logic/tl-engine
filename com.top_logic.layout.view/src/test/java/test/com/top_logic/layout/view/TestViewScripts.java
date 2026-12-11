@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view;
 
+import com.top_logic.model.search.script.ImplicitVariables;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -20,7 +21,6 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.layout.form.values.edit.DefaultValueModel;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
-import com.top_logic.layout.view.channel.ViewScripts;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
@@ -30,9 +30,10 @@ import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
  * sees its values as variables declares a parameter or uses an undefined variable.
  *
  * <p>
- * A script property sees its values as variables when its getter is annotated with
- * {@link ScriptContextVariables}. Each such script in the parsed configuration of a view is checked
- * with {@link ViewScripts#checkScript(Expr, List)}, with the variables the script editor
+ * A script sees its values as variables when it implements a function with a
+ * {@link com.top_logic.model.search.script.ScriptEnvironment}, or when the getter of its property
+ * is annotated with {@link ScriptContextVariables}. Each such script in the parsed configuration of a view is checked
+ * with {@link ImplicitVariables#checkScript(Expr, List)}, with the variables the script editor
  * offers. A property is covered as soon as it carries the annotation.
  * </p>
  *
@@ -127,13 +128,17 @@ public class TestViewScripts extends TestCase {
 
 	private static void checkScript(ConfigurationItem item, PropertyDescriptor property, Expr script,
 			List<String> problems) {
-		if (property.getAnnotation(ScriptContextVariables.class) == null) {
-			return;
-		}
-		List<String> variables =
-			ScriptContextVariablesResolver.resolve(new DefaultValueModel(item, property));
 		try {
-			ViewScripts.checkScript(script, variables);
+			List<String> variables;
+			if (property.getAnnotation(ScriptContextVariables.class) != null) {
+				variables = ScriptContextVariablesResolver.resolve(new DefaultValueModel(item, property));
+			} else {
+				variables = ImplicitVariables.variables(item, property);
+				if (variables == null) {
+					return;
+				}
+			}
+			ImplicitVariables.checkScript(script, variables);
 		} catch (ConfigurationError ex) {
 			problems.add("  " + property.getPropertyName() + " at " + item.location() + ": " + ex.getMessage());
 		}

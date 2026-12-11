@@ -5,17 +5,16 @@
  */
 package com.top_logic.layout.view.security;
 
+import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.ApplicableOperations;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.tool.boundsec.securityObjectProvider.SecurityRootObjectProvider;
@@ -44,7 +43,7 @@ public final class SecuredObject {
 
 	private final TLClass _type;
 
-	private final QueryExecutor _object;
+	private final Supplier<Object> _object;
 
 	private final List<ViewChannel> _inputs;
 
@@ -59,7 +58,7 @@ public final class SecuredObject {
 	 * @param inputs
 	 *        See {@link #getInputs()}.
 	 */
-	SecuredObject(TLClass type, QueryExecutor object, List<ViewChannel> inputs) {
+	SecuredObject(TLClass type, Supplier<Object> object, List<ViewChannel> inputs) {
 		_type = type;
 		_object = object;
 		_inputs = Collections.unmodifiableList(new ArrayList<>(inputs));
@@ -120,7 +119,7 @@ public final class SecuredObject {
 		if (_object == null) {
 			return securityRootObject();
 		}
-		return _object.execute(ChannelInputs.arguments(_inputs));
+		return _object.get();
 	}
 
 	/**

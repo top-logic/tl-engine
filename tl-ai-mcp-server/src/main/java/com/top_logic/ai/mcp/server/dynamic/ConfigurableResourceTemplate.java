@@ -147,14 +147,17 @@ public class ConfigurableResourceTemplate extends AbstractConfiguredInstance<Res
 		}
 
 		// Execute compiled function with parameters as arguments, and remove from its result
-		// whatever the calling account may not read. The expression is administrator-authored, so it
-		// may reach anything at all; ReadFilter.visible is structure-preserving, so a filtered
-		// result renders exactly like an unfiltered one, minus what has to go.
+		// whatever this request may not discover. The expression is administrator-authored, so it
+		// may reach anything at all; ReadFilter.filtered is structure-preserving, so a filtered
+		// result renders exactly like an unfiltered one, minus what has to go. The filtered view, not
+		// the masked one: the expression computes with the rights of the account, and where the
+		// request reads less than its account, a placeholder for each removed object would tell how
+		// many there are.
 		//
 		// This covers identities, labels and attribute values. It does not cover an aggregate the
 		// expression computed itself - all(`X`).size() is a number by the time it arrives here - see
 		// ReadFilter and issue #291.
-		Object result = readFilter.visible(_compiledFunction.execute(arguments));
+		Object result = readFilter.filtered(_compiledFunction.execute(arguments));
 
 		// Handle different result types
 		return createResourceContentsList(uri, result);

@@ -27,7 +27,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 
 /**
- * Tests the traversal and the omission rules of {@link ReadFilter}.
+ * Tests the traversal and the placeholder and omission rules of {@link ReadFilter}.
  *
  * <p>
  * {@link ModelSecurity} is a stub that reads a fixed set of names, because what is under test is what
@@ -44,13 +44,24 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
  */
 public class TestReadFilter extends TestCase {
 
-	/** Reads exactly the objects and attributes whose name is in the granted set. */
+	/**
+	 * Reads exactly the objects and attributes whose name is in the granted set, and discovers these
+	 * objects and the ones in the discoverable set.
+	 */
 	private static class StubSecurity implements ModelSecurity {
 
 		private final Set<String> _readable;
 
-		StubSecurity(Set<String> readable) {
+		private final Set<String> _discoverable;
+
+		StubSecurity(Set<String> readable, Set<String> discoverable) {
 			_readable = readable;
+			_discoverable = discoverable;
+		}
+
+		@Override
+		public boolean canDiscover(TLObject obj) {
+			return canRead(obj) || _discoverable.contains(String.valueOf(obj));
 		}
 
 		@Override
@@ -123,28 +134,62 @@ public class TestReadFilter extends TestCase {
 
 	private static final TLObject HIDDEN = object("hidden");
 
+	private static final TLObject DISCOVERED = object("discovered");
+
+	/** What an object the principal may not discover is disclosed as. */
+	private static final Map<String, Object> PLACEHOLDER = Map.of(ReadFilter.HIDDEN, Boolean.TRUE);
+
 	private static ReadFilter filter(String... readable) {
-		return ReadFilter.forSecurity(new StubSecurity(Set.of(readable)));
+		return ReadFilter.forSecurity(new StubSecurity(Set.of(readable), Set.of("discovered")));
 	}
 
-	/** A readable object survives the filter; an unreadable one becomes nothing at all. */
+	/**
+	 * A readable object survives the filter; an undiscoverable one is nothing at the top level of the
+	 * structure-preserving form and the placeholder in the disclosed form.
+	 */
 	public void testTopLevelObject() {
 		ReadFilter filter = filter("visible");
 
 		assertSame(VISIBLE, filter.visible(VISIBLE));
 		assertNull(filter.visible(HIDDEN));
-		assertNull("An object the principal may not read discloses no identity, not even an empty one.",
-			filter.disclose(HIDDEN));
+		assertEquals(PLACEHOLDER, filter.disclose(HIDDEN));
 	}
 
 	/**
-	 * An unreadable object is <em>omitted</em> from a collection rather than kept as a placeholder: a
-	 * placeholder would still disclose that it exists and how many there are.
+	 * The placeholder says nothing about the hidden object: no identifier, no type, no label.
 	 */
-	public void testUnreadableElementIsOmittedNotNulled() {
-		Object result = filter("visible").visible(Arrays.asList(VISIBLE, HIDDEN));
+	public void testPlaceholderDisclosesNothing() {
+		Object disclosed = filter("visible").disclose(HIDDEN);
 
-		assertEquals(List.of(VISIBLE), result);
+		assertEquals(Set.of(ReadFilter.HIDDEN), ((Map<?, ?>) disclosed).keySet());
+		String json = ReadFilter.json(disclosed);
+		assertEquals("{\"" + ReadFilter.HIDDEN + "\":true}", json);
+		assertFalse(json, json.contains(ReadFilter.TID));
+		assertFalse(json, json.contains(ReadFilter.TYPE));
+		assertFalse(json, json.contains(ReadFilter.DISPLAY));
+	}
+
+	/**
+	 * An object the principal may discover but not read is kept: its identity may be disclosed.
+	 */
+	public void testDiscoverableObjectIsKept() {
+		ReadFilter filter = filter("visible");
+		List<TLObject> input = List.of(VISIBLE, DISCOVERED);
+
+		assertSame(DISCOVERED, filter.visible(DISCOVERED));
+		assertSame(input, filter.visible(input));
+		assertTrue(filter.canDiscover(DISCOVERED));
+		assertFalse(filter.canRead(DISCOVERED));
+	}
+
+	/**
+	 * An undiscoverable object keeps its place in a collection as the placeholder, so that number and
+	 * order of the elements stay.
+	 */
+	public void testUndiscoverableElementBecomesPlaceholder() {
+		Object result = filter("visible").visible(Arrays.asList(HIDDEN, VISIBLE, DISCOVERED));
+
+		assertEquals(Arrays.asList(PLACEHOLDER, VISIBLE, DISCOVERED), result);
 	}
 
 	/** A collection nothing had to be removed from is returned unchanged, by identity. */
@@ -158,15 +203,24 @@ public class TestReadFilter extends TestCase {
 	public void testOriginalNullSurvives() {
 		Object result = filter("visible").visible(Arrays.asList(VISIBLE, null, HIDDEN));
 
-		assertEquals(Arrays.asList(VISIBLE, null), result);
+		assertEquals(Arrays.asList(VISIBLE, null, PLACEHOLDER), result);
 	}
 
-	/** The shape of a set is kept, so a caller that relied on uniqueness still gets it. */
+	/** A set that holds placeholders becomes a list, so that two hidden elements stay two. */
+	public void testSetWithPlaceholdersBecomesAList() {
+		Object result = filter("visible").visible(
+			new LinkedHashSet<>(Arrays.asList(VISIBLE, HIDDEN, object("other hidden"))));
+
+		assertEquals(Arrays.asList(VISIBLE, PLACEHOLDER, PLACEHOLDER), result);
+	}
+
+	/** The shape of a set is kept otherwise, so a caller that relied on uniqueness still gets it. */
 	public void testSetStaysASet() {
-		Object result = filter("visible").visible(new LinkedHashSet<>(Arrays.asList(VISIBLE, HIDDEN)));
+		Object result = filter("visible").visible(
+			new LinkedHashSet<>(Arrays.asList(VISIBLE, List.of(HIDDEN))));
 
 		assertTrue(String.valueOf(result), result instanceof Set<?>);
-		assertEquals(Set.of(VISIBLE), result);
+		assertEquals(Set.of(VISIBLE, List.of(PLACEHOLDER)), result);
 	}
 
 	/** Filtering reaches into nested collections, not only the top level. */
@@ -174,31 +228,32 @@ public class TestReadFilter extends TestCase {
 		Object result = filter("visible").visible(
 			List.of(List.of(VISIBLE, HIDDEN), List.of(HIDDEN)));
 
-		assertEquals(List.of(List.of(VISIBLE), List.of()), result);
+		assertEquals(List.of(List.of(VISIBLE, PLACEHOLDER), List.of(PLACEHOLDER)), result);
 	}
 
 	/** An array is filtered too, and becomes the sequence both renderings treat it as. */
 	public void testArrayIsFiltered() {
 		Object result = filter("visible").visible(new Object[] { VISIBLE, HIDDEN });
 
-		assertEquals(List.of(VISIBLE), result);
+		assertEquals(List.of(VISIBLE, PLACEHOLDER), result);
 	}
 
-	/** A map entry whose value is an object the principal may not read goes as a whole. */
-	public void testEntryWithHiddenValueIsDropped() {
+	/** A map entry whose value is an object the principal may not discover keeps it as the placeholder. */
+	public void testEntryWithHiddenValueKeepsPlaceholder() {
 		Map<String, Object> input = new LinkedHashMap<>();
 		input.put("owner", HIDDEN);
 		input.put("deputy", VISIBLE);
 		input.put("count", 2);
 
 		Map<String, Object> expected = new LinkedHashMap<>();
+		expected.put("owner", PLACEHOLDER);
 		expected.put("deputy", VISIBLE);
 		expected.put("count", 2);
 
 		assertEquals(expected, filter("visible").visible(input));
 	}
 
-	/** So does an entry keyed by one: the key itself would disclose the object. */
+	/** An entry keyed by one goes: several placeholder keys would collide. */
 	public void testEntryWithHiddenKeyIsDropped() {
 		Map<Object, Object> input = new LinkedHashMap<>();
 		input.put(HIDDEN, "secret budget");
@@ -211,7 +266,7 @@ public class TestReadFilter extends TestCase {
 	public void testCollectionInsideAMapEntryIsFiltered() {
 		Object result = filter("visible").visible(Map.of("members", List.of(VISIBLE, HIDDEN)));
 
-		assertEquals(Map.of("members", List.of(VISIBLE)), result);
+		assertEquals(Map.of("members", List.of(VISIBLE, PLACEHOLDER)), result);
 	}
 
 	/** Values that are not model data pass through untouched. */
@@ -245,19 +300,40 @@ public class TestReadFilter extends TestCase {
 		assertEquals("Chief", attributes.get("title"));
 	}
 
-	/** An object the principal may not read reports nothing, not an empty attribute map. */
-	public void testUnreadableObjectHasNoAttributes() {
+	/**
+	 * An object the principal may discover but not read reports the attributes they may read: the
+	 * object's read right is no precondition.
+	 */
+	public void testDiscoverableObjectReportsReadableAttributes() {
+		TLObject employee = instance("discovered", TITLE, SALARY);
+
+		Map<String, Object> attributes = filter("discovered.title").attributesOf(employee);
+
+		assertEquals(Map.of("title", "Chief"), attributes);
+	}
+
+	/** An object the principal may not discover reports nothing, not an empty attribute map. */
+	public void testUndiscoverableObjectHasNoAttributes() {
 		TLObject employee = instance("employee", TITLE, SALARY);
 
 		assertNull(filter("employee.title").attributesOf(employee));
 	}
 
-	/** The JSON rendering never sees an object the principal may not read. */
-	public void testJsonOfHiddenObjectIsNull() {
+	/** A single-valued reference to an undiscoverable object is the placeholder, not null. */
+	public void testSingleReferenceToHiddenObjectIsPlaceholder() {
+		TLObject employee = instance("employee", Map.of(TITLE, HIDDEN), TITLE);
+
+		Map<String, Object> attributes = filter("employee", "employee.title").attributesOf(employee);
+
+		assertEquals(Map.of("title", PLACEHOLDER), attributes);
+	}
+
+	/** The JSON rendering of an object the principal may not discover is the placeholder only. */
+	public void testJsonOfHiddenObjectIsPlaceholder() {
 		String rendered = filter("visible").markedJson("aTool", HIDDEN);
 
 		assertTrue("Nothing of the hidden object is rendered: " + rendered,
-			rendered.contains("<untrusted_model_data source=\"aTool\">\nnull\n</untrusted_model_data>"));
+			rendered.contains("<untrusted_model_data source=\"aTool\">\n{\"_hidden\":true}\n</untrusted_model_data>"));
 	}
 
 	// --- Model data is marked as untrusted, and the marking is not a substitute for filtering. ---
@@ -310,15 +386,15 @@ public class TestReadFilter extends TestCase {
 		assertTrue(rendered, rendered.contains("\"a stored value\""));
 	}
 
-	/** An unreadable object inside a dictionary leaves the entry out of the JSON object. */
-	public void testHiddenEntryIsLeftOutOfTheJson() {
+	/** An undiscoverable object as the value of a dictionary entry is the placeholder in the JSON. */
+	public void testHiddenEntryValueIsAPlaceholderInTheJson() {
 		Map<String, Object> input = new LinkedHashMap<>();
 		input.put("owner", HIDDEN);
 		input.put("count", 2.0);
 
 		String rendered = filter("visible").markedJson("aTool", input);
 
-		assertTrue(rendered, rendered.contains(">\n{\"count\":2}\n<"));
+		assertTrue(rendered, rendered.contains(">\n{\"owner\":{\"_hidden\":true},\"count\":2}\n<"));
 	}
 
 	/**
@@ -375,14 +451,61 @@ public class TestReadFilter extends TestCase {
 		}
 	}
 
-	/** {@link ReadFilter#readable(Collection)} is the pagination-safe entry point. */
-	public void testReadableFiltersBeforeCounting() {
-		List<TLObject> all = List.of(VISIBLE, HIDDEN, HIDDEN);
+	/** {@link ReadFilter#discoverable(Collection)} keeps the discoverable objects, in their order. */
+	public void testDiscoverableFiltersBeforeCounting() {
+		List<TLObject> all = List.of(HIDDEN, DISCOVERED, VISIBLE, HIDDEN);
 
-		List<TLObject> readable = filter("visible").readable(all);
+		List<TLObject> discoverable = filter("visible").discoverable(all);
 
-		assertEquals(List.of(VISIBLE), readable);
-		assertEquals("A total taken over the filtered list is the only honest one.", 1, readable.size());
+		assertEquals(List.of(DISCOVERED, VISIBLE), discoverable);
+		assertEquals("A total taken over the filtered list is the only honest one.", 2, discoverable.size());
+	}
+
+	/**
+	 * The filtered view drops an undiscoverable element of a collection - no placeholder - and keeps
+	 * the discoverable ones in their order.
+	 */
+	public void testFilteredViewDropsUndiscoverableElement() {
+		Object result = filter("visible").filtered(Arrays.asList(VISIBLE, HIDDEN, DISCOVERED, null));
+
+		assertEquals(Arrays.asList(VISIBLE, DISCOVERED, null), result);
+	}
+
+	/** In the filtered view, an undiscoverable object on its own is null, also in the JSON form. */
+	public void testFilteredViewOfHiddenObjectIsNull() {
+		ReadFilter filter = filter("visible");
+
+		assertNull(filter.filtered(HIDDEN));
+		assertNull(filter.disclose(filter.filtered(HIDDEN)));
+		assertSame(DISCOVERED, filter.filtered(DISCOVERED));
+	}
+
+	/**
+	 * In the filtered view, a map entry whose key or value is undiscoverable goes, and nesting is
+	 * filtered.
+	 */
+	public void testFilteredViewDropsMapEntriesAndFiltersNesting() {
+		Map<Object, Object> input = new LinkedHashMap<>();
+		input.put("owner", HIDDEN);
+		input.put("deputy", VISIBLE);
+		input.put(HIDDEN, "secret budget");
+		input.put("members", new LinkedHashSet<>(List.of(VISIBLE, HIDDEN)));
+
+		Map<Object, Object> expected = new LinkedHashMap<>();
+		expected.put("deputy", VISIBLE);
+		expected.put("members", Set.of(VISIBLE));
+
+		Object result = filter("visible").filtered(input);
+		assertEquals(expected, result);
+		String json = ReadFilter.json(filter("visible").disclose(result));
+		assertFalse(json, json.contains(ReadFilter.HIDDEN));
+	}
+
+	/** The filtered view returns a value nothing had to be removed from unchanged, by identity. */
+	public void testFilteredViewOfCleanValueIsTheSameInstance() {
+		List<TLObject> input = List.of(VISIBLE, DISCOVERED);
+
+		assertSame(input, filter("visible").filtered(input));
 	}
 
 	/**
@@ -403,13 +526,23 @@ public class TestReadFilter extends TestCase {
 	 * A stand-in for an object whose type has the given attributes, each holding a fixed value.
 	 */
 	private static TLObject instance(String name, TLStructuredTypePart... parts) {
+		return instance(name, Map.of(), parts);
+	}
+
+	/**
+	 * A stand-in for an object whose type has the given attributes, holding the given values and a
+	 * fixed value for every other attribute.
+	 */
+	private static TLObject instance(String name, Map<TLStructuredTypePart, Object> values,
+			TLStructuredTypePart... parts) {
 		TLStructuredType type = named(TLStructuredType.class, name + "Type", Map.of(
 			"getAllParts", List.of(parts)));
 		return (TLObject) Proxy.newProxyInstance(TLObject.class.getClassLoader(),
 			new Class<?>[] { TLObject.class },
 			(proxy, method, args) -> switch (method.getName()) {
 				case "tType" -> type;
-				case "tValue" -> args[0] == TITLE ? "Chief" : "120000";
+				case "tValue" -> values.containsKey(args[0]) ? values.get(args[0])
+					: args[0] == TITLE ? "Chief" : "120000";
 				case "toString" -> name;
 				case "hashCode" -> name.hashCode();
 				case "equals" -> proxy == args[0];

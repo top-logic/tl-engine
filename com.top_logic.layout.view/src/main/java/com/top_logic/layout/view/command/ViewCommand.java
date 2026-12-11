@@ -30,8 +30,6 @@ import com.top_logic.layout.react.control.button.KeyStroke;
 import com.top_logic.layout.react.control.button.KeyStrokeFormat;
 import com.top_logic.layout.view.security.AccessCheck;
 import com.top_logic.layout.view.security.CommandAccess;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -148,8 +146,7 @@ public interface ViewCommand {
 		 * </p>
 		 */
 		@Name(LABEL_EXPR)
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getLabelExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getLabelExpr();
 
 		/**
 		 * The icon displayed for this command.
@@ -181,8 +178,7 @@ public interface ViewCommand {
 		 * </p>
 		 */
 		@Name(IMAGE_EXPR)
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getImageExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getImageExpr();
 
 		/**
 		 * The tooltip shown on hover for this command's button.
@@ -211,8 +207,7 @@ public interface ViewCommand {
 		 * </p>
 		 */
 		@Name(TOOLTIP_EXPR)
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getTooltipExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getTooltipExpr();
 
 		/**
 		 * Whether the effect of this command is in force, computed from its arguments.
@@ -230,8 +225,7 @@ public interface ViewCommand {
 		 * </p>
 		 */
 		@Name(ACTIVE_EXPR)
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getActiveExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getActiveExpr();
 
 		/**
 		 * Additional CSS classes to apply to the command's UI element.

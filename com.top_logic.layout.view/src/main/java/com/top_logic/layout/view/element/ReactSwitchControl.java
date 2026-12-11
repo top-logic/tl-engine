@@ -123,7 +123,7 @@ public class ReactSwitchControl extends ReactContentSwapControl {
 
 	private int selectIndex(Object value) {
 		for (int i = 0; i < _cases.size(); i++) {
-			if (Boolean.TRUE.equals(_cases.get(i)._test().execute(value))) {
+			if (Boolean.TRUE.equals(_cases.get(i)._test().apply(value))) {
 				return i;
 			}
 		}

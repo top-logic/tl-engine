@@ -32,6 +32,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 
@@ -229,8 +230,10 @@ public class ChatHistoryService {
 	 *        When the run's end was recorded; <code>null</code> for a run that has not ended.
 	 * @param cost
 	 *        What the run cost, in US dollars; <code>null</code> if it reported no cost.
+	 * @param usage
+	 *        The tokens the run consumed; <code>null</code> if it reported no consumption.
 	 */
-	public record RecordedRun(Date startedAt, Date endedAt, Money cost) {
+	public record RecordedRun(Date startedAt, Date endedAt, Money cost, TokenUsage usage) {
 		// Pure data.
 	}
 
@@ -251,8 +254,10 @@ public class ChatHistoryService {
 						.readPersistedConversationV2(new JsonReader(new StringR(transcript))).getTurns();
 					if (!turns.isEmpty()) {
 						Double cost = execution.getCost();
+						TokenUsage usage = AgentExecutionStore.usageOf(execution);
 						result.put(turns.get(turns.size() - 1).getId(), new RecordedRun(execution.getStartedAt(),
-							execution.getEndedAt(), cost == null ? null : new Money(cost.doubleValue(), Money.USD)));
+							execution.getEndedAt(), cost == null ? null : new Money(cost.doubleValue(), Money.USD),
+							usage.equals(TokenUsage.EMPTY) ? null : usage));
 					}
 				} catch (IOException | RuntimeException ex) {
 					Logger.warn("Skipping unreadable transcript of run " + execution.getRunId()

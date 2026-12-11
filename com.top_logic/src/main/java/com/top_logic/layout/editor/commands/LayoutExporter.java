@@ -21,6 +21,7 @@ import com.top_logic.mig.html.layout.LayoutStorage;
 import com.top_logic.mig.html.layout.LayoutTemplateCall;
 import com.top_logic.mig.html.layout.LayoutUtils;
 import com.top_logic.mig.html.layout.TLLayout;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Exports the in app layout into the filesystem.
@@ -59,6 +60,8 @@ public class LayoutExporter {
 	private void ensureLoadingCompleted() {
 		try {
 			LayoutStorage.getInstance().awaitEverythingLoaded();
+		} catch (IllegalStateException exception) {
+			throw new TopLogicException(I18NConstants.ERROR_LAYOUT_EXPORT_LOADING_ABORTED, exception);
 		} catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
 			throw new RuntimeException("Thread is being interrupted.", exception);

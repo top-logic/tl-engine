@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.security;
 
+import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.InputRef;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -211,7 +213,8 @@ public class TestObjectListAccess extends AbstractModelAccessTest {
 	 */
 	private ViewContext list(List<String> linkAccess, List<String> removeAccess) throws ConfigurationException {
 		ActionScope scope = ActionScope.of(List.of(PROJECT_INPUT, ELEMENT), ELEMENT);
-		ObjectListScope list = new ObjectListScope(List.of(_projectInput), null, null);
+		ObjectListScope list = new ObjectListScope(List.of(new InputRef(new ChannelRef(PROJECT_INPUT))),
+			List.of(_projectInput), null, null);
 		list.initAccess(scope,
 			CommandAccess.create(checks(linkAccess), scope, _context, "the link access"),
 			CommandAccess.create(checks(removeAccess), scope, _context, "the remove access"));

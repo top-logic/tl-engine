@@ -11,6 +11,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.GlobalKey;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TypeIcon;
+import com.top_logic.basic.config.script.NoScriptImplementation;
 import com.top_logic.layout.react.control.IReactControl;
 
 /**
@@ -21,7 +22,13 @@ import com.top_logic.layout.react.control.IReactControl;
  * all sessions (parsed once from configuration). Each session gets its own control tree by calling
  * {@link #createControl(ViewContext)}.
  * </p>
+ *
+ * <p>
+ * The interface is implemented in Java only: its result is a control, which a script cannot
+ * create.
+ * </p>
  */
+@NoScriptImplementation
 public interface UIElement {
 
 	/**

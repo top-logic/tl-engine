@@ -11,16 +11,20 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.tree.model.AbstractMutableTLTreeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TreeBuilder;
 import com.top_logic.layout.view.channel.ChannelInputs;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.NodeLocator;
 import com.top_logic.layout.view.model.ObservableTreeModel;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * The functions of a {@link TreeStructureConfig} compiled once for an element, and what an element
@@ -37,22 +41,31 @@ public final class TreeFunctions {
 
 	private final TreeStructureConfig _config;
 
-	private final QueryExecutor _rootExecutor;
+	/** The inputs of the element, which name the values the functions see. */
+	private final List<InputRef> _inputs;
 
-	private final QueryExecutor _childrenExecutor;
+	private final InputFunction _rootExecutor;
+
+	private final ItemFunction _childrenExecutor;
 
 	/** The compiled {@link TreeStructureConfig#getParents()} function, {@code null} without one. */
-	private final QueryExecutor _parentsExecutor;
+	private final ItemFunction _parentsExecutor;
 
 	/**
-	 * Compiles the functions of the given configuration against the names of the element's inputs
-	 * and of the node, see {@link InputScript}.
+	 * Creates the functions of the given configuration, which see the element's inputs and the
+	 * node, see {@link InputScript}.
+	 *
+	 * @param context
+	 *        The context creating the configured functions.
+	 * @param config
+	 *        The configuration of the tree.
 	 */
-	public TreeFunctions(TreeStructureConfig config) {
+	public TreeFunctions(InstantiationContext context, TreeStructureConfig config) {
 		_config = config;
-		_rootExecutor = InputScript.compile(config, TreeStructureConfig.ROOT);
-		_childrenExecutor = InputScript.compile(config, TreeStructureConfig.CHILDREN);
-		_parentsExecutor = InputScript.compile(config, TreeStructureConfig.PARENTS);
+		_inputs = InputScript.inputs(config, config.descriptor().getProperty(TreeStructureConfig.ROOT));
+		_rootExecutor = context.getInstance(config.getRoot());
+		_childrenExecutor = context.getInstance(config.getChildren());
+		_parentsExecutor = context.getInstance(config.getParents());
 	}
 
 	/**
@@ -62,7 +75,7 @@ public final class TreeFunctions {
 	 *        The values of the input channels, in declaration order.
 	 */
 	public Object root(Object[] inputValues) {
-		return _rootExecutor.execute(inputValues);
+		return _rootExecutor.compute(InputValues.of(InputRef.names(_inputs), inputValues));
 	}
 
 	/**
@@ -75,7 +88,7 @@ public final class TreeFunctions {
 	 *        The channels whose values the root function sees.
 	 */
 	public DefaultTreeUINodeModel treeModel(TreeBuilder<DefaultTreeUINode> builder, List<ViewChannel> inputChannels) {
-		return new DefaultTreeUINodeModel(builder, root(ChannelInputs.arguments(inputChannels)));
+		return new DefaultTreeUINodeModel(builder, _rootExecutor.compute(ChannelInputs.values(_inputs, inputChannels)));
 	}
 
 	/**
@@ -98,9 +111,10 @@ public final class TreeFunctions {
 	 *        How the function is applied to a node.
 	 */
 	public TreeBuilder<DefaultTreeUINode> builder(List<ViewChannel> inputChannels, ChildList childList) {
+		InputValues inputValues = ChannelInputs.values(_inputs, inputChannels);
 		Function<Object, Collection<?>> function =
 			businessObject -> toCollection(
-				_childrenExecutor.execute(ChannelInputs.arguments(inputChannels, businessObject)));
+				_childrenExecutor.apply(inputValues, businessObject));
 		return new TreeBuilder<>() {
 
 			@Override
@@ -165,8 +179,9 @@ public final class TreeFunctions {
 		if (_parentsExecutor == null) {
 			return null;
 		}
+		InputValues inputValues = ChannelInputs.values(_inputs, inputChannels);
 		return businessObject -> singleObject(
-			_parentsExecutor.execute(ChannelInputs.arguments(inputChannels, businessObject)));
+			_parentsExecutor.apply(inputValues, businessObject));
 	}
 
 	/**

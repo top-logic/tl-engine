@@ -35,9 +35,12 @@ import {
   regenerate as regenerateTurn,
   removeAttachment,
   respond,
+  readSignIn,
   sendMessage,
   setApprovalMode,
+  signIn,
   startPromptImprovement,
+  startSignIn,
   STATE_DRAFT_ATTACHMENTS,
   readRunState,
   readRunWaiting,
@@ -51,6 +54,8 @@ import {
   type RunWaiting,
   type SendRequest,
   type SessionDetail,
+  type SignInOutcome,
+  type SignInStart,
   type TurnAnswer,
   type TurnSettings,
 } from './api'
@@ -84,6 +89,7 @@ import {
 } from './store'
 import {
   emptyLive,
+  hasTokens,
   isEnded,
   keepLast,
   MAX_CHILD_STEPS,
@@ -645,6 +651,10 @@ export interface ChatActions {
    * @throws when the answer did not reach the server.
    */
   respond(answer: InteractionAnswer): Promise<void>
+  /** See `signIn` in `api.ts`. */
+  signIn(requestId: string, token: string): Promise<SignInOutcome>
+  /** See `startSignIn` in `api.ts`. The store keeps the address nowhere. */
+  startSignIn(requestId: string): Promise<SignInStart>
   /**
    * Improves the draft with the conversation's prompt improver: starts the improvement and settles
    * with its result, which the server sends on the stream when the model is done.
@@ -1580,7 +1590,8 @@ export class ChatStore {
           requestId?: string
           question?: string
           header?: string
-          type?: 'text' | 'choice'
+          type?: 'text' | 'choice' | 'sign_in'
+          signIn?: unknown
           options?: { label: string; description?: string }[]
           multiSelect?: boolean
           remainingMs?: number
@@ -1594,6 +1605,7 @@ export class ChatStore {
           question: data.question ?? '',
           header: data.header,
           interactionType: data.type,
+          signIn: readSignIn(data.signIn),
           options: data.options,
           multiSelect: data.multiSelect,
           remainingMs: data.remainingMs,
@@ -1718,11 +1730,21 @@ export class ChatStore {
         if (data.turnUsage) setTokens(data.contextWindow, undefined, data.turnUsage)
       })
       on('run_completed', (e) => {
-        const data = frameData<{ reason?: string; totalCost?: number; currency?: string }>(e.data, {})
-        // What the run cost, when it reported it - whoever answered: the framework's agent or a
-        // backend.
-        if (this.runId && data.currency && data.totalCost !== undefined) {
-          this.dispatch({ type: 'SET_RUN_COST', runId: this.runId, cost: data.totalCost, currency: data.currency })
+        const data = frameData<{ reason?: string; totalUsage?: TokenUsage; totalCost?: number; currency?: string }>(
+          e.data,
+          {},
+        )
+        // What the run consumed, and what it cost when it was priced - whoever answered: the
+        // framework's agent or a backend.
+        const usage = hasTokens(data.totalUsage) ? data.totalUsage : undefined
+        const priced = Boolean(data.currency) && data.totalCost !== undefined
+        if (this.runId && (usage || priced)) {
+          this.dispatch({
+            type: 'SET_RUN_TOTALS',
+            runId: this.runId,
+            usage,
+            ...(priced ? { cost: data.totalCost, currency: data.currency } : {}),
+          })
         }
         // A run the user stopped is not a failure, and the server does not report it as one
         // (#549). It says so once, in the transcript where the answer stops - the same line the
@@ -2012,7 +2034,7 @@ export class ChatStore {
         })
         continue
       }
-      if (item.type !== 'question' && item.type !== 'choice') continue
+      if (item.type !== 'question' && item.type !== 'choice' && item.type !== 'sign_in') continue
       // The card is rebuilt with the shape the agent asked in, not with a default: a multi-select
       // question drawn as a radio group would take a different answer from the one it asked for
       // (#466). The shape comes off the waiting run, so an item that reaches here has one.
@@ -2021,7 +2043,8 @@ export class ChatStore {
         requestId: item.requestId,
         question: item.prompt,
         header: item.header,
-        interactionType: item.type === 'choice' ? 'choice' : 'text',
+        interactionType: item.type === 'choice' ? 'choice' : item.type === 'sign_in' ? 'sign_in' : 'text',
+        signIn: item.signIn,
         options: item.options.length > 0 ? item.options : undefined,
         multiSelect: item.multiSelect,
         remainingMs: item.remainingMs,
@@ -2469,6 +2492,10 @@ export class ChatStore {
       },
 
       respond: (answer: InteractionAnswer) => respond(this.command, answer),
+
+      signIn: (requestId: string, token: string) => signIn(this.command, requestId, token),
+
+      startSignIn: (requestId: string) => startSignIn(this.command, requestId),
 
       improvePrompt: (draft: string, requestId: string) =>
         new Promise<PromptImproved>((resolve, reject) => {

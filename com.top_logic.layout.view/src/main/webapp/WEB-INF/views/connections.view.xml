@@ -3,25 +3,31 @@
 <!--
 	The applications connected to the logged-in account (tl.accounts:Connection): the access tokens
 	the person created and every other kind of connection a module contributes through the model, e.g.
-	the clients the person allowed by signing in (tl-oauth-server). A client acts as the account, with
-	its rights, within the permissions the person granted it.
+	the clients the person allowed by signing in (tl-oauth-server) or the services the person signed in
+	to so that this application acts as the person there (tl-ai-core). A client acts as the account,
+	with its rights, within the permissions the person granted it; a sign-in at a service grants
+	nothing here.
 	
 	Each row shows the name, the kind of the connection, when it was made, and what it was granted,
-	the permissions by their labels (connectionPermissions). New token creates an access token, Revoke
-	ends the selected connection of any kind through connectionRevoke, which refuses a connection of
-	somebody else even when a channel happens to hold one.
+	the permissions by their labels (connectionPermissions). New token creates an access token and is
+	shown only where a module offers a permission for one. Revoke ends the selected connection of any
+	kind through connectionRevoke, which refuses a connection of somebody else even when a channel
+	happens to hold one; its question ends with what revoking means for the kind
+	(connectionRevokeConsequence).
+	
+	The panel and the commands have ids, so that a module adds commands of its own by an overlay.
 -->
 <view>
 	<channels>
 		<channel name="selectedConnection"/>
 	</channels>
-	<panel>
+	<panel id="connections">
 		<title>
 			<en>Connected applications</en>
 			<de>Verbundene Anwendungen</de>
 		</title>
 		<commands>
-			<generic-command
+			<generic-command name="new-token"
 				image="css:bi bi-plus-lg"
 				placement="TOOLBAR"
 			>
@@ -29,6 +35,9 @@
 					<en>New token</en>
 					<de>Neues Token</de>
 				</label>
+				<executability>
+					<visible-if expr="!accessTokenPermissions().isEmpty()"/>
+				</executability>
 				<execute-script function="new(`tl.accounts:AccessTokenRequest`, transient: true)">
 					<with-result>
 						<open-dialog
@@ -38,7 +47,7 @@
 					</with-result>
 				</execute-script>
 			</generic-command>
-			<generic-command
+			<generic-command name="revoke"
 				image="css:bi bi-x-circle"
 				inputs="selectedConnection as connection"
 				placement="TOOLBAR"
@@ -50,7 +59,7 @@
 				<executability>
 					<null-input-disabled/>
 				</executability>
-				<confirm expr="#('Revoke {0}? The application is refused from now on.'@en, '{0} widerrufen? Die Anwendung wird ab sofort abgewiesen.'@de).fill($connection.get(`tl.accounts:Connection#connectionName`))"/>
+				<confirm expr="#('Revoke {0}? {1}'@en, '{0} widerrufen? {1}'@de).fill($connection.get(`tl.accounts:Connection#connectionName`), connectionRevokeConsequence($connection))"/>
 				<with-transaction>
 					<execute-script function="connectionRevoke($connection)"/>
 					<with-result>

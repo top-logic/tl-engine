@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputValues;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -24,6 +26,8 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
@@ -48,7 +52,6 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.AdaptiveDetailElement;
 import com.top_logic.layout.view.element.CalendarElement;
@@ -70,6 +73,8 @@ import com.top_logic.layout.view.wizard.DynamicStepsSource;
 import com.top_logic.layout.view.wizard.WizardStep;
 import com.top_logic.layout.view.wizard.WizardStepSource;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.search.script.ScriptImplementationType;
+import com.top_logic.model.search.script.TLScriptImplementationProvider;
 import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
@@ -136,7 +141,7 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 		assertScope(List.of("f", "folder"), tree, TreeStructureConfig.CHILDREN);
 		assertScope(List.of("f", "folder"), tree, TreeStructureConfig.PARENTS);
 
-		TreeFunctions functions = new TreeFunctions(tree);
+		TreeFunctions functions = new TreeFunctions(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, tree);
 		List<ViewChannel> inputs = List.of(_factor);
 		DefaultTreeUINodeModel model = functions.treeModel(functions.builder(inputs), inputs);
 		assertEquals("froot", model.getRoot().getBusinessObject());
@@ -191,9 +196,10 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 		assertScope(List.of("f", "comment"), list, ObjectListElement.Config.LINK);
 		assertScope(List.of("f", "comment"), list, ObjectListElement.Config.REMOVE);
 
-		ObjectListScope scope = new ObjectListScope(List.of(_factor),
-			InputScript.compile(list, ObjectListElement.Config.LINK),
-			InputScript.compile(list, ObjectListElement.Config.REMOVE));
+		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestElementSuppliedScripts.class);
+		ObjectListScope scope = new ObjectListScope(list.getInputs(), List.of(_factor),
+			instantiation.getInstance(list.getLink()), instantiation.getInstance(list.getRemove()));
+		instantiation.checkErrors();
 		assertEquals("f:link:x", scope.linkElement("x"));
 		assertEquals("f:remove:x", scope.removeElement("x"));
 
@@ -229,8 +235,8 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 		assertEquals(1, ((Number) columns.get(1).get(ReactKanbanBoardControl.COLUMN_COUNT)).intValue());
 
 		try {
-			InputScript.compile(board, KanbanBoardElement.Config.ON_REORDER)
-				.execute("f", "fx", List.of("x", "x"));
+			new DefaultInstantiationContext(TestElementSuppliedScripts.class).getInstance(board.getOnReorder())
+				.reorder(InputValues.of(InputRef.names(board.getInputs()), "f"), "fx", List.of("x", "x"));
 			fail("The reorder function throws.");
 		} catch (TopLogicException ex) {
 			assertTrue(ex.getMessage(), String.valueOf(ex.getMessage()).contains("fx:2:f"));
@@ -256,15 +262,17 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 		assertScope(List.of("f", "appointment", "end"), calendar, CalendarElement.Config.ON_RESIZE);
 		assertScope(List.of("f", "start", "end", "allDay", "title"), calendar, CalendarElement.Config.ON_CREATE);
 
-		ExpressionCalendarModel model = new ExpressionCalendarModel(List.of(_factor), List.of(),
+		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestElementSuppliedScripts.class);
+		ExpressionCalendarModel model = new ExpressionCalendarModel(calendar.getInputs(), List.of(_factor), List.of(),
 			new ExpressionCalendarModel.EventExprs(
-				InputScript.compile(event, CalendarElement.EventConfig.START),
+				instantiation.getInstance(event.getStart()),
 				null, null,
-				InputScript.compile(event, CalendarElement.EventConfig.TITLE),
+				instantiation.getInstance(event.getTitle()),
 				null, null, null, null, null),
-			InputScript.compile(calendar, CalendarElement.Config.ON_MOVE),
-			InputScript.compile(calendar, CalendarElement.Config.ON_RESIZE),
-			InputScript.compile(calendar, CalendarElement.Config.ON_CREATE));
+			instantiation.getInstance(calendar.getOnMove()),
+			instantiation.getInstance(calendar.getOnResize()),
+			instantiation.getInstance(calendar.getOnCreate()));
+		instantiation.checkErrors();
 
 		Date date = new Date();
 		CalendarEvent created = model.createEvent(date, date, true, "t");
@@ -440,11 +448,36 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 		return result;
 	}
 
+	private static List<String> editorVariables(ConfigurationItem config, String property) {
+		PropertyDescriptor descriptor = config.descriptor().getProperty(property);
+		Object value = config.value(descriptor);
+		boolean unset = value == null && PolymorphicConfiguration.class.isAssignableFrom(descriptor.getType());
+		if (unset) {
+			// The editor creates the script implementation, before it edits its script.
+			try {
+				value = TLScriptImplementationProvider.newScriptConfig(descriptor);
+			} catch (ConfigurationException ex) {
+				throw new AssertionError(ex);
+			}
+			config.update(descriptor, value);
+		}
+		try {
+			if (value instanceof PolymorphicConfiguration<?> function) {
+				// A function implemented by a script: the editor edits the script of the implementation.
+				ScriptImplementationType type = ScriptImplementationType.forDescriptor(function.descriptor());
+				return ScriptContextVariablesResolver
+					.resolve(new DefaultValueModel(function, type.getProperty(type.getFunctionalMethod())));
+			}
+			return ScriptContextVariablesResolver.resolve(new DefaultValueModel(config, descriptor));
+		} finally {
+			if (unset) {
+				config.update(descriptor, null);
+			}
+		}
+	}
+
 	private static void assertScope(List<String> expected, ConfigurationItem config, String property) {
-		assertEquals("Editor scope of '" + property + "'.", expected, ScriptContextVariablesResolver
-			.resolve(new DefaultValueModel(config, config.descriptor().getProperty(property))));
-		assertEquals("Runtime scope of '" + property + "'.", expected,
-			InputScript.variables(config, config.descriptor().getProperty(property)));
+		assertEquals("Scope of '" + property + "'.", expected, editorVariables(config, property));
 	}
 
 	/**

@@ -154,6 +154,42 @@ public class TestAuthenticatedEncryption extends TestCase {
 		}
 	}
 
+	public void testRoundTripWithAssociatedData() throws InvalidCipherTextException {
+		byte[] plainText = "Some secret text".getBytes(UTF_8);
+		byte[] associatedData = "owner-1/server-a".getBytes(UTF_8);
+		byte[] cipherText = _encryption.encrypt(plainText, associatedData);
+		assertEquals(_encryption.getCipherTextSize(plainText.length), cipherText.length);
+		assertTrue(Arrays.equals(plainText, _encryption.decrypt(cipherText, associatedData)));
+	}
+
+	public void testOtherAssociatedDataRejected() {
+		byte[] cipherText = _encryption.encrypt("Some secret text".getBytes(UTF_8), "owner-1/server-a".getBytes(UTF_8));
+		assertRejected(_encryption, cipherText, "owner-2/server-a".getBytes(UTF_8));
+		assertRejected(_encryption, cipherText, "owner-1/server-b".getBytes(UTF_8));
+		assertRejected(_encryption, cipherText, new byte[0]);
+		assertRejected(_encryption, cipherText);
+	}
+
+	public void testAssociatedDataMissingOnEncryptionRejected() {
+		byte[] cipherText = _encryption.encrypt("Some secret text".getBytes(UTF_8));
+		assertRejected(_encryption, cipherText, "owner-1/server-a".getBytes(UTF_8));
+	}
+
+	public void testEmptyAssociatedDataIsNone() throws InvalidCipherTextException {
+		byte[] plainText = "Some secret text".getBytes(UTF_8);
+		assertTrue(Arrays.equals(plainText, _encryption.decrypt(_encryption.encrypt(plainText), new byte[0])));
+		assertTrue(Arrays.equals(plainText, _encryption.decrypt(_encryption.encrypt(plainText, new byte[0]))));
+	}
+
+	private static void assertRejected(AuthenticatedEncryption encryption, byte[] cipherText, byte[] associatedData) {
+		try {
+			encryption.decrypt(cipherText, associatedData);
+			fail("Cipher text with other associated data must be rejected.");
+		} catch (InvalidCipherTextException ex) {
+			// Expected.
+		}
+	}
+
 	private static void assertRejected(AuthenticatedEncryption encryption, byte[] cipherText) {
 		try {
 			encryption.decrypt(cipherText);

@@ -60,6 +60,7 @@ import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.form.AttributeSelectFieldModel.OptionSource;
+import com.top_logic.layout.view.element.AttributeViewEditing;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.mig.html.HTMLFormatter;
@@ -117,7 +118,10 @@ import com.top_logic.util.model.ModelService;
  * with a preview each, single- and multi-valued alike; a multi-valued binary value whose
  * {@link BinaryDisplay} asks for a list is edited as a list with one file field per value.</li>
  * <li>Built-in fallback based on {@link com.top_logic.model.TLPrimitive.Kind}: e.g. the files of a
- * multi-valued binary value as file chips.</li>
+ * multi-valued binary value as file chips. A value of a class or an enumeration has no fallback: it
+ * is chosen from options by a select, and the parts of a composition are edited in the table of
+ * the parts (see {@link com.top_logic.layout.view.element.CompositionTableElement}), never by a
+ * text input.</li>
  * </ol>
  *
  * <p>
@@ -608,6 +612,11 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 
 		// 5. The control registered for the kind of value the type holds. The same registry
 		// serves configuration properties, so both are edited alike.
+		if (!(type instanceof TLPrimitive)) {
+			throw new IllegalArgumentException("No input edits a value of type '" + TLModelUtil.qualifiedName(type)
+				+ "' held by a plain field: an object is chosen from options (a select field), the parts of a"
+				+ " composition are edited in the table of the parts.");
+		}
 		return FieldControlRegistry.getInstance().createControl(context, field, model);
 	}
 
@@ -1136,6 +1145,10 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 
 	/**
 	 * The Java type of the values of the given model type, which decides the control editing them.
+	 *
+	 * <p>
+	 * The value of a class, an association or an enumeration is a {@link TLObject}.
+	 * </p>
 	 */
 	static Class<?> valueType(TLType type) {
 		if (type instanceof TLPrimitive primitive) {
@@ -1157,7 +1170,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 					return String.class;
 			}
 		}
-		return String.class;
+		return TLObject.class;
 	}
 
 	/**
@@ -1327,6 +1340,15 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * </p>
 	 *
 	 * <p>
+	 * The value of an attribute with a {@link TLAttributeView} is shown by a preview with a button
+	 * opening the view of the attribute over the object owning the value, which displays it without
+	 * editing it, see {@link AttributeViewEditing#createDisplayControl(ReactContext, TLStructuredTypePart,
+	 * TLAttributeView, TLObject, Object)}. The {@link TLAttributeView} is read from
+	 * {@link ColumnType#annotations()}, so one the column declares takes precedence over the one of
+	 * the attribute. Without an owner, the value is displayed as any other.
+	 * </p>
+	 *
+	 * <p>
 	 * A value of an unknown type is displayed by its label, the one thing every value has.
 	 * </p>
 	 *
@@ -1376,6 +1398,11 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		TLStructuredTypePart part = columnType.part();
 		boolean multiple = columnType.multiple();
 		if (part != null) {
+			TLAttributeView attributeView = AttributeViewEditing.attributeView(columnType.annotations());
+			if (owner instanceof TLObject object && attributeView != null) {
+				// The view of the attribute displays the object holding the value, in a dialog.
+				return AttributeViewEditing.createDisplayControl(context, part, attributeView, object, value);
+			}
 			if (displaysPartsAsSelection(part)) {
 				// The parts of a composition are viewed in a dialog, with their own attributes.
 				return CompositionEditing.createDisplayControl(context, part, value);
@@ -1519,7 +1546,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @param part
 	 *        The attribute to bind to.
 	 * @param form
-	 *        The enclosing form.
+	 *        The enclosing form, {@code null} for an object edited without form.
 	 *
 	 * @see #createModel(TLObject, TLStructuredTypePart, FormControl, PolymorphicConfiguration)
 	 */
@@ -1568,7 +1595,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * @param part
 	 *        The attribute to bind to.
 	 * @param form
-	 *        The enclosing form.
+	 *        The enclosing form, {@code null} for an object edited without form.
 	 * @param control
 	 *        The control the field names, the one passed to
 	 *        {@link #createFieldControl(ReactContext, TLStructuredTypePart, FieldModel, PolymorphicConfiguration)}

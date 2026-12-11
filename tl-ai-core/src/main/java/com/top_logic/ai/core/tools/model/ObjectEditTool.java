@@ -91,7 +91,8 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * </p>
  * <ul>
  * <li>The object is resolved through {@link TidResolver}, so one the principal may not read is
- * refused like one that does not exist.</li>
+ * refused like one that does not exist. A reference may point to every object the principal may
+ * discover.</li>
  * <li>Write, create and delete are asked of the run's {@link ModelSecurity} - the engine's
  * {@code ModelAccessRights}, deny by default - per object and, for a change, per attribute: a part
  * grant that withholds one attribute refuses that attribute by name. Every check runs before the
@@ -103,8 +104,8 @@ import de.haumacher.msgbuf.json.JsonWriter;
  * <li>The approval prompt of a {@link ToolMode#DATA_WRITE} tool comes on top of all this.</li>
  * <li>The answer shows only values the principal may read.</li>
  * <li>A new value is applied to the value as the principal reads it. The elements of a reference
- * that the principal may not read stay, and a call is a change only if it differs from what the
- * principal reads. An attribute that the principal may write but not read has no such value, so
+ * that the principal may not discover - the placeholders of a read - stay, and a call is a change
+ * only if it differs from what the principal reads. An attribute that the principal may write but not read has no such value, so
  * each call that names it is a change: "No change" would tell the stored value.</li>
  * </ul>
  *
@@ -1187,8 +1188,9 @@ public class ObjectEditTool {
 	 *
 	 * <p>
 	 * <code>null</code> keeps a single target that the run does not see only where the run reads the
-	 * reference: there it sees an empty value, so <code>null</code> asks for no change. A run that may
-	 * write but not read the reference sees no value at all, and <code>null</code> clears it.
+	 * reference: there it sees a placeholder and no object it could name, so <code>null</code> asks for
+	 * no change. A run that may write but not read the reference sees no value at all, and
+	 * <code>null</code> clears it.
 	 * </p>
 	 */
 	private static Object withUnseen(TLStructuredTypePart part, Object stored, Object value, boolean readable,

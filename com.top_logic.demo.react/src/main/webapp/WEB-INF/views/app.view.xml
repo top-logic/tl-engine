@@ -223,6 +223,24 @@
 							<de>Graph-Demo</de>
 						</label>
 					</nav-item>
+					<nav-item id="flow-tree-offset-demo"
+						icon="css:bi bi-diagram-2"
+					>
+						<view-ref view="demo/flow-tree-offset-demo.view.xml"/>
+						<label>
+							<en>Tree column offset</en>
+							<de>Spaltenversatz im Baum</de>
+						</label>
+					</nav-item>
+					<nav-item id="flow-tree-align-demo"
+						icon="css:bi bi-diagram-2"
+					>
+						<view-ref view="demo/flow-tree-align-demo.view.xml"/>
+						<label>
+							<en>Tree column alignment</en>
+							<de>Spaltenausrichtung im Baum</de>
+						</label>
+					</nav-item>
 					<nav-item id="flow-clip-demo"
 						icon="css:bi bi-crop"
 					>
@@ -432,13 +450,13 @@
 							<de>Switch-Demo</de>
 						</label>
 					</nav-item>
-					<nav-item id="type-fields"
-						icon="css:bi bi-ui-checks-grid"
+					<nav-item id="model-views"
+						icon="css:bi bi-bounding-box"
 					>
-						<view-ref view="demo/type-fields-demo.view.xml"/>
+						<view-ref view="demo/model-views-demo.view.xml"/>
 						<label>
-							<en>Fields of the type</en>
-							<de>Felder des Typs</de>
+							<en>Views on the model</en>
+							<de>Views am Modell</de>
 						</label>
 					</nav-item>
 					<nav-item id="repeater"

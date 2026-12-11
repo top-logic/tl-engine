@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.navigation;
 
+import com.top_logic.layout.view.command.ActionFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
@@ -19,6 +21,7 @@ import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
@@ -44,10 +47,7 @@ import com.top_logic.layout.view.channel.ChannelConfig;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ActionScopeDefinition;
 import com.top_logic.layout.view.command.ActionScopes;
-import com.top_logic.layout.view.command.ActionScriptVariables;
 import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.model.ModelService;
 
@@ -303,8 +303,7 @@ public class DisplayTargetService extends ConfiguredManagedClass<DisplayTargetSe
 		 */
 		@Name(LABEL_EXPR)
 		@Nullable
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getLabelExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getLabelExpr();
 
 		/**
 		 * The values the channels of the displayed view receive.
@@ -345,8 +344,7 @@ public class DisplayTargetService extends ConfiguredManagedClass<DisplayTargetSe
 		 */
 		@Name(EXPR)
 		@Nullable
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getExpr();
+		PolymorphicConfiguration<? extends ActionFunction> getExpr();
 	}
 
 	private DisplayTargets _targets;
@@ -394,7 +392,7 @@ public class DisplayTargetService extends ConfiguredManagedClass<DisplayTargetSe
 			return null;
 		}
 
-		return new DisplayTarget(type, config.isDefault(), ShowStep.fromConfigs(config.getShows(), OBJECT_SCOPE));
+		return new DisplayTarget(type, config.isDefault(), ShowStep.fromConfigs(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config.getShows(), OBJECT_SCOPE));
 	}
 
 	/**

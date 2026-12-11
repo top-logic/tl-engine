@@ -5,9 +5,10 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputValues;
 import java.awt.Color;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Date;
@@ -26,7 +27,7 @@ import com.top_logic.layout.react.control.calendar.CalendarModelListener;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.layout.view.channel.ItemFunction;
 
 /**
  * {@link CalendarModel} backed by a list of business objects and a set of TL-Script expressions that
@@ -51,23 +52,23 @@ public class ExpressionCalendarModel implements CalendarModel {
 	 */
 	public static final class EventExprs {
 
-		final QueryExecutor _start;
+		final ItemFunction _start;
 
-		final QueryExecutor _end;
+		final ItemFunction _end;
 
-		final QueryExecutor _allDay;
+		final ItemFunction _allDay;
 
-		final QueryExecutor _title;
+		final ItemFunction _title;
 
-		final QueryExecutor _tooltip;
+		final ItemFunction _tooltip;
 
-		final QueryExecutor _category;
+		final ItemFunction _category;
 
-		final QueryExecutor _color;
+		final ItemFunction _color;
 
-		final QueryExecutor _movable;
+		final ItemFunction _movable;
 
-		final QueryExecutor _resizable;
+		final ItemFunction _resizable;
 
 		/**
 		 * Creates an {@link EventExprs} bundle.
@@ -98,9 +99,9 @@ public class ExpressionCalendarModel implements CalendarModel {
 		 *        Function computing {@link CalendarEvent#isResizable()}, or <code>null</code> for
 		 *        <code>true</code>.
 		 */
-		public EventExprs(QueryExecutor start, QueryExecutor end, QueryExecutor allDay, QueryExecutor title,
-				QueryExecutor tooltip, QueryExecutor category, QueryExecutor color, QueryExecutor movable,
-				QueryExecutor resizable) {
+		public EventExprs(ItemFunction start, ItemFunction end, ItemFunction allDay, ItemFunction title,
+				ItemFunction tooltip, ItemFunction category, ItemFunction color, ItemFunction movable,
+				ItemFunction resizable) {
 			_start = start;
 			_end = end;
 			_allDay = allDay;
@@ -117,23 +118,32 @@ public class ExpressionCalendarModel implements CalendarModel {
 
 	private final List<ViewChannel> _inputs;
 
+	/** The names of the {@link #_inputs}, as the functions see them. */
+	private final List<String> _inputNames;
+
+	/** The current values of the {@link #_inputs}. */
+	private final InputValues _inputValues;
+
 	private final List<Object> _objects;
 
 	private final EventExprs _exprs;
 
-	private final QueryExecutor _onMove;
+	private final CalendarElement.Config.MoveHandler _onMove;
 
-	private final QueryExecutor _onResize;
+	private final CalendarElement.Config.ResizeHandler _onResize;
 
-	private final QueryExecutor _onCreate;
+	private final CalendarElement.Config.CreateHandler _onCreate;
 
 	private final List<CalendarModelListener> _listeners = new ArrayList<>();
 
 	/**
 	 * Creates an {@link ExpressionCalendarModel}.
 	 *
+	 * @param inputRefs
+	 *        The inputs of the calendar, which name the values every function sees.
 	 * @param inputs
-	 *        The channels whose current values lead the values every expression is evaluated with.
+	 *        The channels of the given inputs, whose current values every function is evaluated
+	 *        with.
 	 * @param objects
 	 *        The initial business objects to render.
 	 * @param exprs
@@ -149,9 +159,12 @@ public class ExpressionCalendarModel implements CalendarModel {
 	 *        spans whole days and the title, returning the created object, for slot creation, or
 	 *        <code>null</code> to disable creation.
 	 */
-	public ExpressionCalendarModel(List<ViewChannel> inputs, Collection<?> objects, EventExprs exprs,
-			QueryExecutor onMove, QueryExecutor onResize, QueryExecutor onCreate) {
+	public ExpressionCalendarModel(List<InputRef> inputRefs, List<ViewChannel> inputs, Collection<?> objects,
+			EventExprs exprs, CalendarElement.Config.MoveHandler onMove, CalendarElement.Config.ResizeHandler onResize,
+			CalendarElement.Config.CreateHandler onCreate) {
 		_inputs = inputs;
+		_inputNames = InputRef.names(inputRefs);
+		_inputValues = ChannelInputs.values(inputRefs, inputs);
 		_objects = new ArrayList<>(objects);
 		_exprs = exprs;
 		_onMove = onMove;
@@ -174,7 +187,7 @@ public class ExpressionCalendarModel implements CalendarModel {
 	@Override
 	public Collection<? extends CalendarEvent> getEvents(Date start, Date end) {
 		List<CalendarEvent> result = new ArrayList<>();
-		Object[] inputValues = ChannelInputs.arguments(_inputs);
+		InputValues inputValues = snapshot();
 		for (Object object : _objects) {
 			// Skip objects deleted concurrently (e.g. the just-deleted selected appointment before the
 			// object list is re-queried): evaluating the field expressions on a deleted object throws.
@@ -196,7 +209,7 @@ public class ExpressionCalendarModel implements CalendarModel {
 		}
 		Object entry = event.getBusinessObject();
 		inTransaction(I18NConstants.MOVED_CALENDAR_ENTRY__ENTRY.fill(label(entry)),
-			tx -> _onMove.execute(ChannelInputs.arguments(_inputs, entry, newStart, newEnd)));
+			tx -> _onMove.move(_inputValues, entry, newStart, newEnd));
 		fireChanged();
 	}
 
@@ -207,7 +220,7 @@ public class ExpressionCalendarModel implements CalendarModel {
 		}
 		Object entry = event.getBusinessObject();
 		inTransaction(I18NConstants.RESIZED_CALENDAR_ENTRY__ENTRY.fill(label(entry)),
-			tx -> _onResize.execute(ChannelInputs.arguments(_inputs, entry, newEnd)));
+			tx -> _onResize.resize(_inputValues, entry, newEnd));
 		fireChanged();
 	}
 
@@ -218,8 +231,7 @@ public class ExpressionCalendarModel implements CalendarModel {
 		}
 		Object[] created = {null};
 		inTransaction(com.top_logic.layout.form.component.I18NConstants.CREATED__MODEL.fill(title), tx -> {
-			created[0] =
-				_onCreate.execute(ChannelInputs.arguments(_inputs, start, end, Boolean.valueOf(allDay), title));
+			created[0] = _onCreate.create(_inputValues, start, end, allDay, title);
 			if (created[0] != null && tx.getState() == Transaction.STATE_OPEN) {
 				// Name the created object as it is, rather than by the title it was requested with.
 				tx.setCommitMessage(
@@ -230,7 +242,14 @@ public class ExpressionCalendarModel implements CalendarModel {
 			_objects.add(created[0]);
 		}
 		fireChanged();
-		return created[0] != null ? new WrappedEvent(ChannelInputs.arguments(_inputs), created[0], _exprs) : null;
+		return created[0] != null ? new WrappedEvent(snapshot(), created[0], _exprs) : null;
+	}
+
+	/**
+	 * The values the inputs hold now.
+	 */
+	private InputValues snapshot() {
+		return InputValues.of(_inputNames, ChannelInputs.arguments(_inputs));
 	}
 
 	private static void inTransaction(ResKey message, Consumer<Transaction> action) {
@@ -297,24 +316,22 @@ public class ExpressionCalendarModel implements CalendarModel {
 		 * @param exprs
 		 *        The expressions computing the fields of the event.
 		 */
-		WrappedEvent(Object[] inputValues, Object object, EventExprs exprs) {
+		WrappedEvent(InputValues inputValues, Object object, EventExprs exprs) {
 			_object = object;
-			Object[] args = Arrays.copyOf(inputValues, inputValues.length + 1);
-			args[inputValues.length] = object;
-			_start = toDate(eval(exprs._start, args));
-			Date end = toDate(eval(exprs._end, args));
+			_start = toDate(eval(exprs._start, inputValues, object));
+			Date end = toDate(eval(exprs._end, inputValues, object));
 			_end = end != null ? end : (_start != null ? new Date(_start.getTime() + DEFAULT_DURATION_MS) : null);
-			_allDay = toBoolean(exprs._allDay, args, false);
-			_title = toStringOrNull(eval(exprs._title, args));
-			_tooltip = toStringOrNull(eval(exprs._tooltip, args));
-			_category = toStringOrNull(eval(exprs._category, args));
-			_color = toCssColor(eval(exprs._color, args));
-			_movable = toBoolean(exprs._movable, args, true);
-			_resizable = toBoolean(exprs._resizable, args, true);
+			_allDay = toBoolean(exprs._allDay, inputValues, object, false);
+			_title = toStringOrNull(eval(exprs._title, inputValues, object));
+			_tooltip = toStringOrNull(eval(exprs._tooltip, inputValues, object));
+			_category = toStringOrNull(eval(exprs._category, inputValues, object));
+			_color = toCssColor(eval(exprs._color, inputValues, object));
+			_movable = toBoolean(exprs._movable, inputValues, object, true);
+			_resizable = toBoolean(exprs._resizable, inputValues, object, true);
 		}
 
-		private static Object eval(QueryExecutor expr, Object[] args) {
-			return expr == null ? null : expr.execute(args);
+		private static Object eval(ItemFunction expr, InputValues inputValues, Object object) {
+			return expr == null ? null : expr.apply(inputValues, object);
 		}
 
 		private static Date toDate(Object value) {
@@ -327,8 +344,9 @@ public class ExpressionCalendarModel implements CalendarModel {
 			return null;
 		}
 
-		private static boolean toBoolean(QueryExecutor expr, Object[] args, boolean defaultValue) {
-			Object value = eval(expr, args);
+		private static boolean toBoolean(ItemFunction expr, InputValues inputValues, Object object,
+				boolean defaultValue) {
+			Object value = eval(expr, inputValues, object);
 			if (value == null) {
 				return defaultValue;
 			}

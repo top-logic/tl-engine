@@ -201,6 +201,31 @@ export interface InteractionOption {
 }
 
 /**
+ * What a card shows that asks the user to sign in at a service an agent wants to use for them.
+ *
+ * Holds no token and nothing that leads to one: the token goes from the dialog to the server and
+ * nowhere else. The server answers the card by its request id, never by the server named here.
+ */
+export interface SignInPrompt {
+  /** The configured name of the service. */
+  server: string
+  /** What the user calls the service. */
+  label: string
+  /** How the user signs in: {@link SIGN_IN_METHOD_TOKEN} or {@link SIGN_IN_METHOD_OAUTH}. */
+  method: string
+  /** Where the user gets a token; empty for none. */
+  hint: string
+  /** What the user calls the agent that needs the sign-in; empty when unknown. */
+  agent: string
+}
+
+/** The sign-in with a token the user enters. Must match `SignInRequest#METHOD_TOKEN`. */
+export const SIGN_IN_METHOD_TOKEN = 'token'
+
+/** The sign-in at the page of the service itself (OAuth). Must match `SignInRequest#METHOD_OAUTH`. */
+export const SIGN_IN_METHOD_OAUTH = 'oauth'
+
+/**
  * How a question ended: answered (in any window or on another way of the application), timed out,
  * or stopped.
  */
@@ -215,7 +240,9 @@ export interface InteractionRequest {
   /** How the question ended; absent while it waits for an answer. */
   end?: InteractionEnd
   timestamp: number
-  interactionType?: 'text' | 'choice'
+  interactionType?: 'text' | 'choice' | 'sign_in'
+  /** For a request of type `sign_in`, what its card shows. */
+  signIn?: SignInPrompt
   options?: InteractionOption[]
   multiSelect?: boolean
   /** @see ApprovalRequest.remainingMs */
@@ -239,6 +266,8 @@ export interface RunMeta {
   /** What the run cost, in `currency`, once it has reported it; absent while unknown. */
   cost?: number
   currency?: string
+  /** The tokens the run consumed, once it has reported them; absent while unknown. */
+  usage?: TokenUsage
   timestamp: number
 }
 
@@ -559,6 +588,22 @@ export interface TokenUsage {
 export function promptTokens(usage: TokenUsage | undefined): number {
   if (!usage) return 0
   return (usage.inputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+}
+
+/** Whether a usage reports any consumption at all. */
+export function hasTokens(usage: TokenUsage | undefined): usage is TokenUsage {
+  return promptTokens(usage) + (usage?.outputTokens ?? 0) + (usage?.thinkingTokens ?? 0) > 0
+}
+
+/** Two usages added count by count. */
+export function addTokens(a: TokenUsage, b: TokenUsage): TokenUsage {
+  return {
+    inputTokens: (a.inputTokens ?? 0) + (b.inputTokens ?? 0),
+    outputTokens: (a.outputTokens ?? 0) + (b.outputTokens ?? 0),
+    thinkingTokens: (a.thinkingTokens ?? 0) + (b.thinkingTokens ?? 0),
+    cacheReadTokens: (a.cacheReadTokens ?? 0) + (b.cacheReadTokens ?? 0),
+    cacheWriteTokens: (a.cacheWriteTokens ?? 0) + (b.cacheWriteTokens ?? 0),
+  }
 }
 
 /** Tokens the model wrote in the turn: the answer plus any thinking. */

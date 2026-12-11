@@ -100,14 +100,14 @@ public class TestPresentedObjectsPane extends TestCase {
 
 		String schema = parameters.schemaJson();
 		assertTrue(schema,
-			schema.contains("\"enum\":[\"overview\",\"sessions\",\"briefing\",\"registrations\",\"sponsorships\",\"invoices\"]"));
+			schema.contains("\"enum\":[\"overview\",\"sessions\",\"registrations\",\"sponsorships\",\"invoices\"]"));
 
 		assertEquals("sessions", parameters.bind(Map.of("tab", "sessions"), null).get("tab"));
 		try {
 			parameters.bind(Map.of("tab", "speakers"), null);
 			fail("A tab that is not allowed is refused.");
 		} catch (InvalidArguments ex) {
-			assertTrue(ex.getMessage(), ex.getMessage().contains("overview, sessions, briefing, registrations, sponsorships, invoices"));
+			assertTrue(ex.getMessage(), ex.getMessage().contains("overview, sessions, registrations, sponsorships, invoices"));
 		}
 	}
 

@@ -153,8 +153,7 @@
 			</instance>
 		</config>
 		<!--
-			The parts of an event, decided by the object holding them: the briefing, for example, is read
-			and changed by whoever reads and changes the event, as its programme is. Registrations, sponsorships and
+			The parts of an event, decided by the object holding them. Registrations, sponsorships and
 			invoices decide by their own grants (demo.events.security.config.xml).
 		-->
 		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
@@ -164,9 +163,6 @@
 						<access-parent><container/></access-parent>
 					</class>
 					<class name="demo.events:Attachment">
-						<access-parent><container/></access-parent>
-					</class>
-					<class name="demo.events:Briefing">
 						<access-parent><container/></access-parent>
 					</class>
 					<class name="demo.events:InvoiceLine">

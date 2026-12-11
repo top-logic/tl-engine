@@ -57,6 +57,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.TLLabel;
 import com.top_logic.model.search.constraint.DeleteConstraintByExpression;
+import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
@@ -431,19 +432,13 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		"all(`TestTLScriptSecurity:PathA`).filter(a -> $a.get(`TestTLScriptSecurity:PathNode#name`) == \"a1\")";
 
 	/**
-	 * A filter on an attribute that discover-only objects must not read stays interpreted in the
-	 * secured query, but is compiled into the database query of its unrestricted variant (ticket
-	 * #30673).
+	 * A filter on an attribute that discover-only objects must not read is compiled into the
+	 * database query and evaluated on the database hits once more, so that no variant without read
+	 * checks is needed (ticket #30682).
 	 */
-	public void testFilterVariantCompiledToDatabase() throws Exception {
-		QueryExecutor executor = QueryExecutor.compile(search(NAME_FILTER));
-		KBQuery query = query(executor);
-		assertTrue("With read checks, the name comparison must stay interpreted: " + query,
-			filters(query).contains("name"));
-		KBQuery unrestricted = query.getUnrestricted();
-		assertNotNull("Expected a variant without read checks: " + query, unrestricted);
-		assertEquals("Without read checks, the filter must be compiled into the database query: " + query,
-			"[]", filters(unrestricted));
+	public void testFilterOnRestrictedAttributeCompiledToDatabase() throws Exception {
+		assertTrue(hasDatabaseCondition(NAME_FILTER));
+		assertNull("No variant expected: " + compiledQuery(NAME_FILTER), compiledQuery(NAME_FILTER).getUnrestricted());
 	}
 
 	/**
@@ -526,13 +521,11 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * A filter on an outer variable is evaluated correctly in both variants (ticket #30673).
+	 * A filter on an outer variable is evaluated correctly for a user and an administrator.
 	 */
-	public void testFilterVariantWithOuterVariable() throws Exception {
+	public void testFilterWithOuterVariable() throws Exception {
 		QueryExecutor executor = QueryExecutor.compile(
 			search("n -> all(`TestTLScriptSecurity:PathA`).filter(a -> $a.get(`TestTLScriptSecurity:PathNode#name`) == $n)"));
-		assertTrue("Expected a variant without read checks: " + executor.getSearch(),
-			executor.getSearch().toString().contains("unrestricted"));
 
 		becomeUser(PersonManager.getManager().getRoot());
 		assertEquals(set(_a2), asSet(executor.execute("a2")));
@@ -544,11 +537,24 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 * Without a read check preventing a compilation, no variant is created (ticket #30673).
 	 */
 	public void testNoVariantWithoutPreventedCompilation() throws Exception {
-		QueryExecutor executor = QueryExecutor.compile(
-			search("all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)"));
-		KBQuery query = query(executor);
+		String script =
+			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)";
+		assertTrue(hasDatabaseCondition(script));
+		KBQuery query = compiledQuery(script);
 		assertNull("No variant expected: " + query, query.getUnrestricted());
-		assertEquals("[]", filters(query));
+	}
+
+	/**
+	 * The {@link KBQuery} of the compiled filter script, also if a {@link Filter} evaluating the
+	 * filter function once more surrounds it.
+	 */
+	private static KBQuery compiledQuery(String script) throws Exception {
+		SearchExpression search = QueryExecutor.compile(search(script)).getSearch();
+		if (search instanceof Filter filter) {
+			search = filter.getBase();
+		}
+		assertTrue("Expected a database query: " + search, search instanceof KBQuery);
+		return (KBQuery) search;
 	}
 
 	private static KBQuery query(QueryExecutor executor) {

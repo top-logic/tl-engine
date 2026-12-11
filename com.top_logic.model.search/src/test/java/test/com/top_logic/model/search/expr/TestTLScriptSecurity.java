@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -904,6 +905,176 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		TagWriter out = new TagWriter();
 		execute(DummyDisplayContext.newInstance(), out, search(script), args);
 		return out.toString();
+	}
+
+	/** Filter function reading the denied {@code Project#confidential}. */
+	private static final String CONFIDENTIAL = "$p.get(`TestTLScriptSecurity:Project#confidential`)";
+
+	/** Filter function reading the readable {@code Project#budget}. */
+	private static final String BUDGET = "$p.get(`TestTLScriptSecurity:Project#budget`)";
+
+	/** Filter function navigating to the salary of the responsible employee. */
+	private static final String RESPONSIBLE_SALARY =
+		"$p.get(`TestTLScriptSecurity:Project#responsible`).get(`TestTLScriptSecurity:Employee#salary`)";
+
+	/** Filter function reading the reference {@code Project#responsible}. */
+	private static final String RESPONSIBLE = "$p.get(`TestTLScriptSecurity:Project#responsible`)";
+
+	private static String filterProjects(String condition) {
+		return "all(`TestTLScriptSecurity:Project`).filter(p -> " + condition + ")";
+	}
+
+	/**
+	 * A filter on a value attribute the user must not read is compiled into the database query,
+	 * and the whole filter function is evaluated on the database hits once more, so that the denied
+	 * read drops the object.
+	 */
+	public void testDeniedRootAttributeCompiledWithRecheck() throws Exception {
+		String script = filterProjects(CONFIDENTIAL + " == null");
+		assertTrue(hasDatabaseCondition(script));
+
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		assertEquals(set(), evalInterpretedAndCompiled(script));
+		becomeUser(_root);
+		assertEquals(set(_p2, _sp1), evalInterpretedAndCompiled(script));
+	}
+
+	/**
+	 * An attribute access on a navigated object is not compiled into the database query, because
+	 * the navigation over the reference stays interpreted.
+	 *
+	 * <p>
+	 * The interpreted navigation delivers only discoverable targets. For a target that the user must
+	 * not discover, it delivers <code>null</code> without a denied read, so the database (which
+	 * sees the stored target) and the interpreter would disagree on {@code == null} or a negation:
+	 * the database would not deliver objects the interpreter keeps.
+	 * </p>
+	 */
+	public void testNavigatedValueAccessStaysInterpreted() throws Exception {
+		assertFalse(hasDatabaseCondition(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
+		assertFalse(hasDatabaseCondition(filterProjects(RESPONSIBLE_SALARY + " == null")));
+
+		becomeUser(_user);
+		assertEquals(set(), evalInterpretedAndCompiled(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
+		// The user may not discover the responsible employees, the navigation yields null.
+		assertEquals(set(_p1, _p2), evalInterpretedAndCompiled(filterProjects(RESPONSIBLE_SALARY + " == null")));
+		becomeUser(_root);
+		assertEquals(set(_p1), evalInterpretedAndCompiled(PROJECTS_WITH_WELL_PAID_RESPONSIBLE));
+	}
+
+	/**
+	 * A comparison on a reference is not compiled into the database query, since the interpreted
+	 * access hides targets the user must not discover.
+	 */
+	public void testReferenceAccessStaysInterpreted() throws Exception {
+		assertFalse(hasDatabaseCondition(filterProjects(RESPONSIBLE + " == null")));
+	}
+
+	/**
+	 * A filter combining a reference comparison (which stays interpreted) with a compiled value
+	 * access gets a variant without read checks; the variant with read checks evaluates the whole
+	 * filter function on the database hits once more.
+	 *
+	 * <p>
+	 * An administrator executes the variant without read checks, the restricted user the variant
+	 * with read checks; each sees a non-empty result in one of the two scripts, so that a database
+	 * condition delivering too few objects would be noticed in both variants.
+	 * </p>
+	 */
+	public void testVariantWithCompiledValueAccessRechecks() throws Exception {
+		setConfidential(_p1, "s1");
+
+		String withResponsible = filterProjects(RESPONSIBLE + " != null and " + CONFIDENTIAL + " == null");
+		assertTrue(hasDatabaseCondition(withResponsible));
+		becomeUser(_user);
+		// The user must not discover the responsible employees (null), the comparison is false.
+		assertEquals(set(), evalInterpretedAndCompiled(withResponsible));
+		becomeUser(_root);
+		assertEquals(set(_p2, _sp1), evalInterpretedAndCompiled(withResponsible));
+
+		String withoutResponsible = filterProjects(RESPONSIBLE + " == null and " + BUDGET + " > 150");
+		assertTrue(hasDatabaseCondition(withoutResponsible));
+		becomeUser(_user);
+		assertEquals(set(_p2), evalInterpretedAndCompiled(withoutResponsible));
+		becomeUser(_root);
+		assertEquals(set(), evalInterpretedAndCompiled(withoutResponsible));
+
+		becomeUser(_user);
+		// The denied read in the variant with read checks drops the object.
+		assertEquals(set(), evalInterpretedAndCompiled(
+			filterProjects(RESPONSIBLE + " == null and " + CONFIDENTIAL + " == null")));
+	}
+
+	/**
+	 * For a set of secured filters, the compiled and the purely interpreted evaluation deliver the
+	 * same result for users with different rights.
+	 */
+	public void testCompiledEqualsInterpreted() throws Exception {
+		setConfidential(_p1, "s1");
+		setConfidential(_sp1, "s2");
+		List<String> scripts = List.of(
+			filterProjects(CONFIDENTIAL + " == null"),
+			filterProjects(CONFIDENTIAL + " != null"),
+			filterProjects(CONFIDENTIAL + " == 's1'"),
+			filterProjects("!(" + CONFIDENTIAL + " == 's1')"),
+			filterProjects(BUDGET + " > 150 or " + CONFIDENTIAL + " == 'x'"),
+			filterProjects(CONFIDENTIAL + " == 'x' or " + BUDGET + " > 150"),
+			filterProjects(BUDGET + " > 150 and " + CONFIDENTIAL + " == null"),
+			filterProjects(CONFIDENTIAL + " == null and " + BUDGET + " > 150"),
+			filterProjects(BUDGET + " < 150 or !(" + CONFIDENTIAL + " == null)"),
+			filterProjects("(" + BUDGET + " > 500 and " + CONFIDENTIAL + " == 'x') or " + BUDGET + " > 50"),
+			filterProjects(BUDGET + " > 50 or (" + BUDGET + " > 500 and " + CONFIDENTIAL + " == 'x')"),
+			filterProjects(RESPONSIBLE_SALARY + " > 1000"),
+			filterProjects(RESPONSIBLE_SALARY + " == null"),
+			filterProjects("!(" + RESPONSIBLE_SALARY + " > 1000)"),
+			filterProjects(RESPONSIBLE + " == null and " + CONFIDENTIAL + " == null"),
+			filterProjects(RESPONSIBLE + " == null or " + CONFIDENTIAL + " == 's1'"),
+			filterProjects(BUDGET + " > 50") + ".filter(p -> " + CONFIDENTIAL + " == null)",
+			filterProjects(CONFIDENTIAL + " == null") + ".filter(p -> " + BUDGET + " > 150)");
+		for (Person person : List.of(_user, _reader, _other, _specResponsible, _root)) {
+			becomeUser(person);
+			for (String script : scripts) {
+				try {
+					evalInterpretedAndCompiled(script);
+				} catch (AssertionError ex) {
+					throw new AssertionError("User " + person.getName() + ": " + ex.getMessage(), ex);
+				}
+			}
+		}
+	}
+
+	/**
+	 * The optimization of a secured script keeps the short-circuit evaluation of <code>and</code>
+	 * and <code>or</code>: in {@code (b and c) or a} with {@code b == false}, the denied {@code c}
+	 * is never read, and {@code a == true} decides.
+	 *
+	 * <p>
+	 * Distributing the <code>or</code> over the <code>and</code> ({@code (b or a) and (c or a)})
+	 * would read the denied {@code c} and drop the element.
+	 * </p>
+	 */
+	public void testOrOfAndKeepsShortCircuit() throws Exception {
+		setConfidential(_p1, "s1");
+		becomeUser(_user);
+		String condition = "(" + BUDGET + " > 500 and " + CONFIDENTIAL + " == 'x') or " + BUDGET + " > 50";
+
+		assertEquals(Boolean.TRUE, executeInterpreted(search("p -> " + condition), _p1));
+		assertEquals(Boolean.TRUE, execute(search("p -> " + condition), _p1));
+
+		assertEquals(set(_p1, _p2), evalInterpretedAndCompiled(filterProjects(condition)));
+		assertEquals(set(_p1, _p2), asSet(eval(filterProjects(condition))));
+	}
+
+	/**
+	 * Evaluates the given script purely interpreted and compiled, asserts that both deliver the
+	 * same objects and returns them.
+	 */
+	private Set<?> evalInterpretedAndCompiled(String script) throws Exception {
+		Set<?> interpreted = asSet(executeInterpreted(search(script)));
+		Set<?> compiled = asSet(execute(search(script)));
+		assertEquals("Compiled and interpreted evaluation of '" + script + "' differ.", interpreted, compiled);
+		return compiled;
 	}
 
 	/**

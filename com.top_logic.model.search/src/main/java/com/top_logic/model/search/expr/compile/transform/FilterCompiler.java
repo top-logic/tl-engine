@@ -64,6 +64,12 @@ import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
  * </p>
  * 
  * <p>
+ * The database applies no read checks. If the compiled part contains an attribute access with a
+ * read check, the database condition only pre-selects, and the whole filter function is evaluated
+ * on each database hit once more, see {@link ReadChecks#compiledSecuredAccess()}.
+ * </p>
+ *
+ * <p>
  * As pre-requisite, the {@link CreateTableAccess} transformation must be executed.
  * </p>
  * 
@@ -114,13 +120,19 @@ public class FilterCompiler extends Rewriter<Void> {
 				// The filter is applied to the result of the query, whichever variant is executed.
 				return compose(expr, arg);
 			}
-			return compileVariants(base, varName, tableType, evaluator, testFunction);
+			return compileVariants(base, varName, tableType, evaluator, readChecks, testFunction);
 		}
 
 		if (evaluator.hasCompiledPart()) {
 			CompiledValue compiled = evaluator.compiled();
 
 			SearchExpression enhancedBase = base.visit(InjectCompiled.INSTANCE, compiled);
+			if (readChecks.compiledSecuredAccess()) {
+				// The database condition applies no read checks, see
+				// CompiledExpression.processAccess(). The whole filter function decides on each
+				// database hit, so that a denied read drops it.
+				return SearchExpressionFactory.filter(enhancedBase, testFunction);
+			}
 			if (evaluator.hasInterpretedPart()) {
 				SearchExpression subExpression = evaluator.interpreted();
 				return SearchExpressionFactory.filter(enhancedBase,
@@ -139,11 +151,13 @@ public class FilterCompiler extends Rewriter<Void> {
 	 * <p>
 	 * The parts of the filter function that cannot be evaluated by the database become
 	 * {@link KBQuery#getFilters() filters} of the respective variant, so that the choice of the
-	 * variant decides about the whole filter.
+	 * variant decides about the whole filter. If the database condition of the variant with read
+	 * checks contains an access with a read check, the whole filter function becomes its filter
+	 * instead, see {@link ReadChecks#compiledSecuredAccess()}.
 	 * </p>
 	 */
 	private KBQuery compileVariants(SearchExpression base, Object varName, MetaObject tableType, Value evaluator,
-			SearchExpression testFunction) {
+			ReadChecks readChecks, SearchExpression testFunction) {
 		KBQuery query = foldFilters(base);
 
 		// The compilation reuses parts of the filter function in its result, the variant without
@@ -157,7 +171,13 @@ public class FilterCompiler extends Rewriter<Void> {
 		if (unrestricted == null) {
 			unrestricted = (KBQuery) query.visit(Copy.INSTANCE, null);
 		}
-		KBQuery result = extend(query, varName, evaluator);
+		KBQuery result;
+		if (evaluator.hasCompiledPart() && readChecks.compiledSecuredAccess()) {
+			result = (KBQuery) query.visit(InjectCompiled.INSTANCE, evaluator.compiled());
+			result.setFilters(append(result.getFilters(), testFunction));
+		} else {
+			result = extend(query, varName, evaluator);
+		}
 		result.setUnrestricted(extend(unrestricted, varName, unrestrictedEvaluator));
 		return result;
 	}

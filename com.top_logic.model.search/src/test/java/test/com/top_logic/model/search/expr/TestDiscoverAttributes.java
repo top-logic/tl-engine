@@ -36,8 +36,6 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.search.expr.KBQuery;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.security.SecurityConfigurationService.ClassAttributes;
 import com.top_logic.model.util.TLModelUtil;
@@ -328,13 +326,11 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * A filter on a discover attribute is compiled into the database query, although
-	 * {@link #NAME_KEEPER} may discover a {@code DiscoverItem} without reading it: reading the
-	 * attribute requires the Discover right the result filter checks anyway.
+	 * A filter on a discover attribute is compiled into the database query.
 	 */
 	public void testFilterOnDiscoverAttributeCompiled() throws Exception {
 		String byCode = filterItems("code");
-		assertTrue(isCompiled(byCode));
+		assertTrue(hasDatabaseCondition(byCode));
 
 		becomeUser(_keeper);
 		assertEquals(set(_item), asSet(eval(byCode)));
@@ -343,12 +339,14 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * A filter on an attribute that is no discover attribute is evaluated in memory, because
-	 * {@link #NAME_KEEPER} may discover a {@code DiscoverItem} without reading it.
+	 * A filter on an attribute that is no discover attribute is compiled into the database query,
+	 * although {@link #NAME_KEEPER} may discover a {@code DiscoverItem} without reading it: the
+	 * filter function is evaluated on the database hits once more, where the denied read drops the
+	 * object.
 	 */
-	public void testFilterOnOtherAttributeNotCompiled() throws Exception {
+	public void testFilterOnOtherAttributeCompiled() throws Exception {
 		String bySecret = filterItems("secret");
-		assertFalse(isCompiled(bySecret));
+		assertTrue(hasDatabaseCondition(bySecret));
 
 		becomeUser(_keeper);
 		assertEquals(set(), asSet(eval(bySecret)));
@@ -357,12 +355,12 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * A discover attribute with a read grant of its own is decided by that grant, so a filter on
-	 * it is not compiled.
+	 * A discover attribute with a read grant of its own is decided by that grant; a filter on it is
+	 * compiled into the database query and evaluated on the database hits once more.
 	 */
-	public void testFilterOnDiscoverAttributeWithOwnGrantNotCompiled() throws Exception {
+	public void testFilterOnDiscoverAttributeWithOwnGrantCompiled() throws Exception {
 		String byRestricted = filterItems("restricted");
-		assertFalse(isCompiled(byRestricted));
+		assertTrue(hasDatabaseCondition(byRestricted));
 
 		becomeUser(_keeper);
 		assertEquals(set(), asSet(eval(byRestricted)));
@@ -377,19 +375,20 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 	public void testFilterOnDiscoverReferenceNotCompiled() throws Exception {
 		String byPartner = "all(`TestTLScriptSecurity:DiscoverItem`)"
 			+ ".filter(x -> $x.get(`TestTLScriptSecurity:DiscoverItem#partner`) != null)";
-		assertFalse(isCompiled(byPartner));
+		assertFalse(hasDatabaseCondition(byPartner));
 
 		becomeUser(_keeper);
 		assertEquals(set(_item), asSet(eval(byPartner)));
 	}
 
 	/**
-	 * A specialization that withdraws the discover attribute prevents the compilation, since
-	 * {@link #NAME_KEEPER} may discover its instances without reading them.
+	 * A filter on a discover attribute that a specialization withdraws is compiled into the
+	 * database query, although {@link #NAME_KEEPER} may discover its instances without reading them:
+	 * the filter function is evaluated on the database hits once more.
 	 */
-	public void testFilterOnWithdrawnDiscoverAttributeNotCompiled() throws Exception {
+	public void testFilterOnWithdrawnDiscoverAttributeCompiled() throws Exception {
 		String byShared = filterItems("shared");
-		assertFalse(isCompiled(byShared));
+		assertTrue(hasDatabaseCondition(byShared));
 
 		becomeUser(_keeper);
 		assertEquals(set(_item), asSet(eval(byShared)));
@@ -398,21 +397,6 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 	private static String filterItems(String attribute) {
 		return "all(`TestTLScriptSecurity:DiscoverItem`)"
 			+ ".filter(x -> $x.get(`TestTLScriptSecurity:DiscoverItem#" + attribute + "`) == '" + attribute + "')";
-	}
-
-	/**
-	 * Whether the given script compiles to a single database query, without a filter evaluated in
-	 * memory.
-	 *
-	 * <p>
-	 * A filter that is not compiled into the database query is either kept as a filter around the
-	 * {@link KBQuery} or carried by the {@link KBQuery} itself as one of its
-	 * {@link KBQuery#getFilters() filters}.
-	 * </p>
-	 */
-	private static boolean isCompiled(String script) throws Exception {
-		return QueryExecutor.compile(kb(), model(), search(script)).getSearch() instanceof KBQuery query
-			&& query.getFilters().isEmpty();
 	}
 
 	/**

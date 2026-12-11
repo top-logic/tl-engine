@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	The view of the stops of a trip, named by the <field-view> annotation of the composition
+	The view of the stops of a trip, named by the <attribute-view> annotation of the composition
 	demo.react:Trip#stops. A <field attribute="stops"/> of a form embeds it: the composition table edits
 	the stops of the form's trip and is saved with it. It shows chosen columns only, the note of a stop
 	is left out.

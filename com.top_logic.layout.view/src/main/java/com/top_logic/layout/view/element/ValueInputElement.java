@@ -75,7 +75,7 @@ import com.top_logic.layout.view.form.ChannelFieldBinding;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
-import com.top_logic.layout.view.form.TLFieldView;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.model.TLClass;
@@ -154,7 +154,7 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
- * A {@link TLFieldView} is no annotation of an input: its view edits the object holding an
+ * A {@link TLAttributeView} is no annotation of an input: its view edits the object holding an
  * attribute, and an input holds no object. A view with an input stating one cannot be loaded.
  * </p>
  *
@@ -709,11 +709,11 @@ public class ValueInputElement implements UIElement {
 		_mandatory = config.getMandatory();
 		_valueCount =
 			_multiple ? ValueCountConstraintCheck.forAnnotation(config.getAnnotation(TLValueCount.class)) : null;
-		if (config.getAnnotation(TLFieldView.class) != null) {
+		if (config.getAnnotation(TLAttributeView.class) != null) {
 			ConfigurationException problem = new ConfigurationException(
-				I18NConstants.ERROR_FIELD_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION.fill(TLFieldView.TAG_NAME,
+				I18NConstants.ERROR_ATTRIBUTE_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION.fill(TLAttributeView.TAG_NAME,
 					config.location()),
-				Config.ANNOTATIONS, TLFieldView.TAG_NAME);
+				Config.ANNOTATIONS, TLAttributeView.TAG_NAME);
 			context.error(problem.getMessage(), problem);
 		}
 		_annotations = config;

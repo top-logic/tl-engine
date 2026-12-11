@@ -110,7 +110,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 
 		/**
 		 * The display annotations of the column, taking precedence over the ones of the attribute
-		 * or type holding its values, e.g. a {@link com.top_logic.layout.view.form.TLFieldView}
+		 * or type holding its values, e.g. a {@link com.top_logic.layout.view.form.TLAttributeView}
 		 * naming the view a cell of the column opens.
 		 *
 		 * <p>

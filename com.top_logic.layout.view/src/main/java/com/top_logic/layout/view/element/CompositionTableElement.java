@@ -233,7 +233,7 @@ public class CompositionTableElement implements UIElement {
 			context, formModel, new AttributeRowSetBinding(attribute), _columns, RowEditPolicy.ALL);
 		control.setFallbackTitle(attribute);
 		// Where the place of use names the attribute, the table does not name it again.
-		control.setTitled(!FieldViewControl.isInsideFieldView(context, formModel, attribute));
+		control.setTitled(!AttributeViewControl.isInsideAttributeView(context, formModel, attribute));
 		control.setDetailDialog(_config.getDetailDialog());
 		control.setCssClass(_config.getCssClass());
 		control.setRowCssClass(_rowClass.bind(List.of()));

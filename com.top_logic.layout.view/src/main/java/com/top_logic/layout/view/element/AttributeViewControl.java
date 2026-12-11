@@ -24,7 +24,7 @@ import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
 import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
-import com.top_logic.layout.view.form.TLFieldView;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.model.TLObject;
@@ -32,15 +32,15 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.util.Resources;
 
 /**
- * Shows an attribute of the object of a form either by the view its {@link TLFieldView} names, by
+ * Shows an attribute of the object of a form either by the view its {@link TLAttributeView} names, by
  * the table of its parts, or by a default content, deciding anew whenever the form shows another
  * object.
  *
  * <p>
  * The attribute is resolved by its name on the type of the form's current object. If it has a
- * {@link TLFieldView}, the named view is embedded (see {@link ReferenceElement#of(ViewRef)}, which
+ * {@link TLAttributeView}, the named view is embedded (see {@link ReferenceElement#of(ViewRef)}, which
  * shows a placeholder for a view file that cannot be loaded), optionally framed by a group titled
- * with the label of the attribute. A composition without {@link TLFieldView} is shown in the same
+ * with the label of the attribute. A composition without {@link TLAttributeView} is shown in the same
  * way by the table of its parts, see {@link CompositionTableElement#forAttribute(String)}, unless an
  * input control is chosen for it - by the place of use or by a {@link TLInputControl} annotation.
  * Otherwise - and while the form shows no object - the default content is shown, e.g. the input of
@@ -51,7 +51,7 @@ import com.top_logic.util.Resources;
  * <p>
  * The embedded view or table is built in a context sharing the form, so that its content edits the
  * form's object. Inside it, the attribute is
- * {@link #isInsideFieldView(ViewContext, FormModel, String) marked}, so that an element showing the same attribute does not repeat what the place of use
+ * {@link #isInsideAttributeView(ViewContext, FormModel, String) marked}, so that an element showing the same attribute does not repeat what the place of use
  * shows: a <code>&lt;field&gt;</code> shows the input without label instead of embedding the view
  * again, a <code>&lt;composition-table&gt;</code> shows no title.
  * </p>
@@ -66,13 +66,13 @@ import com.top_logic.util.Resources;
  * {@link ViewOnlyFormModel}: the content displays the values the form holds without editing them.
  * </p>
  */
-public class FieldViewControl extends ReactContentSwapControl implements FormModelListener {
+public class AttributeViewControl extends ReactContentSwapControl implements FormModelListener {
 
 	/**
 	 * Segment of the {@link ViewContext#getPersonalizationKey() personalization key} under which
 	 * the content showing the attribute is built.
 	 */
-	private static final String FIELD_VIEW_SEGMENT = "fieldView";
+	private static final String ATTRIBUTE_VIEW_SEGMENT = "attributeView";
 
 	/**
 	 * The kind of content shown.
@@ -124,7 +124,7 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	private boolean _shownViewOnly;
 
 	/**
-	 * Creates a {@link FieldViewControl}.
+	 * Creates a {@link AttributeViewControl}.
 	 *
 	 * @param context
 	 *        The context of the element, holding the form.
@@ -133,7 +133,7 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	 * @param attribute
 	 *        The name of the attribute.
 	 * @param defaultContent
-	 *        The content shown for an attribute without {@link TLFieldView}.
+	 *        The content shown for an attribute without {@link TLAttributeView}.
 	 * @param frame
 	 *        Whether the view of the attribute is framed by a group titled with the label of the
 	 *        attribute; otherwise it is embedded bare.
@@ -146,11 +146,11 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	 * @param readOnly
 	 *        Whether the view displays the values only, also while the form is edited.
 	 * @param partsTable
-	 *        Whether a composition without {@link TLFieldView} is shown by the table of its parts,
+	 *        Whether a composition without {@link TLAttributeView} is shown by the table of its parts,
 	 *        framed as a view; otherwise by the default content. The place of use declines the
 	 *        table where it chooses an input control for the attribute.
 	 */
-	public FieldViewControl(ViewContext context, FormModel formModel, String attribute, UIElement defaultContent,
+	public AttributeViewControl(ViewContext context, FormModel formModel, String attribute, UIElement defaultContent,
 			boolean frame, ResKey label, boolean fullLine, String viewCssClass, boolean readOnly, boolean partsTable) {
 		super(context);
 		_formModel = formModel;
@@ -169,7 +169,7 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	}
 
 	/**
-	 * Whether the given context is inside the view of the {@link TLFieldView} of the given attribute
+	 * Whether the given context is inside the view of the {@link TLAttributeView} of the given attribute
 	 * of the object of the given form.
 	 *
 	 * <p>
@@ -185,7 +185,7 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	 * composition.
 	 * </p>
 	 */
-	public static boolean isInsideFieldView(ViewContext context, FormModel formModel, String attribute) {
+	public static boolean isInsideAttributeView(ViewContext context, FormModel formModel, String attribute) {
 		for (Embedding embedding = context.getScope(Embedding.class); embedding != null; embedding = embedding.outer()) {
 			if (embedding.formModel() == formModel && embedding.attribute().equals(attribute)) {
 				return true;
@@ -195,9 +195,9 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	}
 
 	/**
-	 * The given context marked as the inside of the view of the {@link TLFieldView} of the given
+	 * The given context marked as the inside of the view of the {@link TLAttributeView} of the given
 	 * attribute of the object of the given form, see
-	 * {@link #isInsideFieldView(ViewContext, FormModel, String)}.
+	 * {@link #isInsideAttributeView(ViewContext, FormModel, String)}.
 	 *
 	 * @param context
 	 *        The context the content of the view is built in, sharing the given form.
@@ -206,16 +206,16 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	 * @param attribute
 	 *        The name of the attribute.
 	 */
-	public static ViewContext markInsideFieldView(ViewContext context, FormModel formModel, String attribute) {
+	public static ViewContext markInsideAttributeView(ViewContext context, FormModel formModel, String attribute) {
 		return context.withScope(Embedding.class,
 			new Embedding(formModel, attribute, context.getScope(Embedding.class)));
 	}
 
 	/**
-	 * Builds the control of the view a {@link TLFieldView} names, without frame.
+	 * Builds the control of the view a {@link TLAttributeView} names, without frame.
 	 *
 	 * @param context
-	 *        The context to build the view in, {@link #markInsideFieldView(ViewContext, FormModel,
+	 *        The context to build the view in, {@link #markInsideAttributeView(ViewContext, FormModel,
 	 *        String) marked} as the inside of the view.
 	 * @param view
 	 *        The view file.
@@ -244,14 +244,14 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 		TLObject object = _formModel.getCurrentObject();
 		TLStructuredTypePart part =
 			object == null || !object.tValid() ? null : object.tType().getPart(_attribute);
-		TLFieldView fieldView = part == null ? null : part.getAnnotation(TLFieldView.class);
-		boolean parts = fieldView == null && _partsTable && showsPartsTable(part);
-		if (fieldView == null && !parts) {
+		TLAttributeView attributeView = part == null ? null : part.getAnnotation(TLAttributeView.class);
+		boolean parts = attributeView == null && _partsTable && showsPartsTable(part);
+		if (attributeView == null && !parts) {
 			_modeTracker.detach();
 			// The default content follows the mode of the attribute itself.
 			setHidden(false);
 			if (_shownKind != Kind.DEFAULT) {
-				show(Kind.DEFAULT, null, null, List.of(_defaultContent), getViewContext().childContext(FIELD_VIEW_SEGMENT));
+				show(Kind.DEFAULT, null, null, List.of(_defaultContent), getViewContext().childContext(ATTRIBUTE_VIEW_SEGMENT));
 			}
 			return;
 		}
@@ -260,7 +260,7 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 			// No content of the view reaches the client.
 			_modeTracker.detach();
 			if (_shownKind != Kind.NONE) {
-				show(Kind.NONE, null, null, List.of(), getViewContext().childContext(FIELD_VIEW_SEGMENT));
+				show(Kind.NONE, null, null, List.of(), getViewContext().childContext(ATTRIBUTE_VIEW_SEGMENT));
 			}
 			return;
 		}
@@ -269,7 +269,7 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 		boolean editMode = _formModel.isEditMode();
 		AttributeMode mode = _modeTracker.computeMode(object, editMode, _readOnly);
 		Kind kind = parts ? Kind.PARTS : Kind.VIEW;
-		ViewRef view = parts ? null : fieldView.getView();
+		ViewRef view = parts ? null : attributeView.getView();
 		String viewPath = parts ? null : view.fullPath();
 		boolean sameView = _shownKind == kind && _shownPart == part && Objects.equals(viewPath, _shownView);
 		// Outside edit mode, the content displays the values anyway: whether it may edit them is
@@ -277,7 +277,7 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 		boolean viewOnly = editMode ? !mode.editable() : sameView ? _shownViewOnly : _readOnly;
 		if (!sameView || viewOnly != _shownViewOnly) {
 			FormModel contentModel = viewOnly ? new ViewOnlyFormModel(_formModel) : _formModel;
-			ViewContext viewContext = markInsideFieldView(getViewContext().childContext(FIELD_VIEW_SEGMENT),
+			ViewContext viewContext = markInsideAttributeView(getViewContext().childContext(ATTRIBUTE_VIEW_SEGMENT),
 				contentModel, _attribute);
 			viewContext.setFormModel(contentModel);
 			_shownViewOnly = viewOnly;
@@ -373,7 +373,7 @@ public class FieldViewControl extends ReactContentSwapControl implements FormMod
 	}
 
 	/**
-	 * Marks the attributes of a form whose {@link TLFieldView} the content of a context is built
+	 * Marks the attributes of a form whose {@link TLAttributeView} the content of a context is built
 	 * for.
 	 *
 	 * @param formModel

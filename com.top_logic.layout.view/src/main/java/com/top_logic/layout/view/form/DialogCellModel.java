@@ -11,8 +11,8 @@ import com.top_logic.model.TLStructuredTypePart;
 /**
  * The field of an attribute of a row edited in a table whose value is edited in a dialog, on a
  * level of its own on top of the {@link #getLevel() level} the row is edited in: the parts of a
- * composition (see {@link CompositionEditing}), or an attribute with a {@link TLFieldView}, whose
- * view edits the row (see {@link com.top_logic.layout.view.element.FieldViewEditing}).
+ * composition (see {@link CompositionEditing}), or an attribute with a {@link TLAttributeView}, whose
+ * view edits the row (see {@link com.top_logic.layout.view.element.AttributeViewEditing}).
  *
  * <p>
  * The objects of the value are read through the buffers of the {@link #getLevel() level} that edit

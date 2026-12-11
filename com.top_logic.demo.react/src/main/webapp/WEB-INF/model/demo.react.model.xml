@@ -691,7 +691,7 @@
 				</attributes>
 			</class>
 			<!--
-				Trip of the <field-view> demo: two of its attributes name a view displaying and editing
+				Trip of the <attribute-view> demo: two of its attributes name a view displaying and editing
 				their value in a form. The stops, a composition, are shown by a composition table with
 				chosen columns. The travelers, a plain reference to accounts, are shown by a view that
 				explains the selection beside the input.
@@ -713,7 +713,7 @@
 						type="TripStop"
 					>
 						<annotations>
-							<field-view view="demo/field-view/trip-stops.view.xml"/>
+							<attribute-view view="demo/attribute-view/trip-stops.view.xml"/>
 						</annotations>
 					</reference>
 					<reference name="travelers"
@@ -722,7 +722,7 @@
 						type="tl.accounts:Person"
 					>
 						<annotations>
-							<field-view view="demo/field-view/trip-travelers.view.xml"/>
+							<attribute-view view="demo/attribute-view/trip-travelers.view.xml"/>
 						</annotations>
 					</reference>
 				</attributes>
@@ -753,7 +753,7 @@
 				</attributes>
 			</class>
 			<!--
-				Travel plan of the <field-view> demo: its trips are the rows of a composition table in a
+				Travel plan of the <attribute-view> demo: its trips are the rows of a composition table in a
 				form, whose cells of the stops and the travelers open the views of these attributes.
 			-->
 			<class name="TravelPlan">

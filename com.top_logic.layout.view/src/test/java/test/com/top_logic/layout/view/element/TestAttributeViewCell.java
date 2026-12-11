@@ -52,7 +52,7 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
-import com.top_logic.layout.view.element.FieldViewEditing;
+import com.top_logic.layout.view.element.AttributeViewEditing;
 import com.top_logic.layout.view.element.FormElement;
 import com.top_logic.layout.view.element.LockHandlerOptions;
 import com.top_logic.layout.view.element.TableElement;
@@ -63,7 +63,7 @@ import com.top_logic.layout.view.form.QueryRowSetBinding;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetBinding;
 import com.top_logic.layout.view.form.RowSetTableControl;
-import com.top_logic.layout.view.form.TLFieldView;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
@@ -77,25 +77,25 @@ import com.top_logic.table.TableView;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * Tests an attribute with a {@link TLFieldView} in a table cell, see {@link FieldViewEditing}, and
+ * Tests an attribute with a {@link TLAttributeView} in a table cell, see {@link AttributeViewEditing}, and
  * the view of an attribute that is displayed only while the form is edited, see
  * {@link ViewOnlyFormModel}.
  *
  * <p>
- * The test model is the one of {@link TestFieldView}, with a <code>Holder</code> holding
+ * The test model is the one of {@link TestAttributeView}, with a <code>Holder</code> holding
  * <code>Owner</code>s in its composition <code>owners</code>. An <code>Owner</code> has, besides
  * the attributes described there, the attribute <code>fixed</code> that is read-only by its
- * visibility and names the view <code>test/field-view/fixed.view.xml</code> (a field for
+ * visibility and names the view <code>test/attribute-view/fixed.view.xml</code> (a field for
  * <code>fixed</code> and one for <code>name</code>), the composition <code>plainParts</code>
  * without annotation, and the reference <code>contact</code> to an <code>Other</code>, whose view
- * <code>test/field-view/contact.view.xml</code> shows the field <code>note</code> of the referenced
- * object. The view <code>test/field-view/column.view.xml</code> (a field for <code>name</code> and
+ * <code>test/attribute-view/contact.view.xml</code> shows the field <code>note</code> of the referenced
+ * object. The view <code>test/attribute-view/column.view.xml</code> (a field for <code>name</code> and
  * one for <code>plain</code>) is named by table columns over their own annotations.
  * </p>
  */
-public class TestFieldViewCell extends AbstractModelAccessTest {
+public class TestAttributeViewCell extends AbstractModelAccessTest {
 
-	private static final String FIELD_VIEW_MODULE = "TestViewFieldView";
+	private static final String ATTRIBUTE_VIEW_MODULE = "TestViewAttributeView";
 
 	private static final String HOLDER = "Holder";
 
@@ -136,11 +136,11 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 		+ "'/><column attribute='" + CONTACT + "'/></columns></composition-table></form>";
 
 	/** The view the columns of {@link #COLUMN_VIEW_TABLE} name among their own annotations. */
-	private static final String COLUMN_VIEW = "test/field-view/column.view.xml";
+	private static final String COLUMN_VIEW = "test/attribute-view/column.view.xml";
 
 	/**
-	 * A table of the owners whose columns <code>plain</code> (an attribute without field view) and
-	 * <code>note</code> (an attribute with a field view of its own) name the {@link #COLUMN_VIEW}
+	 * A table of the owners whose columns <code>plain</code> (an attribute without attribute view) and
+	 * <code>note</code> (an attribute with an attribute view of its own) name the {@link #COLUMN_VIEW}
 	 * among their annotations, and whose column <code>remark</code> declares no annotations.
 	 */
 	private static final String COLUMN_VIEW_TABLE = "<form input='" + INPUT + "'><composition-table attribute='"
@@ -178,9 +178,9 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 		_context.registerChannel(INPUT, _input);
 		_controls = new ArrayList<>();
 
-		_holder = newObject(fieldViewType(HOLDER), "holder");
+		_holder = newObject(attributeViewType(HOLDER), "holder");
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			_owner = DynamicModelService.getFactoryFor(FIELD_VIEW_MODULE).createObject(ownerType());
+			_owner = DynamicModelService.getFactoryFor(ATTRIBUTE_VIEW_MODULE).createObject(ownerType());
 			_owner.tUpdateByName(NAME, "owner");
 			_owner.tUpdateByName(NOTE, "old note");
 			_owner.tUpdateByName(FIXED, "fixed value");
@@ -190,8 +190,8 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 			_plainPart = newPart("plain part");
 			_plainPart.tUpdateByName(SUB_PARTS, List.of(_subPart));
 			_owner.tUpdateByName(PLAIN_PARTS, List.of(_plainPart));
-			_contact = DynamicModelService.getFactoryFor(FIELD_VIEW_MODULE)
-				.createObject((TLClass) TLModelUtil.findType(model(), fieldViewType(OTHER)));
+			_contact = DynamicModelService.getFactoryFor(ATTRIBUTE_VIEW_MODULE)
+				.createObject((TLClass) TLModelUtil.findType(model(), attributeViewType(OTHER)));
 			_contact.tUpdateByName(NAME, "contact");
 			_contact.tUpdateByName(NOTE, "contact note");
 			_owner.tUpdateByName(CONTACT, _contact);
@@ -201,8 +201,8 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	}
 
 	private static TLObject newPart(String name) {
-		TLObject result = DynamicModelService.getFactoryFor(FIELD_VIEW_MODULE)
-			.createObject((TLClass) TLModelUtil.findType(model(), fieldViewType(PART)));
+		TLObject result = DynamicModelService.getFactoryFor(ATTRIBUTE_VIEW_MODULE)
+			.createObject((TLClass) TLModelUtil.findType(model(), attributeViewType(PART)));
 		result.tUpdateByName(NAME, name);
 		return result;
 	}
@@ -233,20 +233,20 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The cell of an attribute with a field view shows a preview of the value and opens the view in
+	 * The cell of an attribute with an attribute view shows a preview of the value and opens the view in
 	 * a dialog, whose form edits the row; the attribute itself is shown by its input without label
-	 * there. A cell of an attribute without field view is edited in the cell as always.
+	 * there. A cell of an attribute without attribute view is edited in the cell as always.
 	 */
 	public void testCellOpensView() throws Exception {
 		RowSetTableControl table = editOwners();
 		TLObject row = single(table.session().currentRows());
 
 		ReactCompactFieldControl cell = cell(table, row, NOTE);
-		assertNotNull("The cell of the attribute with field view is a compact field.", cell);
+		assertNotNull("The cell of the attribute with attribute view is a compact field.", cell);
 		assertTrue(cell.getFieldModel() instanceof DialogCellModel);
 		assertTrue(cell.getFieldModel().isEditable());
 		assertEquals("old note", cell.getPreviewText());
-		assertNull("An attribute without field view is edited in its cell.", cell(table, row, NAME));
+		assertNull("An attribute without attribute view is edited in its cell.", cell(table, row, NAME));
 
 		open(cell);
 		FormControl dialogForm = dialogForm();
@@ -505,7 +505,7 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The dialog of a composition without field view, changing only an attribute of an existing
+	 * The dialog of a composition without attribute view, changing only an attribute of an existing
 	 * part, starts the edit of the row as well; saving stores the part, discarding drops the
 	 * change.
 	 */
@@ -589,7 +589,7 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The table of the parts in the top dialog of a composition without field view.
+	 * The table of the parts in the top dialog of a composition without attribute view.
 	 */
 	private RowSetTableControl compositionDialogTable() {
 		RowSetTableControl result = find(_dialogs._open.peek(), RowSetTableControl.class);
@@ -605,9 +605,9 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A composition without field view is edited in the table of its parts, as before.
+	 * A composition without attribute view is edited in the table of its parts, as before.
 	 */
-	public void testCompositionWithoutFieldView() throws Exception {
+	public void testCompositionWithoutAttributeView() throws Exception {
 		RowSetTableControl table = editOwners();
 		TLObject row = single(table.session().currentRows());
 
@@ -618,16 +618,16 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A <code>&lt;field-view&gt;</code> among the annotations of a column decides the view the
-	 * cells of an edited row open: over an attribute without field view, and over one with a field
+	 * An <code>&lt;attribute-view&gt;</code> among the annotations of a column decides the view the
+	 * cells of an edited row open: over an attribute without attribute view, and over one with a field
 	 * view of its own. A column without annotations opens the view of its attribute.
 	 */
-	public void testColumnFieldViewOfEditedRow() throws Exception {
+	public void testColumnAttributeViewOfEditedRow() throws Exception {
 		RowSetTableControl table = editTable(COLUMN_VIEW_TABLE);
 		TLObject row = single(table.session().currentRows());
 
 		ReactCompactFieldControl plain = cell(table, row, PLAIN);
-		assertNotNull("The column makes the cell of an attribute without field view open a view.", plain);
+		assertNotNull("The column makes the cell of an attribute without attribute view open a view.", plain);
 		assertTrue(plain.getFieldModel().isEditable());
 		open(plain);
 		assertTrue(dialogForm().isEditMode());
@@ -646,15 +646,15 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A <code>&lt;field-view&gt;</code> among the annotations of a column decides the view the
+	 * An <code>&lt;attribute-view&gt;</code> among the annotations of a column decides the view the
 	 * cells of a table displaying its rows open, as in an edited row.
 	 */
-	public void testColumnFieldViewOfDisplayedRow() throws Exception {
+	public void testColumnAttributeViewOfDisplayedRow() throws Exception {
 		_input.set(_holder);
 		RowSetTableControl table = find(display(COLUMN_VIEW_TABLE), RowSetTableControl.class);
 
 		ReactCompactFieldControl plain = cell(table, _owner, PLAIN);
-		assertNotNull("The column makes the cell of an attribute without field view open a view.", plain);
+		assertNotNull("The column makes the cell of an attribute without attribute view open a view.", plain);
 		assertFalse(plain.getFieldModel().isEditable());
 		open(plain);
 		assertColumnViewDisplayed();
@@ -680,12 +680,12 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	}
 
 	private static String columnWithView(String attribute) {
-		return "<column attribute='" + attribute + "'><annotations><field-view view='" + COLUMN_VIEW
+		return "<column attribute='" + attribute + "'><annotations><attribute-view view='" + COLUMN_VIEW
 			+ "'/></annotations></column>";
 	}
 
 	/**
-	 * A cell of an attribute with field view that cannot be changed on the row opens the view
+	 * A cell of an attribute with attribute view that cannot be changed on the row opens the view
 	 * displaying the row only.
 	 */
 	public void testReadOnlyCellOfEditedRow() throws Exception {
@@ -701,7 +701,7 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A table displaying an object shows the value of an attribute with a field view by a preview
+	 * A table displaying an object shows the value of an attribute with an attribute view by a preview
 	 * and a button opening the view, which displays the object only. Without the object owning the
 	 * value, the value is displayed as any other.
 	 */
@@ -932,7 +932,7 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	}
 
 	private static FormElement formElement(String xml) throws ConfigurationException {
-		DefaultInstantiationContext context = new DefaultInstantiationContext(TestFieldViewCell.class);
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestAttributeViewCell.class);
 		ConfigurationReader reader = new ConfigurationReader(context,
 			Collections.singletonMap(FORM, TypedConfiguration.getConfigurationDescriptor(FormElement.Config.class)));
 		reader.setSource(CharacterContents.newContent(xml));
@@ -944,11 +944,11 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	}
 
 	private static TLClass ownerType() {
-		return (TLClass) TLModelUtil.findType(model(), fieldViewType(OWNER));
+		return (TLClass) TLModelUtil.findType(model(), attributeViewType(OWNER));
 	}
 
-	private static String fieldViewType(String name) {
-		return FIELD_VIEW_MODULE + TLModelUtil.QUALIFIED_NAME_SEPARATOR + name;
+	private static String attributeViewType(String name) {
+		return ATTRIBUTE_VIEW_MODULE + TLModelUtil.QUALIFIED_NAME_SEPARATOR + name;
 	}
 
 	/**
@@ -990,7 +990,7 @@ public class TestFieldViewCell extends AbstractModelAccessTest {
 	 * The test suite, starting the services building the fields, the cells and the dialogs.
 	 */
 	public static Test suite() {
-		return suiteWith(TestFieldViewCell.class, TypeIndex.Module.INSTANCE,
+		return suiteWith(TestAttributeViewCell.class, TypeIndex.Module.INSTANCE,
 			ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE,
 			LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE, LockService.Module.INSTANCE,
 			ColumnProviderService.Module.INSTANCE);

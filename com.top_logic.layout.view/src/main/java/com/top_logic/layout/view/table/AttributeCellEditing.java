@@ -14,8 +14,8 @@ import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
 import com.top_logic.layout.view.form.AttributeOptions;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.DialogCellModel;
-import com.top_logic.layout.view.form.TLFieldView;
-import com.top_logic.layout.view.element.FieldViewEditing;
+import com.top_logic.layout.view.form.TLAttributeView;
+import com.top_logic.layout.view.element.AttributeViewEditing;
 import com.top_logic.layout.view.form.CompositionEditing;
 import com.top_logic.layout.view.form.EditLevel;
 import com.top_logic.layout.view.form.FieldControlService;
@@ -61,10 +61,10 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
  * </p>
  *
  * <p>
- * An attribute with a {@link TLFieldView} is edited in a dialog showing its view, which edits the
- * row, see {@link FieldViewEditing}: the cell shows a preview of the value and a button opening
+ * An attribute with a {@link TLAttributeView} is edited in a dialog showing its view, which edits the
+ * row, see {@link AttributeViewEditing}: the cell shows a preview of the value and a button opening
  * the dialog. As for a composition, the view is displayed wherever the user may read the
- * attribute, and edits the row only where the attribute can be changed. A {@link TLFieldView}
+ * attribute, and edits the row only where the attribute can be changed. A {@link TLAttributeView}
  * among the annotations the column declares takes precedence over the one of the attribute, see
  * {@link #AttributeCellEditing(String, boolean, AnnotationLookup)}.
  * </p>
@@ -125,7 +125,7 @@ public class AttributeCellEditing implements CellEditing {
 	 * </p>
 	 *
 	 * <p>
-	 * A composition and an attribute with a {@link TLFieldView} the user may read always offer
+	 * A composition and an attribute with a {@link TLAttributeView} the user may read always offer
 	 * their dialog, which displays the value read-only where the attribute cannot be changed.
 	 * </p>
 	 *
@@ -152,18 +152,18 @@ public class AttributeCellEditing implements CellEditing {
 
 	/**
 	 * Whether the value of the given attribute is edited in a dialog: the parts of a composition,
-	 * and the value of an attribute with a {@link TLFieldView}.
+	 * and the value of an attribute with a {@link TLAttributeView}.
 	 */
 	private boolean editsInDialog(TLStructuredTypePart part) {
-		return AttributeOptions.isComposition(part) || fieldView(part) != null;
+		return AttributeOptions.isComposition(part) || attributeView(part) != null;
 	}
 
 	/**
-	 * The {@link TLFieldView} of the cell of the given attribute: the one the column declares, the
+	 * The {@link TLAttributeView} of the cell of the given attribute: the one the column declares, the
 	 * one of the attribute otherwise; {@code null} for none.
 	 */
-	private TLFieldView fieldView(TLStructuredTypePart part) {
-		return part == null ? null : FieldViewEditing.fieldView(ColumnType.layered(_annotations, part));
+	private TLAttributeView attributeView(TLStructuredTypePart part) {
+		return part == null ? null : AttributeViewEditing.attributeView(ColumnType.layered(_annotations, part));
 	}
 
 	@Override
@@ -198,9 +198,9 @@ public class AttributeCellEditing implements CellEditing {
 	public ReactControl createControl(ReactContext context, Object row, BoundFieldModel model) {
 		TLStructuredTypePart part = part(row);
 		ReactControl control;
-		TLFieldView fieldView = fieldView(part);
-		if (model instanceof DialogCellModel dialogModel && fieldView != null) {
-			control = FieldViewEditing.createControl(context, dialogModel, fieldView);
+		TLAttributeView attributeView = attributeView(part);
+		if (model instanceof DialogCellModel dialogModel && attributeView != null) {
+			control = AttributeViewEditing.createControl(context, dialogModel, attributeView);
 		} else if (model instanceof DialogCellModel composition) {
 			control = CompositionEditing.createControl(context, composition, MetaLabelProvider.INSTANCE.getLabel(part));
 		} else {

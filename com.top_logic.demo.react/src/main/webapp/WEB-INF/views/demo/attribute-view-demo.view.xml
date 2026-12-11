@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Demonstrates the attribute annotation <field-view>: an attribute names a view that displays and
+	Demonstrates the attribute annotation <attribute-view>: an attribute names a view that displays and
 	edits its value in a form.
 	
 	A trip has two such attributes. Its stops, a composition, name the view
-	demo/field-view/trip-stops.view.xml, a composition table with chosen columns. Its travelers, a plain
-	reference to accounts, name the view demo/field-view/trip-travelers.view.xml, which explains the
+	demo/attribute-view/trip-stops.view.xml, a composition table with chosen columns. Its travelers, a plain
+	reference to accounts, name the view demo/attribute-view/trip-travelers.view.xml, which explains the
 	selection beside the input. The selected trip is shown twice. The upper form contains nothing but
 	<type-fields/>: the field of each annotated attribute embeds its view, framed by a group titled
 	with the label of the attribute. The lower panel is the page's own frame: its form embeds the view
@@ -14,7 +14,7 @@
 	with their own commands. Beside the stops, it shows the travelers with <field attribute="travelers"
 	readonly="true"/>: their view displays the travelers only, also while the form is edited. Trips are
 	created with the dialog demo/create-trip.view.xml, which uses <type-fields/> as well, and deleted
-	with the command of the list. The page "Field views in tables" shows the views of these attributes
+	with the command of the list. The page "Attribute views in tables" shows the views of these attributes
 	opened from table cells.
 -->
 <view>
@@ -105,8 +105,8 @@
 								<inset>
 									<text>
 										<label>
-											<en>The form below contains only &lt;type-fields/&gt;. The stops and the travelers name a view with their &lt;field-view&gt; annotation; each view is framed by a group titled with the label of its attribute.</en>
-											<de>Das Formular unten enthält nur &lt;type-fields/&gt;. Die Stationen und die Reisenden nennen mit ihrer Annotation &lt;field-view&gt; eine View; jede View wird von einer Gruppe eingerahmt, die die Beschriftung ihres Attributs als Titel trägt.</de>
+											<en>The form below contains only &lt;type-fields/&gt;. The stops and the travelers name a view with their &lt;attribute-view&gt; annotation; each view is framed by a group titled with the label of its attribute.</en>
+											<de>Das Formular unten enthält nur &lt;type-fields/&gt;. Die Stationen und die Reisenden nennen mit ihrer Annotation &lt;attribute-view&gt; eine View; jede View wird von einer Gruppe eingerahmt, die die Beschriftung ihres Attributs als Titel trägt.</de>
 										</label>
 									</text>
 								</inset>

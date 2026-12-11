@@ -7,17 +7,17 @@
 		</resolver>
 	</resolvers>
 	<!--
-		The travel plan of the <field-view> demo: its trips are the rows of a composition table in a
+		The travel plan of the <attribute-view> demo: its trips are the rows of a composition table in a
 		form, whose cells of the stops and the travelers open the views of these attributes.
 	-->
-	<object id="field-view-plan-1"
+	<object id="attribute-view-plan-1"
 		type="demo.react:TravelPlan"
 	>
 		<attribute name="name"
 			value="Autumn holidays"
 		/>
 		<attribute name="trips">
-			<object id="field-view-plan-1-trip-1"
+			<object id="attribute-view-plan-1-trip-1"
 				type="demo.react:Trip"
 			>
 				<attribute name="name"
@@ -29,7 +29,7 @@
 					/>
 				</attribute>
 				<attribute name="stops">
-					<object id="field-view-plan-1-trip-1-stop-1"
+					<object id="attribute-view-plan-1-trip-1-stop-1"
 						type="demo.react:TripStop"
 					>
 						<attribute name="place"
@@ -44,14 +44,14 @@
 					</object>
 				</attribute>
 			</object>
-			<object id="field-view-plan-1-trip-2"
+			<object id="attribute-view-plan-1-trip-2"
 				type="demo.react:Trip"
 			>
 				<attribute name="name"
 					value="Lake tour"
 				/>
 				<attribute name="stops">
-					<object id="field-view-plan-1-trip-2-stop-1"
+					<object id="attribute-view-plan-1-trip-2-stop-1"
 						type="demo.react:TripStop"
 					>
 						<attribute name="place"
@@ -64,7 +64,7 @@
 							value="1"
 						/>
 					</object>
-					<object id="field-view-plan-1-trip-2-stop-2"
+					<object id="attribute-view-plan-1-trip-2-stop-2"
 						type="demo.react:TripStop"
 					>
 						<attribute name="place"

@@ -27,20 +27,20 @@ import com.top_logic.layout.view.form.DialogCellModel;
 import com.top_logic.layout.view.form.DialogCellSession;
 import com.top_logic.layout.view.form.EditLevel;
 import com.top_logic.layout.view.form.FormControl;
-import com.top_logic.layout.view.form.TLFieldView;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.AnnotationLookup;
 
 /**
- * The edit of an attribute with a {@link TLFieldView} in a table cell: a
+ * The edit of an attribute with a {@link TLAttributeView} in a table cell: a
  * {@link ReactCompactFieldControl} shows a preview of the value and opens the view of the
  * attribute in a dialog.
  *
  * <p>
  * The dialog shows the view without frame, titled with the label of the attribute, in the size the
- * {@link TLFieldView} asks for. The content of the view edits the row: it is built in a
+ * {@link TLAttributeView} asks for. The content of the view edits the row: it is built in a
  * {@link FormControl} over the buffer of the row that edits on a level of its own on top of the
  * level of the row, see {@link FormControl#setParentLevel(EditLevel)}. Fields and tables of the
  * view - of the attribute and of other attributes of the row, a composition table of the parts of
@@ -53,7 +53,7 @@ import com.top_logic.model.annotate.AnnotationLookup;
  * <p>
  * Where the attribute cannot be changed on the row, and in a cell that only displays the value
  * (see
- * {@link #createDisplayControl(ReactContext, TLStructuredTypePart, TLFieldView, TLObject, Object)}),
+ * {@link #createDisplayControl(ReactContext, TLStructuredTypePart, TLAttributeView, TLObject, Object)}),
  * the dialog shows the view in a form in view mode, which displays the row only.
  * </p>
  *
@@ -63,41 +63,41 @@ import com.top_logic.model.annotate.AnnotationLookup;
  * shows it.
  * </p>
  */
-public class FieldViewEditing implements ReactCompactFieldControl.Editing {
+public class AttributeViewEditing implements ReactCompactFieldControl.Editing {
 
 	/** Segment of the personalization key the view of the dialog is built under. */
-	private static final String DIALOG_SEGMENT = "fieldViewDialog";
+	private static final String DIALOG_SEGMENT = "attributeViewDialog";
 
 	/** The columns of the form of the dialog, as many as a form has by default. */
 	private static final int FORM_COLUMNS = 3;
 
 	private final DialogCellModel _model;
 
-	private final TLFieldView _fieldView;
+	private final TLAttributeView _attributeView;
 
 	/**
-	 * Creates a {@link FieldViewEditing}.
+	 * Creates a {@link AttributeViewEditing}.
 	 *
 	 * @param model
 	 *        The field of the cell.
-	 * @param fieldView
+	 * @param attributeView
 	 *        The annotation naming the view of the attribute.
 	 */
-	public FieldViewEditing(DialogCellModel model, TLFieldView fieldView) {
+	public AttributeViewEditing(DialogCellModel model, TLAttributeView attributeView) {
 		_model = model;
-		_fieldView = fieldView;
+		_attributeView = attributeView;
 	}
 
 	/**
-	 * The {@link TLFieldView} among the given annotations - of an attribute, or the ones a table
+	 * The {@link TLAttributeView} among the given annotations - of an attribute, or the ones a table
 	 * column states over those of its attribute -, {@code null} if there is none.
 	 */
-	public static TLFieldView fieldView(AnnotationLookup annotations) {
-		return annotations == null ? null : annotations.getAnnotation(TLFieldView.class);
+	public static TLAttributeView attributeView(AnnotationLookup annotations) {
+		return annotations == null ? null : annotations.getAnnotation(TLAttributeView.class);
 	}
 
 	/**
-	 * Creates the control of a cell of an attribute with a {@link TLFieldView} in a row edited in a
+	 * Creates the control of a cell of an attribute with a {@link TLAttributeView} in a row edited in a
 	 * table: a preview of the value and a button opening the view in a dialog, editing the row when
 	 * the field of the cell is editable, displaying it otherwise.
 	 *
@@ -105,17 +105,17 @@ public class FieldViewEditing implements ReactCompactFieldControl.Editing {
 	 *        The context to create the control in.
 	 * @param model
 	 *        The field of the cell.
-	 * @param fieldView
+	 * @param attributeView
 	 *        The annotation naming the view: the one of the column of the cell, or the one of the
 	 *        attribute.
 	 */
-	public static ReactControl createControl(ReactContext context, DialogCellModel model, TLFieldView fieldView) {
+	public static ReactControl createControl(ReactContext context, DialogCellModel model, TLAttributeView attributeView) {
 		TLStructuredTypePart part = model.getPart();
-		return compactControl(context, model, part, fieldView, new FieldViewEditing(model, fieldView));
+		return compactControl(context, model, part, attributeView, new AttributeViewEditing(model, attributeView));
 	}
 
 	/**
-	 * Creates the read-only control of a cell of an attribute with a {@link TLFieldView}: a
+	 * Creates the read-only control of a cell of an attribute with a {@link TLAttributeView}: a
 	 * preview of the value and a button opening the view in a dialog, which displays the object
 	 * without editing it.
 	 *
@@ -123,7 +123,7 @@ public class FieldViewEditing implements ReactCompactFieldControl.Editing {
 	 *        The context to create the control in.
 	 * @param part
 	 *        The attribute.
-	 * @param fieldView
+	 * @param attributeView
 	 *        The annotation naming the view: the one of the column of the cell, or the one of the
 	 *        attribute.
 	 * @param object
@@ -132,21 +132,21 @@ public class FieldViewEditing implements ReactCompactFieldControl.Editing {
 	 *        The value of the attribute on the object.
 	 */
 	public static ReactControl createDisplayControl(ReactContext context, TLStructuredTypePart part,
-			TLFieldView fieldView, TLObject object, Object value) {
+			TLAttributeView attributeView, TLObject object, Object value) {
 		AbstractFieldModel model = new AbstractFieldModel(value);
 		model.setEditable(false);
-		return compactControl(context, model, part, fieldView,
-			(field, editable) -> new DisplaySession(object, part, fieldView));
+		return compactControl(context, model, part, attributeView,
+			(field, editable) -> new DisplaySession(object, part, attributeView));
 	}
 
 	private static ReactControl compactControl(ReactContext context, FieldModel model, TLStructuredTypePart part,
-			TLFieldView fieldView, ReactCompactFieldControl.Editing editing) {
+			TLAttributeView attributeView, ReactCompactFieldControl.Editing editing) {
 		Function<Object, String> preview =
 			AttributeOptions.isComposition(part) ? CompositionEditing::previewText : ColumnProviderService::label;
 		// The view may show more than the value, so it is offered also for an empty value.
 		ReactCompactFieldControl result = new ReactCompactFieldControl(context, model,
 			MetaLabelProvider.INSTANCE.getLabel(part), preview, value -> false, editing);
-		result.setDialogSize(dimension(fieldView.getWidth()), dimension(fieldView.getHeight()));
+		result.setDialogSize(dimension(attributeView.getWidth()), dimension(attributeView.getHeight()));
 		return result;
 	}
 
@@ -156,7 +156,7 @@ public class FieldViewEditing implements ReactCompactFieldControl.Editing {
 
 	@Override
 	public EditorSession open(FieldModel model, boolean editable) {
-		return new EditSession(_model, editable, _fieldView);
+		return new EditSession(_model, editable, _attributeView);
 	}
 
 	/**
@@ -168,13 +168,13 @@ public class FieldViewEditing implements ReactCompactFieldControl.Editing {
 	 *        The object of the form: the buffer of a row, or an object displayed only.
 	 * @param part
 	 *        The attribute whose view is shown.
-	 * @param fieldView
+	 * @param attributeView
 	 *        The annotation of the attribute.
 	 * @param setup
 	 *        Prepares the form before its content is built.
 	 */
 	static FormControl createForm(ReactContext context, TLObject object, TLStructuredTypePart part,
-			TLFieldView fieldView, Consumer<FormControl> setup) {
+			TLAttributeView attributeView, Consumer<FormControl> setup) {
 		ViewContext dialogContext = new DefaultViewContext(context);
 		// The edit of the dialog is held by the level it edits on, it locks nothing itself.
 		FormControl form = new FormControl(dialogContext, object, null, NoTokenHandling.INSTANCE);
@@ -182,9 +182,9 @@ public class FieldViewEditing implements ReactCompactFieldControl.Editing {
 		setup.accept(form);
 
 		ViewContext formContext =
-			FieldViewControl.markInsideFieldView(dialogContext.childContext(DIALOG_SEGMENT), form, part.getName());
+			AttributeViewControl.markInsideAttributeView(dialogContext.childContext(DIALOG_SEGMENT), form, part.getName());
 		formContext.setFormModel(form);
-		form.setChildren(List.of(FieldViewControl.createView(formContext, fieldView.getView(), true)));
+		form.setChildren(List.of(AttributeViewControl.createView(formContext, attributeView.getView(), true)));
 		return form;
 	}
 
@@ -193,19 +193,19 @@ public class FieldViewEditing implements ReactCompactFieldControl.Editing {
 	 */
 	private static final class EditSession extends DialogCellSession {
 
-		private final TLFieldView _fieldView;
+		private final TLAttributeView _attributeView;
 
 		private FormControl _form;
 
-		EditSession(DialogCellModel model, boolean editable, TLFieldView fieldView) {
+		EditSession(DialogCellModel model, boolean editable, TLAttributeView attributeView) {
 			super(model, editable);
-			_fieldView = fieldView;
+			_attributeView = attributeView;
 		}
 
 		@Override
 		protected ReactControl createContent(ReactContext context) {
 			DialogCellModel model = model();
-			_form = createForm(context, (TLObject) model.getObject(), model.getPart(), _fieldView, form -> {
+			_form = createForm(context, (TLObject) model.getObject(), model.getPart(), _attributeView, form -> {
 				if (isEditable()) {
 					form.setParentLevel(model.getLevel());
 				}
@@ -239,17 +239,17 @@ public class FieldViewEditing implements ReactCompactFieldControl.Editing {
 
 		private final TLStructuredTypePart _part;
 
-		private final TLFieldView _fieldView;
+		private final TLAttributeView _attributeView;
 
-		DisplaySession(TLObject object, TLStructuredTypePart part, TLFieldView fieldView) {
+		DisplaySession(TLObject object, TLStructuredTypePart part, TLAttributeView attributeView) {
 			_object = object;
 			_part = part;
-			_fieldView = fieldView;
+			_attributeView = attributeView;
 		}
 
 		@Override
 		public ReactControl createEditor(ReactContext context, Runnable closeDialog) {
-			return createForm(context, _object, _part, _fieldView, form -> {
+			return createForm(context, _object, _part, _attributeView, form -> {
 				// Displayed only.
 			});
 		}

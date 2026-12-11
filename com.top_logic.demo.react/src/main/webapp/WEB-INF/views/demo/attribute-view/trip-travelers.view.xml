@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	The view of the travelers of a trip, named by the <field-view> annotation of the plain reference
-	demo.react:Trip#travelers: a field view is not restricted to compositions. It explains the selection
+	The view of the travelers of a trip, named by the <attribute-view> annotation of the plain reference
+	demo.react:Trip#travelers: an attribute view is not restricted to compositions. It explains the selection
 	beside the input. Its <field attribute="travelers"/> shows the input of the attribute itself, not
 	this view again.
 -->

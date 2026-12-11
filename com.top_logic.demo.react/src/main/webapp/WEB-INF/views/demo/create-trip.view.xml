@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Dialog creating a trip of the field view demo. The opening command creates a transient trip and
+	Dialog creating a trip of the attribute view demo. The opening command creates a transient trip and
 	binds it to the model channel; <type-fields/> shows its fields, the stops and the travelers by the
-	views their <field-view> annotations name.
+	views their <attribute-view> annotations name.
 -->
 <view>
 	<channels>

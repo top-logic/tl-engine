@@ -2,7 +2,7 @@
 
 <model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
 	<modules>
-		<module name="TestViewFieldView">
+		<module name="TestViewAttributeView">
 			<types>
 				<class name="Owner">
 					<annotations>
@@ -19,7 +19,7 @@
 							type="tl.core:String"
 						>
 							<annotations>
-								<field-view view="test/field-view/note.view.xml"/>
+								<attribute-view view="test/attribute-view/note.view.xml"/>
 							</annotations>
 						</property>
 						<property name="plain"
@@ -29,7 +29,7 @@
 							type="tl.core:String"
 						>
 							<annotations>
-								<field-view view="test/field-view/labelled.view.xml"/>
+								<attribute-view view="test/attribute-view/labelled.view.xml"/>
 							</annotations>
 						</property>
 						<reference name="parts"
@@ -40,7 +40,7 @@
 							type="Part"
 						>
 							<annotations>
-								<field-view view="test/field-view/parts.view.xml"/>
+								<attribute-view view="test/attribute-view/parts.view.xml"/>
 							</annotations>
 						</reference>
 						<property name="secret"
@@ -48,7 +48,7 @@
 						>
 							<annotations>
 								<visibility value="hidden"/>
-								<field-view view="test/field-view/note.view.xml"/>
+								<attribute-view view="test/attribute-view/note.view.xml"/>
 							</annotations>
 						</property>
 						<property name="fixed"
@@ -56,7 +56,7 @@
 						>
 							<annotations>
 								<visibility value="read-only"/>
-								<field-view view="test/field-view/fixed.view.xml"/>
+								<attribute-view view="test/attribute-view/fixed.view.xml"/>
 							</annotations>
 						</property>
 						<reference name="plainParts"
@@ -71,7 +71,7 @@
 							type="Other"
 						>
 							<annotations>
-								<field-view view="test/field-view/contact.view.xml"/>
+								<attribute-view view="test/attribute-view/contact.view.xml"/>
 							</annotations>
 						</reference>
 					</attributes>
@@ -152,7 +152,7 @@
 							type="tl.core:String"
 						>
 							<annotations>
-								<field-view view="test/field-view/missing.view.xml"/>
+								<attribute-view view="test/attribute-view/missing.view.xml"/>
 							</annotations>
 						</property>
 					</attributes>
@@ -261,7 +261,7 @@
 							type="Entry"
 						>
 							<annotations>
-								<field-view view="test/field-view/entries.view.xml"/>
+								<attribute-view view="test/attribute-view/entries.view.xml"/>
 							</annotations>
 						</reference>
 					</attributes>

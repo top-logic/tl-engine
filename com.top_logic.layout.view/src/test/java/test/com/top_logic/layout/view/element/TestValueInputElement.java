@@ -110,7 +110,7 @@ import com.top_logic.layout.view.form.ChannelFieldBinding;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.NumberInputControlProvider;
 import com.top_logic.layout.view.form.SelectControlProvider;
-import com.top_logic.layout.view.form.TLFieldView;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
@@ -1151,25 +1151,25 @@ public class TestValueInputElement extends TestCase {
 	}
 
 	/**
-	 * A {@link TLFieldView} among the annotations of an input is reported: the view of a field
+	 * A {@link TLAttributeView} among the annotations of an input is reported: the view of a field
 	 * view edits an object, and an input holds none. A view holding such an input is not loaded.
 	 */
-	public void testFieldViewOfAnInputIsAnError() throws Exception {
+	public void testAttributeViewOfAnInputIsAnError() throws Exception {
 		ViewElement.Config view = ViewLoader.parseConfig(List.of(CharacterContents.newContent(
 			"<view><" + ValueInputElement.Config.TAG_NAME + " " + ValueInputElement.Config.VALUE + "='" + PICKED
-				+ "'><annotations><" + TLFieldView.TAG_NAME + " " + TLFieldView.VIEW
-				+ "='test/field-view/note.view.xml'/></annotations></" + ValueInputElement.Config.TAG_NAME
+				+ "'><annotations><" + TLAttributeView.TAG_NAME + " " + TLAttributeView.VIEW
+				+ "='test/attribute-view/note.view.xml'/></annotations></" + ValueInputElement.Config.TAG_NAME
 				+ "></view>",
-			"test-input-field-view.view.xml")));
+			"test-input-attribute-view.view.xml")));
 
 		try {
 			ViewLoader.instantiateView(view);
-			fail("A field view of an input must be reported.");
+			fail("An attribute view of an input must be reported.");
 		} catch (ConfigurationException ex) {
 			Throwable problem = ex.getCause();
 			assertTrue("The input reports a configuration error: " + problem,
 				problem instanceof ConfigurationException);
-			assertEquals(com.top_logic.layout.view.I18NConstants.ERROR_FIELD_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION,
+			assertEquals(com.top_logic.layout.view.I18NConstants.ERROR_ATTRIBUTE_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION,
 				((ConfigurationException) problem).getErrorKey().plain());
 		}
 	}

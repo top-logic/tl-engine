@@ -39,7 +39,7 @@ import com.top_logic.layout.view.designer.ViewLinkDesignTreeNode;
 import com.top_logic.layout.view.designer.VirtualDesignTreeNode;
 import com.top_logic.layout.view.element.ButtonElement;
 import com.top_logic.layout.view.element.CompositionTableElement;
-import com.top_logic.layout.view.form.TLFieldView;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.ColumnsConfig;
 import com.top_logic.layout.view.tiles.FrameRouteConfig;
@@ -183,13 +183,13 @@ public class TestDesignTreeViewRefs extends TestCase {
 	}
 
 	/**
-	 * The view a <code>&lt;field-view&gt;</code> among the annotations of a table column names is a
+	 * The view an <code>&lt;attribute-view&gt;</code> among the annotations of a table column names is a
 	 * link below that annotation, which is an element of the column.
 	 */
-	public void testFieldViewOfColumnIsLink() throws Exception {
+	public void testAttributeViewOfColumnIsLink() throws Exception {
 		view("f-root.view.xml",
 			"<composition-table attribute='parts'><columns>"
-				+ "<column attribute='name'><annotations><field-view view='f-cell.view.xml'/></annotations></column>"
+				+ "<column attribute='name'><annotations><attribute-view view='f-cell.view.xml'/></annotations></column>"
 				+ "</columns></composition-table>");
 		view("f-cell.view.xml", "<panel title='Cell'/>");
 
@@ -198,12 +198,12 @@ public class TestDesignTreeViewRefs extends TestCase {
 		DesignTreeNode cellView = linkTo(root, "f-cell.view.xml");
 		DesignTreeNode annotation = cellView.getParent();
 		assertTrue("The view is shown below the annotation naming it.",
-			configOf(annotation) instanceof TLFieldView);
+			configOf(annotation) instanceof TLAttributeView);
 		DesignTreeNode column = annotation.getParent();
 		assertTrue("The annotation is shown below its column.", configOf(column) instanceof AttributeColumn.Config);
 		assertEquals("The annotations are the elements of the column.", AnnotatedConfig.ANNOTATIONS,
 			column.getChildContainer().getProperty().getPropertyName());
-		assertSame(annotation, single(root, node -> configOf(node) instanceof TLFieldView));
+		assertSame(annotation, single(root, node -> configOf(node) instanceof TLAttributeView));
 		assertTrue("Further annotations can be added to the column.", AddChildCommand.canExecute(column));
 		assertOnlyFile(root, "f-root.view.xml");
 

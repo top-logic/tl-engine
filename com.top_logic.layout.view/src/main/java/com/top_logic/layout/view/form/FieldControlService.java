@@ -60,7 +60,7 @@ import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.form.AttributeSelectFieldModel.OptionSource;
-import com.top_logic.layout.view.element.FieldViewEditing;
+import com.top_logic.layout.view.element.AttributeViewEditing;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.mig.html.HTMLFormatter;
@@ -1340,10 +1340,10 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * </p>
 	 *
 	 * <p>
-	 * The value of an attribute with a {@link TLFieldView} is shown by a preview with a button
+	 * The value of an attribute with a {@link TLAttributeView} is shown by a preview with a button
 	 * opening the view of the attribute over the object owning the value, which displays it without
-	 * editing it, see {@link FieldViewEditing#createDisplayControl(ReactContext, TLStructuredTypePart,
-	 * TLFieldView, TLObject, Object)}. The {@link TLFieldView} is read from
+	 * editing it, see {@link AttributeViewEditing#createDisplayControl(ReactContext, TLStructuredTypePart,
+	 * TLAttributeView, TLObject, Object)}. The {@link TLAttributeView} is read from
 	 * {@link ColumnType#annotations()}, so one the column declares takes precedence over the one of
 	 * the attribute. Without an owner, the value is displayed as any other.
 	 * </p>
@@ -1398,10 +1398,10 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		TLStructuredTypePart part = columnType.part();
 		boolean multiple = columnType.multiple();
 		if (part != null) {
-			TLFieldView fieldView = FieldViewEditing.fieldView(columnType.annotations());
-			if (owner instanceof TLObject object && fieldView != null) {
+			TLAttributeView attributeView = AttributeViewEditing.attributeView(columnType.annotations());
+			if (owner instanceof TLObject object && attributeView != null) {
 				// The view of the attribute displays the object holding the value, in a dialog.
-				return FieldViewEditing.createDisplayControl(context, part, fieldView, object, value);
+				return AttributeViewEditing.createDisplayControl(context, part, attributeView, object, value);
 			}
 			if (displaysPartsAsSelection(part)) {
 				// The parts of a composition are viewed in a dialog, with their own attributes.

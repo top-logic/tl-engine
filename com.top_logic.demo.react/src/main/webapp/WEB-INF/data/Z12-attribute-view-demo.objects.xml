@@ -7,10 +7,10 @@
 		</resolver>
 	</resolvers>
 	<!--
-		The trips of the <field-view> demo: their stops are shown by the composition table of the view
+		The trips of the <attribute-view> demo: their stops are shown by the composition table of the view
 		the attribute Trip#stops names, their travelers by the view the attribute Trip#travelers names.
 	-->
-	<object id="field-view-trip-1"
+	<object id="attribute-view-trip-1"
 		type="demo.react:Trip"
 	>
 		<attribute name="name"
@@ -22,7 +22,7 @@
 			/>
 		</attribute>
 		<attribute name="stops">
-			<object id="field-view-trip-1-stop-1"
+			<object id="attribute-view-trip-1-stop-1"
 				type="demo.react:TripStop"
 			>
 				<attribute name="place"
@@ -38,7 +38,7 @@
 					value="Boat tour in the morning."
 				/>
 			</object>
-			<object id="field-view-trip-1-stop-2"
+			<object id="attribute-view-trip-1-stop-2"
 				type="demo.react:TripStop"
 			>
 				<attribute name="place"
@@ -51,7 +51,7 @@
 					value="3"
 				/>
 			</object>
-			<object id="field-view-trip-1-stop-3"
+			<object id="attribute-view-trip-1-stop-3"
 				type="demo.react:TripStop"
 			>
 				<attribute name="place"
@@ -66,14 +66,14 @@
 			</object>
 		</attribute>
 	</object>
-	<object id="field-view-trip-2"
+	<object id="attribute-view-trip-2"
 		type="demo.react:Trip"
 	>
 		<attribute name="name"
 			value="Into the mountains"
 		/>
 		<attribute name="stops">
-			<object id="field-view-trip-2-stop-1"
+			<object id="attribute-view-trip-2-stop-1"
 				type="demo.react:TripStop"
 			>
 				<attribute name="place"
@@ -86,7 +86,7 @@
 					value="1"
 				/>
 			</object>
-			<object id="field-view-trip-2-stop-2"
+			<object id="attribute-view-trip-2-stop-2"
 				type="demo.react:TripStop"
 			>
 				<attribute name="place"

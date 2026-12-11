@@ -297,7 +297,7 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en A value input has no object the view of a "{0}" annotation could edit. Remove the
 	 *     annotation from the input at {1}.
 	 */
-	public static ResKey2 ERROR_FIELD_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION;
+	public static ResKey2 ERROR_ATTRIBUTE_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION;
 
 	static {
 		initConstants(I18NConstants.class);

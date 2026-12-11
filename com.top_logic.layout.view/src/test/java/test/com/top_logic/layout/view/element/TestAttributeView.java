@@ -39,11 +39,11 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.FieldElement;
-import com.top_logic.layout.view.element.FieldViewControl;
+import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.element.FormElement;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
-import com.top_logic.layout.view.form.TLFieldView;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.layout.react.control.table.CellControlFactory;
@@ -59,15 +59,15 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
- * Tests the attribute annotation {@link TLFieldView <code>&lt;field-view&gt;</code>} shown by a
+ * Tests the attribute annotation {@link TLAttributeView <code>&lt;attribute-view&gt;</code>} shown by a
  * {@link FieldElement <code>&lt;field&gt;</code>} of a form.
  *
  * <p>
- * The test model {@value #FIELD_VIEW_MODULE}:
+ * The test model {@value #ATTRIBUTE_VIEW_MODULE}:
  * </p>
  * <ul>
  * <li><code>Owner</code> with the attributes <code>name</code> and <code>plain</code> without
- * annotation, <code>note</code> naming the view <code>test/field-view/note.view.xml</code> (a field
+ * annotation, <code>note</code> naming the view <code>test/attribute-view/note.view.xml</code> (a field
  * for <code>note</code> and one for <code>name</code>), and <code>secret</code> naming the same view
  * but hidden by its display annotation.</li>
  * <li><code>Other</code> with the attributes <code>name</code> and <code>note</code>, neither
@@ -76,9 +76,9 @@ import com.top_logic.model.util.TLModelUtil;
  * exist.</li>
  * </ul>
  */
-public class TestFieldView extends AbstractModelAccessTest {
+public class TestAttributeView extends AbstractModelAccessTest {
 
-	private static final String FIELD_VIEW_MODULE = "TestViewFieldView";
+	private static final String ATTRIBUTE_VIEW_MODULE = "TestViewAttributeView";
 
 	private static final String OWNER = "Owner";
 
@@ -153,8 +153,8 @@ public class TestFieldView extends AbstractModelAccessTest {
 	 * A field for an annotated attribute embeds the view the annotation names, framed by a group;
 	 * inside the view, the field for the same attribute shows its input instead of the view again.
 	 */
-	public void testFieldViewEmbedded() throws Exception {
-		_input.set(newObject(fieldViewType(OWNER), "owner"));
+	public void testAttributeViewEmbedded() throws Exception {
+		_input.set(newObject(attributeViewType(OWNER), "owner"));
 		FormControl form = display(field(NOTE, ""));
 
 		ReactFormGroupControl frame = find(form, ReactFormGroupControl.class);
@@ -169,10 +169,10 @@ public class TestFieldView extends AbstractModelAccessTest {
 	 * A field for an attribute without annotation shows the input of the attribute, as always.
 	 */
 	public void testWithoutAnnotation() throws Exception {
-		_input.set(newObject(fieldViewType(OWNER), "owner"));
+		_input.set(newObject(attributeViewType(OWNER), "owner"));
 		FormControl form = display(field(PLAIN, ""));
 
-		assertNull("No frame for an attribute without field view.", find(form, ReactFormGroupControl.class));
+		assertNull("No frame for an attribute without attribute view.", find(form, ReactFormGroupControl.class));
 		assertEquals(List.of(PLAIN), List.copyOf(fields(form).keySet()));
 	}
 
@@ -180,7 +180,7 @@ public class TestFieldView extends AbstractModelAccessTest {
 	 * With <code>frame="false"</code>, the view is embedded without a group.
 	 */
 	public void testWithoutFrame() throws Exception {
-		_input.set(newObject(fieldViewType(OWNER), "owner"));
+		_input.set(newObject(attributeViewType(OWNER), "owner"));
 		FormControl form = display(field(NOTE, " " + FieldElement.Config.FRAME + "='false'"));
 
 		assertNull("No frame around the view.", find(form, ReactFormGroupControl.class));
@@ -188,19 +188,19 @@ public class TestFieldView extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * When the form shows an object of a type whose attribute of the same name has no field view,
+	 * When the form shows an object of a type whose attribute of the same name has no attribute view,
 	 * the field shows the input of that attribute, and the view again for an object whose attribute
 	 * has one.
 	 */
 	public void testFollowsTypeOfObject() throws Exception {
-		TLObject owner = newObject(fieldViewType(OWNER), "owner");
-		TLObject other = newObject(fieldViewType(OTHER), "other");
+		TLObject owner = newObject(attributeViewType(OWNER), "owner");
+		TLObject other = newObject(attributeViewType(OTHER), "other");
 		_input.set(owner);
 		FormControl form = display(field(NOTE, ""));
 		assertNotNull(find(form, ReactFormGroupControl.class));
 
 		_input.set(other);
-		assertNull("The attribute of the other type has no field view.", find(form, ReactFormGroupControl.class));
+		assertNull("The attribute of the other type has no attribute view.", find(form, ReactFormGroupControl.class));
 		assertEquals(List.of(NOTE), List.copyOf(fields(form).keySet()));
 
 		_input.set(owner);
@@ -213,7 +213,7 @@ public class TestFieldView extends AbstractModelAccessTest {
 	 * by the form's save command.
 	 */
 	public void testViewEditsFormObject() throws Exception {
-		TLObject owner = newObject(fieldViewType(OWNER), "before");
+		TLObject owner = newObject(attributeViewType(OWNER), "before");
 		_input.set(owner);
 		FormControl form = display(field(NOTE, ""));
 
@@ -235,21 +235,21 @@ public class TestFieldView extends AbstractModelAccessTest {
 	 * For an attribute hidden by its display annotation, nothing of its view is built.
 	 */
 	public void testHiddenAttribute() throws Exception {
-		_input.set(newObject(fieldViewType(OWNER), "owner"));
+		_input.set(newObject(attributeViewType(OWNER), "owner"));
 		FormControl form = display(field(SECRET, ""));
 
-		FieldViewControl fieldView = find(form, FieldViewControl.class);
-		assertNotNull(fieldView);
-		assertTrue("A hidden attribute shows nothing.", fieldView.isHidden());
+		AttributeViewControl attributeView = find(form, AttributeViewControl.class);
+		assertNotNull(attributeView);
+		assertTrue("A hidden attribute shows nothing.", attributeView.isHidden());
 		assertTrue("Nothing of the view is built.", fields(form).isEmpty());
 	}
 
 	/**
-	 * A field view naming a view file that does not exist is shown as the placeholder of a view
+	 * An attribute view naming a view file that does not exist is shown as the placeholder of a view
 	 * that cannot be loaded, as for <code>&lt;view-ref&gt;</code>.
 	 */
 	public void testMissingView() throws Exception {
-		_input.set(newObject(fieldViewType(BROKEN), "broken"));
+		_input.set(newObject(attributeViewType(BROKEN), "broken"));
 		FormControl form = display(field(NOTE, ""));
 
 		assertNotNull("A missing view renders the error placeholder.", find(form, ReactAlertControl.class));
@@ -262,7 +262,7 @@ public class TestFieldView extends AbstractModelAccessTest {
 	 * label.
 	 */
 	public void testInnerFieldWithoutLabel() throws Exception {
-		_input.set(newObject(fieldViewType(OWNER), "owner"));
+		_input.set(newObject(attributeViewType(OWNER), "owner"));
 		FormControl form = display(field(NOTE, ""));
 
 		Map<String, ReactFormFieldChromeControl> fields = fields(form);
@@ -275,7 +275,7 @@ public class TestFieldView extends AbstractModelAccessTest {
 	 * A label configured for the field of the attribute inside its view is shown.
 	 */
 	public void testExplicitLabelInsideView() throws Exception {
-		_input.set(newObject(fieldViewType(OWNER), "owner"));
+		_input.set(newObject(attributeViewType(OWNER), "owner"));
 		FormControl form = display(field(REMARK, ""));
 
 		ReactFormFieldChromeControl remark = fields(form).get(REMARK);
@@ -288,14 +288,14 @@ public class TestFieldView extends AbstractModelAccessTest {
 	 * the frame around the view names the attribute. Outside a view, the table is titled as before.
 	 */
 	public void testInnerCompositionTableWithoutTitle() throws Exception {
-		_input.set(newObject(fieldViewType(OWNER), "owner"));
+		_input.set(newObject(attributeViewType(OWNER), "owner"));
 
 		RowSetTableControl inner = find(display(field(PARTS, "")), RowSetTableControl.class);
 		assertNotNull(inner);
 		assertNull("No title inside the view of the attribute.", inner.scriptingScalarState().get(TITLE));
 
 		RowSetTableControl plain = find(display(form(PARTS_TABLE)), RowSetTableControl.class);
-		assertNotNull("A table outside a field view keeps its title.", plain.scriptingScalarState().get(TITLE));
+		assertNotNull("A table outside an attribute view keeps its title.", plain.scriptingScalarState().get(TITLE));
 	}
 
 	/**
@@ -309,7 +309,7 @@ public class TestFieldView extends AbstractModelAccessTest {
 	}
 
 	private void assertNoErrorAfterInput(String xml) throws Exception {
-		TLClass ownerType = (TLClass) TLModelUtil.findType(model(), fieldViewType(OWNER));
+		TLClass ownerType = (TLClass) TLModelUtil.findType(model(), attributeViewType(OWNER));
 		TLObject owner = TransientObjectFactory.INSTANCE.createObject(ownerType, null);
 		_input.set(owner);
 		FormControl form = display(xml);
@@ -417,7 +417,7 @@ public class TestFieldView extends AbstractModelAccessTest {
 	}
 
 	private static FormElement formElement(String xml) throws ConfigurationException {
-		DefaultInstantiationContext context = new DefaultInstantiationContext(TestFieldView.class);
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestAttributeView.class);
 		ConfigurationReader reader = new ConfigurationReader(context,
 			Collections.singletonMap(FORM, TypedConfiguration.getConfigurationDescriptor(FormElement.Config.class)));
 		reader.setSource(CharacterContents.newContent(xml));
@@ -428,15 +428,15 @@ public class TestFieldView extends AbstractModelAccessTest {
 		return result;
 	}
 
-	private static String fieldViewType(String name) {
-		return FIELD_VIEW_MODULE + TLModelUtil.QUALIFIED_NAME_SEPARATOR + name;
+	private static String attributeViewType(String name) {
+		return ATTRIBUTE_VIEW_MODULE + TLModelUtil.QUALIFIED_NAME_SEPARATOR + name;
 	}
 
 	/**
 	 * The test suite, starting the services building the fields and locking the edited objects.
 	 */
 	public static Test suite() {
-		return suiteWith(TestFieldView.class, TypeIndex.Module.INSTANCE,
+		return suiteWith(TestAttributeView.class, TypeIndex.Module.INSTANCE,
 			ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE,
 			LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE, LockService.Module.INSTANCE,
 			ColumnProviderService.Module.INSTANCE);

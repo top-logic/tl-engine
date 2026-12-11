@@ -45,7 +45,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.CompositionTableElement;
 import com.top_logic.layout.view.element.FieldElement;
-import com.top_logic.layout.view.element.FieldViewControl;
+import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.element.FormElement;
 import com.top_logic.layout.view.element.ObjectFieldsElement;
 import com.top_logic.layout.view.element.TypeFieldsElement;
@@ -84,13 +84,13 @@ import com.top_logic.table.TableView;
  * <li><code>Basket</code> with the single-valued composition <code>single</code>, the read-only
  * composition <code>fixedEntries</code>, the hidden composition <code>secretEntries</code> and the
  * composition <code>viewEntries</code> naming the view
- * <code>test/field-view/entries.view.xml</code> (a field for <code>viewEntries</code> and one for
+ * <code>test/attribute-view/entries.view.xml</code> (a field for <code>viewEntries</code> and one for
  * <code>name</code>).</li>
  * </ul>
  */
 public class TestCompositionField extends AbstractModelAccessTest {
 
-	private static final String MODULE_NAME = "TestViewFieldView";
+	private static final String MODULE_NAME = "TestViewAttributeView";
 
 	private static final String ENTRY = "Entry";
 
@@ -330,17 +330,17 @@ public class TestCompositionField extends AbstractModelAccessTest {
 
 		_input.set(basket);
 		FormControl secret = display(field(SECRET_ENTRIES, ""));
-		FieldViewControl secretField = find(secret, FieldViewControl.class);
+		AttributeViewControl secretField = find(secret, AttributeViewControl.class);
 		assertNotNull(secretField);
 		assertTrue("A hidden composition shows nothing.", secretField.isHidden());
 		assertNull("Nothing of the table is built.", find(secret, RowSetTableControl.class));
 	}
 
 	/**
-	 * A composition with a field view shows its view; a field of the same composition inside the
+	 * A composition with an attribute view shows its view; a field of the same composition inside the
 	 * view shows the table of the parts, without group and title.
 	 */
-	public void testFieldViewWins() throws Exception {
+	public void testAttributeViewWins() throws Exception {
 		_input.set(newObject(qualifiedType(BASKET), "basket"));
 		FormControl form = display(field(VIEW_ENTRIES, ""));
 

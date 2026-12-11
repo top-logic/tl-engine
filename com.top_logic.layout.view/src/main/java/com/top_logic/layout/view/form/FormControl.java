@@ -86,7 +86,7 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * A form may edit on top of the {@link EditLevel} its object is edited in, see
- * {@link #setParentLevel(EditLevel)}: the form displaying the {@link TLFieldView} of an attribute
+ * {@link #setParentLevel(EditLevel)}: the form displaying the {@link TLAttributeView} of an attribute
  * of a table row in a dialog, whose object is the buffer of the row. Its edit session holds its
  * changes on a level of its own, and storing it confirms that level into the level of the row
  * instead of writing anything to the knowledge base.

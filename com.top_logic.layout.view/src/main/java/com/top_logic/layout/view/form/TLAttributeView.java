@@ -58,24 +58,24 @@ import com.top_logic.model.annotate.TLAttributeAnnotation;
  * in a dialog of the {@link #getWidth() width} and {@link #getHeight() height} given here. The view
  * there edits the row on top of the edit of the row: OK writes the changes into the row, Cancel
  * leaves the row as it was. Where the row is not edited, the dialog displays the row only, see
- * {@link com.top_logic.layout.view.element.FieldViewEditing}.
+ * {@link com.top_logic.layout.view.element.AttributeViewEditing}.
  * </p>
  *
  * <pre>
  * &lt;reference name="items" composite="true" multiple="true" type="Item"&gt;
  *   &lt;annotations&gt;
- *     &lt;field-view view="fields/items.view.xml"/&gt;
+ *     &lt;attribute-view view="fields/items.view.xml"/&gt;
  *   &lt;/annotations&gt;
  * &lt;/reference&gt;
  * </pre>
  */
-@TagName(TLFieldView.TAG_NAME)
+@TagName(TLAttributeView.TAG_NAME)
 @DefaultStrategy(Strategy.NONE)
 @InApp
-public interface TLFieldView extends TLAttributeAnnotation {
+public interface TLAttributeView extends TLAttributeAnnotation {
 
 	/** The name of the annotation in a model file. */
-	String TAG_NAME = "field-view";
+	String TAG_NAME = "attribute-view";
 
 	/** Configuration name for {@link #getView()}. */
 	String VIEW = "view";

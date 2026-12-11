@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Dialog creating a travel plan of the field view demo. The opening command creates a transient plan
+	Dialog creating a travel plan of the attribute view demo. The opening command creates a transient plan
 	and binds it to the model channel. The form shows the name and the trips in a composition table
 	with the columns of the form editing a plan: the cells of the stops and the travelers open the views
 	of these attributes, so a plan is created with its trips, their stops and their travelers.

@@ -441,22 +441,22 @@
 							<de>Felder des Typs</de>
 						</label>
 					</nav-item>
-					<nav-item id="field-views"
+					<nav-item id="attribute-views"
 						icon="css:bi bi-signpost-split"
 					>
-						<view-ref view="demo/field-view-demo.view.xml"/>
+						<view-ref view="demo/attribute-view-demo.view.xml"/>
 						<label>
-							<en>Field views</en>
-							<de>Feld-Views</de>
+							<en>Attribute views</en>
+							<de>Attribut-Views</de>
 						</label>
 					</nav-item>
-					<nav-item id="field-view-tables"
+					<nav-item id="attribute-view-tables"
 						icon="css:bi bi-table"
 					>
-						<view-ref view="demo/field-view-tables.view.xml"/>
+						<view-ref view="demo/attribute-view-tables.view.xml"/>
 						<label>
-							<en>Field views in tables</en>
-							<de>Feld-Views in Tabellen</de>
+							<en>Attribute views in tables</en>
+							<de>Attribut-Views in Tabellen</de>
 						</label>
 					</nav-item>
 					<nav-item id="composition-field"

@@ -30,7 +30,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
-import com.top_logic.layout.view.form.TLFieldView;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.layout.view.form.ViewOnlyFormModel;
 import com.top_logic.model.TLClass;
@@ -51,8 +51,8 @@ import com.top_logic.model.util.TLModelUtil;
  * </p>
  *
  * <p>
- * An attribute of the form's object with a {@link TLFieldView} is shown by the view it names
- * instead, see {@link FieldViewControl}. Inside that view, a field for the same attribute shows
+ * An attribute of the form's object with a {@link TLAttributeView} is shown by the view it names
+ * instead, see {@link AttributeViewControl}. Inside that view, a field for the same attribute shows
  * its input without label - the place of use names the attribute -, unless the field configures a
  * label or a label position of its own.
  * </p>
@@ -125,7 +125,7 @@ public class FieldElement implements UIElement {
 		 * Whether the field should always be read-only regardless of form edit mode.
 		 *
 		 * <p>
-		 * An attribute with a {@link TLFieldView} shows its view displaying the values only.
+		 * An attribute with a {@link TLAttributeView} shows its view displaying the values only.
 		 * </p>
 		 */
 		@Name(READONLY)
@@ -197,14 +197,14 @@ public class FieldElement implements UIElement {
 		PolymorphicConfiguration<? extends ReactFieldControlProvider> getInputControl();
 
 		/**
-		 * Whether the view a {@link TLFieldView} of the attribute names is framed by a group titled
+		 * Whether the view a {@link TLAttributeView} of the attribute names is framed by a group titled
 		 * with the label of the attribute.
 		 *
 		 * <p>
 		 * The view brings no frame of its own. Without a frame, it is embedded bare, so that the
 		 * view containing this field decorates it, e.g. with a panel of its own. The same holds for
-		 * the table of the parts of a composition without {@link TLFieldView}. For any other
-		 * attribute without {@link TLFieldView}, the setting has no effect.
+		 * the table of the parts of a composition without {@link TLAttributeView}. For any other
+		 * attribute without {@link TLAttributeView}, the setting has no effect.
 		 * </p>
 		 *
 		 * <p>
@@ -244,7 +244,7 @@ public class FieldElement implements UIElement {
 		}
 
 		String attribute = _config.getAttribute();
-		if (FieldViewControl.isInsideFieldView(context, formModel, attribute)) {
+		if (AttributeViewControl.isInsideAttributeView(context, formModel, attribute)) {
 			if (showsPartsTable(formModel)) {
 				return createPartsTable(context, formModel);
 			}
@@ -257,7 +257,7 @@ public class FieldElement implements UIElement {
 			return createInput(context, formModel, labelPosition);
 		}
 		Boolean fullLine = _config.getFullLine();
-		return new FieldViewControl(context, formModel, attribute,
+		return new AttributeViewControl(context, formModel, attribute,
 			inputContext -> createInput(inputContext, formModel, _config.getLabelPosition()), _config.getFrame(),
 			_config.getLabel(), fullLine == null || fullLine.booleanValue(), _config.getCssClass(),
 			_config.getReadonly(), _config.getInputControl() == null);
@@ -272,7 +272,7 @@ public class FieldElement implements UIElement {
 		ViewContext tableContext = context;
 		if (_config.getReadonly()) {
 			FormModel viewOnly = new ViewOnlyFormModel(formModel);
-			tableContext = FieldViewControl.markInsideFieldView(context.childContext(READ_ONLY_SEGMENT), viewOnly,
+			tableContext = AttributeViewControl.markInsideAttributeView(context.childContext(READ_ONLY_SEGMENT), viewOnly,
 				attribute);
 			tableContext.setFormModel(viewOnly);
 		}
@@ -286,7 +286,7 @@ public class FieldElement implements UIElement {
 	 * inside its own view.
 	 *
 	 * <p>
-	 * The view of an attribute is built anew for another attribute (see {@link FieldViewControl}),
+	 * The view of an attribute is built anew for another attribute (see {@link AttributeViewControl}),
 	 * so the attribute resolved for the current object is the one of the view.
 	 * </p>
 	 */
@@ -298,7 +298,7 @@ public class FieldElement implements UIElement {
 		if (object == null || !object.tValid()) {
 			return false;
 		}
-		return FieldViewControl.showsPartsTable(object.tType().getPart(_config.getAttribute()));
+		return AttributeViewControl.showsPartsTable(object.tType().getPart(_config.getAttribute()));
 	}
 
 	/**

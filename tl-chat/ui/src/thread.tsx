@@ -6,6 +6,7 @@ import {
   ICON_SCROLL_TO_END,
   React,
   isCompositionKey,
+  tooltipProps,
   usePart,
 } from 'tl-react-bridge'
 import {
@@ -18,6 +19,7 @@ import {
   type SubagentCardModel,
 } from './subagent-card'
 import type { CitationRender, MessageAction } from './extensions'
+import { tokensBreakdown, tokensText } from './context-usage'
 import { DisclosureHead } from './disclosure-head'
 import { Markdown } from './markdown'
 import { formatMoney } from './money'
@@ -772,17 +774,19 @@ function TraceEvent({
           </div>
         </TraceEntry>
       )
-    case 'interaction_request':
+    case 'interaction_request': {
+      const kind = item.interactionType === 'sign_in' ? labels.signInKind : labels.question
       return (
         <TraceEntry
           labels={labels}
-          title={labels.question}
+          title={kind}
           meta={interactionEndText(item.end, labels)}
           preview={interactionPreview(item)}
         >
-          <TraceBlock label={labels.question} text={item.question} labels={labels} />
+          <TraceBlock label={kind} text={item.question} labels={labels} />
         </TraceEntry>
       )
+    }
     case 'approval_request':
       return (
         <TraceEntry
@@ -866,6 +870,8 @@ function RunSummary({
   stopped = false,
   startOpen = false,
   cost = '',
+  tokens = '',
+  tokensTip = '',
   writing = false,
 }: {
   events: ChatMessage[]
@@ -876,6 +882,10 @@ function RunSummary({
   startOpen?: boolean
   /** What the run cost, formatted; empty while unknown. */
   cost?: string
+  /** The tokens the run consumed, formatted; empty while unknown. */
+  tokens?: string
+  /** Every count of the run's tokens, for the tooltip of `tokens`. */
+  tokensTip?: string
   /** Whether the answer of the model request in progress is streaming its text. */
   writing?: boolean
 }) {
@@ -895,6 +905,11 @@ function RunSummary({
         onToggle={() => setOpen((v) => !v)}
       >
         <span className={busy ? 'run-summary-label is-live' : 'run-summary-label'}>{line}</span>
+        {tokens && !busy ? (
+          <span className="run-summary-tokens" {...tooltipProps(tokensTip)}>
+            {tokens}
+          </span>
+        ) : null}
         {cost && !busy ? <span className="run-summary-cost">{cost}</span> : null}
       </DisclosureHead>
       {open ? (
@@ -1170,6 +1185,8 @@ function RunMetaLine({
   summary,
   busy,
   cost,
+  tokens,
+  tokensTip,
   labels,
 }: {
   meta: RunMeta | null
@@ -1177,17 +1194,27 @@ function RunMetaLine({
   busy: boolean
   /** What the run cost, formatted; empty while unknown. */
   cost: string
+  /** The tokens the run consumed, formatted; empty while unknown. */
+  tokens: string
+  /** Every count of the run's tokens, for the tooltip of `tokens`. */
+  tokensTip: string
   labels: Labels
 }) {
   const worked = meta?.durationMs != null ? labels.workedFor(formatDuration(meta.durationMs)) : ''
   const label = worked || (busy ? labels.working : '')
-  if (!label && !summary && !cost) return null
+  if (!label && !summary && !cost && !tokens) return null
   return (
     <div className="run-meta">
       {label ? <span className={busy && !worked ? 'is-live' : undefined}>{label}</span> : null}
       {label && summary ? <span className="run-meta-dot" aria-hidden="true" /> : null}
       {summary ? <span className="run-meta-summary">{summary}</span> : null}
-      {cost && (label || summary) ? <span className="run-meta-dot" aria-hidden="true" /> : null}
+      {tokens && (label || summary) ? <span className="run-meta-dot" aria-hidden="true" /> : null}
+      {tokens ? (
+        <span className="run-meta-tokens" {...tooltipProps(tokensTip)}>
+          {tokens}
+        </span>
+      ) : null}
+      {cost && (label || summary || tokens) ? <span className="run-meta-dot" aria-hidden="true" /> : null}
       {cost ? <span className="run-meta-cost">{cost}</span> : null}
     </div>
   )
@@ -1264,6 +1291,8 @@ const AgentRun = React.memo(function AgentRun({
   const tools = toolsOf(turn.events)
   const meta = runMetaOf(turn.events)
   const cost = runCostText(meta, language)
+  const tokens = tokensText(meta?.usage, labels)
+  const tokensTip = tokensBreakdown(meta?.usage, labels)
   const summaryLine = traceMode === 'summary' ? overviewLine(tools, labels) : ''
   // The summary line counts what the agent *did*. An error is not a step it took, and it has its
   // own card below in this mode - counted, a failed turn would claim to be "done in 1 step".
@@ -1287,10 +1316,20 @@ const AgentRun = React.memo(function AgentRun({
           busy={busy}
           stopped={notices(turn.events, 'cancelled').length + notices(turn.events, 'interrupted').length > 0}
           cost={cost}
+          tokens={tokens}
+          tokensTip={tokensTip}
           writing={Boolean(answer?.isStreaming && answer.text)}
         />
       ) : (
-        <RunMetaLine meta={meta} summary={summaryLine} busy={busy} cost={cost} labels={labels} />
+        <RunMetaLine
+          meta={meta}
+          summary={summaryLine}
+          busy={busy}
+          cost={cost}
+          tokens={tokens}
+          tokensTip={tokensTip}
+          labels={labels}
+        />
       )}
       {traceMode === 'detailed' && events.length > 0 ? (
         <DetailedTrace events={events} results={results} labels={labels} effort={effort} model={''} />

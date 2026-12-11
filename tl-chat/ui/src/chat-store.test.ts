@@ -926,6 +926,31 @@ describe('the stream', () => {
     release()
   })
 
+  /** A sign-in card is a card of its own kind: it names the service, the agent and the hint. */
+  it('keeps what a sign-in card shows', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    streams[0].emit('user_interaction', {
+      requestId: 'interaction-s-1',
+      question: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
+      header: 'Anmeldung',
+      type: 'sign_in',
+      signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche' },
+    })
+
+    expect(store.getState().messages.find((m) => m.id === 'interaction-s-1')).toMatchObject({
+      type: 'interaction_request',
+      interactionType: 'sign_in',
+      signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche' },
+    })
+
+    await settle()
+    release()
+  })
+
   /*
    * Two subagents at work: each one's steps and text go to its own card, none into the lead's
    * transcript, where they used to be drawn flat and nameless (#702). Its approval still reaches the
@@ -1259,6 +1284,39 @@ describe('the stream', () => {
     expect(answer).toMatchObject({ text: 'Die Hauptstadt von Portugal ist Lissabon.' })
 
     await settle()
+    release()
+  })
+
+  /**
+   * The figures the end of a run reports land on the line of that run: its tokens whether or not it
+   * was priced, its cost only when it was.
+   */
+  it.each([
+    ['without a price', {}, undefined],
+    ['with a price', { totalCost: 0.0123, currency: 'USD' }, { cost: 0.0123, currency: 'USD' }],
+  ])('puts the tokens of a run %s on its line', async (_case, price, expectedCost) => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await vi.waitFor(() => {
+      expect(streams.length).toBe(1)
+      expect(store.getState().connection).toBe('live')
+    })
+    const stream = streams[0]
+    const usage = { inputTokens: 109, outputTokens: 9, thinkingTokens: 3, cacheReadTokens: 200, cacheWriteTokens: 65 }
+
+    stream.emit('run_started', { runId: 'r1' })
+    stream.emit('turn_started', {})
+    stream.emit('text_delta', { text: 'Erledigt.' })
+    stream.emit('run_completed', { reason: 'COMPLETE', totalUsage: usage, ...price })
+    stream.emit('message_complete', { contentText: 'Erledigt.' })
+
+    await vi.waitFor(() => expect(store.getState().busy).toBe(false))
+    const meta = store.getState().messages.find((m) => m.type === 'run_meta')
+    expect(meta && meta.type === 'run_meta' ? meta.usage : 'missing').toEqual(usage)
+    expect(meta && meta.type === 'run_meta' ? (meta.currency ? { cost: meta.cost, currency: meta.currency } : undefined) : 'missing')
+      .toEqual(expectedCost)
+
     release()
   })
 
@@ -1681,6 +1739,36 @@ describe('recovering a run on boot', () => {
 
     expect(store.getState().busy).toBe(true)
     expect(store.getState().tasks.map((task) => task.subject)).toEqual(['Rechnungen lesen'])
+
+    release()
+  })
+
+  it('puts an open sign-in back in front of the user', async () => {
+    waiting = [
+      {
+        requestId: 'interaction-s-2',
+        type: 'sign_in',
+        header: 'Anmeldung',
+        prompt: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
+        signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: '', agent: 'Recherche' },
+        sessionId: 's1',
+        remainingMs: 40_000,
+      },
+    ]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await store.actions.selectSession('s1')
+
+    const cards = store.getState().messages.filter((m) => m.type === 'interaction_request')
+    expect(cards).toHaveLength(1)
+    expect(cards[0]).toMatchObject({
+      requestId: 'interaction-s-2',
+      interactionType: 'sign_in',
+      signIn: { server: 'gitea', label: 'Gitea', agent: 'Recherche' },
+    })
 
     release()
   })

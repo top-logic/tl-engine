@@ -18,6 +18,7 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
@@ -144,6 +145,7 @@ public class TestInstanceBrowserRepresentation extends BasicTestCase {
 	/** The model digest names the types with a representation, also an inherited one. */
 	public void testDigestNamesRepresentedTypes() {
 		String digest = ModelDigestGenerator.generate(ModelService.getApplicationModel(), false,
+			null, ToolExecutionContext.UNLIMITED_RESULT_CHARS,
 			ModelSecurity.UNCHECKED, Locale.ENGLISH);
 
 		int section = digest.indexOf("## Agent representations");
@@ -217,7 +219,8 @@ public class TestInstanceBrowserRepresentation extends BasicTestCase {
 		};
 
 		String digest =
-			ModelDigestGenerator.generate(ModelService.getApplicationModel(), false, onlyPart, Locale.ENGLISH);
+			ModelDigestGenerator.generate(ModelService.getApplicationModel(), false,
+				null, ToolExecutionContext.UNLIMITED_RESULT_CHARS, onlyPart, Locale.ENGLISH);
 
 		assertContains("class " + PART, digest);
 		assertFalse(digest.contains("## Agent representations"));

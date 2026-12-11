@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.api;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
@@ -41,7 +42,6 @@ import com.top_logic.ai.chat.api.messages.SubagentStatusEvent;
 import com.top_logic.ai.chat.api.messages.TaskUpdateEvent;
 import com.top_logic.ai.chat.api.messages.TextDeltaEvent;
 import com.top_logic.ai.chat.api.messages.ThinkingDeltaEvent;
-import com.top_logic.ai.chat.api.messages.TokenUsageDto;
 import com.top_logic.ai.chat.api.messages.ToolCompletedEvent;
 import com.top_logic.ai.chat.api.messages.ToolDeniedEvent;
 import com.top_logic.ai.chat.api.messages.ToolFailedEvent;
@@ -77,7 +77,6 @@ import com.top_logic.ai.core.agent.subagent.SubagentNews;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.model.AgentSession;
-import com.top_logic.ai.core.message.TokenUsage;
 
 /**
  * Push-based implementation of {@link ChatEventHandler} that writes the chat's frames onto the
@@ -156,6 +155,16 @@ public class ChatSSEHandler implements ChatEventHandler {
 	/** The signed-in account this stream was opened for; may be <code>null</code>. */
 	private final Person _account;
 
+	/**
+	 * The language in which this stream writes the texts it resolves itself.
+	 *
+	 * <p>
+	 * The flush task runs on a thread of the {@link ChatThreads} without a session, where a text
+	 * would be resolved in the default language.
+	 * </p>
+	 */
+	private final Locale _locale;
+
 	/** Prefix of every listener id, so a chat's id cannot name a control of the window. */
 	static final String LISTENER_PREFIX = "tl-chat-stream:";
 
@@ -233,11 +242,15 @@ public class ChatSSEHandler implements ChatEventHandler {
 	 *        The window's event queue, as the registry hands it out now.
 	 * @param token
 	 *        The browser's part of the listener id, see {@link #isToken(String)}.
+	 * @param locale
+	 *        The language of the window's session, in which the texts of a sign-in card are
+	 *        written.
 	 */
 	public ChatSSEHandler(TaskProgressTracker tracker, Person account, ReactWindowRegistry registry,
-			String window, SSEUpdateQueue queue, String token) {
+			String window, SSEUpdateQueue queue, String token, Locale locale) {
 		_tracker = tracker;
 		_account = account;
+		_locale = locale;
 		_registry = registry;
 		_window = window;
 		_queue = queue;
@@ -637,7 +650,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 			sendEvent("run_completed", DtoMapper.toJson(withCost(RunCompletedEvent.create()
 				.setRunId(e.runId())
 				.setReason(e.reason().name())
-				.setTotalUsage(mapTokenUsage(e.totalUsage())), e.totalCost())));
+				.setTotalUsage(DtoMapper.mapTokenUsage(e.totalUsage())), e.totalCost())));
 		} else if (event instanceof AgentEvent.TurnStarted e) {
 			sendEvent("turn_started", DtoMapper.toJson(TurnStartedEvent.create()
 				.setTurnNumber(e.turnNumber())
@@ -646,7 +659,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 		} else if (event instanceof AgentEvent.TurnCompleted e) {
 			sendEvent("turn_completed", DtoMapper.toJson(TurnCompletedEvent.create()
 				.setTurnNumber(e.turnNumber())
-				.setTurnUsage(mapTokenUsage(e.turnUsage()))
+				.setTurnUsage(DtoMapper.mapTokenUsage(e.turnUsage()))
 				.setContextWindow(contextWindow())));
 		} else if (event instanceof AgentEvent.ContextComposition e) {
 			sendEvent("context_composition", DtoMapper.toJson(ContextCompositionEvent.create()
@@ -851,7 +864,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 			// A subagent's cost reaches its card and the panel's sum (#783).
 			innerData = DtoMapper.toJson(withCost(RunCompletedEvent.create()
 				.setRunId(e.runId()).setReason(e.reason().name())
-				.setTotalUsage(mapTokenUsage(e.totalUsage())), e.totalCost()));
+				.setTotalUsage(DtoMapper.mapTokenUsage(e.totalUsage())), e.totalCost()));
 		} else if (child instanceof AgentEvent.TurnStarted e) {
 			innerType = "turn_started";
 			innerData = DtoMapper.toJson(TurnStartedEvent.create()
@@ -860,7 +873,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 		} else if (child instanceof AgentEvent.TurnCompleted e) {
 			innerType = "turn_completed";
 			innerData = DtoMapper.toJson(TurnCompletedEvent.create()
-				.setTurnNumber(e.turnNumber()).setTurnUsage(mapTokenUsage(e.turnUsage()))
+				.setTurnNumber(e.turnNumber()).setTurnUsage(DtoMapper.mapTokenUsage(e.turnUsage()))
 				.setContextWindow(contextWindow()));
 		} else if (child instanceof AgentEvent.ToolCallDenied e) {
 			innerType = "tool_denied";
@@ -943,7 +956,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 			if (!_emittedInteractionIds.contains(req.getId())) {
 				try {
 					sendEvent("user_interaction", DtoMapper.toJson(
-						DtoMapper.toUserInteractionEvent(req)));
+						DtoMapper.toUserInteractionEvent(req, _locale)));
 					_emittedInteractionIds.add(req.getId());
 				} catch (Exception e) {
 					Logger.error("Failed to emit user interaction event (id: " + req.getId()
@@ -1015,18 +1028,6 @@ public class ChatSSEHandler implements ChatEventHandler {
 		return memory == null ? 0 : memory.contextWindowTokens();
 	}
 
-	private static TokenUsageDto mapTokenUsage(TokenUsage usage) {
-		if (usage == null) {
-			return null;
-		}
-		return TokenUsageDto.create()
-			.setInputTokens(usage.inputTokens())
-			.setOutputTokens(usage.outputTokens())
-			.setThinkingTokens(usage.thinkingTokens())
-			.setCacheReadTokens(usage.cacheReadTokens())
-			.setCacheWriteTokens(usage.cacheWriteTokens());
-	}
-
 	// ---- Test seams (package-visible) ----
 
 	/**
@@ -1035,7 +1036,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 	 * paths exercised via {@link #onEventForTest(AgentEvent)}.
 	 */
 	static ChatSSEHandler recordingForTest(Consumer<String> eventNameSink) {
-		return new ChatSSEHandler(null, null, null, null, null, "test") {
+		return new ChatSSEHandler(null, null, null, null, null, "test", Locale.ENGLISH) {
 			@Override
 			void sendEvent(String eventType, String data) {
 				eventNameSink.accept(eventType);

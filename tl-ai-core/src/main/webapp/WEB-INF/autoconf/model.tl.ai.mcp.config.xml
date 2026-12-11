@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<application config:interface="com.top_logic.basic.config.ApplicationConfig$Config"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<services>
+		<config service-class="com.top_logic.basic.util.ResourcesModule">
+			<instance>
+				<bundles>
+					<bundle name="model.tl.ai.mcp.messages"/>
+				</bundles>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.util.model.ModelService">
+			<instance class="com.top_logic.element.model.DynamicModelService">
+				<declarations>
+					<declaration file="/WEB-INF/model/tl.ai.mcp.model.xml"/>
+				</declarations>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.ai.core.mcp.McpSignInService">
+			<instance class="com.top_logic.ai.core.mcp.McpSignInService"/>
+		</config>
+
+		<!--
+			Who may read a sign-in at an MCP server: its person, plus administrators. Model access is
+			deny-by-default, so without this a person who is no administrator could not even list
+			their own sign-ins.
+
+			The technical role "McpSignInOwner", held by nobody globally, is derived per sign-in from
+			its "person" by a role rule, and the security configuration grants Read to that role.
+			Administrators bypass the check. Revoking goes through connectionRevoke, which checks
+			person or administrator itself, so no Delete grant is written here. The tokens are no part
+			of the model and cannot be read through it at all.
+		-->
+		<config service-class="com.top_logic.base.services.InitialRolesManager">
+			<instance>
+				<roles>
+					<role name="McpSignInOwner">
+						<description>
+							<en>The person of a sign-in at an MCP server. The role is derived per sign-in from its person and grants read access to that one sign-in; nobody holds it globally.</en>
+							<de>Das Konto einer Anmeldung an einem MCP-Server. Die Rolle wird je Anmeldung aus deren Konto abgeleitet und erlaubt den Lesezugriff auf genau diese Anmeldung; global hält sie niemand.</de>
+						</description>
+					</role>
+				</roles>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance>
+				<role-rules>
+					<rules>
+						<rule id="tl.ai.mcp.signIn.person"
+							inherit="true"
+							meta-element="tl.ai.mcp:McpSignIn"
+							role="McpSignInOwner"
+							type="reference"
+						>
+							<path>
+								<step attribute="tl.ai.mcp:McpSignIn#person"/>
+							</path>
+						</rule>
+					</rules>
+				</role-rules>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="tl.ai.mcp:McpSignIn">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="McpSignInOwner"
+						/>
+					</class>
+					<!--
+						The transient model of the dialog that signs a person in with a token. It is
+						handled by the view code only and never stored, so it has no grants.
+					-->
+					<class name="tl.ai.mcp:TokenEntry"
+						internal="true"
+					/>
+				</security-config>
+			</instance>
+		</config>
+	</services>
+</application>

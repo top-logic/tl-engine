@@ -36,6 +36,9 @@ public interface TreeConnection extends com.top_logic.react.flow.data.Widget, co
 	/** @see #getDecorations() */
 	String DECORATIONS__PROP = "decorations";
 
+	/** @see #getColumnOffset() */
+	String COLUMN_OFFSET__PROP = "columnOffset";
+
 	/** @see #getBarPosition() */
 	String BAR_POSITION__PROP = "barPosition";
 
@@ -148,6 +151,26 @@ public interface TreeConnection extends com.top_logic.react.flow.data.Widget, co
 	 * Removes a value from the {@link #getDecorations()} list.
 	 */
 	void removeDecoration(com.top_logic.react.flow.data.EdgeDecoration value);
+
+	/**
+	 * Number of columns by which the subtree of the child starts further out than without the offset.
+	 *
+	 * <p>
+	 * The child and its descendants move this many columns outwards in the column raster of the
+	 * tree, the connection line from the parent is extended accordingly. In a {@link TreeLayout#isCompact()}
+	 * tree, the following sibling subtrees move up into the columns that become free next to the
+	 * moved subtree. If the parent arranges its children in a row-wise sub-grid (see
+		 * {@link TreeLayout#isRowWise()}), the child keeps its cell in the sub-grid, and its descendants start
+	 * this many columns further out to the right of the sub-grid. A value of <code>0</code> keeps the
+	 * child in the column directly next to its parent.
+	 * </p>
+	 */
+	int getColumnOffset();
+
+	/**
+	 * @see #getColumnOffset()
+	 */
+	com.top_logic.react.flow.data.TreeConnection setColumnOffset(int value);
 
 	/**
 	 * The placement of the connection bar that represents the fan-out from the one parent to its many children. 

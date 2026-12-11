@@ -194,6 +194,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 
 	private boolean _framed = true;
 
+	private boolean _titled = true;
+
 	private CompositionTableElement.DetailDialogConfig _detailDialogConfig;
 
 	private ViewStateStore _store;
@@ -364,8 +366,10 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 *
 	 * @param context
 	 *        The view context (channels, model scope, React wiring).
-	 * @param formControl
-	 *        The parent form control managing the editing lifecycle.
+	 * @param formModel
+	 *        The model of the object holding the rows: the {@link FormControl} managing the editing
+	 *        lifecycle, a model nested into a form such as an {@link ObjectFieldsControl}, or a
+	 *        {@link ViewOnlyFormModel} displaying the rows only.
 	 * @param binding
 	 *        The row-set semantics (row objects, add, remove, commit).
 	 * @param columns
@@ -373,9 +377,9 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	 * @param policy
 	 *        Which rows are editable while the form is in edit mode.
 	 */
-	public RowSetTableControl(ViewContext context, FormControl formControl, RowSetBinding binding,
+	public RowSetTableControl(ViewContext context, FormModel formModel, RowSetBinding binding,
 			List<ColumnDeclaration> columns, RowEditPolicy policy) {
-		super(context, formControl, binding, REACT_MODULE);
+		super(context, formModel, binding, REACT_MODULE);
 		_context = context;
 		_columns = columns;
 		_policy = policy;
@@ -557,6 +561,20 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	public void setFramed(boolean framed) {
 		_framed = framed;
 		updateFill();
+	}
+
+	/**
+	 * Sets whether a {@link #setFramed framed} table shows the label of the bound attribute as its
+	 * title.
+	 *
+	 * <p>
+	 * A table without title keeps the rest of its frame - its toolbar with the Add button, the
+	 * explanation of the attribute. It stands where the place of use already names the attribute,
+	 * e.g. in a group titled with the label of the attribute.
+	 * </p>
+	 */
+	public void setTitled(boolean titled) {
+		_titled = titled;
 	}
 
 	/**
@@ -1294,7 +1312,7 @@ public class RowSetTableControl extends AbstractCompositionControl {
 		putState(ReactPanelControl.EXPLANATION, explanation);
 		putState(ReactPanelControl.EXPLANATION_HELP, Boolean.valueOf(explanation != null && editMode));
 
-		if (!_framed) {
+		if (!_framed || !_titled) {
 			putState("title", null);
 			return;
 		}
@@ -1617,6 +1635,8 @@ public class RowSetTableControl extends AbstractCompositionControl {
 			_editDecisions.clear();
 			_tableControl.refreshData();
 		}
+		// A row set taking a limited number of rows offers a new row depending on the rows it holds.
+		_addRowCommand.fireStateChanged();
 	}
 
 	/**
@@ -2051,13 +2071,19 @@ public class RowSetTableControl extends AbstractCompositionControl {
 	}
 
 	/**
-	 * A value written into a row of a table editing its rows itself is an input in that row, see
-	 * {@link RowByRowEdit#onRowValueChanged(TLObject)}.
+	 * A value written into a row of a table editing its rows itself, or into an object edited with
+	 * the row, is an input in that row, see {@link RowByRowEdit#onRowValueChanged(TLObject)} and
+	 * {@link RowSetEditSession#rowEditing(TLObject)}.
 	 */
 	@Override
 	protected void valueWritten(TLObject buffer, TLStructuredTypePart part) {
-		if (_rowEdit != null && findRowModel(buffer) != null) {
-			_rowEdit.onRowValueChanged(buffer);
+		if (_rowEdit == null) {
+			return;
+		}
+		RowSetEditSession session = session();
+		TLObject row = session == null ? null : session.rowEditing(buffer);
+		if (row != null) {
+			_rowEdit.onRowValueChanged(row);
 		}
 	}
 

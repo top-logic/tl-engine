@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Tab "View of an attribute" of the demo "Views on the model": the attribute annotation
+	<attribute-view> names a view that displays and edits the value of the attribute in a form.
+	
+	A trip has two such attributes. Its stops, a composition, name the view
+	demo/attribute-view/trip-stops.view.xml, a composition table with chosen columns. Its travelers, a
+	plain reference to accounts, name the view demo/attribute-view/trip-travelers.view.xml, which
+	explains the selection beside the input and, through the self-channel "trip", shows the name of the
+	trip and the number of its stops. The selected trip is shown twice. The upper form contains nothing
+	but <type-fields/>: the field of each annotated attribute embeds its view, framed by a group titled
+	with the label of the attribute. The lower panel is the page's own frame: its form embeds the view
+	of the stops with <field attribute="stops" frame="false"/>, bare. Both forms edit and save the trip
+	with their own commands. Beside the stops, it shows the travelers with <field attribute="travelers"
+	readonly="true"/>: their view displays the travelers only, also while the form is edited. Trips are
+	created with the dialog demo/create-trip.view.xml, which uses <type-fields/> as well, and deleted
+	with the command of the list. The tabs "In table cells" and "In composition tables" show the views
+	of these attributes opened from table cells.
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="item"
+			type="demo.react:Trip"
+		/>
+	</channels>
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				min-size="220"
+				size="30"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Trips</en>
+						<de>Reisen</de>
+					</title>
+					<commands>
+						<generic-command
+							image="css:bi bi-plus-lg"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>New trip</en>
+								<de>Neue Reise</de>
+							</label>
+							<create-transient type="demo.react:Trip">
+								<with-result>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/create-trip.view.xml"
+									>
+										<bind
+											channel="selection"
+											to="item"
+										/>
+									</open-dialog>
+								</with-result>
+							</create-transient>
+						</generic-command>
+						<generic-command
+							clique="more"
+							image="css:bi bi-trash"
+							inputs="item"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<delete-object/>
+							<write-channel name="item"
+								clear="true"
+							/>
+						</generic-command>
+					</commands>
+					<table
+						observed-types="demo.react:Trip"
+						selection="item"
+						types="demo.react:Trip"
+					>
+						<columns>
+							<column attribute="name"/>
+						</columns>
+						<rows>all(`demo.react:Trip`)</rows>
+					</table>
+				</panel>
+			</pane>
+			<pane
+				size="70"
+				unit="%"
+			>
+				<split-panel orientation="vertical">
+					<panes>
+						<pane>
+							<panel>
+								<title>
+									<en>Form of the trip</en>
+									<de>Formular der Reise</de>
+								</title>
+								<inset>
+									<text>
+										<label>
+											<en>The stops and the travelers name a view with their &lt;attribute-view&gt; annotation; the form, which contains only &lt;type-fields/&gt;, frames each view by a group titled with the label of its attribute. The view of the travelers gets the trip through self-channel="trip" and shows the line about its stops.</en>
+											<de>Die Stationen und die Reisenden nennen mit ihrer Annotation &lt;attribute-view&gt; eine View; das Formular, das nur &lt;type-fields/&gt; enthält, rahmt jede View mit einer Gruppe ein, die die Beschriftung ihres Attributs als Titel trägt. Die View der Reisenden erhält die Reise über self-channel="trip" und zeigt die Zeile über ihre Stationen.</de>
+										</label>
+									</text>
+								</inset>
+								<form
+									input="item"
+									with-inset="true"
+								>
+									<type-fields/>
+								</form>
+							</panel>
+						</pane>
+						<pane>
+							<panel>
+								<title>
+									<en>Route</en>
+									<de>Route</de>
+								</title>
+								<inset>
+									<text>
+										<label>
+											<en>This panel is the page's own frame: its form embeds the view of the stops with &lt;field attribute="stops" frame="false"/&gt;, without the group. The travelers are shown with &lt;field attribute="travelers" readonly="true"/&gt;: their view displays them only, also while the form is edited.</en>
+											<de>Dieses Panel ist der eigene Rahmen der Seite: sein Formular bettet die View der Stationen mit &lt;field attribute="stops" frame="false"/&gt; ein, ohne die Gruppe. Die Reisenden werden mit &lt;field attribute="travelers" readonly="true"/&gt; gezeigt: ihre View zeigt sie nur an, auch während das Formular bearbeitet wird.</de>
+										</label>
+									</text>
+								</inset>
+								<form
+									input="item"
+									with-inset="true"
+								>
+									<field
+										attribute="stops"
+										frame="false"
+									/>
+									<field
+										attribute="travelers"
+										readonly="true"
+									/>
+								</form>
+							</panel>
+						</pane>
+					</panes>
+				</split-panel>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

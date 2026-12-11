@@ -15,6 +15,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.WithEmptiness;
 
 import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.FilterInput;
@@ -32,6 +33,19 @@ import com.top_logic.table.Option;
  * stands for the option values its {@link #keys(Object) keys} name: the value itself by default,
  * the elements of a cell holding several values, or the day of a point in time. A cell matches if
  * one of its keys is selected.
+ * </p>
+ *
+ * <p>
+ * Unless created for a column whose cells always hold a value, the filter offers
+ * {@link Option#NO_VALUE "no value"} as the last option, whether or not a cell of the table is
+ * currently empty, so that a filter for the empty cells can be set up in advance.
+ * </p>
+ *
+ * <p>
+ * The occurring values are always offered. A column holding more distinct values than the maximum
+ * {@link #needsSearch(MatchCounts) needs a search}: only the values whose label contains a search
+ * text are shown, at most the maximum number at a time, see
+ * {@link #options(MatchCounts, OptionsFilterState, String)}.
  * </p>
  *
  * @param <V>
@@ -55,6 +69,8 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 
 	private final Comparator<Object> _order;
 
+	private final boolean _noValue;
+
 	/**
 	 * Creates an {@link OptionsColumnFilter} over the given options, a cell value standing for
 	 * itself.
@@ -72,16 +88,33 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 	 *        The option values a cell value stands for, see {@link #keys(Object)}.
 	 */
 	public OptionsColumnFilter(List<Option> options, Function<? super V, ? extends Collection<?>> keys) {
-		this(List.copyOf(options), keys, null, 0, null);
+		this(options, keys, true);
+	}
+
+	/**
+	 * Creates an {@link OptionsColumnFilter} over the given options.
+	 *
+	 * @param options
+	 *        The options offered.
+	 * @param keys
+	 *        The option values a cell value stands for, see {@link #keys(Object)}.
+	 * @param noValue
+	 *        Whether {@link Option#NO_VALUE "no value"} is offered, see {@link #offersNoValue()};
+	 *        {@code false} only for a column whose cells always hold a value.
+	 */
+	public OptionsColumnFilter(List<Option> options, Function<? super V, ? extends Collection<?>> keys,
+			boolean noValue) {
+		this(List.copyOf(options), keys, null, 0, null, noValue);
 	}
 
 	private OptionsColumnFilter(List<Option> options, Function<? super V, ? extends Collection<?>> keys,
-			BoundCodec<Object> codec, int maxValues, Comparator<Object> order) {
+			BoundCodec<Object> codec, int maxValues, Comparator<Object> order, boolean noValue) {
 		_options = options;
 		_keys = keys;
 		_codec = codec;
 		_maxValues = maxValues;
 		_order = order;
+		_noValue = noValue;
 	}
 
 	/**
@@ -89,8 +122,8 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 	 * table, the {@link MatchCounts#values() facet values} of its column.
 	 *
 	 * <p>
-	 * It is only {@link #offered(MatchCounts) offered} while the column holds at most the given
-	 * number of distinct values.
+	 * Of a column holding more than the given number of distinct values, at most that number is
+	 * shown at a time, narrowed down by a search text, see {@link #needsSearch(MatchCounts)}.
 	 * </p>
 	 *
 	 * @param keys
@@ -102,7 +135,7 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 	 *        value it cannot write persistently ({@link BoundCodec#toJson(Object)} answering
 	 *        {@code null}) makes a selection holding it not persistable.
 	 * @param maxValues
-	 *        The maximum number of distinct values the filter is offered for.
+	 *        The maximum number of values shown at a time.
 	 */
 	public static <V, K> OptionsColumnFilter<V> occurring(Function<? super V, ? extends Collection<? extends K>> keys,
 			BoundCodec<K> codec, int maxValues) {
@@ -117,11 +150,24 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 	 *        The order of the values, see {@link #facetOrder()}; {@code null} for the order of the
 	 *        column.
 	 */
-	@SuppressWarnings("unchecked")
 	public static <V, K> OptionsColumnFilter<V> occurring(Function<? super V, ? extends Collection<? extends K>> keys,
 			BoundCodec<K> codec, int maxValues, Comparator<? super K> order) {
+		return occurring(keys, codec, maxValues, order, true);
+	}
+
+	/**
+	 * An {@link OptionsColumnFilter} whose options are the values occurring in the rows of the
+	 * table, as {@link #occurring(Function, BoundCodec, int, Comparator)}.
+	 *
+	 * @param noValue
+	 *        Whether {@link Option#NO_VALUE "no value"} is offered, see {@link #offersNoValue()};
+	 *        {@code false} only for a column whose cells always hold a value.
+	 */
+	@SuppressWarnings("unchecked")
+	public static <V, K> OptionsColumnFilter<V> occurring(Function<? super V, ? extends Collection<? extends K>> keys,
+			BoundCodec<K> codec, int maxValues, Comparator<? super K> order, boolean noValue) {
 		return new OptionsColumnFilter<>(null, keys, (BoundCodec<Object>) codec, maxValues,
-			(Comparator<Object>) order);
+			(Comparator<Object>) order, noValue);
 	}
 
 	@Override
@@ -150,37 +196,90 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 	}
 
 	/**
+	 * Whether this filter offers {@link Option#NO_VALUE "no value"} as its last option, whether or
+	 * not a cell of the table is currently empty.
+	 *
+	 * <p>
+	 * Only a filter of a column whose cells always hold a value does not.
+	 * </p>
+	 */
+	public boolean offersNoValue() {
+		return _noValue;
+	}
+
+	/**
 	 * The options a filter editor offers for a column with the given facet counts and the given
-	 * current selection.
+	 * current selection, without search text.
+	 *
+	 * @see #options(MatchCounts, OptionsFilterState, String)
+	 */
+	public List<Option> options(MatchCounts counts, OptionsFilterState current) {
+		return options(counts, current, null).options();
+	}
+
+	/**
+	 * The options a filter editor offers for a column with the given facet counts, the given
+	 * current selection and the given search text.
 	 *
 	 * <p>
 	 * These are the {@link #options() fixed options}, or the {@link MatchCounts#values() values
 	 * occurring} in the rows, followed by the selected values that no longer occur, so that a
-	 * selection is never lost by opening the editor.
+	 * selection is never lost by opening the editor, followed by {@link Option#NO_VALUE "no value"}
+	 * where the filter {@link #offersNoValue() offers it} or the selection holds it.
+	 * </p>
+	 *
+	 * <p>
+	 * Of the occurring values, only those whose label contains the search text, ignoring case, are
+	 * offered, and at most the maximum number of values given at {@link #occurring(Function,
+	 * BoundCodec, int) creation}; {@link OptionList#truncated()} tells whether further values were
+	 * left out. A selected value is always offered and does not count against the maximum.
 	 * </p>
 	 *
 	 * @param counts
 	 *        The facet counts of the column as this filter buckets its values.
 	 * @param current
 	 *        The current selection, or {@code null}.
+	 * @param search
+	 *        The text the label of an occurring value must contain, {@code null} or empty for every
+	 *        value.
 	 */
-	public List<Option> options(MatchCounts counts, OptionsFilterState current) {
+	public OptionList options(MatchCounts counts, OptionsFilterState current, String search) {
+		Set<Object> selected = current == null ? Set.of() : current.selected();
+		boolean noValue = _noValue || selected.contains(Option.NO_VALUE);
 		if (!isOccurring()) {
-			boolean noValue = counts.isAvailable() && counts.count(Option.NO_VALUE) > 0
-				|| current != null && current.selected().contains(Option.NO_VALUE);
 			if (!noValue) {
-				return _options;
+				return new OptionList(_options, false);
 			}
 			List<Option> result = new ArrayList<>(_options);
 			result.add(NO_VALUE_OPTION);
-			return result;
+			return new OptionList(result, false);
 		}
-		Set<Object> values = new LinkedHashSet<>(counts.values());
-		if (current != null) {
-			values.addAll(current.selected());
+		Predicate<String> matcher =
+			search == null || search.isEmpty() ? null : TextFilterState.contains(search).matcher();
+		Set<Object> values = new LinkedHashSet<>();
+		int shown = 0;
+		boolean truncated = false;
+		for (Object value : counts.values()) {
+			if (value == Option.NO_VALUE) {
+				continue;
+			}
+			if (selected.contains(value)) {
+				values.add(value);
+				continue;
+			}
+			if (matcher != null && !matcher.test(label(value))) {
+				continue;
+			}
+			if (shown >= _maxValues) {
+				truncated = true;
+				continue;
+			}
+			values.add(value);
+			shown++;
 		}
-		// The option for no value follows the values, also when only the selection holds it.
-		boolean noValue = values.remove(Option.NO_VALUE);
+		values.addAll(selected);
+		// The option for no value follows the values.
+		values.remove(Option.NO_VALUE);
 		List<Option> result = new ArrayList<>(values.size() + 1);
 		for (Object value : values) {
 			result.add(new Option(value, ResKey.text(label(value))));
@@ -188,7 +287,28 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 		if (noValue) {
 			result.add(NO_VALUE_OPTION);
 		}
-		return result;
+		return new OptionList(result, truncated);
+	}
+
+	/**
+	 * Whether a filter editor offers a search text narrowing down the options for a column with
+	 * the given facet counts: whether the column holds more distinct {@link #isOccurring()
+	 * occurring values} than are shown at a time.
+	 *
+	 * <p>
+	 * The cells holding {@link Option#NO_VALUE no value} do not count as a value of their own.
+	 * </p>
+	 *
+	 * @param counts
+	 *        The facet counts of the column as this filter buckets its values.
+	 */
+	public boolean needsSearch(MatchCounts counts) {
+		if (!isOccurring() || !counts.isAvailable()) {
+			return false;
+		}
+		List<Object> values = counts.values();
+		int distinct = values.contains(Option.NO_VALUE) ? values.size() - 1 : values.size();
+		return distinct > _maxValues;
 	}
 
 	private String label(Object value) {
@@ -201,8 +321,7 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 	 * selected.
 	 *
 	 * <p>
-	 * A cell holding no value - nothing, an empty text, an empty collection - stands for
-	 * {@link Option#NO_VALUE}.
+	 * A cell holding {@link #isNoValue(Object) no value} stands for {@link Option#NO_VALUE}.
 	 * </p>
 	 */
 	public Collection<?> keys(V value) {
@@ -214,12 +333,14 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 	}
 
 	/**
-	 * Whether the given cell value is no value: nothing, an empty text, or an empty collection of
-	 * values.
+	 * Whether the given cell value is no value: nothing, an empty text, an empty collection of
+	 * values, or a value {@link WithEmptiness reporting itself empty} (e.g. a rich text without
+	 * source).
 	 */
 	public static boolean isNoValue(Object value) {
 		return value == null || value instanceof CharSequence text && text.isEmpty()
-			|| value instanceof Collection<?> collection && collection.isEmpty();
+			|| value instanceof Collection<?> collection && collection.isEmpty()
+			|| value instanceof WithEmptiness emptiness && emptiness.isEmpty();
 	}
 
 	@Override
@@ -228,21 +349,17 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 	}
 
 	/**
-	 * A filter over fixed options is always offered, one over the occurring values while the
-	 * column holds at most the maximum number of distinct values; the cells holding
-	 * {@link Option#NO_VALUE no value} do not count as a value of their own.
+	 * The list of values is offered for every column, also for one holding more distinct values
+	 * than are shown at a time, see {@link #needsSearch(MatchCounts)}.
+	 *
+	 * <p>
+	 * Only a filter over the occurring values that does not {@link #offersNoValue() offer "no
+	 * value"} has nothing to offer while the values of the column are not counted.
+	 * </p>
 	 */
 	@Override
 	public boolean offered(MatchCounts counts) {
-		if (!isOccurring()) {
-			return true;
-		}
-		if (!counts.isAvailable()) {
-			return false;
-		}
-		List<Object> values = counts.values();
-		int distinct = values.contains(Option.NO_VALUE) ? values.size() - 1 : values.size();
-		return distinct <= _maxValues;
+		return !isOccurring() || _noValue || counts.isAvailable();
 	}
 
 	@Override
@@ -391,6 +508,20 @@ public class OptionsColumnFilter<V> implements ColumnFilter<V> {
 			}
 		}
 		return new OptionsFilterState(selected);
+	}
+
+	/**
+	 * The options a filter editor offers, see
+	 * {@link OptionsColumnFilter#options(MatchCounts, OptionsFilterState, String)}.
+	 *
+	 * @param options
+	 *        The options offered.
+	 * @param truncated
+	 *        Whether further values matching the search text were left out because more than the
+	 *        maximum number of values match.
+	 */
+	public record OptionList(List<Option> options, boolean truncated) {
+		// Pure value type.
 	}
 
 }

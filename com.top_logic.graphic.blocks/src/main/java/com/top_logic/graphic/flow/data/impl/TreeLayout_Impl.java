@@ -29,6 +29,8 @@ public class TreeLayout_Impl extends com.top_logic.graphic.flow.data.impl.Floati
 
 	private double _bridgeGapY = 20;
 
+	private com.top_logic.graphic.flow.data.ColumnAlign _columnAlign = com.top_logic.graphic.flow.data.ColumnAlign.START;
+
 	private String _strokeStyle = "black";
 
 	private double _thickness = 1.0;
@@ -290,6 +292,25 @@ public class TreeLayout_Impl extends com.top_logic.graphic.flow.data.impl.Floati
 	}
 
 	@Override
+	public final com.top_logic.graphic.flow.data.ColumnAlign getColumnAlign() {
+		return _columnAlign;
+	}
+
+	@Override
+	public com.top_logic.graphic.flow.data.TreeLayout setColumnAlign(com.top_logic.graphic.flow.data.ColumnAlign value) {
+		internalSetColumnAlign(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getColumnAlign()} without chain call utility. */
+	protected final void internalSetColumnAlign(com.top_logic.graphic.flow.data.ColumnAlign value) {
+		if (value == null) throw new IllegalArgumentException("Property 'columnAlign' cannot be null.");
+		_listener.beforeSet(this, COLUMN_ALIGN__PROP, value);
+		_columnAlign = value;
+		_listener.afterChanged(this, COLUMN_ALIGN__PROP);
+	}
+
+	@Override
 	public final String getStrokeStyle() {
 		return _strokeStyle;
 	}
@@ -440,6 +461,7 @@ public class TreeLayout_Impl extends com.top_logic.graphic.flow.data.impl.Floati
 			SUB_GRID_START_COL__PROP, 
 			ROW_WISE__PROP, 
 			BRIDGE_GAP_Y__PROP, 
+			COLUMN_ALIGN__PROP, 
 			STROKE_STYLE__PROP, 
 			THICKNESS__PROP, 
 			CONNECTIONS__PROP);
@@ -484,6 +506,7 @@ public class TreeLayout_Impl extends com.top_logic.graphic.flow.data.impl.Floati
 			case SUB_GRID_START_COL__PROP: return getSubGridStartCol();
 			case ROW_WISE__PROP: return isRowWise();
 			case BRIDGE_GAP_Y__PROP: return getBridgeGapY();
+			case COLUMN_ALIGN__PROP: return getColumnAlign();
 			case STROKE_STYLE__PROP: return getStrokeStyle();
 			case THICKNESS__PROP: return getThickness();
 			case CONNECTIONS__PROP: return getConnections();
@@ -506,6 +529,7 @@ public class TreeLayout_Impl extends com.top_logic.graphic.flow.data.impl.Floati
 			case SUB_GRID_START_COL__PROP: internalSetSubGridStartCol((int) value); break;
 			case ROW_WISE__PROP: internalSetRowWise((boolean) value); break;
 			case BRIDGE_GAP_Y__PROP: internalSetBridgeGapY((double) value); break;
+			case COLUMN_ALIGN__PROP: internalSetColumnAlign((com.top_logic.graphic.flow.data.ColumnAlign) value); break;
 			case STROKE_STYLE__PROP: internalSetStrokeStyle((String) value); break;
 			case THICKNESS__PROP: internalSetThickness((double) value); break;
 			case CONNECTIONS__PROP: internalSetConnections(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.graphic.flow.data.TreeConnection.class, value)); break;
@@ -540,6 +564,8 @@ public class TreeLayout_Impl extends com.top_logic.graphic.flow.data.impl.Floati
 		out.value(isRowWise());
 		out.name(BRIDGE_GAP_Y__PROP);
 		out.value(getBridgeGapY());
+		out.name(COLUMN_ALIGN__PROP);
+		getColumnAlign().writeTo(out);
 		out.name(STROKE_STYLE__PROP);
 		out.value(getStrokeStyle());
 		out.name(THICKNESS__PROP);
@@ -603,6 +629,10 @@ public class TreeLayout_Impl extends com.top_logic.graphic.flow.data.impl.Floati
 				out.value(getBridgeGapY());
 				break;
 			}
+			case COLUMN_ALIGN__PROP: {
+				getColumnAlign().writeTo(out);
+				break;
+			}
 			case STROKE_STYLE__PROP: {
 				out.value(getStrokeStyle());
 				break;
@@ -638,6 +668,7 @@ public class TreeLayout_Impl extends com.top_logic.graphic.flow.data.impl.Floati
 			case SUB_GRID_START_COL__PROP: setSubGridStartCol(in.nextInt()); break;
 			case ROW_WISE__PROP: setRowWise(in.nextBoolean()); break;
 			case BRIDGE_GAP_Y__PROP: setBridgeGapY(in.nextDouble()); break;
+			case COLUMN_ALIGN__PROP: setColumnAlign(com.top_logic.graphic.flow.data.ColumnAlign.readColumnAlign(in)); break;
 			case STROKE_STYLE__PROP: setStrokeStyle(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case THICKNESS__PROP: setThickness(in.nextDouble()); break;
 			case CONNECTIONS__PROP: {

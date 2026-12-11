@@ -1,25 +1,30 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Dialog of the configuration variables view (opened from config-variables.view.xml) storing a value
-	for the selected variable in the application. The opener binds the variable to the variable
-	channel and its own variables and selection channels to the channels of the same names. The
-	value is a value of the view (value-input on the channel value), initialized with the stored
-	value or, without one, the value of the running configuration before references to other
-	variables are expanded (configVariableEditValue); a protected variable never reaches this dialog,
-	since the opener does not offer setting it. The text above the input names the variable and
-	states that the value takes effect after a restart and is stored on this node only. Save runs
-	configVariableStore with the variable and the value - a value that cannot be stored is reported
-	as error of the command and leaves the dialog open -, then writes a new snapshot of the variables
-	(configVariableDefinitions) to the variables channel, so that the table of the opener shows the
-	stored value and the pending change, selects the description of the new snapshot with the name of
-	the edited one, and closes the dialog.
+	Dialog of the view environment.view.xml storing a value for the configuration variable of the
+	selected entry in the application. The opener binds the entry to the entry channel and its own
+	entries and selection channels to the channels of the same names; the variable channel is the
+	configuration variable of the entry (environmentVariable). The value is a value of the view
+	(value-input on the channel value), initialized with the stored value or, without one, the value
+	of the running configuration before references to other variables are expanded
+	(configVariableEditValue); a protected variable and an entry that is no configuration variable
+	never reach this dialog, since the opener does not offer setting them. The text above the input
+	names the variable and states that the value takes effect after a restart and is stored on this
+	node only. Save runs environmentStore with the entry and the value - a value that cannot be
+	stored is reported as error of the command and leaves the dialog open -, then writes a new
+	snapshot of the entries (environmentEntries) to the entries channel, so that the table of the
+	opener shows the stored value and the pending change, selects the configuration variable of the
+	new snapshot with the name of the edited one, and closes the dialog.
 -->
 <view help="admin/system/config-variables">
 	<channels>
-		<channel name="variable"/>
-		<channel name="variables"/>
+		<channel name="entry"/>
+		<channel name="entries"/>
 		<channel name="selection"/>
+		<derived-channel name="variable"
+			expr="environmentVariable($entry)"
+			inputs="entry"
+		/>
 		<channel name="value"
 			init="configVariableEditValue($variable)"
 			inputs="variable"
@@ -57,17 +62,17 @@
 			<button>
 				<action class="com.top_logic.layout.view.command.GenericViewCommand"
 					image="css:bi bi-check-lg"
-					inputs="variable, value"
+					inputs="entry, value"
 				>
 					<label>
 						<en>Save</en>
 						<de>Speichern</de>
 					</label>
-					<execute-script function="configVariableStore($variable, $value)"/>
-					<execute-script function="configVariableDefinitions()">
+					<execute-script function="environmentStore($entry, $value)"/>
+					<execute-script function="environmentEntries()">
 						<with-result as="snapshot">
-							<write-channel name="variables"/>
-							<execute-script function="$snapshot.filter(v -> configVariableName($v) == configVariableName($variable)).firstElement()">
+							<write-channel name="entries"/>
+							<execute-script function="$snapshot.filter(e -> environmentVariable($e) != null).filter(e -> environmentName($e) == environmentName($entry)).firstElement()">
 								<with-result>
 									<write-channel name="selection"/>
 								</with-result>

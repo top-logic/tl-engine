@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Configuration and environment of the installation in one table (EnvironmentFunctions over
+	EnvironmentEntry rows): the configuration variables (aliases such as %STORAGE_PATH%), the
+	environment variables of the process, the JNDI values below tl/, the system properties and the VM
+	arguments, each row in its section.
+	- The entries channel holds the snapshot the table displays (environmentEntries). While the
+	channel is empty, the table reads a snapshot of its own; Refresh writes a new one.
+	- Common columns: section, name, value and source. The value of a configuration variable is its
+	effective value with references to other variables expanded; its source names the JNDI value,
+	system property or environment variable that set it, the stored value, or the configuration file
+	of its definition. The columns environment names, definition, default value, stored value and
+	restart required describe the configuration variable of a row (ConfigVariableFunctions over
+	environmentVariable($row)) and are empty for the other sections.
+	- Values: a protected value (protected-alias patterns of the system environment) is displayed as
+	blocked text in every section. An environment variable or JNDI value shows its value only if a
+	configuration variable reads it (one of its environment names), otherwise it is blocked as well.
+	- The table starts sorted by section in the order of the sections (environmentSectionCompare),
+	then by name. A variable whose stored value was changed after startup, so that its value changes
+	on the next restart, is tinted as warning. The filter bar searches all sections.
+	- The text above the table states that a stored value takes effect after a restart and is stored
+	on this node only, and names the file it is stored in (configVariableStoredValuesFile).
+	- "Set value" and "Remove stored value" act on the row selected in the table (selection channel).
+	They are disabled with the reason environmentStoreProblem / environmentRemoveProblem reports: a
+	row that is no configuration variable, a protected variable, a variable set by its environment
+	(setting only; a stored value that is shadowed by the environment can still be removed), no
+	stored value (removing only), or a file that cannot be written. "Set value" opens the dialog
+	set-config-variable.view.xml with the entry and the entries and selection channels bound into it.
+	"Remove stored value" asks for confirmation, removes the value (environmentRemove) and writes a
+	new snapshot to the entries channel. A snapshot consists of new entries, which the table does not
+	take for the selected one; so after writing it, both commands select the configuration variable
+	of the new snapshot with the name of the selected one.
+	- A titled <panel> is used (not the chrome-less <full-page>) because the view carries toolbar
+	commands.
+-->
+<view help="admin/system/config-variables">
+	<channels>
+		<channel name="entries"/>
+		<channel name="selection"/>
+		<derived-channel name="hint">
+			<expr><![CDATA[if(configVariableStoredValuesFile() == null,
+	#("Values of configuration variables cannot be stored in this application. A variable is set by its environment names (JNDI value, system property, environment variable)."@en, "In dieser Anwendung können keine Werte von Konfigurationsvariablen gespeichert werden. Eine Variable wird über ihre Umgebungsnamen gesetzt (JNDI-Wert, Systemeigenschaft, Umgebungsvariable)."@de),
+	#("A value set here takes effect after a restart of the application, unless the variable is set by one of its environment names. It is stored on this node only, in the file {0}."@en, "Ein hier gesetzter Wert wird nach einem Neustart der Anwendung wirksam, sofern die Variable nicht über einen ihrer Umgebungsnamen gesetzt ist. Er wird nur auf diesem Knoten gespeichert, in der Datei {0}."@de).fill(configVariableStoredValuesFile()))]]></expr>
+		</derived-channel>
+	</channels>
+	<panel id="panel"
+		fill="true"
+	>
+		<title>
+			<en>Configuration and environment</en>
+			<de>Konfiguration und Umgebung</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-arrow-clockwise"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Refresh</en>
+					<de>Aktualisieren</de>
+				</label>
+				<tooltip>
+					<en>Reads the configuration variables, their stored values and the environment again.</en>
+					<de>Liest die Konfigurationsvariablen, ihre gespeicherten Werte und die Umgebung erneut.</de>
+				</tooltip>
+				<execute-script function="environmentEntries()">
+					<with-result>
+						<write-channel name="entries"/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-pencil"
+				inputs="selection as entry"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Set value</en>
+					<de>Wert setzen</de>
+				</label>
+				<tooltip>
+					<en>Stores a value for the selected configuration variable in the application. It takes effect after a restart of the application.</en>
+					<de>Speichert einen Wert für die ausgewählte Konfigurationsvariable in der Anwendung. Er wird nach einem Neustart der Anwendung wirksam.</de>
+				</tooltip>
+				<executability>
+					<null-input-disabled/>
+					<disabled-if expr="environmentStoreProblem($entry)"/>
+				</executability>
+				<open-dialog
+					bind-input-to="entry"
+					dialog-view="admin/system/set-config-variable.view.xml"
+				>
+					<bind
+						channel="entries"
+						to="entries"
+					/>
+					<bind
+						channel="selection"
+						to="selection"
+					/>
+				</open-dialog>
+			</generic-command>
+			<generic-command
+				clique="delete"
+				image="css:bi bi-trash"
+				inputs="selection as entry"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Remove stored value</en>
+					<de>Gespeicherten Wert entfernen</de>
+				</label>
+				<tooltip>
+					<en>Removes the value stored in the application for the selected configuration variable. After a restart of the application, the variable takes the value of its environment or its definition again.</en>
+					<de>Entfernt den in der Anwendung gespeicherten Wert der ausgewählten Konfigurationsvariablen. Nach einem Neustart der Anwendung erhält die Variable wieder den Wert ihrer Umgebung oder ihrer Definition.</de>
+				</tooltip>
+				<executability>
+					<null-input-disabled/>
+					<disabled-if expr="environmentRemoveProblem($entry)"/>
+				</executability>
+				<confirm expr="#('Remove the stored value of {0}? It takes effect after a restart of the application.'@en, 'Den gespeicherten Wert von {0} entfernen? Dies wird nach einem Neustart der Anwendung wirksam.'@de).fill(environmentName($entry))"/>
+				<execute-script function="environmentRemove($entry)"/>
+				<execute-script function="environmentEntries()">
+					<with-result as="snapshot">
+						<write-channel name="entries"/>
+						<execute-script function="$snapshot.filter(e -> environmentVariable($e) != null).filter(e -> environmentName($e) == environmentName($entry)).firstElement()">
+							<with-result>
+								<write-channel name="selection"/>
+							</with-result>
+						</execute-script>
+					</with-result>
+				</execute-script>
+			</generic-command>
+		</commands>
+		<stack direction="column">
+			<inset>
+				<text
+					input="hint"
+					tone="secondary"
+				/>
+			</inset>
+			<table id="table"
+				filter-bar="true"
+				inputs="entries"
+				personalization-key="admin-environment"
+				selection="selection"
+			>
+				<columns>
+					<computed-column name="section"
+						sort="ASC"
+						type="tl.core:String"
+						width="180"
+					>
+						<label>
+							<en>Section</en>
+							<de>Abschnitt</de>
+						</label>
+						<value>environmentSection($row)</value>
+						<comparator>environmentSectionCompare($left, $right)</comparator>
+					</computed-column>
+					<computed-column name="name"
+						sort="ASC"
+						type="tl.core:String"
+						width="240"
+					>
+						<label>
+							<en>Name</en>
+							<de>Name</de>
+						</label>
+						<value>environmentName($row)</value>
+					</computed-column>
+					<computed-column name="value"
+						type="tl.core:String"
+						width="320"
+					>
+						<label>
+							<en>Value</en>
+							<de>Wert</de>
+						</label>
+						<value>environmentValue($row)</value>
+					</computed-column>
+					<computed-column name="source"
+						type="tl.core:String"
+						width="220"
+					>
+						<label>
+							<en>Source</en>
+							<de>Herkunft</de>
+						</label>
+						<value>environmentSource($row)</value>
+					</computed-column>
+					<computed-column name="environmentNames"
+						type="tl.core:String"
+						width="200"
+					>
+						<label>
+							<en>Environment names</en>
+							<de>Umgebungsnamen</de>
+						</label>
+						<value>configVariableEnvironmentNames(environmentVariable($row))</value>
+					</computed-column>
+					<computed-column name="definition"
+						type="tl.core:String"
+						width="240"
+					>
+						<label>
+							<en>Definition</en>
+							<de>Definition</de>
+						</label>
+						<value>configVariableDefinition(environmentVariable($row))</value>
+					</computed-column>
+					<computed-column name="defaultValue"
+						type="tl.core:String"
+						width="200"
+					>
+						<label>
+							<en>Default value</en>
+							<de>Standardwert</de>
+						</label>
+						<value>configVariableDefaultValue(environmentVariable($row))</value>
+					</computed-column>
+					<computed-column name="storedValue"
+						type="tl.core:String"
+						width="160"
+					>
+						<label>
+							<en>Stored value</en>
+							<de>Gespeicherter Wert</de>
+						</label>
+						<value>configVariableStoredValue(environmentVariable($row))</value>
+					</computed-column>
+					<computed-column name="changePending"
+						type="tl.core:Boolean"
+					>
+						<label>
+							<en>Restart required</en>
+							<de>Neustart erforderlich</de>
+						</label>
+						<value>environmentVariable($row) == null ? null : configVariableChangePending(environmentVariable($row))</value>
+					</computed-column>
+				</columns>
+				<rows>$entries == null ? environmentEntries() : $entries</rows>
+				<row-role>configVariableChangePending(environmentVariable($row)) ? 'warning' : null</row-role>
+			</table>
+		</stack>
+	</panel>
+</view>

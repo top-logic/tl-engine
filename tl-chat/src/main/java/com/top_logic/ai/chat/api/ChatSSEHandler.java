@@ -8,6 +8,7 @@ package com.top_logic.ai.chat.api;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
@@ -154,6 +155,16 @@ public class ChatSSEHandler implements ChatEventHandler {
 	/** The signed-in account this stream was opened for; may be <code>null</code>. */
 	private final Person _account;
 
+	/**
+	 * The language in which this stream writes the texts it resolves itself.
+	 *
+	 * <p>
+	 * The flush task runs on a thread of the {@link ChatThreads} without a session, where a text
+	 * would be resolved in the default language.
+	 * </p>
+	 */
+	private final Locale _locale;
+
 	/** Prefix of every listener id, so a chat's id cannot name a control of the window. */
 	static final String LISTENER_PREFIX = "tl-chat-stream:";
 
@@ -231,11 +242,15 @@ public class ChatSSEHandler implements ChatEventHandler {
 	 *        The window's event queue, as the registry hands it out now.
 	 * @param token
 	 *        The browser's part of the listener id, see {@link #isToken(String)}.
+	 * @param locale
+	 *        The language of the window's session, in which the texts of a sign-in card are
+	 *        written.
 	 */
 	public ChatSSEHandler(TaskProgressTracker tracker, Person account, ReactWindowRegistry registry,
-			String window, SSEUpdateQueue queue, String token) {
+			String window, SSEUpdateQueue queue, String token, Locale locale) {
 		_tracker = tracker;
 		_account = account;
+		_locale = locale;
 		_registry = registry;
 		_window = window;
 		_queue = queue;
@@ -941,7 +956,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 			if (!_emittedInteractionIds.contains(req.getId())) {
 				try {
 					sendEvent("user_interaction", DtoMapper.toJson(
-						DtoMapper.toUserInteractionEvent(req)));
+						DtoMapper.toUserInteractionEvent(req, _locale)));
 					_emittedInteractionIds.add(req.getId());
 				} catch (Exception e) {
 					Logger.error("Failed to emit user interaction event (id: " + req.getId()
@@ -1021,7 +1036,7 @@ public class ChatSSEHandler implements ChatEventHandler {
 	 * paths exercised via {@link #onEventForTest(AgentEvent)}.
 	 */
 	static ChatSSEHandler recordingForTest(Consumer<String> eventNameSink) {
-		return new ChatSSEHandler(null, null, null, null, null, "test") {
+		return new ChatSSEHandler(null, null, null, null, null, "test", Locale.ENGLISH) {
 			@Override
 			void sendEvent(String eventType, String data) {
 				eventNameSink.accept(eventType);

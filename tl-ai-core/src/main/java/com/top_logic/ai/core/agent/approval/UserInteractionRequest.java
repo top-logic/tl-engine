@@ -19,6 +19,25 @@ import java.util.List;
  */
 public class UserInteractionRequest {
 
+	/**
+	 * The {@link #getType() type} of a request that asks the person to sign in at an MCP server.
+	 *
+	 * @see #getSignIn()
+	 */
+	public static final String TYPE_SIGN_IN = "sign_in";
+
+	/**
+	 * The {@link InteractionAnswer#response() response} that ends a {@link #TYPE_SIGN_IN sign-in
+	 * request} once the person is signed in. Every other end of the request is no sign-in.
+	 */
+	public static final String SIGNED_IN = "signed_in";
+
+	/**
+	 * What the return from the page of a service reports when the person refused the sign-in
+	 * there. It ends the request as {@link InteractionAnswer#cancelled()}.
+	 */
+	public static final String CANCELLED = "cancelled";
+
 	private final String _id;
 	private final String _question;
 	private final String _header;
@@ -27,6 +46,8 @@ public class UserInteractionRequest {
 	private final boolean _multiSelect;
 	private final long _createdAt;
 	private final InteractionAsker _askedBy;
+
+	private final SignInRequest _signIn;
 
 	/**
 	 * Creates a new {@link UserInteractionRequest}.
@@ -43,6 +64,13 @@ public class UserInteractionRequest {
 	 */
 	public UserInteractionRequest(String id, String question, String header, String type,
 			List<InteractionOption> options, boolean multiSelect, long createdAt, InteractionAsker askedBy) {
+		this(id, question, header, type, options, multiSelect, createdAt, askedBy, null);
+	}
+
+	private UserInteractionRequest(String id, String question, String header, String type,
+			List<InteractionOption> options, boolean multiSelect, long createdAt, InteractionAsker askedBy,
+			SignInRequest signIn) {
+		_signIn = signIn;
 		_askedBy = askedBy;
 		_id = id;
 		_question = question;
@@ -51,6 +79,17 @@ public class UserInteractionRequest {
 		_options = List.copyOf(options);
 		_multiSelect = multiSelect;
 		_createdAt = createdAt;
+	}
+
+	/**
+	 * Creates a request that asks the person to sign in at an MCP server.
+	 *
+	 * @see UserInteractionStore#createSignInRequest(SignInRequest, String, String)
+	 */
+	static UserInteractionRequest signIn(String id, SignInRequest signIn, String question, String header,
+			long createdAt, InteractionAsker askedBy) {
+		return new UserInteractionRequest(id, question, header, TYPE_SIGN_IN, List.of(), false, createdAt, askedBy,
+			signIn);
 	}
 
 	/** Unique request identifier. */
@@ -62,7 +101,7 @@ public class UserInteractionRequest {
 	/** Short label for the interaction. */
 	public String getHeader() { return _header; }
 
-	/** Interaction type: "approval", "text", or "choice". */
+	/** Interaction type: "text", "choice", or {@link #TYPE_SIGN_IN}. */
 	public String getType() { return _type; }
 
 	/**
@@ -83,4 +122,10 @@ public class UserInteractionRequest {
 	 * @see UserInteractionStore#asker()
 	 */
 	public InteractionAsker getAskedBy() { return _askedBy; }
+
+	/**
+	 * For a {@link #TYPE_SIGN_IN sign-in request}: the server and the texts of the card;
+	 * <code>null</code> for every other request.
+	 */
+	public SignInRequest getSignIn() { return _signIn; }
 }

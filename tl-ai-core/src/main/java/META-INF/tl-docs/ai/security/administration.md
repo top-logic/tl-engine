@@ -1,5 +1,5 @@
 ---
-description: Read when the precise semantics of the agent security configuration matter - the reference of AiToolAccessService / ToolAccessPolicy (<tool-groups> with label, description and preselected, <tool-access>, <baseline>, <background-allowlist>, boot errors and warnings, the three names of a tool), the defaults for a new tool, approval decided from the call (SecurityContextFactory, RunPrincipal, SecurityContextProxy, <security-context> on AgentRuntimeService), the subject of a run and its one read check (RunPrincipal#subject, RunSecurity.contextFor), the shipped read policy for Screenshot and CookiePool (tl-ai-core.binarySecurity.config.xml, AiBinaryOwner), and the shipped access policy for chat sessions and memories under model-based security (tl-ai-core.chatSecurity.config.xml, AiChatOwner), which also decides who reads and stops a run through its handle (aiAgentRunStatus, aiAgentRunCancel), the Read and Write rights the chat asks for, how an application lets further accounts read a conversation about its object (a grant on AgentSession plus a role rule over AgentSession#subject), and the shipped access definition for stored agents and skills (tl-ai-core.agentSecurity.config.xml, recipes for team and personal agents).
+description: Read when the precise semantics of the agent security configuration matter - the reference of AiToolAccessService / ToolAccessPolicy (<tool-groups> with label, description, preselected, tools and servers, <tool-access>, <baseline>, <background-allowlist>, boot errors and warnings, the three names of a tool), the defaults for a new tool, approval decided from the call (SecurityContextFactory, RunPrincipal, SecurityContextProxy, <security-context> on AgentRuntimeService), the subject of a run and its one read check (RunPrincipal#subject, RunSecurity.contextFor), the shipped read policy for Screenshot and CookiePool (tl-ai-core.binarySecurity.config.xml, AiBinaryOwner), and the shipped access policy for chat sessions and memories under model-based security (tl-ai-core.chatSecurity.config.xml, AiChatOwner), which also decides who reads and stops a run through its handle (aiAgentRunStatus, aiAgentRunCancel), the Read and Write rights the chat asks for, how an application lets further accounts read a conversation about its object (a grant on AgentSession plus a role rule over AgentSession#subject), and the shipped access definition for stored agents and skills (tl-ai-core.agentSecurity.config.xml, recipes for team and personal agents).
 order: 70
 ---
 
@@ -30,7 +30,10 @@ This article is the precise reference of the configuration; the [tool access con
                     <de>Daten nach außen senden</de>
                 </label>
             </group>
+            <!-- servers: all tools of the MCP server "docs", also those it
+                 shows only after a person signed in. -->
             <group name="data.read"
+                servers="docs"
                 tools="script-tools.findOverdueInvoices"
             />
         </tool-groups>
@@ -106,6 +109,7 @@ The `<grants>` / `<denies>` and `<tools>` wrappers come from the typed-configura
 | `<deny>` anywhere among the held roles | Wins over any `<grant>`, from any role, and over the baseline |
 | A tool with no group and no `<grant tools>` naming it | Denied |
 | `<grant tools="a, b">` | Grants exactly the named tools, matched against any of `ToolIdentity.names()`; no pattern syntax |
+| `<tool-groups>` entry with `servers="a, b"` | All tools of these MCP servers belong to the group, also those a server lists only after a person signed in. The server is the one the tool came from (`ToolIdentity.mcpServer`), never a prefix of the tool name. A tool that an entry names in `tools` belongs to that entry's group instead |
 | An entry naming a group and tools at once, or neither | Boot error - it would otherwise look like a grant and be none |
 | A role that does not exist | Boot error, as `SecurityConfigurationService.processRights` does for unknown roles - a typo must not silently widen or narrow access |
 | A group no tool is in | Boot **warning** listing the unknown and the known names - group names are an open space (applications, MCP servers and TL-Script tools contribute their own, and one can appear after boot), but a grant of a misspelled group reaches nothing |
@@ -132,7 +136,7 @@ At boot the service logs what it read, e.g. `Agent tool access: roles=2 baseline
 1. The tool's author sets `group` on `@ToolMethod`. If they forget, the tool is ungrouped, denied to everyone, and listed as *NO GROUP* in the tool catalog of the agent security view.
 2. No existing grant reaches a group it does not name, so a tool in a new group needs an administrator to add that group deliberately - a privileged one above all.
 3. If the group is an ordinary one, roles already granted that group get the tool. This is the trade-off that makes groups worth having: adding `getInvoiceById` to `data.read` grants it to everyone with `data.read`, and the compensating control is L2 - the tool still cannot return an object the user may not read.
-4. MCP tools arrive at runtime and cannot be annotated. They are ungrouped and denied until granted through `<tool-groups>` - explicitly, tool by tool, ideally into `egress`.
+4. MCP tools arrive at runtime and cannot be annotated. They are ungrouped and denied until granted through `<tool-groups>` - tool by tool, or all tools of a server with `servers`, ideally into `egress`.
 
 Approval stays a property of the tool's `ToolMode` for every role: a tool that changes shared data asks the user to confirm regardless of the roles they hold, and no role is pre-approved.
 

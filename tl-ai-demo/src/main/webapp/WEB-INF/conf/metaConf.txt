@@ -23,6 +23,15 @@ research.config.xml
 # and the tools to call other A2A agents. Uncomment the following line to enable it. See the file.
 #a2a-demo.config.xml
 
+# Sign-in of each person at an MCP server: the agents "Veranstaltungen über MCP" ask the endpoint /mcp
+# of this demo with the rights of the person in the chat. The following two lines switch on the
+# sign-in with a personal access token; it needs tl_mcp_server_enabled=true and the key
+# tl_secret_store_key. Uncomment the third line for the sign-in with OAuth, after registering its
+# client. See the files and the README.
+mcp-sign-in-demo.xml
+mcp-sign-in-demo.config.xml
+#mcp-sign-in-oauth-demo.config.xml
+
 # Living Views: Albert builds and changes the pages of this demo (skill tl-build-views). It writes the
 # view files of the workspace the demo runs from. Uncomment the following line to enable it.
 #views-demo.config.xml

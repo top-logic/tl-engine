@@ -59,17 +59,20 @@ public interface TestDeFactoMonomorphicProperties extends ConfigurationItem {
 	List<A> getAs();
 
 	/**
-	 * Functional interface of some configured instance.
+	 * Interface of some configured instance.
 	 *
 	 * <p>
-	 * The interface is not implemented by a script, so that {@link Impl} is its single
-	 * implementation.
+	 * The interface is not implemented by a script, and having two abstract methods, it is not
+	 * implemented by a static method either, so that {@link Impl} is its single implementation.
 	 * </p>
 	 */
 	@NoScriptImplementation
 	interface F {
 		/** Computes some string value. */
 		String foo();
+
+		/** The length of the {@link #foo() computed value}. */
+		int fooLength();
 	}
 
 	/**
@@ -102,6 +105,12 @@ public interface TestDeFactoMonomorphicProperties extends ConfigurationItem {
 		@Override
 		public String foo() {
 			return getConfig().getMessage();
+		}
+
+		@Override
+		public int fooLength() {
+			String foo = foo();
+			return foo == null ? 0 : foo.length();
 		}
 
 	}

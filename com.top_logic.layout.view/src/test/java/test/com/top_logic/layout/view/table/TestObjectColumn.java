@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.table;
 
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import java.util.List;
 import java.util.Locale;
 
@@ -30,7 +32,6 @@ import com.top_logic.layout.view.table.ColumnResolution;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.search.expr.config.SearchBuilder;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelNamingConvention;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.Resources;
@@ -154,7 +155,12 @@ public class TestObjectColumn extends AbstractModelAccessTest {
 		if (typeName != null) {
 			set(config, TableElement.Config.TYPES, List.of(TLModelPartRef.ref(MODULE + ":" + typeName)));
 		}
-		set(config, TableElement.Config.ROWS, TypedConfiguration.newConfigItem(Expr.Null.class));
+		try {
+			set(config, TableElement.Config.ROWS, ScriptImplementations.getProvider()
+				.parse(config.descriptor().getProperty(TableElement.Config.ROWS), "null"));
+		} catch (ConfigurationException ex) {
+			throw new AssertionError(ex);
+		}
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestObjectColumn.class);
 		TableElement result = (TableElement) context.getInstance(config);
 		assertNotNull(result);

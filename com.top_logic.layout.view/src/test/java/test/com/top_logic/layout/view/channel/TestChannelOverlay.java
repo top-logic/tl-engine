@@ -13,6 +13,7 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.module.ModuleException;
 import com.top_logic.basic.reflect.TypeIndex;
@@ -23,7 +24,6 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.DerivedChannelConfig;
 import com.top_logic.layout.view.channel.ValueChannelConfig;
-import com.top_logic.model.search.expr.config.ExprFormat;
 
 /**
  * Tests how the channels of a view and of its same-path overlays are merged into one view.
@@ -198,7 +198,7 @@ public class TestChannelOverlay extends TestCase {
 
 	/** Asserts that the expression of the given channel computes the given string literal. */
 	private static void assertExpr(String expectedLiteral, DerivedChannelConfig channel) {
-		String expr = ExprFormat.INSTANCE.getSpecification(channel.getExpr());
+		String expr = ScriptImplementations.getProvider().getSpecification(channel.getExpr());
 		assertTrue("Channel '" + channel.getName() + "' is computed by '" + expr + "', expected one yielding '"
 			+ expectedLiteral + "'.", expr.contains(expectedLiteral));
 	}

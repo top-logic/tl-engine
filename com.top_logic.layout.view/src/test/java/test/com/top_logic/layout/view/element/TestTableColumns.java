@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.script.ScriptImplementations;
 import java.util.List;
 
 import junit.framework.Test;
@@ -29,7 +31,6 @@ import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.impl.TLModelImpl;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.CompatibilityService;
@@ -142,7 +143,12 @@ public class TestTableColumns extends TestCase {
 	/** The instantiated table over the row type, with the given columns. */
 	private static TableElement table(TableElement.Config config) {
 		set(config, TableElement.Config.TYPES, List.of(TLModelPartRef.ref(ROW_TYPE)));
-		set(config, TableElement.Config.ROWS, TypedConfiguration.newConfigItem(Expr.Null.class));
+		try {
+			set(config, TableElement.Config.ROWS, ScriptImplementations.getProvider()
+				.parse(config.descriptor().getProperty(TableElement.Config.ROWS), "null"));
+		} catch (ConfigurationException ex) {
+			throw new AssertionError(ex);
+		}
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestTableColumns.class);
 		TableElement element = (TableElement) context.getInstance(config);
 		return element;

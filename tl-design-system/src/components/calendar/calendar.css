@@ -41,8 +41,10 @@
 }
 .tl-calendar__body[hidden] { display: none; }
 
-/* Die Termine eines Rasters sind eine Auswahlliste (role="listbox"). Die Liste ist nur Semantik: sie umschließt
-   die Spalten, Zellen oder Wochen, ohne selbst eine Box zu sein — die Lage der Termine bleibt die ihres Rasters. */
+/* Die Termine eines Rasters sind eine Auswahlliste (role="listbox"), die nur Termine enthält. In Ganztagszeile und
+   Zeitraster ist die Liste nur Semantik, keine Box: im Zeitraster umschließt sie die Spalten, in der Ganztagszeile
+   stehen ihre Termine im Raster der Zeile — die Lage der Termine bleibt die ihres Rasters. Im Monat ist sie eine
+   eigene Schicht über den Tagen (tl-calendar__layer). Das Feld zum Anlegen liegt außerhalb jeder Liste. */
 .tl-calendar__events {
   display: contents;
 }
@@ -136,16 +138,34 @@
 }
 .tl-calendar__all-day-label[hidden] { display: none; }
 
-.tl-calendar__all-day-cell {
+/* Die Tage der Ganztagszeile: ein Raster (Spaltenzahl inline: Daten) mit den Zellen als Schicht darunter; Termine und
+   das Feld zum Anlegen stehen darin nach Tag und Zeile (inline). Jede Zeile so hoch wie ihr Inhalt: reichen die Zeilen
+   nicht, rollt die Ganztagszeile, statt Termine zu stauchen. */
+.tl-calendar__all-day-days {
+  position: relative;
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--tl-space-2xs);
-  padding: var(--tl-space-2xs);
-  border-inline-start: var(--tl-border-width-sm) solid var(--tl-border-separator);
+  min-height: max-content;
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  row-gap: var(--tl-space-2xs);
+  padding-block: var(--tl-space-2xs);
 }
-.tl-calendar__all-day-cell[hidden] { display: none; }
+.tl-calendar__all-day-days[hidden] { display: none; }
+
+/* Ein Termin der Ganztagszeile sitzt in seiner Spalte wie bisher in der Zelle: nach ihrem Rand und dem Innenabstand. */
+.tl-calendar__all-day-days > .tl-calendar__event,
+.tl-calendar__all-day-days > .tl-calendar__events > .tl-calendar__event {
+  margin-inline: calc(var(--tl-border-width-sm) + var(--tl-space-2xs)) var(--tl-space-2xs);
+}
+
+/* Eine Zelle: Rand und Klickfläche unter den Terminen. */
+.tl-calendar__all-day-cell {
+  min-width: 0;
+  border-inline-start: var(--tl-border-width-sm) solid var(--tl-border-separator);
+  pointer-events: auto;
+}
 
 .tl-calendar__scroll {
   flex: 1;
@@ -246,14 +266,27 @@
 
 /* @tl-roles: category-surface .tl-calendar__event */
 
-.tl-calendar__column .tl-calendar__event {
+.tl-calendar__column .tl-calendar__event,
+.tl-calendar__lane .tl-calendar__event {
   position: absolute;
   display: flex;
   flex-direction: column;
   white-space: normal;
 }
 
-.tl-calendar__column .tl-calendar__event[hidden] { display: none; }
+.tl-calendar__column .tl-calendar__event[hidden],
+.tl-calendar__lane .tl-calendar__event[hidden] { display: none; }
+
+/* Die Spur eines Tags in einer Schicht über dem Zeitraster: beginnt wie die Spalte nach ihrem Rand. */
+.tl-calendar__lane {
+  position: relative;
+  min-width: 0;
+  border-inline-start: var(--tl-border-width-sm) solid transparent;
+}
+
+.tl-calendar__lane .tl-calendar__event {
+  pointer-events: auto;
+}
 
 /* Im Zeitraster bricht der Titel um, solange der Termin hoch genug ist; was darunter nicht mehr passt, schneidet der
    Termin ab. Die Uhrzeit bleibt eine Zeile und schrumpft nie: Platz gibt nur der Titel her. */
@@ -355,7 +388,7 @@
   opacity: 0.7;
 }
 
-/* Was in einem schneidenden Behälter bündig liegt (Rollbereich, Woche, Ganztagszeile, Körper), trägt den Ring
+/* Was in einem schneidenden Behälter bündig liegt (Rollbereich, Tag und Woche des Monats, Ganztagszeile, Körper), trägt den Ring
    aus base.css innen — außen wäre er halb weg (focus-clip.test.mjs). */
 .tl-calendar__day-head:focus-visible,
 .tl-calendar__day-number:focus-visible,
@@ -392,31 +425,26 @@
 }
 
 .tl-calendar__month-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.tl-calendar__month-body[hidden] { display: none; }
-
-.tl-calendar__week {
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
 }
 
-/* Die untere Schicht einer Woche: sieben Tageszellen mit Rand, Fläche und Tageszahl. */
+/* Die untere Schicht: die Tageszellen mit Rand, Fläche und Tageszahl, sieben je Woche, die Wochen gleich hoch. Die
+   Schichten darüber haben dieselben Zeilen; minmax(0, …), damit eine volle Woche ihre Zeile nicht aufdrückt. */
 .tl-calendar__days {
   position: absolute;
   inset: 0;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
 }
 .tl-calendar__days[hidden] { display: none; }
 
+/* clip statt hidden: ein schneidender Behälter, der nicht rollt, wenn ein Feld darin den Fokus nimmt. */
 .tl-calendar__day {
   min-width: 0;
+  overflow: clip;
   border-inline-start: var(--tl-border-width-sm) solid var(--tl-border-separator);
   border-block-start: var(--tl-border-width-sm) solid var(--tl-border-separator);
   cursor: pointer;
@@ -427,18 +455,32 @@
   cursor: pointer;
 }
 
-/* Die obere Schicht: mehrtägige Balken, dann Termine mit Uhrzeit je Tag, ausdrücklich platziert (Zeile und Spalte
-   inline). Sie beginnt unter der Tageszahl; nur ihre Termine nehmen Zeiger an. */
-.tl-calendar__overlay {
+/* Eine Schicht über einem Raster. Im Monat: die Termine (die Liste) und „+n weitere“, je eine Zeile für jede Woche;
+   im Zeitraster: das Feld zum Anlegen in der Spur seines Tags; in der Ganztagszeile: die Zellen unter den Terminen.
+   Nur ihre Einträge nehmen Zeiger an. Die Spaltenzahl im Zeitraster und in der Ganztagszeile steht inline. */
+.tl-calendar__layer {
   position: absolute;
-  inset-inline: 0;
-  top: var(--tl-size-6);
-  bottom: 0;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  pointer-events: none;
+}
+.tl-calendar__layer[hidden] { display: none; }
+
+/* Eine Woche einer Schicht: mehrtägige Balken, dann Termine mit Uhrzeit je Tag, ausdrücklich platziert (Zeile und
+   Spalte inline). Sie beginnt unter der Tageszahl und schneidet ab, was nicht in die Woche passt (clip: rollt nicht,
+   wenn ein abgeschnittener Termin den Fokus nimmt). */
+.tl-calendar__overlay {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   grid-auto-rows: var(--tl-size-5);
   gap: var(--tl-space-2xs);
   padding-inline: var(--tl-space-2xs);
+  padding-block-start: var(--tl-size-6);
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
   pointer-events: none;
 }
 .tl-calendar__overlay[hidden] { display: none; }
@@ -606,7 +648,7 @@
 
 /* Heute: ein Kreis auf der Marke um die Tageszahl, in jeder Ansicht derselbe. */
 .tl-calendar__day-head[aria-current="date"] .tl-calendar__day-number,
-.tl-calendar__day[aria-current="date"] .tl-calendar__day-number,
+.tl-calendar__day > .tl-calendar__day-number[aria-current="date"],
 .tl-calendar__mini-day[aria-current="date"] {
   border-radius: var(--tl-radius-full);
   background: var(--tl-surface-brand);

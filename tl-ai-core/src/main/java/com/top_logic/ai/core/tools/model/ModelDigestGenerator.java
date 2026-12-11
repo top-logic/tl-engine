@@ -6,11 +6,15 @@
 package com.top_logic.ai.core.tools.model;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.ModelKind;
@@ -67,20 +71,31 @@ import com.top_logic.util.Resources;
  * objects itself.
  * </p>
  *
+ * <h2>A large model</h2>
+ *
+ * <p>
+ * The digest fits the character budget of a tool result by its structure, not by a cut in the
+ * middle: the module with the longest section keeps only the names of its types, then the next
+ * longest, until the digest fits. A closing section names these modules and the call that delivers
+ * them in full; a call that names modules gets only these, shortened the same way if they still do
+ * not fit. See {@link #generate(TLModel, boolean, Collection, int, ModelSecurity, Locale)}.
+ * </p>
+ *
  * <h2>What the principal gets to see</h2>
  *
  * <p>
  * The digest is a <b>read surface</b>: it reaches the model in one piece and describes types the
  * principal may have no business knowing about. So it is scoped, and it is scoped the way the rest of
  * L2 is - against the rights of the run, not against a mode or a flag. {@link #generate(TLModel,
- * boolean, ModelSecurity, Locale)} is the only form; there is no argument-less one to forget, which
+ * boolean, Collection, int, ModelSecurity, Locale)} is the only form; there is no argument-less one to forget, which
  * is the same shape {@code TidResolver.resolve} and {@code ExecutionResult.toJson} have carried since #289.
  * </p>
  *
  * <p>
  * The unit of the decision is the <b>type</b>, because that is what the digest describes and what
  * {@link ModelSecurity#accessibleTypes(com.top_logic.tool.boundsec.BoundCommandGroup)} answers about.
- * A class the principal may not read has no entry, and a module whose classes are all inaccessible is
+ * A class the principal may not read has no entry, not even a name in the shortened form of a
+ * module, and a module whose classes are all inaccessible is
  * absent with its enumerations. What the digest never does is <em>describe</em> an inaccessible type.
  * </p>
  *
@@ -102,7 +117,7 @@ import com.top_logic.util.Resources;
  * disclosing less, and the instance surfaces are filtered per object anyway.</li>
  * </ul>
  *
- * @see ModelBrowserTool#outlineModel(Boolean, com.top_logic.ai.tool.api.ToolExecutionContext)
+ * @see ModelBrowserTool#outlineModel(Boolean, List, com.top_logic.ai.tool.api.ToolExecutionContext)
  * @see ModelSecurity#accessibleTypes(com.top_logic.tool.boundsec.BoundCommandGroup)
  */
 public class ModelDigestGenerator {
@@ -110,12 +125,31 @@ public class ModelDigestGenerator {
 	private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
 	/**
-	 * Generates a compact model digest of everything the given principal may read.
+	 * Generates a compact model digest of what the given principal may read, within the given
+	 * character budget.
+	 *
+	 * <p>
+	 * A digest that fits the budget is complete. Otherwise the module with the longest section is
+	 * written with its type names only, without parts and descriptions, then the next longest, until
+	 * the digest fits; a closing section names these modules and the call that delivers them in
+	 * full. Every module and type name stays. If even the names of all modules exceed the budget,
+	 * that form is returned anyway and the agent loop cuts it.
+	 * </p>
 	 *
 	 * @param model
 	 *        The application model to serialize.
 	 * @param includeFramework
-	 *        Whether to include framework/platform modules (tl.*, tl5.*).
+	 *        Whether to include framework/platform modules (tl.*, tl5.*) when no module names are
+	 *        given.
+	 * @param moduleNames
+	 *        The names of the modules to describe, or {@code null} or empty for all application
+	 *        modules (and the framework modules, if requested). A name selects its module whether it
+	 *        is a framework module or not. A name that names no module the principal may read is
+	 *        reported in a closing section - the same way whether the module does not exist or is
+	 *        not readable, so the answer does not disclose a module the principal may not read.
+	 * @param maxChars
+	 *        The number of characters the digest may have, see
+	 *        {@link com.top_logic.ai.tool.api.ToolExecutionContext#maxResultChars()}.
 	 * @param security
 	 *        The rights of the run's principal. Mandatory: what a read surface discloses is decided
 	 *        against a principal, and a digest generated without one would have to name every type or
@@ -123,48 +157,132 @@ public class ModelDigestGenerator {
 	 * @param locale
 	 *        The language the descriptions are written in - the UI language of the run's account.
 	 * @return A text digest, or the empty string if the principal may read no type of any module the
-	 *         request asked for.
+	 *         request asked for and no requested name is to be reported.
 	 */
-	public static String generate(TLModel model, boolean includeFramework, ModelSecurity security,
-			Locale locale) {
+	public static String generate(TLModel model, boolean includeFramework, Collection<String> moduleNames,
+			int maxChars, ModelSecurity security, Locale locale) {
 		if (security == null) {
 			throw new IllegalStateException("A model digest is a read surface, and this call names no"
 				+ " principal to scope it for. Pass the ModelSecurity of the agent run.");
 		}
 		Set<TLClass> accessible = security.accessibleTypes(SimpleBoundCommandGroup.READ);
 
+		boolean selected = moduleNames != null && !moduleNames.isEmpty();
+		Set<String> requested = selected ? new LinkedHashSet<>(moduleNames) : Set.of();
 		List<TLModule> modules = model.getModules().stream()
-			.filter(m -> includeFramework || !isFrameworkModule(m))
+			.filter(m -> selected ? requested.contains(m.getName()) : includeFramework || !isFrameworkModule(m))
 			.sorted((a, b) -> a.getName().compareTo(b.getName()))
 			.collect(Collectors.toList());
 
-		if (modules.isEmpty()) {
-			return "";
+		Resources resources = Resources.getInstance(locale);
+		List<ModuleSection> sections = new ArrayList<>();
+		for (TLModule module : modules) {
+			List<TLType> types = readableTypes(module, accessible);
+			if (types == null) {
+				continue;
+			}
+			// A framework module carries no descriptions, see the class comment.
+			StringBuilder full = new StringBuilder();
+			appendModule(full, module, types, isFrameworkModule(module) ? null : resources);
+			StringBuilder names = new StringBuilder();
+			appendModuleNames(names, module, types);
+			sections.add(new ModuleSection(module.getName(), full.toString(), names.toString()));
 		}
 
-		Resources resources = Resources.getInstance(locale);
-		StringBuilder body = new StringBuilder();
-		for (TLModule module : modules) {
-			// A framework module carries no descriptions, see the class comment.
-			appendModule(body, module, accessible, isFrameworkModule(module) ? null : resources);
+		List<String> notFound = new ArrayList<>(requested);
+		for (ModuleSection section : sections) {
+			notFound.remove(section.name());
 		}
-		if (body.length() == 0) {
+		String notFoundNote = notFoundNote(notFound);
+
+		if (sections.isEmpty()) {
 			// Nothing survived the scoping. An empty preamble would tell the model there is a model
 			// and no types in it, which is a statement about the principal's rights rather than
 			// about the application.
-			return "";
+			return notFoundNote;
 		}
 
+		StringBuilder represented = new StringBuilder();
+		appendRepresented(represented, modules, accessible);
+
+		List<ModuleSection> bySize = new ArrayList<>(sections);
+		bySize.sort(Comparator.comparingInt((ModuleSection section) -> section.full().length()).reversed());
+		Set<String> shortened = new LinkedHashSet<>();
+		String digest = assemble(sections, shortened, represented, notFoundNote);
+		for (ModuleSection section : bySize) {
+			if (digest.length() <= maxChars) {
+				break;
+			}
+			shortened.add(section.name());
+			digest = assemble(sections, shortened, represented, notFoundNote);
+		}
+		return digest;
+	}
+
+	/**
+	 * The digest of the given sections, those named in {@code shortened} with their type names
+	 * only.
+	 */
+	private static String assemble(List<ModuleSection> sections, Set<String> shortened,
+			CharSequence represented, String notFoundNote) {
 		StringBuilder sb = new StringBuilder();
 		sb.append("# Application Model\n");
 		sb.append(
 			"// Notation: `name: Type` property · `name: -> Type` reference · `Type[]` collection · `(...)` modifiers: mandatory, derived, composite, override · `// text` description\n");
 		sb.append(
 			"// Type names: unqualified within the same module, else fully qualified. interface = abstract (no direct instances), class = instantiable.\n");
-		sb.append(body);
-		appendRepresented(sb, modules, accessible);
-
+		for (ModuleSection section : sections) {
+			sb.append(shortened.contains(section.name()) ? section.names() : section.full());
+		}
+		sb.append(represented);
+		appendShortened(sb, sections, shortened);
+		sb.append(notFoundNote);
 		return sb.toString();
+	}
+
+	/**
+	 * Appends the section naming the modules written with their type names only, and the call that
+	 * delivers them in full, or nothing if no module was shortened.
+	 */
+	private static void appendShortened(StringBuilder sb, List<ModuleSection> sections, Set<String> shortened) {
+		if (shortened.isEmpty()) {
+			return;
+		}
+		// In the order of the digest, not in the order of shortening.
+		List<String> names = sections.stream()
+			.map(ModuleSection::name)
+			.filter(shortened::contains)
+			.collect(Collectors.toList());
+		sb.append("\n## Shortened modules\n");
+		sb.append("// To fit the size limit of a tool result, these modules list only the names of their types,"
+			+ " without parts and descriptions. For their parts and descriptions call "
+			+ ModelBrowserTool.OUTLINE_MODEL + " with " + ModelBrowserTool.MODULES + "=[...] naming a few of them"
+			+ " at a time, e.g. " + ModelBrowserTool.MODULES + "=[\"" + names.get(0) + "\"].\n");
+		sb.append(String.join(", ", names)).append("\n");
+	}
+
+	/**
+	 * The section naming the requested module names that select no readable module, or the empty
+	 * string if there is none.
+	 *
+	 * <p>
+	 * A module that does not exist and a module the principal may read no class of are reported
+	 * alike, so the answer does not disclose the existence of the latter.
+	 * </p>
+	 */
+	private static String notFoundNote(List<String> notFound) {
+		if (notFound.isEmpty()) {
+			return "";
+		}
+		return "\n## Modules not found\n// No module you may read has one of these names: "
+			+ String.join(", ", notFound) + "\n";
+	}
+
+	/**
+	 * The full section of a module and the section that names only its types.
+	 */
+	private record ModuleSection(String name, String full, String names) {
+		// Pure data.
 	}
 
 	/**
@@ -190,19 +308,16 @@ public class ModelDigestGenerator {
 	}
 
 	/**
-	 * Appends the given module, or nothing at all when the principal may read none of its classes.
+	 * The types of the given module the digest describes, or {@code null} when the principal may read
+	 * none of its classes.
 	 *
 	 * <p>
 	 * A module with no readable class is omitted with its enumerations: an enumeration is not scoped
 	 * by the engine's rights, so the module it belongs to is the only statement about it that can be
 	 * made, and a module the principal reads nothing of is not one it should be told about.
 	 * </p>
-	 *
-	 * @param resources
-	 *        Where the descriptions come from, or {@code null} for a module that carries none.
 	 */
-	private static void appendModule(StringBuilder sb, TLModule module, Set<TLClass> accessible,
-			Resources resources) {
+	private static List<TLType> readableTypes(TLModule module, Set<TLClass> accessible) {
 		List<TLType> types = module.getTypes().stream()
 			.filter(t -> t.getModelKind() != ModelKind.ASSOCIATION
 				&& t.getModelKind() != ModelKind.DATATYPE)
@@ -211,24 +326,21 @@ public class ModelDigestGenerator {
 			.collect(Collectors.toList());
 
 		if (types.stream().noneMatch(t -> t instanceof TLClass)) {
-			return;
+			return null;
 		}
+		return types;
+	}
 
-		// In TopLogic, ModelKind.CLASS covers both abstract/interface-like classes and concrete
-		// classes. There is no ModelKind.INTERFACE — use isAbstract() to distinguish them.
-		long classCount = types.stream()
-			.filter(t -> t.getModelKind() == ModelKind.CLASS)
-			.count();
-		long enumCount = types.stream()
-			.filter(t -> t instanceof TLEnumeration)
-			.count();
-
-		sb.append("\n## ").append(module.getName()).append(" (");
-		sb.append(classCount).append(classCount == 1 ? " type" : " types");
-		if (enumCount > 0) {
-			sb.append(", ").append(enumCount).append(enumCount == 1 ? " enum" : " enums");
-		}
-		sb.append(")\n");
+	/**
+	 * Appends the given module with the given {@link #readableTypes(TLModule, Set) readable types},
+	 * their parts and descriptions.
+	 *
+	 * @param resources
+	 *        Where the descriptions come from, or {@code null} for a module that carries none.
+	 */
+	private static void appendModule(StringBuilder sb, TLModule module, List<TLType> types,
+			Resources resources) {
+		appendModuleHeader(sb, module, types, "");
 		appendDescription(sb, resources, LabelVisitor.getModuleResourceKey(module));
 
 		// Enums first (compact one-liners), then interfaces, then classes
@@ -247,6 +359,45 @@ public class ModelDigestGenerator {
 				appendStructuredType(sb, tlClass, "class", resources);
 			}
 		}
+	}
+
+	/**
+	 * Appends the given module with the names of the given
+	 * {@link #readableTypes(TLModule, Set) readable types} only, one line per kind.
+	 */
+	private static void appendModuleNames(StringBuilder sb, TLModule module, List<TLType> types) {
+		appendModuleHeader(sb, module, types, " - type names only");
+		appendNames(sb, "enum", types.stream().filter(t -> t instanceof TLEnumeration));
+		appendNames(sb, "interface",
+			types.stream().filter(t -> t instanceof TLClass tlClass && isInterface(tlClass)));
+		appendNames(sb, "class",
+			types.stream().filter(t -> t instanceof TLClass tlClass && !isInterface(tlClass)));
+	}
+
+	private static void appendNames(StringBuilder sb, String keyword, Stream<TLType> types) {
+		List<String> names = types.map(TLType::getName).collect(Collectors.toList());
+		if (names.isEmpty()) {
+			return;
+		}
+		sb.append(keyword).append(" ").append(String.join(", ", names)).append("\n");
+	}
+
+	private static void appendModuleHeader(StringBuilder sb, TLModule module, List<TLType> types, String suffix) {
+		// In TopLogic, ModelKind.CLASS covers both abstract/interface-like classes and concrete
+		// classes. There is no ModelKind.INTERFACE — use isAbstract() to distinguish them.
+		long classCount = types.stream()
+			.filter(t -> t.getModelKind() == ModelKind.CLASS)
+			.count();
+		long enumCount = types.stream()
+			.filter(t -> t instanceof TLEnumeration)
+			.count();
+
+		sb.append("\n## ").append(module.getName()).append(" (");
+		sb.append(classCount).append(classCount == 1 ? " type" : " types");
+		if (enumCount > 0) {
+			sb.append(", ").append(enumCount).append(enumCount == 1 ? " enum" : " enums");
+		}
+		sb.append(")").append(suffix).append("\n");
 	}
 
 	private static void appendEnum(StringBuilder sb, TLEnumeration enumeration, Resources resources) {

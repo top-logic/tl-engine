@@ -982,7 +982,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 
 		@Override
 		public ToolIdentity identify(Tool tool) {
-			return new ToolIdentity(tool.name(), index().get(tool), tool.group());
+			return ToolIdentity.of(tool, index().get(tool));
 		}
 
 		private Map<Tool, String> index() {

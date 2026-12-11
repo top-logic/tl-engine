@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+import com.top_logic.layout.form.values.ScriptImplOptionMapping;
+
 /**
  * The element types offered when adding a child to a {@link ConfigChildren}, prepared for display.
  *
@@ -40,7 +42,8 @@ public final class ConfigTypeChoice {
 	}
 
 	/**
-	 * The element types the given property accepts, ordered by label.
+	 * The element types the given property accepts, ordered by label, the
+	 * {@link ScriptImplOptionMapping#getAdditionalOptions() method and script option} last.
 	 */
 	public static ConfigTypeChoice of(ConfigChildren children) {
 		List<Choice> choices = new ArrayList<>();
@@ -48,7 +51,13 @@ public final class ConfigTypeChoice {
 		for (Object option : allowed.options()) {
 			choices.add(new Choice(PolymorphicOptions.labelFor(option, allowed.mapping()), option));
 		}
-		choices.sort(Comparator.comparing(Choice::label));
+		Comparator<Choice> byLabel = Comparator.comparing(Choice::label);
+		if (allowed.mapping() instanceof ScriptImplOptionMapping script) {
+			Comparator<Object> optionOrder = script.additionalOptionsLast((left, right) -> 0);
+			choices.sort(Comparator.comparing(Choice::option, optionOrder).thenComparing(byLabel));
+		} else {
+			choices.sort(byLabel);
+		}
 		return new ConfigTypeChoice(choices);
 	}
 

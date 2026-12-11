@@ -179,8 +179,8 @@ public class CompositionTableElement implements UIElement {
 	public CompositionTableElement(InstantiationContext context, Config config) {
 		_config = config;
 		_columns = ColumnDeclarations.instantiate(context, config.getColumns());
-		_rowClass = RowFunction.rowClass(config);
-		_rowRole = RowFunction.rowRole(config);
+		_rowClass = RowFunction.rowClass(context, config);
+		_rowRole = RowFunction.rowRole(context, config);
 	}
 
 	@Override

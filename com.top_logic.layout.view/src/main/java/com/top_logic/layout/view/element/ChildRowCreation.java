@@ -7,15 +7,14 @@ package com.top_logic.layout.view.element;
 
 import java.util.List;
 
-import com.top_logic.layout.view.channel.ChannelInputs;
-import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.form.RowCreation;
 import com.top_logic.layout.view.form.RowSetEditSession;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.form.TracingScope;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * {@link RowCreation} of a row-editing tree table: a new row is a child of the selected row, or a
@@ -46,11 +45,11 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  */
 public class ChildRowCreation implements RowCreation {
 
-	private final QueryExecutor _createType;
+	private final ItemFunction _createType;
 
-	private final QueryExecutor _insert;
+	private final TreeTableElement.AddChildConfig.Insert _insert;
 
-	private final List<ViewChannel> _inputChannels;
+	private final InputValues _inputs;
 
 	private final TreeRowArrangement _arrangement;
 
@@ -63,16 +62,16 @@ public class ChildRowCreation implements RowCreation {
 	 * @param insert
 	 *        Inserts the new row, taking the values of the input channels, the parent and the new
 	 *        row.
-	 * @param inputChannels
-	 *        The input channels whose values the functions see.
+	 * @param inputs
+	 *        The values of the input channels the functions see, read on each call.
 	 * @param arrangement
 	 *        The tree the rows are arranged in.
 	 */
-	public ChildRowCreation(QueryExecutor createType, QueryExecutor insert, List<ViewChannel> inputChannels,
+	public ChildRowCreation(ItemFunction createType, TreeTableElement.AddChildConfig.Insert insert, InputValues inputs,
 			TreeRowArrangement arrangement) {
 		_createType = createType;
 		_insert = insert;
-		_inputChannels = inputChannels;
+		_inputs = inputs;
 		_arrangement = arrangement;
 	}
 
@@ -93,7 +92,7 @@ public class ChildRowCreation implements RowCreation {
 		}
 		Object result;
 		try (TracingScope scope = TracingScope.open(null, session.overlays())) {
-			result = _createType.execute(ChannelInputs.arguments(_inputChannels, parent));
+			result = _createType.apply(_inputs, parent);
 		}
 		if (result == null) {
 			return List.of();
@@ -120,7 +119,7 @@ public class ChildRowCreation implements RowCreation {
 			return null;
 		}
 		try (TracingScope scope = TracingScope.open(null, session.overlays())) {
-			_insert.execute(ChannelInputs.arguments(_inputChannels, parentBuffer, row));
+			_insert.insert(_inputs, parentBuffer, row);
 		}
 		_arrangement.childrenChanged(parentBuffer);
 		return row;

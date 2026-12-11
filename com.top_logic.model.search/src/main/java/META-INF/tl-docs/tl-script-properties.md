@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or declaring a configuration property that is implemented by a TL-Script - a property of type PolymorphicConfiguration of an interface (a filter, a LabelProvider, a ModelBuilder) or a ScriptFunction0 to ScriptFunction4 given a script instead of an implementation class - the text form and the element form of such a script, the arguments it receives (Java order of the parameters, @ScriptHidden parameters and methods, default overloads of the implemented method, @ScriptArgumentConversion, the error for a script with too many parameters), methods configured by a value (@Format on a method without parameters), how its result is converted (@ScriptConversion, ToFragment of an HTMLFragmentProvider, a function as implementation of a returned functional interface), how to evaluate it without access checks (without-security, @ScriptWithoutSecurity), and the scripts of the model annotations (ConstraintCheck, ModeSelector, CssClassProvider, InstanceResolver, Accessor, SecurityObjectProvider, ExecutabilityRule with their converters ToConstraintMessage, ToFormVisibility, ToCssClass, ToGlobalId, ToExecutableState and the traced dependencies), a script as entry of a list property with a format of its own, and how to exclude an interface or a single property from being implemented by a script (@NoScriptImplementation).
+description: Read before configuring or declaring a configuration property that is implemented by a TL-Script - a property of type PolymorphicConfiguration of an interface (a filter, a LabelProvider, a ModelBuilder) or a ScriptFunction0 to ScriptFunction4 given a script instead of an implementation class - the text form and the element form of such a script, the arguments it receives (Java order of the parameters, @ScriptHidden parameters and methods, default overloads of the implemented method, @ScriptArgumentConversion, the error for a script with too many parameters), methods configured by a value (@Format on a method without parameters), how its result is converted (@ScriptConversion, ToFragment of an HTMLFragmentProvider, a function as implementation of a returned functional interface), a function evaluated in an environment whose script sees its values as variables it does not declare (@ScriptEnvironment, EnvironmentBinding, ImplicitVariables, the functions InputFunction and ItemFunction over the InputValues of the view layer), how to evaluate it without access checks (without-security, @ScriptWithoutSecurity), how to keep the result of a script computing a step of a larger operation unfiltered while its access checks stay active (@ScriptIntermediateResult), which scripts stay plain Expr properties (the handlers of the XML import), and the scripts of the model annotations (ConstraintCheck, ModeSelector, CssClassProvider, InstanceResolver, Accessor, SecurityObjectProvider, ExecutabilityRule with their converters ToConstraintMessage, ToFormVisibility, ToCssClass, ToGlobalId, ToExecutableState and the traced dependencies), a script as entry of a list property with a format of its own, how to exclude an interface or a single property from being implemented by a script (@NoScriptImplementation), and a static Java method as implementation of a functional property (the method reference `my.module.MyFunctions#myMethod`, MethodReference, its matching rules and errors).
 order: 30
 ---
 
@@ -13,11 +13,19 @@ of the implemented method, one lambda parameter per argument (see
 [passing arguments](doc:tl-script-arguments)). The same holds for a property of type
 `ScriptFunction0` to `ScriptFunction4`.
 
+A property of type `Expr` is a script only, compiled and evaluated by the code owning the
+configuration. The scripts of the XML import handlers (`com.top_logic.xio`: `<assign value>`,
+`<resolve-existing>`, `<in-scope>`, `<custom-linking>`, the `predicate` of `<if>` and `<case>`, the
+`condition` of `<update>`) are of this kind: they are evaluated by the model binding of each import
+run - against the model of that run, and with or without access checks as the caller of the run
+decides - and therefore are no function properties.
+
 ## Syntax
 
 An interface with exactly one abstract method takes the script as the value of the property, as
 attribute or as element content. A value that is a qualified class name still names a Java
-implementation.
+implementation, and a class name followed by `#` and a method name names a static method, see
+[a static method as implementation](#a-static-method-as-implementation).
 
 ```xml
 <table selectionFilter="row -> $row.get(`my.module:MyType#active`)"/>
@@ -134,6 +142,67 @@ public interface MyProvider {
 	}
 }
 ```
+
+## Scripts with an environment
+
+A function that is evaluated in the context of a configuration receives that context as an argument
+of its own: the environment. Its parameter is annotated `@ScriptEnvironment` with the
+`EnvironmentBinding` that names the values of the environment. The functions of the React view
+layer are of this kind, their environment are the values of the inputs the configuration declares
+(`InputValues`, `InputEnvironment`):
+
+```java
+public interface ItemFunction {
+	Object apply(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object item);
+}
+```
+
+A TL-Script implementing such a method is no function of its arguments. It is an expression using
+its values as variables it does not declare (`ImplicitVariables`):
+
+- first the values of the environment. Their number and names depend on the configuration holding
+  the script (`EnvironmentBinding.environmentNames`), e.g. the names of the channels in
+  `inputs="selection as ticket, filter"`,
+- then the other arguments of the method, each named like its parameter. The binding may rename
+  them (`EnvironmentBinding.parameterNames`); in the view layer the `@Supplies` annotations of the
+  property name them, and an attribute such as `row-as` of the element renames one.
+
+```xml
+<derived-channel name="title" inputs="selection as ticket" expr="$ticket.get(`my.module:Ticket#name`)"/>
+
+<table inputs="model" rows="$model.get(`my.module:Project#tickets`)" row-class="$row.get(`my.module:Ticket#state`)"/>
+```
+
+A script declaring a parameter (`x -> ...`) would evaluate to a function instead of a value and is a
+configuration error naming the variables the script sees. So is a script using a variable that is
+neither one of them nor defined by the script itself. Both are reported when the function is
+instantiated. A script editor offers the variables (`ScriptContextVariablesResolver`), and a new
+script starts as the expression `null`.
+
+A Java implementation receives the environment as it is and reads the values it needs:
+
+```java
+public class TicketTitle implements InputFunction {
+	@Override
+	public Object compute(InputValues inputs) {
+		return ((TLObject) inputs.get("ticket")).tValueByName("name");
+	}
+}
+```
+
+A static method takes the environment as its first parameter and is referenced in place of the
+script (`expr="my.app.Tickets#title"`):
+
+```java
+public static Object title(InputValues inputs) {
+	return ((TLObject) inputs.get("ticket")).tValueByName("name");
+}
+```
+
+The names of the variables come from the configuration containing the script, so the script
+configuration knows its container (`ScriptImplementation.Config` is a `ConfigPart`). A script
+configuration is therefore the value of one property only; to use the same script in two places,
+copy the configuration.
 
 ## Value methods
 
@@ -307,6 +376,31 @@ A function a script returns as the [result of a method](#function-results) runs 
 context of that script. If the single method of the returned interface is annotated
 `@ScriptWithoutSecurity`, the script producing the function runs without access checks, too.
 
+### Intermediate results
+
+A method that computes a step of a larger operation - a value the caller navigates through, sends
+to another system or passes on to the script that called it - is annotated
+`@ScriptIntermediateResult` (`com.top_logic.basic.config.script`). A script implementing it is
+evaluated on behalf of the current user like every other script: it reaches only objects the user
+may discover, and reading an attribute the user must not read is denied. Only its result is not
+filtered, so an object the caller computes with is not dropped because the user may not discover
+it. Securing the value the operation finally delivers is the job of the caller, e.g. of the script
+during whose evaluation the method is called.
+
+```java
+public interface Computation {
+	@ScriptIntermediateResult
+	Object compute(Object... arguments);
+}
+```
+
+The annotation holds for the declarations overriding the method, and for a function the script
+returns as the [result of the method](#function-results). The option `without-security` and
+`@ScriptWithoutSecurity` take precedence: such a script is neither checked nor filtered. The
+functions of an OpenAPI client method (`ComputedValue.Config.Computation`, `CallFunction`,
+`ResponseHandlerByExpression.Config.PostProcessing`) are of this kind: the external API is called
+during the evaluation of the script calling the client function.
+
 A configuration editor offers the option as a checkbox of the *TL-Script* implementation. A method
 of the implemented interface cannot be named like the option: an interface with a method
 `withoutSecurity` (or a method named `without-security` by `@Name`) cannot be implemented by a
@@ -316,8 +410,10 @@ script.
 
 An interface whose methods take or return values a script cannot work with is annotated
 `@NoScriptImplementation` (`com.top_logic.basic.config.script`). A property whose values implement
-the annotated interface, or a sub interface of it, accepts no script: it is configured with an
-implementation class only, and a configuration editor does not offer *TL-Script* for it. The command
+the annotated interface, or a sub interface of it, accepts no script: it is configured with a Java
+implementation only (an implementation class or, for an interface with exactly one abstract method,
+[a static method](#a-static-method-as-implementation)), and a configuration editor does not offer
+*TL-Script* for it. The command
 of a component (`CommandHandler`), a `ControlProvider`, the commands and actions of a view
 (`ViewCommand`, `ViewAction`), the option `Generator` of an attribute, the `CellClassProvider` of a
 table column and `TLObject` are such interfaces.
@@ -330,8 +426,8 @@ public interface MyRenderer {
 ```
 
 A script configured for such a property is a configuration error naming the property and the
-interface: *Property 'renderer' accepts no script, only an implementation class: the interface
-'my.module.MyRenderer' cannot be implemented by a script*.
+interface: *Property 'renderer' accepts no script, only an implementation class or a static method:
+the interface 'my.module.MyRenderer' cannot be implemented by a script*.
 
 For an interface that cannot be annotated, such as one of a third-party library, the annotation is
 placed on the configuration property instead and excludes scripts for that property only:
@@ -342,4 +438,92 @@ PolymorphicConfiguration<? extends Serializer<V>> getValueSerializer();
 ```
 
 The error then names the property alone: *Property 'value-serializer' accepts no script, only an
-implementation class*. The XML and the JSON form of a configuration report both errors alike.
+implementation class*. The XML and the JSON form of a configuration report both errors alike. The
+words *or a static method* are part of the message, if the interface has exactly one abstract
+method.
+
+## A static method as implementation
+
+A property of type `PolymorphicConfiguration<? extends F>` (a single value, an entry of a list, or an
+`@InstanceFormat` instance) whose interface `F` has exactly one abstract method also takes a static
+Java method as its value (`MethodReference` in `com.top_logic.basic.config.script`). Use it for a
+function that is easier to write, test and debug in Java than in TL-Script, but is too small for an
+implementation class of its own: several functions of an application live as static methods in one
+class.
+
+```java
+public class Tickets {
+	public static boolean isDone(Object ticket) {
+		return ((TLObject) ticket).tValueByName("state") == done();
+	}
+}
+```
+
+The method is referenced by the qualified name of its class and its name, separated by `#`, as
+attribute, as element content, or in element form with the property `method` (the only form for an
+entry of a list):
+
+```xml
+<table selectionFilter="my.app.Tickets#isDone"/>
+
+<table>
+	<selectionFilter method="my.app.Tickets#isDone"/>
+</table>
+```
+
+Such a text is neither a class name nor a TL-Script, so the three kinds of values do not collide. A
+reference is written back as attribute where the property is written as attribute, and as element
+with the property `method` for an entry of a list. The JSON form of a configuration takes the same reference as string, or as object
+`{"method": "my.app.Tickets#isDone"}`.
+
+The mechanism does not depend on TL-Script. It also applies to a property annotated
+`@NoScriptImplementation` and in an application without the module `tl-model-search`. It does not
+apply to a `ScriptFunction0` to `ScriptFunction4` property, whose value is a script configuration of
+its own type.
+
+**Matching.** The referenced method is the only method with the given name of the given class that
+
+- is `public` and `static`, in a `public` class,
+- has as many parameters as the method of `F` (the values of a variable arity parameter are passed
+  as one array),
+- accepts each argument: the parameter type of `F` is assignable to the parameter type of the static
+  method,
+- returns a result of `F`: its return type is assignable to the return type of the method of `F`. A
+  method of `F` without result is implemented by a static method with any result or without one.
+
+The types of `F` are resolved with the type arguments of the property: for a
+`PolymorphicConfiguration<Function<String, Integer>>`, the static method takes a `String` (or a
+super type of it) and returns an `Integer` (or `int`). All types are compared by their erasure, a
+primitive type and its wrapper type fit each other, a primitive type is not widened. Overloaded
+methods are told apart by these rules; a method declaring generic types of its own is compared by
+their bounds.
+
+A function evaluated in an [environment](#scripts-with-an-environment) needs nothing special: the
+environment is the first argument, e.g. `static Object value(InputValues inputs, Object row)` for an
+`ItemFunction`.
+
+The instance is a proxy of `F` that calls the static method. An exception of the static method
+reaches the caller unchanged. A `default` method of `F` keeps its Java body. Two instances
+referencing the same method for the same interface are equal.
+
+**Errors.** A reference given as attribute or element content is resolved when the configuration is
+read, a reference in element form when the configuration is instantiated; both are configuration
+errors naming the location, never errors of the first call:
+
+- *The class 'my.app.Ticket' of the method reference 'my.app.Ticket#isDone' does not exist.*
+- *The class my.app.Tickets has no method 'isDon'. Expected is a public static method with the
+  signature: static boolean isDon(java.lang.Object)*
+- *No method 'isDone' of the class my.app.Tickets is a public static method of a public class that
+  matches the expected signature: static boolean isDone(java.lang.Object). Methods with this name:
+  public static boolean isDone(my.app.Ticket)* - the methods of that name are listed with their
+  modifiers, so a missing `static` or `public` shows.
+- *The method reference 'my.app.Tickets#isDone' is ambiguous: ...* with the candidates, if several
+  methods match (e.g. `isDone(Object)` and `isDone(TLObject)` for an argument of type `TLObject`).
+- *'my.app.Tickets#' is no reference to a static method.* for a missing method name, and in element
+  form for a missing `#`.
+- *The property 'builder' accepts no reference to a static method* for an interface with several
+  abstract methods.
+
+A configuration editor offers the option *Java method* besides the implementation classes and
+*TL-Script*, with a field for the reference; an invalid reference is reported at that field with the
+messages above.

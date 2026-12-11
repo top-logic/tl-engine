@@ -23,7 +23,8 @@
 	"Display label" shows objects by a label their display computes: the columns filter, sort and
 	export by that label. "Header roles" tints column headings in color roles and marks one with a
 	class of the application's stylesheet, beside a cell role and a row role; the Excel export fills
-	headings and cells in these roles.
+	headings and cells in these roles. "Column filters" shows the lists of values of the column
+	filters: "no value" in every column that can be empty, and a search for many values.
 	
 	A column declared with visible="false" ("Share" in "Map rows", "Due date" in "Transient rows"),
 	and a dynamic column its column-visible function rejects ("M3" in "Dynamic columns"), starts out
@@ -982,6 +983,85 @@
 						<row-role><![CDATA[$row.get(`tl.demo.projectManagement:Ticket#milestone`).get(`tl.demo.projectManagement:Milestone#approved`) ? null : 'info']]></row-role>
 						<export/>
 						<rows><![CDATA[all(`tl.demo.projectManagement:Ticket`)]]></rows>
+					</table>
+				</panel>
+			</tab>
+			<tab id="column-filters"
+				icon="css:bi bi-funnel"
+			>
+				<label>
+					<en>Column filters</en>
+					<de>Spaltenfilter</de>
+				</label>
+				<panel>
+					<title>
+						<en>Lists of values with "no value"</en>
+						<de>Wertelisten mit „Kein Wert“</de>
+					</title>
+					<!--
+						The rows are computed: 120 dictionaries. The list of values of every column ends with
+						"no value", matching the empty cells, also in the group column, which has no empty cell
+						(count 0). The item and number columns hold more distinct values than a list shows at
+						a time: their list offers a search field narrowing the values down. The notes are rich
+						text, filtered by their text and by a list holding only "no value", which also matches
+						a note whose markup shows no text. The two-valued done column has no empty cells and
+						offers no "no value".
+					-->
+					<table personalization-key="table-columns-column-filters">
+						<columns>
+							<computed-column name="item"
+								type="tl.core:String"
+							>
+								<label>
+									<en>Item</en>
+									<de>Eintrag</de>
+								</label>
+								<value><![CDATA[$row["item"]]]></value>
+							</computed-column>
+							<computed-column name="group"
+								type="tl.core:String"
+							>
+								<label>
+									<en>Group</en>
+									<de>Gruppe</de>
+								</label>
+								<value><![CDATA[$row["group"]]]></value>
+							</computed-column>
+							<computed-column name="number"
+								type="tl.core:Integer"
+							>
+								<label>
+									<en>Number</en>
+									<de>Zahl</de>
+								</label>
+								<value><![CDATA[$row["number"]]]></value>
+							</computed-column>
+							<computed-column name="notes"
+								type="tl.model.wysiwyg:Html"
+							>
+								<label>
+									<en>Notes</en>
+									<de>Notizen</de>
+								</label>
+								<value><![CDATA[$row["notes"]]]></value>
+							</computed-column>
+							<computed-column name="done"
+								type="tl.core:Boolean"
+							>
+								<label>
+									<en>Done</en>
+									<de>Erledigt</de>
+								</label>
+								<value><![CDATA[$row["done"]]]></value>
+							</computed-column>
+						</columns>
+						<rows><![CDATA[count(1, 121).map(n -> {
+	"item": if($n % 10 == 0, null, 'Item ' + $n),
+	"group": 'Group ' + ($n % 5 + 1),
+	"number": if($n % 7 == 0, null, $n * 3),
+	"notes": if($n % 8 == 0, null, if($n % 8 == 4, htmlText('<p></p>'), htmlText('<p>Note ' + $n + '</p>'))),
+	"done": $n % 2 == 0
+})]]></rows>
 					</table>
 				</panel>
 			</tab>

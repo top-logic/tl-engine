@@ -6,18 +6,17 @@
 package com.top_logic.layout.view.table;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
-import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * Configuration of a table that tints each of its rows in a color role computed from the row's
  * object.
  *
- * @implNote {@link RowFunction#rowRole(RowRoleConfig)} compiles the configured expression for the
+ * @implNote {@link RowFunction#rowRole(com.top_logic.basic.config.InstantiationContext, RowRoleConfig)} compiles the configured expression for the
  *           rows of a table.
  */
 public interface RowRoleConfig extends ConfigurationItem {
@@ -63,7 +62,6 @@ public interface RowRoleConfig extends ConfigurationItem {
 	@Name(ROW_ROLE)
 	@Nullable
 	@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
-	@ScriptContextVariables(InputScript.Variables.class)
-	Expr getRowRole();
+	PolymorphicConfiguration<? extends ItemFunction> getRowRole();
 
 }

@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.security;
 
+import java.util.List;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.Collections;
 import java.util.Set;
 
@@ -19,15 +21,12 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ActionScript;
-import com.top_logic.layout.view.command.ActionScriptVariables;
 import com.top_logic.layout.view.command.CommandArguments;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
@@ -137,8 +136,7 @@ public class CreateAccess implements AccessCheck {
 		 */
 		@Name(IN)
 		@Nullable
-		@ScriptContextVariables(ActionScriptVariables.class)
-		Expr getIn();
+		PolymorphicConfiguration<? extends CheckedObjectsFunction> getIn();
 
 		/**
 		 * The qualified name of the composition reference of the context the created object is
@@ -185,7 +183,8 @@ public class CreateAccess implements AccessCheck {
 		_owner = "the access creation at " + config.location();
 		_referenceRef = config.getReference();
 		_scope = ActionScope.of(context);
-		_in = config.getIn() == null ? null : ActionScript.compileWithoutSecurity(config.getIn(), _scope);
+		CheckedObjectsFunction in = context.getInstance(config.getIn());
+		_in = in == null ? null : ActionScript.of(in, List.of());
 		resolveTypes(context, config.getType());
 	}
 

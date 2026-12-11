@@ -23,10 +23,9 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.config.order.DisplayOrder;
+import com.top_logic.basic.config.script.ScriptIntermediateResult;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.layout.form.values.edit.annotation.DisplayMinimized;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.service.openapi.client.registry.conf.InParameterContext;
 import com.top_logic.service.openapi.client.registry.conf.MethodDefinition;
 import com.top_logic.service.openapi.client.registry.impl.call.Call;
@@ -36,7 +35,7 @@ import com.top_logic.service.openapi.client.registry.impl.value.ParameterValue;
 
 /**
  * {@link ResponseHandlerFactory} reading the response body in a configured format and post
- * processes the answer using an {@link Expr}.
+ * processes the answer using a {@link Config#getPostProcessing() function}.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -91,9 +90,9 @@ public class ResponseHandlerByExpression extends AbstractConfiguredInstance<Resp
 		 * Function computing the actual result of the service method invocation.
 		 *
 		 * <p>
-		 * The function expects the response object in the configured {@link #getFormat()} from the
-		 * external API as first argument. If {@link #getAdditionalArguments()} are configured they
-		 * are also passed to this function.
+		 * The function receives the response object in the configured {@link #getFormat()} from the
+		 * external API as first argument, followed by one argument per entry of
+		 * {@link #getAdditionalArguments()}, in their order.
 		 * </p>
 		 *
 		 * <p>
@@ -101,7 +100,39 @@ public class ResponseHandlerByExpression extends AbstractConfiguredInstance<Resp
 		 * </p>
 		 */
 		@Name(POST_PROCESSING)
-		Expr getPostProcessing();
+		PolymorphicConfiguration<? extends PostProcessing> getPostProcessing();
+
+		/**
+		 * Setter for {@link #getPostProcessing()}.
+		 */
+		void setPostProcessing(PolymorphicConfiguration<? extends PostProcessing> value);
+
+		/**
+		 * The computation of the result of a service method invocation from the response of the
+		 * external API.
+		 */
+		interface PostProcessing {
+
+			/**
+			 * Computes the result of the service method invocation.
+			 *
+			 * <p>
+			 * The external API is called during the evaluation of the script calling the function,
+			 * so the result is an intermediate value of that script.
+			 * </p>
+			 *
+			 * @param response
+			 *        The response of the external API in the configured {@link Config#getFormat()
+			 *        format}.
+			 * @param additionalArguments
+			 *        The values of the configured {@link Config#getAdditionalArguments() additional
+			 *        arguments}, in their order.
+			 * @return The result of the invocation.
+			 */
+			@ScriptIntermediateResult
+			Object process(Object response, Object... additionalArguments);
+
+		}
 
 		/**
 		 * The format in which the content of the message must be processed.
@@ -109,6 +140,8 @@ public class ResponseHandlerByExpression extends AbstractConfiguredInstance<Resp
 		@Name(FORMAT)
 		ResponseFormat getFormat();
 	}
+
+	private final Config.PostProcessing _postProcessing;
 
 	/**
 	 * Creates a {@link ResponseHandlerByExpression} from configuration.
@@ -121,11 +154,12 @@ public class ResponseHandlerByExpression extends AbstractConfiguredInstance<Resp
 	@CalledByReflection
 	public ResponseHandlerByExpression(InstantiationContext context, Config<?> config) {
 		super(context, config);
+		_postProcessing = context.getInstance(config.getPostProcessing());
 	}
 
 	@Override
 	public ResponseHandler create(MethodSpec method) {
-		QueryExecutor postProcessor = QueryExecutor.compileOptional(getConfig().getPostProcessing());
+		Config.PostProcessing postProcessor = _postProcessing;
 		List<ResponseExtractor> arguments =
 			TypedConfigUtil.createInstanceList(getConfig().getAdditionalArguments())
 				.stream().map(x -> x.newExtractor(method)).collect(Collectors.toList());
@@ -137,7 +171,7 @@ public class ResponseHandlerByExpression extends AbstractConfiguredInstance<Resp
 	 * Implementation of {@link ResponseHandlerByExpression}.
 	 */
 	protected class Handler implements ResponseHandler {
-		private QueryExecutor _postProcessor;
+		private Config.PostProcessing _postProcessor;
 
 		private List<ResponseExtractor> _arguments;
 
@@ -145,8 +179,16 @@ public class ResponseHandlerByExpression extends AbstractConfiguredInstance<Resp
 
 		/**
 		 * Creates a {@link Handler}.
+		 *
+		 * @param postProcessor
+		 *        The function computing the result from the response, {@code null} to return the
+		 *        response as it is.
+		 * @param arguments
+		 *        The extractors of the additional arguments of the given function.
+		 * @param format
+		 *        The format in which the response is read.
 		 */
-		public Handler(QueryExecutor postProcessor, List<ResponseExtractor> arguments, ResponseFormat format) {
+		public Handler(Config.PostProcessing postProcessor, List<ResponseExtractor> arguments, ResponseFormat format) {
 			_postProcessor = postProcessor;
 			_arguments = arguments;
 			_format = format;
@@ -187,16 +229,11 @@ public class ResponseHandlerByExpression extends AbstractConfiguredInstance<Resp
 
 			if (_postProcessor != null) {
 				int cnt = _arguments.size();
-				if (cnt > 0) {
-					Object[] arguments = new Object[cnt + 1];
-					arguments[0] = result;
-					for (int n = 0; n < cnt; n++) {
-						arguments[n + 1] = _arguments.get(n).extract(call, response);
-					}
-					result = _postProcessor.executeIntermediate(arguments);
-				} else {
-					result = _postProcessor.executeIntermediate(result);
+				Object[] additionalArguments = new Object[cnt];
+				for (int n = 0; n < cnt; n++) {
+					additionalArguments[n] = _arguments.get(n).extract(call, response);
 				}
+				result = _postProcessor.process(result, additionalArguments);
 			}
 
 			return result;

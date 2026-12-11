@@ -157,11 +157,11 @@ public class TestTreeTableSubtreeSelection extends BasicTestCase {
 	private static final String ROW_INDEX = "index";
 
 	/**
-	 * Key of what the checkbox of a row shows, in an entry of {@link #SUBTREE_SELECTION}.
+	 * State key of the indexes of the selected rows among the rows sent.
 	 *
 	 * @implNote Restated here because {@link TableViewControl} keeps it private.
 	 */
-	private static final String CHECK = "check";
+	private static final String SELECTED_ROWS = "selectedRows";
 
 	/**
 	 * Key of how completely the subtree below a row is selected, in an entry of
@@ -227,7 +227,7 @@ public class TestTreeTableSubtreeSelection extends BasicTestCase {
 		Set<Object> expected = Set.of(W, REJ1, REJ2, STOP, LEAF);
 		assertEquals(expected, control.getSelectedKeys());
 		assertEquals(expected, channelObjects());
-		assertState(control, W, ALL, ALL);
+		assertState(control, W, true, ALL);
 	}
 
 	/**
@@ -244,18 +244,18 @@ public class TestTreeTableSubtreeSelection extends BasicTestCase {
 		expand(control, STOP);
 		toggleRow(control, S1);
 		assertEquals(Set.of(W, REJ, REJ1, REJ2, STOP, S1, LEAF), control.getSelectedKeys());
-		assertState(control, W, ALL, ALL);
+		assertState(control, W, true, ALL);
 
 		selectSubtree(control, S1, true);
 		assertEquals(Set.of(W, REJ, REJ1, REJ2, STOP, S1, S11, S12, LEAF), control.getSelectedKeys());
 		assertEquals(control.getSelectedKeys(), channelObjects());
-		assertState(control, S1, ALL, ALL);
-		assertState(control, W, ALL, ALL);
+		assertState(control, S1, true, ALL);
+		assertState(control, W, true, ALL);
 
 		selectSubtree(control, W, false);
 		assertEquals(Set.of(), control.getSelectedKeys());
 		assertEquals(Set.of(), channelObjects());
-		assertState(control, W, NONE, NONE);
+		assertState(control, W, false, NONE);
 	}
 
 	/**
@@ -268,8 +268,8 @@ public class TestTreeTableSubtreeSelection extends BasicTestCase {
 
 		assertEquals(Set.of(STOP), control.getSelectedKeys());
 		assertEquals(Set.of(STOP), channelObjects());
-		assertState(control, STOP, ALL, ALL);
-		assertState(control, W, SOME, SOME);
+		assertState(control, STOP, true, ALL);
+		assertState(control, W, false, SOME);
 	}
 
 	/**
@@ -279,32 +279,32 @@ public class TestTreeTableSubtreeSelection extends BasicTestCase {
 	 */
 	public void testClickCycle() throws Exception {
 		TableViewControl<?> control = control(MULTI, SCRIPTS);
-		assertState(control, W, NONE, NONE);
+		assertState(control, W, false, NONE);
 
 		clickCheckbox(control, W);
 		assertEquals(Set.of(W), control.getSelectedKeys());
-		assertState(control, W, SOME, NONE);
+		assertState(control, W, true, NONE);
 
 		clickCheckbox(control, W);
 		assertEquals(Set.of(W, REJ1, REJ2, STOP, LEAF), control.getSelectedKeys());
-		assertState(control, W, ALL, ALL);
+		assertState(control, W, true, ALL);
 
 		clickCheckbox(control, W);
 		assertEquals(Set.of(REJ1, REJ2, STOP, LEAF), control.getSelectedKeys());
-		assertState(control, W, SOME, ALL);
+		assertState(control, W, false, ALL);
 
 		clickCheckbox(control, W);
 		assertEquals(Set.of(), control.getSelectedKeys());
-		assertState(control, W, NONE, NONE);
+		assertState(control, W, false, NONE);
 
 		for (String row : List.of(STOP, LEAF)) {
 			clickCheckbox(control, row);
 			assertEquals(Set.of(row), control.getSelectedKeys());
-			assertState(control, row, ALL, ALL);
+			assertState(control, row, true, ALL);
 
 			clickCheckbox(control, row);
 			assertEquals(Set.of(), control.getSelectedKeys());
-			assertState(control, row, NONE, NONE);
+			assertState(control, row, false, NONE);
 		}
 	}
 
@@ -340,7 +340,7 @@ public class TestTreeTableSubtreeSelection extends BasicTestCase {
 		selectSubtree(control, W, true);
 
 		assertEquals(Set.of(W, REJ, REJ1, REJ2, STOP, S1, S11, S12, S2, LEAF), control.getSelectedKeys());
-		assertState(control, W, ALL, ALL);
+		assertState(control, W, true, ALL);
 	}
 
 	/**
@@ -352,12 +352,12 @@ public class TestTreeTableSubtreeSelection extends BasicTestCase {
 
 		selectSubtree(control, W, true);
 		assertEquals(Set.of(W, REJ, STOP, LEAF), control.getSelectedKeys());
-		assertState(control, W, ALL, ALL);
-		assertState(control, REJ, ALL, ALL);
+		assertState(control, W, true, ALL);
+		assertState(control, REJ, true, ALL);
 
 		expand(control, REJ);
-		assertState(control, REJ, SOME, NONE);
-		assertState(control, W, SOME, SOME);
+		assertState(control, REJ, true, NONE);
+		assertState(control, W, true, SOME);
 
 		selectAll(control, true);
 		assertEquals(Set.of(W, REJ, REJ1, REJ2, STOP, LEAF, V, V1), control.getSelectedKeys());
@@ -398,9 +398,18 @@ public class TestTreeTableSubtreeSelection extends BasicTestCase {
 		}
 	}
 
-	private static void assertState(TableViewControl<?> control, String object, String check, String descendants) {
+	/**
+	 * Asserts what the client learns about the row of the given object to draw its checkbox:
+	 * whether the row is selected itself, and how completely the rows of its subtree below it are
+	 * selected.
+	 */
+	private static void assertState(TableViewControl<?> control, String object, boolean selected,
+			String descendants) {
 		Map<?, ?> entry = entry(control, object);
-		assertEquals("Check of " + object, check, entry.get(CHECK));
+		List<?> selectedRows = (List<?>) state(control).get(SELECTED_ROWS);
+		assertNotNull("No selected rows.", selectedRows);
+		assertEquals("Selection of " + object, selected,
+			selectedRows.stream().anyMatch(index -> ((Number) index).intValue() == rows(control).indexOf(object)));
 		assertEquals("Descendants of " + object, descendants, entry.get(DESCENDANTS));
 	}
 

@@ -259,30 +259,6 @@ public final class SubtreeSelection<R> {
 		}
 
 		/**
-		 * How completely the subtree of the given row is selected, the row itself included where
-		 * it {@link SubtreeSelection#counts(Row) counts}.
-		 *
-		 * <p>
-		 * {@link State#NONE} while neither the row nor any row of its subtree below it is selected,
-		 * {@link State#ALL} while all rows of its subtree are, and {@link State#SOME} otherwise. A
-		 * row the filter rejects is not part of its own subtree: whether it is selected itself
-		 * does not keep its subtree from being completely selected, but makes it partially
-		 * selected while nothing below it is.
-		 * </p>
-		 */
-		public State subtree(Row<R> row) {
-			State descendants = descendants(row);
-			boolean selected = isSelected(row);
-			if (!selected && descendants == State.NONE) {
-				return State.NONE;
-			}
-			if (descendants == State.ALL && (selected || !counts(row))) {
-				return State.ALL;
-			}
-			return State.SOME;
-		}
-
-		/**
 		 * How completely the subtrees of all top-level rows are selected: {@link State#ALL} while
 		 * every row of them is selected, and there is one.
 		 */

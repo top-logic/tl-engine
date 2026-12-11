@@ -67,9 +67,6 @@ const SUBTREE_SELECTION = 'subtreeSelection';
 /** The key of the row index of a subtree state. */
 const SUBTREE_INDEX = 'index';
 
-/** The key of what the checkbox of the row shows, in a subtree state. */
-const SUBTREE_CHECK = 'check';
-
 /** The key of how completely the rows below the row are selected, in a subtree state. */
 const SUBTREE_DESCENDANTS = 'descendants';
 
@@ -84,6 +81,9 @@ const NONE = 'none';
 const SOME = 'some';
 
 const ALL = 'all';
+
+/** The class of a box drawn outlined (CheckboxPartProps.outlined). */
+const OUTLINED_CLASS = 'tl-checkbox--outlined';
 
 /** The column of every row. */
 const COL_INFO = 'info';
@@ -100,8 +100,8 @@ function row(index: number): Record<string, unknown> {
 }
 
 /** The subtree state of the row of the given index. */
-function subtree(index: number, check: string, descendants: string): Record<string, unknown> {
-  return { [SUBTREE_INDEX]: index, [SUBTREE_CHECK]: check, [SUBTREE_DESCENDANTS]: descendants };
+function subtree(index: number, descendants: string): Record<string, unknown> {
+  return { [SUBTREE_INDEX]: index, [SUBTREE_DESCENDANTS]: descendants };
 }
 
 let sent: Sent[] = [];
@@ -137,8 +137,8 @@ afterAll(() => {
   document.body.replaceChildren();
 });
 
-/** Mounts a table of four rows selecting several of them, and records the commands it sends. */
-function mountTable(state: Record<string, unknown>): void {
+/** Mounts a table of the given number of rows selecting several of them, and records the commands it sends. */
+function mountTable(state: Record<string, unknown>, rowCount = 4): void {
   sent = [];
   vi.stubGlobal('ResizeObserver', class {
     observe(): void {}
@@ -157,8 +157,8 @@ function mountTable(state: Record<string, unknown>): void {
   document.body.appendChild(element);
   act(() => mount(TABLE_ID, 'TLTableView', {
     columns: [{ name: COL_INFO, label: 'Info', width: 100, sortable: false }],
-    rows: [row(0), row(1), row(2), row(3)],
-    totalRowCount: 4,
+    rows: Array.from({ length: rowCount }, (_, index) => row(index)),
+    totalRowCount: rowCount,
     viewportStart: 0,
     selectionMode: 'multi',
     ...state,
@@ -180,6 +180,14 @@ function headerBox(): HTMLInputElement {
   return box!;
 }
 
+/** What a checkbox shows: its tick, its dash, and whether it is drawn outlined instead of filled. */
+type Shown = { checked: boolean; indeterminate: boolean; outlined: boolean };
+
+/** What the given checkbox shows. */
+function shown(box: HTMLInputElement): Shown {
+  return { checked: box.checked, indeterminate: box.indeterminate, outlined: box.classList.contains(OUTLINED_CLASS) };
+}
+
 /** Clicks the given checkbox. */
 function click(box: HTMLInputElement): void {
   act(() => box.click());
@@ -198,18 +206,72 @@ describe('the checkbox of a row in a table selecting subtrees', () => {
   const states = {
     [SELECTED_ROWS]: [1, 2],
     [SUBTREE_SELECTION]: [
-      subtree(0, NONE, NONE),
-      subtree(1, SOME, NONE),
-      subtree(2, ALL, ALL),
-      subtree(3, SOME, ALL),
+      subtree(0, NONE),
+      subtree(1, NONE),
+      subtree(2, ALL),
+      subtree(3, ALL),
     ],
   };
 
-  it('shows whether the subtree is selected not at all, partially or completely', () => {
-    mountTable(states);
+  /**
+   * One row per combination of the selection of the row and of the rows below it: row 0 nothing,
+   * row 1 the row alone, row 2 the row and some rows below it, row 3 the row and all rows below it,
+   * row 4 some rows below the row, the row not, row 5 all rows below the row, the row not.
+   */
+  const combinations = {
+    [SELECTED_ROWS]: [1, 2, 3],
+    [SUBTREE_SELECTION]: [
+      subtree(0, NONE),
+      subtree(1, NONE),
+      subtree(2, SOME),
+      subtree(3, ALL),
+      subtree(4, SOME),
+      subtree(5, ALL),
+    ],
+  };
 
-    expect([0, 1, 2, 3].map(index => [rowBox(index).checked, rowBox(index).indeterminate]))
-      .toEqual([[false, false], [false, true], [true, false], [false, true]]);
+  it('is empty where neither the row nor a row below it is selected', () => {
+    mountTable(combinations, 6);
+    expect(shown(rowBox(0))).toEqual({ checked: false, indeterminate: false, outlined: false });
+  });
+
+  it('shows an outlined tick where the row is selected and none of the rows below it', () => {
+    mountTable(combinations, 6);
+    expect(shown(rowBox(1))).toEqual({ checked: true, indeterminate: false, outlined: true });
+  });
+
+  it('shows an outlined tick where the row is selected and some of the rows below it', () => {
+    mountTable(combinations, 6);
+    expect(shown(rowBox(2))).toEqual({ checked: true, indeterminate: false, outlined: true });
+  });
+
+  it('shows a filled tick where the row and all rows below it are selected', () => {
+    mountTable(combinations, 6);
+    expect(shown(rowBox(3))).toEqual({ checked: true, indeterminate: false, outlined: false });
+  });
+
+  it('shows an outlined dash where some rows below the row are selected, the row not', () => {
+    mountTable(combinations, 6);
+    expect(shown(rowBox(4))).toEqual({ checked: false, indeterminate: true, outlined: true });
+  });
+
+  it('shows a filled dash where all rows below the row are selected, the row not', () => {
+    mountTable(combinations, 6);
+    expect(shown(rowBox(5))).toEqual({ checked: false, indeterminate: true, outlined: false });
+  });
+
+  it('tells the row selected alone from the rows below it selected without the row', () => {
+    mountTable(combinations, 6);
+    expect(shown(rowBox(1))).not.toEqual(shown(rowBox(4)));
+    expect(rowBox(1).checked).toBe(true);
+    expect(rowBox(4).checked).toBe(false);
+  });
+
+  it('draws a selected row without rows below it as an ordinary checked box', () => {
+    // A row without counting rows below it reports all of them selected exactly while it is selected.
+    mountTable({ [SELECTED_ROWS]: [0], [SUBTREE_SELECTION]: [subtree(0, ALL), subtree(1, NONE)] });
+    expect(shown(rowBox(0))).toEqual({ checked: true, indeterminate: false, outlined: false });
+    expect(shown(rowBox(1))).toEqual({ checked: false, indeterminate: false, outlined: false });
   });
 
   it('selects the row where nothing is selected', async () => {
@@ -239,18 +301,17 @@ describe('the checkbox of a row in a table selecting subtrees', () => {
   it('toggles the row where some of the rows below it are selected', async () => {
     mountTable({
       [SELECTED_ROWS]: [0],
-      [SUBTREE_SELECTION]: [subtree(0, SOME, SOME), subtree(1, NONE, NONE), subtree(2, NONE, NONE),
-        subtree(3, NONE, NONE)],
+      [SUBTREE_SELECTION]: [subtree(0, SOME), subtree(1, NONE), subtree(2, NONE), subtree(3, NONE)],
     });
-    expect(rowBox(0).indeterminate).toBe(true);
+    expect(shown(rowBox(0))).toEqual({ checked: true, indeterminate: false, outlined: true });
     click(rowBox(0));
     await expectSent([{ command: CMD_SELECT, args: { [ARG_ROW_ID]: 'r0', [ARG_CTRL_KEY]: true, [ARG_SHIFT_KEY]: false } }]);
   });
 
   it('follows the subtree states the server sends', () => {
     mountTable(states);
-    act(() => listeners.get(TABLE_ID)!({ [SUBTREE_SELECTION]: [subtree(0, ALL, ALL)], [SELECTED_ROWS]: [0] }));
-    expect([rowBox(0).checked, rowBox(0).indeterminate]).toEqual([true, false]);
+    act(() => listeners.get(TABLE_ID)!({ [SUBTREE_SELECTION]: [subtree(0, ALL)], [SELECTED_ROWS]: [0] }));
+    expect(shown(rowBox(0))).toEqual({ checked: true, indeterminate: false, outlined: false });
   });
 
   it('leaves the header checkbox selecting all rows', async () => {
@@ -265,8 +326,10 @@ describe('the checkbox of a row in a flat table', () => {
   it('shows the selection of the row and toggles it', async () => {
     mountTable({ [SELECTED_ROWS]: [1] });
 
-    expect([0, 1].map(index => [rowBox(index).checked, rowBox(index).indeterminate]))
-      .toEqual([[false, false], [true, false]]);
+    expect([0, 1].map(index => shown(rowBox(index)))).toEqual([
+      { checked: false, indeterminate: false, outlined: false },
+      { checked: true, indeterminate: false, outlined: false },
+    ]);
 
     click(rowBox(1));
     await expectSent([{ command: CMD_SELECT, args: { [ARG_ROW_ID]: 'r1', [ARG_CTRL_KEY]: true, [ARG_SHIFT_KEY]: false } }]);

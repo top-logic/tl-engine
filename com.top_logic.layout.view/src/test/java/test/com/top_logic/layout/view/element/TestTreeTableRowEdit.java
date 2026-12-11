@@ -507,31 +507,31 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 			stored.add(((TLObjectOverlay) row).getBase());
 		}
 		assertEquals(Set.of(_stepA, _substepA1), stored);
-		assertSubtreeState(control, 0, "all", "all");
-		assertSubtreeState(control, 1, "none", "none");
+		assertSubtreeState(control, 0, true, "all");
+		assertSubtreeState(control, 1, false, "none");
 
 		expand(table, _stepA);
 		assertEquals(List.of(_stepA, _substepA1, _itemA, _stepB), rowKeys(table));
-		assertSubtreeState(control, 0, "all", "all");
-		assertSubtreeState(control, 1, "all", "all");
-		assertSubtreeState(control, 2, "none", "none");
+		assertSubtreeState(control, 0, true, "all");
+		assertSubtreeState(control, 1, true, "all");
+		assertSubtreeState(control, 2, false, "none");
 
 		control.executeCommand(TableViewControl.CMD_SELECT_SUBTREE,
 			Map.of(SelectSubtreeArguments.ROW_ID, control.rowIdAt(0),
 				SelectSubtreeArguments.SELECTED, Boolean.FALSE));
 		assertEquals(Set.of(), control.getSelectedKeys());
 		assertNull(_selected.get());
-		assertSubtreeState(control, 0, "none", "none");
+		assertSubtreeState(control, 0, false, "none");
 	}
 
 	/**
-	 * Asserts what the checkbox of the row at the given index shows, and how completely the rows
-	 * of its subtree below it are selected.
+	 * Asserts what the client learns about the row at the given index to draw its checkbox: whether
+	 * the row is selected itself, and how completely the rows of its subtree below it are selected.
 	 *
 	 * @implNote The state keys are restated here because {@link TableViewControl} keeps them
 	 *           private.
 	 */
-	private static void assertSubtreeState(TableViewControl<TLObject> control, int index, String check,
+	private static void assertSubtreeState(TableViewControl<TLObject> control, int index, boolean selected,
 			String descendants) {
 		Map<?, ?> state;
 		try {
@@ -539,10 +539,11 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		} catch (JSON.ParseException ex) {
 			throw new AssertionError("Not the JSON state of a control.", ex);
 		}
+		assertEquals("Selection of row " + index, selected,
+			((List<?>) state.get("selectedRows")).stream().anyMatch(row -> ((Number) row).intValue() == index));
 		for (Object entry : (List<?>) state.get("subtreeSelection")) {
 			Map<?, ?> map = (Map<?, ?>) entry;
 			if (((Number) map.get("index")).intValue() == index) {
-				assertEquals("Check of row " + index, check, map.get("check"));
 				assertEquals("Descendants of row " + index, descendants, map.get("descendants"));
 				return;
 			}

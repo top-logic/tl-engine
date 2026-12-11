@@ -5,9 +5,11 @@
 	its parts.
 	
 	The checkbox of a row cycles through four steps: the first click selects the row, the second its
-	subtree, the third deselects the row, the fourth everything below it. The checkbox of a row shows
-	"partially" while only a part of its subtree is selected. The checkbox in the header selects and
-	deselects the subtrees of the top-level assemblies, also below closed rows.
+	subtree, the third deselects the row, the fourth everything below it. The mark of the checkbox
+	tells about the row - a tick while it is selected, a dash while only rows below it are -, its
+	fill about the rows below it: filled while all of them are selected, outlined otherwise. The
+	checkbox in the header selects and deselects the subtrees of the top-level assemblies, also below
+	closed rows.
 	
 	Two scripts restrict what the subtree of a row is:
 	- <subtree-selection-filter> skips the assemblies marked "Excluded" ("Accessories", "Cable ties"):

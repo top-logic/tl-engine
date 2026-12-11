@@ -343,16 +343,14 @@ const STATE_SUBTREE_SELECTION = 'subtreeSelection';
 /** Key of an entry of {@link STATE_SUBTREE_SELECTION}: the index of its row. */
 const SUBTREE_INDEX = 'index';
 
-/** Key of an entry of {@link STATE_SUBTREE_SELECTION}: what the checkbox of the row shows. */
-const SUBTREE_CHECK = 'check';
-
 /**
  * Key of an entry of {@link STATE_SUBTREE_SELECTION}: how completely the rows of the subtree below
- * the row are selected, which decides what a click on its checkbox sends (see checkboxCommand).
+ * the row are selected, which decides what its checkbox shows (see checkboxDrawing) and what a click
+ * on it sends (see checkboxCommand).
  */
 const SUBTREE_DESCENDANTS = 'descendants';
 
-/** Value of a selection state ({@link SUBTREE_CHECK}, {@link SUBTREE_DESCENDANTS}, selectAllState): nothing selected. */
+/** Value of a selection state ({@link SUBTREE_DESCENDANTS}, selectAllState): nothing selected. */
 const SELECTION_NONE = 'none';
 
 /** Value of a selection state: some, but not all selected. */
@@ -366,6 +364,39 @@ type SubtreeState = Record<string, unknown>;
 
 /** The subtree states of a table without them, shared so that it keeps its identity. */
 const NO_SUBTREES: SubtreeState[] = [];
+
+/** What the checkbox of a row shows: the props of the part `Checkbox` drawing it. */
+export interface CheckboxDrawing {
+  checked: boolean;
+  indeterminate: boolean;
+  outlined: boolean;
+}
+
+/**
+ * What the checkbox of a row shows.
+ *
+ * In a table selecting subtrees the box shows two facts. Its mark tells about the row: a tick where
+ * the row is selected, a dash where it is not but some row below it is. Its fill tells about the
+ * rows below it: the box is filled where all of them are selected, else outlined. A row with no
+ * rows below it counts all of them as selected exactly while it is selected itself, so its box is
+ * an ordinary filled or empty one. Everywhere else the box shows whether the row is selected.
+ *
+ * @param selected Whether the row is selected itself.
+ * @param subtree The entry of {@link STATE_SUBTREE_SELECTION} of the row, absent outside a table
+ *   selecting subtrees.
+ */
+export function checkboxDrawing(selected: boolean, subtree: SubtreeState | undefined): CheckboxDrawing {
+  if (subtree === undefined) {
+    return { checked: selected, indeterminate: false, outlined: false };
+  }
+  const descendants = subtree[SUBTREE_DESCENDANTS];
+  const below = descendants === SELECTION_SOME || descendants === SELECTION_ALL;
+  return {
+    checked: selected,
+    indeterminate: !selected && below,
+    outlined: (selected || below) && descendants !== SELECTION_ALL,
+  };
+}
 
 /**
  * The command a click on the checkbox of a row sends, and its arguments besides the row.
@@ -2589,10 +2620,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
                     <Checkbox
                       small
                       aria-label={i18n['js.table.selectRow']}
-                      checked={subtreeByIndex.has(row.index)
-                        ? subtreeByIndex.get(row.index)![SUBTREE_CHECK] === SELECTION_ALL
-                        : isSelected(row)}
-                      indeterminate={subtreeByIndex.get(row.index)?.[SUBTREE_CHECK] === SELECTION_SOME}
+                      {...checkboxDrawing(isSelected(row), subtreeByIndex.get(row.index))}
                       onChange={() => handleCheckboxClick(row)}
                       tabIndex={-1}
                     />

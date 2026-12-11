@@ -296,8 +296,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/**
 	 * State key of how completely the subtrees of the {@link #ROWS rows sent} are selected, in a
 	 * table with {@link #hasSubtreeSelection() subtree selection}: a list with an entry for each
-	 * data row sent, telling its {@link #ROW_INDEX index}, its {@link #SUBTREE_CHECK check} and its
-	 * {@link #SUBTREE_DESCENDANTS descendants}.
+	 * data row sent, telling its {@link #ROW_INDEX index} and its {@link #SUBTREE_DESCENDANTS
+	 * descendants}.
 	 *
 	 * <p>
 	 * Pushed with {@link #SELECTED_ROWS}, only when it changed; absent in every other table.
@@ -308,22 +308,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	private static final String SUBTREE_SELECTION = "subtreeSelection";
 
 	/**
-	 * Key of an entry of {@link #SUBTREE_SELECTION}: what the checkbox of the row shows -
-	 * {@link #SELECT_ALL_NONE} (unchecked), {@link #SELECT_ALL_SOME} (partially) or
-	 * {@link #SELECT_ALL_ALL} (checked).
-	 *
-	 * @see SubtreeSelection.Evaluation#subtree(Row)
-	 */
-	private static final String SUBTREE_CHECK = "check";
-
-	/**
 	 * Key of an entry of {@link #SUBTREE_SELECTION}: how completely the rows of the subtree below
 	 * the row are selected - {@link #SELECT_ALL_NONE}, {@link #SELECT_ALL_SOME} or
-	 * {@link #SELECT_ALL_ALL}. Together with whether the row is selected itself, it decides what a
-	 * click on the checkbox of the row does: with some of them selected, it toggles the row; with
-	 * none, it selects the row - or, where the row is selected already, its subtree with
-	 * {@link #CMD_SELECT_SUBTREE}; with all, it deselects the row - or, where the row is not
-	 * selected, its subtree.
+	 * {@link #SELECT_ALL_ALL}. Together with whether the row is selected itself, it decides what the
+	 * checkbox of the row shows (see {@link #hasSubtreeSelection()}) and what a click on it does:
+	 * with some of them selected, it toggles the row; with none, it selects the row - or, where the
+	 * row is selected already, its subtree with {@link #CMD_SELECT_SUBTREE}; with all, it deselects
+	 * the row - or, where the row is not selected, its subtree.
 	 *
 	 * @see SubtreeSelection.Evaluation#descendants(Row)
 	 */
@@ -1262,11 +1253,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *
 	 * <p>
 	 * The checkbox of a row then cycles through selecting the row, its subtree, deselecting the row
-	 * and its subtree (see {@link #SUBTREE_DESCENDANTS}), and shows whether the subtree of the row
-	 * is selected completely, partially or not at all (see {@link #SUBTREE_CHECK}). The checkbox of
-	 * the header selects and deselects the subtrees of all top-level rows, the rows below collapsed
-	 * ones included. Which rows belong to a subtree, {@link #setSubtreeSelection(SubtreeSelection)}
-	 * decides.
+	 * and its subtree (see {@link #SUBTREE_DESCENDANTS}), and shows two facts: its mark tells
+	 * whether the row is selected (a tick) or, where it is not, whether some row below it is (a
+	 * dash); its fill tells whether all rows below it are selected (filled) or not (outlined). The
+	 * checkbox of the header selects and deselects the subtrees of all top-level rows, the rows
+	 * below collapsed ones included. Which rows belong to a subtree,
+	 * {@link #setSubtreeSelection(SubtreeSelection)} decides.
 	 * </p>
 	 */
 	public boolean hasSubtreeSelection() {
@@ -1804,7 +1796,6 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 				if (row.kind() == RowKind.DATA) {
 					Map<String, Object> entry = new LinkedHashMap<>();
 					entry.put(ROW_INDEX, Integer.valueOf(index));
-					entry.put(SUBTREE_CHECK, stateName(evaluation.subtree(row)));
 					entry.put(SUBTREE_DESCENDANTS, stateName(evaluation.descendants(row)));
 					entries.add(entry);
 				}

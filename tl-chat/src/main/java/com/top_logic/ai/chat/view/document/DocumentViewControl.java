@@ -19,8 +19,8 @@ import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
-import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.listener.Registration;
@@ -40,12 +40,9 @@ import com.top_logic.layout.view.command.CommandCliques;
 import com.top_logic.layout.view.command.DownloadAction;
 import com.top_logic.layout.view.command.ExecuteScriptAction;
 import com.top_logic.layout.view.command.GenericViewCommand;
-import com.top_logic.layout.view.command.LeaveEditModeAction;
-import com.top_logic.layout.view.command.StoreFormStateAction;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.WithResult;
 import com.top_logic.layout.view.command.WithResultActions;
-import com.top_logic.layout.view.command.WithTransactionAction;
 import com.top_logic.layout.view.element.CommandCarrierElement;
 import com.top_logic.layout.view.element.FieldElement;
 import com.top_logic.layout.view.element.FormElement;
@@ -70,9 +67,9 @@ import com.top_logic.model.search.expr.config.dom.Expr;
  * around a <code>&lt;form&gt;</code> that shows the rendering
  * ({@link GeneratedDocuments#view(GeneratedDocument)}) in an <code>&lt;html display="document"&gt;</code>
  * and, in edit mode, the <code>&lt;field&gt;</code> of the source. A document whose stored file is a
- * PDF shows it in a <code>&lt;pdf&gt;</code> viewer instead. The form saves the source through
- * {@link WriteSourceAction}, i.e. through {@link GeneratedDocuments#writeSource(GeneratedDocument, String)};
- * {@link SourceWritableRule} decides whether it offers to edit.
+ * PDF shows it in a <code>&lt;pdf&gt;</code> viewer instead. {@link SourceWritableRule} decides
+ * whether the form offers to edit; it does so only for a document whose source is a text, so the
+ * form's own save stores the edited source.
  * </p>
  *
  * <p>
@@ -218,14 +215,7 @@ public class DocumentViewControl extends ReactContentSwapControl {
 		set(panel, CommandCarrierElement.Config.COMMANDS, commands);
 		set(panel, ContainerElement.Config.CHILDREN, List.of(form(document, pdf)));
 
-		// Not the simple context: the transaction of the save chain looks up its action scope in it.
-		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(DocumentViewControl.class);
-		UIElement element = instantiation.getInstance(panel);
-		try {
-			instantiation.checkErrors();
-		} catch (ConfigurationException ex) {
-			throw new IllegalStateException("The document view's own composition is invalid.", ex);
-		}
+		UIElement element = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(panel);
 		showContent(List.of(element), context, null);
 	}
 
@@ -293,25 +283,10 @@ public class DocumentViewControl extends ReactContentSwapControl {
 		set(form, FormElement.Config.EDIT_MODE, new ChannelRef(EDIT));
 		set(form, FormElement.Config.EDIT_EXECUTABILITY,
 			List.of(TypedConfiguration.newConfigItem(SourceWritableRule.Config.class)));
-		set(form, FormElement.Config.SAVE_ACTIONS, saveActions());
 		set(form, ContainerElement.Config.CHILDREN, List.of(
 			visibleIf("!$" + EDIT, display),
 			visibleIf("$" + EDIT, field)));
 		return form;
-	}
-
-	/**
-	 * Stores the edited source and writes it through
-	 * {@link GeneratedDocuments#writeSource(GeneratedDocument, String)}, in one transaction, then
-	 * leaves the edit mode.
-	 */
-	private static List<PolymorphicConfiguration<?>> saveActions() {
-		WithTransactionAction.Config transaction = TypedConfiguration.newConfigItem(WithTransactionAction.Config.class);
-		List<PolymorphicConfiguration<?>> inner = List.of(
-			TypedConfiguration.newConfigItem(StoreFormStateAction.Config.class),
-			TypedConfiguration.newConfigItem(WriteSourceAction.Config.class));
-		set(transaction, WithTransactionAction.Config.ACTIONS, inner);
-		return List.of(transaction, TypedConfiguration.newConfigItem(LeaveEditModeAction.Config.class));
 	}
 
 	private static VisibleIfElement.Config visibleIf(String condition, UIElement.Config content) {

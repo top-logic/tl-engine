@@ -5,9 +5,9 @@
  */
 package com.top_logic.ai.core.session.persist;
 
-import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 import junit.framework.TestCase;
@@ -21,10 +21,8 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogReplay;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
-import com.top_logic.ai.core.session.persist.messages.PersistedConversationV2;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 
-import de.haumacher.msgbuf.io.StringR;
-import de.haumacher.msgbuf.json.JsonReader;
 
 /**
  * Tests for {@link InterruptedTranscript}: how the checkpoint of a run the process ended is closed
@@ -38,7 +36,7 @@ public class TestInterruptedTranscript extends TestCase {
 	 * The open parts are closed, and everything else - the user's message, the text, a finished
 	 * step, the ids - is kept as the user saw it.
 	 */
-	public void testOpenPartsAreClosedAndTheRestIsKept() throws IOException {
+	public void testOpenPartsAreClosedAndTheRestIsKept() {
 		ConversationLog log = new ConversationLog();
 		Turn turn = log.startTurn(T0);
 		turn.setUserParts(List.of(new Part.TextPart("u1", T0, "Leg den Beleg an.")));
@@ -48,12 +46,9 @@ public class TestInterruptedTranscript extends TestCase {
 		turn.addAssistantPart(Part.ToolCallPart.started("ask", T0.plusSeconds(3), "askUser", "{}", ToolMode.READ));
 		turn.addAssistantPart(Part.ApprovalPart.pending("ap", T0.plusSeconds(4), "write", "create", "{}",
 			"Changes shared data.", ToolMode.DATA_WRITE));
-		String before = ConversationLogSerializer.toJson(log);
+		Turn closed = closed(log).turns().get(0);
 
-		String after = InterruptedTranscript.close(before);
-
-		assertEquals("The turn keeps its id", turnId(before), turnId(after));
-		Turn closed = ConversationLogSerializer.fromJson(after).turns().get(0);
+		assertEquals("The turn keeps its id", turn.id(), closed.id());
 		assertEquals("Leg den Beleg an.", ((Part.TextPart) closed.userParts().get(0)).text());
 		List<Part> parts = closed.assistantParts();
 		assertEquals(5, parts.size());
@@ -83,7 +78,7 @@ public class TestInterruptedTranscript extends TestCase {
 	 * write that opened it, which is recorded before the part saying it began - while the writes of
 	 * an earlier iteration, whose transaction was committed, stay.
 	 */
-	public void testOpenTransactionIsRolledBack() throws IOException {
+	public void testOpenTransactionIsRolledBack() {
 		ConversationLog log = new ConversationLog();
 		Turn turn = log.startTurn(T0);
 		turn.setUserParts(List.of(new Part.TextPart("u1", T0, "Leg zwei Belege an.")));
@@ -103,8 +98,7 @@ public class TestInterruptedTranscript extends TestCase {
 		turn.addAssistantPart(Part.ApprovalPart.pending("ap", T0.plusSeconds(7), "third", "create", "{}",
 			"Changes shared data.", ToolMode.DATA_WRITE));
 
-		Turn closed = ConversationLogSerializer.fromJson(
-			InterruptedTranscript.close(ConversationLogSerializer.toJson(log))).turns().get(0);
+		Turn closed = closed(log).turns().get(0);
 
 		assertEquals("A committed write is persisted and stays so",
 			Part.ToolCallStatus.COMPLETED, call(closed, "first").status());
@@ -123,8 +117,7 @@ public class TestInterruptedTranscript extends TestCase {
 
 		// Continued later, the model is told the truth about the retracted write.
 		Conversation replayed = new Conversation();
-		ConversationLogReplay.rebuildMemory(ConversationLogSerializer.fromJson(
-			InterruptedTranscript.close(ConversationLogSerializer.toJson(log))), replayed);
+		ConversationLogReplay.rebuildMemory(closed(log), replayed);
 		ToolState secondResult = resultOf(replayed.messages(), "second");
 		assertTrue("Replayed as a failure, not as a write that happened: " + secondResult,
 			secondResult instanceof ToolState.Failed);
@@ -133,7 +126,7 @@ public class TestInterruptedTranscript extends TestCase {
 	/**
 	 * A turn whose transactions were all closed gets no rollback.
 	 */
-	public void testClosedTransactionIsNotRolledBack() throws IOException {
+	public void testClosedTransactionIsNotRolledBack() {
 		ConversationLog log = new ConversationLog();
 		Turn turn = log.startTurn(T0);
 		turn.addAssistantPart(written("first", T0.plusSeconds(1)));
@@ -142,8 +135,7 @@ public class TestInterruptedTranscript extends TestCase {
 		turn.addAssistantPart(new Part.TransactionPart("tx1c", T0.plusSeconds(3),
 			Part.TransactionType.COMMITTED, 42, null));
 
-		Turn closed = ConversationLogSerializer.fromJson(
-			InterruptedTranscript.close(ConversationLogSerializer.toJson(log))).turns().get(0);
+		Turn closed = closed(log).turns().get(0);
 
 		assertEquals(Part.ToolCallStatus.COMPLETED, call(closed, "first").status());
 		assertFalse(closed.assistantParts().stream().anyMatch(part -> part instanceof Part.TransactionPart tx
@@ -154,15 +146,14 @@ public class TestInterruptedTranscript extends TestCase {
 	 * A swept run's subagent that was still at work is ended as failed: no subagent survives a
 	 * restart, and its card must not say it is working for ever.
 	 */
-	public void testARunningSubagentIsEnded() throws IOException {
+	public void testARunningSubagentIsEnded() {
 		ConversationLog log = new ConversationLog();
 		Turn turn = log.startTurn(T0);
 		turn.setUserParts(List.of(new Part.TextPart("u1", T0, "Recherchiere im Hintergrund.")));
 		turn.addAssistantPart(subagent("running", "sa-1", Part.SubagentStatus.RUNNING));
 		turn.addAssistantPart(subagent("done", "sa-2", Part.SubagentStatus.DONE));
 
-		Turn closed = ConversationLogSerializer.fromJson(
-			InterruptedTranscript.close(ConversationLogSerializer.toJson(log))).turns().get(0);
+		Turn closed = closed(log).turns().get(0);
 
 		Part.SubagentPart running = (Part.SubagentPart) closed.findPart("running");
 		assertEquals(Part.SubagentStatus.FAILED, running.status());
@@ -193,14 +184,13 @@ public class TestInterruptedTranscript extends TestCase {
 	 * A subagent that stopped at its limit has ended; a restart leaves its card as it was instead of
 	 * calling it failed (#849).
 	 */
-	public void testASubagentStoppedAtItsLimitStaysAsItEnded() throws IOException {
+	public void testASubagentStoppedAtItsLimitStaysAsItEnded() {
 		ConversationLog log = new ConversationLog();
 		Turn turn = log.startTurn(T0);
 		turn.setUserParts(List.of(new Part.TextPart("u1", T0, "Recherchiere im Hintergrund.")));
 		turn.addAssistantPart(subagent("limit", "sa-1", Part.SubagentStatus.LIMIT));
 
-		Turn closed = ConversationLogSerializer.fromJson(
-			InterruptedTranscript.close(ConversationLogSerializer.toJson(log))).turns().get(0);
+		Turn closed = closed(log).turns().get(0);
 		assertEquals(Part.SubagentStatus.LIMIT, ((Part.SubagentPart) closed.findPart("limit")).status());
 
 		assertEquals(0, InterruptedTranscript.endInterruptedSubagents(log, T0.plusSeconds(60)));
@@ -213,11 +203,19 @@ public class TestInterruptedTranscript extends TestCase {
 	}
 
 	/**
-	 * Nothing recorded, nothing to close: a row without a checkpoint stays without one.
+	 * Nothing recorded, nothing to close: a run without a checkpoint stays without a turn.
 	 */
-	public void testNoTranscript() throws IOException {
-		assertNull(InterruptedTranscript.close(null));
-		assertEquals("", InterruptedTranscript.close(""));
+	public void testNoTranscript() {
+		List<PersistedTurn> turns = new ArrayList<>();
+		InterruptedTranscript.close(turns);
+		assertTrue(turns.isEmpty());
+	}
+
+	/** The log as the startup sweep leaves the turns a run recorded of it. */
+	private static ConversationLog closed(ConversationLog log) {
+		List<PersistedTurn> turns = ConversationLogSerializer.toDtos(log.turns());
+		InterruptedTranscript.close(turns);
+		return ConversationLogSerializer.fromDtos(turns);
 	}
 
 	private static Part.ToolCallPart written(String id, Instant at) {
@@ -237,10 +235,5 @@ public class TestInterruptedTranscript extends TestCase {
 		}
 		fail("No result for " + toolCallId);
 		return null;
-	}
-
-	private static String turnId(String transcript) throws IOException {
-		return PersistedConversationV2.readPersistedConversationV2(new JsonReader(new StringR(transcript)))
-			.getTurns().get(0).getId();
 	}
 }

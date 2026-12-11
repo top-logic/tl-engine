@@ -61,6 +61,7 @@ import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.Money;
@@ -103,6 +104,7 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.ToolExecutions;
 import com.top_logic.ai.core.tools.perception.BinaryPerception;
@@ -881,7 +883,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		AgentExecutionStore store = AgentExecutionStore.getInstance();
 		AgentSession session =
 			store.createSession(AgentExecutionStore.SessionKind.BACKGROUND, owner,
-				"ai.agentChatAsync: " + agentName);
+				"ai.agentChatAsync: " + agentName,
+				// The run auto-approves every tool call, see its tool context below.
+				ApprovalMode.AUTO_APPROVE);
 
 		Object messageContent = userMessage;
 		// Read on the calling thread, as the sub-session is: the run whose script starts this one, if
@@ -1209,7 +1213,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <b>Who reads the transcript.</b> The transcript holds the arguments and the results of the
 	 * tool calls, which the run read with the rights of its owner. A script that applies the access
 	 * rights of the current account reads the transcript only where this account may read the
-	 * attribute {@code transcript} of the run, as {@code $run.get(...)} does. With the shipped access
+	 * attribute {@code transcriptHtml} of the run, which shows the same turns, as
+	 * {@code $run.get(...)} does. With the shipped access
 	 * policy, these are the runs of the account itself, and every run for an administrator. For
 	 * another run, the result is {@code null}, as for an unknown handle. A script without access
 	 * checks, such as a scheduler task, reads the transcript of every run.
@@ -1220,17 +1225,18 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        {@link AgentSession} directly, an {@link AgentExecution} directly, or a run-id string.
 	 * @param usesSecurity
 	 *        Whether the call is evaluated with the access rights of the current account.
-	 * @return The serialized transcript, or {@code null} if the handle cannot be resolved to a run
+	 * @return The run's turns as JSON, or {@code null} if the handle cannot be resolved to a run
 	 *         whose transcript the current account may read, or no transcript has been recorded yet.
 	 */
 	public static String agentRunTranscript(Object handle, @UsesSecurity boolean usesSecurity) {
 		AgentExecution execution =
 			resolveExecution(handle, usesSecurity, SimpleBoundCommandGroup.READ, RUN_TRANSCRIPT_FUNCTION,
-				TlAiExecutionFactory.getTranscriptAgentExecutionAttr());
+				TlAiExecutionFactory.getTranscriptHtmlAgentExecutionAttr());
 		if (execution == null) {
 			return null;
 		}
-		return execution.getTranscript();
+		List<PersistedTurn> turns = AgentExecutionStore.getInstance().readTurns(execution);
+		return turns.isEmpty() ? null : ConversationLogSerializer.dtosToJson(turns);
 	}
 
 	/**
@@ -1907,7 +1913,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		}
 		try {
 			return AgentExecutionStore.getInstance()
-				.createSession(AgentExecutionStore.SessionKind.SCRIPT, currentPerson(), title);
+				.createSession(AgentExecutionStore.SessionKind.SCRIPT, currentPerson(), title,
+					// Both script entry points run with ToolContext.forCurrentUser(), which auto-approves.
+					ApprovalMode.AUTO_APPROVE);
 		} catch (RuntimeException ex) {
 			Logger.warn("Failed to create script session '" + title + "': " + ex.getMessage(),
 				AIScriptFunctions.class);
@@ -1983,11 +1991,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Serializes the invocation's ephemeral conversation log as the execution transcript.
+	 * The turns of the invocation's ephemeral conversation log, as the execution records them.
 	 */
-	private static String scriptTranscript(AgentEnvironment env) {
+	private static List<PersistedTurn> scriptTranscript(AgentEnvironment env) {
 		try {
-			return ConversationLogSerializer.toJson(env.logListener().log());
+			return ConversationLogSerializer.toDtos(env.logListener().log().turns());
 		} catch (RuntimeException ex) {
 			return null;
 		}

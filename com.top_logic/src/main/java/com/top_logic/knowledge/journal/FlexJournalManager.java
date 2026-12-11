@@ -98,11 +98,30 @@ public class FlexJournalManager extends JournalManager {
 			} catch (DuplicateTypeException ex) {
 				log.error("Journal post-value type already exists.", ex);
 			}
+			try {
+				typeRepository.addMetaObject(
+					createJournalBinaryType(FlexDataChangeEntryJournal.JOURNAL_PRE_BINARY_VALUE_TYPE_NAME,
+						typeRepository.multipleBranches()));
+			} catch (DuplicateTypeException ex) {
+				log.error("Journal binary pre-value type already exists.", ex);
+			}
+			try {
+				typeRepository.addMetaObject(
+					createJournalBinaryType(FlexDataChangeEntryJournal.JOURNAL_POST_BINARY_VALUE_TYPE_NAME,
+						typeRepository.multipleBranches()));
+			} catch (DuplicateTypeException ex) {
+				log.error("Journal binary post-value type already exists.", ex);
+			}
 		}
 
 		private static MOKnowledgeItemImpl createJournalType(String typeName, boolean multipleBranches) {
 			// The journal tables keep the branch in front of their key independent of the type system.
 			return AbstractFlexDataManager.createFlexDataType(typeName, null, multipleBranches, false,
+				JOURNAL_COMPRESSED_KEY_ATTRIBUTES, JOURNAL_KEY_ATTRIBUTES);
+		}
+
+		private static MOKnowledgeItemImpl createJournalBinaryType(String typeName, boolean multipleBranches) {
+			return AbstractFlexDataManager.createFlexBinaryDataType(typeName, null, multipleBranches, false,
 				JOURNAL_COMPRESSED_KEY_ATTRIBUTES, JOURNAL_KEY_ATTRIBUTES);
 		}
 

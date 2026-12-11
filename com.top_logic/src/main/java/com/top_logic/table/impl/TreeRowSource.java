@@ -176,34 +176,40 @@ public class TreeRowSource<N, R> implements RowSource<R>, RowHierarchy<R> {
 			return result;
 		}
 		Set<Object> missing = new HashSet<>(keys);
+		Map<Object, Object> found = new HashMap<>();
 		boolean complete = _structure.isFinite();
 		for (N root : _structure.roots()) {
-			collectContained(root, missing, complete);
+			collectContained(root, missing, found, complete);
 			if (missing.isEmpty()) {
 				break;
 			}
 		}
 		for (Object key : keys) {
-			if (!missing.contains(key)) {
-				result.add(key);
+			Object own = found.get(key);
+			if (own != null) {
+				result.add(own);
 			}
 		}
 		return result;
 	}
 
 	/**
-	 * Removes the given node and its searched descendants from the given missing keys.
+	 * Moves the keys of the given node and its searched descendants from the given missing keys to
+	 * the found ones, each found key mapped to the key of its node.
 	 *
 	 * @param complete
 	 *        Whether the descendants of collapsed nodes are searched, too.
 	 */
-	private void collectContained(N node, Set<Object> missing, boolean complete) {
-		missing.remove(_structure.key(node));
-		if (missing.isEmpty() || _structure.isLeaf(node) || !(complete || _expanded.contains(_structure.key(node)))) {
+	private void collectContained(N node, Set<Object> missing, Map<Object, Object> found, boolean complete) {
+		Object key = _structure.key(node);
+		if (missing.remove(key)) {
+			found.put(key, key);
+		}
+		if (missing.isEmpty() || _structure.isLeaf(node) || !(complete || _expanded.contains(key))) {
 			return;
 		}
 		for (N child : _structure.children(node)) {
-			collectContained(child, missing, complete);
+			collectContained(child, missing, found, complete);
 			if (missing.isEmpty()) {
 				return;
 			}

@@ -57,7 +57,23 @@
 			<column name="lastUpdated"
 				columnWidth="175px"
 			/>
-			<column name="metadata"
+			<column name="approvalMode"
+				columnWidth="140px"
+			/>
+			<column name="lastEffort"
+				columnWidth="110px"
+			/>
+			<column name="approvedTools"
+				columnWidth="200px"
+			/>
+			<column name="loadedSkills"
+				columnWidth="200px"
+			/>
+			<column name="newsSeen"
+				columnWidth="175px"
+			/>
+			<!-- The counter the next task ID of the plan is derived from; nothing an administrator reads. -->
+			<column name="lastTaskId"
 				visibility="excluded"
 			/>
 			<!--

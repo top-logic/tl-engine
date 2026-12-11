@@ -678,9 +678,8 @@
 				target-type="MetaAttribute"
 			/>
 			<mo_attribute att_name="sortOrder" att_type="Integer" mandatory="true" />
-			<mo_attribute att_name="name" att_type="String" mandatory="false" db_size="1024" />
-			<mo_attribute att_name="contentType" att_type="String" mandatory="false" />
-			<mo_attribute att_name="data" att_type="java.sql.Blob" mandatory="true" />
+			<!-- Each row names the store of its content, since the place of a file is chosen by its model attribute. -->
+			<binary-hybrid att_name="data" mandatory="true" store-column="true" />
 		</attributes>
 		<index>
 			<!-- Note: The name of the index matches the name of the auto-generated index for the 

@@ -37,6 +37,7 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -109,7 +110,7 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 
 	/**
 	 * A window that opened the chat before the switch was turned off still holds the old mode in its
-	 * tracker. Saving its metadata - a rating, a turn, moving to another chat - must not turn
+	 * tracker. Saving its settings - after a turn, or moving to another chat - must not turn
 	 * auto-approve back on.
 	 */
 	public void testAnOlderWindowDoesNotTurnItBackOn() throws Exception {
@@ -208,8 +209,8 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 
 		_window.getSessionManager().persistActiveSession();
 		HistoryUtils.updateSessionRevision();
-		assertTrue("The first save stores the new chat manual: " + ChatHistoryService.getMetadataJson(created),
-			ChatHistoryService.getMetadataJson(created).contains("\"approvalMode\":\"MANUAL\""));
+		assertEquals("Saving the window leaves the new chat manual.", ApprovalMode.MANUAL,
+			AgentExecutionStore.approvalModeOf((AgentSession) created));
 		TaskProgressTracker fresh = new TaskProgressTracker();
 		fresh.setActiveSessionId(idOf(created), anna);
 		assertEquals(ApprovalMode.MANUAL, fresh.getApprovalMode());
@@ -245,7 +246,10 @@ public class TestApprovalModeSwitch extends BasicTestCase {
 
 	private void ranATurn(TaskProgressTracker window, ApprovalMode mode) {
 		window.setActiveSessionId(id(), anna);
+		// What a send naming the mode does (ApprovalChoice.applyToChat): the window's copy and the
+		// stored chat take it.
 		window.setApprovalMode(mode);
+		ChatHistoryService.setApprovalMode(_chat, mode);
 		window.getSessionManager().persistActiveSession();
 		HistoryUtils.updateSessionRevision();
 	}

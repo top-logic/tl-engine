@@ -649,8 +649,11 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 				_schemaSetup = loadSchemaSetup(context, _configuration, connectionPool);
 			}
 			this.dbHelper = this.connectionPool.getSQLDialect();
-			this.moRepository =
+			DBTypeRepository typeRepository =
 				DBTypeRepository.newRepository(context, this.dbHelper, _schemaSetup, !disableVersioning);
+			DBTypeRepository.checkBinaryAttributes(context, typeRepository);
+			context.checkErrors();
+			this.moRepository = typeRepository;
     		
 			initKeyAttributes();
 			initIdFactory();
@@ -774,7 +777,8 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		FlexDataManagerFactory factory = FlexDataManagerFactory.getInstance();
 		
 		MOKnowledgeItemImpl dataType = lookupType(AbstractFlexDataManager.FLEX_DATA);
-		this.versionedDataManager = factory.newFlexDataManager(connectionPool, dataType);
+		MOKnowledgeItemImpl binaryDataType = lookupType(AbstractFlexDataManager.FLEX_BINARY_DATA);
+		this.versionedDataManager = factory.newFlexDataManager(connectionPool, dataType, binaryDataType);
 	}
 
 	private void initImplementationFactory() {

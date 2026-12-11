@@ -18,6 +18,7 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.chat.api.messages.ChatSendReply;
 import com.top_logic.ai.chat.history.ChatHistoryService;
+import com.top_logic.ai.chat.history.RecordedChatRuns;
 import com.top_logic.ai.chat.view.ChatCommandDriver;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.chat.view.ChatConversationControl;
@@ -29,6 +30,7 @@ import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.model.ModelService;
@@ -71,6 +73,9 @@ public class TestChatCommandOwnership extends BasicTestCase {
 			ben = TestPerson.createPerson("ben-with-none");
 			annasChat = ChatHistoryService.createSession("Annas Chat", anna);
 			HistoryUtils.updateSessionRevision();
+			// An answer to rate.
+			RecordedChatRuns.recordAnswer(annasChat, null, "Was ist das Geheimnis?", "Das bleibt geheim.",
+				TokenUsage.EMPTY);
 		}
 	}
 
@@ -133,7 +138,7 @@ public class TestChatCommandOwnership extends BasicTestCase {
 		Map<String, Object> arguments = new HashMap<>();
 		arguments.put(ChatControl.ARG_SESSION_ID, sessionId);
 		arguments.put(ChatControl.ARG_TURN_INDEX, Integer.valueOf(0));
-		arguments.put(ChatControl.ARG_RATING, "up");
+		arguments.put(ChatControl.ARG_RATING, ChatHistoryService.RATING_UP);
 		return arguments;
 	}
 

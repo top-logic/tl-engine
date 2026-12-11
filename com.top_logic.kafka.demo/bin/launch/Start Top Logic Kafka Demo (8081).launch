@@ -24,5 +24,5 @@
     <stringAttribute key="org.eclipse.jdt.launching.PROGRAM_ARGUMENTS" value="-port 8081 -contextPath /kafkaDemo"/>
     <stringAttribute key="org.eclipse.jdt.launching.PROJECT_ATTR" value="com.top_logic.kafka.demo"/>
     <stringAttribute key="org.eclipse.jdt.launching.SOURCE_PATH_PROVIDER" value="org.eclipse.m2e.launchconfig.sourcepathProvider"/>
-    <stringAttribute key="org.eclipse.jdt.launching.VM_ARGUMENTS" value="-Xms128m&#13;&#10;-Xmx256M &#13;&#10;-Declipse.workspace=&quot;${workspace_loc}&quot;&#13;&#10;-Dcom.top_logic.util.sched.task.SystemPropertyTaskClusterNodeName=8081&#13;&#10;-Dh2.name=./tmp8081/h2&#13;&#10;-Dstorage_path=./tmp8081/app-data&#13;&#10;-Dmessage.consumer=demo-message-consumer-2&#13;&#10;-Dkafka.kb.consumer.group=kb-consumer-group-2&#13;&#10;-ea&#13;&#10;-XX:+HeapDumpOnOutOfMemoryError"/>
+    <stringAttribute key="org.eclipse.jdt.launching.VM_ARGUMENTS" value="-Xms128m&#13;&#10;-Xmx256M &#13;&#10;-Declipse.workspace=&quot;${workspace_loc}&quot;&#13;&#10;-Dcom.top_logic.util.sched.task.SystemPropertyTaskClusterNodeName=8081&#13;&#10;-Dh2.name=./tmp8081/h2&#13;&#10;-Dtl_storage_path=./tmp8081/app-data&#13;&#10;-Dmessage.consumer=demo-message-consumer-2&#13;&#10;-Dkafka.kb.consumer.group=kb-consumer-group-2&#13;&#10;-ea&#13;&#10;-XX:+HeapDumpOnOutOfMemoryError"/>
 </launchConfiguration>

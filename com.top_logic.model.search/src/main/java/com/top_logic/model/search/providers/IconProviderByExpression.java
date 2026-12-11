@@ -85,6 +85,9 @@ public class IconProviderByExpression extends AbstractConfiguredInstance<IconPro
 		super(context, config);
 
 		_iconFunction = QueryExecutor.compile(config.getIcon());
+		// Icons belong to Discover like labels (R12 of the Discover specification) and are computed
+		// unsecured.
+		_iconFunction.disableSecurity();
 	}
 
 	@Override

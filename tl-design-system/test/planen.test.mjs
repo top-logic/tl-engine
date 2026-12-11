@@ -93,6 +93,13 @@ test('calendar: das Anlegen-Feld bricht um und wächst, der Titel im Zeitraster 
   assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-title'), /white-space:\s*nowrap/);
 });
 
+test('calendar: der Ring des Anlegen-Felds liegt im Innenabstand, nicht auf der Schrift', () => {
+  // Der Ring liegt nach innen (outline-offset negativ, Liste der schneidenden Behälter); den Abstand zur Schrift trägt
+  // darum das Feld selbst, der Platzhalter keinen.
+  assert.match(kalenderRegel('.tl-calendar__event:has(> .tl-calendar__create)'), /padding:\s*0\b/);
+  assert.match(kalenderRegel('.tl-calendar__event .tl-calendar__create'), /padding:\s*var\(--tl-space-2xs\) var\(--tl-space-xs\)/);
+});
+
 test('calendar: heute überall derselbe Kreis', () => {
   for (const sel of ['.tl-calendar__day-head[aria-current="date"] .tl-calendar__day-number',
     '.tl-calendar__day > .tl-calendar__day-number[aria-current="date"]',

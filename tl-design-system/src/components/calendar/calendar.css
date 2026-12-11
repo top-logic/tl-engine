@@ -365,7 +365,13 @@
 
 /* Das Feld beim Anlegen (textarea.tl-field): randlos auf der Fläche des Platzhalters wie der Zelleditor der Tabelle. Ein
    langer Titel bricht um, statt seitlich aus dem Feld zu laufen. Im Zeitraster füllt das Feld den Platzhalter (flex), in
-   jedem Browser; in der einzeiligen Ganztagszeile und im Monat wächst es, wo der Browser field-sizing kennt, mit dem Titel. */
+   jedem Browser; in der einzeiligen Ganztagszeile und im Monat wächst es, wo der Browser field-sizing kennt, mit dem Titel.
+   Den Innenabstand trägt das Feld statt des Platzhalters: sein Ring liegt nach innen (unten) und fiele sonst auf die
+   ersten Pixel der Schrift, auf der Fläche der Marke unsichtbar, aber deckend. */
+.tl-calendar__event:has(> .tl-calendar__create) {
+  padding: 0;
+}
+
 .tl-calendar__event .tl-calendar__create {
   flex: 1;
   inline-size: 100%;
@@ -375,9 +381,9 @@
   field-sizing: content;
   resize: none;
   overflow-wrap: anywhere;
-  padding: 0;
+  padding: var(--tl-space-2xs) var(--tl-space-xs);
   border: 0;
-  border-radius: 0;
+  border-radius: inherit;
   background: transparent;
   color: inherit;
   user-select: text;

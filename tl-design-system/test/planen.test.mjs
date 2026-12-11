@@ -89,6 +89,10 @@ test('calendar: das Anlegen-Feld bricht um und wächst, der Titel im Zeitraster 
   assert.match(feld, /max-block-size:\s*100%/);
   assert.match(feld, /resize:\s*none/);
   assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event-title'), /white-space:\s*normal/);
+  // An Wortgrenzen und nach Silben, nicht an jeder Stelle (anywhere brach „Quartalsplanun/g“).
+  assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event-title'), /overflow-wrap:\s*break-word/);
+  assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event-title'), /hyphens:\s*auto/);
+  assert.doesNotMatch(kalenderRegel('.tl-calendar__event .tl-calendar__create'), /overflow-wrap:\s*anywhere/);
   assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event-time'), /flex:\s*none/);
   assert.match(kalenderRegel('.tl-calendar__column .tl-calendar__event[data-tl-state~="narrow"] .tl-calendar__event-title'), /white-space:\s*nowrap/);
 });

@@ -294,9 +294,12 @@
   flex: none;
 }
 
+/* Umbrochen wird an Wortgrenzen; ein Wort, das breiter ist als der Termin, wird nach Silben getrennt (Sprache aus
+   lang) und erst, wo das nicht reicht, hart gebrochen — nie „Quartalsplanun/g“. */
 .tl-calendar__column .tl-calendar__event-title {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 /* Ein schmaler Termin (narrow: schmaler als ein Zwanzigstel des Rasters, in der Woche ab drei nebeneinander) behält den Titel in einer Zeile mit „…“, statt ihn
@@ -380,7 +383,7 @@
   max-block-size: 100%;
   field-sizing: content;
   resize: none;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   padding: var(--tl-space-2xs) var(--tl-space-xs);
   border: 0;
   border-radius: inherit;

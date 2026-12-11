@@ -18,6 +18,7 @@ import java.util.TreeSet;
 import com.top_logic.react.flow.svg.RenderContext;
 import com.top_logic.react.flow.data.Box;
 import com.top_logic.react.flow.data.ColumnAlign;
+import com.top_logic.react.flow.data.DiagramDirection;
 import com.top_logic.react.flow.data.EdgeDecoration;
 import com.top_logic.react.flow.data.TreeConnection;
 import com.top_logic.react.flow.data.TreeConnector;
@@ -30,6 +31,13 @@ import com.top_logic.react.flow.data.Widget;
  * The layout algorithm runs bottom-up per subtree: each {@link TreeNode} computes its subtree
  * bounding box, then its parent positions the child subtrees in its own local frame. After the
  * recursive pass the per-root subtrees are stacked vertically into the global tree-layout frame.
+ * </p>
+ *
+ * <p>
+ * All coordinates, sizes and directions of the algorithm are formulated in the logical frame of
+ * {@link TreeOrientation}, as for a layout from left to right: X runs from a parent to its children,
+ * Y across the siblings. The {@link #getOrientation() orientation} maps the result to the direction
+ * of the layout.
  * </p>
  *
  * <p>
@@ -288,6 +296,11 @@ public class TreeRenderInfo {
 	 */
 	private static final int COL_SIZE = 3;
 
+	/**
+	 * Mapping between the logical frame the layout is computed in and the physical coordinates.
+	 */
+	private final TreeOrientation _orientation;
+
 	private final Map<Box, TreeNode> _nodeForBox;
 
 	private final Map<Box, TreeNode> _nodeForAnchor;
@@ -351,8 +364,9 @@ public class TreeRenderInfo {
 	 */
 	public TreeRenderInfo(boolean compact, double gapX, double siblingGapY, double subtreeGapY, double parentAlign,
 			double parentOffset, int childSplitThreshold, boolean rowWise, int subGridCols, int subGridStartCol,
-			double bridgeGapY, ColumnAlign columnAlign, List<Box> nodes,
+			double bridgeGapY, ColumnAlign columnAlign, DiagramDirection direction, List<Box> nodes,
 			List<TreeConnection> connections) {
+		_orientation = new TreeOrientation(direction);
 		_compact = compact;
 		_gapX = gapX;
 		_siblingGapY = siblingGapY;
@@ -370,7 +384,7 @@ public class TreeRenderInfo {
 		// Create tree nodes from node boxes.
 		_nodeForBox = new LinkedHashMap<>();
 		for (Box node : nodes) {
-			_nodeForBox.put(node, new TreeNode(node));
+			_nodeForBox.put(node, new TreeNode(node, _orientation));
 		}
 
 		// Resolve anchor boxes within nodes.
@@ -448,14 +462,25 @@ public class TreeRenderInfo {
 	}
 
 	/**
-	 * The width of the complete tree.
+	 * The mapping between the logical frame of the layout and the physical coordinates.
+	 */
+	public TreeOrientation getOrientation() {
+		return _orientation;
+	}
+
+	/**
+	 * The width of the complete tree in the logical frame (along the depth of the tree).
+	 *
+	 * @see TreeOrientation#getPhysicalWidth()
 	 */
 	public double getWidth() {
 		return _width;
 	}
 
 	/**
-	 * The height of the complete tree.
+	 * The height of the complete tree in the logical frame (across the siblings).
+	 *
+	 * @see TreeOrientation#getPhysicalHeight()
 	 */
 	public double getHeight() {
 		return _height;
@@ -506,7 +531,7 @@ public class TreeRenderInfo {
 			}
 			double w = 0;
 			for (EdgeDecoration deco : conn.getDecorations()) {
-				w = Math.max(w, deco.getContent().getWidth());
+				w = Math.max(w, _orientation.width(deco.getContent()));
 			}
 			if (w > 0) {
 				_maxDecoWidth.merge(child, w, Math::max);
@@ -564,6 +589,7 @@ public class TreeRenderInfo {
 
 		_width = maxRight;
 		_height = curY;
+		_orientation.setExtent(_width, _height);
 	}
 
 	/**
@@ -631,7 +657,7 @@ public class TreeRenderInfo {
 		List<TreeNode> children = node.getChildren();
 		double maxDeco = maxDecoWidth(children);
 		double stub = Math.max(_gapX / 2, maxDeco);
-		double childOriginX = node.getBox().getWidth() + _gapX / 2 + stub;
+		double childOriginX = node.getWidth() + _gapX / 2 + stub;
 
 		if (_compact) {
 			rasterizeSiblingColumns(children);
@@ -643,7 +669,7 @@ public class TreeRenderInfo {
 			// _subtreeGapY.
 			List<SubtreeBoxes> placed = new ArrayList<>();
 			double prevAnchorMid = Double.NEGATIVE_INFINITY;
-			double parentBusX = node.getBox().getWidth() + _gapX / 2;
+			double parentBusX = node.getWidth() + _gapX / 2;
 			for (TreeNode child : children) {
 				shiftSubtree(child, childOriginX - rasterOrigin(child), 0);
 				SubtreeBoxes candidate = collectSubtree(child);
@@ -766,8 +792,7 @@ public class TreeRenderInfo {
 		if (!_anchorAlign) {
 			return 0;
 		}
-		Box anchor = node.getAnchor();
-		return anchor.getX() + 0.5 * anchor.getWidth();
+		return node.getAnchorX() + 0.5 * node.getAnchorWidth();
 	}
 
 	/**
@@ -822,14 +847,13 @@ public class TreeRenderInfo {
 		double width = 0;
 		double height = 0;
 		for (EdgeDecoration decoration : connection.getDecorations()) {
-			width = Math.max(width, decoration.getContent().getWidth());
-			height += decoration.getContent().getHeight();
+			width = Math.max(width, _orientation.width(decoration.getContent()));
+			height += _orientation.height(decoration.getContent());
 		}
 		TreeConnector connector = connection.getChild();
-		Box anchor = child.getAnchor();
 		double scale = connection.actualThickness() / 2;
-		double lineEndX = child.getX() + anchor.getX() - connection.inset(connector.getSymbol()) * scale;
-		double lineY = child.getY() + anchor.getY() + connector.getConnectPosition() * anchor.getHeight();
+		double lineEndX = child.getX() + child.getAnchorX() - connection.inset(connector.getSymbol()) * scale;
+		double lineY = child.getY() + child.getAnchorY() + connector.getConnectPosition() * child.getAnchorHeight();
 		double midX = (busX + lineEndX) / 2;
 		result.add(new double[] { midX - width / 2, lineY - height, width, height });
 	}
@@ -848,7 +872,7 @@ public class TreeRenderInfo {
 		double[] col = cols.get(depth);
 		double before = alignOffset(node);
 		col[COL_BEFORE] = Math.max(col[COL_BEFORE], before);
-		col[COL_AFTER] = Math.max(col[COL_AFTER], node.getBox().getWidth() - before);
+		col[COL_AFTER] = Math.max(col[COL_AFTER], node.getWidth() - before);
 		Double deco = _maxDecoWidth.get(node);
 		if (deco != null) {
 			col[COL_DECO] = Math.max(col[COL_DECO], deco);
@@ -928,8 +952,7 @@ public class TreeRenderInfo {
 	 * frame.
 	 */
 	private void collectBoxes(TreeNode node, List<double[]> result) {
-		Box box = node.getBox();
-		result.add(new double[] { node.getX(), node.getY(), box.getWidth(), box.getHeight() });
+		result.add(new double[] { node.getX(), node.getY(), node.getWidth(), node.getHeight() });
 		addBus(node, result);
 		for (TreeNode child : node.getChildren()) {
 			collectBoxes(child, result);
@@ -938,8 +961,7 @@ public class TreeRenderInfo {
 
 	/** Collects {@code node}'s subtree into a {@link SubtreeBoxes} (root + descendants). */
 	private SubtreeBoxes collectSubtree(TreeNode node) {
-		Box box = node.getBox();
-		double[] root = new double[] { node.getX(), node.getY(), box.getWidth(), box.getHeight() };
+		double[] root = new double[] { node.getX(), node.getY(), node.getWidth(), node.getHeight() };
 		List<double[]> desc = new ArrayList<>();
 		addBus(node, desc);
 		for (TreeNode child : node.getChildren()) {
@@ -977,7 +999,7 @@ public class TreeRenderInfo {
 		for (TreeNode child : children) {
 			double offset = alignOffset(child);
 			before = Math.max(before, offset);
-			after = Math.max(after, child.getBox().getWidth() - offset);
+			after = Math.max(after, child.getWidth() - offset);
 		}
 		double columnWidth = before + after;
 		for (TreeNode child : children) {
@@ -988,7 +1010,7 @@ public class TreeRenderInfo {
 			if (child.getChildren().isEmpty()) {
 				continue;
 			}
-			double extra = columnWidth - dx - child.getBox().getWidth();
+			double extra = columnWidth - dx - child.getWidth();
 			if (extra > 0) {
 				for (TreeNode grand : child.getChildren()) {
 					shiftSubtree(grand, extra, 0);
@@ -1030,7 +1052,7 @@ public class TreeRenderInfo {
 		}
 		double busX = node.hasBusXOverride()
 			? node.getBusXOverride()
-			: node.getX() + node.getBox().getWidth() + _gapX / 2;
+			: node.getX() + node.getWidth() + _gapX / 2;
 		double topY = anchorMid(node);
 		double botY = topY;
 		for (TreeNode child : children) {
@@ -1059,8 +1081,7 @@ public class TreeRenderInfo {
 	 */
 	private void addGridBus(TreeNode node, GridInfo gi, List<double[]> result) {
 		double parentMid = anchorMid(node);
-		Box parentAnchor = node.getAnchor();
-		double parentRight = node.getX() + parentAnchor.getX() + parentAnchor.getWidth();
+		double parentRight = node.getX() + node.getAnchorX() + node.getAnchorWidth();
 
 		if (gi.getKind() == GridInfo.Kind.ROW_WISE) {
 			double mainBusX = gi.getBusX()[0];
@@ -1080,8 +1101,7 @@ public class TreeRenderInfo {
 					Math.abs(childLeft - mainBusX), 0 });
 
 				if (!child.getChildren().isEmpty()) {
-					Box childAnchor = child.getAnchor();
-					double childRight = child.getX() + childAnchor.getX() + childAnchor.getWidth();
+					double childRight = child.getX() + child.getAnchorX() + child.getAnchorWidth();
 					result.add(new double[] { childRight, midY, gi.getChildBusX() - childRight, 0 });
 					childBusTop = Math.min(childBusTop, midY);
 					childBusBot = Math.max(childBusBot, midY);
@@ -1127,8 +1147,7 @@ public class TreeRenderInfo {
 	 * Y coordinate of the node anchor's vertical mid-point.
 	 */
 	private double anchorMid(TreeNode node) {
-		Box anchor = node.getAnchor();
-		return node.getY() + anchor.getY() + 0.5 * anchor.getHeight();
+		return node.getY() + node.getAnchorY() + 0.5 * node.getAnchorHeight();
 	}
 
 	/**
@@ -1365,7 +1384,7 @@ public class TreeRenderInfo {
 		// the stub fit.
 		double[] colX = new double[C];
 		double[] busX = new double[C];
-		double prevRight = node.getBox().getWidth();
+		double prevRight = node.getWidth();
 		for (int c = 0; c < C; c++) {
 			double maxDeco = maxDecoWidth(cols.get(c));
 			double stub = Math.max(_gapX / 2, maxDeco);
@@ -1446,7 +1465,7 @@ public class TreeRenderInfo {
 			TreeNode child = children.get(i);
 			double before = alignOffset(child);
 			colBefore[c] = Math.max(colBefore[c], before);
-			colAfter[c] = Math.max(colAfter[c], child.getBox().getWidth() - before);
+			colAfter[c] = Math.max(colAfter[c], child.getWidth() - before);
 		}
 		double[] colW = new double[C];
 		for (int c = 0; c < C; c++) {
@@ -1467,7 +1486,7 @@ public class TreeRenderInfo {
 		}
 
 		// X positions: parent bus, sub-columns, post-grid column, child bus.
-		double busX = node.getBox().getWidth() + _gapX / 2;
+		double busX = node.getWidth() + _gapX / 2;
 		double[] colX = new double[C];
 		colX[0] = busX + Math.max(_gapX / 2, maxDecoCol0);
 		for (int c = 1; c < C; c++) {
@@ -1500,15 +1519,13 @@ public class TreeRenderInfo {
 		for (int i = 0; i < M; i++) {
 			TreeNode ch = children.get(i);
 			int c = (i + startCol) % C;
-			Box chBox = ch.getBox();
-			Box chAnchor = ch.getAnchor();
-			double h = chBox.getHeight();
+			double h = ch.getHeight();
 			// Offset of the anchor mid-Y within the box (where the bus stub actually meets the
 			// child). For nodes with anchor == box this equals h/2; for nodes with the anchor
 			// only covering part of the box (e.g. a label rendered above a smaller "anchor"
 			// content area) this is the y of the anchor's vertical centre relative to the box's
 			// top edge.
-			double anchorMid = chAnchor.getY() + 0.5 * chAnchor.getHeight();
+			double anchorMid = ch.getAnchorY() + 0.5 * ch.getAnchorHeight();
 			boolean hasSubtree = !ch.getChildren().isEmpty();
 
 			double yi = 0;
@@ -1570,9 +1587,7 @@ public class TreeRenderInfo {
 				for (TreeNode grand : ch.getChildren()) {
 					grandMinX = Math.min(grandMinX, subtreeMinX(grand));
 					grandMinY = Math.min(grandMinY, subtreeMinY(grand));
-					Box grandAnchor = grand.getAnchor();
-					grandMinAnchorMid = Math.min(grandMinAnchorMid,
-						grand.getY() + grandAnchor.getY() + 0.5 * grandAnchor.getHeight());
+					grandMinAnchorMid = Math.min(grandMinAnchorMid, anchorMid(grand));
 				}
 
 				// (3b) Bus non-overlap at childBusX, second half: my bus.top is
@@ -1632,8 +1647,7 @@ public class TreeRenderInfo {
 				// only max matters here.
 				double busBot = yi + anchorMid;
 				for (TreeNode grand : ch.getChildren()) {
-					Box grandAnchor = grand.getAnchor();
-					double mid = grand.getY() + grandAnchor.getY() + 0.5 * grandAnchor.getHeight();
+					double mid = anchorMid(grand);
 					if (mid > busBot) {
 						busBot = mid;
 					}
@@ -1768,14 +1782,11 @@ public class TreeRenderInfo {
 	 * Place the parent node based on first / last child anchor positions and parentAlign.
 	 */
 	private void placeParent(TreeNode node, TreeNode first, TreeNode last) {
-		Box firstAnchor = first.getAnchor();
-		Box lastAnchor = last.getAnchor();
-		double firstY = first.getY() + firstAnchor.getY() + 0.5 * firstAnchor.getHeight();
-		double lastY = last.getY() + lastAnchor.getY() + 0.5 * lastAnchor.getHeight();
+		double firstY = anchorMid(first);
+		double lastY = anchorMid(last);
 		double anchorY = firstY + (lastY - firstY) * _parentAlign + _parentOffset;
-		Box nodeAnchor = node.getAnchor();
 		node.setX(0);
-		node.setY(anchorY - 0.5 * nodeAnchor.getHeight() - nodeAnchor.getY());
+		node.setY(anchorY - 0.5 * node.getAnchorHeight() - node.getAnchorY());
 	}
 
 	/**
@@ -1824,7 +1835,7 @@ public class TreeRenderInfo {
 	}
 
 	private double subtreeMaxX(TreeNode node) {
-		double m = node.getX() + node.getBox().getWidth();
+		double m = node.getX() + node.getWidth();
 		GridInfo gi = _gridInfos.get(node);
 		if (gi != null && gi.getKind() == GridInfo.Kind.ROW_WISE) {
 			m = Math.max(m, gi.getPostGridX());
@@ -1836,7 +1847,7 @@ public class TreeRenderInfo {
 	}
 
 	private double subtreeMaxY(TreeNode node) {
-		double m = node.getY() + node.getBox().getHeight();
+		double m = node.getY() + node.getHeight();
 		GridInfo gi = _gridInfos.get(node);
 		if (gi != null && gi.getKind() == GridInfo.Kind.COLUMN_WISE) {
 			m = Math.max(m, gi.getBridgeY());

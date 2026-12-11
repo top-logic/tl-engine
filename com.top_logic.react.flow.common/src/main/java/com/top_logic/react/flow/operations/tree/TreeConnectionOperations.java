@@ -14,27 +14,13 @@ import com.top_logic.react.flow.data.OffsetPosition;
 import com.top_logic.react.flow.data.TreeConnection;
 import com.top_logic.react.flow.data.TreeConnector;
 import com.top_logic.react.flow.data.TreeLayout;
+import com.top_logic.react.flow.operations.ConnectorSymbolRenderer;
 import com.top_logic.react.flow.operations.util.DiagramUtil;
 
 /**
  * Custom operations for {@link TreeConnection}s.
  */
 public interface TreeConnectionOperations extends Drawable {
-
-	/**
-	 * Width of a horizontally drawn arrow symbol.
-	 */
-	public static final double ARROW_LENGTH = 12;
-
-	/**
-	 * Width of an arrow opening.
-	 */
-	public static final double ARROW_WIDTH = 8;
-
-	/**
-	 * Radius of a diamond symbol.
-	 */
-	public static final double DIAMOND_RADIUS = 6;
 
 	/**
 	 * The {@link TreeConnection} data.
@@ -58,21 +44,24 @@ public interface TreeConnectionOperations extends Drawable {
 		TreeConnector parent = self().getParent();
 		TreeConnector child = self().getChild();
 
-		double fromX = parent.getX();
-		double fromY = parent.getY();
-		double barX = self().getBarPosition();
-		double scale = actualThickness() / 2;
-		double childX = child.getX() - inset(child.getSymbol()) * scale;
-		double childY = child.getY();
-
 		// Determine whether the parent is in grid mode. In grid mode the central bus structure
 		// (parent → primary bus, primary bus, bottom bridge, follow-up sub-column buses) is drawn
 		// once per parent by TreeLayoutOperations.drawGridBuses; the per-connection draw then only
-		// adds the horizontal stub from the relevant sub-column bus into the child's left edge.
+		// adds the stub from the relevant sub-column bus into the child's anchor.
 		TreeLayout owner = self().getOwner();
 		TreeRenderInfo info = owner.treeInfo();
 		TreeNode parentNode = info.getNodeForAnchor(parent.getAnchor());
 		boolean grid = info.getGridInfo(parentNode) != null;
+
+		// The path is computed in the logical frame of the layout and mapped to the direction of
+		// the layout by the orientation.
+		TreeOrientation orientation = info.getOrientation();
+		double fromX = parent.getLogicalX();
+		double fromY = parent.getLogicalY();
+		double barX = orientation.main(self().getBarPosition());
+		double scale = actualThickness() / 2;
+		double childX = child.getLogicalX() - inset(child.getSymbol()) * scale;
+		double childY = child.getLogicalY();
 
 		out.beginPath();
 		setStroke(out);
@@ -83,33 +72,35 @@ public interface TreeConnectionOperations extends Drawable {
 		out.setFill("none");
 		out.beginData();
 		{
-			out.moveToAbs(childX, childY);
-			out.lineToHorizontalAbs(barX);
+			orientation.moveTo(out, childX, childY);
+			orientation.lineToX(out, barX);
 			if (!grid) {
-				out.lineToVerticalAbs(fromY);
-				out.lineToHorizontalAbs(fromX + inset(parent.getSymbol()) * scale);
+				orientation.lineToY(out, fromY);
+				orientation.lineToX(out, fromX + inset(parent.getSymbol()) * scale);
 			}
 		}
 		out.endData();
 		out.endPath();
 
-		drawSymbol(out, child.getX(), child.getY(), 1, child.getSymbol(), scale);
+		drawSymbol(out, orientation, child.getLogicalX(), childY, 1, child.getSymbol());
 		if (!grid) {
-			drawSymbol(out, fromX, fromY, -1, parent.getSymbol(), scale);
+			drawSymbol(out, orientation, fromX, fromY, -1, parent.getSymbol());
 		}
 
-		// Edge decorations are drawn above the horizontal entry stub (bar → child). The stub Y is
-		// the child connector Y; the decoration is centered horizontally on the stub midpoint and
-		// sits with its bottom edge at the stub line. Multiple decorations stack upward.
+		// Edge decorations are drawn logically above the entry stub (bar → child). The stub Y is
+		// the child connector Y; the decoration is centered on the stub midpoint and sits with its
+		// logical bottom edge at the stub line. Multiple decorations stack logically upward. The
+		// decorations are placed, not rotated: their logical size is their physical size seen in
+		// the direction of the layout.
 		double stubMidX = (barX + childX) / 2;
 		double stackBottom = childY;
 		for (EdgeDecoration decoration : self().getDecorations()) {
-			double dw = decoration.getContent().getWidth();
-			double dh = decoration.getContent().getHeight();
+			double dw = orientation.width(decoration.getContent());
+			double dh = orientation.height(decoration.getContent());
 			double dx = stubMidX - dw / 2;
 			double dy = stackBottom - dh;
 			out.beginGroup();
-			out.translate(dx, dy);
+			out.translate(orientation.boxX(dx, dy, dw), orientation.boxY(dx, dy, dw));
 			{
 				decoration.draw(out);
 			}
@@ -164,23 +155,14 @@ public interface TreeConnectionOperations extends Drawable {
 		throw new IllegalArgumentException("No such position: " + offsetPosition);
 	}
 
-	/** 
-	 * The space to reserve for the symbol in X direction.
+	/**
+	 * The space to reserve for the symbol along the main axis of the layout, for a connection of
+	 * thickness {@code 2}.
+	 *
+	 * @see ConnectorSymbolRenderer#inset(ConnectorSymbol, double)
 	 */
 	default double inset(ConnectorSymbol symbol) {
-		switch (symbol) {
-			case NONE:
-			case ARROW:
-				return 0;
-			case CLOSED_ARROW:
-			case FILLED_ARROW:
-				return ARROW_LENGTH;
-			case DIAMOND:
-			case FILLED_DIAMOND:
-				return 2 * DIAMOND_RADIUS;
-		}
-
-		throw new IllegalArgumentException("No such symbol type: " + symbol);
+		return ConnectorSymbolRenderer.inset(symbol, 1);
 	}
 
 	/**
@@ -188,70 +170,23 @@ public interface TreeConnectionOperations extends Drawable {
 	 *
 	 * @param out
 	 *        The writer write to.
-	 * @param fromX
-	 *        The X position of the connector.
-	 * @param fromY
-	 *        The Y position of the connector.
+	 * @param orientation
+	 *        The mapping of the logical frame of the layout to the physical coordinates.
+	 * @param x
+	 *        The logical X position of the connector.
+	 * @param y
+	 *        The logical Y position of the connector.
 	 * @param direction
+	 *        Direction along the logical X axis from the line towards the anchor:
 	 *        <code>-1</code> for a parent connector and <code>1</code> for a child connector.
 	 * @param connectorSymbol
 	 *        The symbol type.
 	 */
-	default void drawSymbol(SvgWriter out, double fromX, double fromY, double direction,
-			ConnectorSymbol connectorSymbol, double scale) {
-
-		switch (connectorSymbol) {
-			case NONE:
-				return;
-			case ARROW:
-			case CLOSED_ARROW:
-			case FILLED_ARROW: {
-				// Arrow to parent
-				double arrowOffset = ARROW_LENGTH * scale * direction;
-				double arrowOpening = ARROW_WIDTH * scale / 2;
-
-				out.beginPath();
-				setStroke(out);
-				if (connectorSymbol != ConnectorSymbol.FILLED_ARROW) {
-					out.setFill("none");
-				}
-				out.beginData();
-
-				out.moveToAbs(fromX - arrowOffset, fromY + arrowOpening);
-				out.lineToRel(arrowOffset, -arrowOpening);
-				out.lineToRel(-arrowOffset, -arrowOpening);
-				if (connectorSymbol != ConnectorSymbol.ARROW) {
-					out.closePath();
-				}
-
-				out.endData();
-				out.endPath();
-				break;
-			}
-			case DIAMOND:
-			case FILLED_DIAMOND: {
-				out.beginPath();
-				setStroke(out);
-				if (connectorSymbol != ConnectorSymbol.FILLED_DIAMOND) {
-					out.setFill("none");
-				}
-				out.beginData();
-
-				double radius = DIAMOND_RADIUS * scale;
-
-				out.moveToAbs(fromX - radius, fromY - radius);
-				out.lineToRel(radius, radius);
-				out.lineToRel(-radius, radius);
-				out.lineToRel(-radius, -radius);
-				out.closePath();
-
-				out.endData();
-				out.endPath();
-				break;
-			}
-			default:
-				break;
-		}
+	default void drawSymbol(SvgWriter out, TreeOrientation orientation, double x, double y, double direction,
+			ConnectorSymbol connectorSymbol) {
+		ConnectorSymbolRenderer.drawSymbol(out, orientation.x(x, y), orientation.y(x, y),
+			orientation.directionX(direction), orientation.directionY(direction), connectorSymbol, strokeStyle(),
+			actualThickness());
 	}
 
 	/**
@@ -260,12 +195,15 @@ public interface TreeConnectionOperations extends Drawable {
 	default void setStroke(SvgWriter out) {
 		double actualThickness = actualThickness();
 		out.setStrokeWidth(actualThickness);
+		out.setStroke(strokeStyle());
+	}
+
+	/**
+	 * The stroke style to use.
+	 */
+	default String strokeStyle() {
 		String strokeStyle = self().getStrokeStyle();
-		if (strokeStyle != null) {
-			out.setStroke(strokeStyle);
-		} else {
-			out.setStroke(self().getOwner().getStrokeStyle());
-		}
+		return (strokeStyle != null) ? strokeStyle : self().getOwner().getStrokeStyle();
 	}
 
 	/**

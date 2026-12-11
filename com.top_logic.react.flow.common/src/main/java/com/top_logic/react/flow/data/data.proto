@@ -139,8 +139,10 @@ message TreeLayout extends FloatingLayout {
 	boolean compact;
 	
 	/** 
-	 * Factor to determine the placement of the parent node relative to it's children. 
+	 * Factor to determine the placement of the parent node relative to it's children across the
+	 * {@link #direction} of the tree. 
 	 * With a value of zero the center of the parent node is placed at the same Y coordinate 
+	 * (X coordinate for {@link DiagramDirection#TOPDOWN} and {@link DiagramDirection#BOTTOMUP})
 	 * as the first of it's children. With a value of 1.0, the parent is aligned to its last child. 
 	 * A value in between, places the parent corresponding to the ratio between the first 
 	 * and the last child.
@@ -149,20 +151,51 @@ message TreeLayout extends FloatingLayout {
 	double parentAlign;
 	
 	/**
-	 * Offset to add to the parent Y coordinate after the alignment operation based on {@link #parentAlign}.
+	 * Offset to add to the parent Y coordinate (X coordinate for {@link DiagramDirection#TOPDOWN}
+	 * and {@link DiagramDirection#BOTTOMUP}) after the alignment operation based on
+	 * {@link #parentAlign}.
 	 */	
 	double parentOffset;
 	
-	/** The layout direction of nodes (from top/parent to bottom/children) */
+	/**
+	 * The direction in which the tree grows from a parent to its children.
+	 *
+	 * <p>
+	 * The children are placed in this direction from their parent, the siblings across it. The
+	 * layout in a direction is the layout from left to right ({@link DiagramDirection#LTR}, the
+	 * default), mirrored ({@link DiagramDirection#RTL}), mirrored at the diagonal
+	 * ({@link DiagramDirection#TOPDOWN}) or both ({@link DiagramDirection#BOTTOMUP}). The contents
+	 * of the nodes and the decorations of the connections are placed, never rotated or mirrored.
+	 * </p>
+	 *
+	 * <p>
+	 * The other options of the layout are formulated for the direction from left to right:
+	 * {@link #gapX} is the gap between the levels of the tree, {@link #sibblingGapY} and
+	 * {@link #subtreeGapY} are the gaps across the direction, and "column" means a level of the
+	 * tree.
+	 * </p>
+	 */
 	DiagramDirection direction;
 	
-	/** Horizontal gap between columns of tree nodes. */
+	/**
+	 * Gap between the columns (levels) of the tree nodes in the {@link #direction} of the tree:
+	 * horizontal for {@link DiagramDirection#LTR} and {@link DiagramDirection#RTL}, vertical for
+	 * {@link DiagramDirection#TOPDOWN} and {@link DiagramDirection#BOTTOMUP}.
+	 */
 	double gapX = 40;
 	
-	/** Vertical gap between nodes in a tree column if they belong to the same parent. */
+	/**
+	 * Gap between nodes in a tree column if they belong to the same parent, across the
+	 * {@link #direction} of the tree: vertical for {@link DiagramDirection#LTR} and
+	 * {@link DiagramDirection#RTL}, horizontal for {@link DiagramDirection#TOPDOWN} and
+	 * {@link DiagramDirection#BOTTOMUP}.
+	 */
 	double sibblingGapY = 20;
 
-	/** Vertical gap between nodes in a tree column if they belong to different subtrees. */
+	/**
+	 * Gap between nodes in a tree column if they belong to different subtrees, across the
+	 * {@link #direction} of the tree, see {@link #sibblingGapY}.
+	 */
 	double subtreeGapY = 20;
 
 	/**
@@ -422,8 +455,9 @@ message TreeConnection extends Widget {
 	/**
 	 * The placement of the connection bar that represents the fan-out from the one parent to its many children. 
 	 * The bar is rendered perpendicular to the line connecting the nodes with the bar. 
-	 * The position of the bar is given as absolute coordinate (X or Y depending on the layout direction) within 
-	 * the coordinate system of the {@link TreeLayout}.
+	 * The position of the bar is given as absolute coordinate along the {@link TreeLayout#direction} (X for 
+	 * {@link DiagramDirection#LTR} and {@link DiagramDirection#RTL}, Y for {@link DiagramDirection#TOPDOWN}
+	 * and {@link DiagramDirection#BOTTOMUP}) within the coordinate system of the {@link TreeLayout}.
 	 */
 	transient double barPosition;
 }

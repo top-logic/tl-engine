@@ -19,10 +19,12 @@ import com.top_logic.table.impl.DelegatingColumn;
  * and no text.
  * </p>
  *
+ * @param <R>
+ *        The type of the rows of the wrapped column.
  * @param <V>
  *        The type of the values of the wrapped column.
  */
-final class UnsearchedColumn<V> extends DelegatingColumn<Object, V> {
+public final class UnsearchedColumn<R, V> extends DelegatingColumn<R, V> {
 
 	/**
 	 * Creates an {@link UnsearchedColumn}.
@@ -30,12 +32,12 @@ final class UnsearchedColumn<V> extends DelegatingColumn<Object, V> {
 	 * @param inner
 	 *        The column deciding everything but the search.
 	 */
-	UnsearchedColumn(Column<Object, V> inner) {
+	public UnsearchedColumn(Column<R, V> inner) {
 		super(inner);
 	}
 
 	@Override
-	public String searchText(Object row) {
+	public String searchText(R row) {
 		return null;
 	}
 

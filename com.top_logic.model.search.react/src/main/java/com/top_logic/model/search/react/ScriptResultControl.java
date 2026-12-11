@@ -24,6 +24,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
+import com.top_logic.layout.view.table.UnsearchedColumn;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
@@ -240,21 +241,38 @@ public class ScriptResultControl extends ReactControl {
 	}
 
 	/**
-	 * A column showing an object attribute with its type-derived display (see
-	 * {@link ColumnProviderService#displayContent}), sorted and text-filtered by the value's
-	 * display label. The value is empty for elements that are not {@link TLObject}s or whose type
-	 * lacks the attribute. An attribute the user may not read on an element is shown by the
-	 * placeholder of {@link ColumnProviderService#UNREADABLE} and sorted after every value.
+	 * A column showing an object attribute with its type-derived display for the element owning
+	 * it (see {@link ColumnProviderService#displayContent(ColumnType, Object, Object)}), sorted and
+	 * text-filtered by the value's display label. The value is empty for elements that are not
+	 * {@link TLObject}s or whose type lacks the attribute. An attribute the user may not read on an
+	 * element is shown by the placeholder of {@link ColumnProviderService#UNREADABLE} and sorted
+	 * after every value. An attribute showing {@link ColumnProviderService#isComputedContent(ColumnType)
+	 * content computed per element} is neither sorted nor filtered nor searched.
 	 */
 	private static Column<ScriptResultRow, Object> attributeColumn(TLStructuredTypePart part) {
 		String name = part.getName();
-		return DefaultColumn
+		ColumnType type = ColumnType.of(part);
+		DefaultColumn.Builder<ScriptResultRow, Object> builder = DefaultColumn
 			.<ScriptResultRow, Object> builder(name, row -> ColumnProviderService.attributeValue(row.value(), name))
 			.label(TLModelNamingConvention.getTypePartLabelKey(part))
-			.renderer(value -> ColumnProviderService.displayContent(ColumnType.of(part), value))
+			.renderer(value -> ColumnProviderService.displayContent(type, value))
+			.rowRenderer((row, value) -> ColumnProviderService.displayContent(type, owner(row), value));
+		if (ColumnProviderService.getInstance().isComputedContent(type)) {
+			// The content exists only once computed for a row: nothing to filter, sort or search by.
+			return new UnsearchedColumn<>(builder.build());
+		}
+		return builder
 			.sort(ColumnProviderService.cellSort(() -> Comparator.comparing(ColumnProviderService::label)))
 			.filter(new TextColumnFilter<>(ColumnProviderService::label))
 			.build();
+	}
+
+	/**
+	 * The object owning the attribute values of the given row: the element of the result, where it
+	 * is an object.
+	 */
+	private static Object owner(ScriptResultRow row) {
+		return isModelObject(row.value()) ? row.value() : null;
 	}
 
 	/**

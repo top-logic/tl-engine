@@ -14,6 +14,10 @@
 							language="PLAIN"
 						/>
 					</provider>
+					<!-- The HTML a macro computes for its object, never the expression itself. -->
+					<provider type="tl.model.search:Macro">
+						<impl class="com.top_logic.model.search.react.EvaluatedHtmlControlProvider"/>
+					</provider>
 					<!-- JSON as the text of its structure, checked as JSON unless annotated otherwise. -->
 					<provider type="tl.util:JSON">
 						<impl class="com.top_logic.model.search.react.CodeAttributeControlProvider"

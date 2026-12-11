@@ -8,15 +8,12 @@ package com.top_logic.layout.react.control.form;
 import java.util.List;
 import java.util.function.Function;
 
-import com.top_logic.basic.exception.I18NException;
-import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.html.ReactHtmlControl;
 import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
-import com.top_logic.util.Resources;
 
 /**
  * A text field that is edited as its source text and displayed as the HTML the server renders from
@@ -37,8 +34,8 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * The rendered HTML is inserted into the page, so it passes the application's HTML safety check
- * ({@link SafeHTML}) first. HTML the check rejects - a script, an attribute that carries one - is
- * not displayed; its place is taken by the message the check reports.
+ * first, see {@link ReactRenderedHtmlControl}. HTML the check rejects - a script, an attribute
+ * that carries one - is not displayed; its place is taken by the message the check reports.
  * </p>
  *
  * <p>
@@ -63,7 +60,7 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 	private final FieldModelListener _listener = new FieldModelListener() {
 		@Override
 		public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-			_panes.render(newValue);
+			// The display follows the value itself.
 		}
 
 		@Override
@@ -183,33 +180,20 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 
 		ReactHtmlControl display() {
 			if (_display == null) {
-				_display = new ReactHtmlControl(_context, ReactHtmlControl.DISPLAY_INLINE, false, null, 0, 0);
-				render(_model.getValue());
+				_display = new ReactRenderedHtmlControl(_context, _model, this::render);
 			}
 			return _display;
 		}
 
 		/**
-		 * Shows the given value in the display, if it has been built.
+		 * The HTML fragment for the given value, {@code null} for a value without text.
 		 */
-		void render(Object value) {
-			if (_display == null) {
-				return;
-			}
+		private String render(Object value) {
 			String text = _text.apply(value);
 			if (text == null || text.isEmpty()) {
-				_display.setHtml(null);
-				return;
+				return null;
 			}
-
-			String html = _renderer.apply(text);
-			try {
-				SafeHTML.getInstance().check(html);
-			} catch (I18NException ex) {
-				_display.setError(Resources.getInstance().getString(ex.getErrorKey()));
-				return;
-			}
-			_display.setHtml(html);
+			return _renderer.apply(text);
 		}
 	}
 

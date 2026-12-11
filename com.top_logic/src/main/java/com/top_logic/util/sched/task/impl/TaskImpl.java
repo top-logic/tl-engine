@@ -662,6 +662,10 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	private void endOnThrowable(TaskLog log, Throwable exception) {
 		if (log.getCurrentResult().getResultType() == ResultType.NOT_FINISHED) {
 			log.taskEnded(ResultType.ERROR, com.top_logic.util.sched.I18NConstants.UNEXPECTED_ERROR, exception);
+		} else {
+			// The result of the run is final, the failure must not get lost.
+			Logger.error("Task '" + getName() + "' failed after it reported its result: " + exception.getMessage(),
+				exception, TaskImpl.class);
 		}
 	}
 

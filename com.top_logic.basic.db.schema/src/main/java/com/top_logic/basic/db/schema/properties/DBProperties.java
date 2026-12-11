@@ -33,6 +33,8 @@ public class DBProperties implements DBPropertiesSchema {
 
     /** Represents a property value valid for all cluster nodes. */
     public static final String GLOBAL_PROPERTY = "__global__";
+
+	private static final String PARAMETER = "?";
     
 	private ConnectionPool _pool;
 
@@ -117,7 +119,8 @@ public class DBProperties implements DBPropertiesSchema {
 		try (PreparedStatement theStatement = connection.prepareStatement(
 			"SELECT " + valueColumn(sqlDialect)
 				+ " FROM " + tableRef(sqlDialect)
-				+ " WHERE " + nodeColumn(sqlDialect) + "=? " + "AND " + keyColumn(sqlDialect) + "=?")) {
+				+ " WHERE " + nodeColumn(sqlDialect) + "=" + nodeParameter(sqlDialect)
+				+ " AND " + keyColumn(sqlDialect) + "=" + keyParameter(sqlDialect))) {
         	theStatement.setString(1, nodeName);
         	theStatement.setString(2, property);
         	
@@ -212,7 +215,8 @@ public class DBProperties implements DBPropertiesSchema {
             	(hasValue ? 
 					"UPDATE " + tableRef(sqlDialect)
 						+ " SET " + valueColumn(sqlDialect) + "=?"
-						+ " WHERE " + nodeColumn(sqlDialect) + "=? AND " + keyColumn(sqlDialect) + "=?"
+						+ " WHERE " + nodeColumn(sqlDialect) + "=" + nodeParameter(sqlDialect)
+						+ " AND " + keyColumn(sqlDialect) + "=" + keyParameter(sqlDialect)
 					:
             			
 					"INSERT INTO " + tableRef(sqlDialect)
@@ -301,7 +305,8 @@ public class DBProperties implements DBPropertiesSchema {
 		stmt.append(tableRef(sqlDialect));
 		stmt.append(" WHERE ");
 		stmt.append(nodeColumn(sqlDialect));
-		stmt.append("=?");
+		stmt.append("=");
+		stmt.append(nodeParameter(sqlDialect));
 		try (PreparedStatement statement = connection.prepareStatement(stmt.toString())) {
 			statement.setString(1, nodeName);
 			try (ResultSet result = statement.executeQuery()) {
@@ -355,13 +360,15 @@ public class DBProperties implements DBPropertiesSchema {
 				stmt.append(tableRef(sqlDialect));
 				stmt.append(" WHERE ");
 				stmt.append(nodeColumn(sqlDialect));
-				stmt.append("=? AND ");
+				stmt.append("=");
+				stmt.append(nodeParameter(sqlDialect));
+				stmt.append(" AND ");
 				stmt.append(keyColumn(sqlDialect));
 				stmt.append(" IN  (");
-				sqlDialect.literal(stmt, DBType.STRING, properties[0]);
+				appendKeyLiteral(sqlDialect, stmt, properties[0]);
 				for (int i = 1; i < properties.length; i++) {
 					stmt.append(", ");
-					sqlDialect.literal(stmt, DBType.STRING, properties[i]);
+					appendKeyLiteral(sqlDialect, stmt, properties[i]);
 				}
 				stmt.append(")");
 				try (PreparedStatement statement = connection.prepareStatement(stmt.toString())) {
@@ -498,10 +505,12 @@ public class DBProperties implements DBPropertiesSchema {
 		lockStmtString.append(sqlDialect.forUpdate1());
 		lockStmtString.append(" WHERE ");
 		lockStmtString.append(nodeColumn(sqlDialect));
-		lockStmtString.append("=? ");
-		lockStmtString.append("AND ");
+		lockStmtString.append("=");
+		lockStmtString.append(nodeParameter(sqlDialect));
+		lockStmtString.append(" AND ");
 		lockStmtString.append(keyColumn(sqlDialect));
-		lockStmtString.append("=?");
+		lockStmtString.append("=");
+		lockStmtString.append(keyParameter(sqlDialect));
 		lockStmtString.append(sqlDialect.forUpdate2());
 		return lockStmtString;
 	}
@@ -549,8 +558,8 @@ public class DBProperties implements DBPropertiesSchema {
 		DBHelper sqlDialect = connection.getSQLDialect();
 
 		try (PreparedStatement theStatement = connection.prepareStatement(
-			"DELETE FROM " + tableRef(sqlDialect) + " WHERE " + nodeColumn(sqlDialect) + "=? AND "
-				+ keyColumn(sqlDialect) + "=?")) {
+			"DELETE FROM " + tableRef(sqlDialect) + " WHERE " + nodeColumn(sqlDialect) + "=" + nodeParameter(sqlDialect)
+				+ " AND " + keyColumn(sqlDialect) + "=" + keyParameter(sqlDialect))) {
     		theStatement.setString(1, aNode);
     		theStatement.setString(2, aKey);
     		
@@ -572,6 +581,52 @@ public class DBProperties implements DBPropertiesSchema {
 
 	private static String valueColumn(DBHelper sqlDialect) {
 		return sqlDialect.columnRef(PROP_VALUE_COLUMN_NAME);
+	}
+
+	/**
+	 * Statement parameter for a value of the column {@link #NODE_COLUMN_NAME}.
+	 * 
+	 * @see #keyValue(DBHelper, String, int)
+	 */
+	private static String nodeParameter(DBHelper sqlDialect) {
+		return keyValue(sqlDialect, PARAMETER, NODE_COLUMN_SIZE);
+	}
+
+	/**
+	 * Statement parameter for a value of the column {@link #PROP_KEY_COLUMN_NAME}.
+	 * 
+	 * @see #keyValue(DBHelper, String, int)
+	 */
+	private static String keyParameter(DBHelper sqlDialect) {
+		return keyValue(sqlDialect, PARAMETER, PROP_KEY_COLUMN_SIZE);
+	}
+
+	private static void appendKeyLiteral(DBHelper sqlDialect, StringBuilder stmt, String property) {
+		StringBuilder literal = new StringBuilder();
+		sqlDialect.literal(literal, DBType.STRING, property);
+		stmt.append(keyValue(sqlDialect, literal.toString(), PROP_KEY_COLUMN_SIZE));
+	}
+
+	/**
+	 * The given value of a key column in the type of that column.
+	 * 
+	 * <p>
+	 * The key columns are binary strings. A database comparing them with a value of another string
+	 * type (e.g. MS SQL Server, whose driver sends string parameters as Unicode strings) converts
+	 * the column instead of the value. It then no longer looks up the row by the primary key, but
+	 * reads and locks the rows of all properties of the node, so that transactions touching
+	 * different properties block each other.
+	 * </p>
+	 * 
+	 * @param value
+	 *        SQL expression of the value.
+	 * @param columnSize
+	 *        Size of the key column.
+	 */
+	private static String keyValue(DBHelper sqlDialect, String value, int columnSize) {
+		StringBuilder result = new StringBuilder();
+		sqlDialect.appendCastExpression(result, value, DBType.STRING, columnSize, 0, true);
+		return result.toString();
 	}
 
 	/**

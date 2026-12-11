@@ -36,8 +36,9 @@ import com.top_logic.basic.Logger;
  * <h2>What it may not say</h2>
  *
  * <p>
- * An object the principal may not read and an object that does not exist get the <em>same</em>
- * sentence, down to the byte. The diagnosis therefore never asks whether an object exists: it
+ * An object the principal may not resolve - may not read, or may not discover, depending on the
+ * resolution - and an object that does not exist get the <em>same</em> sentence, down to the byte,
+ * which names neither right. The diagnosis therefore never asks whether an object exists: it
  * classifies the string and asks the type repository about the type name, and the caller feeds both
  * cases through the same call. See {@link TidResolver#resolve(String,
  * com.top_logic.ai.core.security.ModelSecurity)}.
@@ -191,7 +192,7 @@ public final class TidDiagnostics {
 			return "The part behind the colon of " + quote(id) + " is not an id."
 				+ " Copy an id from a tool answer without changing it.";
 		}
-		return "Object " + quote(id) + " not found. It does not exist, or you may not read it."
+		return "Object " + quote(id) + " not found. It is unknown, or not visible to you."
 			+ " Take a current id from a tool answer.";
 	}
 

@@ -26,7 +26,6 @@ import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.command.ActionScopes;
-import com.top_logic.layout.view.command.ActionScriptVariables;
 import com.top_logic.layout.view.command.CommandArguments;
 import com.top_logic.layout.view.command.SwitchAction;
 import com.top_logic.layout.view.command.WithTransactionAction;
@@ -357,16 +356,16 @@ public class TestActionArguments extends TestCase {
 				+ "</generic-command>");
 
 		ExecuteScriptAction.Config outer = (ExecuteScriptAction.Config) config.getActions().get(0);
-		assertEquals(List.of("ticket"), ActionScriptVariables.variables(outer, List.of()));
+		assertEquals(List.of("ticket"), TestExecutabilityArguments.editorVariables(outer, ExecuteScriptAction.Config.FUNCTION));
 
 		WithTransactionAction.Config transaction = (WithTransactionAction.Config) outer.getWithResult().getActions().get(0);
 		IfAction.Config branch = (IfAction.Config) transaction.getActions().get(0);
 		ExecuteScriptAction.Config inner = (ExecuteScriptAction.Config) branch.getThen().get(0);
-		assertEquals(List.of("ticket", "created", "other"), ActionScriptVariables.variables(inner, List.of()));
+		assertEquals(List.of("ticket", "created", "other"), TestExecutabilityArguments.editorVariables(inner, ExecuteScriptAction.Config.FUNCTION));
 
 		SwitchAction.Config switchConfig = (SwitchAction.Config) branch.getThen().get(1);
 		assertEquals(List.of("ticket", "created", "current"),
-			ActionScriptVariables.variables(switchConfig, List.of(SwitchAction.Config.switchValueName(switchConfig))));
+			TestExecutabilityArguments.editorVariables(switchConfig.getCases().get(0), SwitchAction.CaseConfig.TEST));
 
 		ActionScope runtime = CommandArguments.of(config, ActionScope.NONE).scope().with(WithResultActions.resultName(outer));
 		assertEquals("The editor offers the names the runtime instantiates the action with.",

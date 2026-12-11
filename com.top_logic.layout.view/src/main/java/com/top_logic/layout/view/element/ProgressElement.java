@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.element;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
@@ -24,15 +27,11 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputRefFormat;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.SingleInput;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.model.ObservedTypes;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
@@ -116,8 +115,7 @@ public class ProgressElement implements UIElement {
 		 */
 		@Name(FRACTION)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getFraction();
+		PolymorphicConfiguration<? extends InputFunction> getFraction();
 
 		/**
 		 * TL-Script expression answering how much is done, the numerator of the fraction.
@@ -128,8 +126,7 @@ public class ProgressElement implements UIElement {
 		 */
 		@Name(DONE)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getDone();
+		PolymorphicConfiguration<? extends InputFunction> getDone();
 
 		/**
 		 * TL-Script expression answering how much there is in all, the denominator of the fraction.
@@ -141,8 +138,7 @@ public class ProgressElement implements UIElement {
 		 */
 		@Name(TOTAL)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getTotal();
+		PolymorphicConfiguration<? extends InputFunction> getTotal();
 
 		/**
 		 * TL-Script expression answering the text displayed beside the bar.
@@ -154,8 +150,7 @@ public class ProgressElement implements UIElement {
 		 */
 		@Name(LABEL)
 		@Nullable
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getLabel();
+		PolymorphicConfiguration<? extends InputFunction> getLabel();
 
 		/**
 		 * Types whose object changes (create / update / delete) recompute the bar, in addition to
@@ -186,13 +181,16 @@ public class ProgressElement implements UIElement {
 
 	private final ChannelRef _inputRef;
 
-	private final QueryExecutor _fraction;
+	/** The name of the input the functions see, empty for an element without input. */
+	private final List<String> _inputNames;
 
-	private final QueryExecutor _done;
+	private final InputFunction _fraction;
 
-	private final QueryExecutor _total;
+	private final InputFunction _done;
 
-	private final QueryExecutor _label;
+	private final InputFunction _total;
+
+	private final InputFunction _label;
 
 	private final List<TLModelPartRef> _observedTypeRefs;
 
@@ -205,10 +203,11 @@ public class ProgressElement implements UIElement {
 	public ProgressElement(InstantiationContext context, Config config) {
 		InputRef input = config.getInput();
 		_inputRef = input == null ? null : input.getChannel();
-		_fraction = InputScript.compile(config, Config.FRACTION);
-		_done = InputScript.compile(config, Config.DONE);
-		_total = InputScript.compile(config, Config.TOTAL);
-		_label = InputScript.compile(config, Config.LABEL);
+		_inputNames = input == null ? List.of() : List.of(input.getName());
+		_fraction = context.getInstance(config.getFraction());
+		_done = context.getInstance(config.getDone());
+		_total = context.getInstance(config.getTotal());
+		_label = context.getInstance(config.getLabel());
 		_observedTypeRefs = config.getObservedTypes();
 
 		if (_fraction != null) {
@@ -245,9 +244,10 @@ public class ProgressElement implements UIElement {
 	 * @param observedTypes
 	 *        The types whose object changes recompute the bar.
 	 */
-	public ProgressElement(ChannelRef input, QueryExecutor fraction, QueryExecutor done, QueryExecutor total,
-			QueryExecutor label, List<TLModelPartRef> observedTypes) {
+	public ProgressElement(ChannelRef input, InputFunction fraction, InputFunction done, InputFunction total,
+			InputFunction label, List<TLModelPartRef> observedTypes) {
 		_inputRef = input;
+		_inputNames = input == null ? List.of() : List.of(new InputRef(input).getName());
 		_fraction = fraction;
 		_done = done;
 		_total = total;
@@ -291,12 +291,13 @@ public class ProgressElement implements UIElement {
 	 * @return The fraction and the label of the bar.
 	 */
 	public Progress progressOf(Object input) {
-		Object[] arguments = _inputRef == null ? new Object[0] : new Object[] { input };
-		String label = _label == null ? null : ValueLabel.label(_label.execute(arguments));
+		InputValues arguments =
+			_inputRef == null ? InputValues.NONE : InputValues.of(_inputNames, new Object[] { input });
+		String label = _label == null ? null : ValueLabel.label(_label.compute(arguments));
 		if (_fraction != null) {
-			return new Progress(fraction(_fraction.execute(arguments)), label);
+			return new Progress(fraction(_fraction.compute(arguments)), label);
 		}
-		return counted(number(_done.execute(arguments)), number(_total.execute(arguments)), label);
+		return counted(number(_done.compute(arguments)), number(_total.compute(arguments)), label);
 	}
 
 	/**

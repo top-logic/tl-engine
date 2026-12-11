@@ -8,7 +8,7 @@ kann: füllen (`tl-fill`) und erst beim Zeigen erscheinen (`tl-reveal-on-hover`)
 
 | Control | Schlüssel | Klasse |
 |---|---|---|
-| `TLStack` | `direction`, `gap`, `align`, `justify`, `wrap`, `growFirst`, `fill`, `maxWidth`, `itemClass` | `tl-stack` mit `tl-stack--<richtung>`, `--gap-<stufe>`, `--align-<wert>`, `--justify-<wert>`, `--wrap`, `--grow-first`; mit `fill` zusätzlich `tl-fill` (nimmt die Höhe des Behälters, unabhängig von den Kindern); mit `maxWidth` zusätzlich `tl-bounded`. |
+| `TLStack` | `direction`, `gap`, `align`, `justify`, `wrap`, `growFirst`, `fullLine`, `fill`, `maxWidth`, `itemClass` | `tl-stack` mit `tl-stack--<richtung>`, `--gap-<stufe>`, `--align-<wert>`, `--justify-<wert>`, `--wrap`, `--grow-first`, `--full-line` (über die ganze Zeile eines Formular-Rasters); mit `fill` zusätzlich `tl-fill` (nimmt die Höhe des Behälters, unabhängig von den Kindern); mit `maxWidth` zusätzlich `tl-bounded`. |
 | `TLGrid` | `columns`, `minColumnWidth`, `maxColumns`, `gap`, `maxWidth`, `itemClass` | `tl-grid tl-grid--gap-<stufe>`; die Spaltenvorlage inline; Abstand im TSX aus derselben Stufe |
 | `TLInset` | `child` | `tl-inset`, in einem Panel `tl-inset--panel`, in einer Karte `tl-inset--card` (aus `useSurface()`) |
 | `TLDeckPane` | `activeChild` | `tl-deck`: ohne eigene Box (`display: contents`), das gezeigte Kind steht im Behälter des Decks; füllt das gezeigte Kind, trägt das Deck `tl-fill` |
@@ -66,7 +66,7 @@ bekommt keinen Zeiger und kein Zeigen; Enter an einer solchen Option wählt nur 
 | Zeigen darauf | Rand `--tl-border-interactive` am Element und an der äußersten `tl-card` darin (nicht an einer Karte in einer Karte); kein Schatten |
 | Tastaturfokus am verborgenen Knopf | Ring am Element (`.tl-activatable:has(> .tl-activatable__action:focus-visible)` in `base.css`) |
 
-Leser der Auswahl auch `TLKanbanBoard` (`board.contract.md`): jede Karte ist ein `tl-item` mit `tl-board__card`,
+Leser der Auswahl auch `TLDataGrid` (`data-grid.contract.md`): jede Karte ist ein `tl-item` mit `tl-data-grid__card`,
 `role="option"` und `aria-selected`, mit Haken `tl-item__check`; die Karten-Liste einer Spalte ist die Listbox.
 
 ## Aktionen

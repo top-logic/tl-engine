@@ -49,6 +49,8 @@ public class TreeConnection_Impl extends com.top_logic.react.flow.data.impl.Widg
 		}
 	};
 
+	private int _columnOffset = 0;
+
 	private transient double _barPosition = 0.0d;
 
 	/**
@@ -281,6 +283,24 @@ public class TreeConnection_Impl extends com.top_logic.react.flow.data.impl.Widg
 	}
 
 	@Override
+	public final int getColumnOffset() {
+		return _columnOffset;
+	}
+
+	@Override
+	public com.top_logic.react.flow.data.TreeConnection setColumnOffset(int value) {
+		internalSetColumnOffset(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getColumnOffset()} without chain call utility. */
+	protected final void internalSetColumnOffset(int value) {
+		_listener.beforeSet(this, COLUMN_OFFSET__PROP, value);
+		_columnOffset = value;
+		_listener.afterChanged(this, COLUMN_OFFSET__PROP);
+	}
+
+	@Override
 	public final double getBarPosition() {
 		return _barPosition;
 	}
@@ -344,6 +364,7 @@ public class TreeConnection_Impl extends com.top_logic.react.flow.data.impl.Widg
 			THICKNESS__PROP, 
 			DASHES__PROP, 
 			DECORATIONS__PROP, 
+			COLUMN_OFFSET__PROP, 
 			BAR_POSITION__PROP);
 		java.util.List<String> tmp = new java.util.ArrayList<>();
 		tmp.addAll(com.top_logic.react.flow.data.impl.Widget_Impl.PROPERTIES);
@@ -381,6 +402,7 @@ public class TreeConnection_Impl extends com.top_logic.react.flow.data.impl.Widg
 			case THICKNESS__PROP: return getThickness();
 			case DASHES__PROP: return getDashes();
 			case DECORATIONS__PROP: return getDecorations();
+			case COLUMN_OFFSET__PROP: return getColumnOffset();
 			case BAR_POSITION__PROP: return getBarPosition();
 			default: return super.get(field);
 		}
@@ -395,6 +417,7 @@ public class TreeConnection_Impl extends com.top_logic.react.flow.data.impl.Widg
 			case THICKNESS__PROP: internalSetThickness((Double) value); break;
 			case DASHES__PROP: internalSetDashes(de.haumacher.msgbuf.util.Conversions.asList(Double.class, value)); break;
 			case DECORATIONS__PROP: internalSetDecorations(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.react.flow.data.EdgeDecoration.class, value)); break;
+			case COLUMN_OFFSET__PROP: internalSetColumnOffset((int) value); break;
 			case BAR_POSITION__PROP: internalSetBarPosition((double) value); break;
 			default: super.set(field, value); break;
 		}
@@ -431,6 +454,8 @@ public class TreeConnection_Impl extends com.top_logic.react.flow.data.impl.Widg
 			x.writeTo(scope, out);
 		}
 		out.endArray();
+		out.name(COLUMN_OFFSET__PROP);
+		out.value(getColumnOffset());
 	}
 
 	@Override
@@ -492,6 +517,10 @@ public class TreeConnection_Impl extends com.top_logic.react.flow.data.impl.Widg
 				out.endArray();
 				break;
 			}
+			case COLUMN_OFFSET__PROP: {
+				out.value(getColumnOffset());
+				break;
+			}
 			case BAR_POSITION__PROP: {
 				out.value(getBarPosition());
 				break;
@@ -527,6 +556,7 @@ public class TreeConnection_Impl extends com.top_logic.react.flow.data.impl.Widg
 				setDecorations(newValue);
 			}
 			break;
+			case COLUMN_OFFSET__PROP: setColumnOffset(in.nextInt()); break;
 			default: super.readField(scope, in, field);
 		}
 	}

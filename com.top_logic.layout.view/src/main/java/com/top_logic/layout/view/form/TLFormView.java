@@ -6,12 +6,7 @@
 package com.top_logic.layout.view.form;
 
 import com.top_logic.basic.annotation.InApp;
-import com.top_logic.basic.config.annotation.Format;
-import com.top_logic.basic.config.annotation.Mandatory;
-import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.layout.view.ViewRef;
-import com.top_logic.layout.view.ViewRefFormat;
 import com.top_logic.layout.view.element.TypeFieldsElement;
 import com.top_logic.model.annotate.TLTypeKind;
 import com.top_logic.model.annotate.TargetType;
@@ -29,6 +24,11 @@ import com.top_logic.model.config.TLTypeAnnotation;
  * of its own uses the view of its nearest annotated generalization.
  * </p>
  *
+ * <p>
+ * Elements of the view reading channels get the object of the form through the
+ * {@link #getSelfChannel() self channel}.
+ * </p>
+ *
  * <pre>
  * &lt;class name="Article"&gt;
  *   &lt;annotations&gt;
@@ -41,24 +41,9 @@ import com.top_logic.model.config.TLTypeAnnotation;
 @TagName(TLFormView.TAG_NAME)
 @TargetType(value = { TLTypeKind.REF, TLTypeKind.COMPOSITION })
 @InApp
-public interface TLFormView extends TLTypeAnnotation {
+public interface TLFormView extends TLTypeAnnotation, EmbeddedViewAnnotation {
 
 	/** The name of the annotation in a model file. */
 	String TAG_NAME = "form-view";
-
-	/** Configuration name for {@link #getView()}. */
-	String VIEW = "view";
-
-	/**
-	 * Path of the view file showing the objects of the annotated class, relative to
-	 * <code>/WEB-INF/views/</code>, as in <code>&lt;view-ref view="..."/&gt;</code>.
-	 */
-	@Name(VIEW)
-	@Mandatory
-	@Format(ViewRefFormat.class)
-	ViewRef getView();
-
-	/** @see #getView() */
-	void setView(ViewRef value);
 
 }

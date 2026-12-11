@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.basic.util.ResKey;
@@ -142,6 +143,21 @@ public interface FormParticipant {
 	 */
 	default void applyState() {
 		// Default no-op for participants whose state is fully managed by the main overlay.
+	}
+
+	/**
+	 * The buffers of the {@link FormControl#editLevel() level of the form} this participant edits
+	 * along with the object of the form, which no value of the form's object reaches.
+	 *
+	 * <p>
+	 * A form editing on top of the {@link FormControl#setParentLevel(EditLevel) level of its
+	 * object} stores nothing itself: it commits its level into that level, and these buffers with
+	 * it, see {@link EditLevel#commit(TLObjectOverlay, Collection)}. The fields of the object a
+	 * reference of the form's object points to are an example.
+	 * </p>
+	 */
+	default Collection<TLObjectOverlay> levelBuffers() {
+		return List.of();
 	}
 
 	/**

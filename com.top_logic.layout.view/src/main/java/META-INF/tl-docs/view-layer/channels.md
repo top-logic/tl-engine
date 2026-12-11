@@ -1,5 +1,5 @@
 ---
-description: Read before declaring or connecting channels in a .view.xml - <channels> with <channel> (optionally declaring the class of its values with type for the access check of commands on an empty channel, optionally initialized from other channels with inputs, init, observed-types, and remembered per user with personalize, personalization-key), <derived-channel> (inputs, expr, reverse, observed-types), inputs naming channels declared later and channels reading each other in a cycle that comes to rest (a channel emptied when a channel depending on it changes), how channel scripts see their inputs as named variables (`as`, no lambda header), the overview of which variables every script of the view layer sees and which attribute renames them (row, node, element, column, value, entry, step, objects, target, result, job, …) and <source-channel> (a ChannelSource pushing values from a bus listener, queue or timer, and a source that keeps recording while its view is hidden, bound to the window's sub-session), how elements read and write channels, how a <view-ref> or <open-dialog> shares channels with the view it embeds through <bind channel to>, how <open-window> writes values computed in the opener into channels of the window's view (<channel-values>, <channel-value channel value>), also into an open singleton window, and <dynamic-view> embedding a view configuration stored in a model attribute of the datatype tl.view:ViewDefinition, edited with <open-view-designer> and written by a script with viewParse.
+description: Read before declaring or connecting channels in a .view.xml - <channels> with <channel> (optionally declaring the class of its values with type for the access check of commands on an empty channel, optionally initialized from other channels with inputs, init, observed-types, and remembered per user with personalize, personalization-key), <derived-channel> (inputs, expr, reverse, observed-types), inputs naming channels declared later and channels reading each other in a cycle that comes to rest (a channel emptied when a channel depending on it changes), how channel scripts see their inputs as named variables (`as`, no lambda header), the overview of which variables every script of the view layer sees and which attribute renames them (row, node, element, column, value, entry, step, objects, target, result, job, …) and <source-channel> (a ChannelSource pushing values from a bus listener, queue or timer, and a source that keeps recording while its view is hidden, bound to the window's sub-session), how elements read and write channels, how a <view-ref> or <open-dialog> shares channels with the view it embeds through <bind channel to> (a bound channel must be declared by the referenced view, otherwise the placeholder of a view that cannot be loaded is shown), how <open-window> writes values computed in the opener into channels of the window's view (<channel-values>, <channel-value channel value>), also into an open singleton window, and <dynamic-view> embedding a view configuration stored in a model attribute of the datatype tl.view:ViewDefinition, edited with <open-view-designer> and written by a script with viewParse.
 order: 15
 ---
 
@@ -62,7 +62,36 @@ A script of a channel sees the value of each input as a variable named after the
 
 The script declares no parameters. It is evaluated without positional arguments, so a lambda header (`t -> $t.get(…)`) would make its result a function instead of a value; a script whose top-level expression is a lambda is therefore rejected with a configuration error when the view is loaded, naming the variables the script can use. The same holds for every script of the view layer that sees named values - the scripts of an action chain, the `init` of a channel, the `reverse` of a derived channel, the scripts of an element over its inputs (a table's `<rows>`, an `<object-list>`'s `items`, an `<alert>`'s texts, the `test` of a `<case>`, …) - also for a script that sees no variables at all. The script editor offers the variables for completion after `$`.
 
-A value an element supplies to its script itself - the row of a table, the node of a `<tree>`, the element of an `<object-list>` or a `<kanban-board>`, the entry of a `<calendar>` - is a variable behind the inputs, under a default name the supplying element changes with a `…-as` attribute (`row-as`, `node-as`, `element-as`, `column-as`, `entry-as`; `InputScript`, `Supplies`). An input named like such a value is a configuration error and is renamed with `as`.
+A value an element supplies to its script itself - the row of a table, the node of a `<tree>`, the element of an `<object-list>` or a `<data-grid>`, the entry of a `<calendar>` - is a variable behind the inputs, under a default name the supplying element changes with a `…-as` attribute (`row-as`, `node-as`, `element-as`, `column-as`, `entry-as`; `InputEnvironment`, `Supplies`). An input named like such a value is a configuration error and is renamed with `as`.
+
+### A script property is a function
+
+Each of these properties holds a function over the values of the inputs: `InputFunction` for a value computed from the inputs alone, `ItemFunction` for one computed for a value the element supplies, or an interface of the element's own. The script is one way to implement it. A value that is a qualified class name configures a Java implementation in its place, which reads the values it needs from the `InputValues` by name:
+
+```xml
+<derived-channel name="title" inputs="selection as ticket" expr="my.app.TicketTitle"/>
+```
+
+```java
+public class TicketTitle implements InputFunction {
+	@Override
+	public Object compute(InputValues inputs) {
+		return ((TLObject) inputs.get("ticket")).tValueByName("name");
+	}
+}
+```
+
+A static method does the same without a class of its own. It is referenced by its class and name (`expr="my.app.Tickets#title"`) and takes the `InputValues` as its first parameter, followed by the supplied value for an `ItemFunction` (`static Object value(InputValues inputs, Object row)`), see [a static method as implementation](doc:tl-script-properties#a-static-method-as-implementation):
+
+```java
+public class Tickets {
+	public static Object title(InputValues inputs) {
+		return ((TLObject) inputs.get("ticket")).tValueByName("name");
+	}
+}
+```
+
+An element declares such a property as `PolymorphicConfiguration<? extends InputFunction>`, instantiates it through the instantiation context of its constructor and calls it with the values of its channels, see [a new element](doc:view-layer/new-ui-element#1-the-element) and [script properties](doc:tl-script-properties#scripts-with-an-environment).
 
 ### Which names a script sees
 
@@ -81,8 +110,8 @@ Every script of the view layer sees the values of its inputs (the `inputs` or `i
 | column `<aggregate>` / `<comparator>` | `members` / `left`, `right` | — |
 | `<match>` of a scripted filter | `params`, `value`, `row` | `value-as`, `row-as` |
 | `<tree>` / `<tree-table>` `children`, `parents` | `node` | `node-as` on the tree |
-| `<object-list>` `link`, `remove`; `<kanban-board>` `column` | `element` | `element-as` on the list / board |
-| `<kanban-board>` `column-label` / `on-reorder` | `column` / `column`, `objects` | `column-as` on the board |
+| `<object-list>` `link`, `remove`; `<data-grid>` `column`, `row` | `element` | `element-as` on the list / grid |
+| `<data-grid>` `column-label` / `row-label` / `on-reorder` | `column` / `row` / `column`, `row`, `objects` | `column-as`, `row-as` on the grid |
 | `<calendar>` event `start`, `end`, `all-day`, `title`, `tooltip`, `category`, `color`, `movable`, `resizable` | `entry` | `entry-as` on the calendar |
 | `<calendar>` `on-move` / `on-resize` / `on-create` | `entry`, `start`, `end` / `entry`, `end` / `start`, `end`, `allDay`, `title` | `entry-as` on the calendar |
 | `<dynamic-steps>` `label`, `icon`, `auto-advance` | `step` | `step-as` on the dynamic steps |
@@ -232,7 +261,7 @@ Demo: `com.top_logic.demo.react/src/main/webapp/WEB-INF/views/demo/live-channel-
 Elements and commands name channels in their configuration; a channel reference is the plain channel name. The common properties:
 
 - **`input="ch"`** - the object an element displays: `<form input="selectedNode">`, `<text input="element"/>`. The element follows the channel and shows the new value.
-- **`selection="ch"`** - what the user selects in a `<table>`, a tree, a `<flow-diagram>`, a `<kanban-board>` or an `<object-list>` is written to the channel, and a value written to the channel by another element is marked as selected (see [selecting rows and nodes](doc:view-layer/tables#selecting-rows-and-nodes)).
+- **`selection="ch"`** - what the user selects in a `<table>`, a tree, a `<flow-diagram>`, a `<data-grid>` or an `<object-list>` is written to the channel, and a value written to the channel by another element is marked as selected (see [selecting rows and nodes](doc:view-layer/tables#selecting-rows-and-nodes)).
 - **`inputs="a, b"`** - the channels whose values an element's TL-Script functions read: the `<rows>` of a `<table>`, the `items` of an `<object-list>`, a `<derived-channel>`. The values are read every time a function is applied. The scripts of a channel see them as variables named after the channels or renamed with `as` ([named inputs](#named-inputs-variables-instead-of-parameters)).
 - **`inputs="a as x, b"`** on a command or an action of a chain - the channels whose values are *named arguments*, which the scripts of the chain use as variables (`$x`, `$b`) without declaring them; the first input of a command is its main argument, the value its rules deciding over a single value (`<null-input-disabled/>`, …) decide over, while its script rules see all arguments: `<generic-command inputs="model">`. See [named arguments](doc:view-layer/commands#a-command-is-a-chain-of-actions-over-named-arguments).
 - **`value="ch"`** - a channel bound to an input control in both directions, as with `<value-input value="search"/>`.
@@ -275,6 +304,8 @@ The two views connect only through `<bind channel="…" to="…"/>` (`ChannelBin
 - `to` is a channel of the **enclosing** view.
 
 A bound channel is not a copy: the channel object of the enclosing view is registered in the referenced view under the name `channel`, and the referenced view's own declaration of that name is skipped. Both views read and write the same channel. A declared channel that is not bound is created by the referenced view as usual and stays private to the instance.
+
+**A bound channel is declared by the referenced view.** The `<channels>` of a view are the channels it can be connected through. A `<bind>` naming a channel the referenced view does not declare is an error: the `<view-ref>` shows the placeholder of a view that cannot be loaded, naming the channel and the view file, and the error is logged. The same holds for the `<bind>` of a `<dynamic-view>` and of an `<open-dialog>`, for an `<open-dialog>` naming its input channel with `bind-input-to`, and for the `self-channel` of the model annotations `<attribute-view>` and `<form-view>` (see [the object in a channel of the view](doc:view-layer/forms#the-object-in-a-channel-of-the-view-self-channel)). The channel `model`, into which an `<open-dialog>` without `bind-input-to` writes its input, need not be declared: a dialog may ignore its input.
 
 ```xml
 <view-ref view="tickets/comment.view.xml">
@@ -339,7 +370,7 @@ A stored view is edited in the View Designer: the action `<open-view-designer at
 </button>
 ```
 
-A dialog is connected the same way: `<open-dialog dialog-view="…">` creates the dialog view with a scope of its own, writes the value it processes - the default argument of the chain, or the argument its `value` names (see [commands](doc:view-layer/commands#actions-processing-one-value-value)) - into the dialog channel named by `bind-input-to` (`model` by default), and takes `<bind channel="…" to="…"/>` elements with the same meaning as in `<view-ref>`:
+A dialog is connected the same way: `<open-dialog dialog-view="…">` creates the dialog view with a scope of its own, writes the value it processes - the default argument of the chain, or the argument its `value` names (see [commands](doc:view-layer/commands#actions-processing-one-value-value)) - into the dialog channel named by `bind-input-to` (`model` by default), and takes `<bind channel="…" to="…"/>` elements with the same meaning as in `<view-ref>`. A dialog view not declaring a bound channel, or the channel `bind-input-to` names, is not opened; the command fails like one opening a dialog view that cannot be loaded:
 
 ```xml
 <open-dialog

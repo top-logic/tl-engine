@@ -5,6 +5,16 @@
  */
 package test.com.top_logic.bpe.view;
 
+import java.util.Collections;
+import java.util.List;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.bpe.view.BpmnEditorElement;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputValues;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Map;
@@ -243,6 +253,28 @@ public class TestBpmnEditorControl extends BasicTestCase {
 			tx.commit();
 			return result;
 		}
+	}
+
+	/**
+	 * Tests the condition of an editor element: without one, no workflow can be edited; a
+	 * configured one decides by the workflow of the input under the name of the input.
+	 */
+	public void testEditableCondition() throws Exception {
+		assertFalse(editable("<bpmn-editor input='workflow'/>", "open"));
+		assertTrue(editable("<bpmn-editor input='selected as workflow' editable=\"$workflow == 'open'\"/>", "open"));
+		assertFalse(editable("<bpmn-editor input='selected as workflow' editable=\"$workflow == 'open'\"/>", "closed"));
+	}
+
+	private static boolean editable(String xml, Object workflow) throws ConfigurationException {
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestBpmnEditorControl.class);
+		ConfigurationReader reader = new ConfigurationReader(context, Collections.singletonMap("bpmn-editor",
+			TypedConfiguration.getConfigurationDescriptor(BpmnEditorElement.Config.class)));
+		reader.setSource(CharacterContents.newContent(xml));
+		BpmnEditorElement.Config config = (BpmnEditorElement.Config) reader.read();
+		InputFunction editable = context.getInstance(config.getEditable());
+		context.checkErrors();
+		return Boolean.TRUE
+			.equals(editable.compute(InputValues.of(List.of(config.getInput().getName()), workflow)));
 	}
 
 	/**

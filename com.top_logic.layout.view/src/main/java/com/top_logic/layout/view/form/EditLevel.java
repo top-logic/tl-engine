@@ -58,7 +58,13 @@ public class EditLevel {
 		 * Called after a nested level was {@link EditLevel#commit(TLObject, TLStructuredTypePart, Object)
 		 * committed} and transferred changes into a buffer of the observed level, without the change
 		 * passing a field: the parts of a dialog written into the buffer of a part that is edited as
-		 * a row as well, for instance.
+		 * a row as well, for instance, or into the buffer of the object holding them.
+		 *
+		 * <p>
+		 * The call is the input the commit made into the buffer. A listener of the values of the
+		 * buffer may have learned nothing: a value holding the same objects as before is no change
+		 * of the value, also when the objects in it were changed.
+		 * </p>
 		 *
 		 * @param buffer
 		 *        The buffer of the observed level that took the changes.
@@ -66,6 +72,27 @@ public class EditLevel {
 		 *        The attributes whose values were transferred.
 		 */
 		void onBufferChanged(TLObject buffer, Collection<TLStructuredTypePart> parts);
+
+		/**
+		 * Called when a nested level is {@link EditLevel#commit(TLObjectOverlay, Collection)
+		 * committed} with a buffer of an object the observed level did not edit before: the
+		 * observed level now holds the given buffer, whose changes belong to the edit of the given
+		 * object. The values are written into the buffer after this call.
+		 *
+		 * <p>
+		 * The buffer is edited along with the object the nested level committed: the object a
+		 * reference of a row points to, whose fields a dialog of the row edited, for instance.
+		 * Whoever stores the edit of that object stores the buffer with it.
+		 * </p>
+		 *
+		 * @param buffer
+		 *        The new buffer of the observed level.
+		 * @param with
+		 *        The buffer of the observed level the nested level was committed into.
+		 */
+		default void onBufferAdded(TLObject buffer, TLObject with) {
+			// No reaction by default.
+		}
 
 	}
 
@@ -265,7 +292,9 @@ public class EditLevel {
 	 * buffer of this level reachable from the value becomes a buffer of the parent level. Nothing
 	 * else is visited, so the cost is that of the objects this level touched. The
 	 * {@link #addListener(Listener) listeners} of the parent level learn about the buffers of the
-	 * parent level that took changes, the target excluded.
+	 * parent level that took changes, the target included: its value may stand for the same
+	 * objects as before - the parts a dialog changed without adding or removing one - so that no
+	 * listener of the target learns about a change of its value, although the target holds one.
 	 * </p>
 	 *
 	 * @param target
@@ -281,12 +310,103 @@ public class EditLevel {
 		}
 		Map<TLObject, Collection<TLStructuredTypePart>> changed = new IdentityHashMap<>();
 		target.tUpdate(part, transfer(value, new IdentityHashMap<>(), changed));
-		changed.remove(target);
+		changed.computeIfAbsent(target, x -> new LinkedHashSet<>()).add(part);
 		for (Map.Entry<TLObject, Collection<TLStructuredTypePart>> entry : changed.entrySet()) {
 			for (Listener listener : new ArrayList<>(_parent._listeners)) {
 				listener.onBufferChanged(entry.getKey(), entry.getValue());
 			}
 		}
+	}
+
+	/**
+	 * Confirms the edit of an object on this level: transfers the given buffer of this level into
+	 * the buffer of the parent level it edits, together with the buffers of the objects edited
+	 * along with it.
+	 *
+	 * <p>
+	 * All values the buffer changed are written into the buffer of the parent level, as
+	 * {@link #commit(TLObject, TLStructuredTypePart, Object)} writes a single one: the buffers of
+	 * this level reachable from them are transferred along. The {@link #addListener(Listener)
+	 * listeners} of the parent level learn about every buffer of the parent level that took
+	 * changes, the one the given buffer edits included, since its values were written without
+	 * passing a field.
+	 * </p>
+	 *
+	 * <p>
+	 * The buffers edited along are buffers of this level that no value of the given buffer
+	 * reaches: the object a reference points to, whose fields are edited together with the object
+	 * holding the reference. Each one holding changes is transferred as well: into the buffer of
+	 * the parent level when the parent level edits its object, otherwise into a new buffer of the
+	 * parent level, which the {@link #addListener(Listener) listeners} of the parent level learn
+	 * about before it takes the values, see {@link Listener#onBufferAdded(TLObject, TLObject)}.
+	 * </p>
+	 *
+	 * @param buffer
+	 *        A buffer of this level over a buffer of the parent level, e.g. the buffer of a row a
+	 *        dialog edits on top of the level of the table.
+	 * @param along
+	 *        Further buffers of this level, edited along with the given buffer.
+	 * @return The buffer of the parent level that took the changes.
+	 */
+	public TLObject commit(TLObjectOverlay buffer, Collection<? extends TLObjectOverlay> along) {
+		if (_parent == null) {
+			throw new IllegalStateException("A root level has no parent to commit to.");
+		}
+		if (!owns(buffer) || !_parent.owns(buffer.getBase())) {
+			throw new IllegalArgumentException("Not a buffer of this level over a buffer of the parent level: " + buffer);
+		}
+		Map<TLObject, Collection<TLStructuredTypePart>> changed = new IdentityHashMap<>();
+		Map<TLObject, TLObject> done = new IdentityHashMap<>();
+		TLObject result = (TLObject) transfer(buffer, done, changed);
+		for (TLObjectOverlay other : along) {
+			if (!owns(other) || !other.isDirty()) {
+				continue;
+			}
+			if (_parent.owns(other.getBase())) {
+				transfer(other, done, changed);
+			} else {
+				transferAlong(other, result, done, changed);
+			}
+		}
+		for (Map.Entry<TLObject, Collection<TLStructuredTypePart>> entry : changed.entrySet()) {
+			for (Listener listener : new ArrayList<>(_parent._listeners)) {
+				listener.onBufferChanged(entry.getKey(), entry.getValue());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Transfers a buffer edited along with the given buffer of the parent level into a new buffer
+	 * of the parent level.
+	 */
+	private void transferAlong(TLObjectOverlay buffer, TLObject with, Map<TLObject, TLObject> done,
+			Map<TLObject, Collection<TLStructuredTypePart>> changed) {
+		remove(buffer);
+		TLObject target = _parent.buffer(buffer.getBase());
+		done.put(buffer, target);
+		for (Listener listener : new ArrayList<>(_parent._listeners)) {
+			listener.onBufferAdded(target, with);
+		}
+		transferValues(buffer, done, changed);
+		List<TLStructuredTypePart> parts = buffer.getChangedParts();
+		for (TLStructuredTypePart part : parts) {
+			target.tUpdate(part, buffer.tValue(part));
+		}
+		if (!parts.isEmpty()) {
+			changed.computeIfAbsent(target, x -> new LinkedHashSet<>()).addAll(parts);
+		}
+	}
+
+	/**
+	 * Drops the given buffer from this level: its object is no longer edited here, and a
+	 * {@link #commit(TLObjectOverlay, Collection) commit} does not transfer it.
+	 *
+	 * @param buffer
+	 *        A buffer of this level; any other object is ignored.
+	 */
+	public void release(TLObject buffer) {
+		remove(buffer);
 	}
 
 	/**

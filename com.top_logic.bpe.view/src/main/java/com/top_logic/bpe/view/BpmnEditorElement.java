@@ -5,6 +5,10 @@
  */
 package com.top_logic.bpe.view;
 
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.basic.config.PolymorphicConfiguration;
+import java.util.List;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
@@ -24,12 +28,8 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputRefFormat;
-import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.SingleInput;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 
 /**
  * {@link UIElement} showing the BPMN diagram of a workflow definition (a {@link Collaboration}),
@@ -156,13 +156,12 @@ public class BpmnEditorElement implements UIElement {
 		@Name(EDITABLE)
 		@NonNullable
 		@FormattedDefault("false")
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getEditable();
+		PolymorphicConfiguration<? extends InputFunction> getEditable();
 	}
 
 	private final Config _config;
 
-	private final QueryExecutor _editable;
+	private final InputFunction _editable;
 
 	/**
 	 * Creates a {@link BpmnEditorElement} from configuration.
@@ -175,7 +174,7 @@ public class BpmnEditorElement implements UIElement {
 	@CalledByReflection
 	public BpmnEditorElement(InstantiationContext context, Config config) {
 		_config = config;
-		_editable = InputScript.compile(config, Config.EDITABLE);
+		_editable = context.getInstance(config.getEditable());
 	}
 
 	@Override
@@ -184,8 +183,9 @@ public class BpmnEditorElement implements UIElement {
 		ViewChannel selection = resolveOptional(context, _config.getSelection());
 		ViewChannel diagram = resolveOptional(context, _config.getDiagram());
 
+		List<String> names = List.of(_config.getInput().getName());
 		BpmnEditorControl control = new BpmnEditorControl(context, input, selection, diagram,
-			collaboration -> Boolean.TRUE.equals(_editable.execute(collaboration)));
+			collaboration -> Boolean.TRUE.equals(_editable.compute(InputValues.of(names, collaboration))));
 		control.setCssClass(_config.getCssClass());
 		return control;
 	}

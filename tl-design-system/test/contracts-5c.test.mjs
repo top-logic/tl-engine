@@ -9,10 +9,10 @@ const SOLL = {
     'role="option"', 'aria-selected', 'aria-current="date"', 'data-tl-role', 'useRovingFocus', 'textOn', 'categoryOf',
     'useStandaloneKeyboardScope'],
   'choice/choice.contract.md': ['TLCalendar'],
-  'drag/drag.contract.md': ['TLCalendar', 'tl-drop-hint', 'TLKanbanBoard', 'TLDashboard'],
-  'board/board.contract.md': ['tl-board', 'tl-board__column', 'tl-board__header', 'tl-board__label', 'tl-board__cards',
-    'tl-board__card', 'tl-board__live', 'tl-item', 'tl-badge', 'tl-drop-hint', 'data-tl-state', 'role="listbox"',
-    'role="option"', 'aria-selected', 'useRovingFocus', 'TLKanbanBoard'],
+  'drag/drag.contract.md': ['TLCalendar', 'tl-drop-hint', 'TLDataGrid', 'TLDashboard'],
+  'data-grid/data-grid.contract.md': ['tl-data-grid', 'tl-data-grid__column', 'tl-data-grid__header', 'tl-data-grid__label', 'tl-data-grid__cards',
+    'tl-data-grid__card', 'tl-data-grid__live', 'tl-item', 'tl-badge', 'tl-drop-hint', 'data-tl-state', 'role="listbox"',
+    'role="option"', 'aria-selected', 'useRovingFocus', 'TLDataGrid'],
   'dashboard/dashboard.contract.md': ['tl-dashboard', 'tl-dashboard__grid', 'tl-dashboard__tile', 'tl-activatable', 'tl-activatable__action',
     'tl-dashboard__cover', 'tl-card', 'tl-overlay', 'tl-overlay__layer--fill', 'tl-overlay__layer--top-right',
     'tl-overlay__action', 'tl-visually-hidden', 'tl-inset', 'data-tl-state~="edit"', 'data-tl-axis="horizontal"',
@@ -20,14 +20,14 @@ const SOLL = {
   'value-list/value-list.contract.md': ['tl-value-list', 'tl-value-list--block', 'tl-value-list__item',
     'tl-value-list__row', 'tl-select__separator', 'role="group"', 'useListReorder', 'TLValueList'],
   'table/table.contract.md': ['tl-table__cell--command', 'tl-value-list', 'tl-drop-hint'],
-  'layout/layout.contract.md': ['TLKanbanBoard', 'tl-activatable', 'tl-activatable__action', 'activateItem',
+  'layout/layout.contract.md': ['TLDataGrid', 'tl-activatable', 'tl-activatable__action', 'activateItem',
     'itemActions', 'activationButton', 'tl-overlay__action'],
   'overlay/overlay.contract.md': ['TLDashboard'],
   'card/card.contract.md': ['TLDashboard'],
-  'badge/badge.contract.md': ['TLKanbanBoard'],
+  'badge/badge.contract.md': ['TLDataGrid'],
   'select/select.contract.md': ['TLValueList'],
 };
-const SPECIMEN = ['calendar', 'board', 'dashboard', 'value-list'];
+const SPECIMEN = ['calendar', 'data-grid', 'dashboard', 'value-list'];
 
 for (const [file, names] of Object.entries(SOLL)) test(`${file} nennt ${names.length} Pflichtbegriffe`, () => {
   const [d, f] = file.split('/');

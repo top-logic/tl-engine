@@ -124,7 +124,7 @@ function sameRect(a: ScreenRect | null, b: ScreenRect | null): boolean {
  * command of the diagram - e.g. the selection a right-click makes before the context menu around
  * the diagram opens - reaches the server before a command the user triggers afterwards.
  *
- * A drag of the view layer's drag and drop is dropped onto the diagram as onto a table or a board: the GWT control
+ * A drag of the view layer's drag and drop is dropped onto the diagram as onto a table or a data grid: the GWT control
  * tells the node under the pointer and the point in diagram units (`nodeAt`), this component asks the server whether
  * a drop there is accepted (`dropProbe`), shows a refusal with its reason, and sends the drop.
  */

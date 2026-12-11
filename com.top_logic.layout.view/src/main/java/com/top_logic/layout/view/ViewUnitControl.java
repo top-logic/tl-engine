@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -42,8 +43,8 @@ import com.top_logic.layout.react.control.ReactControl;
  * </p>
  *
  * <p>
- * Uses the {@code "TLStack"} React module, which simply renders its children without adding any
- * wrapper markup. This makes the boundary invisible in the DOM.
+ * Uses the {@code "TLStack"} React module: a column holding the content. In a form grid, the
+ * column takes one cell of the grid, unless it {@link #setFullLine(boolean) spans the whole row}.
  * </p>
  *
  * @see ReferenceElement
@@ -68,6 +69,9 @@ public class ViewUnitControl extends ReactCompositeControl implements ViewReload
 		 */
 		ReactControl build(ViewContext context) throws ConfigurationException;
 	}
+
+	/** State key telling whether the unit spans all columns of the surrounding form grid. */
+	private static final String FULL_LINE = "fullLine";
 
 	private final String _viewPath;
 
@@ -170,7 +174,33 @@ public class ViewUnitControl extends ReactCompositeControl implements ViewReload
 	 * @return The unit displaying the view.
 	 */
 	public static ViewUnitControl forView(ViewContext viewContext, String viewPath, ViewElement view) {
-		return new ViewUnitControl(viewContext, viewPath, new ViewFileContent(viewPath, view));
+		return forView(viewContext, viewPath, view, Set.of());
+	}
+
+	/**
+	 * Creates a {@link ViewUnitControl} showing a view file whose channels of the given names are
+	 * bound by the embedding.
+	 *
+	 * <p>
+	 * Every build - the first one and the one after the file changed - checks that the view
+	 * declares the bound channels, see {@link ViewBindings#checkDeclared(ViewElement, String, Collection)}.
+	 * A view that does not is shown as the placeholder of a view that cannot be loaded.
+	 * </p>
+	 *
+	 * @param viewContext
+	 *        The {@link ViewContext} the view is built in, holding the bound channels.
+	 * @param viewPath
+	 *        The full path to the view file (e.g. {@code /WEB-INF/views/app.view.xml}).
+	 * @param view
+	 *        The view loaded from the file, built initially. A {@link #rebuild()} parses the file
+	 *        anew.
+	 * @param boundChannels
+	 *        The names of the channels of the view the embedding binds.
+	 * @return The unit displaying the view.
+	 */
+	public static ViewUnitControl forView(ViewContext viewContext, String viewPath, ViewElement view,
+			Collection<String> boundChannels) {
+		return new ViewUnitControl(viewContext, viewPath, new ViewFileContent(viewPath, view, boundChannels));
 	}
 
 	@Override
@@ -180,6 +210,14 @@ public class ViewUnitControl extends ReactCompositeControl implements ViewReload
 		}
 		Logger.debug(() -> "Reloading view " + _viewPath + ".", ViewUnitControl.class);
 		rebuild();
+	}
+
+	/**
+	 * Sets whether the unit spans all columns of the surrounding form grid, instead of taking one
+	 * cell of it.
+	 */
+	public void setFullLine(boolean fullLine) {
+		putState(FULL_LINE, Boolean.valueOf(fullLine));
 	}
 
 	/**
@@ -242,11 +280,14 @@ public class ViewUnitControl extends ReactCompositeControl implements ViewReload
 
 		private final String _path;
 
+		private final Collection<String> _boundChannels;
+
 		private ViewElement _initial;
 
-		ViewFileContent(String path, ViewElement initial) {
+		ViewFileContent(String path, ViewElement initial, Collection<String> boundChannels) {
 			_path = path;
 			_initial = initial;
+			_boundChannels = boundChannels;
 		}
 
 		@Override
@@ -257,6 +298,7 @@ public class ViewUnitControl extends ReactCompositeControl implements ViewReload
 			} else {
 				_initial = null;
 			}
+			ViewBindings.checkDeclared(view, _path, _boundChannels);
 			return (ReactControl) context.createControl(view);
 		}
 	}

@@ -1,4 +1,4 @@
-// The views of wave 5c (spec 2026-10-19 "planen und ziehen"): calendar, Kanban board, dashboard. The test registry has
+// The views of wave 5c (spec 2026-10-19 "planen und ziehen"): calendar, data grid, dashboard. The test registry has
 // no parts of its own, so the parts the controls look up are the MUI ones, as in containers.test.tsx and
 // media.test.tsx; what is tested here is the behaviour of the controls and of the shared helpers, not the drawing of the
 // parts.
@@ -18,7 +18,7 @@ import { clearI18NCache } from '../../../com.top_logic.layout.react/react-src/br
 import TLTableView from '../../../com.top_logic.layout.react/react-src/controls/TLTableView';
 import TLValueList from '../../../com.top_logic.layout.react/react-src/controls/TLValueList';
 import TLDashboard from '../../../com.top_logic.layout.react/react-src/controls/TLDashboard';
-import TLKanbanBoard from '../../../com.top_logic.layout.react/react-src/controls/TLKanbanBoard';
+import TLDataGrid from '../../../com.top_logic.layout.react/react-src/controls/TLDataGrid';
 import TLCalendar from '../../../com.top_logic.layout.react/react-src/controls/TLCalendar';
 import TLWindow from '../../../com.top_logic.layout.react/react-src/controls/TLWindow';
 import BadgePart from '../../../com.top_logic.layout.react/react-src/controls/chip/BadgePart';
@@ -42,8 +42,8 @@ replacePart('Checkbox', MuiCheckboxAdapter);
 replacePart('TextInput', MuiTextInputAdapter);
 replacePart('Chip', MuiChipAdapter);
 replacePart('Skeleton', MuiSkeletonAdapter);
-// The counter of a Kanban column is the part Badge; its TopLogic drawing is the badge of the design system (tl-badge),
-// which the board's test asks for.
+// The counter of a column of a data grid is the part Badge; its TopLogic drawing is the badge of the design system (tl-badge),
+// which the grid's test asks for.
 replacePart('Badge', BadgePart);
 
 /** A resize observer that never reports: jsdom lays nothing out. */
@@ -700,7 +700,7 @@ describe('the nearest boundary between the items of a vertical list', () => {
   });
 });
 
-// A card of a Kanban board: its title, and a button of its own, which a click must be left to (review focus 1).
+// A card of a data grid: its title, and a button of its own, which a click must be left to (review focus 1).
 register('PlanenTestCard', () => {
   const state = useTLState() as { text?: string };
   return (
@@ -711,7 +711,7 @@ register('PlanenTestCard', () => {
   );
 });
 
-describe('the Kanban board (spec §5: tl-board)', () => {
+describe('the data grid (spec §5: tl-data-grid)', () => {
   const CMD_SELECT_CARD = 'selectCard';
   const CMD_DROP = 'drop';
   const CMD_DROP_PROBE = 'dropProbe';
@@ -721,13 +721,13 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   afterEach(() => {
     // A drag a test left running ends, so that it does not reach the next test.
     window.dispatchEvent(new Event('dragend'));
-    // The English texts of a test must not reach the next one; the board is unmounted first, so that no hook of it
+    // The English texts of a test must not reach the next one; the grid is unmounted first, so that no hook of it
     // answers the cleared cache.
     cleanup();
     clearI18NCache();
   });
 
-  /** The columns of a board, each named by its key and holding the cards with the given keys. */
+  /** The columns of a grid, each named by its key and holding the cards with the given keys. */
   function columnsOf(columns: Record<string, string[]>) {
     return Object.entries(columns).map(([key, cards]) => ({
       key,
@@ -741,8 +741,8 @@ describe('the Kanban board (spec §5: tl-board)', () => {
     }));
   }
 
-  /** The state of a board whose cards are dragged and reordered, with the given columns. */
-  function board(columns: Record<string, string[]>, extra: Record<string, unknown> = {}) {
+  /** The state of a grid whose cards are dragged and reordered, with the given columns. */
+  function gridState(columns: Record<string, string[]>, extra: Record<string, unknown> = {}) {
     return {
       columns: columnsOf(columns),
       selected: [],
@@ -762,11 +762,11 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   }
 
   function columnElements() {
-    return Array.from(root().querySelectorAll<HTMLElement>(':scope > section.tl-board__column'));
+    return Array.from(root().querySelectorAll<HTMLElement>(':scope > section.tl-data-grid__column'));
   }
 
   function listOf(column: HTMLElement) {
-    return column.querySelector<HTMLElement>('.tl-board__cards')!;
+    return column.querySelector<HTMLElement>('.tl-data-grid__cards')!;
   }
 
   /** The card showing the object with the given key. */
@@ -775,7 +775,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   }
 
   function live() {
-    return root().querySelector<HTMLElement>('.tl-board__live')!;
+    return root().querySelector<HTMLElement>('.tl-data-grid__live')!;
   }
 
   function sentOf(sent: ReturnType<typeof mountAdapter>, command: string) {
@@ -844,17 +844,17 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   }
 
   it('shows each column as a section with a list box of cards and the count as a badge', async () => {
-    mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2', 'a3'], B: ['b1', 'b2'], C: [] }));
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2', 'a3'], B: ['b1', 'b2'], C: [] }));
     await settle();
 
-    expect(root().classList).toContain('tl-board');
+    expect(root().classList).toContain('tl-data-grid');
     const sections = columnElements();
     expect(sections).toHaveLength(3);
     sections.forEach((section, i) => {
       const label = document.getElementById(section.getAttribute('aria-labelledby')!)!;
       expect(label.textContent).toBe('Spalte ' + ['A', 'B', 'C'][i]);
-      expect(label.classList).toContain('tl-board__label');
-      const header = section.querySelector(':scope > header.tl-board__header')!;
+      expect(label.classList).toContain('tl-data-grid__label');
+      const header = section.querySelector(':scope > header.tl-data-grid__header')!;
       expect(header.classList).toContain('tl-type-body-strong');
       expect(header.querySelector('.tl-badge')!.textContent).toBe(['3', '2', '0'][i]);
 
@@ -868,7 +868,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
       cards.forEach(card => {
         expect(card.tagName).toBe('DIV');
         expect(card.classList).toContain('tl-item');
-        expect(card.classList).toContain('tl-board__card');
+        expect(card.classList).toContain('tl-data-grid__card');
         expect(card.getAttribute('role')).toBe('option');
         expect(card.getAttribute('aria-selected')).toBe('false');
         expect(card.getAttribute('draggable')).toBe('true');
@@ -883,7 +883,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('marks the list boxes multi-selectable where several cards may be selected', async () => {
-    mountAdapter(TLKanbanBoard, board({ A: ['a1'], B: [] }, { multiSelect: true }));
+    mountAdapter(TLDataGrid, gridState({ A: ['a1'], B: [] }, { multiSelect: true }));
     await settle();
 
     expect(columnElements()).toHaveLength(2);
@@ -891,7 +891,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('moves the focus to the next card by arrow down, sending nothing', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2'] }));
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'] }));
     await settle();
 
     cardOf('a1').focus();
@@ -904,8 +904,75 @@ describe('the Kanban board (spec §5: tl-board)', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  /**
+   * Records the cards scrolled into view; the focus counts as keyboard focus (`:focus-visible`) while
+   * {@link keyboardFocus} says so. jsdom has neither scrollIntoView nor the heuristics of :focus-visible.
+   */
+  function watchReveal(keyboardFocus: () => boolean) {
+    const revealed: [string | null, unknown][] = [];
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value(this: Element, options: unknown) { revealed.push([this.getAttribute('data-tl-item'), options]); },
+    });
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? keyboardFocus() && document.activeElement === this : matches.call(this, selector);
+    });
+    return revealed;
+  }
+
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it('scrolls a card that gets the keyboard focus into view at the nearest edge', async () => {
+    const revealed = watchReveal(() => true);
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'] }));
+    await settle();
+
+    cardOf('a1').focus();
+    await userEvent.keyboard('{ArrowDown}');
+    await settle();
+
+    expect(revealed).toEqual([
+      ['a1', { block: 'nearest', inline: 'nearest' }],
+      ['a2', { block: 'nearest', inline: 'nearest' }],
+    ]);
+  });
+
+  it('scrolls no card focused by the pointer, which would move another card under it before a drag', async () => {
+    const revealed = watchReveal(() => false);
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'] }));
+    await settle();
+
+    await userEvent.click(cardOf('a2'));
+    await settle();
+
+    expect(document.activeElement).toBe(cardOf('a2'));
+    expect(revealed).toEqual([]);
+  });
+
+  it('scrolls a card moved by Alt + arrow into view, within its cell and into another one', async () => {
+    const revealed = watchReveal(() => true);
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'], B: ['b1'] }));
+    await settle();
+
+    await altArrow('a1', 'ArrowDown');
+    revealed.length = 0;
+    patchState({ columns: columnsOf({ A: ['a2', 'a1'], B: ['b1'] }) });
+    await settle();
+    expect(revealed).toContainEqual(['a1', { block: 'nearest', inline: 'nearest' }]);
+
+    await altArrow('a1', 'ArrowRight');
+    revealed.length = 0;
+    patchState({ columns: columnsOf({ A: ['a2'], B: ['b1', 'a1'] }) });
+    await settle();
+    expect(document.activeElement).toBe(cardOf('a1'));
+    expect(revealed).toContainEqual(['a1', { block: 'nearest', inline: 'nearest' }]);
+  });
+
   it('selects a card by a click, toggles it with Ctrl, extends the selection with Shift and selects it by Enter', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2'] }, { multiSelect: true }));
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'] }, { multiSelect: true }));
     await settle();
 
     fireEvent.click(screen.getByText('a1', { selector: 'span' }));
@@ -930,7 +997,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('shows a selected card with the check of an item and makes it the tab stop of its column', async () => {
-    mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2'] }, { selected: ['a2'] }));
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'] }, { selected: ['a2'] }));
     await settle();
 
     expect(cardOf('a2').getAttribute('aria-selected')).toBe('true');
@@ -943,7 +1010,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('leaves a click on a button inside a card to the button (review focus 1)', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1'] }));
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1'] }));
     await settle();
 
     await userEvent.click(screen.getByRole('button', { name: 'Details a1' }));
@@ -953,7 +1020,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('starts a drag on the card itself, an option, but none on a button inside it (review focus 1)', async () => {
-    mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2'] }));
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'] }));
     await settle();
 
     const fromButton = transfer();
@@ -968,7 +1035,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('fades the dragged card until the drag ends', async () => {
-    mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2'] }));
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'] }));
     await settle();
 
     await startDrag('a1');
@@ -983,7 +1050,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('moves a card one place down by Alt + arrow down with the drop of a drag, after the next card', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2', 'a3'], B: ['b1', 'b2'] }));
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2', 'a3'], B: ['b1', 'b2'] }));
     await settle();
 
     await altArrow('a1', 'ArrowDown');
@@ -996,7 +1063,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('moves a card one place up by Alt + arrow up, before the previous card', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2', 'a3'] }));
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2', 'a3'] }));
     await settle();
 
     await altArrow('a3', 'ArrowUp');
@@ -1006,8 +1073,8 @@ describe('the Kanban board (spec §5: tl-board)', () => {
     ]);
   });
 
-  it('moves no card past the ends of its column or the board', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2'], B: ['b1'] }));
+  it('moves no card past the ends of its column or the grid', async () => {
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'], B: ['b1'] }));
     await settle();
 
     await altArrow('a1', 'ArrowUp');
@@ -1023,7 +1090,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('moves a card into the neighbour column at its own place by Alt + arrow right, or to its end', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2', 'a3'], B: ['b1', 'b2'] }));
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2', 'a3'], B: ['b1', 'b2'] }));
     await settle();
 
     await altArrow('a1', 'ArrowRight');
@@ -1039,7 +1106,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('moves a card into an empty neighbour column', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2', 'a3'], B: [] }));
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2', 'a3'], B: [] }));
     await settle();
 
     await altArrow('a1', 'ArrowRight');
@@ -1050,8 +1117,8 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('takes the selected cards of the column along with a selected card, and moves an unselected one alone', async () => {
-    const sent = mountAdapter(TLKanbanBoard,
-      board({ A: ['a1', 'a2', 'a3'], B: ['b1'] }, { multiSelect: true, selected: ['a1', 'a2', 'b1'] }));
+    const sent = mountAdapter(TLDataGrid,
+      gridState({ A: ['a1', 'a2', 'a3'], B: ['b1'] }, { multiSelect: true, selected: ['a1', 'a2', 'b1'] }));
     await settle();
 
     await altArrow('a1', 'ArrowDown');
@@ -1065,8 +1132,8 @@ describe('the Kanban board (spec §5: tl-board)', () => {
 
   it('gives the moved card the focus and announces its new place once the new state arrives', async () => {
     clearI18NCache();
-    mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2', 'a3'], B: ['b1', 'b2'] }));
-    englishTexts({ 'js.kanbanBoard.moved': MOVED });
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2', 'a3'], B: ['b1', 'b2'] }));
+    englishTexts({ 'js.dataGrid.moved': MOVED });
     await settle();
 
     await altArrow('a1', 'ArrowDown');
@@ -1089,8 +1156,8 @@ describe('the Kanban board (spec §5: tl-board)', () => {
 
   it('keeps the focus and announces nothing where the server refuses the move', async () => {
     clearI18NCache();
-    mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2'] }));
-    englishTexts({ 'js.kanbanBoard.moved': MOVED });
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'] }));
+    englishTexts({ 'js.dataGrid.moved': MOVED });
     await settle();
 
     await altArrow('a1', 'ArrowDown');
@@ -1099,8 +1166,8 @@ describe('the Kanban board (spec §5: tl-board)', () => {
     expect(live().textContent).toBe('');
   });
 
-  it('sends nothing by Alt + arrow on a board whose cards are not dragged, and keeps the focus (review focus 2)', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2'], B: ['b1'] }, { dragEnabled: false }));
+  it('sends nothing by Alt + arrow on a grid whose cards are not dragged, and keeps the focus (review focus 2)', async () => {
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'], B: ['b1'] }, { dragEnabled: false }));
     await settle();
 
     await altArrow('a1', 'ArrowDown');
@@ -1116,7 +1183,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('moves a card into the neighbour column, but not within its own one, without reordering (review focus 2)', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2'], B: ['b1'] }, { reorder: false }));
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'], B: ['b1'] }, { reorder: false }));
     await settle();
 
     await altArrow('a1', 'ArrowDown');
@@ -1134,10 +1201,10 @@ describe('the Kanban board (spec §5: tl-board)', () => {
 
   it('sends nothing by Alt + arrow on a card that may not be dragged, and keeps the focus (review focus 2)', async () => {
     clearI18NCache();
-    const state = board({ A: ['a1', 'a2'], B: ['b1'] });
+    const state = gridState({ A: ['a1', 'a2'], B: ['b1'] });
     state.columns[0].cards[0].draggable = false;
-    const sent = mountAdapter(TLKanbanBoard, state);
-    englishTexts({ 'js.kanbanBoard.moved': MOVED });
+    const sent = mountAdapter(TLDataGrid, state);
+    englishTexts({ 'js.dataGrid.moved': MOVED });
     await settle();
 
     expect(cardOf('a1').getAttribute('draggable')).toBe('false');
@@ -1150,11 +1217,11 @@ describe('the Kanban board (spec §5: tl-board)', () => {
     expect(live().textContent).toBe('');
   });
 
-  it('sends nothing by Alt + arrow where the board does not accept the kind of its own cards (review focus 2)', async () => {
+  it('sends nothing by Alt + arrow where the grid does not accept the kind of its own cards (review focus 2)', async () => {
     clearI18NCache();
-    const sent = mountAdapter(TLKanbanBoard,
-      board({ A: ['a1', 'a2'], B: ['b1'] }, { reorder: false, dropAccepts: ['anderes'] }));
-    englishTexts({ 'js.kanbanBoard.moved': MOVED });
+    const sent = mountAdapter(TLDataGrid,
+      gridState({ A: ['a1', 'a2'], B: ['b1'] }, { reorder: false, dropAccepts: ['anderes'] }));
+    englishTexts({ 'js.dataGrid.moved': MOVED });
     await settle();
 
     await altArrow('a1', 'ArrowRight');
@@ -1166,17 +1233,17 @@ describe('the Kanban board (spec §5: tl-board)', () => {
     expect(live().textContent).toBe('');
   });
 
-  it('moves cards without a kind only on a board accepting any drag', async () => {
-    const sent = mountAdapter(TLKanbanBoard,
-      board({ A: ['a1'], B: ['b1'] }, { reorder: false, dragKind: null, dropAccepts: [] }));
+  it('moves cards without a kind only on a grid accepting any drag', async () => {
+    const sent = mountAdapter(TLDataGrid,
+      gridState({ A: ['a1'], B: ['b1'] }, { reorder: false, dragKind: null, dropAccepts: [] }));
     await settle();
 
     await altArrow('a1', 'ArrowRight');
     expect(sentOf(sent, CMD_DROP)).toEqual([]);
     cleanup();
 
-    const accepting = mountAdapter(TLKanbanBoard,
-      board({ A: ['a1'], B: ['b1'] }, { reorder: false, dragKind: null, dropAccepts: [], dropAcceptsAny: true }));
+    const accepting = mountAdapter(TLDataGrid,
+      gridState({ A: ['a1'], B: ['b1'] }, { reorder: false, dragKind: null, dropAccepts: [], dropAcceptsAny: true }));
     await settle();
 
     await altArrow('a1', 'ArrowRight');
@@ -1186,7 +1253,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('sends nothing by an arrow key without Alt (review focus 2)', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2'], B: ['b1'] }));
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'], B: ['b1'] }));
     await settle();
 
     cardOf('a1').focus();
@@ -1200,7 +1267,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('marks the card boundary nearest to the pointer, also in a gap and below the last card', async () => {
-    mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2', 'a3'], B: ['b1'] }));
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2', 'a3'], B: ['b1'] }));
     await settle();
     layOut(['a1', 'a2', 'a3']);
     const column = columnElements()[0];
@@ -1229,7 +1296,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('drops at the boundary it marks', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2'], B: ['b1'] }));
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'], B: ['b1'] }));
     await settle();
     layOut(['a1', 'a2']);
     const data = await startDrag('b1');
@@ -1243,7 +1310,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('marks the column under the drag: an empty one, or any one without reordering, without a line', async () => {
-    mountAdapter(TLKanbanBoard, board({ A: ['a1'], B: [] }));
+    mountAdapter(TLDataGrid, gridState({ A: ['a1'], B: [] }));
     await settle();
     let data = await startDrag('a1');
 
@@ -1252,7 +1319,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
     fireEvent.dragEnd(cardOf('a1'));
     cleanup();
 
-    mountAdapter(TLKanbanBoard, board({ A: ['a1', 'a2'], B: ['b1'] }, { reorder: false }));
+    mountAdapter(TLDataGrid, gridState({ A: ['a1', 'a2'], B: ['b1'] }, { reorder: false }));
     await settle();
     layOut(['a1', 'a2']);
     data = await startDrag('b1');
@@ -1263,7 +1330,7 @@ describe('the Kanban board (spec §5: tl-board)', () => {
   });
 
   it('marks a column refusing the drop and shows the reason in the drop hint', async () => {
-    const sent = mountAdapter(TLKanbanBoard, board({ A: ['a1'], B: ['b1'] }));
+    const sent = mountAdapter(TLDataGrid, gridState({ A: ['a1'], B: ['b1'] }));
     await settle();
     layOut(['a1']);
     const data = await startDrag('b1');
@@ -1285,6 +1352,197 @@ describe('the Kanban board (spec §5: tl-board)', () => {
     expect(hint).not.toBeNull();
     expect(hint.getAttribute('role')).toBe('status');
     expect(hint.textContent).toBe('Nicht in diese Spalte');
+  });
+
+  describe('with rows', () => {
+    /** The keys of the columns of the grids with rows. */
+    const COLUMNS = ['A', 'B'];
+
+    /**
+     * The state of a grid with rows: each row named by its key and holding per column the cards with the given keys;
+     * the cell of a row and a column has the key `<row>-<column>`.
+     */
+    function rowState(rows: Record<string, string[][]>, extra: Record<string, unknown> = {}) {
+      const cards = (keys: string[]) => columnsOf({ x: keys })[0].cards;
+      const rowList = Object.entries(rows).map(([key, cells]) => ({
+        key,
+        label: 'Zeile ' + key,
+        count: cells.reduce((sum, cell) => sum + cell.length, 0),
+        cells: cells.map((cell, i) => ({ key: key + '-' + COLUMNS[i], cards: cards(cell) })),
+      }));
+      return {
+        ...gridState({}, {
+          columns: COLUMNS.map((key, i) => ({
+            key,
+            label: 'Spalte ' + key,
+            count: Object.values(rows).reduce((sum, cells) => sum + cells[i].length, 0),
+          })),
+          ...extra,
+        }),
+        rows: rowList,
+      };
+    }
+
+    function rowElements() {
+      return Array.from(root().querySelectorAll<HTMLElement>(':scope > .tl-data-grid__rows > section.tl-data-grid__row'));
+    }
+
+    function cellElements(row: HTMLElement) {
+      return Array.from(row.querySelectorAll<HTMLElement>(':scope > .tl-data-grid__cells > .tl-data-grid__cell'));
+    }
+
+    it('shows the column headers once on top, and each row as a section with its header above its cells', async () => {
+      mountAdapter(TLDataGrid, rowState({ R1: [['a1', 'a2'], []], R2: [[], ['b1']] }));
+      await settle();
+
+      expect(columnElements()).toEqual([]);
+      const heads = Array.from(root().querySelectorAll<HTMLElement>(
+        ':scope > .tl-data-grid__rows > .tl-data-grid__heads > header.tl-data-grid__header'));
+      expect(heads.map(head => head.querySelector('.tl-data-grid__label')!.textContent)).toEqual(['Spalte A', 'Spalte B']);
+      expect(heads.map(head => head.querySelector('.tl-badge')!.textContent)).toEqual(['2', '1']);
+
+      const rows = rowElements();
+      expect(rows).toHaveLength(2);
+      rows.forEach((row, r) => {
+        const label = document.getElementById(row.getAttribute('aria-labelledby')!)!;
+        expect(label.textContent).toBe('Zeile R' + (r + 1));
+        const header = row.querySelector(':scope > header.tl-data-grid__row-header')!;
+        expect(header.classList).toContain('tl-type-body-strong');
+        expect(header.contains(label)).toBe(true);
+        expect(header.querySelector('.tl-badge')!.textContent).toBe(['2', '1'][r]);
+
+        const cells = cellElements(row);
+        expect(cells).toHaveLength(2);
+        cells.forEach((cell, c) => {
+          const list = listOf(cell);
+          expect(list.getAttribute('role')).toBe('listbox');
+          // The list of a cell is named by its column and its row.
+          expect(list.getAttribute('aria-labelledby')!.split(' ').map(id => document.getElementById(id)!.textContent))
+            .toEqual(['Spalte ' + COLUMNS[c], 'Zeile R' + (r + 1)]);
+        });
+      });
+      expect(Array.from(listOf(cellElements(rows[0])[0]).children).map(card => card.getAttribute('data-tl-item')))
+        .toEqual(['a1', 'a2']);
+      expect(listOf(cellElements(rows[1])[0]).children).toHaveLength(0);
+      expect(legacyClasses()).toEqual([]);
+    });
+
+    it('takes a drop on an empty cell, naming the cell', async () => {
+      const sent = mountAdapter(TLDataGrid, rowState({ R1: [['a1'], []], R2: [[], ['b1']] }));
+      await settle();
+      const data = await startDrag('a1');
+      const target = cellElements(rowElements()[1])[0];
+
+      dragAt('dragOver', listOf(target), 10, data);
+      await settle();
+
+      expect(target.getAttribute('data-tl-state')).toBe('drop-onto');
+      expect(sentOf(sent, CMD_DROP_PROBE).map(([, args]) => args))
+        .toEqual([expect.objectContaining({ keys: ['a1'], targetKey: 'R2-A', zone: 'none' })]);
+
+      dragAt('drop', listOf(target), 10, data);
+      await settle();
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([
+        [CMD_DROP, { source: CONTROL_ID, keys: ['a1'], selection: false, targetKey: 'R2-A', zone: 'none' }],
+      ]);
+    });
+
+    it('drops beside a card of a cell, and marks the boundary there', async () => {
+      const sent = mountAdapter(TLDataGrid, rowState({ R1: [['a1'], []], R2: [['c1', 'c2'], ['b1']] }));
+      await settle();
+      layOut(['c1', 'c2']);
+      const data = await startDrag('b1');
+
+      dragAt('dragOver', cardOf('c2'), 55, data);
+      expect(cardOf('c2').getAttribute('data-tl-state')).toBe('drop-before');
+      expect(cellElements(rowElements()[1])[0].getAttribute('data-tl-state')).toBe('drop-onto');
+
+      dragAt('drop', cardOf('c2'), 55, data);
+      await settle();
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([
+        [CMD_DROP, { source: CONTROL_ID, keys: ['b1'], selection: false, targetKey: 'c2', zone: 'upper' }],
+      ]);
+    });
+
+    it('moves a card into the neighbouring cell of its row by Alt + arrow, and not past the row', async () => {
+      const sent = mountAdapter(TLDataGrid, rowState({ R1: [['a1', 'a2'], []], R2: [[], ['b1']] }));
+      await settle();
+
+      await altArrow('a2', 'ArrowRight');
+      await altArrow('a1', 'ArrowLeft');
+      await altArrow('b1', 'ArrowRight');
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([
+        [CMD_DROP, { source: CONTROL_ID, keys: ['a2'], selection: false, targetKey: 'R1-B', zone: 'none' }],
+      ]);
+    });
+
+    it('gives a card moved into another cell the focus and announces its column and row', async () => {
+      clearI18NCache();
+      mountAdapter(TLDataGrid, rowState({ R1: [['a1'], []], R2: [[], ['b1']] }));
+      englishTexts({ 'js.dataGrid.moved': MOVED });
+      await settle();
+
+      await altArrow('a1', 'ArrowRight');
+      patchState({ rows: rowState({ R1: [[], ['a1']], R2: [[], ['b1']] }).rows });
+      await settle();
+
+      expect(cardOf('a1').closest('.tl-data-grid__cell')).toBe(cellElements(rowElements()[0])[1]);
+      expect(document.activeElement).toBe(cardOf('a1'));
+      expect(live().textContent).toBe('Moved to Spalte B, Zeile R1, position 1 of 1.');
+    });
+
+    it('drags the selected cards of all cells in display order: the rows from top to bottom', async () => {
+      mountAdapter(TLDataGrid,
+        rowState({ R1: [[], ['a1']], R2: [['b1'], []] }, { multiSelect: true, selected: ['a1', 'b1'] }));
+      await settle();
+
+      const data = transfer();
+      fireEvent.dragStart(cardOf('b1'), { dataTransfer: data });
+
+      expect(readDragPayload(data as unknown as DataTransfer))
+        .toEqual({ source: CONTROL_ID, keys: ['a1', 'b1'], selection: false, kind: 'ticket' });
+    });
+
+    it('drags the card the drag starts on alone while another card is selected, and the selection from a selected card', async () => {
+      // The selected cards stand beside the dragged ones: in the neighbouring column of the same row.
+      mountAdapter(TLDataGrid,
+        rowState({ R1: [['a1'], ['a2']], R2: [['b1'], ['b2']] }, { multiSelect: true, selected: ['a2', 'b2'] }));
+      await settle();
+
+      const fromUnselected = transfer();
+      fireEvent.dragStart(cardOf('b1'), { dataTransfer: fromUnselected });
+      expect(readDragPayload(fromUnselected as unknown as DataTransfer))
+        .toEqual({ source: CONTROL_ID, keys: ['b1'], selection: false, kind: 'ticket' });
+      const fromSameRow = transfer();
+      fireEvent.dragStart(cardOf('a1'), { dataTransfer: fromSameRow });
+      expect(readDragPayload(fromSameRow as unknown as DataTransfer))
+        .toEqual({ source: CONTROL_ID, keys: ['a1'], selection: false, kind: 'ticket' });
+
+      const fromSelected = transfer();
+      fireEvent.dragStart(cardOf('a2'), { dataTransfer: fromSelected });
+      expect(readDragPayload(fromSelected as unknown as DataTransfer))
+        .toEqual({ source: CONTROL_ID, keys: ['a2', 'b2'], selection: false, kind: 'ticket' });
+    });
+
+    it('drops the card the drag started on, not the selected one, into another cell', async () => {
+      const sent = mountAdapter(TLDataGrid,
+        rowState({ R1: [['a1'], ['a2']], R2: [[], []] }, { selected: ['a2'] }));
+      await settle();
+
+      const data = await startDrag('a1');
+      const target = cellElements(rowElements()[1])[1];
+      dragAt('dragOver', listOf(target), 10, data);
+      await settle();
+      dragAt('drop', listOf(target), 10, data);
+      await settle();
+
+      expect(sentOf(sent, CMD_DROP)).toEqual([
+        [CMD_DROP, { source: CONTROL_ID, keys: ['a1'], selection: false, targetKey: 'R2-B', zone: 'none' }],
+      ]);
+    });
   });
 });
 

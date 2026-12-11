@@ -50,10 +50,10 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-ai-core</artifactId>
     </dependency>
-    <!-- The presentation pane shows a document with the element <document-view>. -->
+    <!-- The document view of the presentation pane edits the source of a document in the code editor. -->
     <dependency>
       <groupId>com.top-logic</groupId>
-      <artifactId>tl-model-search-react</artifactId>
+      <artifactId>tl-layout-react-codeedit</artifactId>
     </dependency>
 
     <!-- Tests -->

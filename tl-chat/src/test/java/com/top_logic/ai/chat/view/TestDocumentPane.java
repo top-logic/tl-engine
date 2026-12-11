@@ -22,6 +22,8 @@ import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.document.DocumentContent;
 import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
+import com.top_logic.ai.chat.view.document.SourceWritableRule;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -35,15 +37,15 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.document.DocumentKinds;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.model.ModelService;
 
 /**
- * The presentation pane shows an object of a type annotated as document in the document view, and
- * any other object in its form.
+ * The presentation pane shows a {@link GeneratedDocument} in the document view, and any other object
+ * in its form.
  */
 public class TestDocumentPane extends BasicTestCase {
 
@@ -59,7 +61,7 @@ public class TestDocumentPane extends BasicTestCase {
 	}
 
 	/** A document is shown as a document, its conversation as a form. */
-	public void testTheDocumentViewIsChosenByTheAnnotation() {
+	public void testTheDocumentViewIsChosenByTheType() {
 		AgentSession session = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, owner, "Plan");
 		// The store writes on its own thread: this thread sees the session only after catching up.
 		HistoryUtils.updateSessionRevision();
@@ -71,6 +73,29 @@ public class TestDocumentPane extends BasicTestCase {
 		}
 		assertEquals("document", shownAs(document));
 		assertEquals("form", shownAs(session));
+	}
+
+	/**
+	 * The edit mode is offered for the text source of a document, not for the script of a file and
+	 * not for an object that is no document.
+	 */
+	public void testOnlyATextSourceIsEdited() {
+		AgentSession session = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, owner, "Edit");
+		HistoryUtils.updateSessionRevision();
+		GeneratedDocument text;
+		GeneratedDocument script;
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			text = GeneratedDocument.create(session, "Text", DocumentKind.markdownClassifier(),
+				DocumentContent.text("# Text"));
+			script = GeneratedDocument.create(session, "Deck", DocumentKind.scriptClassifier(),
+				new DocumentContent("pptDeck()",
+					BinaryDataFactory.createBinaryData(new byte[] { 1 }, "application/octet-stream", "deck.pptx")));
+			tx.commit();
+		}
+		SourceWritableRule rule = new SourceWritableRule(null, null);
+		assertEquals(ExecutableState.EXECUTABLE, rule.isExecutable(text));
+		assertEquals(ExecutableState.NOT_EXEC_HIDDEN, rule.isExecutable(script));
+		assertEquals(ExecutableState.NOT_EXEC_HIDDEN, rule.isExecutable(session));
 	}
 
 	/**
@@ -112,7 +137,7 @@ public class TestDocumentPane extends BasicTestCase {
 		}
 	}
 
-	/** The model, the document kinds, and what the pane's views are built with. */
+	/** The model and what the pane's views are built with. */
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(
@@ -122,7 +147,6 @@ public class TestDocumentPane extends BasicTestCase {
 				SecurityConfigurationService.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				FieldControlService.Module.INSTANCE,
-				DocumentKinds.Module.INSTANCE,
 				AgentExecutionStore.Module.INSTANCE));
 	}
 }

@@ -50,14 +50,14 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.search.document.DocumentType;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.react.document.DocumentViewElement;
 import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.ai.chat.view.document.DocumentViewControl;
 import com.top_logic.ai.core.display.CollapsedDisplay;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.tools.present.ChartData;
 import com.top_logic.ai.core.tools.present.Presentation;
 import com.top_logic.util.Resources;
@@ -85,8 +85,8 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * <b>A document.</b> An object of a type annotated as document - a document an agent wrote for the
- * user among them - is shown by the {@link DocumentViewElement document view} instead of its form.
+ * <b>A document.</b> A {@link GeneratedDocument} - a document an agent wrote for the user - is shown
+ * by the {@link DocumentViewControl document view} instead of its form.
  * </p>
  *
  * <p>
@@ -166,7 +166,7 @@ final class PresentationPane {
 		CHART,
 		/** The form of one object. */
 		FORM,
-		/** An object of a type annotated as document, in the document view. */
+		/** A document an agent wrote, in the document view. */
 		DOCUMENT;
 	}
 
@@ -413,8 +413,8 @@ final class PresentationPane {
 						: table(value, presentation.objects(), presentation.title());
 			}
 		}
-		if (DocumentType.of(value) != null) {
-			return document(value, (TLObject) value);
+		if (value instanceof GeneratedDocument document) {
+			return document(value, document);
 		}
 		if (value instanceof TLObject object) {
 			return form(value, object);
@@ -655,21 +655,14 @@ final class PresentationPane {
 	}
 
 	/**
-	 * An object of a type annotated as document: the {@code <document-view>}, which renders it by its
-	 * kind, offers its exports and edits its source.
+	 * A document an agent wrote: the {@link DocumentViewControl document view}, which renders it by
+	 * its kind, offers its exports and edits its source. The header of the pane names it.
 	 */
-	private Step document(Object value, TLObject document) {
+	private Step document(Object value, GeneratedDocument document) {
 		int id = _nextId++;
 		ViewChannel shown = new DefaultViewChannel(OBJECT);
 		shown.set(document);
-		ViewContext context = stepContext(id).withLocalChannel(OBJECT, shown);
-
-		DocumentViewElement.Config view = TypedConfiguration.newConfigItem(DocumentViewElement.Config.class);
-		set(view, DocumentViewElement.Config.INPUT, new ChannelRef(OBJECT));
-		// The header of the pane names the step already.
-		set(view, DocumentViewElement.Config.SHOW_NAME, Boolean.FALSE);
-
-		ReactControl control = control(view, context);
+		ReactControl control = new DocumentViewControl(stepContext(id), shown);
 		return new Step(id, value, StepKind.DOCUMENT, MetaLabelProvider.INSTANCE.getLabel(document), control, null);
 	}
 

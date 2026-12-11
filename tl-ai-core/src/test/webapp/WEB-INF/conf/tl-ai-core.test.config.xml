@@ -46,6 +46,16 @@
 		</config>
 
 		<!--
+			A key of its own for the sign-ins at MCP servers, which TestMcpSignInService delivers as
+			system property, so that no test depends on the key of the secrets in the database.
+		-->
+		<config service-class="com.top_logic.ai.core.mcp.McpSignInService">
+			<instance class="com.top_logic.ai.core.mcp.McpSignInService"
+				key-secret="test_mcp_sign_in_key"
+			/>
+		</config>
+
+		<!--
 			A role that may read a conversation and a memory but not change them, given to an account
 			by an explicit role assignment on the object. For TestSessionScriptFunctions and
 			TestMemoryScriptFunctions: reading alone does not let an account rename or delete.

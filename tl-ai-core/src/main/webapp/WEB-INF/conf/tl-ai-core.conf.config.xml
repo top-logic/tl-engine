@@ -37,6 +37,8 @@
 					<module key="com.top_logic.ai.core.mcp.ReactorRuntime$Module" value="true"/>
 					<!-- MCP Server Registry for external MCP connections -->
 					<module key="com.top_logic.ai.core.mcp.McpServerRegistry$Module" value="true"/>
+					<!-- Sign-ins of persons at MCP servers that run in the context of the person -->
+					<module key="com.top_logic.ai.core.mcp.McpSignInService$Module" value="true"/>
 					<!-- Agent Definition Service for config-defined agents and skills -->
 					<module key="com.top_logic.ai.core.agent.TopLogicAgentDefinitions$Module" value="true"/>
 					<!-- HTML Page Service for the TL_HTMLGenerator agent's publishPage tool -->
@@ -3240,6 +3242,7 @@ Note what the last example does NOT do: it does not say the pattern is wrong, an
 				<type-system name="Default">
 					<declarations>
 						<declaration resource="webinf://kbase/tl-ai-coreMeta.xml" />
+						<declaration resource="webinf://kbase/McpSignInMeta.xml" />
 					</declarations>
 				</type-system>
 			</type-systems>

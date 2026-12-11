@@ -50,7 +50,9 @@ public interface OAuthServerConfig extends ConfigurationItem {
 	 * <code>https://login.example.com/realms/my-realm</code> for a Keycloak realm.
 	 *
 	 * <p>
-	 * The endpoints of the server are read from its discovery document at
+	 * The endpoints of the server are read from its metadata: at the address of RFC 8414 (e.g.
+	 * <code>https://login.example.com/.well-known/oauth-authorization-server/realms/my-realm</code>),
+	 * or else from its OIDC discovery document at
 	 * <code>&lt;issuer&gt;/.well-known/openid-configuration</code>. Either the issuer or the
 	 * token URL must be given.
 	 * </p>

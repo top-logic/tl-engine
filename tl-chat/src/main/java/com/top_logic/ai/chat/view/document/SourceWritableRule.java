@@ -28,10 +28,13 @@ import com.top_logic.util.TLContext;
  * </p>
  *
  * <p>
- * A document whose source is the script of a file (kind <code>script</code>,
- * {@link GeneratedDocuments#storesFile(com.top_logic.model.TLClassifier)}) is not edited in the
+ * A document whose source is the script of a file (kind <code>script</code>) is not edited in the
  * view: it shows the file, not the script.
  * </p>
+ *
+ * @implNote A document stores a file when
+ *           {@link GeneratedDocuments#storesFile(com.top_logic.model.TLClassifier)} is true for its
+ *           kind.
  */
 public class SourceWritableRule implements ViewExecutabilityRule {
 

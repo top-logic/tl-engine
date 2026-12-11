@@ -41,7 +41,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.form.AbstractCompositionControl;
 import com.top_logic.layout.view.form.BoundFieldModel;
-import com.top_logic.layout.view.form.CompositionCellModel;
+import com.top_logic.layout.view.form.DialogCellModel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.RowSetEditSession;
@@ -149,7 +149,7 @@ public class TestCompositionCell extends AbstractModelAccessTest {
 	public void testEditableCompositionCell() {
 		ReactCompactFieldControl cell = cell(ITEMS);
 
-		assertTrue(cell.getFieldModel() instanceof CompositionCellModel);
+		assertTrue(cell.getFieldModel() instanceof DialogCellModel);
 		assertTrue(cell.getFieldModel().isEditable());
 		assertEquals(OLD_ITEM, cell.getPreviewText());
 

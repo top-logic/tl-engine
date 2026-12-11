@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<resolvers>
+		<resolver type="tl.accounts:Person">
+			<impl class="com.top_logic.model.instance.importer.resolver.AccountResolver"/>
+		</resolver>
+	</resolvers>
+	<!--
+		The travel plan of the <attribute-view> demo: its trips are the rows of a composition table in a
+		form, whose cells of the stops and the travelers open the views of these attributes.
+	-->
+	<object id="attribute-view-plan-1"
+		type="demo.react:TravelPlan"
+	>
+		<attribute name="name"
+			value="Autumn holidays"
+		/>
+		<attribute name="trips">
+			<object id="attribute-view-plan-1-trip-1"
+				type="demo.react:Trip"
+			>
+				<attribute name="name"
+					value="City weekend"
+				/>
+				<attribute name="travelers">
+					<global-ref id="root"
+						kind="tl.accounts:Person"
+					/>
+				</attribute>
+				<attribute name="stops">
+					<object id="attribute-view-plan-1-trip-1-stop-1"
+						type="demo.react:TripStop"
+					>
+						<attribute name="place"
+							value="Old Town"
+						/>
+						<attribute name="arrival"
+							value="2026-10-02T00:00:00Z"
+						/>
+						<attribute name="nights"
+							value="2"
+						/>
+					</object>
+				</attribute>
+			</object>
+			<object id="attribute-view-plan-1-trip-2"
+				type="demo.react:Trip"
+			>
+				<attribute name="name"
+					value="Lake tour"
+				/>
+				<attribute name="stops">
+					<object id="attribute-view-plan-1-trip-2-stop-1"
+						type="demo.react:TripStop"
+					>
+						<attribute name="place"
+							value="North Shore"
+						/>
+						<attribute name="arrival"
+							value="2026-10-10T00:00:00Z"
+						/>
+						<attribute name="nights"
+							value="1"
+						/>
+					</object>
+					<object id="attribute-view-plan-1-trip-2-stop-2"
+						type="demo.react:TripStop"
+					>
+						<attribute name="place"
+							value="Island Harbour"
+						/>
+						<attribute name="arrival"
+							value="2026-10-11T00:00:00Z"
+						/>
+						<attribute name="nights"
+							value="3"
+						/>
+						<attribute name="note"
+							value="Ferry leaves at nine."
+						/>
+					</object>
+				</attribute>
+			</object>
+		</attribute>
+	</object>
+</objects>

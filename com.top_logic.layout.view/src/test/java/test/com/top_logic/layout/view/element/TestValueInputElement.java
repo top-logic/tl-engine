@@ -96,6 +96,7 @@ import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
+import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.GenericViewCommand;
@@ -109,6 +110,7 @@ import com.top_logic.layout.view.form.ChannelFieldBinding;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.NumberInputControlProvider;
 import com.top_logic.layout.view.form.SelectControlProvider;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
@@ -1148,6 +1150,30 @@ public class TestValueInputElement extends TestCase {
 		}
 	}
 
+	/**
+	 * A {@link TLAttributeView} among the annotations of an input is reported: the view of a field
+	 * view edits an object, and an input holds none. A view holding such an input is not loaded.
+	 */
+	public void testAttributeViewOfAnInputIsAnError() throws Exception {
+		ViewElement.Config view = ViewLoader.parseConfig(List.of(CharacterContents.newContent(
+			"<view><" + ValueInputElement.Config.TAG_NAME + " " + ValueInputElement.Config.VALUE + "='" + PICKED
+				+ "'><annotations><" + TLAttributeView.TAG_NAME + " " + TLAttributeView.VIEW
+				+ "='test/attribute-view/note.view.xml'/></annotations></" + ValueInputElement.Config.TAG_NAME
+				+ "></view>",
+			"test-input-attribute-view.view.xml")));
+
+		try {
+			ViewLoader.instantiateView(view);
+			fail("An attribute view of an input must be reported.");
+		} catch (ConfigurationException ex) {
+			Throwable problem = ex.getCause();
+			assertTrue("The input reports a configuration error: " + problem,
+				problem instanceof ConfigurationException);
+			assertEquals(com.top_logic.layout.view.I18NConstants.ERROR_ATTRIBUTE_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION,
+				((ConfigurationException) problem).getErrorKey().plain());
+		}
+	}
+
 	/** The option id of the option with the given label, as the client is handed it. */
 	private static String offeredId(ReactDropdownSelectControl control, String label) {
 		control.executeCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
@@ -1335,18 +1361,19 @@ public class TestValueInputElement extends TestCase {
 		TLStructuredTypePart single = _model.addClassProperty(_row, "single", gallery);
 		assertEquals("A single gallery image is a reference, displayed as an option.",
 			ReactDropdownSelectControl.class, service.createDisplayControl(_context, single, null).getClass());
+		// A reference is held by a select field, as its form builds it.
 		assertFalse(service.createFieldControl(_context, single,
-			new AbstractFieldModel(null)) instanceof ReactImageFieldControl);
+			new SimpleSelectFieldModel(null, List.of(), false)) instanceof ReactImageFieldControl);
 
 		TLStructuredTypePart unordered = _model.addClassProperty(_row, "unordered", gallery);
 		unordered.setMultiple(true);
 		assertEquals("A set of gallery images is a reference, displayed as options.",
 			ReactDropdownSelectControl.class, service.createDisplayControl(_context, unordered, List.of()).getClass());
 		assertFalse(service.createFieldControl(_context, unordered,
-			new AbstractFieldModel(List.of())) instanceof ReactImageFieldControl);
+			new SimpleSelectFieldModel(List.of(), List.of(), true)) instanceof ReactImageFieldControl);
 
 		ValueInputElement.Config declared = TypedConfiguration.newConfigItem(ValueInputElement.Config.class);
-		AbstractFieldModel several = new AbstractFieldModel(List.of());
+		AbstractFieldModel several = new SimpleSelectFieldModel(List.of(), List.of(), true);
 		assertFalse("An input of gallery images without order is no gallery.",
 			service.createFieldControl(_context, gallery, declared,
 				FieldControlService.fieldSpec(gallery, declared, LABEL, true, several), several,

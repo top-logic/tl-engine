@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The alignment of the nodes of a tree column (columnAlign of reactFlowTree).
+	
+	Both tiles draw the same tree: a plant with four stations of different widths. The anchor of a
+	station, where its connection lines attach, is the image inside the node, placed at the left, in
+	the middle or at the right of the node; the store has no image and is its own anchor. In the left
+	tile (columnAlign "start") all nodes of a column start at the same edge, so the images stand at
+	different positions. In the right tile (columnAlign "anchor") the centers of the images of a
+	column stand exactly one above the other, the store is aligned at its own center.
+-->
+<view>
+	<dashboard id="flow-tree-align">
+		<tile id="align-start"
+			row-span="3"
+			width="half"
+		>
+			<panel fill="true">
+				<title>
+					<en>Column alignment start</en>
+					<de>Spaltenausrichtung start</de>
+				</title>
+				<flow-diagram>
+					<inputs/>
+					<createChart><![CDATA[{
+columnAlign = "start";
+icon = color -> reactFlowImage(
+  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><circle cx='16' cy='16' r='14' fill='" + $color + "'/></svg>",
+  width: 32, height: 32);
+node = spec -> {
+  image = $icon($spec[2]);
+  list(
+    reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowVertical(contents: list(
+      reactFlowAlign(content: $image, hAlign: $spec[1]),
+      reactFlowText($spec[0]))))),
+    $image)
+};
+plain = name -> {
+  box = reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name)));
+  list($box, $box)
+};
+plant = $plain("Plant");
+press = $node(list("Press", "start", "steelblue"));
+paint = $node(list("Paint shop with drying tunnel", "middle", "darkorange"));
+assembly = $node(list("Assembly line", "stop", "seagreen"));
+store = $plain("Store");
+primer = $node(list("Primer", "stop", "orchid"));
+coat = $node(list("Top coat booth and inspection", "start", "goldenrod"));
+shelf = $node(list("High-bay shelf", "middle", "slategray"));
+link = parent -> child -> reactFlowConnection(parent: $parent[1], child: $child[1]);
+reactFlowChart(
+  root: reactFlowPadding(all: 16, content: reactFlowTree(
+    columnAlign: $columnAlign,
+    nodes: list($plant, $press, $paint, $assembly, $store, $primer, $coat, $shelf).map(n -> $n[0]),
+    connections: list(
+      $link($plant, $press),
+      $link($plant, $paint),
+      $link($plant, $assembly),
+      $link($plant, $store),
+      $link($paint, $primer),
+      $link($paint, $coat),
+      $link($store, $shelf)))))
+}]]></createChart>
+				</flow-diagram>
+			</panel>
+		</tile>
+		<tile id="align-anchor"
+			row-span="3"
+			width="half"
+		>
+			<panel fill="true">
+				<title>
+					<en>Column alignment anchor</en>
+					<de>Spaltenausrichtung anchor</de>
+				</title>
+				<flow-diagram>
+					<inputs/>
+					<createChart><![CDATA[{
+columnAlign = "anchor";
+icon = color -> reactFlowImage(
+  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><circle cx='16' cy='16' r='14' fill='" + $color + "'/></svg>",
+  width: 32, height: 32);
+node = spec -> {
+  image = $icon($spec[2]);
+  list(
+    reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowVertical(contents: list(
+      reactFlowAlign(content: $image, hAlign: $spec[1]),
+      reactFlowText($spec[0]))))),
+    $image)
+};
+plain = name -> {
+  box = reactFlowBorder(content: reactFlowPadding(all: 5, content: reactFlowText($name)));
+  list($box, $box)
+};
+plant = $plain("Plant");
+press = $node(list("Press", "start", "steelblue"));
+paint = $node(list("Paint shop with drying tunnel", "middle", "darkorange"));
+assembly = $node(list("Assembly line", "stop", "seagreen"));
+store = $plain("Store");
+primer = $node(list("Primer", "stop", "orchid"));
+coat = $node(list("Top coat booth and inspection", "start", "goldenrod"));
+shelf = $node(list("High-bay shelf", "middle", "slategray"));
+link = parent -> child -> reactFlowConnection(parent: $parent[1], child: $child[1]);
+reactFlowChart(
+  root: reactFlowPadding(all: 16, content: reactFlowTree(
+    columnAlign: $columnAlign,
+    nodes: list($plant, $press, $paint, $assembly, $store, $primer, $coat, $shelf).map(n -> $n[0]),
+    connections: list(
+      $link($plant, $press),
+      $link($plant, $paint),
+      $link($plant, $assembly),
+      $link($plant, $store),
+      $link($paint, $primer),
+      $link($paint, $coat),
+      $link($store, $shelf)))))
+}]]></createChart>
+				</flow-diagram>
+			</panel>
+		</tile>
+	</dashboard>
+</view>

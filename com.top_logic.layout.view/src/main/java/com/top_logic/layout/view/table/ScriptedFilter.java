@@ -22,15 +22,14 @@ import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.channel.ChannelInputs;
+import com.top_logic.layout.view.channel.InputEnvironment;
 import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputScript;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.ui.ScriptContextVariables;
+import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
@@ -102,8 +101,37 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 		@Supplies(PARAMS_VARIABLE)
 		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
 		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getMatch();
+		PolymorphicConfiguration<? extends Match> getMatch();
+
+		/**
+		 * The function deciding whether a row matches a {@link ScriptedFilter}.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the filter parameters,
+		 * the cell value, the row and the {@link #getInputs() inputs} as variables, see
+		 * {@link InputEnvironment}.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface Match {
+
+			/**
+			 * Decides whether the given row matches.
+			 *
+			 * @param inputs
+			 *        The current values of the inputs.
+			 * @param params
+			 *        The object holding the filter parameters.
+			 * @param value
+			 *        The cell value of the filtered column in the row.
+			 * @param row
+			 *        The object of the row.
+			 * @return Whether the row matches: {@link Boolean#TRUE} for a matching row.
+			 */
+			Object matches(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object params,
+					Object value, Object row);
+
+		}
 
 		/**
 		 * The dialog title / column-filter label.
@@ -113,7 +141,7 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 
 	}
 
-	private final QueryExecutor _match;
+	private final Config.Match _match;
 
 	private final TLStructuredType _filterType;
 
@@ -126,7 +154,7 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 	 */
 	@CalledByReflection
 	public ScriptedFilter(InstantiationContext context, Config config) {
-		_match = InputScript.compile(config, Config.MATCH);
+		_match = context.getInstance(config.getMatch());
 		_filterType = (TLStructuredType) config.getModel().resolveType();
 		_inputs = config.getInputs();
 		_label = config.getLabel();
@@ -262,23 +290,12 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 	@Override
 	public Predicate<ScriptedCell> predicate(FilterState state) {
 		ScriptedFilterState scripted = (ScriptedFilterState) state;
-		Object[] inputValues = scripted.inputs();
+		InputValues inputValues = InputValues.of(InputRef.names(_inputs), scripted.inputs());
 		Object params = scripted.params();
-		QueryExecutor match = _match;
+		Config.Match match = _match;
 		// A cell the user may not read is not given to the filter script: it matches no criterion.
 		return cell -> !ColumnProviderService.isUnreadable(cell.value())
-			&& Boolean.TRUE.equals(match.execute(arguments(inputValues, params, cell.value(), cell.row())));
-	}
-
-	/**
-	 * The values of the variables of the {@link Config#getMatch() match expression}: the values of
-	 * the inputs, followed by the supplied values.
-	 */
-	private static Object[] arguments(Object[] inputValues, Object... supplied) {
-		Object[] result = new Object[inputValues.length + supplied.length];
-		System.arraycopy(inputValues, 0, result, 0, inputValues.length);
-		System.arraycopy(supplied, 0, result, inputValues.length, supplied.length);
-		return result;
+			&& Boolean.TRUE.equals(match.matches(inputValues, params, cell.value(), cell.row()));
 	}
 
 }

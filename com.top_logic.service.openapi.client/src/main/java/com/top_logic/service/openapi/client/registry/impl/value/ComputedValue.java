@@ -16,8 +16,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.basic.config.script.ScriptIntermediateResult;
 import com.top_logic.service.openapi.client.registry.impl.call.Call;
 import com.top_logic.service.openapi.client.registry.impl.call.MethodSpec;
 
@@ -52,20 +51,45 @@ public class ComputedValue extends AbstractConfiguredInstance<ComputedValue.Conf
 		 * Function computing the final value.
 		 * 
 		 * <p>
-		 * The function is expected to take as many arguments as specified in
-		 * {@link #getArguments()}.
+		 * The function takes one argument per entry of {@link #getArguments()}, in their order.
 		 * </p>
 		 */
 		@Mandatory
 		@Name(FUNCTION)
-		Expr getFunction();
+		PolymorphicConfiguration<? extends Computation> getFunction();
 
 		/**
 		 * Setter for {@link #getFunction()}.
 		 */
-		void setFunction(Expr value);
+		void setFunction(PolymorphicConfiguration<? extends Computation> value);
+
+		/**
+		 * The computation of a {@link ComputedValue} from its {@link Config#getArguments()
+		 * arguments}.
+		 */
+		interface Computation {
+
+			/**
+			 * Computes the value.
+			 *
+			 * <p>
+			 * The external API is called during the evaluation of the script calling the function,
+			 * so the result is an intermediate value of that script.
+			 * </p>
+			 *
+			 * @param arguments
+			 *        The values of the configured {@link Config#getArguments() arguments}, in their
+			 *        order.
+			 * @return The value to pass to the external API.
+			 */
+			@ScriptIntermediateResult
+			Object compute(Object... arguments);
+
+		}
 
 	}
+
+	private final Config.Computation _function;
 
 	/**
 	 * Creates a {@link ComputedValue} from configuration.
@@ -78,6 +102,7 @@ public class ComputedValue extends AbstractConfiguredInstance<ComputedValue.Conf
 	@CalledByReflection
 	public ComputedValue(InstantiationContext context, Config<?> config) {
 		super(context, config);
+		_function = context.getInstance(config.getFunction());
 	}
 
 	@Override
@@ -90,7 +115,7 @@ public class ComputedValue extends AbstractConfiguredInstance<ComputedValue.Conf
 			}
 		}
 
-		QueryExecutor function = QueryExecutor.compile(getConfig().getFunction());
+		Config.Computation function = _function;
 
 		return new ValueProducer() {
 			@Override
@@ -100,9 +125,7 @@ public class ComputedValue extends AbstractConfiguredInstance<ComputedValue.Conf
 				for (int n = 0; n < cnt; n++) {
 					arguments[n] = producers[n].getValue(call);
 				}
-				// An intermediate result of the calling script, see
-				// JSONRequestBody#createRequestModifier(MethodSpec).
-				return function.executeIntermediate(arguments);
+				return function.compute(arguments);
 			}
 		};
 	}

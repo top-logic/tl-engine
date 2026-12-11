@@ -6,8 +6,10 @@
 package com.top_logic.basic.config.script;
 
 import com.top_logic.basic.i18n.I18NConstantsBase;
+import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
 import com.top_logic.basic.util.ResKey3;
+import com.top_logic.basic.util.ResKey4;
 
 /**
  * Internationalization constants for this package.
@@ -46,6 +48,53 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     implementation.
 	 */
 	public static ResKey2 ERROR_HIDDEN_ABSTRACT_SCRIPT_METHOD__INTERFACE_METHOD;
+
+	/**
+	 * @en ''{0}'' is no reference to a static method. Expected is the qualified name of a class and
+	 *     the name of a method, separated by ''#'', e.g. ''com.example.Filters#isDone''.
+	 */
+	public static ResKey1 ERROR_INVALID_METHOD_REFERENCE__REFERENCE;
+
+	/**
+	 * @en The class ''{0}'' of the method reference ''{1}'' does not exist.
+	 */
+	public static ResKey2 ERROR_METHOD_REFERENCE_CLASS_NOT_FOUND__CLASS_REFERENCE;
+
+	/**
+	 * @en The class {0} has no method ''{1}''. Expected is a public static method with the
+	 *     signature: {2}
+	 */
+	public static ResKey3 ERROR_NO_SUCH_METHOD__CLASS_METHOD_SIGNATURE;
+
+	/**
+	 * @en No method ''{1}'' of the class {0} is a public static method of a public class that matches
+	 *     the expected signature: {2}. Methods with this name: {3}
+	 */
+	public static ResKey4 ERROR_NO_MATCHING_METHOD__CLASS_METHOD_SIGNATURE_METHODS;
+
+	/**
+	 * @en The method reference ''{1}'' is ambiguous: The class {0} has several public static
+	 *     methods matching the expected signature: {2}. Candidates: {3}
+	 */
+	public static ResKey4 ERROR_AMBIGUOUS_METHOD__CLASS_METHOD_SIGNATURE_CANDIDATES;
+
+	/**
+	 * @en The static method ''{1}'' cannot implement {0}: A static method implements only an
+	 *     interface with exactly one abstract method.
+	 */
+	public static ResKey2 ERROR_NO_FUNCTIONAL_INTERFACE__TYPE_REFERENCE;
+
+	/**
+	 * @en The interface that the static method ''{0}'' implements is unknown: The configuration
+	 *     neither was read for a configuration property, nor does it give its implemented type.
+	 */
+	public static ResKey1 ERROR_NO_IMPLEMENTED_TYPE__REFERENCE;
+
+	/**
+	 * @en The property ''{0}'' accepts no reference to a static method (''{1}''): Its value must
+	 *     be a plain configuration of an interface with exactly one abstract method.
+	 */
+	public static ResKey2 ERROR_NO_METHOD_REFERENCE_ACCEPTED__PROPERTY_REFERENCE;
 
 	static {
 		initConstants(I18NConstants.class);

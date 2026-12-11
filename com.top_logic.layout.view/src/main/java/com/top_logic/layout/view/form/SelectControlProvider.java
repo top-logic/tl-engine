@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.form;
 
+import com.top_logic.model.search.script.ScriptEnvironment;
+import com.top_logic.layout.view.channel.InputEnvironment;
+import com.top_logic.layout.view.channel.InputValues;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
@@ -54,10 +57,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.ClassificationDisplay;
 import com.top_logic.model.annotate.ui.ReferenceDisplay;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.providers.OptionsByExpression;
-import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
 
@@ -336,8 +336,34 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 		@Name(CREATE)
 		@Supplies(TEXT_VARIABLE)
 		@Supplies(SELF_VARIABLE)
-		@ScriptContextVariables(InputScript.Variables.class)
-		Expr getCreate();
+		PolymorphicConfiguration<? extends Creation> getCreate();
+
+		/**
+		 * The function making the value of a field from a text the user entered.
+		 *
+		 * <p>
+		 * Implemented by a TL-Script, the function is an expression using the entered text, the
+		 * edited object and the inputs as variables, see {@link InputEnvironment}.
+		 * </p>
+		 */
+		@FunctionalInterface
+		interface Creation {
+
+			/**
+			 * Makes the value the given text stands for.
+			 *
+			 * @param inputs
+			 *        The current values of the inputs.
+			 * @param text
+			 *        The entered text, without leading and trailing white space.
+			 * @param self
+			 *        The edited object, {@code null} where the field edits no attribute of an
+			 *        object.
+			 * @return The value, {@code null} to leave the value of the field unchanged.
+			 */
+			Object create(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, String text, Object self);
+
+		}
 	}
 
 	private final OptionProvider _optionProvider;
@@ -368,7 +394,7 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 	/**
 	 * The compiled {@link FreeEntryConfig#getCreate()} script, {@code null} for none.
 	 */
-	private final QueryExecutor _create;
+	private final FreeEntryConfig.Creation _create;
 
 	/**
 	 * The inputs the {@link #_create} script sees ahead of the values it is supplied with.
@@ -410,7 +436,7 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 			_createInputs = List.of();
 		} else {
 			_freeEntry = Boolean.valueOf(freeEntry.isEnabled());
-			_create = freeEntry.isEnabled() ? InputScript.compile(freeEntry, FreeEntryConfig.CREATE) : null;
+			_create = freeEntry.isEnabled() ? context.getInstance(freeEntry.getCreate()) : null;
 			_createInputs = _create == null ? List.of()
 				: InputScript.inputs(freeEntry, freeEntry.descriptor().getProperty(FreeEntryConfig.CREATE));
 		}
@@ -565,7 +591,8 @@ public class SelectControlProvider implements ReactFieldControlProvider {
 			throw new IllegalStateException("A select whose '" + FreeEntryConfig.CREATE
 				+ "' script reads the values of channels must be created in a view, but is created in: " + context);
 		}
-		return text -> _create.execute(ChannelInputs.arguments(inputs, text, editedObject(model)));
+		InputValues values = ChannelInputs.values(_createInputs, inputs);
+		return text -> _create.create(values, text, editedObject(model));
 	}
 
 	/**

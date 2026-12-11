@@ -6,33 +6,35 @@
 package com.top_logic.model.search.script;
 
 import java.lang.reflect.AnnotatedElement;
-import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationValueProvider;
 import com.top_logic.basic.config.ConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.script.ImplementationHandler;
 import com.top_logic.basic.config.script.MethodProperty;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.script.ScriptArgumentConverter;
 import com.top_logic.basic.config.script.ScriptConversion;
 import com.top_logic.basic.config.script.ScriptImplementations;
+import com.top_logic.basic.config.script.WithImplementedType;
 import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.basic.reflect.JavaTypeUtil;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.values.edit.ScriptImplementationLabels;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.EvalContext;
@@ -42,6 +44,8 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.ConversionSite;
 import com.top_logic.model.search.expr.config.operations.ScriptConversions;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.script.ImplicitVariables.Environment;
+import com.top_logic.model.search.script.ImplicitVariables.Variables;
 import com.top_logic.model.security.DiscoverRight;
 
 /**
@@ -62,11 +66,19 @@ import com.top_logic.model.security.DiscoverRight;
  * </p>
  *
  * <p>
+ * A method with a {@link ScriptEnvironment} parameter is implemented by a script that is no
+ * function: it uses the values of the environment and the other arguments of the call as variables
+ * it does not declare, see {@link ImplicitVariables}.
+ * </p>
+ *
+ * <p>
  * The arguments are passed to the script unfiltered, they are values the calling application code
  * provides. Like for any {@link QueryExecutor}, the scripts are evaluated with the access rights of
  * the current user and the script result is filtered for objects the current user must not
  * discover, unless the configuration switches this off for all scripts of the implementation, see
- * {@link WithScriptSecurity#isWithoutSecurity()}.
+ * {@link WithScriptSecurity#isWithoutSecurity()}. The result of a method whose result is an
+ * {@link MethodProperty#isIntermediateResult() intermediate value} of a computation is not filtered,
+ * while the access checks within its script stay active.
  * </p>
  *
  * <p>
@@ -91,10 +103,16 @@ public final class ScriptImplementation {
 	 * extends this interface with the method properties of the implemented interface.
 	 * </p>
 	 *
+	 * <p>
+	 * A script configuration knows the configuration {@link ConfigPart#container() containing} it,
+	 * which names the variables of a script evaluated in a {@link ScriptEnvironment}.
+	 * </p>
+	 *
 	 * @param <T>
 	 *        The implemented interface.
 	 */
-	public interface Config<T> extends PolymorphicConfiguration<T>, WithImplementedType, WithScriptSecurity {
+	public interface Config<T>
+			extends PolymorphicConfiguration<T>, WithImplementedType, WithScriptSecurity, ConfigPart {
 
 		@Override
 		@ClassDefault(ScriptImplementation.class)
@@ -140,7 +158,7 @@ public final class ScriptImplementation {
 					value = convertResult(resultConverter(implementedType, method), value);
 				}
 				implementations.put(method.getSignature(),
-					new MethodImplementation(method, specification, null, null, value));
+					new MethodImplementation(method, specification, null, null, null, value));
 				continue;
 			}
 			Expr expression = (Expr) config.value(property);
@@ -153,15 +171,46 @@ public final class ScriptImplementation {
 				context.error(ex.getMessage(), ex);
 				continue;
 			}
-			QueryExecutor query = compile(expression, isWithoutSecurity(implementedType, method, withoutSecurity));
+			boolean unchecked = isWithoutSecurity(implementedType, method, withoutSecurity);
+			boolean intermediate = method.isIntermediateResult();
+			Environment environment = ImplicitVariables.environment(method);
+			EnvironmentValues environmentValues;
+			QueryExecutor query;
+			if (environment == null) {
+				environmentValues = null;
+				query = compile(expression, unchecked);
+			} else {
+				Variables variables = environment.variables(context, config);
+				environmentValues = new EnvironmentValues(environment, variables.environmentNames());
+				query = compile(variables, property, expression, unchecked);
+			}
 			implementations.put(method.getSignature(),
 				new MethodImplementation(method, ExprFormat.INSTANCE.getSpecification(expression),
-					query::execute, resultConverter(implementedType, method, query), null));
+					scriptCall(query, intermediate), environmentValues,
+					resultConverter(implementedType, method, query, intermediate), null));
 		}
-		Class<?> implementedInterface = type.getImplementedInterface();
-		Handler handler = new Handler(config, implementedInterface, implementations);
-		return Proxy.newProxyInstance(classLoader(implementedInterface), new Class<?>[] {
-			implementedInterface, ConfiguredInstance.class }, handler);
+		return new Handler(config, type.getImplementedInterface(), implementations).newProxy();
+	}
+
+	/**
+	 * The call of the given script of a script implementation.
+	 *
+	 * <p>
+	 * The result of a script is filtered for the objects the current user may discover, see
+	 * {@link QueryExecutor#executeWith(EvalContext, Args)}, unless it is an intermediate result of a
+	 * computation whose final result the caller secures, see
+	 * {@link QueryExecutor#executeIntermediate(Object...)}. The access checks within the script
+	 * apply in both cases. A script without access checks is neither checked nor filtered.
+	 * </p>
+	 *
+	 * @param query
+	 *        The compiled script.
+	 * @param intermediate
+	 *        Whether the result of the script is not filtered, see
+	 *        {@link MethodProperty#isIntermediateResult()}.
+	 */
+	private static ScriptCall scriptCall(QueryExecutor query, boolean intermediate) {
+		return intermediate ? query::executeIntermediate : query::execute;
 	}
 
 	/**
@@ -374,6 +423,46 @@ public final class ScriptImplementation {
 	}
 
 	/**
+	 * Compiles a script of a method with a {@link ScriptEnvironment}, which sees the given variables
+	 * without declaring them.
+	 *
+	 * @param variables
+	 *        The variables of the script.
+	 * @param methodProperty
+	 *        The property of the script implementation holding the script.
+	 * @param expression
+	 *        The script.
+	 * @param withoutSecurity
+	 *        Whether the script is evaluated without access checks.
+	 * @return The executor taking the values of the variables in their order.
+	 * @throws ConfigurationError
+	 *         If the script declares a parameter or uses an undefined variable, see
+	 *         {@link ImplicitVariables#checkScript(Expr, List)}. The error names the property and
+	 *         the location of the configuration holding the script.
+	 */
+	private static QueryExecutor compile(Variables variables, PropertyDescriptor methodProperty, Expr expression,
+			boolean withoutSecurity) {
+		QueryExecutor result;
+		try {
+			result = ImplicitVariables.compile(expression, variables.all(), variables.hint());
+		} catch (ConfigurationError ex) {
+			String property = variables.property() == null ? methodProperty.getPropertyName()
+				: variables.property().getPropertyName();
+			ResKey problem = ImplicitVariables.scriptError(variables.holder(), property, ex.getErrorKey());
+			if (variables.holder() != null) {
+				// A script given in text form has no location of its own.
+				problem = I18NConstants.ERROR_INVALID_SCRIPT_AT__PROBLEM_LOCATION.fill(problem,
+					variables.holder().location().toString());
+			}
+			throw new ConfigurationError(problem, ex);
+		}
+		if (withoutSecurity) {
+			result.disableSecurity();
+		}
+		return result;
+	}
+
+	/**
 	 * The text form of the value of the given property.
 	 */
 	private static String specification(PropertyDescriptor property, Object value) {
@@ -384,24 +473,6 @@ public final class ScriptImplementation {
 			return String.valueOf(value);
 		}
 		return format.getSpecification(value);
-	}
-
-	/**
-	 * The class loader that defines the proxy class, it must see the implemented interface and
-	 * {@link ConfiguredInstance}.
-	 */
-	private static ClassLoader classLoader(Class<?> implementedInterface) {
-		ClassLoader loader = implementedInterface.getClassLoader();
-		if (loader != null) {
-			try {
-				if (Class.forName(ConfiguredInstance.class.getName(), false, loader) == ConfiguredInstance.class) {
-					return loader;
-				}
-			} catch (ClassNotFoundException ex) {
-				// Not visible, use own class loader.
-			}
-		}
-		return ScriptImplementation.class.getClassLoader();
 	}
 
 	/**
@@ -473,6 +544,20 @@ public final class ScriptImplementation {
 	 *         returns nothing.
 	 */
 	public static ValueConverter resultConverter(Type implementedType, MethodProperty method, QueryExecutor script) {
+		return resultConverter(implementedType, method, script, method.isIntermediateResult());
+	}
+
+	/**
+	 * The conversion of the result of the given script like
+	 * {@link #resultConverter(Type, MethodProperty, QueryExecutor)}.
+	 *
+	 * @param intermediate
+	 *        Whether the result of the script is an intermediate result that is not filtered for the
+	 *        objects the current user may discover. This also holds for the result of a function
+	 *        the script returns.
+	 */
+	private static ValueConverter resultConverter(Type implementedType, MethodProperty method, QueryExecutor script,
+			boolean intermediate) {
 		ValueConverter converter = resultConverter(implementedType, method);
 		ScriptImplementationType functionType = functionType(implementedType, method);
 		if (functionType == null) {
@@ -480,7 +565,7 @@ public final class ScriptImplementation {
 		}
 		return result -> {
 			if (result instanceof SearchExpression function) {
-				return functionImplementation(functionType, script, function);
+				return functionImplementation(functionType, script, function, intermediate);
 			}
 			return convertResult(converter, result);
 		};
@@ -496,25 +581,29 @@ public final class ScriptImplementation {
 	 *        The script that produced the function.
 	 * @param function
 	 *        The function value, which keeps the variable bindings of its creation.
+	 * @param intermediate
+	 *        Whether the result of the script that produced the function is an intermediate result.
+	 *        The result of the function is then not filtered either, as it is for a function
+	 *        implementing a method whose result is {@link MethodProperty#isIntermediateResult()
+	 *        intermediate} itself.
 	 */
 	private static Object functionImplementation(ScriptImplementationType type, QueryExecutor script,
-			SearchExpression function) {
+			SearchExpression function, boolean intermediate) {
 		MethodProperty method = type.getFunctionalMethod();
 		Type implementedType = type.getImplementedType();
 		boolean securityEnabled = script.isSecurityEnabled();
+		boolean unfiltered = intermediate || method.isIntermediateResult();
+		boolean filtered = securityEnabled && !unfiltered;
 		ScriptCall call = arguments -> {
 			EvalContext context = script.context();
 			Object result = DiscoverRight.computeForUser(securityEnabled,
 				() -> function.evalWith(context, Args.some(arguments)));
-			return securityEnabled ? SearchExpression.filterSecurity(result, context.getSecurityReport()) : result;
+			return filtered ? SearchExpression.filterSecurity(result, context.getSecurityReport()) : result;
 		};
-		MethodImplementation implementation = new MethodImplementation(method, function.toString(), call,
-			resultConverter(implementedType, method, script), null);
-		Class<?> implementedInterface = type.getImplementedInterface();
-		Handler handler =
-			new Handler(null, implementedInterface, Collections.singletonMap(method.getSignature(), implementation));
-		return Proxy.newProxyInstance(classLoader(implementedInterface), new Class<?>[] { implementedInterface },
-			handler);
+		MethodImplementation implementation = new MethodImplementation(method, function.toString(), call, null,
+			resultConverter(implementedType, method, script, unfiltered), null);
+		return new Handler(null, type.getImplementedInterface(),
+			Collections.singletonMap(method.getSignature(), implementation)).newProxy();
 	}
 
 	private static ValueConverter resultConverter(Type implementedType, Method method, AnnotatedElement annotated) {
@@ -560,18 +649,29 @@ public final class ScriptImplementation {
 	 *        the script ({@link MethodProperty#getScriptParameters()}) and the conversion of each
 	 *        argument ({@link MethodProperty#getArgumentConverter(int)}, followed by
 	 *        {@link ScriptConversions#toScript(Object, boolean)}).
+	 * @param environment
+	 *        The environment of the script, <code>null</code> for a script that is a function of
+	 *        its arguments. The values of the environment are passed first, in place of the
+	 *        argument holding the environment.
 	 * @param args
 	 *        The arguments of the call, <code>null</code> for no arguments.
 	 * @return The script arguments.
 	 */
-	static Object[] scriptArguments(Method method, MethodProperty property, Object[] args) {
+	static Object[] scriptArguments(Method method, MethodProperty property, EnvironmentValues environment,
+			Object[] args) {
 		if (args == null) {
 			return new Object[0];
 		}
 		int last = args.length - 1;
 		List<Object> result = new ArrayList<>(args.length);
+		if (environment != null) {
+			environment.addValues(result, args);
+		}
 		for (Integer parameter : property.getScriptParameters()) {
 			int index = parameter.intValue();
+			if (environment != null && environment.isEnvironment(index)) {
+				continue;
+			}
 			Object argument = args[index];
 			ScriptArgumentConverter converter = property.getArgumentConverter(index);
 			if (index == last && method.isVarArgs() && argument instanceof Object[] varArgs) {
@@ -604,6 +704,36 @@ public final class ScriptImplementation {
 	}
 
 	/**
+	 * The values of the {@link ScriptEnvironment} of a script.
+	 *
+	 * @param environment
+	 *        The environment parameter of the implemented method.
+	 * @param names
+	 *        The names of the values the script was compiled with, in their order.
+	 */
+	private record EnvironmentValues(Environment environment, List<String> names) {
+
+		/**
+		 * Whether the parameter with the given index holds the environment.
+		 */
+		boolean isEnvironment(int parameter) {
+			return environment.parameter() == parameter;
+		}
+
+		/**
+		 * Adds the current values of the environment passed with the given call arguments.
+		 */
+		void addValues(List<Object> result, Object[] args) {
+			Object value = args[environment.parameter()];
+			for (String name : names) {
+				result.add(ScriptConversions.toScript(
+					value == null ? null : environment.binding().value(value, name), false));
+			}
+		}
+
+	}
+
+	/**
 	 * The script or value implementing a method.
 	 *
 	 * @param method
@@ -612,19 +742,24 @@ public final class ScriptImplementation {
 	 *        The text form of the script or value.
 	 * @param script
 	 *        The call of the script, <code>null</code> for a method implemented by a value.
+	 * @param environment
+	 *        The environment whose values the script sees as variables, <code>null</code> for a
+	 *        script that is a function of its arguments.
 	 * @param resultConverter
 	 *        The conversion of the script result.
 	 * @param value
 	 *        The value returned by a method implemented by a value.
 	 */
 	private record MethodImplementation(MethodProperty method, String specification, ScriptCall script,
-			ValueConverter resultConverter, Object value) {
+			EnvironmentValues environment, ValueConverter resultConverter, Object value)
+			implements ImplementationHandler.MethodImplementation {
 
-		Object invoke(Method called, Object[] args) {
+		@Override
+		public Object invoke(Method called, Object[] args) {
 			if (script == null) {
 				return value;
 			}
-			Object result = script.call(scriptArguments(called, method, args));
+			Object result = script.call(scriptArguments(called, method, environment, args));
 			if (called.getReturnType() == void.class) {
 				return null;
 			}
@@ -634,76 +769,31 @@ public final class ScriptImplementation {
 	}
 
 	/**
-	 * {@link InvocationHandler} of a script implementation.
+	 * {@link ImplementationHandler} of a script implementation.
 	 */
-	private static final class Handler implements InvocationHandler {
+	private static final class Handler extends ImplementationHandler {
 
-		/**
-		 * Marker for a method without script in {@link #_byMethod}.
-		 */
-		private static final MethodImplementation NONE = new MethodImplementation(null, null, null, null, null);
-
-		private final Config<?> _config;
-
-		private final Class<?> _implementedInterface;
-
-		private final Map<List<Object>, MethodImplementation> _bySignature;
-
-		private final Map<Method, MethodImplementation> _byMethod = new ConcurrentHashMap<>();
+		private final Map<List<Object>, ScriptImplementation.MethodImplementation> _bySignature;
 
 		Handler(Config<?> config, Class<?> implementedInterface,
-				Map<List<Object>, MethodImplementation> bySignature) {
-			_config = config;
-			_implementedInterface = implementedInterface;
+				Map<List<Object>, ScriptImplementation.MethodImplementation> bySignature) {
+			super(config, implementedInterface);
 			_bySignature = bySignature;
 		}
 
 		@Override
-		public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-			Class<?> declaringClass = method.getDeclaringClass();
-			if (declaringClass == Object.class) {
-				return invokeObjectMethod(proxy, method, args);
-			}
-			if (declaringClass == ConfiguredInstance.class && _config != null) {
-				return _config;
-			}
-			MethodImplementation implementation = _byMethod.computeIfAbsent(method, this::lookup);
-			if (implementation != NONE) {
-				return implementation.invoke(method, args);
-			}
-			if (method.isDefault()) {
-				return InvocationHandler.invokeDefault(proxy, method, args);
-			}
-			throw new UnsupportedOperationException("No script implements: " + method);
-		}
-
-		private MethodImplementation lookup(Method method) {
-			MethodImplementation result =
-				_bySignature.get(JavaTypeUtil.getResolvedSignature(_implementedInterface, method));
-			return result == null ? NONE : result;
-		}
-
-		private Object invokeObjectMethod(Object proxy, Method method, Object[] args) {
-			switch (method.getName()) {
-				case "equals":
-					return Boolean.valueOf(proxy == args[0]);
-				case "hashCode":
-					return Integer.valueOf(System.identityHashCode(proxy));
-				case "toString":
-					return toString();
-				default:
-					throw new UnsupportedOperationException("Unexpected method: " + method);
-			}
+		protected ImplementationHandler.MethodImplementation lookup(Method method) {
+			return _bySignature.get(JavaTypeUtil.getResolvedSignature(getImplementedInterface(), method));
 		}
 
 		@Override
 		public String toString() {
 			StringBuilder result = new StringBuilder();
 			result.append("TL-Script ");
-			result.append(_implementedInterface.getName());
+			result.append(getImplementedInterface().getName());
 			result.append("(");
 			boolean first = true;
-			for (MethodImplementation implementation : _bySignature.values()) {
+			for (ScriptImplementation.MethodImplementation implementation : _bySignature.values()) {
 				if (!first) {
 					result.append(", ");
 				}

@@ -22,9 +22,9 @@ import com.top_logic.model.TLObject;
  * is what the functions receive and what tells the list that there is no place to add to.
  * </p>
  */
-public final class InputValues {
+public final class AliveValues {
 
-	private InputValues() {
+	private AliveValues() {
 		// Static utility.
 	}
 
@@ -86,7 +86,7 @@ public final class InputValues {
 	 *        The value as delivered by an input channel, may be {@code null}.
 	 * @return The given value, or {@code null} if it is no longer {@link TLObject#tValid() valid}.
 	 */
-	static Object aliveOrNull(Object value) {
+	public static Object aliveOrNull(Object value) {
 		if (value instanceof TLObject object && !object.tValid()) {
 			return null;
 		}

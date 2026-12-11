@@ -55,8 +55,11 @@ afterAll(() => {
   document.body.replaceChildren();
 });
 
-/** Draws the column selection of the columns a, b, c with the rows grouped by the given columns. */
-function draw(grouping: string[]): HTMLElement {
+/**
+ * Draws the column selection of the columns a, b, c with the rows grouped by the given columns; the rows cannot be
+ * grouped by the columns given as not groupable.
+ */
+function draw(grouping: string[], notGroupable: string[] = []): HTMLElement {
   // The translations stay the English defaults of the control: the server answers without any.
   vi.stubGlobal('fetch', vi.fn(async () =>
     new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })));
@@ -70,6 +73,7 @@ function draw(grouping: string[]): HTMLElement {
       visible: true,
       locked: false,
       grouped: grouping.includes(name),
+      groupable: !notGroupable.includes(name),
     })),
     [STATE_GROUPING]: grouping,
   }, 'w', '/ctx'));
@@ -83,6 +87,14 @@ function groupToggle(root: HTMLElement, label: string): HTMLElement {
   return item.querySelector<HTMLElement>('.tl-reorder-list__actions > button')!;
 }
 
+/** The buttons of the row of the column of the given label that group the rows by it or remove that grouping. */
+function groupingButtons(root: HTMLElement, label: string): HTMLElement[] {
+  const item = Array.from(root.querySelectorAll<HTMLElement>('.tl-reorder-list__item'))
+    .find((entry) => entry.querySelector('.tl-reorder-list__label')!.textContent === label)!;
+  return Array.from(item.querySelectorAll<HTMLElement>('.tl-reorder-list__actions > button'))
+    .filter((button) => /group/i.test(button.getAttribute('aria-label') ?? ''));
+}
+
 describe('the grouping toggle of the column selection', () => {
   it('carries the group level of each grouping column, the outermost one 1', () => {
     const root = draw([COL_B, COL_A]);
@@ -93,6 +105,14 @@ describe('the grouping toggle of the column selection', () => {
       .toBe('Remove grouping by this column, Grouping level: 2');
     expect(groupToggle(root, 'C').querySelector('.tl-badge')).toBeNull();
     expect(groupToggle(root, 'C').getAttribute('aria-label')).toBe('Additionally group by this column');
+  });
+
+  it('is offered only for the columns the rows can be grouped by', () => {
+    const root = draw([], [COL_B]);
+
+    expect(groupingButtons(root, 'A')).toHaveLength(1);
+    expect(groupingButtons(root, 'B')).toHaveLength(0);
+    expect(groupingButtons(root, 'C')).toHaveLength(1);
   });
 
   it('carries no level while the rows are grouped by a single column', () => {

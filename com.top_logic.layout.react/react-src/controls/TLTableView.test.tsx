@@ -572,6 +572,41 @@ describe('the marks in the header of a table', () => {
   });
 });
 
+describe('the menu of a column header', () => {
+  /** The labels of the entries in the menu of the header of the given column. */
+  function menuOf(column: string): string[] {
+    const header = document.querySelector<HTMLElement>(`.tl-table__header-cell[data-col="${column}"]`)!;
+    act(() => {
+      header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    });
+    return [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].map(item => item.textContent ?? '');
+  }
+
+  /** Mounts the table with the column "name" groupable and the column "info" not. */
+  function mountGroupable(): void {
+    mountTable({
+      columns: [
+        { name: COL_NAME, label: 'Name', width: 100, sortable: false, groupable: true },
+        { name: COL_INFO, label: 'Info', width: 100, sortable: false, groupable: false },
+      ],
+    });
+  }
+
+  it('offers the grouping by a column the rows can be grouped by', () => {
+    mountGroupable();
+
+    expect(menuOf(COL_NAME)).toContain('Group by this column');
+  });
+
+  it('offers no grouping by a column the rows cannot be grouped by', () => {
+    mountGroupable();
+
+    const entries = menuOf(COL_INFO);
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries).not.toContain('Group by this column');
+  });
+});
+
 /** The command moving the cursor and the selection by the keyboard (TableViewControl.CMD_MOVE_SELECTION). */
 const CMD_MOVE_SELECTION = 'moveSelection';
 

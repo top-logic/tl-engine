@@ -5,13 +5,19 @@
  */
 package com.top_logic.model.search.react;
 
+import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.AbstractConfiguredInstance;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactRenderedHtmlControl;
+import com.top_logic.layout.react.control.form.ReactRenderedTextControl;
 import com.top_logic.layout.react.control.html.HtmlText;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
@@ -34,24 +40,70 @@ import com.top_logic.model.search.persistency.attribute.macro.MacroEvaluation;
  * </p>
  *
  * <p>
- * The field only displays: the value is computed, not entered.
+ * Without an {@link Config#getEditor() editor}, the field only displays: the value is computed,
+ * not entered. With an editor - for a report, whose template is entered as text -, the field shows
+ * the editor while it is editable and the computed HTML while it is not, and switches between the
+ * two when its editability changes.
  * </p>
  *
  * @implNote The display is {@link #isLarge(FieldSpec) large}: where it has no room, the
- *           {@link HtmlText#firstLine(String) first line} of the computed HTML stands for it.
+ *           {@link HtmlText#firstLine(String) first line} of the computed HTML stands for it, and
+ *           the preview of the editor where the field is editable.
  */
 @Label("Computed HTML")
 @InApp
-@TargetType(value = TLTypeKind.CUSTOM, name = EvaluatedHtmlControlProvider.MACRO_TYPE)
-public class EvaluatedHtmlControlProvider implements ReactFieldControlProvider {
+@TargetType(value = TLTypeKind.CUSTOM, name = { EvaluatedHtmlControlProvider.MACRO_TYPE,
+	EvaluatedHtmlControlProvider.REPORT_TYPE })
+public class EvaluatedHtmlControlProvider
+		extends AbstractConfiguredInstance<EvaluatedHtmlControlProvider.Config<?>>
+		implements ReactFieldControlProvider {
 
 	/** Qualified name of the model type of macro attributes. */
 	public static final String MACRO_TYPE = "tl.model.search:Macro";
 
+	/** Qualified name of the model type of report attributes. */
+	public static final String REPORT_TYPE = "tl.model.search:Report";
+
+	/**
+	 * Configuration options for {@link EvaluatedHtmlControlProvider}.
+	 */
+	public interface Config<I extends EvaluatedHtmlControlProvider> extends PolymorphicConfiguration<I> {
+
+		/** Configuration name for {@link #getEditor()}. */
+		String EDITOR = "editor";
+
+		/**
+		 * The control editing the value while the field is editable, e.g. an editor of the source
+		 * of a template.
+		 *
+		 * <p>
+		 * Without an editor, the field always displays the computed HTML.
+		 * </p>
+		 */
+		@Name(EDITOR)
+		PolymorphicConfiguration<? extends ReactFieldControlProvider> getEditor();
+
+	}
+
+	private final ReactFieldControlProvider _editor;
+
+	/**
+	 * Creates a {@link EvaluatedHtmlControlProvider} from configuration.
+	 */
+	@CalledByReflection
+	public EvaluatedHtmlControlProvider(InstantiationContext context, Config<?> config) {
+		super(context, config);
+		_editor = context.getInstance(config.getEditor());
+	}
+
 	@Override
 	public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
 		Object owner = field.getOwner();
-		return new ReactRenderedHtmlControl(context, model, value -> html(owner, value));
+		if (_editor == null) {
+			return new ReactRenderedHtmlControl(context, model, value -> html(owner, value));
+		}
+		return ReactRenderedTextControl.displayingHtmlOf(context, model,
+			() -> _editor.createControl(context, field, model), value -> html(owner, value));
 	}
 
 	@Override
@@ -61,6 +113,9 @@ public class EvaluatedHtmlControlProvider implements ReactFieldControlProvider {
 
 	@Override
 	public boolean isEmpty(FieldSpec field, Object value) {
+		if (edits(field)) {
+			return _editor.isEmpty(field, value);
+		}
 		try {
 			return HtmlText.isEmpty(html(field.getOwner(), value));
 		} catch (I18NRuntimeException ex) {
@@ -71,12 +126,22 @@ public class EvaluatedHtmlControlProvider implements ReactFieldControlProvider {
 
 	@Override
 	public String previewText(FieldSpec field, Object value) {
+		if (edits(field)) {
+			return _editor.previewText(field, value);
+		}
 		try {
 			return HtmlText.firstLine(html(field.getOwner(), value));
 		} catch (I18NRuntimeException ex) {
 			// The display reports the failure.
 			return "";
 		}
+	}
+
+	/**
+	 * Whether the given field shows the editor rather than the computed HTML.
+	 */
+	private boolean edits(FieldSpec field) {
+		return _editor != null && field.isEditable();
 	}
 
 	/**

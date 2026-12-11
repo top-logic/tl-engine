@@ -18,6 +18,28 @@
 					<provider type="tl.model.search:Macro">
 						<impl class="com.top_logic.model.search.react.EvaluatedHtmlControlProvider"/>
 					</provider>
+					<!-- An HTML template as its source text, checked as a template. -->
+					<provider type="tl.model.search:Template">
+						<impl class="com.top_logic.model.search.react.CodeAttributeControlProvider"
+							language="HTML"
+						>
+							<format class="com.top_logic.element.meta.form.fieldprovider.format.ConfigurationFormatProvider"
+								impl="com.top_logic.model.search.persistency.attribute.tempate.TemplateStorageMapping"
+							/>
+						</impl>
+					</provider>
+					<!-- A report: its template edited as source text, displayed as the HTML it computes for its object. -->
+					<provider type="tl.model.search:Report">
+						<impl class="com.top_logic.model.search.react.EvaluatedHtmlControlProvider">
+							<editor class="com.top_logic.model.search.react.CodeAttributeControlProvider"
+								language="HTML"
+							>
+								<format class="com.top_logic.element.meta.form.fieldprovider.format.ConfigurationFormatProvider"
+									impl="com.top_logic.model.search.persistency.attribute.tempate.TemplateStorageMapping"
+								/>
+							</editor>
+						</impl>
+					</provider>
 					<!-- JSON as the text of its structure, checked as JSON unless annotated otherwise. -->
 					<provider type="tl.util:JSON">
 						<impl class="com.top_logic.model.search.react.CodeAttributeControlProvider"

@@ -51,6 +51,16 @@
 								<code-editor-language value="ace/mode/markdown"/>
 							</annotations>
 						</property>
+						<property name="template"
+							type="tl.model.search:Template"
+						>
+							<annotations>
+								<multi-line rows="7"/>
+							</annotations>
+						</property>
+						<property name="report"
+							type="tl.model.search:Report"
+						/>
 						<property name="summary"
 							type="tl.model.search:Macro"
 						>

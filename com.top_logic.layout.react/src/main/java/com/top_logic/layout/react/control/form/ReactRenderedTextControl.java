@@ -29,7 +29,9 @@ import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
  *
  * <p>
  * The text is the value itself for a text field. A field whose value is not a plain text - an
- * internationalized text, for instance - names the text to display for its value.
+ * internationalized text, for instance - names the text to display for its value. A value that
+ * computes its HTML itself - a template - is displayed by the HTML it computes, see
+ * {@link #displayingHtmlOf(ReactContext, FieldModel, ChildFactory, Function)}.
  * </p>
  *
  * <p>
@@ -109,7 +111,27 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 	 */
 	public ReactRenderedTextControl(ReactContext context, FieldModel model, ChildFactory input,
 			Function<Object, String> text, Function<String, String> renderer) {
-		this(context, model, new Panes(context, model, input, text, renderer));
+		this(context, model, new Panes(context, model, input, value -> render(text, renderer, value)));
+	}
+
+	/**
+	 * Creates a {@link ReactRenderedTextControl} for a field whose value computes the HTML it
+	 * displays itself - a template evaluated for an object, for instance.
+	 *
+	 * @param context
+	 *        The React context for ID allocation and SSE registration.
+	 * @param model
+	 *        The field model.
+	 * @param input
+	 *        Creates the control that edits the value of the given model, shown while the model is
+	 *        editable.
+	 * @param html
+	 *        The HTML fragment to display for a value of the model, <code>null</code> or empty for
+	 *        none.
+	 */
+	public static ReactRenderedTextControl displayingHtmlOf(ReactContext context, FieldModel model,
+			ChildFactory input, Function<Object, String> html) {
+		return new ReactRenderedTextControl(context, model, new Panes(context, model, input, html));
 	}
 
 	private ReactRenderedTextControl(ReactContext context, FieldModel model, Panes panes) {
@@ -144,6 +166,17 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 	}
 
 	/**
+	 * The HTML fragment for the given value, {@code null} for a value without text.
+	 */
+	private static String render(Function<Object, String> text, Function<String, String> renderer, Object value) {
+		String source = text.apply(value);
+		if (source == null || source.isEmpty()) {
+			return null;
+		}
+		return renderer.apply(source);
+	}
+
+	/**
 	 * The two panes, which are created before the deck that shows them.
 	 */
 	private static final class Panes {
@@ -154,21 +187,17 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 
 		private final ChildFactory _inputFactory;
 
-		private final Function<Object, String> _text;
-
-		private final Function<String, String> _renderer;
+		private final Function<Object, String> _html;
 
 		private ReactControl _input;
 
 		private ReactHtmlControl _display;
 
-		Panes(ReactContext context, FieldModel model, ChildFactory inputFactory, Function<Object, String> text,
-				Function<String, String> renderer) {
+		Panes(ReactContext context, FieldModel model, ChildFactory inputFactory, Function<Object, String> html) {
 			_context = context;
 			_model = model;
 			_inputFactory = inputFactory;
-			_text = text;
-			_renderer = renderer;
+			_html = html;
 		}
 
 		ReactControl input() {
@@ -180,20 +209,9 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 
 		ReactHtmlControl display() {
 			if (_display == null) {
-				_display = new ReactRenderedHtmlControl(_context, _model, this::render);
+				_display = new ReactRenderedHtmlControl(_context, _model, _html);
 			}
 			return _display;
-		}
-
-		/**
-		 * The HTML fragment for the given value, {@code null} for a value without text.
-		 */
-		private String render(Object value) {
-			String text = _text.apply(value);
-			if (text == null || text.isEmpty()) {
-				return null;
-			}
-			return _renderer.apply(text);
 		}
 	}
 

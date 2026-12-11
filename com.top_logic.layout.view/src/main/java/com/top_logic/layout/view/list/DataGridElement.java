@@ -5,13 +5,6 @@
  */
 package com.top_logic.layout.view.list;
 
-import com.top_logic.model.search.script.ScriptEnvironment;
-import com.top_logic.layout.view.channel.InputRef;
-import com.top_logic.layout.view.channel.InputEnvironment;
-import com.top_logic.layout.view.channel.InputValues;
-import com.top_logic.layout.view.channel.ItemFunction;
-import com.top_logic.layout.view.channel.InputFunction;
-import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -28,6 +21,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -44,38 +38,50 @@ import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.control.IReactControl;
-import com.top_logic.layout.react.control.kanban.ReactKanbanBoardControl;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
+import com.top_logic.layout.view.channel.InputEnvironment;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.Inputs;
+import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
+import com.top_logic.layout.view.dnd.DropConfig;
 import com.top_logic.layout.view.dnd.DropSignature;
 import com.top_logic.layout.view.dnd.DragSourceBinding;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.table.SelectionMode;
 
 /**
- * Declarative {@link UIElement} displaying objects as cards in columns (the
- * {@code <kanban-board>} tag) - e.g. tickets in the columns of their status.
+ * Declarative {@link UIElement} displaying objects as cards in the cells of a grid of columns and,
+ * optionally, rows (the {@code <data-grid>} tag) - e.g. tickets in the columns of their status and
+ * the rows of their category. A grid without rows is a Kanban board.
  *
  * <p>
- * The board is model-agnostic: it is bound to any number of {@link Config#getInputs() inputs} and
+ * The grid is model-agnostic: it is bound to any number of {@link Config#getInputs() inputs} and
  * computes from their values the {@link Config#getColumns() column values} - enumeration
- * classifiers, or arbitrary objects - and the {@link Config#getItems() displayed objects}. Each
- * object is placed in the column its {@link Config#getColumn() column function} computes, in the
- * order the objects are computed; an object whose column value is none of the columns is not
- * displayed. A column's header shows its {@link Config#getColumnLabel() label} and the number of
- * cards in it.
+ * classifiers, or arbitrary objects -, optionally the {@link Config#getRows() row values}, and the
+ * {@link Config#getItems() displayed objects}. Each object is placed in the cell of the column its
+ * {@link Config#getColumn() column function} computes and of the row its {@link Config#getRow() row
+ * function} computes, in the order the objects are computed; an object whose column value or row
+ * value is none of the columns or rows is not displayed. A column's header shows its
+ * {@link Config#getColumnLabel() label} and the number of cards in it, a row's header its
+ * {@link Config#getRowLabel() label} and the number of cards in it. Without rows, the grid has a
+ * single row without a header. Columns and rows without cards are left out with
+ * {@link Config#getHideEmptyColumns()} and {@link Config#getHideEmptyRows()}.
  * </p>
  *
  * <p>
@@ -85,7 +91,7 @@ import com.top_logic.table.SelectionMode;
  * </p>
  *
  * <pre>
- * &lt;kanban-board
+ * &lt;data-grid
  *   columns="all(`demo.tickets:TicketStatus`)"
  *   items="all(`demo.tickets:Ticket`).sort(comparator(t -&gt; $t.get(`demo.tickets:Ticket#name`)))"
  *   column="$element.get(`demo.tickets:Ticket#status`)"
@@ -95,7 +101,19 @@ import com.top_logic.table.SelectionMode;
  *   &lt;card&gt;
  *     &lt;text input="element"/&gt;
  *   &lt;/card&gt;
- * &lt;/kanban-board&gt;
+ * &lt;/data-grid&gt;
+ * </pre>
+ *
+ * <p>
+ * With rows, e.g. one per category of the tickets, the usual categories also while no ticket has
+ * them, so that a ticket can be dropped into their cells:
+ * </p>
+ *
+ * <pre>
+ * &lt;data-grid ...
+ *   rows="concat(['Bug', 'Feature', 'Question'], all(`demo.tickets:Ticket`).map(t -&gt; $t.get(`demo.tickets:Ticket#category`))).filter(c -&gt; $c != null).toSet().sort()"
+ *   row="$element.get(`demo.tickets:Ticket#category`)"
+ * &gt;
  * </pre>
  *
  * <p>
@@ -106,43 +124,44 @@ import com.top_logic.table.SelectionMode;
  * </p>
  *
  * <p>
- * The board follows the model: changes to an input, to displayed objects (e.g. the attribute their
- * column is computed from), or to objects of the {@link Config#getObservedTypes() observed types}
- * re-distribute the objects; a card of an object that stays on the board keeps its controls, also
- * when it moves to another column.
+ * The grid follows the model: changes to an input, to displayed objects (e.g. the attribute their
+ * column or row is computed from), or to objects of the {@link Config#getObservedTypes() observed
+ * types} re-distribute the objects; a card of an object that stays on the grid keeps its controls,
+ * also when it moves to another cell.
  * </p>
  *
  * <p>
  * With a {@link Config#getDrag() drag}, cards are dragged like the rows of a table - onto another
- * column, or onto any display accepting the drag's kind. Each column is a drop target for the
- * {@link Config#getDrops() drops}: a drop is made on the column, whose value is the target of the
- * drop and published on its {@code target-channel}. An {@link Config#getOnReorder() reorder
- * function} keeps the order within the columns: a drop within a column runs it alone, and after a
- * drop on another column has run its action chain, it runs with the new order of that column.
+ * cell, or onto any display accepting the drag's kind. Each cell is a drop target for the
+ * {@link Config#getDrops() drops}: a drop onto a cell refers to its column value and its row value
+ * - arguments of its actions, published on its {@value DropConfig#COLUMN_CHANNEL} and
+ * {@value DropConfig#ROW_CHANNEL}. A {@link Config#getOnReorder() reorder function} keeps the
+ * order within the cells: a drop within a cell runs it alone, and after a drop on another cell has
+ * run its action chain, it runs with the new order of that cell.
  * </p>
  *
  * <pre>
- * &lt;kanban-board ...
+ * &lt;data-grid ...
  *   on-reorder="count($objects.size()).foreach(i -&gt; $objects[$i].set(`demo.tickets:Ticket#order`, $i))"
  * &gt;
  *   &lt;drag kind="ticket"/&gt;
- *   &lt;drop accept="ticket" target-channel="dropColumn"&gt;
+ *   &lt;drop accept="ticket" column-channel="dropColumn"&gt;
  *     ...
  *   &lt;/drop&gt;
- * &lt;/kanban-board&gt;
+ * &lt;/data-grid&gt;
  * </pre>
  */
 @InApp
-public class KanbanBoardElement implements UIElement {
+public class DataGridElement implements UIElement {
 
-	/** The tag a {@link KanbanBoardElement} is written with. */
-	public static final String TAG_NAME = "kanban-board";
+	/** The tag a {@link DataGridElement} is written with. */
+	public static final String TAG_NAME = "data-grid";
 
 	/**
-	 * Configuration for {@link KanbanBoardElement}.
+	 * Configuration for {@link DataGridElement}.
 	 */
 	@TagName(TAG_NAME)
-	@TypeIcon("css:bi bi-kanban")
+	@TypeIcon("css:bi bi-grid-3x3-gap")
 	public interface Config extends UIElement.Config, Inputs, ActionScopeDefinition, ElementAsConfig {
 
 		/** Access to the default methods of this interface for the configuration proxy. */
@@ -159,6 +178,27 @@ public class KanbanBoardElement implements UIElement {
 
 		/** Configuration name for {@link #getColumnLabel()}. */
 		String COLUMN_LABEL = "column-label";
+
+		/** Configuration name for {@link #getRows()}. */
+		String ROWS = "rows";
+
+		/** Configuration name for {@link #getRow()}. */
+		String ROW = "row";
+
+		/** Configuration name for {@link #getRowLabel()}. */
+		String ROW_LABEL = "row-label";
+
+		/** Configuration name for {@link #getRowAs()}. */
+		String ROW_AS = "row-as";
+
+		/** Name of the variable holding the row value when no other name is given. */
+		String DEFAULT_ROW_AS = "row";
+
+		/** Configuration name for {@link #getHideEmptyRows()}. */
+		String HIDE_EMPTY_ROWS = "hide-empty-rows";
+
+		/** Configuration name for {@link #getHideEmptyColumns()}. */
+		String HIDE_EMPTY_COLUMNS = "hide-empty-columns";
 
 		/** Configuration name for {@link #getObservedTypes()}. */
 		String OBSERVED_TYPES = "observed-types";
@@ -190,11 +230,11 @@ public class KanbanBoardElement implements UIElement {
 		/** Name of the variable holding the column value when no other name is given. */
 		String DEFAULT_COLUMN_AS = "column";
 
-		/** Name of the variable holding the objects of a column in their new order. */
+		/** Name of the variable holding the objects of a cell in their new order. */
 		String OBJECTS_VARIABLE = "objects";
 
 		@Override
-		@ClassDefault(KanbanBoardElement.class)
+		@ClassDefault(DataGridElement.class)
 		Class<? extends UIElement> getImplementationClass();
 
 		/**
@@ -262,8 +302,8 @@ public class KanbanBoardElement implements UIElement {
 		PolymorphicConfiguration<? extends ItemFunction> getColumnLabel();
 
 		/**
-		 * The name of the variable holding the column value in the scripts evaluated for a column:
-		 * the {@link #getColumnLabel() column label} and the {@link #getOnReorder() reorder
+		 * The name of the variable holding the column value in the scripts evaluated for a column or
+		 * a cell: the {@link #getColumnLabel() column label} and the {@link #getOnReorder() reorder
 		 * function}.
 		 *
 		 * <p>
@@ -276,12 +316,98 @@ public class KanbanBoardElement implements UIElement {
 		String getColumnAs();
 
 		/**
+		 * TL-Script expression computing the row values from the values of the inputs.
+		 *
+		 * <p>
+		 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
+		 * their channels, or by their {@code as} names. One row is displayed per value, in the order
+		 * computed, with a header above its cells. Unset, the grid has a single row without a
+		 * header - a Kanban board. With rows, the {@link #getRow() row function} is mandatory.
+		 * </p>
+		 */
+		@Name(ROWS)
+		PolymorphicConfiguration<? extends InputFunction> getRows();
+
+		/**
+		 * TL-Script expression computing the row value of a displayed object, in a grid with
+		 * {@link #getRows() rows}.
+		 *
+		 * <p>
+		 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
+		 * their channels, or by their {@code as} names, and the object as the variable
+		 * {@value ElementAsConfig#DEFAULT_ELEMENT_AS}, or by the name given with
+		 * {@value ElementAsConfig#ELEMENT_AS}:
+		 * </p>
+		 *
+		 * <pre>
+		 * $element.get(`my:Ticket#category`)
+		 * </pre>
+		 *
+		 * <p>
+		 * An object whose row value is none of the {@link #getRows() rows} is not displayed.
+		 * </p>
+		 */
+		@Name(ROW)
+		@Supplies(value = ElementAsConfig.DEFAULT_ELEMENT_AS, renamedBy = ElementAsConfig.ELEMENT_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getRow();
+
+		/**
+		 * TL-Script expression computing the label of a row's header.
+		 *
+		 * <p>
+		 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
+		 * their channels, or by their {@code as} names, and the row value as the variable
+		 * {@value #DEFAULT_ROW_AS}, or by the name given with {@value #ROW_AS}. Without it, a row is
+		 * labeled with the label of its row value.
+		 * </p>
+		 */
+		@Name(ROW_LABEL)
+		@Supplies(value = DEFAULT_ROW_AS, renamedBy = ROW_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getRowLabel();
+
+		/**
+		 * The name of the variable holding the row value in the scripts evaluated for a row or a
+		 * cell: the {@link #getRowLabel() row label} and the {@link #getOnReorder() reorder
+		 * function}.
+		 *
+		 * <p>
+		 * Unset, the variable is named {@value #DEFAULT_ROW_AS}. An input of the same name is a
+		 * configuration error and is renamed with <code>as</code>.
+		 * </p>
+		 */
+		@Name(ROW_AS)
+		@Nullable
+		String getRowAs();
+
+		/**
+		 * Whether a row without any card is left out.
+		 *
+		 * <p>
+		 * A left-out row has no cell to drop into, so no object can be dropped into a row as long
+		 * as it is empty.
+		 * </p>
+		 */
+		@Name(HIDE_EMPTY_ROWS)
+		boolean getHideEmptyRows();
+
+		/**
+		 * Whether a column without any card is left out.
+		 *
+		 * <p>
+		 * A left-out column has no cell to drop into, so no object can be dropped into a column as long
+		 * as it is empty.
+		 * </p>
+		 */
+		@Name(HIDE_EMPTY_COLUMNS)
+		boolean getHideEmptyColumns();
+
+		/**
 		 * Types whose object changes (create / update / delete) re-distribute the objects of the
-		 * board, so it refreshes automatically.
+		 * grid, so it refreshes automatically.
 		 *
 		 * <p>
 		 * Changes of the displayed objects are followed in any case; the types are needed for
-		 * objects that are created and then belong on the board.
+		 * objects that are created and then belong on the grid.
 		 * </p>
 		 */
 		@Name(OBSERVED_TYPES)
@@ -352,7 +478,7 @@ public class KanbanBoardElement implements UIElement {
 		List<UIElement.Config> getCard();
 
 		/**
-		 * Makes the cards of this board draggable, so they can be dropped on another column or on a
+		 * Makes the cards of this grid draggable, so they can be dropped on another cell or on a
 		 * display that accepts the drag's kind.
 		 *
 		 * <p>
@@ -360,24 +486,30 @@ public class KanbanBoardElement implements UIElement {
 		 * </p>
 		 */
 		@Name(DRAG)
-		KanbanDragConfig getDrag();
+		DataGridDragConfig getDrag();
 
 		/**
-		 * What the columns of this board accept a drop of, and what is done with the dropped
+		 * What the cells of this grid accept a drop of, and what is done with the dropped
 		 * objects.
 		 *
 		 * <p>
-		 * A drop is made on a column: the column value is the target of the drop - written to the
-		 * drop's {@code target-channel} before its actions run, and the input of its
-		 * {@code target-executability} rules. A drop of objects that the column already displays is
-		 * no drop of this kind; it is applied by the {@link #getOnReorder() reorder function} alone.
-		 * Empty (default) leaves the columns accepting no drop from elsewhere.
+		 * A drop is made onto a cell. It refers to the cell's column value - the argument
+		 * {@value DropArguments#COLUMN} of its actions, or the one named by
+		 * {@value DropConfig#COLUMN_AS}, written to the channel {@value DropConfig#COLUMN_CHANNEL}
+		 * before its actions run - and to its row value ({@value DropArguments#ROW},
+		 * {@value DropConfig#ROW_AS}, {@value DropConfig#ROW_CHANNEL}), which is {@code null} in a
+		 * grid without {@link #getRows() rows}. A drop onto a cell has no target item: declaring
+		 * {@value DropConfig#TARGET_CHANNEL}, {@value DropConfig#TARGET_AS} or
+		 * {@value DropConfig#TARGET_EXECUTABILITY} is a configuration error. A drop of objects that
+		 * the cell already displays is no drop of this kind; it is applied by the
+		 * {@link #getOnReorder() reorder function} alone. Empty (default) leaves the cells accepting
+		 * no drop from elsewhere.
 		 * </p>
 		 */
 		@Name(DROPS)
 		@DefaultContainer
 		@TreeProperty
-		List<KanbanDropConfig> getDrops();
+		List<DataGridDropConfig> getDrops();
 
 		/**
 		 * A {@link #getDrops() drop} runs its actions with the {@link DropArguments arguments} of
@@ -385,7 +517,7 @@ public class KanbanBoardElement implements UIElement {
 		 */
 		@Override
 		default ActionScope actionScope(ConfigurationItem part, ActionScope outer) {
-			ActionScope drop = DropArguments.scopeOf(part, getDrops(), config -> DropSignature.ONTO);
+			ActionScope drop = DropArguments.scopeOf(part, getDrops(), config -> DropSignature.CELL);
 			if (drop != null) {
 				return drop;
 			}
@@ -393,15 +525,16 @@ public class KanbanBoardElement implements UIElement {
 		}
 
 		/**
-		 * TL-Script expression giving a column a new order on a drop, run in a transaction.
+		 * TL-Script expression giving a cell a new order on a drop, run in a transaction.
 		 *
 		 * <p>
 		 * The expression sees the values of the {@link #getInputs() inputs} as variables named after
-		 * their channels, or by their {@code as} names, the column value as the variable
-		 * {@value #DEFAULT_COLUMN_AS} (or by the name given with {@value #COLUMN_AS}), and the
-		 * objects of that column in their new order as the variable {@value #OBJECTS_VARIABLE} -
-		 * those the column displayed when the drop was made, with the dropped objects placed where
-		 * they were dropped. It typically numbers the objects in an attribute that the
+		 * their channels, or by their {@code as} names, the column value of the cell as the variable
+		 * {@value #DEFAULT_COLUMN_AS} (or by the name given with {@value #COLUMN_AS}), its row value
+		 * as the variable {@value #DEFAULT_ROW_AS} (or by the name given with {@value #ROW_AS};
+		 * {@code null} in a grid without {@link #getRows() rows}), and the objects of that cell in
+		 * their new order as the variable {@value #OBJECTS_VARIABLE} - those the cell displayed when
+		 * the drop was made, with the dropped objects placed where they were dropped. It typically numbers the objects in an attribute that the
 		 * {@link #getItems() items} are sorted by:
 		 * </p>
 		 *
@@ -410,40 +543,44 @@ public class KanbanBoardElement implements UIElement {
 		 * </pre>
 		 *
 		 * <p>
-		 * A drop within a column runs this function alone. A drop on another column runs the action
-		 * chain of the matching {@link #getDrops() drop} first, and this function once the chain has
-		 * run to its end - not after a chain that was aborted. Without the function, a drop within a
-		 * column is not accepted.
+		 * A drop within a cell runs this function alone. A drop on another cell runs the action
+		 * chain of the matching {@link #getDrops() drop} first, and this function - for the cell the
+		 * objects were dropped on - once the chain has run to its end, not after a chain that was
+		 * aborted. Without the function, a drop within a cell is not accepted.
 		 * </p>
 		 */
 		@Name(ON_REORDER)
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
+		@Supplies(value = DEFAULT_ROW_AS, renamedBy = ROW_AS)
 		@Supplies(OBJECTS_VARIABLE)
 		PolymorphicConfiguration<? extends ReorderHandler> getOnReorder();
 
 		/**
-		 * The function giving the objects of a column of a board a new order.
+		 * The function giving the objects of a cell of a grid a new order.
 		 *
 		 * <p>
-		 * Implemented by a TL-Script, the function is an expression using the column, its objects
-		 * and the inputs as variables, see {@link InputEnvironment}.
+		 * Implemented by a TL-Script, the function is an expression using the column, the row, the
+		 * objects of the cell and the inputs as variables, see {@link InputEnvironment}.
 		 * </p>
 		 */
 		@FunctionalInterface
 		interface ReorderHandler {
 
 			/**
-			 * Stores the given order of the objects of the given column.
+			 * Stores the given order of the objects of the given cell.
 			 *
 			 * @param inputs
 			 *        The current values of the inputs.
 			 * @param column
-			 *        The column value.
+			 *        The column value of the cell.
+			 * @param row
+			 *        The row value of the cell, {@code null} in a grid without
+			 *        {@link Config#getRows() rows}.
 			 * @param objects
-			 *        The objects of the column in their new order.
-			 * @return The result of the function, which the board does not use.
+			 *        The objects of the cell in their new order.
+			 * @return The result of the function, which the grid does not use.
 			 */
-			Object reorder(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object column,
+			Object reorder(@ScriptEnvironment(InputEnvironment.class) InputValues inputs, Object column, Object row,
 					List<?> objects);
 
 		}
@@ -462,6 +599,12 @@ public class KanbanBoardElement implements UIElement {
 
 	private final ItemFunction _columnLabelExecutor;
 
+	private final InputFunction _rowsExecutor;
+
+	private final ItemFunction _rowExecutor;
+
+	private final ItemFunction _rowLabelExecutor;
+
 	private final List<UIElement> _cardContent;
 
 	/** The declared {@link Config#getDrops() drops} with their actions, in declaration order. */
@@ -470,21 +613,29 @@ public class KanbanBoardElement implements UIElement {
 	private final Config.ReorderHandler _onReorder;
 
 	/**
-	 * Creates a {@link KanbanBoardElement} from configuration.
+	 * Creates a {@link DataGridElement} from configuration.
 	 */
 	@CalledByReflection
-	public KanbanBoardElement(InstantiationContext context, Config config) {
+	public DataGridElement(InstantiationContext context, Config config) {
 		_config = config;
 		_inputNames = InputRef.names(config.getInputs());
 		_columnsExecutor = context.getInstance(config.getColumns());
 		_itemsExecutor = context.getInstance(config.getItems());
 		_columnExecutor = context.getInstance(config.getColumn());
 		_columnLabelExecutor = context.getInstance(config.getColumnLabel());
+		_rowsExecutor = context.getInstance(config.getRows());
+		_rowExecutor = context.getInstance(config.getRow());
+		_rowLabelExecutor = context.getInstance(config.getRowLabel());
+		if ((_rowsExecutor == null) != (_rowExecutor == null)) {
+			context.error("A <" + TAG_NAME + "> with '" + Config.ROWS + "' needs '" + Config.ROW
+				+ "' and vice versa: '" + Config.ROWS + "' computes the rows, '" + Config.ROW
+				+ "' the row of an object.");
+		}
 		_cardContent = config.getCard().stream()
 			.map(context::getInstance)
 			.collect(Collectors.toList());
 		_drops = config.getDrops().stream()
-			.map(drop -> DeclaredDrop.compile(context, drop, DropSignature.ONTO))
+			.map(drop -> DeclaredDrop.compile(context, drop, DropSignature.CELL))
 			.toList();
 		_onReorder = context.getInstance(config.getOnReorder());
 	}
@@ -499,76 +650,80 @@ public class KanbanBoardElement implements UIElement {
 		List<ViewChannel> inputs = ChannelInputs.resolve(context, _config.getInputs());
 
 		ItemFunction columnExecutor = _columnExecutor;
-		KanbanBoardCards cards = new KanbanBoardCards(context, _cardContent, _config.getElementChannel(),
+		ItemFunction rowExecutor = _rowExecutor;
+		boolean hasRows = _rowsExecutor != null && rowExecutor != null;
+		DataGridCards cards = new DataGridCards(context, _cardContent, _config.getElementChannel(),
 			item -> columnExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(item)),
-			column -> columnLabel(inputs, column));
+			column -> label(_columnLabelExecutor, inputs, column),
+			hasRows ? item -> rowExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(item)) : null,
+			hasRows ? row -> label(_rowLabelExecutor, inputs, row) : null);
+		cards.setHideEmpty(_config.getHideEmptyRows(), _config.getHideEmptyColumns());
 
 		List<Object> initialItems = toList(_itemsExecutor, ChannelInputs.arguments(inputs));
-		cards.show(toList(_columnsExecutor, ChannelInputs.arguments(inputs)), initialItems);
+		show(cards, inputs, initialItems);
 
-		cards.board().setSelectionMode(_config.getSelectionMode());
+		cards.grid().setSelectionMode(_config.getSelectionMode());
 		ChannelRef selection = _config.getSelection();
 		if (selection != null) {
 			cards.bindSelection(context.resolveChannel(selection));
 		}
 
 		InputFunction itemsExecutor = _itemsExecutor;
-		InputFunction columnsExecutor = _columnsExecutor;
 		RowSourceObserver<Object> observer = new RowSourceObserver<>(
 			initialItems,
 			args -> toList(itemsExecutor, args),
 			ObservedTypes.resolve(_config.getObservedTypes()),
 			inputs,
-			items -> cards.show(toList(columnsExecutor, ChannelInputs.arguments(inputs)), items));
+			items -> show(cards, inputs, items));
 
-		ReactKanbanBoardControl board = cards.board();
-		board.setCssClass(_config.getCssClass());
+		ReactDataGridControl grid = cards.grid();
+		grid.setCssClass(_config.getCssClass());
 		if (_config.getDrag() != null) {
-			installDragSource(context, board);
+			installDragSource(context, grid);
 		}
 		if (!_drops.isEmpty()) {
-			board.setDropTarget(DeclaredDrop.bind(context, board, board::refreshDropTarget, _drops));
+			grid.setDropTarget(DeclaredDrop.bind(context, grid, grid::refreshDropTarget, _drops));
 		}
 		Config.ReorderHandler onReorder = _onReorder;
 		if (onReorder != null) {
-			board.setReorder(
-				(column, objects) -> inTransaction(
-					() -> onReorder.reorder(inputValues(inputs), AliveValues.aliveOrNull(column), objects)));
+			grid.setReorder((column, row, objects) -> inTransaction(
+				() -> onReorder.reorder(inputValues(inputs), AliveValues.aliveOrNull(column),
+					AliveValues.aliveOrNull(row), objects)));
 		}
-		// Observe the model only while the board is displayed.
-		board.addAttachListener(() -> observer.attach(context.getModelScope()));
-		board.addDetachListener(observer::detach);
-		return board;
+		// Observe the model only while the grid is displayed.
+		grid.addAttachListener(() -> observer.attach(context.getModelScope()));
+		grid.addDetachListener(observer::detach);
+		return grid;
 	}
 
 	/**
-	 * Makes the cards of the given board draggable as the {@link Config#getDrag() drag} declares,
-	 * the {@link KanbanDragConfig#getCardExecutability() card rules} deciding per card.
+	 * Makes the cards of the given grid draggable as the {@link Config#getDrag() drag} declares,
+	 * the {@link DataGridDragConfig#getCardExecutability() card rules} deciding per card.
 	 */
-	private void installDragSource(ViewContext context, ReactKanbanBoardControl board) {
-		KanbanDragConfig drag = _config.getDrag();
+	private void installDragSource(ViewContext context, ReactDataGridControl grid) {
+		DataGridDragConfig drag = _config.getDrag();
 		DragSourceBinding.Source source = new DragSourceBinding.Source() {
 			@Override
 			public boolean isDragEnabled() {
-				return board.isDragEnabled();
+				return grid.isDragEnabled();
 			}
 
 			@Override
 			public void setDragSource(String dragKind, Predicate<Object> draggable) {
-				board.setDragSource(dragKind, draggable);
+				grid.setDragSource(dragKind, draggable);
 			}
 
 			@Override
 			public void setDragEnabled(boolean enabled) {
-				board.setDragEnabled(enabled);
+				grid.setDragEnabled(enabled);
 			}
 
 			@Override
 			public void refreshDragSource() {
-				board.refreshDragSource();
+				grid.refreshDragSource();
 			}
 		};
-		DragSourceBinding.install(context, board, source, drag, drag.getKind(), KanbanDragConfig.CARD_EXECUTABILITY);
+		DragSourceBinding.install(context, grid, source, drag, drag.getKind(), DataGridDragConfig.CARD_EXECUTABILITY);
 	}
 
 	private static void inTransaction(Runnable action) {
@@ -579,7 +734,7 @@ public class KanbanBoardElement implements UIElement {
 	}
 
 	/**
-	 * The values of the inputs a function of the board is evaluated with: the current values of the
+	 * The values of the inputs a function of the grid is evaluated with: the current values of the
 	 * given channels, an object that was deleted passed on as nothing.
 	 */
 	private InputValues inputValues(List<ViewChannel> inputs) {
@@ -587,11 +742,26 @@ public class KanbanBoardElement implements UIElement {
 	}
 
 	/**
-	 * The label of a column's header.
+	 * Distributes the given objects into the columns and rows the current values of the inputs
+	 * compute.
 	 */
-	private String columnLabel(List<ViewChannel> inputs, Object column) {
-		Object label = _columnLabelExecutor == null ? column
-			: _columnLabelExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(column));
+	private void show(DataGridCards cards, List<ViewChannel> inputs, List<Object> items) {
+		Object[] inputValues = ChannelInputs.arguments(inputs);
+		List<Object> rows = _rowsExecutor == null ? null : toList(_rowsExecutor, inputValues);
+		cards.show(toList(_columnsExecutor, inputValues), rows, items);
+	}
+
+	/**
+	 * The label of the header of a column or a row.
+	 *
+	 * @param labelExecutor
+	 *        The label function of the header, {@code null} for the label of the value.
+	 * @param value
+	 *        The column or row value.
+	 */
+	private String label(ItemFunction labelExecutor, List<ViewChannel> inputs, Object value) {
+		Object label = labelExecutor == null ? value
+			: labelExecutor.apply(inputValues(inputs), AliveValues.aliveOrNull(value));
 		if (label instanceof String text) {
 			return text;
 		}

@@ -91,6 +91,15 @@
 							<de>Board</de>
 						</label>
 					</nav-item>
+					<nav-item id="swimlanes"
+						icon="css:bi bi-grid-3x3-gap"
+					>
+						<view-ref view="demo/swimlane-demo.view.xml"/>
+						<label>
+							<en>Swimlanes</en>
+							<de>Schwimmbahnen</de>
+						</label>
+					</nav-item>
 					<nav-item id="keywords"
 						icon="css:bi bi-tags"
 					>

@@ -23,15 +23,19 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
 import com.top_logic.layout.react.control.form.ReactRenderedHtmlControl;
 import com.top_logic.layout.react.control.html.ReactHtmlControl;
-import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.table.CellControlFactory;
+import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.element.AttributeViewEditing;
 import com.top_logic.layout.view.form.AttributeFieldModel;
+import com.top_logic.layout.view.form.DialogCellModel;
+import com.top_logic.layout.view.form.EditLevel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FunctionFieldModel;
+import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
 import com.top_logic.model.TLObject;
@@ -41,6 +45,7 @@ import com.top_logic.model.search.react.ScriptResultControl;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
+import com.top_logic.table.GroupSpec;
 import com.top_logic.table.Row;
 import com.top_logic.table.TableView;
 import com.top_logic.table.filter.TextFilterState;
@@ -57,6 +62,8 @@ public class TestEvaluatedHtmlControlProvider extends AbstractSearchExpressionTe
 	private static final String SUMMARY = "summary";
 
 	private static final String UNSAFE_SUMMARY = "unsafeSummary";
+
+	private static final String VIEWED_SUMMARY = "viewedSummary";
 
 	private ReactContext _context;
 
@@ -118,6 +125,25 @@ public class TestEvaluatedHtmlControlProvider extends AbstractSearchExpressionTe
 	}
 
 	/**
+	 * A cell of a macro attribute whose value is shown in a view of its own (an
+	 * {@link TLAttributeView}) previews the HTML computed for the object of the row, in a read-only
+	 * table and in an edited one.
+	 */
+	public void testAttributeViewCellPreviewsHtmlOfItsRow() {
+		TLObject first = newObject(ITEM, "first");
+		TLObject second = newObject(ITEM, "second");
+		Column<Object, ?> column = column(VIEWED_SUMMARY);
+
+		assertEquals("Viewed first", cell(column, first).getPreviewText());
+		assertEquals("Viewed second", cell(column, second).getPreviewText());
+
+		TLStructuredTypePart part = part(VIEWED_SUMMARY);
+		ReactControl edited = AttributeViewEditing.createControl(_context,
+			new DialogCellModel(first, part, null, new EditLevel(), false), part, part.getAnnotation(TLAttributeView.class));
+		assertEquals("Viewed first", ((ReactCompactFieldControl) edited).getPreviewText());
+	}
+
+	/**
 	 * HTML the safety check rejects is not shown: the display reports the rejection instead.
 	 */
 	public void testUnsafeHtmlIsReported() {
@@ -172,7 +198,8 @@ public class TestEvaluatedHtmlControlProvider extends AbstractSearchExpressionTe
 	/**
 	 * The display of a script result shows a macro attribute of each object by the HTML computed for
 	 * that object, in a result of objects only and in a result mixing objects and other values; the
-	 * column is neither sorted nor filtered, and a search does not find the computed text.
+	 * column is neither sorted, filtered nor grouped by, and a search does not find the computed
+	 * text.
 	 */
 	public void testScriptResultShowsHtmlOfEachObject() {
 		TLObject first = newObject(ITEM, "first");
@@ -201,6 +228,9 @@ public class TestEvaluatedHtmlControlProvider extends AbstractSearchExpressionTe
 		Column<Object, ?> column = view.column(SUMMARY);
 		assertTrue(column.sort().isEmpty());
 		assertEquals(List.of(), column.filters());
+		assertFalse(column.groupable());
+		view.group(new GroupSpec(List.of(SUMMARY)));
+		assertEquals(GroupSpec.NONE, view.state().getGrouping());
 		view.search(TextFilterState.contains("Second line"));
 		assertEquals(0, view.rowCount());
 	}

@@ -214,6 +214,25 @@ public interface Column<R, V> {
 	}
 
 	/**
+	 * Whether the rows of the table may be grouped by the value of this column.
+	 *
+	 * <p>
+	 * Grouping puts the rows with equal values of the column into one group, headed by the label of
+	 * that value. A column whose cells show something other than the label of its value - content
+	 * computed for each row from a value all rows share, for instance - yields no meaningful
+	 * groups, and switches this off. Such a column is not offered for grouping, and a grouping
+	 * naming it - requested, configured or stored with the user's settings - has no effect.
+	 * </p>
+	 *
+	 * <p>
+	 * The default: every column but one {@link #pinnedEnd() pinned} to the end of the table.
+	 * </p>
+	 */
+	default boolean groupable() {
+		return !pinnedEnd();
+	}
+
+	/**
 	 * Whether this column keeps its place at the end of the table.
 	 *
 	 * <p>
@@ -225,8 +244,8 @@ public interface Column<R, V> {
 	 * </p>
 	 *
 	 * <p>
-	 * A pinned column is therefore neither {@link #frozenEligible() frozen} nor
-	 * {@link #selectable() selectable}.
+	 * A pinned column is therefore neither {@link #frozenEligible() frozen},
+	 * {@link #selectable() selectable} nor {@link #groupable() groupable}.
 	 * </p>
 	 */
 	default boolean pinnedEnd() {

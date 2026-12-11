@@ -135,7 +135,7 @@ import com.top_logic.util.TLCollator;
  *
  * <p>
  * A value that is only the recipe of content computed for the object of the row - a macro producing
- * HTML - offers no filter, no sort and no search text at all, see
+ * HTML - offers no filter, no sort, no grouping and no search text at all, see
  * {@link Config#getComputedContentTypes() the computed content types}.
  * </p>
  *
@@ -357,15 +357,17 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		 * <p>
 		 * The value itself is no more than the recipe of the content - the source of a script - and
 		 * the content exists only once it is computed for the row. A column over such a type
-		 * therefore offers no filter of its own, is not sortable, and takes no part in the
-		 * free-text search of its table: a search computes no content, and the recipe is not what
-		 * the user reads.
+		 * therefore offers no filter of its own, is not sortable, does not group the rows, and takes
+		 * no part in the free-text search of its table: a search computes no content, the recipe is
+		 * not what the user reads, and a group would collect the rows sharing a recipe under that
+		 * recipe. A grouping naming such a column, also one stored with the user's settings, has
+		 * no effect.
 		 * </p>
 		 *
 		 * <p>
 		 * What a column configures explicitly is applied all the same: a value filter or a
 		 * scripted filter filters it, and a comparator of its own sorts it. Without one, the
-		 * column stays unfiltered and unsortable, and it is never searched. A
+		 * column stays unfiltered and unsortable; it is never searched nor grouped by. A
 		 * {@link #getProviders() provider configured} for the type builds the column instead,
 		 * deciding all of this itself.
 		 * </p>
@@ -494,7 +496,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		}
 		if (isComputedContent(type)) {
 			// The content exists only once computed for a row: nothing to filter, sort or search by.
-			return new UnsearchedColumn<>(displayColumn(name, label, type, defaultWidth(type), value).build());
+			return new ComputedContentColumn<>(displayColumn(name, label, type, defaultWidth(type), value).build());
 		}
 		return defaultColumn(name, label, type, value, text);
 	}
@@ -504,8 +506,8 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * object of the row, see {@link Config#getComputedContentTypes()}.
 	 *
 	 * <p>
-	 * Such a column offers no filter derived from its type, is not sortable, and takes no part in
-	 * the free-text search: it is an {@link UnsearchedColumn}.
+	 * Such a column offers no filter derived from its type, is not sortable, does not group the
+	 * rows, and takes no part in the free-text search: it is a {@link ComputedContentColumn}.
 	 * </p>
 	 *
 	 * @param type
@@ -573,7 +575,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 			ColumnFilter<String> customFilter, Function<Object, String> text) {
 		if (isComputedContent(type)) {
 			// The configured filter applies, but there is no text to sort or search by.
-			return new UnsearchedColumn<>(displayColumn(name, label, type, defaultWidth(type), value)
+			return new ComputedContentColumn<>(displayColumn(name, label, type, defaultWidth(type), value)
 				.filter(byText(customFilter, text))
 				.build());
 		}

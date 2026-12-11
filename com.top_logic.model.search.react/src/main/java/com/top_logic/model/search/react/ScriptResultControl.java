@@ -24,7 +24,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
-import com.top_logic.layout.view.table.UnsearchedColumn;
+import com.top_logic.layout.view.table.ComputedContentColumn;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DisplayAnnotations;
@@ -247,7 +247,7 @@ public class ScriptResultControl extends ReactControl {
 	 * {@link TLObject}s or whose type lacks the attribute. An attribute the user may not read on an
 	 * element is shown by the placeholder of {@link ColumnProviderService#UNREADABLE} and sorted
 	 * after every value. An attribute showing {@link ColumnProviderService#isComputedContent(ColumnType)
-	 * content computed per element} is neither sorted nor filtered nor searched.
+	 * content computed per element} is neither sorted, filtered, searched nor grouped by.
 	 */
 	private static Column<ScriptResultRow, Object> attributeColumn(TLStructuredTypePart part) {
 		String name = part.getName();
@@ -259,7 +259,7 @@ public class ScriptResultControl extends ReactControl {
 			.rowRenderer((row, value) -> ColumnProviderService.displayContent(type, owner(row), value));
 		if (ColumnProviderService.getInstance().isComputedContent(type)) {
 			// The content exists only once computed for a row: nothing to filter, sort or search by.
-			return new UnsearchedColumn<>(builder.build());
+			return new ComputedContentColumn<>(builder.build());
 		}
 		return builder
 			.sort(ColumnProviderService.cellSort(() -> Comparator.comparing(ColumnProviderService::label)))

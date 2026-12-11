@@ -62,6 +62,18 @@
 								</storage-algorithm>
 							</annotations>
 						</property>
+						<property name="viewedSummary"
+							type="tl.model.search:Macro"
+						>
+							<annotations>
+								<storage-algorithm>
+									<macro>
+										<expr><![CDATA[x -> {{{<p>Viewed <b>{$x.get(`TestScriptActions:Item#name`)}</b></p>}}}]]></expr>
+									</macro>
+								</storage-algorithm>
+								<attribute-view view="test/summary.view.xml"/>
+							</annotations>
+						</property>
 						<property name="unsafeSummary"
 							type="tl.model.search:Macro"
 						>

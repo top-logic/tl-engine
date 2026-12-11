@@ -202,7 +202,7 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 			.filter(this);
 		if (service.isComputedContent(type)) {
 			// Content computed per row offers nothing to sort or search by.
-			return new UnsearchedColumn<>(builder.build());
+			return new ComputedContentColumn<>(builder.build());
 		}
 		BiFunction<Object, Object, String> cellText = ColumnProviderService.cellText(type);
 		// Without a comparator, the value is sorted as the column without a scripted filter sorts

@@ -375,6 +375,31 @@ public class TestReactColumnSelect extends TestCase {
 		assertEquals(2, revision(control));
 	}
 
+	/**
+	 * Tests that a column the rows cannot be grouped by offers no grouping and is refused in a
+	 * grouping, while the other columns still group.
+	 */
+	public void testColumnNotGroupable() {
+		ReactColumnSelectControl control = new ReactColumnSelectControl(context(),
+			List.of(option("a", true), option("b", true, false)), Set.of(), List.of(), true);
+
+		assertEquals(List.of(Boolean.TRUE, Boolean.FALSE), entryGroupable(control));
+
+		assertTrue(group(control, "b"));
+		assertEquals(List.of(), control.groupedColumns());
+		assertTrue(group(control, "a", "b"));
+		assertEquals(List.of(), control.groupedColumns());
+
+		assertTrue(group(control, "a"));
+		assertEquals(List.of("a"), control.groupedColumns());
+	}
+
+	private static List<Object> entryGroupable(ReactColumnSelectControl control) {
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> entries = (List<Map<String, Object>>) control.scriptingScalarState().get(ReactColumnSelectControl.ENTRIES);
+		return entries.stream().map(entry -> entry.get(ReactColumnSelectControl.ENTRY_GROUPABLE)).toList();
+	}
+
 	/** Tests that a grouping a tree cannot have counts as well. */
 	public void testGroupingATreeCountsInTheRevision() {
 		ReactColumnSelectControl control = control(Set.of(), List.of(), false);
@@ -585,7 +610,11 @@ public class TestReactColumnSelect extends TestCase {
 	}
 
 	private static ColumnOption option(String name, boolean visible) {
-		return new ColumnOption(name, ResKey.text(name.toUpperCase()), visible);
+		return option(name, visible, true);
+	}
+
+	private static ColumnOption option(String name, boolean visible, boolean groupable) {
+		return new ColumnOption(name, ResKey.text(name.toUpperCase()), visible, groupable);
 	}
 
 	private static ReactContext context() {

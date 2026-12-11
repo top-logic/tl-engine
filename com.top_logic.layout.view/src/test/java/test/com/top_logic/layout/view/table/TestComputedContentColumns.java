@@ -74,8 +74,8 @@ public class TestComputedContentColumns extends BasicTestCase {
 	}
 
 	/**
-	 * A column derived from a computed content type offers no filter, is not sortable, and gives no
-	 * search text without reading the value of the row.
+	 * A column derived from a computed content type offers no filter, is neither sortable nor
+	 * groupable, and gives no search text without reading the value of the row.
 	 */
 	public void testDerivedColumnHasNoFilterSortOrSearchText() {
 		for (String typeName : List.of(MACRO, REPORT)) {
@@ -87,11 +87,11 @@ public class TestComputedContentColumns extends BasicTestCase {
 
 			assertEquals(typeName, List.of(), column.filters());
 			assertTrue(typeName, column.sort().isEmpty());
-			assertUnsearched(typeName, column);
+			assertComputedContent(typeName, column);
 		}
 	}
 
-	/** A column over a content type keeps its text filter, sort and search text. */
+	/** A column over a content type keeps its text filter, sort, grouping and search text. */
 	public void testContentColumnUnchanged() {
 		ColumnType type = ColumnType.of(type(TEMPLATE), false);
 		assertFalse(ColumnProviderService.getInstance().isComputedContent(type));
@@ -101,13 +101,14 @@ public class TestComputedContentColumns extends BasicTestCase {
 
 		assertEquals(List.of(ColumnFilter.KIND_TEXT, ColumnFilter.KIND_VALUES), kinds(column));
 		assertTrue(column.sort().isPresent());
+		assertTrue(column.groupable());
 		assertEquals(1, search(column, "template").rowCount());
 		assertEquals(0, search(column, "absent").rowCount());
 	}
 
 	/**
 	 * A value filter the column configures explicitly filters a computed content column, which
-	 * stays unsortable and unsearched; over a content type, the same column sorts.
+	 * stays unsortable, ungrouped and unsearched; over a content type, the same column sorts.
 	 */
 	public void testExplicitValueFilterApplies() {
 		ColumnBinding binding = ColumnBinding.forValueFilter(TextColumnFilter.forStrings());
@@ -116,7 +117,7 @@ public class TestComputedContentColumns extends BasicTestCase {
 
 		assertEquals(List.of(ColumnFilter.KIND_TEXT), kinds(column));
 		assertTrue(column.sort().isEmpty());
-		assertUnsearched(MACRO, column);
+		assertComputedContent(MACRO, column);
 
 		assertTrue("A content column with the same filter sorts.",
 			setup(type(TEMPLATE), binding, null).buildColumn().sort().isPresent());
@@ -124,14 +125,14 @@ public class TestComputedContentColumns extends BasicTestCase {
 
 	/**
 	 * A scripted filter the column configures explicitly filters a computed content column, which
-	 * stays unsortable and unsearched.
+	 * stays unsortable, ungrouped and unsearched.
 	 */
 	public void testExplicitScriptedFilterApplies() throws ConfigurationException {
 		Column<Object, ?> column = setup(type(MACRO), scriptedFilter(), null).buildColumn();
 
 		assertEquals(1, column.filters().size());
 		assertTrue(column.sort().isEmpty());
-		assertUnsearched(MACRO, column);
+		assertComputedContent(MACRO, column);
 
 		assertTrue("A content column with the same filter sorts.",
 			setup(type(TEMPLATE), scriptedFilter(), null).buildColumn().sort().isPresent());
@@ -145,10 +146,11 @@ public class TestComputedContentColumns extends BasicTestCase {
 
 		assertTrue(column.sort().isPresent());
 		assertEquals(List.of(), column.filters());
-		assertUnsearched(MACRO, column);
+		assertComputedContent(MACRO, column);
 	}
 
-	private void assertUnsearched(String message, Column<Object, ?> column) {
+	private void assertComputedContent(String message, Column<Object, ?> column) {
+		assertFalse(message + ": The rows must not be grouped by computed content.", column.groupable());
 		_reads = 0;
 		assertNull(message, column.searchText(row("template source")));
 		assertEquals(message + ": The search must not find the source.", 0,

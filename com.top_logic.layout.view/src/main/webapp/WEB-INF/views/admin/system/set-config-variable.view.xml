@@ -16,7 +16,7 @@
 	opener shows the stored value and the pending change, selects the configuration variable of the
 	new snapshot with the name of the edited one, and closes the dialog.
 -->
-<view help="admin/system/config-variables">
+<view help="admin/system/environment">
 	<channels>
 		<channel name="entry"/>
 		<channel name="entries"/>

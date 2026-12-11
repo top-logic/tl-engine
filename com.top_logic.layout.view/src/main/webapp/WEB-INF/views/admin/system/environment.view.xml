@@ -34,7 +34,7 @@
 	- A titled <panel> is used (not the chrome-less <full-page>) because the view carries toolbar
 	commands.
 -->
-<view help="admin/system/config-variables">
+<view help="admin/system/environment">
 	<channels>
 		<channel name="entries"/>
 		<channel name="selection"/>

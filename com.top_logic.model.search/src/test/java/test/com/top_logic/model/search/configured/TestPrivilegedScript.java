@@ -33,6 +33,7 @@ import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.configured.ConfiguredTLScriptFunctions;
 import com.top_logic.model.search.configured.I18NConstants;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.expr.trace.ScriptTracer;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -487,7 +488,9 @@ public class TestPrivilegedScript extends AbstractSearchExpressionTest {
 		becomeUser(_auditor);
 		assertEquals("p1", execute(search("p -> testPlainScript($p)"), _p1));
 		becomeUser(_approver);
-		assertEquals(null, execute(search("p -> testPlainScript($p)"), _p2));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		SearchExpression plainScript = search("p -> testPlainScript($p)");
+		assertReadDenied(() -> execute(plainScript, _p2));
 	}
 
 	public void testCanCall() throws Exception {

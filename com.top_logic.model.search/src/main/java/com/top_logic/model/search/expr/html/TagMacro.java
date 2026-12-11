@@ -11,6 +11,7 @@ import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.model.search.expr.EvalContext;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
@@ -87,7 +88,14 @@ public class TagMacro extends RenderExpression {
 	protected void write(DisplayContext context, TagWriter out, Args args, EvalContext definitions) throws IOException {
 		out.beginBeginTag(_tag);
 		for (SearchExpression attr : _attributes) {
-			Object result = attr.evalWith(definitions, args);
+			Object result;
+			try {
+				result = attr.evalWith(definitions, args);
+			} catch (ReadDenied ex) {
+				// An attribute that depends on a value the user must not read is left out. An
+				// AttributeMacro handles the signal itself and writes the placeholder as its value.
+				continue;
+			}
 			if (result instanceof HTMLFragment) {
 				((HTMLFragment) result).write(context, out);
 			}

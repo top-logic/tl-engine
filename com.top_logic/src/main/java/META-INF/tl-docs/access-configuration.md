@@ -1,5 +1,5 @@
 ---
-description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in the view layer needs (a remove in TL-Script keeps the part, the classic layout UI does not check it), role rules of the AccessManager, the role PersonalProfile (what a user may write on the own account tl.accounts:Person and contact Contacts:PersonContact, the write-locked account attributes, locking own attributes of an application), the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
+description: Read before configuring or checking who may read, write, create or delete objects of a model type - grants in <security-config> (SecurityConfigurationService), attributes readable with Discover (discover-attributes), operation declarations (<operations>, implied-by), the internal / without-security marks, what a denied attribute read does in TL-Script (the ReadDenied abort, catch points of filter / map / try, `*****` in displays, restrictive conditions, rolled-back operations), access parents (also restricted to operations, `operations` of an access parent, Discover only through them with `discover="implied"`; several access parents with <any-of>, <referer>, a multi-valued <target> or a <script> yielding several objects; a custom AccessParentDefinition combining access parents), the Delete right a remove from a composition in the view layer needs (a remove in TL-Script keeps the part, the classic layout UI does not check it), role rules of the AccessManager, the role PersonalProfile (what a user may write on the own account tl.accounts:Person and contact Contacts:PersonContact, the write-locked account attributes, locking own attributes of an application), the access to historic versions of objects (history, anchors), the autoconf files (only the changes against the base configuration, as written by the service editor and the access definition editors) and the SecurityCoverageCheck.
 order: 20
 ---
 
@@ -232,7 +232,7 @@ type explicitly with `ModelAccessRights.getAllowedRoles(TLClass, TLStructuredTyp
 `hasGrant(TLClass, TLStructuredTypePart, ...)`. The variants without a type refer to the owner of
 the given attribute, except that `hasGrant(TLStructuredTypePart, ...)` is conservative: it is true as
 soon as the owner or any of its specializations has an attribute right for the attribute's name, so
-that TL-Script never compiles an access into a query that skips the check a specialization needs.
+that a decision taken without a type never skips the check a specialization needs.
 
 The "Access rights…" dialog of a type shows and edits the attribute rights in effect for that type
 and stores a change as an entry of that type. When the type has no entry of its own for the
@@ -284,6 +284,44 @@ declaring `Administration`, decides nothing: the singleton is decided by the gra
 The coverage check counts the rights of a singleton for its type: a type whose singleton is granted
 `Read` (or another operation) is not reported as having no read grant, and an operation the
 singleton grants is not reported as ungranted.
+
+### A denied read in TL-Script
+
+A secured TL-Script that reads an attribute the user may not read gets no value, not even the empty
+value: the evaluation is aborted with the message "You do not have the right to read this value."
+The access - and everything computed from it - is undefined, not empty. So
+`` $x.get(`my.module:Named#name`) == null `` is not `true` for a denied `name`, and neither are
+`isEmpty()` or a negation; `and` / `or` evaluate from left to right and stop as soon as the result
+is known, so a denied operand that is not reached does no harm.
+
+| Where the denied read happens | Result |
+|---|---|
+| predicate of `filter` | the element is dropped |
+| function of `map`, `flatMap`, key function of `groupBy`, key or value function of `indexBy` | the element is dropped |
+| mapping function of `groupBy` (applied to a whole group) | not caught, the abort propagates |
+| attribute access on a list (`` $list.get(`my.module:Named#name`) ``) | the element is dropped |
+| `try(...)` | its catch function is called with the message |
+| `{...}` part of an HTML template | the placeholder `*****` |
+| `foreach`, `set`, `new`, other side effects | not caught, the abort propagates |
+
+Where the script does not catch the abort, the engine reacts by the use of the script: a display
+(label, tooltip, template text, a script column of a table of a view) shows `*****`, a script column
+of a table of the classic user interface shows an empty cell; a channel of a view (the `init` of a
+`<channel>`, the `expr` of a `<derived-channel>`) holds no value; the rows of a table or list, the
+options of a select and the children of a tree node of a view are empty; a condition
+(executability, visibility, `accept`, ...) takes the restrictive outcome (not executable, hidden,
+`false`); an operation is aborted and its changes are rolled back. For a command started in the
+user interface, the user sees the message above; a REST request (OpenAPI server) is answered with
+status 403 and the message. A part of a view whose building is aborted nevertheless shows the
+message in place of its contents. A script that should treat a denied attribute as empty checks the right
+explicitly: `` if($x.canReadAttribute(`my.module:Named#name`), $x.get(`my.module:Named#name`), null) ``.
+
+Java code executing a secured script through a `QueryExecutor` receives the abort as the
+`RuntimeException` `ReadDenied` (module `tl-model-search`): a display catches it and shows
+`*****`, a condition catches it and answers `false`, any other caller lets it propagate to the
+central error handling. A secured filter on a value attribute of the filtered object is still
+compiled into the database query; every database hit is evaluated in memory once more, so the
+result equals that of the interpreted evaluation.
 
 ### Discover attributes: what `Discover` makes readable
 

@@ -20,6 +20,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.HiddenField;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
@@ -112,7 +113,10 @@ public class TestMacroDisplayControl extends TestControl {
 
 		TLContextManager.inPersonContext(_user, () -> {
 			String output = writeControl(createControl(root, macro));
-			assertContains("User has no right to see the name of another account.", "<b>name: </b>", output);
+			// The denied read shows the placeholder (it formerly showed the empty value).
+			assertContains("User has no right to see the name of another account.", MaskedValues.placeholder(),
+				output);
+			assertFalse("The name of another account must not be shown.", output.contains(root.getName()));
 		});
 	}
 

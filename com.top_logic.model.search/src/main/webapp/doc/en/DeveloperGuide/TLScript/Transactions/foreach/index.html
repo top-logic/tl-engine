@@ -3,6 +3,7 @@
 </pre>
 <h2>Description</h2>
 <p>Applies the <code class="hljs inlineCode">func</code> function to each element of the <code class="hljs inlineCode">set</code> and returns the set of evaluation results. Alternative syntax for <a class="tlObject" data-custom="true" href="?page=map&amp;uuid=c382824b-adb0-468c-8508-c4297b61bb3d">map()</a>, if not the result of the mapping but the side effect of the function is relevant.</p>
+<p>In a secured evaluation, <code class="hljs inlineCode">foreach()</code> aborts if <code class="hljs inlineCode">func</code> reads an attribute the current user may not read, see <a class="tlObject" data-custom="true" href="?page=get&amp;uuid=b726cba0-21fb-4b2d-b5ad-1c6e87b17077">Missing read permission</a>. Unlike <a class="tlObject" data-custom="true" href="?page=map&amp;uuid=c382824b-adb0-468c-8508-c4297b61bb3d">map()</a>, it does not leave out any element, so that an operation is never performed for only part of the elements.</p>
 <h2>Parameters</h2>
 <table class="tlDocTable">
  <thead>

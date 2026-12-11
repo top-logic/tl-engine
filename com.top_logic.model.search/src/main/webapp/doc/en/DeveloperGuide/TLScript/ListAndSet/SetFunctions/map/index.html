@@ -5,6 +5,7 @@
 <p>Applies the function <code class="hljs inlineCode">func</code> to each element of the <code class="hljs inlineCode">set</code> and returns the set of evaluation results.</p>
 <p>Used when the result of the mapping is relevant. If the side effect (see <a class="tlObject" data-custom="true" href="?page=Transactions&amp;uuid=c965c93c-6140-4f81-93ec-85bc9f5610e4">Transactions</a>) of the function <code class="hljs inlineCode">func</code> is to be considered instead, then <a class="tlObject" data-custom="true" href="?page=foreach&amp;uuid=5c0582a6-75c9-4683-9c25-0442737f7d08">foreach()</a> is used as an alternative.</p>
 <p>If the result of the function is a set, then the result set must be <a class="tlObject" data-custom="true" href="?page=flatten&amp;uuid=d19612c5-6070-403f-b332-7cd7a50f7e6f">flattened</a> afterwards, since sets of sets are not supported as final results of expressions</p>
+<p>In a secured evaluation, an element for which <code class="hljs inlineCode">func</code> reads an attribute the current user may not read is left out of the result, see <a class="tlObject" data-custom="true" href="?page=get&amp;uuid=b726cba0-21fb-4b2d-b5ad-1c6e87b17077">Missing read permission</a>. <a class="tlObject" data-custom="true" href="?page=foreach&amp;uuid=5c0582a6-75c9-4683-9c25-0442737f7d08">foreach()</a>, in contrast, aborts in this case.</p>
 <h2>Parameters</h2>
 <table class="tlDocTable">
  <thead>

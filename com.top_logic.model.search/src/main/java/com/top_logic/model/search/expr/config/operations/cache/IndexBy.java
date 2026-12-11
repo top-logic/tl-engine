@@ -14,6 +14,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
@@ -35,6 +36,11 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * An optional mapping function can be provided as fourth argument to transform values before
  * storing them in the result map. If no mapping function is given, the original objects are stored.
+ * </p>
+ * 
+ * <p>
+ * An element whose key or mapped value computation reads a value the user must not read
+ * ({@link ReadDenied}) is dropped.
  * </p>
  * 
  * @see GroupBy
@@ -71,10 +77,17 @@ public class IndexBy extends GenericMethod {
 		Map<Object, Object> result = new LinkedHashMap<>();
 
 		for (Object obj : source) {
-			Object key = keyFun.eval(definitions, obj);
+			Object key;
+			Object processedValue;
+			try {
+				key = keyFun.eval(definitions, obj);
 
-			// Apply mapping function if provided
-			Object processedValue = (mapFun == null) ? obj : mapFun.eval(definitions, obj);
+				// Apply mapping function if provided
+				processedValue = (mapFun == null) ? obj : mapFun.eval(definitions, obj);
+			} catch (ReadDenied ex) {
+				// The entry depends on a value the user must not read.
+				continue;
+			}
 
 			if (result.containsKey(key)) {
 				if (clashFun == null) {

@@ -51,6 +51,7 @@ import com.top_logic.layout.Flavor;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.ScriptFunction1;
 import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -351,7 +352,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		becomeUser(_pathUser);
 		assertEquals(Arrays.asList("a1"),
 			eval("r -> $r.get(`TestTLScriptSecurity:PathRoot#as`).map(a -> toString($a))", _root));
-		assertNull(eval("a -> $a.get(`TestTLScriptSecurity:PathNode#name`)", _a1));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> eval("a -> $a.get(`TestTLScriptSecurity:PathNode#name`)", _a1));
 	}
 
 	public void testReferersFiltered() throws Exception {
@@ -584,7 +586,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	 */
 	public void testAttributeOfUndiscoverableInputNotReadable() throws Exception {
 		becomeUser(_pathUser);
-		assertNull(eval("x -> $x.get(`TestTLScriptSecurity:PathNode#name`)", _a2));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> eval("x -> $x.get(`TestTLScriptSecurity:PathNode#name`)", _a2));
 	}
 
 	/**
@@ -1065,7 +1068,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		TooltipProviderByExpression<?> provider =
 			new TooltipProviderByExpression<>(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 		becomeUser(_pathUser);
-		assertNull(provider.getTooltip(_a1));
+		// The denied read shows the placeholder (it formerly delivered no tooltip).
+		assertEquals(TagUtil.encodeXML(MaskedValues.placeholder()), provider.getTooltip(_a1));
 	}
 
 	/**
@@ -1081,7 +1085,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		QueryExecutor tooltipExpr = (QueryExecutor) privateField(LabelByExpression.class, "_tooltipExpr", provider);
 		becomeUser(_pathUser);
 		assertEquals("a1", provider.getLabel(_a1));
-		assertNull(tooltipExpr.execute(_a1));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> tooltipExpr.execute(_a1));
 	}
 
 	/**
@@ -1101,15 +1106,15 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		assertEquals(ThemeImage.cssIcon("fas fa-check"), readerIcon);
 
 		becomeUser(_pathUser);
-		assertNull("Precondition: the path user holds only Discover on a1.",
-			eval(NAME_SCRIPT, _a1));
+		// Precondition: the path user holds only Discover on a1.
+		assertReadDenied(() -> eval(NAME_SCRIPT, _a1));
 		assertEquals(readerIcon, provider.getIcon(_a1, Flavor.DEFAULT));
 	}
 
 	/**
 	 * R12: A tooltip script reading the same attribute as the icon script of
-	 * {@link #testIconScriptUnsecured()} stays secured and delivers nothing to a user holding only
-	 * Discover.
+	 * {@link #testIconScriptUnsecured()} stays secured and shows the placeholder to a user holding
+	 * only Discover.
 	 */
 	public void testTooltipBesideIconScriptSecured() throws Exception {
 		TooltipProviderByExpression.Config<?> config =
@@ -1122,7 +1127,7 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		assertEquals("a1", provider.getTooltip(_a1));
 
 		becomeUser(_pathUser);
-		assertNull(provider.getTooltip(_a1));
+		assertEquals(TagUtil.encodeXML(MaskedValues.placeholder()), provider.getTooltip(_a1));
 	}
 
 	private static final String BS_SCRIPT = "x -> $x.get(`TestTLScriptSecurity:PathA#bs`)";
@@ -1228,7 +1233,8 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 			new TitleByExpression<>(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 		QueryExecutor titleExpr = (QueryExecutor) privateField(TitleByExpression.class, "_expr", provider);
 		becomeUser(_pathUser);
-		assertNull(titleExpr.execute(_a1));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> titleExpr.execute(_a1));
 	}
 
 	/**
@@ -1247,7 +1253,9 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 		becomeUser(_pathUser);
 		assertEquals("The path user discovers a1 only.", Arrays.asList(_a1), asList(columns.execute(_root)));
 		assertEquals("The label of a discover-only column object is filled.", "a1", label.invoke(provider, _a1, _root));
-		assertNull("The cell value is read secured.", accessor.execute(_root, _a1, _root));
+		// The cell value is read secured: the denied read throws the read-denied signal (it formerly
+		// delivered null).
+		assertReadDenied(() -> accessor.execute(_root, _a1, _root));
 
 		becomeUser(_stranger);
 		assertEquals("Without Discover, there is no column.", Arrays.asList(), asList(columns.execute(_root)));

@@ -141,8 +141,9 @@ public class TestConstraintCheckUncheckedSecurity extends AbstractSearchExpressi
 		TLContextManager.<Void, ParseException, RuntimeException> inPersonContext(_user, () -> {
 			assertSame("The derived reference does not depend on the reader.", _a,
 				_t.tValueByName(DERIVED_REF));
-			assertNull("A secured script of the user does not see the derived reference.",
-				eval("t -> $t.get(`" + MODULE + ":ConstrainedRecord#" + DERIVED_REF + "`)", _t));
+			// A secured script of the user does not see the derived reference: the denied read throws
+			// the read-denied signal (it formerly delivered null).
+			assertReadDenied(() -> eval("t -> $t.get(`" + MODULE + ":ConstrainedRecord#" + DERIVED_REF + "`)", _t));
 
 			rename("t2");
 

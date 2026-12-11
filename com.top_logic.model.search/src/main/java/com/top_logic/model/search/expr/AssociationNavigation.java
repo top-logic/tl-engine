@@ -7,7 +7,6 @@ package com.top_logic.model.search.expr;
 
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
-import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.util.Utils;
@@ -112,12 +111,12 @@ public class AssociationNavigation extends SearchExpressionWithSecurity {
 			TLReference reference = getSourceEnd().getReference();
 			if (reference != null) {
 				if (!accessRights.isReadAllowed(source, reference)) {
-					return Collections.emptyList();
+					throw ReadDenied.INSTANCE;
 				}
 			} else {
 				// No implementation for the end, therefore no attribute check
 				if (!accessRights.isReadAllowed(source)) {
-					return Collections.emptyList();
+					throw ReadDenied.INSTANCE;
 				}
 			}
 		}

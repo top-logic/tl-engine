@@ -10,6 +10,7 @@ import junit.framework.Test;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.model.search.expr.Foreach;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.compile.SearchExpressionCompiler;
 import com.top_logic.model.search.expr.interpreter.transform.Transformations;
@@ -73,6 +74,18 @@ public class TestTransformUtil extends AbstractSearchExpressionTest {
 			"all(`TestTransformUtil:A`).filter(x -> $x.get(`TestTransformUtil:Common#name`) == 'foo')");
 
 		assertEquals(expected.toString(), transformed.toString());
+	}
+
+	/**
+	 * A transformation of the expression tree keeps the difference between <code>map</code> (drops
+	 * an element on a denied read) and <code>foreach</code> (propagates the denied read).
+	 */
+	public void testTransformKeepsMapAndForeach() throws ParseException {
+		Foreach map = (Foreach) SearchExpressionCompiler.applyTransform(search("list(1, 2).map(x -> $x)"));
+		assertTrue(map.isSkipReadDenied());
+
+		Foreach foreach = (Foreach) SearchExpressionCompiler.applyTransform(search("list(1, 2).foreach(x -> $x)"));
+		assertFalse(foreach.isSkipReadDenied());
 	}
 
 	public static Test suite() {

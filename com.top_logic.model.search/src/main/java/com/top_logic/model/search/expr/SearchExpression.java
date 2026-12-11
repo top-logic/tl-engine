@@ -124,6 +124,9 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 			return internalCheckValue(internalEval(context, args));
 		} catch (ScriptAbort ex) {
 			throw ex;
+		} catch (ReadDenied ex) {
+			// A signal for the catch points of the script, not an evaluation failure.
+			throw ex;
 		} catch (I18NRuntimeException ex) {
 			throw ex;
 		} catch (Error | Exception ex) {

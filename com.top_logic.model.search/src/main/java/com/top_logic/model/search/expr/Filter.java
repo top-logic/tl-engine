@@ -100,6 +100,11 @@ public class Filter extends SearchExpression {
 	 * by its callers.
 	 * </p>
 	 *
+	 * <p>
+	 * If the function reads a value the user must not read ({@link ReadDenied}), the value is not
+	 * kept: a decision based on a denied value would reveal information about it.
+	 * </p>
+	 *
 	 * @param function
 	 *        The filter function, see {@link #getFunction()}.
 	 * @param definitions
@@ -109,6 +114,10 @@ public class Filter extends SearchExpression {
 	 * @return Whether the value is kept in the result of the filter.
 	 */
 	public static boolean matches(SearchExpression function, EvalContext definitions, Object value) {
-		return isTrue(function.evalWith(definitions, Args.some(value)));
+		try {
+			return isTrue(function.evalWith(definitions, Args.some(value)));
+		} catch (ReadDenied ex) {
+			return false;
+		}
 	}
 }

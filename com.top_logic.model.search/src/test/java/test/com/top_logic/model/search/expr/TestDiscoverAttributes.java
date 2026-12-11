@@ -292,7 +292,8 @@ public class TestDiscoverAttributes extends AbstractSearchExpressionTest {
 	public void testScriptReadsDiscoverAttribute() throws Exception {
 		becomeUser(_keeper);
 		assertEquals("DiscoverNamed", eval("x -> $x.get(`TestTLScriptSecurity:Named#name`)", _discoverNamed));
-		assertNull(eval("x -> $x.get(`TestTLScriptSecurity:Named#accountA`)", _discoverNamed));
+		// A denied read throws the read-denied signal (it formerly delivered null).
+		assertReadDenied(() -> eval("x -> $x.get(`TestTLScriptSecurity:Named#accountA`)", _discoverNamed));
 
 		becomeUser(_reader);
 		assertEquals(_reader, eval("x -> $x.get(`TestTLScriptSecurity:Named#accountA`)", _discoverNamed));

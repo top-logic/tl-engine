@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
 
 import junit.framework.Test;
 
@@ -44,6 +45,7 @@ import com.top_logic.model.TLModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 import com.top_logic.model.instance.importer.schema.ObjectsConf;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
@@ -306,6 +308,21 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 
 	protected static Object execute(DisplayContext displayContext, TagWriter out, QueryExecutor executor, Object... args) {
 		return executor.executeWith(displayContext, out, Args.some(args));
+	}
+
+	/**
+	 * Asserts that the given computation throws the {@link ReadDenied} signal, because it reads a
+	 * value the current user must not read.
+	 */
+	protected static void assertReadDenied(Callable<?> computation) {
+		try {
+			Object result = computation.call();
+			fail("A denied read must throw the read-denied signal, got: " + result);
+		} catch (ReadDenied ex) {
+			assertSame(ReadDenied.INSTANCE, ex);
+		} catch (Exception ex) {
+			throw new AssertionError("Expected the read-denied signal, got: " + ex, ex);
+		}
 	}
 
 	protected static Set<?> asSet(Object result) {

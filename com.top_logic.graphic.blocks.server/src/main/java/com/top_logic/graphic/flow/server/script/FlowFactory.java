@@ -47,6 +47,7 @@ import com.top_logic.graphic.flow.data.ConnectorSymbol;
 import com.top_logic.graphic.flow.data.ContextMenu;
 import com.top_logic.graphic.flow.data.Decoration;
 import com.top_logic.graphic.flow.data.Diagram;
+import com.top_logic.graphic.flow.data.ColumnAlign;
 import com.top_logic.graphic.flow.data.DiagramDirection;
 import com.top_logic.graphic.flow.data.DropRegion;
 import com.top_logic.graphic.flow.data.EdgeDecoration;
@@ -984,6 +985,18 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        The css class for the new box.
 	 * @param userObject
 	 *        An arbitrary object to associate with the graphics element.
+	 * @param columnAlign
+	 *        How the nodes of a column are aligned to each other across the column. A column
+	 *        consists of the nodes the layout places one below the other: the children of a
+	 *        node, in a compact tree all nodes of the same depth below a common parent, and in a
+	 *        sub-grid each sub-column on its own; in a row-wise sub-grid, the children of the
+	 *        sub-grid's nodes, placed one below the other to the right of the sub-grid, form a
+	 *        column as well. With {@code start} (the default) all nodes of a column start at the
+	 *        same edge. With {@code anchor} the centers of the anchors of all nodes of a column
+	 *        lie on one line; a node without an anchor of its own is aligned at its own center.
+	 *        The column is then as wide as the largest extent of its nodes before plus the
+	 *        largest extent after that line, {@code gapX} stays the minimum distance to the next
+	 *        column. The parent of a column is not aligned with it.
 	 * @return The new box.
 	 */
 	@Label("Create tree")
@@ -1008,7 +1021,8 @@ public class FlowFactory extends TLScriptFunctions {
 		@IntDefault(0) int subGridStartCol,
 		Double bridgeGapY,
 		String cssClass,
-		Object userObject
+		Object userObject,
+		ColumnAlign columnAlign
 	) {
 		TreeLayout result = TreeLayout.create()
 			.setNodes(nodes.stream().filter(Objects::nonNull).toList())
@@ -1024,6 +1038,7 @@ public class FlowFactory extends TLScriptFunctions {
 			.setRowWise(rowWise)
 			.setSubGridCols(subGridCols)
 			.setSubGridStartCol(subGridStartCol)
+			.setColumnAlign(columnAlign == null ? ColumnAlign.START : columnAlign)
 			.setCssClass(cssClass)
 			.setUserObject(userObject);
 

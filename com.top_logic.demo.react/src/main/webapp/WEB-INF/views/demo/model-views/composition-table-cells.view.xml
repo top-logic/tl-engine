@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Demonstrates the field of a composition that names no view: the table of its parts. A travel plan
-	holds its trips in the composition "trips", which has no <attribute-view> annotation. The form of the
-	selected plan contains nothing but <type-fields/>: the field of the trips is the table a
-	<composition-table attribute="trips"/> without columns shows - the columns of all attributes of a
-	trip -, in a group titled with the label of the composition. While the form is edited, trips are
-	added, changed and removed there and saved with the plan. The cells of the stops and the
-	travelers open the views these attributes name. Plans are created with the dialog
-	demo/create-travel-plan.view.xml and deleted with the command of the list.
+	Tab "In composition tables" of the demo "Views on the model": the attribute annotation
+	<attribute-view> in the cells of a composition table inside a form. A travel plan holds its trips in
+	a composition; the form of the selected plan edits them in a <composition-table> with chosen
+	columns. The cells of the stops and the travelers open the views these attributes name in a dialog:
+	OK writes into the row, the form saves the plan with its trips, their stops and their travelers.
+	The view of the travelers gets the trip of the row through its self-channel and shows a line about
+	its stops. A new plan is created in the dialog demo/create-travel-plan.view.xml.
 -->
 <view>
 	<channels>
@@ -89,14 +88,14 @@
 			>
 				<panel>
 					<title>
-						<en>Travel plan</en>
-						<de>Reiseplan</de>
+						<en>Trips of the plan</en>
+						<de>Reisen des Plans</de>
 					</title>
 					<inset>
 						<text>
 							<label>
-								<en>The form below contains only &lt;type-fields/&gt;. The trips, a composition without &lt;attribute-view&gt; annotation, are shown by the table of their parts in a group titled with the label of the composition. In edit mode, trips are added, changed and removed there and saved with the plan.</en>
-								<de>Das Formular unten enthält nur &lt;type-fields/&gt;. Die Reisen, eine Komposition ohne Annotation &lt;attribute-view&gt;, werden durch die Tabelle ihrer Teile in einer Gruppe gezeigt, die die Beschriftung der Komposition als Titel trägt. Im Bearbeitungsmodus werden Reisen dort angelegt, geändert und entfernt und mit dem Plan gespeichert.</de>
+								<en>The trips are the rows of a composition table in the form of the plan; the cells of their stops and travelers open the view the attribute names with &lt;attribute-view&gt;. OK in the dialog writes into the row; the form saves the plan with its trips.</en>
+								<de>Die Reisen sind die Zeilen einer Kompositionstabelle im Formular des Plans; die Zellen ihrer Stationen und Reisenden öffnen die View, die das Attribut mit &lt;attribute-view&gt; nennt. OK im Dialog schreibt in die Zeile; das Formular speichert den Plan mit seinen Reisen.</de>
 							</label>
 						</text>
 					</inset>
@@ -104,7 +103,20 @@
 						input="plan"
 						with-inset="true"
 					>
-						<type-fields/>
+						<field attribute="name"/>
+						<composition-table attribute="trips">
+							<columns>
+								<column attribute="name"/>
+								<column
+									attribute="stops"
+									width="280"
+								/>
+								<column
+									attribute="travelers"
+									width="220"
+								/>
+							</columns>
+						</composition-table>
 					</form>
 				</panel>
 			</pane>

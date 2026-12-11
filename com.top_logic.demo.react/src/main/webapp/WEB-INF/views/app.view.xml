@@ -432,40 +432,13 @@
 							<de>Switch-Demo</de>
 						</label>
 					</nav-item>
-					<nav-item id="type-fields"
-						icon="css:bi bi-ui-checks-grid"
+					<nav-item id="model-views"
+						icon="css:bi bi-bounding-box"
 					>
-						<view-ref view="demo/type-fields-demo.view.xml"/>
+						<view-ref view="demo/model-views-demo.view.xml"/>
 						<label>
-							<en>Fields of the type</en>
-							<de>Felder des Typs</de>
-						</label>
-					</nav-item>
-					<nav-item id="attribute-views"
-						icon="css:bi bi-signpost-split"
-					>
-						<view-ref view="demo/attribute-view-demo.view.xml"/>
-						<label>
-							<en>Attribute views</en>
-							<de>Attribut-Views</de>
-						</label>
-					</nav-item>
-					<nav-item id="attribute-view-tables"
-						icon="css:bi bi-table"
-					>
-						<view-ref view="demo/attribute-view-tables.view.xml"/>
-						<label>
-							<en>Attribute views in tables</en>
-							<de>Attribut-Views in Tabellen</de>
-						</label>
-					</nav-item>
-					<nav-item id="composition-field"
-						icon="css:bi bi-list-nested"
-					>
-						<view-ref view="demo/composition-field-demo.view.xml"/>
-						<label>
-							<en>Field of a composition</en>
-							<de>Feld einer Komposition</de>
+							<en>Views on the model</en>
+							<de>Views am Modell</de>
 						</label>
 					</nav-item>
 					<nav-item id="repeater"

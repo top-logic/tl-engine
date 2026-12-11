@@ -2,10 +2,11 @@
 
 <!--
 	The view of the travelers of a trip, named by the <attribute-view> among the annotations of the
-	travelers column of the table edited row by row in demo/attribute-view-tables.view.xml. The column
+	travelers column of the table edited row by row in demo/model-views/table-cells.view.xml. The column
 	annotation takes precedence over the <attribute-view> of the attribute demo.react:Trip#travelers: the
 	cells of this column open this view, a form field of the attribute opens
-	demo/attribute-view/trip-travelers.view.xml.
+	demo/attribute-view/trip-travelers.view.xml. The column annotation names no self-channel, so this
+	view declares no channel and shows the input only.
 -->
 <view>
 	<fields>

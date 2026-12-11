@@ -1017,10 +1017,10 @@ above it. A `<form-view>` naming a view file that cannot be loaded shows the pla
 that cannot be loaded, as `<view-ref>` does. Outside a `<form>`, `<type-fields/>` is a configuration
 error, as `<field>` is.
 
-Demo: *Fields of the type* (`views/demo/type-fields-demo.view.xml` in `com.top_logic.demo.react`) - a
-catalog of books (no form view, a field for each attribute) and articles (the grouped view
-`demo/type-fields/article.view.xml` their type names with `<form-view>`); the create dialog uses
-`<type-fields/>` as well.
+Demo: *Views on the model*, tab *Form of the type* (`views/demo/model-views/form-of-type.view.xml`
+in `com.top_logic.demo.react`) - a catalog of books (no form view, a field for each attribute) and
+articles (the grouped view `demo/type-fields/article.view.xml` their type names with `<form-view>`);
+the create dialog uses `<type-fields/>` as well.
 
 ## The view of an attribute: `<attribute-view>`
 
@@ -1123,13 +1123,16 @@ may not be edited, and a `<field readonly="true">`, show the view in view mode w
 edited (`ViewOnlyFormModel`). A view file that cannot be loaded shows the placeholder of a view that
 cannot be loaded, as `<view-ref>` does.
 
-Demo: *Attribute views* (`views/demo/attribute-view-demo.view.xml` in `com.top_logic.demo.react`) - trips
-whose stops (a composition) and travelers (a plain reference) name a view, shown through
-`<type-fields/>` in framed groups and with `frame="false"` in a panel of the page; *Attribute views in
-tables* (`views/demo/attribute-view-tables.view.xml`) - the same attributes in the cells of a table
-edited row by row and of a composition table of a form. *Field of a composition*
-(`views/demo/composition-field-demo.view.xml`) - travel plans shown through `<type-fields/>`, whose
-trips, a composition without attribute view, are the table of their parts.
+Demo: *Views on the model* (`views/demo/model-views-demo.view.xml` in `com.top_logic.demo.react`),
+a tab per place of use. *View of an attribute* (`demo/model-views/attribute-in-form.view.xml`) -
+trips whose stops (a composition) and travelers (a plain reference) name a view, shown through
+`<type-fields/>` in framed groups and with `frame="false"` in a panel of the page. *In table cells*
+(`demo/model-views/table-cells.view.xml`) - the same attributes in the cells of a table edited row by
+row, the travelers column naming a view of its own. *In composition tables*
+(`demo/model-views/composition-table-cells.view.xml`) - the same attributes in the cells of a
+composition table of a form. *Without view: default field*
+(`demo/model-views/default-composition-field.view.xml`) - travel plans shown through
+`<type-fields/>`, whose trips, a composition without attribute view, are the table of their parts.
 
 ### The object in a channel of the view: `self-channel`
 
@@ -1173,6 +1176,13 @@ For an object that is not stored yet - the draft of a create dialog, a new row o
 that new object. In the dialog of a table cell, it holds the object of the row; the
 `<attribute-view>` of a column names a `self-channel` of its own. The view reads the channel, it
 cannot write it. Without `self-channel`, no channel of the view is bound.
+
+Demo: *Views on the model* in `com.top_logic.demo.react` - the travelers of a trip name
+`demo/attribute-view/trip-travelers.view.xml` with `self-channel="trip"`; the view shows the name of
+the trip and the number of its stops above the input, in the form of the tab *View of an attribute*
+and in the cell dialog of the tab *In composition tables*. The form view
+`demo/type-fields/article.view.xml` of an article gets the article with `self-channel="article"` and
+counts the articles of its journal (tab *Form of the type*).
 
 ## Reacting to a field change: `<value-listeners>`
 

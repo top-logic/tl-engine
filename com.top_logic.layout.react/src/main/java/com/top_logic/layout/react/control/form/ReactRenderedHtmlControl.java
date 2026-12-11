@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.react.control.form;
 
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import com.top_logic.basic.exception.I18NException;
@@ -22,17 +23,21 @@ import com.top_logic.util.Resources;
  * inserted into the page.
  *
  * <p>
- * The display follows every change of the value. The rendered HTML passes the application's HTML
+ * The display follows every change of the value. HTML rendered from the value for the object the
+ * value belongs to also follows that object, see {@link OwnerDependentDisplay}. The rendered HTML
+ * passes the application's HTML
  * safety check ({@link SafeHTML}) first: HTML the check rejects - a script, an attribute that
  * carries one - is not displayed, its place is taken by the message the check reports. A value
  * that cannot be rendered is reported the same way, by the message of its failure.
  * </p>
  */
-public class ReactRenderedHtmlControl extends ReactHtmlControl {
+public class ReactRenderedHtmlControl extends ReactHtmlControl implements OwnerDependentDisplay {
 
 	private final FieldModel _model;
 
-	private final Function<Object, String> _renderer;
+	private final BiFunction<Object, Object, String> _renderer;
+
+	private Object _owner;
 
 	private final FieldModelListener _listener = new FieldModelListener() {
 		@Override
@@ -63,11 +68,42 @@ public class ReactRenderedHtmlControl extends ReactHtmlControl {
 	 *        A value that cannot be rendered is reported by an {@link I18NFailure}.
 	 */
 	public ReactRenderedHtmlControl(ReactContext context, FieldModel model, Function<Object, String> renderer) {
+		this(context, model, null, (owner, value) -> renderer.apply(value));
+	}
+
+	/**
+	 * Creates a {@link ReactRenderedHtmlControl} displaying HTML rendered from the value for the
+	 * object the value belongs to.
+	 *
+	 * @param context
+	 *        The React context for ID allocation and SSE registration.
+	 * @param model
+	 *        The field model holding the value.
+	 * @param owner
+	 *        The object the value belongs to when the control is created, {@code null} for none.
+	 *        Later objects are given by {@link #ownerChanged(Object)}.
+	 * @param renderer
+	 *        The HTML fragment for an object (first argument) and a value of the model (second
+	 *        argument), {@code null} or empty to display nothing. A value that cannot be rendered
+	 *        is reported by an {@link I18NFailure}.
+	 */
+	public ReactRenderedHtmlControl(ReactContext context, FieldModel model, Object owner,
+			BiFunction<Object, Object, String> renderer) {
 		super(context, DISPLAY_INLINE, false, null, 0, 0);
 		_model = model;
+		_owner = owner;
 		_renderer = renderer;
 		render(model.getValue());
 		model.addListener(_listener);
+	}
+
+	/**
+	 * Renders the value again for the given object.
+	 */
+	@Override
+	public void ownerChanged(Object owner) {
+		_owner = owner;
+		render(_model.getValue());
 	}
 
 	@Override
@@ -82,7 +118,7 @@ public class ReactRenderedHtmlControl extends ReactHtmlControl {
 	private void render(Object value) {
 		String html;
 		try {
-			html = _renderer.apply(value);
+			html = _renderer.apply(_owner, value);
 		} catch (I18NRuntimeException ex) {
 			setError(message(ex));
 			return;

@@ -16,6 +16,7 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.form.OwnerDependentDisplay;
 import com.top_logic.layout.react.control.form.ReactRenderedHtmlControl;
 import com.top_logic.layout.react.control.form.ReactRenderedTextControl;
 import com.top_logic.layout.react.control.html.HtmlText;
@@ -35,8 +36,9 @@ import com.top_logic.model.search.persistency.attribute.macro.MacroEvaluation;
  * <p>
  * The object is the {@link FieldSpec#getOwner() owner} of the field, the same in a form field and
  * a table cell. Without an owner, nothing is displayed. The display follows every change of the
- * value, and the HTML passes the application's HTML safety check before it is shown, see
- * {@link ReactRenderedHtmlControl}.
+ * value and of the object, also when a form field is bound to another object, see
+ * {@link OwnerDependentDisplay}. The HTML passes the application's HTML safety check before it is
+ * shown, see {@link ReactRenderedHtmlControl}.
  * </p>
  *
  * <p>
@@ -100,10 +102,10 @@ public class EvaluatedHtmlControlProvider
 	public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
 		Object owner = field.getOwner();
 		if (_editor == null) {
-			return new ReactRenderedHtmlControl(context, model, value -> html(owner, value));
+			return new ReactRenderedHtmlControl(context, model, owner, EvaluatedHtmlControlProvider::html);
 		}
 		return ReactRenderedTextControl.displayingHtmlOf(context, model,
-			() -> _editor.createControl(context, field, model), value -> html(owner, value));
+			() -> _editor.createControl(context, field, model), owner, EvaluatedHtmlControlProvider::html);
 	}
 
 	@Override

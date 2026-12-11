@@ -826,6 +826,15 @@ public final class FieldSpec {
 	 * the object it configures, or the way a value computed for its object is computed, reads the
 	 * object here.
 	 * </p>
+	 *
+	 * <p>
+	 * The owner is the object when the control is created. A form field keeps its control when it
+	 * is bound to another object, and when its object changes: a control whose display depends on
+	 * the object learns about these through
+	 * {@link com.top_logic.layout.react.control.form.OwnerDependentDisplay}, never by holding on to
+	 * this object. A preview or an empty check computed from the description is computed for the
+	 * owner the description is given with at that call.
+	 * </p>
 	 */
 	public Object getOwner() {
 		return _owner;

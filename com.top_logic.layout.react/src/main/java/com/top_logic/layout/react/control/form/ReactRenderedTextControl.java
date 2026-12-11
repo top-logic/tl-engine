@@ -6,6 +6,7 @@
 package com.top_logic.layout.react.control.form;
 
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import com.top_logic.layout.form.model.FieldModel;
@@ -31,7 +32,8 @@ import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
  * The text is the value itself for a text field. A field whose value is not a plain text - an
  * internationalized text, for instance - names the text to display for its value. A value that
  * computes its HTML itself - a template - is displayed by the HTML it computes, see
- * {@link #displayingHtmlOf(ReactContext, FieldModel, ChildFactory, Function)}.
+ * {@link #displayingHtmlOf(ReactContext, FieldModel, ChildFactory, Object, BiFunction)}, and
+ * follows the object it is computed for, see {@link OwnerDependentDisplay}.
  * </p>
  *
  * <p>
@@ -47,7 +49,7 @@ import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
  * field's label as if it stood in the field itself.
  * </p>
  */
-public class ReactRenderedTextControl extends ReactDeckPaneControl {
+public class ReactRenderedTextControl extends ReactDeckPaneControl implements OwnerDependentDisplay {
 
 	/** Index of the pane holding the input. */
 	private static final int INPUT_PANE = 0;
@@ -111,7 +113,7 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 	 */
 	public ReactRenderedTextControl(ReactContext context, FieldModel model, ChildFactory input,
 			Function<Object, String> text, Function<String, String> renderer) {
-		this(context, model, new Panes(context, model, input, value -> render(text, renderer, value)));
+		this(context, model, new Panes(context, model, input, null, (owner, value) -> render(text, renderer, value)));
 	}
 
 	/**
@@ -125,13 +127,16 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 	 * @param input
 	 *        Creates the control that edits the value of the given model, shown while the model is
 	 *        editable.
+	 * @param owner
+	 *        The object the value belongs to when the control is created, {@code null} for none.
+	 *        Later objects are given by {@link #ownerChanged(Object)}.
 	 * @param html
-	 *        The HTML fragment to display for a value of the model, <code>null</code> or empty for
-	 *        none.
+	 *        The HTML fragment to display for an object (first argument) and a value of the model
+	 *        (second argument), <code>null</code> or empty for none.
 	 */
 	public static ReactRenderedTextControl displayingHtmlOf(ReactContext context, FieldModel model,
-			ChildFactory input, Function<Object, String> html) {
-		return new ReactRenderedTextControl(context, model, new Panes(context, model, input, html));
+			ChildFactory input, Object owner, BiFunction<Object, Object, String> html) {
+		return new ReactRenderedTextControl(context, model, new Panes(context, model, input, owner, html));
 	}
 
 	private ReactRenderedTextControl(ReactContext context, FieldModel model, Panes panes) {
@@ -161,6 +166,15 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 		return _panes.display();
 	}
 
+	/**
+	 * Hands the object on to the display of the rendered HTML and to the input, which display the
+	 * value for it.
+	 */
+	@Override
+	public void ownerChanged(Object owner) {
+		_panes.ownerChanged(owner);
+	}
+
 	private static int paneFor(boolean editable) {
 		return editable ? INPUT_PANE : DISPLAY_PANE;
 	}
@@ -187,16 +201,20 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 
 		private final ChildFactory _inputFactory;
 
-		private final Function<Object, String> _html;
+		private final BiFunction<Object, Object, String> _html;
+
+		private Object _owner;
 
 		private ReactControl _input;
 
-		private ReactHtmlControl _display;
+		private ReactRenderedHtmlControl _display;
 
-		Panes(ReactContext context, FieldModel model, ChildFactory inputFactory, Function<Object, String> html) {
+		Panes(ReactContext context, FieldModel model, ChildFactory inputFactory, Object owner,
+				BiFunction<Object, Object, String> html) {
 			_context = context;
 			_model = model;
 			_inputFactory = inputFactory;
+			_owner = owner;
 			_html = html;
 		}
 
@@ -209,9 +227,18 @@ public class ReactRenderedTextControl extends ReactDeckPaneControl {
 
 		ReactHtmlControl display() {
 			if (_display == null) {
-				_display = new ReactRenderedHtmlControl(_context, _model, _html);
+				_display = new ReactRenderedHtmlControl(_context, _model, _owner, _html);
 			}
 			return _display;
+		}
+
+		/**
+		 * Remembers the object for a pane built later and tells the panes already built.
+		 */
+		void ownerChanged(Object owner) {
+			_owner = owner;
+			OwnerDependentDisplay.notifyOwner(_display, owner);
+			OwnerDependentDisplay.notifyOwner(_input, owner);
 		}
 	}
 
